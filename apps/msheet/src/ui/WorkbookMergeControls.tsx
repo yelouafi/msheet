@@ -1,4 +1,6 @@
-import {useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {ToolbarFloatingContent} from "./WorkbookToolbar";
+import {useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookToolbarMergeReadModel, type WorkbookConfirmedMergeCommand, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings} from "./ui-messages";
@@ -7,11 +9,10 @@ import {useModalFocus} from "./use-modal-focus";
 
 type Props = {session: WorkbookSession; displayLanguage?: DisplayLanguageSetting;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void};
-function MergeConfirmation({session, displayLanguage, onOutcome, onError, command, onClose}: Props & {command: WorkbookConfirmedMergeCommand; onClose: () => void}) {
+export function WorkbookMergeConfirmation({session, displayLanguage, onOutcome, onError, command, onClose}: Props & {command: WorkbookConfirmedMergeCommand; onClose: () => void}) {
   const {t} = getUiStrings(displayLanguage), root = useRef<HTMLDivElement>(null), cancel = useRef<HTMLButtonElement>(null);
-  const pending = useRef(false), closed = useRef(false), mounted = useRef(true);
+  const pending = useRef(false), closed = useRef(false), mounted = useMountedRef();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const {closeAndRestoreFocus} = useModalFocus({containerRef: root, initialFocusRef: cancel,
     onClose: () => {if (!closed.current) {closed.current = true; onClose();}}});
   const confirm = async () => {
@@ -40,8 +41,7 @@ export function WorkbookMergeControls(props: Props) {
   const {session, displayLanguage, onOutcome, onError, returnFocusToGrid} = props;
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarMergeReadModel(snapshot), {t} = getUiStrings(displayLanguage);
   const [confirmation, setConfirmation] = useState<WorkbookConfirmedMergeCommand | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const mounted = useMountedRef();
   const run = (option: Pick<typeof model.primary, "enabled" | "command" | "requiresDiscard" | "discardCommand">) => {
     if (!option.enabled || !option.command) return;
     if (option.requiresDiscard && option.discardCommand) {setConfirmation(option.discardCommand); return;}
@@ -56,6 +56,6 @@ export function WorkbookMergeControls(props: Props) {
       <option value="" disabled>{t("toolbar.merge.options")}</option>
       {model.options.map(option => <option key={option.mode} value={option.mode} disabled={!option.enabled}>{t(`toolbar.merge.${option.mode}`)}</option>)}
     </select>
-    {confirmation ? <MergeConfirmation {...props} command={confirmation} onClose={() => setConfirmation(null)} /> : null}
+    {confirmation ? <ToolbarFloatingContent><WorkbookMergeConfirmation {...props} command={confirmation} onClose={() => setConfirmation(null)} /></ToolbarFloatingContent> : null}
   </>;
 }

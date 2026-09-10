@@ -200,3 +200,68 @@ it("saves only the latest replacement behind an old storage write", async () => 
   expect(reloaded.session.snapshot().workbook.document()).toEqual(document);
   reloaded.dispose(); source.dispose(); persistence.dispose();
 });
+it("keeps saving visible while a submitted command outlives the previous revision's save", async () => {
+  const states: WorkbookPersistenceState[] = [], backend = {load: async () => null, save: vi.fn(async () => {})};
+  let finishExport!: (bytes: Uint8Array) => void;
+  const execute = vi.fn(() => ({result: new Promise<PivotComputationOutput>(() => {}), cancel: vi.fn()}));
+  const owner = await openPersistedWorkbookSession({backend, runtime: {}, onError: vi.fn(), onState: state => states.push(state),
+    exportDocument: () => new Promise(resolve => {finishExport = resolve;}),
+    createPivotExecutor: () => ({execute, dispose: vi.fn()})});
+  await owner.session.pasteText("Amount\n3");
+  const startPivot = () => owner.session.execute({kind: "pivot.createOnNewSheet", name: "Report", sheetName: "Report",
+    source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, fieldIds: ["amount"]},
+    definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum"}]}});
+  const pending = startPivot();
+  await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
+  finishExport(new TextEncoder().encode("previous committed revision")); await owner.flush();
+  expect(backend.save).toHaveBeenCalledOnce(); expect(states.at(-1)).toBe("saving");
+  expect(states).not.toContain("saved");
+  owner.session.cancelPendingCommands();
+  expect(await pending).toMatchObject({status: "rejected", code: "canceled"});
+  expect(states.at(-1)).toBe("saved");
+  const next = startPivot();
+  await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+  expect(states.at(-1)).toBe("saving");
+  owner.session.cancelPendingCommands();
+  expect(await next).toMatchObject({status: "rejected", code: "canceled"});
+  expect(states.at(-1)).toBe("saved");
+  expect(backend.save).toHaveBeenCalledOnce(); owner.dispose();
+});
+
+
+it("creates a blank workbook with fresh history behind an old in-flight save", async () => {
+  let release!: () => void, saved: string | null = null;
+  const writes: string[] = [];
+  const backend = {load: async () => saved, save: async (raw: string) => {
+    writes.push(raw); if (writes.length === 1) await new Promise<void>(resolve => {release = resolve;}); saved = raw;
+  }};
+  const options = {backend, runtime: {rows: 20, cols: 10}, onError: vi.fn(), onState: vi.fn()};
+  const owner = await openPersistedWorkbookSession(options), previous = owner.session;
+  await previous.pasteText("42\t=1+2"); await previous.createSheet("Other");
+  await vi.waitFor(() => expect(writes).toHaveLength(1));
+  const replacement = owner.createNewWorkbook();
+  expect(replacement).not.toBe(previous); expect(owner.session).toBe(replacement);
+  expect(replacement.snapshot()).toMatchObject({activeSheetId: "sheet-1", history: {undoDepth: 0, redoDepth: 0}, editing: null});
+  expect(replacement.snapshot().workbook.sheets).toHaveLength(1);
+  expect(replacement.snapshot().workbook.document().sheets["sheet-1"].cells).toEqual([]);
+  expect(() => previous.beginEdit("late")).toThrow("disposed");
+  release(); await owner.flush(); expect(writes).toHaveLength(2);
+  const document = replacement.snapshot().workbook.document(); owner.dispose();
+  const restored = await openPersistedWorkbookSession(options);
+  expect(restored.session.snapshot().workbook.document()).toEqual(document);
+  expect(options.onError).not.toHaveBeenCalled(); restored.dispose();
+});
+
+it("keeps the current workbook when creating its replacement host fails", async () => {
+  let fail = false;
+  const owner = await openPersistedWorkbookSession({backend: {load: async () => null, save: async () => {}}, runtime: {},
+    onError: vi.fn(), onState: vi.fn(), createPivotExecutor: () => {
+      if (fail) throw Error("Unavailable worker pool");
+      return {execute: vi.fn(), dispose: vi.fn()};
+    }});
+  await owner.session.pasteText("keep"); const previous = owner.session, before = previous.snapshot();
+  fail = true; expect(() => owner.createNewWorkbook()).toThrow("Unavailable worker pool");
+  expect(owner.session).toBe(previous); expect(previous.snapshot()).toBe(before);
+  expect(() => owner.replaceDocument(undefined as never)).toThrow("Expected a workbook document");
+  expect(owner.session).toBe(previous); owner.dispose(); await owner.flush();
+});

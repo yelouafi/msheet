@@ -31,3 +31,10 @@ it("downloads XLSX from the version captured before lazy adapter loading", async
   expect((await new RuntimeWorkbookXlsxAdapter({}).import(bytes)).document.sheets["sheet-1"].cells.find(cell => cell.row === 0 && cell.col === 0)?.data.content).toMatchObject({kind: "literal", value: {kind: "number", value: 42}});
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("99"); session.dispose();
 });
+
+
+it("uses the host workbook name with each format's extension", async () => {
+  const session = createWorkbookSession({}, () => {}), names: string[] = [];
+  const save = createWorkbookFileDownload(session, {}, (_bytes, name) => {names.push(name);}, "Lifecycle");
+  await save(); await save("xlsx"); expect(names).toEqual(["Lifecycle.msheet", "Lifecycle.xlsx"]); session.dispose();
+});

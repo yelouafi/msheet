@@ -1,15 +1,16 @@
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
+import type {NativeExportRequest} from "./native-export-worker";
+import {exportRuntimeMsheet} from "@msheet/msheet-format/runtime-export";
 
 const host = self as unknown as {
-  onmessage: ((event: MessageEvent<RuntimeWorkbookDocument>) => void) | null;
+  onmessage: ((event: MessageEvent<NativeExportRequest>) => void) | null;
   postMessage(value: unknown, transfer?: Transferable[]): void;
 };
 host.onmessage = async event => {
   try {
-    const {bytes} = await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).export(event.data);
-    host.postMessage({status: "exported", bytes}, [bytes.buffer as ArrayBuffer]);
+    const {bytes} = exportRuntimeMsheet(event.data.document, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
+    host.postMessage({id: event.data.id, status: "exported", bytes}, [bytes.buffer as ArrayBuffer]);
   } catch (error) {
-    host.postMessage({status: "rejected", message: error instanceof Error ? error.message : "Native export failed."});
+    host.postMessage({id: event.data.id, status: "rejected", message: error instanceof Error ? error.message : "Native export failed."});
   }
 };

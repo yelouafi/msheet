@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ColorPickerMenu } from "./color-picker-menu";
+import { ColorPickerMenu, type ColorPickerChangeResult } from "./color-picker-menu";
 import { ChevronDownIcon } from "./icons";
 import { normalizeDocumentColor } from "./spreadsheet-ui-session";
 import { useDismissibleLayer } from "./use-dismissible-layer";
@@ -65,8 +65,8 @@ export function ColorPickerButton({
   customColors: string[];
   icon: ReactNode;
   placement?: "bottom" | "top";
-  onChange: (color: string | undefined) => void;
-  onRememberCustomColor: (color: string) => void;
+  onChange: (color: string | undefined) => ColorPickerChangeResult;
+  onRememberCustomColor: (color: string) => ColorPickerChangeResult;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);

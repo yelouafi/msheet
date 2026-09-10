@@ -19,3 +19,4 @@ export type {
   XlsxCompatibilityWarningCode,
   XlsxWorkbookFormatErrorCode,
 } from "@msheet/xlsx";
+export type {XlsxBridgeDocument, XlsxBridgePivotTableV6} from "./xlsx-bridge-document";

@@ -21,7 +21,7 @@ test("replacement row and column commands move formulas, undo and persist", asyn
       grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, shiftKey: ${key === "redo"}, bubbles: true, cancelable: true}));})()`);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '3\\t=A1*2');
@@ -38,7 +38,7 @@ test("replacement row and column commands move formulas, undo and persist", asyn
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
     await captureFailure(view, "workbook-structure");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("C1"); await waitForExpression(view, formula, "=B1*2");
   } catch (error) {await captureFailure(view, "workbook-structure-failure"); throw error;}
@@ -65,14 +65,14 @@ test("replacement hidden axes persist, skip during navigation and can be shown a
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, label);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("A2"); await operation("row", "hide");
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "A3");
     await goTo("B1"); await operation("column", "hide");
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "C1");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("A1"); await navigate("ArrowDown", "A3"); await navigate("ArrowRight", "C3");
     await captureFailure(view, "workbook-hidden-axes");
@@ -98,19 +98,20 @@ test("replacement outline controls collapse, persist and expand row and column g
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
   };
   const toggle = async (axis: string, expected: string) => {
+    await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-${axis}-"]')?.disabled === false`, "true");
     await view.evaluate(`(() => {const button = document.querySelector('[data-testid^="workbook-outline-${axis}-"]');
       button.closest('details').open = true; button.focus(); button.click();})()`);
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-${axis}-"]')?.textContent`, expected);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("A2"); await operation("row", "group"); await toggle("row", "Expand rows 2–2");
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "A3");
     await goTo("B1"); await operation("column", "group"); await toggle("column", "Expand columns B–B");
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "C1");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-row-"]')?.textContent`, "Expand rows 2–2");
     await toggle("row", "Collapse rows 2–2"); await toggle("column", "Collapse columns B–B");
@@ -138,7 +139,7 @@ test("replacement context menus preserve selected rows, group and undo from the 
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1200, height: 850, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); const rect = grid.getBoundingClientRect();
       grid.dispatchEvent(new MouseEvent('contextmenu', {clientX: rect.left + 20, clientY: rect.top + 60, bubbles: true, cancelable: true}));})()`);

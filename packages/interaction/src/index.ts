@@ -22,3 +22,4 @@ export {
   type SplitPaneRatioCommand,
 } from "./split-pane-interaction";
 export {WorkbookObjectPointerController, type WorkbookObjectPointerInput, type WorkbookObjectPointerTarget, type WorkbookObjectResizeHandle} from "./workbook-object-pointer";
+export {WorkbookSheetTabPointerController, type WorkbookSheetTabPointer, type WorkbookSheetTabHitTarget, type WorkbookSheetTabDrag} from "./workbook-sheet-tab-pointer";

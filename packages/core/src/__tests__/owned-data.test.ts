@@ -55,3 +55,69 @@ it("keeps scalar rejection and aliases on the allocation-free root path", () => 
   const captured = ownData({value: 1});
   expect(ownData(captured)).toBe(captured);
 });
+
+it("distinguishes completed aliases from references to an active ancestor", () => {
+  const leaf = {value: 1}, branch = {leaf, aliases: [leaf, leaf]};
+  const source = {branch, aliases: [branch, leaf], leaf};
+  const captured = ownData(source);
+  expect(captured.aliases[0]).toBe(captured.branch);
+  expect(captured.aliases[1]).toBe(captured.leaf);
+  expect(captured.branch.leaf).toBe(captured.leaf);
+  expect(captured.branch.aliases[0]).toBe(captured.branch.aliases[1]);
+  expect(captured.leaf).not.toBe(leaf);
+  leaf.value = 8;
+  expect(captured.leaf.value).toBe(1);
+
+  const ancestor: {leaf: typeof leaf; children: unknown[]} = {leaf, children: []};
+  const self: {next?: unknown} = {}; self.next = self;
+  expect(() => ownData({self})).toThrow("acyclic");
+  ancestor.children.push({back: ancestor});
+  expect(() => ownData(ancestor)).toThrow("acyclic");
+  expect(Object.isFrozen(ancestor)).toBe(false);
+  expect(Object.isFrozen(ancestor.children)).toBe(false);
+  ancestor.children.length = 0;
+  const recovered = ownData(ancestor);
+  expect(recovered.leaf.value).toBe(8);
+  expect(recovered.children).toEqual([]);
+  expect(Object.isFrozen(recovered.children)).toBe(true);
+});
+
+it("does not invoke nested accessors or treat a failed capture as owned", () => {
+  const shared = {value: 1}, nested = Object.create(null);
+  let calls = 0;
+  Object.defineProperty(nested, "hidden", {get() {calls++; return shared;}, configurable: true});
+  const source = {first: shared, nested, again: shared};
+  expect(() => ownData(source)).toThrow("accessors");
+  expect(calls).toBe(0);
+  expect(Object.isFrozen(shared)).toBe(false);
+  delete nested.hidden;
+  nested.data = shared;
+  shared.value = 2;
+  const captured = ownData(source);
+  expect(captured.first.value).toBe(2);
+  expect(captured.first).toBe(captured.again);
+  expect(captured.nested.data).toBe(captured.first);
+});
+
+it("preserves the alias topology of seeded acyclic graphs without retaining source nodes", () => {
+  let seed = 0x81ac37;
+  const next = (max: number) => {seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % max;};
+  type Node = {value: number; links: Node[]};
+  for (let sample = 0; sample < 40; sample++) {
+    const nodes: Node[] = [], indices: number[][] = [];
+    for (let index = 0; index < 16; index++) {
+      const links = index ? [next(index), next(index), next(index)] : [];
+      indices.push(links); nodes.push({value: index, links: links.map(prior => nodes[prior])});
+    }
+    const captured = ownData(nodes);
+    for (let index = 0; index < nodes.length; index++) {
+      expect(captured[index]).not.toBe(nodes[index]);
+      expect(captured[index].value).toBe(index);
+      expect(Object.isFrozen(captured[index])).toBe(true);
+      expect(Object.isFrozen(captured[index].links)).toBe(true);
+      for (let link = 0; link < indices[index].length; link++) expect(captured[index].links[link]).toBe(captured[indices[index][link]]);
+      nodes[index].value = -1;
+      expect(captured[index].value).toBe(index);
+    }
+  }
+});

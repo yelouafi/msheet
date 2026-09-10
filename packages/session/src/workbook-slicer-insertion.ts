@@ -12,16 +12,14 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId: string) {
   try {
     const data = workbook.pivotEditor(pivotId);
     if (!data?.retained || data.report.sheetId !== sheetId) return {enabled: false as const, readError: null};
-    const objects = workbook.objects(sheetId), names = new Set(objects.map(object => object.name));
+    const objects = workbook.objects(sheetId);
     const zIndex = objects.reduce((maximum, object) => Math.max(maximum, object.zIndex), 0) + 1;
     if (!Number.isSafeInteger(zIndex)) return {enabled: false as const, readError: null};
-    let index = 1; while (names.has(`Slicer ${index}`)) index++;
-    let timelineIndex = 1; while (names.has(`Timeline ${timelineIndex}`)) timelineIndex++;
-    const definition = {sheetId, name: `Slicer ${index}`, zIndex};
+    const definition = {sheetId, zIndex};
     return ownData({enabled: true as const, readError: null, expectedRevision: workbook.revision,
       fields: data.retained.sourceFields.map(field => ({id: field.id, name: field.name,
-        definition: {...definition, slicer: {sourceId: data.source.id, fieldId: field.id, pivotTableIds: [pivotId], presentation: "list" as const}},
-        timelineDefinition: field.kind === "date" || field.kind === "date-time" ? {...definition, name: `Timeline ${timelineIndex}`, slicer: {sourceId: data.source.id, fieldId: field.id, pivotTableIds: [pivotId], presentation: "timeline" as const, timelineLevel: "month" as const}} : null})),
+        definition: {...definition, name: field.name, slicer: {sourceId: data.source.id, fieldId: field.id, pivotTableIds: [pivotId], presentation: "list" as const}},
+        timelineDefinition: field.kind === "date" || field.kind === "date-time" ? {...definition, name: field.name, slicer: {sourceId: data.source.id, fieldId: field.id, pivotTableIds: [pivotId], presentation: "timeline" as const, timelineLevel: "month" as const}} : null})),
       preferredCell: {row: data.report.anchor.row, col: Math.min(sheet.columns - 1, (data.retained.range?.end.col ?? data.report.anchor.col) + 1)}, objects});
   } catch (error) {return {enabled: false as const, readError: error instanceof Error ? error.message : String(error)};}
 }

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:runtime": "tsc -b && vite build --mode workbook-runtime --outDir ../../.tmp/workbook-runtime-dist --emptyOutDir",
+    "build:runtime": "npm run build",
     "build:report": "tsc -b && vite build --mode analyze",
     "preview": "vite preview",
     "test": "vitest run",
@@ -18,9 +18,9 @@
     "bench:formula:sweeps": "vitest bench src/engine/__benchmarks__/function-hotspots-sweep.bench.ts",
     "bench:pivot:worker": "bun test ./tests/webview/pivot-performance.test.ts",
     "bench:persistence": "bun test ./tests/webview/persistence-performance.test.ts",
-    "test:webview:release": "bun test ./tests/webview/release-lifecycle.test.ts",
-    "test:webview:runtime-release": "npm run build:runtime && bun test ./tests/webview/runtime-release.test.ts",
-    "test:webview:clipboard": "MSHEET_SYSTEM_CLIPBOARD_TESTS=1 bun test ./tests/webview/system-clipboard.test.ts",
+    "test:webview:release": "npm run build && for test_file in tests/webview/runtime-release*.test.ts; do bun test \"$test_file\" || exit 1; done",
+    "test:webview:runtime-release": "npm run test:webview:release",
+    "test:webview:clipboard": "npm run build && MSHEET_SYSTEM_CLIPBOARD_TESTS=1 MSHEET_SYSTEM_CLIPBOARD_EXTERNAL=1 bun test ./tests/webview/system-clipboard.test.ts",
     "test:webview:smoke": "for test_file in tests/webview/smoke-*.test.ts; do bun test \"$test_file\" || exit 1; done",
     "test:webview": "for test_file in tests/webview/*.test.ts; do bun test \"$test_file\" || exit 1; done"
   },

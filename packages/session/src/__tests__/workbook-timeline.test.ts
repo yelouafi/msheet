@@ -12,7 +12,7 @@ async function fixture(dates = ["45292", "45306", "45323", "45383"], displayForm
   const read = getWorkbookSlicerInsertionReadModel(session.snapshot(), "pivot-1");
   if (!read.enabled || !read.fields[0].timelineDefinition) throw new Error("Expected timeline insertion");
   expect(read.fields[1].timelineDefinition).toBeNull();
-  expect(read.fields[0].timelineDefinition.name).toBe("Timeline 1");
+  expect(read.fields[0].timelineDefinition.name).toBe("Date");
   expect((await session.execute({kind: "session.insertSlicer", expectedRevision: read.expectedRevision, definition: {...read.fields[0].timelineDefinition,
     anchor: {cell: {row: 3, col: 5}, offsetX: 0, offsetY: 0, width: 420, height: 190}}})).status).toBe("committed");
   return session;

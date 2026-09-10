@@ -23,7 +23,7 @@ test("replacement cell controls shift all four directions with formulas, history
       grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, shiftKey: ${redo}, bubbles: true, cancelable: true}));})()`);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '3\\t=A1*2');
@@ -42,7 +42,7 @@ test("replacement cell controls shift all four directions with formulas, history
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
     await captureFailure(view, "workbook-cell-shifts");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("B1"); await waitForExpression(view, formula, "=A1*2");
   } catch (error) {await captureFailure(view, "workbook-cell-shifts-failure"); throw error;}

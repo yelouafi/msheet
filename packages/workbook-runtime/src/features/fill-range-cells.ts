@@ -22,13 +22,14 @@ type Fill = {readonly kind: "copy"} | {
 };
 /** Detached cell participant. The command owner must still compose protection,
  * formula bindings, borders and range rules before publishing the result. */
-export function fillRangeCells(sheet: {readonly cells: CellStore<AuthoredCell>; readonly sourceCells?: CellStore<AuthoredCell>; readonly name: string; readonly rows: number; readonly cols: number},
+export function* planFillRangeCells(sheet: {readonly cells: CellStore<AuthoredCell>; readonly sourceCells?: CellStore<AuthoredCell>; readonly name: string; readonly rows: number; readonly cols: number},
   range: Immutable<CellRange>, direction: FillDirection, fill: Fill, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, copyCommentThread?: (thread: Immutable<CellCommentThread>) => Immutable<CellCommentThread>) {
+  let work = 0;
   const geometry = prepareFillRangeGeometry(range, direction, sheet, budget);
   const editor = new CellEditor<AuthoredCell>(sheet.cells), target = geometry.target;
   const transferRanges: RectBounds[] = [];
-  const finish = () => ({...editor.finish(), geometry, transferRanges: ownData(transferRanges)});
-  if (!target) return finish();
+  function* finish() {return {...(yield* editor.planFinish()), geometry, transferRanges: ownData(transferRanges)};}
+  if (!target) return yield* finish();
   // Copy applies to blank cells too, even when no authored data changes.
   if (fill.kind === "copy") transferRanges.push(target);
   const visit = () => budget.charge("maxCellReads", 1);
@@ -36,15 +37,18 @@ export function fillRangeCells(sheet: {readonly cells: CellStore<AuthoredCell>; 
     // Clear only stored targets: empty source lanes do not enumerate blank space.
     for (const [row, col] of storedCellsInRange(sheet.cells, target.topLeft.row, target.topLeft.col,
       target.bottomRight.row, target.bottomRight.col, visit)) {
+      if (++work % 128 === 0) yield;
       budget.charge("maxMaterializedCells", 1); editor.delete(row, col);
     }
   }
   const source = geometry.source;
   for (const [row, col, cell] of storedCellsInRange(sheet.sourceCells === undefined ? sheet.cells : sheet.sourceCells, source.topLeft.row, source.topLeft.col,
     source.bottomRight.row, source.bottomRight.col, visit)) {
+    if (++work % 128 === 0) yield;
     const seed = fill.kind === "series" ? fill.readSeed({row, col}, cell) : null;
     let run: RectBounds | undefined;
     for (let index = target.topLeft[geometry.axis]; index <= target.bottomRight[geometry.axis]; index++) {
+      if (++work % 128 === 0) yield;
       budget.charge("maxCellReads", 1);
       const destination = {row, col, [geometry.axis]: index};
       let content: Immutable<CellContent>;
@@ -70,5 +74,12 @@ export function fillRangeCells(sheet: {readonly cells: CellStore<AuthoredCell>; 
       editor.set(destination.row, destination.col, previous.present && equalData(previous.value, next) ? previous.value : next);
     }
   }
-  return finish();
+  return yield* finish();
+}
+
+export function fillRangeCells(...args: Parameters<typeof planFillRangeCells>) {
+  const plan = planFillRangeCells(...args);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

@@ -28,6 +28,27 @@ export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookSt
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, executor: PivotComputationExecutor | undefined, schedule?: WorkbookPreparationScheduler, copyOrigins?: WorksheetCopyOrigins): Result | Pending {
   const budget = createCalculationBudget(limits), now = new Date(), cache = createPivotCalculationCache();
   const document = initialBase.state.document;
+  const cellInput = command.kind === "cells.write" || command.kind === "cells.edit" || command.kind === "cells.editMany";
+  let structuralConflict = false;
+  const sameCellInputBase = (base: Version<WorkbookState>) => {
+    // Pivot lifecycle changes do not relocate authored cell inputs. Revalidate
+    // the command against current reports, sources and generated regions while
+    // retaining the original worksheet/semantic preconditions.
+    for (const key of Object.keys(document) as (keyof typeof document)[]) {
+      budget.charge("maxCellReads", 1);
+      if (key !== "sheets" && key !== "pivotTables" && key !== "pivotSources" && key !== "sheetObjects"
+        && document[key] !== base.state.document[key]) return false;
+    }
+    for (const id of document.sheetOrder) {
+      const before = document.sheets[id], after = base.state.document.sheets[id];
+      if (!after || after.gridRows < before.gridRows || after.gridCols < before.gridCols) return false;
+      for (const key of Object.keys(before) as (keyof typeof before)[]) {
+        budget.charge("maxCellReads", 1);
+        if (key !== "gridRows" && key !== "gridCols" && before[key] !== after[key]) return false;
+      }
+    }
+    return true;
+  };
   const sameDefinitionOwners = (base: Version<WorkbookState>) => {
     if (base.state.document.settings.locale !== document.settings.locale) return false;
     let ids: readonly string[];
@@ -84,8 +105,9 @@ export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookSt
   };
   const prepare = (base: Version<WorkbookState>): Result | Pending => {
     try {
+      if (structuralConflict) return {status: "rejected", code: "stale", message: "Worksheet coordinates changed while this edit was calculating."};
       if (base !== initialBase && !(command.kind === "pivot.setDefinitions" || command.kind === "slicer.setSelection"
-        ? sameDefinitionOwners(base) : sameAuthoredState(base)))
+        ? sameDefinitionOwners(base) : cellInput ? sameCellInputBase(base) : sameAuthoredState(base)))
         return {status: "rejected", code: "stale", message: "Authored workbook data changed while this command was calculating."};
       const currentCommand = base === initialBase ? command : command.kind === "workbook.batch"
         ? {...command, commands: command.commands.map(child => transfer(child, base))} : transfer(command, base);
@@ -93,7 +115,23 @@ export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookSt
       let first = plan.next();
       while (!schedule && !first.done && first.value === undefined) first = plan.next();
       if (first.done) return first.value;
-      return {status: "pending", ...startPivotCalculationPlan(plan, executor, first, cache, schedule), reprepare: prepare};
+      return {status: "pending", ...startPivotCalculationPlan(plan, executor, first, cache, schedule), reprepare: prepare,
+        ...(cellInput ? {restartOnPublication: (latest: Version<WorkbookState>, effects?: Immutable<WorkbookCommandEffects>) => {
+          if (effects?.structure.length) {structuralConflict = true; return true;}
+          if (latest.state.document.pivotTables !== base.state.document.pivotTables
+            || latest.state.document.pivotSources !== base.state.document.pivotSources) return true;
+          try {
+            return Object.values(base.state.document.pivotTables).some(pivot => {
+              budget.charge("maxCellReads", 1);
+              return base.state.document.pivotSources[pivot.sourceId]?.refreshPolicy === "onSourceChange"
+                && latest.state.calculation.pivots[pivot.id] !== base.state.calculation.pivots[pivot.id];
+            });
+          } catch (error) {
+            // Re-preparation returns the exhausted budget as a typed rejection.
+            if (error instanceof CalculationLimitError) return true;
+            throw error;
+          }
+        }} : {})};
     } catch (error) {
       if (error instanceof StaleExpectation) return {status: "rejected", code: error.code, message: error.message};
       if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

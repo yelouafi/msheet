@@ -30,7 +30,7 @@ test("cut insertion menus shift down and right with references, undo and saved r
       grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, shiftKey: ${redo}, bubbles: true, cancelable: true}));})()`);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await paste("3\t=A1*2"); await waitForExpression(view, formula, "3");
     await goTo("E5"); await paste("lane"); await waitForExpression(view, formula, "lane");
@@ -66,7 +66,7 @@ test("cut insertion menus shift down and right with references, undo and saved r
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
     await captureFailure(view, "workbook-insert-cut-result");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("G5"); await waitForExpression(view, formula, "=F5*2");
     await goTo("E5"); await waitForExpression(view, formula, "lane");

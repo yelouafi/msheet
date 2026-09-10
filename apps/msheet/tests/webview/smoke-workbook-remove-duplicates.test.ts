@@ -19,7 +19,7 @@ test("replacement duplicate dialog selects keys and persists compaction through 
     await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, input);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("A1");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
@@ -40,7 +40,7 @@ test("replacement duplicate dialog selects keys and persists compaction through 
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
     await expectInput("A3", "Coffee");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await expectInput("A3", "Coffee"); await expectInput("A4", "");
   } catch (error) {await captureFailure(view, "workbook-remove-duplicates-failure"); throw error;}

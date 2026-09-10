@@ -50,12 +50,19 @@ export async function openPersistedWorkbookSession(options: {
   let scheduled: {cancel?: () => void} | null = null;
   let disposed = false;
   let state: WorkbookPersistenceState = "idle";
+  let reportedState: WorkbookPersistenceState | undefined;
   const reportError = (error: unknown) => {
     if (!disposed) {try {onError(error);} catch { /* Host reporting cannot stop the save queue. */ }}
   };
   const reportState = (next: WorkbookPersistenceState) => {
     state = next;
-    if (!disposed) {try {onState(next);} catch (error) {reportError(error);}}
+    // A saved previous revision does not mean a newly submitted command is safe
+    // to abandon. Keep errors visible; cancellation restores the prior save state.
+    const visible = next !== "error" && session.snapshot().pendingCommandCount > 0 ? "saving" : next;
+    if (!disposed && reportedState !== visible) {
+      reportedState = visible;
+      try {onState(visible);} catch (error) {reportError(error);}
+    }
   };
   const pump = (): void => {
     if (running || !pending) return;
@@ -101,7 +108,7 @@ export async function openPersistedWorkbookSession(options: {
     pump();
   };
   const observe = () => session.subscribe(snapshot => {
-    if (snapshot.workbook.revision === observedRevision) return;
+    if (snapshot.workbook.revision === observedRevision) {reportState(state); return;}
     observedRevision = snapshot.workbook.revision;
     pending = snapshot.workbook;
     reportState("saving"); schedulePump();
@@ -112,6 +119,16 @@ export async function openPersistedWorkbookSession(options: {
     reportState("saving"); pump();
     while (running) await running;
   } else reportState(raw === null ? "idle" : "saved");
+  const replaceOwned = (loaded: ReturnType<typeof openSession>) => {
+    const previous = owned;
+    unsubscribe(); owned = loaded; session = owned.session;
+    observedRevision = session.snapshot().workbook.revision;
+    unsubscribe = observe();
+    pending = session.snapshot().workbook;
+    previous.dispose();
+    reportState("saving"); schedulePump();
+    return session;
+  };
   return {
     get session() {return session;},
     migratedLegacy,
@@ -119,15 +136,12 @@ export async function openPersistedWorkbookSession(options: {
      * The existing save pump serializes old in-flight writes before this version. */
     replaceDocument(document: RuntimeWorkbookDocument): WorkbookSession {
       if (disposed) throw new Error("Workbook persistence is disposed.");
-      const loaded = openSession(document);
-      const previous = owned;
-      unsubscribe(); owned = loaded; session = owned.session;
-      observedRevision = session.snapshot().workbook.revision;
-      unsubscribe = observe();
-      pending = session.snapshot().workbook;
-      previous.dispose();
-      reportState("saving"); schedulePump();
-      return session;
+      if (document === undefined) throw new TypeError("Expected a workbook document.");
+      return replaceOwned(openSession(document));
+    },
+    createNewWorkbook(): WorkbookSession {
+      if (disposed) throw new Error("Workbook persistence is disposed.");
+      return replaceOwned(openSession());
     },
     retry(): void {
       if (disposed || state !== "error") return;

@@ -20,8 +20,8 @@ export function ownData<T>(input: T): Immutable<T> {
     return input as Immutable<T>;
   }
   if (owned.has(input)) return input as Immutable<T>;
-  const copies = new WeakMap<object, object>();
-  const visiting = new WeakSet<object>();
+  // A null entry marks an active traversal; completed entries preserve aliases.
+  const copies = new WeakMap<object, object | null>();
   function visit(value: unknown): unknown {
     if (value === null || typeof value !== "object") {
       if (typeof value === "function" || typeof value === "symbol") {
@@ -30,17 +30,16 @@ export function ownData<T>(input: T): Immutable<T> {
       return value;
     }
     if (owned.has(value)) return value;
-    if (visiting.has(value)) throw new TypeError("Owned data must be acyclic.");
     const previous = copies.get(value);
-    if (previous) return previous;
+    if (previous === null) throw new TypeError("Owned data must be acyclic.");
+    if (previous !== undefined) return previous;
     const array = Array.isArray(value);
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== null && prototype !== Object.prototype && !(array && prototype === Array.prototype)) {
       throw new TypeError("Owned data require plain records and arrays.");
     }
     const copy: object = array ? [] : Object.create(null);
-    copies.set(value, copy);
-    visiting.add(value);
+    copies.set(value, null);
     for (const key of Reflect.ownKeys(value)) {
       if (typeof key === "symbol") throw new TypeError("Owned data cannot contain symbol keys.");
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
@@ -55,7 +54,7 @@ export function ownData<T>(input: T): Immutable<T> {
       else (copy as Record<string, unknown>)[key] = captured;
     }
     if (array) Object.defineProperty(copy, "length", { value: (value as unknown[]).length });
-    visiting.delete(value);
+    copies.set(value, copy);
     Object.freeze(copy);
     owned.add(copy);
     return copy;

@@ -9,6 +9,7 @@ export function getWorkbookToolbarSheetViewReadModel(snapshot: WorkbookSessionSn
   const enabled = !snapshot.editing, hasFrozenPanes = frozenRows > 0 || frozenColumns > 0;
   const freeze = (rows: number, cols: number) => ({kind: "sheet.setFreeze" as const, sheetId, rows, cols});
   return ownData({
+    split: {enabled: !snapshot.editing || !hasFrozenPanes, prepareCommand: hasFrozenPanes ? freeze(0, 0) : null},
     freeze: {enabled, frozenRows, frozenColumns, hasFrozenPanes, options: [
       {id: "freeze-panes" as const, enabled, active: frozenRows > 0 && frozenColumns > 0,
         command: freeze(snapshot.selection.activeCell.row, snapshot.selection.activeCell.col)},

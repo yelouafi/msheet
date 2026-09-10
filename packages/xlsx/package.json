@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./format": "./src/xlsx-workbook.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -54,6 +54,15 @@ function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardRead
   return stringifyTSV(rows);
 }
 export function captureWorkbookClipboard(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>, mode: "copy" | "cut" = "copy") {
+  return captureSelectionSource(workbook, sheetId, selection, mode, true);
+}
+/** Format painting captures rich source metadata without building browser clipboard text. */
+export function captureWorkbookFormatting(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>) {
+  const captured = captureSelectionSource(workbook, sheetId, selection, "copy", false);
+  if (captured.status === "rejected") return captured;
+  return {status: "captured" as const, source: captured.source, readModel: captured.readModel};
+}
+function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>, mode: "copy" | "cut", includeText: boolean) {
   try {
     let work = 0;
     const ranges = coalesceSelectionRanges(selection.ranges, {charge(units) {
@@ -74,7 +83,7 @@ export function captureWorkbookClipboard(workbook: WorkbookSnapshot, sheetId: st
     if (rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / cols) throw new RangeError("Clipboard text contains too many cells.");
     const readModel = ownData({mode, sheetId, range, ranges, rows, cols, ...(mode === "cut" ? {cutRevision: workbook.revision} : {})});
     const captures = ranges.map(range => workbook.captureRange(sheetId, range));
-    const text = clipboardText(workbook, readModel);
+    const text = includeText ? clipboardText(workbook, readModel) : "";
     const source: WorkbookClipboardSource = Object.freeze({readModel, captures: Object.freeze(captures), ...(mode === "cut" ? {cutRevision: workbook.revision} : {})});
     return {status: "captured" as const, source, text, readModel};
   } catch (error) {

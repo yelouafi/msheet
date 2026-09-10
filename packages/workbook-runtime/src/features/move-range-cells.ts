@@ -1,3 +1,4 @@
+import type {ReferenceMoveCellFields} from "./reference-move-contract";
 import {isCoordInBounds, type RectBounds} from "@msheet/core/bounds";
 import type {CellCoord} from "@msheet/core/types";
 import {CellEditor, readStoredCell, storedCells, storedCellsInRange, type CellStore} from "../internal/cell-store";
@@ -23,13 +24,15 @@ interface MoveSheetCells {
 /** Detached authored-cell changes for a contiguous move. All reads use the
  * original stores, including formulas elsewhere in the workbook. The command
  * root still owns protection, generated regions, bindings, metadata and commit. */
-export function moveRangeCells(sheets: readonly MoveSheetCells[], sourceSheetId: string, targetSheetId: string,
+export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceSheetId: string, targetSheetId: string,
   bounds: Immutable<RectBounds>, start: Readonly<CellCoord>, budget: CalculationBudget,
   nameScope: MoveFormulaNameScope, registry: FormulaFunctionRegistryReadView) {
   if (nameScope.sourceSheetId !== sourceSheetId || nameScope.targetSheetId !== targetSheetId)
     throw new TypeError("Cell move name scope does not match the source and destination.");
+  let work = 0;
   const byId = new Map<string, MoveSheetCells>();
   for (const sheet of sheets) {
+    if (++work % 128 === 0) yield;
     budget.charge("maxCellReads", 1);
     if (byId.has(sheet.id)) throw new TypeError("Cell move requires unique worksheet identities.");
     byId.set(sheet.id, sheet);
@@ -53,9 +56,11 @@ export function moveRangeCells(sheets: readonly MoveSheetCells[], sourceSheetId:
   for (const [sheet, range] of [[source, bounds], [target, targetBounds]] as const)
     for (const [row, col] of storedCellsInRange(sheet.cells, range.topLeft.row, range.topLeft.col,
       range.bottomRight.row, range.bottomRight.col, visit)) {
+      if (++work % 128 === 0) yield;
       budget.charge("maxMaterializedCells", 1); editorFor(sheet).delete(row, col);
     }
   for (const sheet of sheets) for (const [row, col, cell] of storedCells(sheet.cells)) {
+    if (++work % 128 === 0) yield;
     visit();
     const moves = sheet.id === source.id && isCoordInBounds(bounds, {row, col});
     if (!moves && sheet.id === target.id && isCoordInBounds(targetBounds, {row, col})) continue;
@@ -69,14 +74,24 @@ export function moveRangeCells(sheets: readonly MoveSheetCells[], sourceSheetId:
       content = {kind: "formula", formula: rewriteMovedFormulaNames(content.formula, nameScope, budget, registry)};
     const previous = readStoredCell(destination.cells, at.row, at.col);
     const link = moveCellHyperlink(cell.hyperlink, {sourceSheetId, targetSheetId, targetSheetName: target.name, bounds, start}, budget);
-    const next = createCellTransferRecord({operation: "move", source: link === cell.hyperlink ? cell : {...cell, hyperlink: link},
-      destination: previous.present ? previous.value : undefined, content});
+    const references = {content, hyperlink: link} satisfies ReferenceMoveCellFields;
+    const next = createCellTransferRecord({operation: "move", source: link === cell.hyperlink ? cell : {...cell, hyperlink: references.hyperlink},
+      destination: previous.present ? previous.value : undefined, content: references.content});
     if (!moves && equalData(cell, next)) continue;
     budget.charge("maxMaterializedCells", 1);
     editorFor(destination).set(at.row, at.col, previous.present && equalData(previous.value, next) ? previous.value : next);
   }
-  return [...editors].flatMap(([sheetId, editor]) => {
-    const result = editor.finish();
-    return result.changes.length ? [{sheetId, ...result}] : [];
-  });
+  const results = [];
+  for (const [sheetId, editor] of editors) {
+    const result = yield* editor.planFinish();
+    if (result.changes.length) results.push({sheetId, ...result});
+  }
+  return results;
+}
+
+export function moveRangeCells(...args: Parameters<typeof planMoveRangeCells>) {
+  const plan = planMoveRangeCells(...args);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

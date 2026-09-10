@@ -30,3 +30,27 @@ it("replaces a workbook with the same chart ID without reading or editing its re
   expect(onClose).not.toHaveBeenCalled();
   view.unmount(); first.dispose(); second.dispose();
 });
+
+it("applies a custom series color before remembering it and restores both through history", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.pasteText("Month\tSales\nJan\t10\nFeb\t20");
+  await session.execute({kind: "chart.create", definition: {sheetId: "sheet-1", name: "Chart", zIndex: 0,
+    anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200},
+    chart: {source: {kind: "range", sheetId: "sheet-1", orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}}}}});
+  session.selectSheetObject("object-1");
+  const view = render(<WorkbookChartEditorPanel session={session} objectId="object-1" onClose={() => {}} returnFocusToGrid={() => {}} />);
+  await waitFor(() => expect(view.getByTestId("chart-editor-series-toggle-0")).toBeTruthy());
+  fireEvent.click(view.getByTestId("chart-editor-series-toggle-0"));
+  fireEvent.click(view.getByRole("button", {name: "Sales fill color"}));
+  const before = session.snapshot().workbook.document();
+  fireEvent.change(view.getByTestId("chart-series-fill-color-more-input-0"), {target: {value: "#ff8800"}});
+  await waitFor(() => expect(session.snapshot().workbook.object("object-1")?.chart?.series?.[0]?.style?.fill?.color).toBe("#ff8800"));
+  await waitFor(() => expect(session.snapshot().workbook.document().customColors).toContain("#ff8800"));
+  expect(view.queryByRole("alert")).toBeNull();
+  const after = session.snapshot().workbook.document();
+  await session.undo();
+  expect(session.snapshot().workbook.object("object-1")?.chart?.series?.[0]?.style?.fill?.color).toBe("#ff8800");
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  await session.redo(); await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  view.unmount(); session.dispose();
+});

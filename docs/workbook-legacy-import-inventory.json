@@ -19,7 +19,7 @@
     {
       "file": "packages/msheet-format/package.json",
       "package": "@msheet/msheet-format",
-      "section": "dependencies",
+      "section": "devDependencies",
       "name": "@msheet/workbook",
       "version": "1.0.0"
     },
@@ -40,7 +40,7 @@
     {
       "file": "packages/workbook-xlsx/package.json",
       "package": "@msheet/workbook-xlsx",
-      "section": "dependencies",
+      "section": "devDependencies",
       "name": "@msheet/workbook",
       "version": "1.0.0"
     }
@@ -56,19 +56,6 @@
         {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/browser-persistence/serialization.ts",
-      "line": 1,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "app-consumer",
-      "bindings": [
-        {
-          "name": "PersistedState",
-          "kind": "type"
         }
       ]
     },
@@ -130,19 +117,6 @@
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "PersistedState",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/store/persistence.ts",
-      "line": 1,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "app-consumer",
       "bindings": [
         {
           "name": "PersistedState",
@@ -439,6 +413,19 @@
       ]
     },
     {
+      "file": "packages/msheet-format/src/__tests__/legacy-native-document-contract.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
       "file": "packages/msheet-format/src/__tests__/legacy-native-pivots.test.ts",
       "line": 2,
       "specifier": "@msheet/workbook",
@@ -579,8 +566,90 @@
       ]
     },
     {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-border-owners.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-chart-defaults.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        }
+      ]
+    },
+    {
       "file": "packages/msheet-format/src/__tests__/runtime-legacy-import.test.ts",
       "line": 6,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-partial-table-style.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-table-content.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-validation-defaults.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-native-numeric-backend.test.ts",
+      "line": 5,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
@@ -601,32 +670,6 @@
         {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "packages/msheet-format/src/msheet-adapter.ts",
-      "line": 1,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "native-format-and-migration",
-      "bindings": [
-        {
-          "name": "WorkbookDocument",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/msheet-format/src/native-workbook.ts",
-      "line": 1,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "native-format-and-migration",
-      "bindings": [
-        {
-          "name": "WorkbookDocument",
-          "kind": "type"
         }
       ]
     },
@@ -3294,6 +3337,19 @@
       ]
     },
     {
+      "file": "packages/workbook-xlsx/src/__tests__/fixtures/runtime-adapter-parity.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
       "file": "packages/workbook-xlsx/src/__tests__/insert-copy-cells-roundtrip.test.ts",
       "line": 4,
       "specifier": "@msheet/workbook",
@@ -3411,8 +3467,21 @@
       ]
     },
     {
+      "file": "packages/workbook-xlsx/src/__tests__/runtime-xlsx-table-content.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
       "file": "packages/workbook-xlsx/src/__tests__/spreadsheetml-pivot-tables.test.ts",
-      "line": 22,
+      "line": 23,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
@@ -3450,6 +3519,23 @@
       ]
     },
     {
+      "file": "packages/workbook-xlsx/src/__tests__/xlsx-bridge-document-contract.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "PersistedSpreadsheetPivotTableV6",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
       "file": "packages/workbook-xlsx/src/__tests__/xlsx-codec.test.ts",
       "line": 19,
       "specifier": "@msheet/workbook",
@@ -3473,92 +3559,6 @@
           "name": "SpreadsheetEngine",
           "kind": "value"
         },
-        {
-          "name": "WorkbookDocument",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/workbook-xlsx/src/workbook-xlsx-adapter.ts",
-      "line": 1,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "legacy-xlsx-adapter",
-      "bindings": [
-        {
-          "name": "WorkbookDocument",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/workbook-xlsx/src/xlsx-codec-cells-styles.ts",
-      "line": 34,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "legacy-xlsx-adapter",
-      "bindings": [
-        {
-          "name": "WorkbookDocument",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/workbook-xlsx/src/xlsx-codec-charts-images.ts",
-      "line": 22,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "legacy-xlsx-adapter",
-      "bindings": [
-        {
-          "name": "PersistedSpreadsheetPivotTableV6",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookDocument",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/workbook-xlsx/src/xlsx-codec-pivots.ts",
-      "line": 30,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "legacy-xlsx-adapter",
-      "bindings": [
-        {
-          "name": "PersistedSpreadsheetPivotTableV6",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookDocument",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/workbook-xlsx/src/xlsx-codec-validations.ts",
-      "line": 14,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "legacy-xlsx-adapter",
-      "bindings": [
-        {
-          "name": "WorkbookDocument",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/workbook-xlsx/src/xlsx-codec.ts",
-      "line": 23,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "legacy-xlsx-adapter",
-      "bindings": [
         {
           "name": "WorkbookDocument",
           "kind": "type"

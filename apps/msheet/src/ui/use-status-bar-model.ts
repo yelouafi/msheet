@@ -1,22 +1,10 @@
-import type {
-  SpreadsheetSettings,
-  SpreadsheetStatusBarReadModel,
-} from "./spreadsheet-ui-session";
+import type {StatusBarUiModel} from "./StatusBarContent";
+export type {StatusBarUiModel} from "./StatusBarContent";
 import {
   getSpreadsheetSessionRuntimeBinding,
   subscribeSpreadsheetSessionRuntimeInvalidation,
 } from "../store/spreadsheet-session-runtime-binding";
 import { useFocusedExternalModel } from "./use-focused-external-model";
-
-export interface StatusBarUiModel extends SpreadsheetStatusBarReadModel,
-  Pick<
-    SpreadsheetSettings,
-    | "dateOrderPreference"
-    | "decimalSeparator"
-    | "functionLanguage"
-    | "locale"
-    | "thousandsSeparator"
-  > {}
 
 function getStatusBarReadModel(): StatusBarUiModel {
   const { session } = getSpreadsheetSessionRuntimeBinding();

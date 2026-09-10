@@ -1,0 +1,95 @@
+import {AppMenuBarContent, type AppMenuCommand} from "./AppMenuBarContent";
+import {getUiStrings} from "./ui-messages";
+import {useMemo, useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {getWorkbookCommandCatalogReadModel, type WorkbookConfirmedMergeCommand, type WorkbookSession} from "./spreadsheet-ui-session";
+import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
+import {CommandFinder, type CommandFinderItem} from "./CommandFinder";
+import {getWorkbookCommandFinderItems} from "./workbook-command-finder-items";
+import {WorkbookMergeConfirmation} from "./WorkbookMergeControls";
+import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
+import {openSafeHyperlinkUrl} from "./hyperlink-browser";
+import type {DisplayLanguageSetting} from "./display-language";
+
+export interface WorkbookFinderHostCommand extends CommandFinderItem {
+  /** App-owned dialogs, renderer controls and browser effects only. */
+  readonly checked?: boolean;
+  readonly radioGroup?: string;
+  readonly run: () => void | Promise<void>;
+}
+
+/** Remain mounted while closed so merge confirmation and async dispatch retain their lifetime. */
+export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, displayLanguage, onOutcome, onError, returnFocusToSheet, showMenuBar = false}: {
+  showMenuBar?: boolean;
+  session: WorkbookSession; controller: WorkbookInteractionController; open: boolean; onClose: () => void;
+  hostCommands: readonly WorkbookFinderHostCommand[]; displayLanguage?: DisplayLanguageSetting;
+  onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToSheet: () => void;
+}) {
+  const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const {t} = getUiStrings(displayLanguage);
+  const catalog = useMemo(() => open || menuOpen ? getWorkbookCommandCatalogReadModel(snapshot) : null, [open, menuOpen, snapshot]);
+  const [confirmation, setConfirmation] = useState<WorkbookConfirmedMergeCommand | null>(null);
+  const lifetime = useRef(0), pending = useRef(false);
+  const latestHostCommands = useRef(hostCommands); latestHostCommands.current = hostCommands;
+  useEffect(() => {lifetime.current++; pending.current = false; setConfirmation(null); return () => {lifetime.current++;};}, [session]);
+  useEffect(() => {
+    if (catalog && catalog.preparation.cellShifts.canCheck && catalog.preparation.cellShifts.status === "unchecked") {
+      const epoch = lifetime.current;
+      void session.requestCellShiftAvailability().catch(error => {if (epoch === lifetime.current) onError(error);});
+    }
+  }, [open, session, snapshot, catalog?.preparation.cellShifts.canCheck, catalog?.preparation.cellShifts.status, onError]);
+  const execute = async (id: string) => {
+    if (pending.current) return;
+    const current = session.snapshot(), item = getWorkbookCommandCatalogReadModel(current).items.find(item => item.id === id);
+    const epoch = lifetime.current, alive = () => epoch === lifetime.current;
+    pending.current = true;
+    try {
+      if (!item) {
+        const host = latestHostCommands.current.find(item => item.id === id);
+        if (host?.enabled) await host.run();
+      } else if (item.enabled) {
+        if (item.confirmationCommand?.kind === "session.confirmMerge") {setConfirmation(item.confirmationCommand); return;}
+        const operation = item.operation;
+        if (operation?.kind === "formatPainter") {
+          onOutcome(controller.startFormatPainting());
+        } else if (operation?.kind === "formulaSuggestion") {
+          session.startFormulaSuggestion(operation.function);
+        } else if (operation?.kind === "history") {
+          const result = await controller.dispatch({kind: operation.direction});
+          if (alive()) onOutcome(result);
+        } else if (operation?.kind === "clipboard") {
+          const result = await runWorkbookContextClipboard(operation.mode, controller, () => {
+            const next = session.snapshot();
+            return alive() && next.activeSheetId === current.activeSheetId && next.selection === current.selection
+              && next.workbook.revision === current.workbook.revision && next.editing === current.editing;
+          }, returnFocusToSheet);
+          if (alive()) onOutcome(result);
+        } else if (operation?.kind === "openHyperlink") {
+          const destination = operation.destination;
+          if (destination.kind === "external") openSafeHyperlinkUrl(destination.url);
+          else session.select(destination.sheetId, destination.selection);
+        } else if (item.command) {
+          const result = await session.execute(item.command);
+          if (alive()) onOutcome(result);
+        }
+      }
+    } catch (error) {if (alive()) onError(error);}
+    finally {if (alive()) pending.current = false;}
+  };
+  const commands = catalog ? [...getWorkbookCommandFinderItems(catalog.items, displayLanguage), ...hostCommands.map(({run: _run, ...item}) => item)] : [];
+  const menuCommands: AppMenuCommand[] = commands.map(command => {
+    const semantic = catalog?.items.find(item => item.id === command.id);
+    const host = hostCommands.find(item => item.id === command.id);
+    const radioGroup = command.id.startsWith("format-number-") ? "number-format"
+      : command.id.startsWith("format-font-size-") ? "font-size" : host?.radioGroup;
+    return {...command, checked: semantic?.active ?? host?.checked, radioGroup,
+      run: () => {returnFocusToSheet(); void execute(command.id);}};
+  });
+  return <>
+    {showMenuBar ? <AppMenuBarContent commands={menuCommands} t={t} onOpenChange={setMenuOpen} /> : null}
+    <CommandFinder open={open} commands={commands} displayLanguage={displayLanguage}
+      onClose={() => {onClose(); returnFocusToSheet();}} onExecute={id => {void execute(id);}} />
+    {confirmation ? <WorkbookMergeConfirmation session={session} command={confirmation} displayLanguage={displayLanguage}
+      onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToSheet} onClose={() => {setConfirmation(null); returnFocusToSheet();}} /> : null}
+  </>;
+}

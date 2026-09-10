@@ -1,7 +1,7 @@
 import {expect, it, vi} from "vitest";
-import {createWorkbookRuntime, loadWorkbookRuntime} from "../index";
+import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "../index";
 
-it("can cancel relocation before formula evaluation and retry with exact references and history", async () => {
+it.each(["splice", "move", "copy", "fill", "sort"] as const)("can cancel %s before formula evaluation and retry with exact references and history", async operation => {
   let evaluations = 0;
   const formulaFunctionPacks = [{functions: [{id: "watch", canonicalName: "WATCH", category: "test",
     impl: () => {evaluations++; return {kind: "number" as const, value: 7};}}]}];
@@ -26,7 +26,16 @@ it("can cancel relocation before formula evaluation and retry with exact referen
     const before = runtime.snapshot();
     let publications = 0;
     runtime.subscribe(() => publications++);
-    const command = {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "row", operation: "insert", index: 0, count: 1} as const;
+    const command: WorkbookCommand = operation === "splice"
+      ? {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "row", operation: "insert", index: 0, count: 1} as const
+      : operation === "sort" ? {kind: "range.sort", sheetId: "sheet-1", hasHeaders: false,
+        range: {start: {row: 0, col: 0}, end: {row: 399, col: 1}}, keys: [{kind: "value", col: 0, order: "desc"}]} as const
+      : operation === "fill" ? {kind: "range.fill", sheetId: "sheet-1",
+        range: {start: {row: 0, col: 0}, end: {row: 400, col: 1}}, options: {kind: "copy", direction: "down"}} as const
+      : {kind: operation === "move" ? "range.move" : "range.copy", sourceSheetId: "sheet-1", targetSheetId: "sheet-1",
+        sourceRange: {start: {row: 0, col: 0}, end: {row: 399, col: 1}}, targetStart: {row: 1, col: 0}} as const;
+    const targetRow = operation === "sort" ? 399 : 400;
+    const expectedValue = operation === "fill" || operation === "sort" ? 7 : 406;
     const ticket = runtime.submit(command);
     await vi.waitFor(() => expect(paused).toBe(true));
     expect(evaluations).toBe(0);
@@ -43,7 +52,7 @@ it("can cancel relocation before formula evaluation and retry with exact referen
     expect(result.status).toBe("committed");
     if (result.status !== "committed") throw new Error("Expected commit");
     expect(publications).toBe(1);
-    expect(runtime.snapshot().cell("sheet-1", {row: 400, col: 1})?.value).toEqual({kind: "number", value: 406});
+    expect(runtime.snapshot().cell("sheet-1", {row: targetRow, col: 1})?.value).toEqual({kind: "number", value: expectedValue});
     const after = runtime.snapshot().document();
     await runtime.restore(result.commit.history, "undo");
     expect(runtime.snapshot().document()).toEqual(before.document());
@@ -52,7 +61,7 @@ it("can cancel relocation before formula evaluation and retry with exact referen
     const reloaded = loadWorkbookRuntime(after, {formulaFunctionPacks}, () => {});
     expect(reloaded.status).toBe("loaded");
     if (reloaded.status === "loaded") {
-      expect(reloaded.runtime.snapshot().cell("sheet-1", {row: 400, col: 1})?.value).toEqual({kind: "number", value: 406});
+      expect(reloaded.runtime.snapshot().cell("sheet-1", {row: targetRow, col: 1})?.value).toEqual({kind: "number", value: expectedValue});
       reloaded.runtime.dispose();
     }
   } finally {runtime.dispose();}

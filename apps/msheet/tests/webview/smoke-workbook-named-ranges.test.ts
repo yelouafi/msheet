@@ -17,7 +17,7 @@ test("replacement name manager creates and renames names with history and reload
   };
   const formula = `document.querySelector('textarea[aria-label="Formula bar"]')?.value`;
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '4\\t=Amount*2');
@@ -43,7 +43,7 @@ test("replacement name manager creates and renames names with history and reload
       await goTo("B1"); await waitForExpression(view, formula, redo ? "=Price*2" : "=Amount*2");
     }
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("B1"); await waitForExpression(view, formula, "=Price*2");
     await click('[data-testid="workbook-named-ranges"]');

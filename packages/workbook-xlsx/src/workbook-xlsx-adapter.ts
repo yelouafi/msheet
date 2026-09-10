@@ -1,4 +1,4 @@
-import type { WorkbookDocument } from "@msheet/workbook";
+import type { XlsxBridgeDocument } from "./xlsx-bridge-document";
 import type {
   WorkbookFormatAdapter,
   WorkbookFormatDiagnostic,
@@ -22,14 +22,14 @@ function toDiagnostic(warning: XlsxCompatibilityWarning): WorkbookXlsxDiagnostic
   return { severity: "warning", ...warning };
 }
 
-export class WorkbookXlsxAdapter implements WorkbookFormatAdapter<WorkbookDocument, WorkbookXlsxDiagnostic> {
+export class WorkbookXlsxAdapter implements WorkbookFormatAdapter<XlsxBridgeDocument, WorkbookXlsxDiagnostic> {
   readonly format = {
     id: "xlsx",
     extension: XLSX_WORKBOOK_EXTENSION,
     mimeType: XLSX_WORKBOOK_MIME_TYPE,
   } as const;
 
-  async import(bytes: Uint8Array): Promise<WorkbookImportResult<WorkbookDocument, WorkbookXlsxDiagnostic>> {
+  async import(bytes: Uint8Array): Promise<WorkbookImportResult<XlsxBridgeDocument, WorkbookXlsxDiagnostic>> {
     const imported = await parseXlsxWorkbook(bytes);
     return {
       document: imported.document,
@@ -38,7 +38,7 @@ export class WorkbookXlsxAdapter implements WorkbookFormatAdapter<WorkbookDocume
   }
 
   async export(
-    document: WorkbookDocument,
+    document: XlsxBridgeDocument,
   ): Promise<WorkbookExportResult<WorkbookXlsxDiagnostic>> {
     const exported = await serializeXlsxWorkbook(document);
     return {

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./validation": "./src/validate-workbook-document.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

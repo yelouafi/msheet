@@ -6,7 +6,7 @@ test("replacement hyperlinks edit, follow, undo, remove and persist", async () =
   const click = async (id: string) => {await view.evaluate(`document.querySelector('[data-testid="${id}"]').click()`);};
   const input = async (id: string, value: string) => {await view.evaluate(`(() => {const node = document.querySelector('[data-testid="${id}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(node, ${JSON.stringify(value)}); node.dispatchEvent(new Event('input', {bubbles: true}));})()`);};
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await click("workbook-hyperlink-edit");
     await waitForExpression(view, `!!document.querySelector('[data-testid="hyperlink-dialog"]')`, "true");
@@ -28,7 +28,7 @@ test("replacement hyperlinks edit, follow, undo, remove and persist", async () =
     await click("workbook-hyperlink-follow");
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C4'`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Visit site'`, "true");
     await click("workbook-hyperlink-edit");
     await waitForExpression(view, `document.querySelector('[data-testid="hyperlink-target"]')?.value === 'C4'`, "true");
@@ -50,7 +50,7 @@ test("replacement cell menus open the hyperlink dialog and trim literal text", a
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-context-menu"]')`, "true");
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await openMenu(); await view.click('[data-testid="workbook-context-hyperlink.insert"]');
     await waitForExpression(view, `!!document.querySelector('[data-testid="hyperlink-dialog"]')`, "true");
@@ -71,7 +71,7 @@ test("replacement cell menus open the hyperlink dialog and trim literal text", a
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "tea house");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await captureFailure(view, "workbook-context-cleanup");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "tea house");
     expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
   } catch (error) {await captureFailure(view, "workbook-context-cleanup-failure"); throw error;}

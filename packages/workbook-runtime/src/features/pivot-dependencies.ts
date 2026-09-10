@@ -11,6 +11,8 @@ interface FormulaProvider {
   readonly reads: readonly CalculationRangeRead[];
 }
 interface PivotProvider {
+  /** Lower priority wins only when dependencies permit either order. */
+  readonly priority?: number;
   readonly id: string;
   readonly source: CalculationRangeRead | null;
   readonly output: CalculationRangeRead | null;
@@ -40,6 +42,16 @@ export function preparePivotDependencyOrder(input: {
     if (formulaIds.has(formula.id)) throw new TypeError("Duplicate formula dependency identity.");
     formulaIds.add(formula.id); add(formula.output, {kind: "formula", formula});
   }
+  input.budget.charge("maxMaterializedCells", input.pivots.length);
+  const priorities = new Map(input.pivots.map(pivot => {
+    if (pivot.priority !== undefined && (!Number.isSafeInteger(pivot.priority) || pivot.priority < 0))
+      throw new TypeError("Pivot ordering priority must be a nonnegative safe integer.");
+    return [pivot.id, pivot.priority ?? 0];
+  }));
+  const compareIds = (left: string, right: string) => {
+    input.budget.charge("maxExpressionSteps", left.length + right.length + 1);
+    return priorities.get(left)! - priorities.get(right)! || (left < right ? -1 : left > right ? 1 : 0);
+  };
   const ids = new Set<string>();
   for (const pivot of input.pivots) {
     input.budget.charge("maxDependencyEdges", 1);
@@ -81,7 +93,7 @@ export function preparePivotDependencyOrder(input: {
         }
       }
     }
-    dependencies.set(pivot.id, [...upstream].sort());
+    dependencies.set(pivot.id, [...upstream].sort(compareIds));
   }
   // Independent acyclic work may repair a dynamic cycle or invalid source in
   // another group. Preserve that ready work even when the complete graph fails.
@@ -90,8 +102,8 @@ export function preparePivotDependencyOrder(input: {
   for (const [id, reads] of dependencies) for (const upstream of reads) {
     const values = consumers.get(upstream) ?? []; values.push(id); consumers.set(upstream, values);
   }
-  for (const values of consumers.values()) values.sort();
-  const readyOrder = [...ids].sort().filter(id => degree.get(id) === 0);
+  for (const values of consumers.values()) values.sort(compareIds);
+  const readyOrder = [...ids].sort(compareIds).filter(id => degree.get(id) === 0);
   for (let head = 0; head < readyOrder.length; head++) {
     input.budget.charge("maxDependencyEdges", 1);
     for (const consumer of consumers.get(readyOrder[head]) ?? []) {
@@ -102,7 +114,7 @@ export function preparePivotDependencyOrder(input: {
   // Explicit postorder stack preserves long-chain safety and returns a concrete
   // cycle, without treating unrelated formula-only cycles as Pivot cycles.
   const done = new Set<string>(), active = new Map<string, number>(), order: string[] = [];
-  for (const id of [...ids].sort()) {
+  for (const id of [...ids].sort(compareIds)) {
     if (done.has(id)) continue;
     const stack = [{id, next: 0}]; active.set(id, 0);
     while (stack.length) {

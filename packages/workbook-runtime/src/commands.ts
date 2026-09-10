@@ -114,6 +114,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "table.delete"; readonly tableIds: readonly string[] }
   | { readonly kind: "table.rename"; readonly tableId: string; readonly name: string }
   | { readonly kind: "table.create"; readonly sheetId: string; readonly start: CellCoord; readonly end?: CellCoord; readonly name?: string; readonly hasHeaders?: boolean }
+  | {readonly kind: "pivot.showDetails"; readonly sheetId: string; readonly cell: CellCoord; readonly sheetName: string}
   | { readonly kind: "pivot.createOnNewSheet"; readonly name: string; readonly sheetName: string; readonly source: PivotCreationSource; readonly definition: StoredDomain<PivotDefinition> }
   | { readonly kind: "pivot.duplicate"; readonly pivotId: string; readonly name: string; readonly sheetId: string; readonly anchor: CellCoord }
   | { readonly kind: "pivot.create"; readonly name: string; readonly sheetId: string; readonly anchor: CellCoord; readonly source: PivotCreationSource; readonly definition: StoredDomain<PivotDefinition> }
@@ -136,6 +137,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "sheet.delete"; readonly sheetId: string }
   | { readonly kind: "sheet.rename"; readonly sheetId: string; readonly name: string }
   | { readonly kind: "sheet.create"; readonly name: string; readonly index?: number }
+  | { readonly kind: "sheet.createFromRows"; readonly name: string; readonly rows: readonly (readonly string[])[] }
   | { readonly kind: "sheet.moveBefore"; readonly sheetId: string; readonly beforeSheetId: string | null }
   | { readonly kind: "sheet.duplicate"; readonly sheetId: string; readonly beforeSheetId: string | null }
   | { readonly kind: "sheet.reorder"; readonly sheetIds: readonly string[] }

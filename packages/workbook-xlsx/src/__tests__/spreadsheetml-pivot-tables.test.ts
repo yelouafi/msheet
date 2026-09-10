@@ -1,3 +1,4 @@
+import {expectRuntimeAdapterParity} from "./fixtures/runtime-adapter-parity";
 import {statePivotsToCore, type PreparedPivotExport} from "../xlsx-codec-pivots";
 import {WarningBag} from "../xlsx-codec-shared";
 import {readXlsx} from "@msheet/xlsx";
@@ -224,6 +225,7 @@ describe("SpreadsheetML PivotTables", () => {
     ))).toBe(true);
 
     const reimported = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]).toMatchObject({
       name: "Sales Pivot",
       sourceId: "xlsx-pivot-source-1",
@@ -269,6 +271,7 @@ describe("SpreadsheetML PivotTables", () => {
     };
 
     const serialized = await serializeXlsxWorkbook(imported.state);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const chartXml = decoder.decode(pkg.parts.get("xl/charts/chart1.xml"));
     expect(serialized.warnings).toEqual([]);
@@ -365,6 +368,7 @@ describe("SpreadsheetML PivotTables", () => {
     }]);
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    await expectRuntimeAdapterParity(serialized.bytes);
     const decoded = decodeXlsxCoreWorkbook(await readOoxmlArchive(serialized.bytes));
     expect(serialized.warnings).toEqual([]);
     expect(decoded.workbook.sheets[1]?.charts?.[0]?.series).toMatchObject([{
@@ -432,9 +436,9 @@ describe("SpreadsheetML PivotTables", () => {
     });
     expect(parsed.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.rowFieldIds)
       .toEqual(["column_1"]);
-    const reimported = await parseXlsxWorkbook(
-      (await serializeXlsxWorkbook(parsed.state)).bytes,
-    );
+    const exported = await serializeXlsxWorkbook(parsed.state);
+    await expectRuntimeAdapterParity(exported.bytes);
+    const reimported = await parseXlsxWorkbook(exported.bytes);
     expect(reimported.state.pivotSources?.["xlsx-pivot-source-1"]).toMatchObject({
       kind: "table",
       tableId: "xlsx-table-1-1",
@@ -465,6 +469,7 @@ describe("SpreadsheetML PivotTables", () => {
       .toEqual(["xl/pivotTables/pivotTable1.xml", "xl/pivotTables/pivotTable2.xml"]);
 
     const reimported = await parseXlsxWorkbook(first.bytes);
+    await expectRuntimeAdapterParity(first.bytes);
     expect(Object.keys(reimported.state.pivotSources ?? {})).toHaveLength(1);
     expect(Object.values(reimported.state.pivotTables ?? {}).map((pivotTable) => (
       [pivotTable.name, pivotTable.sourceId]
@@ -499,15 +504,20 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
 
-    const pkg = await readOoxmlArchive(
-      (await serializeXlsxWorkbook(imported.state)).bytes,
-    );
+    const exported = await serializeXlsxWorkbook(imported.state);
+    await expectRuntimeAdapterParity(exported.bytes);
+    const pkg = await readOoxmlArchive(exported.bytes);
     expect([...pkg.parts.keys()].filter((name) => (
       /^xl\/pivotCache\/pivotCacheDefinition\d+\.xml$/.test(name)
     ))).toEqual([
       "xl/pivotCache/pivotCacheDefinition1.xml",
       "xl/pivotCache/pivotCacheDefinition2.xml",
     ]);
+    const prepared = statePivotsToCore(imported.state, new WarningBag()).preparedById;
+    const captures = new Map([...prepared].map(([id, report]) => [id, {source: report.resolvedSource, definition: report.pivotTable.definition,
+      result: report.result, layout: report.layout, locale: "en-US"}]));
+    const retained = await serializeXlsxWorkbook(imported.state, captures);
+    expect((await readXlsx(retained.bytes)).workbook.pivotCaches).toHaveLength(2);
   });
 
   it("round-trips multiple measures and axis-item filters", async () => {
@@ -541,9 +551,9 @@ describe("SpreadsheetML PivotTables", () => {
         ],
       },
     };
-    const reimported = await parseXlsxWorkbook(
-      (await serializeXlsxWorkbook(imported.state)).bytes,
-    );
+    const exported = await serializeXlsxWorkbook(imported.state);
+    await expectRuntimeAdapterParity(exported.bytes);
+    const reimported = await parseXlsxWorkbook(exported.bytes);
     const definition = reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;
     expect(definition?.measures.map((measure) => [measure.caption, measure.summarizeBy]))
       .toEqual([["Sum of Sales", "sum"], ["Count of Sales", "count"]]);
@@ -570,9 +580,9 @@ describe("SpreadsheetML PivotTables", () => {
         }],
       },
     };
-    const reimported = await parseXlsxWorkbook(
-      (await serializeXlsxWorkbook(imported.state)).bytes,
-    );
+    const exported = await serializeXlsxWorkbook(imported.state);
+    await expectRuntimeAdapterParity(exported.bytes);
+    const reimported = await parseXlsxWorkbook(exported.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.filters)
       .toEqual([expect.objectContaining({ kind: "items", mode: "exclude", items: [] })]);
   });
@@ -659,6 +669,7 @@ describe("SpreadsheetML PivotTables", () => {
     });
 
     const reimported = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const definition = reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;
     expect(definition?.filters).toMatchObject([{
       kind: "label",
@@ -719,6 +730,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     });
     const reimported = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
       .toMatchObject({
         rowFieldIds: ["xlsx-pivot-source-1:field:4"],
@@ -773,6 +785,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     ]);
     const reimported = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
       .toMatchObject({
         rowFieldIds: ["xlsx-pivot-source-1:field:2"],
@@ -835,6 +848,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     });
     const reimported = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
       .toMatchObject({
         rowFieldIds: ["xlsx-pivot-source-1:field:1"],
@@ -938,6 +952,31 @@ it("prepares XLSX Pivot export without changing authored owners or using saved r
   expect(second.warnings).toEqual(first.warnings);
   Object.assign(pivot.definition, {schemaVersion: 5});
   await expect(serializeXlsxWorkbook(imported.document)).rejects.toThrow("Unsupported persisted PivotDefinition schema version");
+});
+
+it("shares equal retained caches across reports, revisions and record property order", async () => {
+  const state = (await parseXlsxWorkbook(await writeOoxmlArchive(pivotPackage()))).document, id = "xlsx-pivot-table-2-1";
+  state.pivotTables!["copy"] = {...state.pivotTables![id], id: "copy", name: "Unfiltered Copy", anchor: {row: 10, col: 4},
+    definition: {...state.pivotTables![id].definition, filters: []}};
+  const prepared = statePivotsToCore(state, new WarningBag()).preparedById;
+  const capture = (report: PreparedPivotExport) => ({source: report.resolvedSource, definition: report.pivotTable.definition,
+    result: report.result, layout: report.layout, locale: "en-US"});
+  const first = capture(prepared.get(id)!), second = capture(prepared.get("copy")!);
+  second.source = {...second.source, source: {...second.source.source, revision: second.source.source.revision + 1},
+    records: second.source.records.map(record => Object.fromEntries(Object.entries(record).reverse()))};
+  state.sheets["sheet-1"].cells["1,3"] = {input: "99", value: {kind: "number", value: 99}};
+  const captures = new Map([[id, first], ["copy", second]]);
+  const exported = await serializeXlsxWorkbook(state, captures);
+  expect((await serializeXlsxWorkbook(state, captures)).bytes).toEqual(exported.bytes);
+  const decoded = await readXlsx(exported.bytes);
+  expect(decoded.workbook.pivotCaches).toHaveLength(1);
+  expect(decoded.workbook.pivotCaches![0].refreshOnLoad).toBe(false);
+  expect(decoded.workbook.pivotCaches![0].fields[3].sharedItems.map(item => item.value)).toContainEqual({kind: "number", value: 10});
+  expect(decoded.workbook.pivotCaches![0].fields[3].sharedItems.map(item => item.value)).not.toContainEqual({kind: "number", value: 99});
+  expect(decoded.workbook.sheets[0].cells.find(cell => cell.row === 1 && cell.col === 3)?.value).toEqual({kind: "number", value: 99});
+  const mapped = await parseXlsxWorkbook(exported.bytes);
+  expect(Object.keys(mapped.document.pivotSources!)).toHaveLength(1);
+  expect(new Set(Object.values(mapped.document.pivotTables!).map(report => report.sourceId)).size).toBe(1);
 });
 
 it("exports separate retained caches without refreshing reports from newer source cells", async () => {

@@ -264,3 +264,25 @@ changes. That single integrated run read the table chart in 829.50 ms. This
 remains a main-thread latency concern; the fixture does not establish a browser
 responsiveness guarantee. Raw comparisons and the integrated sample are in
 [`chart-read-2026-09-08.json`](chart-read-2026-09-08.json).
+
+## Ownership traversal tracking
+
+The 2026-09-10 copy profile identified descriptor capture, freezing and temporary
+ownership-traversal collections among the costs of preparing 50,000 cells.
+`ownData` now uses one WeakMap: a null value marks an active ancestor, while a
+completed copy preserves aliases. The global owned-value WeakSet, source capture,
+prototype/accessor checks and deep freezing are unchanged. Nested-cycle,
+failed-capture/retry and seeded alias-topology tests cover the distinction.
+
+Three fresh processes per variant measured a copy-cell phase median of 589.75 ms
+before and 561.79 ms after (about 4.7% lower), with every copied record checked
+outside the timings. Bulk descriptor capture did not consistently improve this
+phase. Lazy tracker allocation added no material gain over the simpler one-map
+change; both experiments were reverted.
+
+The existing 50,000-formula browser workload passed all seven operations and
+exact undo/redo before and after. The complete test took 57.44 seconds before
+and 57.37 seconds after, so no end-to-end speedup is claimed. Observed task gaps
+remain 293–679 ms after the change. This is a small reduction in preparation
+cost, not closure of the responsiveness gate. Raw samples, source fingerprints,
+commands and limitations are in [ownership-2026-09-10.json](ownership-2026-09-10.json).

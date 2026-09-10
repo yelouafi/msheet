@@ -16,7 +16,8 @@ it("applies transposed copied values and returns focus after closing", async () 
   const {session, view, onOutcome, returnFocusToGrid} = await fixture();
   fireEvent.click(view.getByTestId("workbook-paste-special-open"));
   await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-paste-mode-values")));
-  fireEvent.click(view.getByTestId("workbook-paste-transpose")); fireEvent.click(view.getByTestId("workbook-paste-special-apply"));
+  expect(view.getByText("Copy A1:B1 to C4:D4")).toBeTruthy();
+  fireEvent.click(view.getByTestId("workbook-paste-transpose")); expect(view.getByText("Copy A1:B1 to C4:C5")).toBeTruthy(); fireEvent.click(view.getByTestId("workbook-paste-special-apply"));
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   expect(session.snapshot().workbook.cell(id, {row: 4, col: 2})?.value).toEqual({kind: "number", value: 6});
   expect(session.snapshot().workbook.cell(id, {row: 4, col: 2})?.input).toBe("6");

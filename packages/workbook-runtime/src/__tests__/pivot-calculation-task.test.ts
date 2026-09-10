@@ -1,4 +1,5 @@
 import {createPivotCalculationCache} from "../features/pivot-calculation-cache";
+import {PivotExecutorError} from "../features/pivot-executor-error";
 import { expect, it, vi } from "vitest";
 import { computePivotOutput, normalizePivotDefinition, synchronousPivotComputationExecutor,
   type PivotComputationOutput, type PivotDefinition, type ResolvedPivotSource } from "@msheet/pivot";
@@ -140,7 +141,8 @@ it("cancels immediately, once, even when the host throws and later returns inval
 it("propagates host rejection and ignores cancellation after settlement", async () => {
   const cancel = vi.fn(), failure = new Error("Worker failed");
   const task = startPivotCalculation(fixture(), {execute: () => ({result: Promise.reject(failure), cancel})});
-  await expect(task.result).rejects.toBe(failure);
+  await expect(task.result).rejects.toBeInstanceOf(PivotExecutorError);
+  await expect(task.result).rejects.toThrow(failure.message);
   task.cancel(); expect(cancel).not.toHaveBeenCalled();
 });
 
@@ -206,3 +208,22 @@ it("accounts for cached computation work and bounds input comparison", async () 
     .toThrow("maxExpressionSteps");
   expect(executor.execute).not.toHaveBeenCalled();
 });
+
+it.each(["percentOfGrandTotal", "percentOfRowTotal", "percentOfColumnTotal", "percentOfParentRowTotal", "percentOfParentColumnTotal", "percentDifferenceFrom", "percentRunningTotal"] as const)(
+  "accepts computed default and explicit formats for %s without changing authored definitions", async kind => {
+    for (const displayFormat of [undefined, "", "0.0%"] as const) {
+      const valueCalculation = kind === "percentDifferenceFrom" ? {kind, baseFieldId: "x", baseItem: {kind: "previous" as const}}
+        : kind === "percentRunningTotal" ? {kind, baseFieldId: "x"} : {kind};
+      const input = fixture({measures: [{id: "count", sourceFieldId: "x", caption: "Count", summarizeBy: "count", valueCalculation,
+        ...(displayFormat === undefined ? {} : {displayFormat})}]});
+      const expected = preparePivotCalculation(input), actual = await startPivotCalculation(input, synchronousPivotComputationExecutor).result;
+      expect(actual).toEqual(expected);
+      expect(actual.definition.measures).toEqual(input.definition.measures);
+      expect(actual.result.measures[0].displayFormat).toBe(displayFormat || "0.00%");
+      const returned = output(input);
+      for (const changed of [{...returned.result.measures[0], displayFormat: "0.000%"}, {...returned.result.measures[0], caption: "Changed"},
+        {...returned.result.measures[0], valueCalculation: {kind: "normal" as const}}]) {
+        expect(() => completePivotCalculation(input, {...returned, result: {...returned.result, measures: [changed]}})).toThrow("measures disagree");
+      }
+    }
+  });

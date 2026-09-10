@@ -862,7 +862,7 @@ export type {WorkbookHyperlinkCommand} from "./workbook-hyperlink";
 export {createWorkbookPrintSettingsCommand, getWorkbookPrintSettings} from "./workbook-print-settings";
 export type {WorkbookPrintSettingsCommand, WorkbookPrintSettingsIntent} from "./workbook-print-settings";
 export {getWorkbookPrintControlsReadModel} from "./workbook-print-controls";
-export {getWorkbookPrintReadModel} from "./workbook-print-read-model";
+export {getWorkbookPrintReadModel, getWorkbookPageLayoutReadModel} from "./workbook-print-read-model";
 export type {WorkbookPrintReadOptions} from "./workbook-print-read-model";
 
 export {getWorkbookAutofillReadModel, resolveWorkbookAutofillTarget} from "./workbook-autofill";
@@ -884,3 +884,21 @@ export {getWorkbookNamedRangeManagerReadModel} from "./workbook-named-range-mana
 export type {WorkbookNamedRangeCommandResult} from "./workbook-named-range-command";
 
 export {getWorkbookObjectDuplicationReadModel} from "./workbook-object-duplication";
+
+export {getWorkbookPivotDetailsReadModel, type WorkbookPivotDetailsCommand} from "./workbook-pivot-details";
+
+export {getWorkbookDelimitedTextExportReadModel, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, WORKBOOK_DELIMITED_TEXT_MAX_FIELDS} from "./workbook-delimited-text";
+
+export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError} from "./workbook-text-to-columns";
+
+export {getWorkbookCommandCatalogReadModel, type WorkbookCommandCatalogItem, type WorkbookCatalogOperation} from "./workbook-command-catalog";
+
+export {getWorkbookCellShiftDialogReadModel, type WorkbookCellShiftDialogOptionId} from "./workbook-cell-shift-dialog";
+
+export {getWorkbookFormulaSuggestionsReadModel, type WorkbookFormulaSuggestionFunction} from "./workbook-formula-suggestions";
+
+export {getWorkbookFormatPainterReadModel} from "./workbook-format-painter";
+
+export type {WorkbookSheetCommandFeedbackReadModel} from "./workbook-sheet-command-feedback";
+
+export {getWorkbookPivotNumericGroupingReadModel} from "./workbook-pivot-numeric-grouping";

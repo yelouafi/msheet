@@ -3,8 +3,8 @@ import {createWorkbookConditionalFormatEditor, type WorkbookSession} from "./spr
 import type {DisplayLanguageSetting} from "./display-language";
 import {ConditionalFormatPanelContent, type ConditionalFormatPanelContentProps} from "./ConditionalFormatPanelContent";
 
-export function WorkbookConditionalFormatPanel({session, displayLanguage, onClose, onError}: {
-  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose: () => void; onError: (error: unknown) => void;
+export function WorkbookConditionalFormatPanel({session, displayLanguage, onClose, onCollapse = onClose, onError}: {
+  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose: () => void; onCollapse?: () => void; onError: (error: unknown) => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const [editor, setEditor] = useState<ReturnType<typeof createWorkbookConditionalFormatEditor>>();
@@ -46,7 +46,7 @@ export function WorkbookConditionalFormatPanel({session, displayLanguage, onClos
     clearAllConditionalFormatRules: () => dispatch({kind: "clearAllConditionalFormatRules"}),
     clearSelectedConditionalFormatRules: () => dispatch({kind: "clearSelectedConditionalFormatRules"}),
   };
-  return <ConditionalFormatPanelContent onClose={onClose} onCollapse={onClose} displayLanguage={displayLanguage}
+  return <ConditionalFormatPanelContent onClose={onClose} onCollapse={onCollapse} displayLanguage={displayLanguage}
     enabled={model.enabled} pending={pending} error={error}
     panelModel={{viewModel: {allRules: model.rules.map(row => row.rule), customColors: [...model.customColors],
       formatSettings: model.formatSettings, pivotScopeOption: model.pivotScopeOption, rangeSeparator: model.rangeSeparator}}}

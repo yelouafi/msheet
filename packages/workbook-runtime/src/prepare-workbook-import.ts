@@ -15,14 +15,16 @@ import {reconstructDocumentResults} from "./reconstruct-document-results";
 
 /** Private import transaction. Authored owners and retained Pivot captures are
  * validated; formula caches are deliberately absent from this input contract.
+ * An explicit reconcileTables identity list captures existing worksheet content
+ * as table overrides before validation; it is not a persisted loader option.
  * The caller supplies an explicit evaluation stamp. Nothing publishes until
  * the freshly calculated result passes the strict native reconstruction checks. */
 export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits) {
   const budget = createCalculationBudget(limits);
   try {
-    const value = readDocumentRecord(input, ["authored", "retainedPivots", "rebuildPivots", "evaluation"]);
+    const value = readDocumentRecord(input, ["authored", "retainedPivots", "rebuildPivots", "reconcileTables", "evaluation"]);
     const evaluation = decodeDocumentEvaluation(value.evaluation);
-    const {document, nextBorderOrder} = decodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry));
+    const {document, nextBorderOrder} = decodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry), value.reconcileTables);
     const rebuildInput = value.rebuildPivots === undefined ? [] : value.rebuildPivots;
     if (!Array.isArray(rebuildInput)) throw new TypeError("Invalid import Pivot rebuild list.");
     budget.charge("maxMaterializedCells", rebuildInput.length);

@@ -1,3 +1,4 @@
+import {handleWorkbookTextCutEvent} from "./workbook-text-copy-event";
 import type {WorkbookInteractionController} from "@msheet/interaction";
 import {handleWorkbookTextPasteEvent} from "./workbook-text-paste-event";
 
@@ -9,7 +10,19 @@ export async function runWorkbookContextClipboard(mode: "copy" | "cut" | "paste"
   if (!isCurrent()) throw new Error("The clipboard selection changed.");
   if (mode !== "paste") {
     focusGrid();
-    if (!document.execCommand(mode)) throw new Error("Clipboard access is unavailable. Use the keyboard shortcut.");
+    if (!isCurrent()) throw new Error("The clipboard selection changed while focusing the grid.");
+    // Canvas grids are not native editors, so WebKit rejects execCommand("cut").
+    // Use the native copy transport while the session captures cut semantics.
+    let handled = mode === "copy", message = "Clipboard access is unavailable. Use the keyboard shortcut.";
+    const captureCut = (event: ClipboardEvent) => {
+      if (!isCurrent()) return;
+      const result = handleWorkbookTextCutEvent(event, controller, "grid");
+      handled = result?.status === "cut";
+      if (result?.status === "rejected") message = result.message;
+    };
+    if (mode === "cut") document.addEventListener("copy", captureCut, true);
+    try {if (!document.execCommand("copy") || !handled) throw new Error(message);}
+    finally {document.removeEventListener("copy", captureCut, true);}
     return null;
   }
   focusGrid();

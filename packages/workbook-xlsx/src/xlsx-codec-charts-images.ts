@@ -19,7 +19,7 @@ import {
   type ResolvedBubbleRoleDefinition,
   type ResolvedBubbleSeriesDefinition,
 } from "@msheet/charts";
-import type {PersistedSpreadsheetPivotTableV6, WorkbookDocument} from "@msheet/workbook";
+import type {XlsxBridgePivotTableV6, XlsxBridgeDocument} from "./xlsx-bridge-document";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreChartAxisRecord,
@@ -66,7 +66,7 @@ function chartRangeCells(reference: ChartRangeReference): Array<{ col: number; r
 }
 
 function areChartCellsNumeric(
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   sheetId: string,
   cells: readonly { col: number; row: number }[],
 ): boolean {
@@ -128,7 +128,7 @@ function coreChartAxisToState(
 export function coreChartsToState(
   source: XlsxCoreWorkbookRecord,
   sheetOrder: readonly string[],
-  pivotTables: Readonly<Record<string, PersistedSpreadsheetPivotTableV6>>,
+  pivotTables: Readonly<Record<string, XlsxBridgePivotTableV6>>,
   warnings: WarningBag,
 ): Record<string, ChartSheetObject> {
   const result: Record<string, ChartSheetObject> = {};
@@ -156,7 +156,13 @@ export function coreChartsToState(
         return;
       }
       const id = `xlsx-chart-${sheetIndex + 1}-${chartIndex + 1}`;
-      const sourceReference = pivotTable
+      // Without a category reference, OOXML uses ordinal labels for the full
+      // explicit value series. Its synthesized bounding range is not an authored
+      // header-bearing source and must not shorten those labels on import.
+      const explicitOrdinalSeries = chart.series.length > 0
+        && chart.series.every(series => series.valuesSource)
+        && !chart.series[0]?.categorySource;
+      const sourceReference = pivotTable || explicitOrdinalSeries
         ? undefined
         : coreChartRangeToState(chart.source, sheetOrder);
       const categorySource = pivotTable ? undefined : coreChartRangeToState(
@@ -364,7 +370,7 @@ export function coreImagesToState(
 
 function stateChartRangeToCore(
   reference: ChartRangeReference,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
 ): XlsxCoreChartRangeReferenceRecord {
   const sheetIndex = state.sheetOrder.indexOf(reference.sheetId);
   if (sheetIndex < 0) {
@@ -382,7 +388,7 @@ function stateChartRangeToCore(
 
 function stateChartCellToCore(
   reference: ChartCellReference,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
 ): XlsxCoreChartCellReferenceRecord {
   const sheetIndex = state.sheetOrder.indexOf(reference.sheetId);
   if (sheetIndex < 0) {
@@ -394,7 +400,7 @@ function stateChartCellToCore(
 
 function stateChartTextToCore(
   source: ChartTextSpec | undefined,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
 ): XlsxCoreChartTextRecord | undefined {
   if (!source) return undefined;
   return {
@@ -407,7 +413,7 @@ function stateChartTextToCore(
 
 function stateChartAxisToCore(
   source: ChartAxisSpec | undefined,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
   sheetName: string,
 ): XlsxCoreChartAxisRecord | undefined {
@@ -550,7 +556,7 @@ function stateChartRecordToCore(
   chartType: XlsxCoreChartRecord["type"],
   source: XlsxCoreChartRecord["source"],
   series: readonly XlsxCoreChartSeriesRecord[],
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
   sheetName: string,
   pivotSource?: NonNullable<XlsxCoreChartRecord["pivotSource"]>,
@@ -696,7 +702,7 @@ const UNFILTERED_BUBBLE_DATA_OPTIONS = {
 
 function resolveBubbleChartDefinitionForExport(
   chart: ReturnType<typeof normalizeChartSpec>,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
 ): ResolvedBubbleChartDefinition | null {
   return resolveBubbleChart(chart, UNFILTERED_BUBBLE_DATA_OPTIONS, {
     createRangeOptions: (sheetId) => {
@@ -735,7 +741,7 @@ function getBubbleRoleReference(
 
 function bubbleSeriesNameToCore(
   definition: ResolvedBubbleSeriesDefinition,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
 ): Pick<XlsxCoreChartSeriesRecord, "name" | "nameSource"> {
   if (definition.nameOrigin.kind === "literal") {
     return { name: definition.name };
@@ -766,7 +772,7 @@ function bubbleSeriesNameToCore(
 function stateBubbleChartToCore(
   object: ChartSheetObject,
   chart: ReturnType<typeof normalizeChartSpec>,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
   sheetName: string,
 ): XlsxCoreChartRecord | undefined {
@@ -870,7 +876,7 @@ function stateBubbleChartToCore(
 
 export function stateChartsToCore(
   hostSheetId: string,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
   pivotExportsById: ReadonlyMap<string, PreparedPivotExport>,
 ): XlsxCoreChartRecord[] {
@@ -1262,7 +1268,7 @@ export function stateChartsToCore(
 
 export function stateImagesToCore(
   hostSheetId: string,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
 ): XlsxCoreImageRecord[] {
   return Object.values(state.sheetObjects ?? {})
     .filter((object): object is ImageSheetObject => (

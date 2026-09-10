@@ -1,3 +1,5 @@
+import {RangeMoveReferenceError} from "./move-reference-error";
+import type {RangeMoveReferenceOwner} from "../command-rejection";
 import type {ChartCellReference} from "@msheet/core/types";
 import type {ChartRangeReference, SheetObject} from "../model/chart";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -10,7 +12,7 @@ import {moveDirectRangeReference, type DirectRangeMove} from "./move-direct-refe
  * Area order is data order and must not be replaced by a bounding rectangle. */
 export function moveChartReferences(current: Readonly<Record<string, Immutable<SheetObject>>>, move: DirectRangeMove,
   budget: CalculationBudget) {
-  const range = <T extends Immutable<ChartRangeReference>>(reference: T): T => {
+  const projectRange = <T extends Immutable<ChartRangeReference>>(reference: T): T => {
     if (reference.sheetId !== move.sourceSheetId) return reference;
     if (reference.range !== undefined) {
       const next = moveDirectRangeReference(reference, move, budget);
@@ -22,6 +24,13 @@ export function moveChartReferences(current: Readonly<Record<string, Immutable<S
       throw new TypeError("Moved chart areas cannot reference different worksheets.");
     const next = {...reference, sheetId: areas[0]?.sheetId ?? reference.sheetId, areas: areas.map(area => area.range)};
     return equalData(next, reference) ? reference : ownData(next) as T;
+  };
+  const range = <T extends Immutable<ChartRangeReference>>(reference: T, owner: RangeMoveReferenceOwner): T => {
+    try {return projectRange(reference);}
+    catch (error) {
+      if (error instanceof TypeError) throw new RangeMoveReferenceError(error.message, owner);
+      throw error;
+    }
   };
   const cell = (reference: Immutable<ChartCellReference>) => {
     const next = moveDirectRangeReference({sheetId: reference.sheetId, range: {start: reference.cell, end: reference.cell}}, move, budget);
@@ -36,16 +45,22 @@ export function moveChartReferences(current: Readonly<Record<string, Immutable<S
     if (!Object.hasOwn(current, id)) continue;
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
     const object = current[id]; result[id] = object;
-    if (object.kind !== "chart" || !object.chart) continue;
+    switch (object.kind) {
+      case "image": case "slicer": continue;
+      case "chart": break;
+      default: {const unexpected: never = object; throw new TypeError(`Unknown moved sheet object: ${String(unexpected)}`);}
+    }
+    if (!object.chart) continue;
+    const owner = (path: string): RangeMoveReferenceOwner => ({kind: "partialReference", sheetId: object.sheetId, id: `${object.id}:${path}`});
     const chart = {...object.chart};
-    if (chart.source?.kind === "range") chart.source = range(chart.source);
-    if (chart.categorySource) chart.categorySource = range(chart.categorySource);
+    if (chart.source?.kind === "range") chart.source = range(chart.source, owner("source"));
+    if (chart.categorySource) chart.categorySource = range(chart.categorySource, owner("categorySource"));
     if (chart.series) {
       budget.charge("maxMaterializedCells", chart.series.length);
-      chart.series = chart.series.map(original => {
+      chart.series = chart.series.map((original, index) => {
         const series = {...original};
         for (const key of ["valuesSource", "xValuesSource", "bubbleSizeSource"] as const)
-          if (series[key]) series[key] = range(series[key]);
+          if (series[key]) series[key] = range(series[key], owner(`series[${index}].${key}`));
         if (series.nameSource) series.nameSource = cell(series.nameSource);
         return series;
       });

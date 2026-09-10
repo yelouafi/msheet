@@ -1,3 +1,5 @@
+import {RangeMoveReferenceError} from "./features/move-reference-error";
+import type {ReferenceMoveDocumentFields} from "./reference-move-document-contract";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {doBoundsIntersect, isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
 import type {CellCoord, CellRange} from "@msheet/core/types";
@@ -10,7 +12,7 @@ import {CalculationLimitError, type CalculationBudget, type CalculationLimits} f
 import {getCopyRangeGeometry} from "./features/copy-range-geometry";
 import {validateMoveRangeOwners} from "./features/move-range-guards";
 import {checkMoveRangeProtection} from "./features/move-range-protection";
-import {moveRangeCells} from "./features/move-range-cells";
+import {planMoveRangeCells} from "./features/move-range-cells";
 import {moveRangeBorders} from "./features/move-range-borders";
 import {createMoveFormulaNameScope} from "./features/move-formula-name-scope";
 import {prepareNameGridGrowth} from "./features/name-grid-growth";
@@ -57,7 +59,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const hosts = document.sheetOrder.map(id => ({...sheets[id], rows: sheets[id].gridRows, cols: sheets[id].gridCols}));
     const nameScope = createMoveFormulaNameScope(Object.values(document.namedRanges), hosts, source.id, target.id, document.settings.workbookName, budget);
     const move = {bounds, start, nameScope};
-    const cells = moveRangeCells(hosts, source.id, target.id, bounds, start, budget, nameScope, registry);
+    const cells = yield* planMoveRangeCells(hosts, source.id, target.id, bounds, start, budget, nameScope, registry);
     const changes = new Map(cells.map(change => [change.sheetId, change]));
     const borders = moveRangeBorders({...sourceHost, edges: source.borderEdges}, {...targetHost, edges: target.borderEdges},
       bounds, start, state.identities.nextBorderOrder, budget);
@@ -93,8 +95,9 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
       tables[id] = moveTableFormulas(table, host, {sourceSheetName: source.name, targetSheetName: target.name,
         sourceStart: bounds.topLeft, sourceEnd: bounds.bottomRight, targetStart: start}, changes.get(host.id)?.cells ?? host.cells, budget);
     }
+    const movedDocument = {sheets, namedRanges, sheetObjects, pivotSources, tables} satisfies ReferenceMoveDocumentFields;
     const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder},
-      document: {...document, sheets, namedRanges, sheetObjects, pivotSources, tables}});
+      document: {...document, ...movedDocument}});
     if (!cells.length && equalData(candidate.document, document) && equalData(candidate.identities, state.identities))
       return {status: "unchanged"};
     const prepared: Parameters<typeof planAuthoredWorkbookChanges>[1] = Object.fromEntries(cells.map(change =>
@@ -102,6 +105,9 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
         ? change.changes.filter(cell => isCoordInBounds(targetBounds, cell)) : [], requiredRows: sheets[change.sheetId].gridRows, requiredCols: sheets[change.sheetId].gridCols}]));
     const authored = yield* planAuthoredWorkbookChanges(candidate, prepared, registry, limits, now, budget, {incremental: false});
     if (authored.status !== "prepared") return authored;
+    // Table expansion and inference cannot change a workbook with no tables.
+    // Avoid scanning and sorting its entire destination after calculation.
+    if (Object.keys(authored.state.document.tables).length === 0) return authored;
     const settled = ownData(authored.state), coords = new Map<string, {row: number; col: number}>();
     // Only the destination footprint is directly authored by the move. Reference
     // rewrites elsewhere must not become calculated-column edits or overrides.
@@ -118,7 +124,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     return tablesResult.status === "unchanged" ? authored : tablesResult;
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
-    if (error instanceof RangeMoveRuleError) return {...reject(error.message), owner: error.owner};
+    if (error instanceof RangeMoveRuleError || error instanceof RangeMoveReferenceError) return {...reject(error.message), owner: error.owner};
     if (error instanceof TypeError || error instanceof RangeError) return reject(error.message);
     throw error;
   }

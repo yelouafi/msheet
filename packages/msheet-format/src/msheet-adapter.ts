@@ -1,4 +1,4 @@
-import type { WorkbookDocument } from "@msheet/workbook";
+import type {NativeWorkbookDocumentV1} from "./legacy-native-document";
 import type {
   WorkbookExportResult,
   WorkbookFormatAdapter,
@@ -14,11 +14,11 @@ import {
 
 const encoder = new TextEncoder();
 
-export function writeMsheet(document: WorkbookDocument): Uint8Array {
+export function writeMsheet(document: NativeWorkbookDocumentV1): Uint8Array {
   return encoder.encode(serializeNativeWorkbook(document));
 }
 
-export function readMsheet(bytes: Uint8Array): WorkbookDocument {
+export function readMsheet(bytes: Uint8Array): NativeWorkbookDocumentV1 {
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -31,18 +31,18 @@ export function readMsheet(bytes: Uint8Array): WorkbookDocument {
   return parseNativeWorkbook(text).document;
 }
 
-export class MsheetFormatAdapter implements WorkbookFormatAdapter<WorkbookDocument> {
+export class MsheetFormatAdapter implements WorkbookFormatAdapter<NativeWorkbookDocumentV1> {
   readonly format = {
     id: "msheet",
     extension: NATIVE_WORKBOOK_EXTENSION,
     mimeType: NATIVE_WORKBOOK_MIME_TYPE,
   } as const;
 
-  async import(bytes: Uint8Array): Promise<WorkbookImportResult<WorkbookDocument>> {
+  async import(bytes: Uint8Array): Promise<WorkbookImportResult<NativeWorkbookDocumentV1>> {
     return { document: readMsheet(bytes), diagnostics: [] };
   }
 
-  async export(document: WorkbookDocument): Promise<WorkbookExportResult> {
+  async export(document: NativeWorkbookDocumentV1): Promise<WorkbookExportResult> {
     return { bytes: writeMsheet(document), diagnostics: [] };
   }
 }

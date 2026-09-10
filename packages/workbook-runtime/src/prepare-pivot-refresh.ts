@@ -1,3 +1,5 @@
+import {orderPivotRefreshIds} from "./features/pivot-refresh-order";
+import {PivotExecutorError} from "./features/pivot-executor-error";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import { createPivotGeneratedRegion, PivotComputationError, PivotSourceResolutionError } from "@msheet/pivot";
 import { preparePivotCalculation } from "./features/pivot-calculation";
@@ -53,7 +55,7 @@ export function* planPivotRefreshAttempts(
   candidate: Immutable<WorkbookState>, refreshIds: readonly string[], budget: CalculationBudget,
   retainedSources: RetainedPivotSources = {}, numericBackend: NumericBackend = numberBackend,
 ): PivotCalculationPlan<CommandRejection | PivotRefreshAttempts> {
-  const document = candidate.document, ids = [...new Set(refreshIds)];
+  const document = candidate.document, ids = orderPivotRefreshIds(document.pivotTables, document.sheetOrder, refreshIds, budget);
   const results: Record<string, PivotCalculation> = Object.create(null);
   const failures: Record<string, CommandRejection> = Object.create(null);
   const sources = new Map<string, RetainedPivotSources[string] | CommandRejection>();
@@ -78,6 +80,7 @@ export function* planPivotRefreshAttempts(
       results[id] = yield {source: captured, definition: pivot.definition, locale: document.settings.locale, budget, numericBackend};
     } catch (error) {
       if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
+      if (error instanceof PivotExecutorError) return {status: "rejected", code: "computation", message: error.message, pivotTableId: id, sourceId: pivot.sourceId};
       if (!(error instanceof PivotComputationError)) throw error;
       failures[id] = {status: "rejected", code: error.code, message: error.message};
     }

@@ -229,6 +229,11 @@ it("applies, clears and undoes numeric grouping through the field panel", async 
     edit: {kind: "add", area: "rows", fieldId: "sales"}});
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
   const controls = within(view.getByTestId("workbook-pivot-numeric-grouping-sales"));
+  const details = view.getByTestId("workbook-pivot-numeric-grouping-sales") as HTMLDetailsElement;
+  await act(async () => {details.open = true; fireEvent(details, new Event("toggle"));});
+  expect((controls.getByRole("textbox", {name: "Starting at"}) as HTMLInputElement).value).toBe("10");
+  expect((controls.getByRole("textbox", {name: "Ending at"}) as HTMLInputElement).value).toBe("20");
+  expect((controls.getByRole("textbox", {name: "By"}) as HTMLInputElement).value).toBe("1");
   for (const [name, value] of [["Starting at", "0"], ["Ending at", "30"], ["By", "10"]]) {
     fireEvent.change(controls.getByRole("textbox", {name}), {target: {value}});
   }
@@ -237,7 +242,7 @@ it("applies, clears and undoes numeric grouping through the field panel", async 
   expect(view.getByTestId("workbook-pivot-axis-presentation-sales:numeric-group")).toBeTruthy();
   fireEvent.click(controls.getByRole("button", {name: "Clear grouping"}));
   await waitFor(() => expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition.numericGroupings).toHaveLength(0));
-  expect((controls.getByRole("textbox", {name: "By"}) as HTMLInputElement).value).toBe("");
+  expect((controls.getByRole("textbox", {name: "By"}) as HTMLInputElement).value).toBe("1");
   await act(async () => {await session.undo();});
   expect((controls.getByRole("textbox", {name: "By"}) as HTMLInputElement).value).toBe("10"); session.dispose();
 });
@@ -317,4 +322,41 @@ it("creates a managed PivotChart from the report panel", async () => {
   await waitFor(() => expect(session.snapshot().selectedSheetObjectId).toBe("object-1"));
   expect(session.snapshot().workbook.object("object-1")?.chart).toMatchObject({pivotChart: true, source: {kind: "pivotTableResult", pivotTableId: "pivot-1"}});
   expect(session.snapshot().workbook.chartData("object-1")?.kind).toBe("pivot"); session.dispose();
+});
+
+it("suggests a separate duplicate destination and labels adding another value measure", async () => {
+  const session = await fixture();
+  const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
+  const duplicate = within(view.getByTestId('workbook-pivot-duplicate'));
+  fireEvent.click(duplicate.getByText('Duplicate PivotTable'));
+  expect((duplicate.getByRole('textbox', {name:'Location'}) as HTMLInputElement).value).toBe('F11');
+  expect(within(view.getByTestId('workbook-pivot-field-sales')).getByRole('option',{name:'Values (add another)'})).toBeTruthy();
+  fireEvent.click(duplicate.getByRole('button',{name:'Duplicate'}));
+  await waitFor(()=>expect(session.snapshot().workbook.pivotReports()).toHaveLength(2));
+  const reports=session.snapshot().workbook.pivotReports();
+  expect(reports[1]).toMatchObject({anchor:{row:10,col:5},sourceId:reports[0].sourceId});
+  expect(session.snapshot().selection.activeCell).toEqual({row:10,col:5});
+  view.unmount();session.dispose();
+});
+
+it("applies a percentage calculation after renaming an added measure", async () => {
+  const session = await fixture();
+  const execute = vi.fn(session.execute), observed = {...session, execute};
+  const view = render(<WorkbookPivotTablePanel session={observed} pivotId="pivot-1" onClose={() => {}} />);
+  fireEvent.change(view.getByRole('combobox',{name:'Add to… Sales'}),{target:{value:'values'}});
+  await waitFor(()=>expect(session.snapshot().workbook.pivotEditor('pivot-1')!.report.definition.measures).toHaveLength(2));
+  const id=session.snapshot().workbook.pivotEditor('pivot-1')!.report.definition.measures[1].id;
+  const details=view.getByTestId(`workbook-pivot-measure-${id}`) as HTMLDetailsElement;
+  await act(async()=>{details.open=true;details.dispatchEvent(new Event('toggle'));});
+  const controls=within(details);
+  fireEvent.change(controls.getByRole('textbox',{name:'Custom name'}),{target:{value:'% of Grand Total'}});
+  fireEvent.click(controls.getByRole('button',{name:'Apply'}));
+  const measure=()=>session.snapshot().workbook.pivotEditor('pivot-1')!.report.definition.measures[1];
+  await waitFor(()=>expect(measure().caption).toBe('% of Grand Total'));
+  fireEvent.change(controls.getByRole('combobox',{name:'Show values as'}),{target:{value:'percentOfGrandTotal'}});
+  await act(async()=>{await Promise.all(execute.mock.results.map(item=>item.value));});
+  const outcomes=await Promise.all(execute.mock.results.map(item=>item.value));
+  expect(outcomes.map(outcome=>outcome.status==='rejected'?outcome:outcome.status)).not.toContainEqual(expect.objectContaining({status:'rejected'}));
+  expect(measure().valueCalculation).toEqual({kind:'percentOfGrandTotal'});
+  view.unmount();session.dispose();
 });

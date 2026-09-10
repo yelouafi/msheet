@@ -239,7 +239,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/async-slicer-parity.test.ts",
           "title": "publishes the slicer selection and both connected results only after every worker finishes",
-          "sourceSha256": "7027f74eca1cfb9cb04e909449f78db6f8a852f754c279c1b0d33083fc8f2c40",
+          "sourceSha256": "b3273eb13243a695e6041fd219a871bd169781dc6e297cccbee0351e9ca2a89e",
           "bodySha256": "0c87e4943083801f528e302d7119ccdabc9cd000246c0e7fab470bceaf1551bc"
         }
       ],
@@ -258,7 +258,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/async-slicer-parity.test.ts",
           "title": "cancels a partially computed slicer batch and ignores its late worker result",
-          "sourceSha256": "7027f74eca1cfb9cb04e909449f78db6f8a852f754c279c1b0d33083fc8f2c40",
+          "sourceSha256": "b3273eb13243a695e6041fd219a871bd169781dc6e297cccbee0351e9ca2a89e",
           "bodySha256": "97b5934a19f76b5e16571b1e3c69028d54bead1f66213662ff51bfdfde5b018d"
         },
         {
@@ -283,7 +283,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/async-slicer-parity.test.ts",
           "title": "rejects a pending selection after its %s changes",
-          "sourceSha256": "7027f74eca1cfb9cb04e909449f78db6f8a852f754c279c1b0d33083fc8f2c40",
+          "sourceSha256": "b3273eb13243a695e6041fd219a871bd169781dc6e297cccbee0351e9ca2a89e",
           "bodySha256": "865041e376998bdfd3b3dfb098afd8df920ea6594355c82cbf8bf65c4047ec99"
         }
       ],
@@ -302,7 +302,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/async-slicer-parity.test.ts",
           "title": "rejects a pending selection after its %s changes",
-          "sourceSha256": "7027f74eca1cfb9cb04e909449f78db6f8a852f754c279c1b0d33083fc8f2c40",
+          "sourceSha256": "b3273eb13243a695e6041fd219a871bd169781dc6e297cccbee0351e9ca2a89e",
           "bodySha256": "865041e376998bdfd3b3dfb098afd8df920ea6594355c82cbf8bf65c4047ec99"
         }
       ],
@@ -2144,8 +2144,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2169,8 +2169,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2194,8 +2194,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2219,8 +2219,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         },
         {
           "file": "apps/msheet/src/ui/WorkbookValidationFeedback.tsx",
@@ -2254,8 +2254,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2279,8 +2279,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2304,8 +2304,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2329,8 +2329,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         },
         {
           "file": "apps/msheet/src/ui/WorkbookValidationFeedback.tsx",
@@ -2364,8 +2364,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2389,8 +2389,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         },
         {
           "file": "apps/msheet/src/ui/WorkbookValidationFeedback.tsx",
@@ -2424,8 +2424,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Reviewed preset is a fixed collection of the built-in function packs, including Date/NOW. Explicitly installing it matches legacy built-in availability in the same 20x8 fixtures. Legacy createEngine/getState and replacement create/range/numeric/custom/write/input helpers are local and covered by their source fingerprints. Replacement commit/reject helpers additionally verify exact history and rejected snapshot identity. Rule IDs and command outcomes intentionally use the runtime public vocabulary. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2530,8 +2530,8 @@
         },
         {
           "file": "apps/msheet/src/browser-persistence/workbook-session-persistence.ts",
-          "sourceSha256": "424e788dc777a81400c75c987b1ee8ec29b1e565a3643b83bb418a82c3b6b92b",
-          "review": "Reviewed host observes workbook revision changes, serializes native documents through RuntimeMsheetFormatAdapter, and drains a serialized save queue via flush. The test exercises this production observer and serializer. Session-local changes are excluded by revision comparison. Re-reviewed after optional host scheduling: default observer still starts saving immediately; flush drains scheduled work too. Full browser-persistence suite, including the original bulk-validation one-save/native-reload/undo fixture, passes."
+          "sourceSha256": "2d7aeb9b7062c1ba42c2f0c38cbee8e54be8ed7f01314a66a2f58a1925aff23d",
+          "review": "Reviewed host observes workbook revision changes, serializes native documents through RuntimeMsheetFormatAdapter, and drains a serialized save queue via flush. The test exercises this production observer and serializer. Session-local changes are excluded by revision comparison. Re-reviewed after optional host scheduling: default observer still starts saving immediately; flush drains scheduled work too. Full browser-persistence suite, including the original bulk-validation one-save/native-reload/undo fixture, passes. Re-reviewed pending-command status reporting: revision comparison still exclusively controls save scheduling; unchanged revisions only refresh the deduplicated visible state. Pending work cannot display a previous saved revision as settled, and cancellation restores its prior state. The unchanged bulk-validation fixture still proves one save, exact native reload, and persisted undo in the passing 828-test app suite. Re-reviewed New workbook ownership: shared replaceOwned retains the previous validated replacement/save-queue sequence; createNewWorkbook constructs a fresh session before transfer, and undefined is rejected by replaceDocument. The unchanged bulk-validation fixture still proves one save, exact reload and persisted undo in the passing 834-test app suite; new host regressions cover old-write ordering, fresh history and construction failure."
         }
       ]
     },
@@ -2612,8 +2612,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "The explicit built-in preset supplies SUM and AND with legacy function availability. Local 20x8 create, custom, condition, write and commit helpers are source-fingerprinted; commit checks exact document undo/redo for every accepted command. No legacy engine is invoked."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "The explicit built-in preset supplies SUM and AND with legacy function availability. Local 20x8 create, custom, condition, write and commit helpers are source-fingerprinted; commit checks exact document undo/redo for every accepted command. No legacy engine is invoked. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2637,8 +2637,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "The explicit built-in preset supplies SUM and AND with legacy function availability. Local 20x8 create, custom, condition, write and commit helpers are source-fingerprinted; commit checks exact document undo/redo for every accepted command. No legacy engine is invoked."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "The explicit built-in preset supplies SUM and AND with legacy function availability. Local 20x8 create, custom, condition, write and commit helpers are source-fingerprinted; commit checks exact document undo/redo for every accepted command. No legacy engine is invoked. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2662,8 +2662,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "The explicit built-in preset supplies SUM and AND with legacy function availability. Local 20x8 create, custom, condition, write and commit helpers are source-fingerprinted; commit checks exact document undo/redo for every accepted command. No legacy engine is invoked."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "The explicit built-in preset supplies SUM and AND with legacy function availability. Local 20x8 create, custom, condition, write and commit helpers are source-fingerprinted; commit checks exact document undo/redo for every accepted command. No legacy engine is invoked. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2754,8 +2754,8 @@
         },
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Explicit built-in preset supplies DATE and TIME with original function availability for both runtime and session fixtures."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Explicit built-in preset supplies DATE and TIME with original function availability for both runtime and session fixtures. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2789,8 +2789,8 @@
         },
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Explicit built-in preset supplies DATE and TIME with original function availability for both runtime and session fixtures."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Explicit built-in preset supplies DATE and TIME with original function availability for both runtime and session fixtures. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2824,8 +2824,8 @@
         },
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Explicit built-in preset supplies DATE and TIME with original function availability for both runtime and session fixtures."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Explicit built-in preset supplies DATE and TIME with original function availability for both runtime and session fixtures. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -2987,19 +2987,19 @@
         },
         {
           "file": "packages/workbook-runtime/src/__tests__/public-api.test.ts",
-          "title": "exports only semantic factories, range document adapters and the identifiable read-budget error at runtime",
-          "sourceSha256": "1b8c16c8720db7b40754650ecb7c2d4f833a59a91c328ecc1c8ab1bb7fda6ab4",
-          "bodySha256": "a91c9a1768b6576f5dab5b5b8f4a9fe26a764b4663d4f6f722cd28ebdf39eea0"
+          "title": "exports only semantic factories, document validation, range document adapters and the identifiable read-budget error at runtime",
+          "sourceSha256": "f0e264f743b306783b2d12fbaa604943c4fbf85a838239435b72771439dffd7b",
+          "bodySha256": "f6d6adac6a6e1802f07ea98e5dbe5ffccd8149105fb687592089617616fcf91d"
         },
         {
           "file": "packages/workbook-runtime/src/__tests__/public-api.test.ts",
           "title": "owns submitted data and queues observer commands through detached public methods",
-          "sourceSha256": "1b8c16c8720db7b40754650ecb7c2d4f833a59a91c328ecc1c8ab1bb7fda6ab4",
+          "sourceSha256": "f0e264f743b306783b2d12fbaa604943c4fbf85a838239435b72771439dffd7b",
           "bodySha256": "d94b3bbc13e5e4046d6d99f64a98c705dcf04702c39eef494d2e00e0ddc24985"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "The legacy per-feature method facade migrates to the explicit runtime command facade. Every exposed callable is checked, parseCellInput stays private, and detached snapshot returns one initial worksheet. Existing public-api evidence additionally locks exact exports/keys and exercises detached execute/subscribe/restore ownership and reentrancy. This maps facade shape/binding, not the separate feature-behavior obligations. Trusted formula-pack installation is now an explicitly enumerated callable; the lifecycle suite exercises its detached binding. Existing export, ownership and queued-method assertions are unchanged. The host-pack capture factory is now explicitly enumerated among exports; it owns trusted definitions without preparing a workbook or granting publication authority. Existing facade assertions remain intact. Re-reviewed the explicitly enumerated detached range-import task factory: it exposes only preparation/finish for an owned copy source, with no workbook publication authority; existing runtime method, ownership and reentrancy assertions remain unchanged. Re-reviewed checkCellShift as an explicitly enumerated read-only facade callable; its dedicated suite exercises detached binding, input capture and no-publication behavior. It returns only availability/revision/diagnostics and no prepared state or handle. Existing export, privacy and command ownership assertions remain intact.",
+      "assertions": "The legacy per-feature method facade migrates to the explicit runtime command facade. Every exposed callable is checked, parseCellInput stays private, and detached snapshot returns one initial worksheet. Existing public-api evidence additionally locks exact exports/keys and exercises detached execute/subscribe/restore ownership and reentrancy. This maps facade shape/binding, not the separate feature-behavior obligations. Trusted formula-pack installation is now an explicitly enumerated callable; the lifecycle suite exercises its detached binding. Existing export, ownership and queued-method assertions are unchanged. The host-pack capture factory is now explicitly enumerated among exports; it owns trusted definitions without preparing a workbook or granting publication authority. Existing facade assertions remain intact. Re-reviewed the explicitly enumerated detached range-import task factory: it exposes only preparation/finish for an owned copy source, with no workbook publication authority; existing runtime method, ownership and reentrancy assertions remain unchanged. Re-reviewed checkCellShift as an explicitly enumerated read-only facade callable; its dedicated suite exercises detached binding, input capture and no-publication behavior. It returns only availability/revision/diagnostics and no prepared state or handle. Existing export, privacy and command ownership assertions remain intact. Re-reviewed the new validateWorkbookDocument export: it validates and returns owned canonical data using the loader preparation, without creating mutation/history/subscription capabilities. Existing runtime method keys, detached calls and private parser assertions are unchanged.",
       "helpers": []
     },
     {
@@ -3155,8 +3155,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Composes standard formula function packs for the public runtime; fixture construction and mutation helpers are local to the fingerprinted replacement file."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Composes standard formula function packs for the public runtime; fixture construction and mutation helpers are local to the fingerprinted replacement file. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -3180,8 +3180,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Composes standard formula function packs for the public runtime; fixture construction and mutation helpers are local to the fingerprinted replacement file."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Composes standard formula function packs for the public runtime; fixture construction and mutation helpers are local to the fingerprinted replacement file. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -3205,8 +3205,8 @@
       "helpers": [
         {
           "file": "packages/formula-packs-full-preset/src/index.ts",
-          "sourceSha256": "1435f62e42829e684950a69c88d73cf929f18192837b6a95c15a762e434c7b02",
-          "review": "Composes standard formula function packs for the public runtime; fixture construction and mutation helpers are local to the fingerprinted replacement file."
+          "sourceSha256": "e62ec46a7633b053aefc8d775c00cfb4a48f7211e9614dffb90b41afa215c48b",
+          "review": "Composes standard formula function packs for the public runtime; fixture construction and mutation helpers are local to the fingerprinted replacement file. Reviewed 2026-09-10: pure annotations only allow unused merged/flattened preset data to be discarded; exported packs, definitions, order and merge behavior are unchanged. All 22 preset tests pass."
         }
       ]
     },
@@ -8886,8 +8886,8 @@
         },
         {
           "file": "packages/session/src/workbook-sheet-read-models.ts",
-          "sourceSha256": "5fc149c6fb5dc3b1d6fad29ab4a679f193a1dbbddf5cf2201e8bbb9f4df98e58",
-          "review": "Session now owns naming formerly in legacy addSheet/nextDefaultSheetName. Starts at count+1 and excludes hidden/case-insensitive sheet names and reserved workbook qualifier. Dedicated session parity directory is inventoried without admitting legacy session tests as replacement evidence."
+          "sourceSha256": "200e2d656e6feed33ba133cf2488da0481639c9e241bc3c7dcfd78a5c6d13afe",
+          "review": "Session now owns naming formerly in legacy addSheet/nextDefaultSheetName. Starts at count+1 and excludes hidden/case-insensitive sheet names and reserved workbook qualifier. Dedicated session parity directory is inventoried without admitting legacy session tests as replacement evidence. Reviewed 2026-09-10: the optional target of getWorkbookSheetManagementReadModel now supports inactive visible tabs and excludes hidden targets. The default-name function and its count/conflict/qualifier behavior are unchanged; the full 1,632-test session suite, including this parity scenario, passes."
         }
       ]
     },
@@ -10324,8 +10324,8 @@
         },
         {
           "file": "packages/workbook-runtime/src/internal/cell-store.ts",
-          "sourceSha256": "a37dd86ca61b1d63ce86710effc0689ab2425c1dfe4d8cb82d8e8b2c57633b71",
-          "review": "Reviewed detached public projection versus immutable stored records. The assertion retains structural-sharing identity on stored values, not newly allocated projection/presence wrappers."
+          "sourceSha256": "149372efbfa11baf63d3d3648de23670ade3cc40a34ead2fda414ed8d39493b2",
+          "review": "Reviewed detached public projection versus immutable stored records. The assertion retains structural-sharing identity on stored values, not newly allocated projection/presence wrappers. Re-reviewed deferred provisional effects: set still captures values immediately; read seals and caches exposed presence; planFinish seals every surviving effect. Stored values and untouched branches retain identity. New cell-store-provisional-effects tests cover caller mutation, discarded drafts, paused finalization, and frozen retained reads; existing full runtime parity tests pass."
         }
       ]
     },
@@ -14632,19 +14632,25 @@
         },
         {
           "file": "packages/workbook-runtime/src/__tests__/public-api.test.ts",
-          "title": "exports only semantic factories, range document adapters and the identifiable read-budget error at runtime",
-          "sourceSha256": "1b8c16c8720db7b40754650ecb7c2d4f833a59a91c328ecc1c8ab1bb7fda6ab4",
-          "bodySha256": "a91c9a1768b6576f5dab5b5b8f4a9fe26a764b4663d4f6f722cd28ebdf39eea0"
+          "title": "exports only semantic factories, document validation, range document adapters and the identifiable read-budget error at runtime",
+          "sourceSha256": "f0e264f743b306783b2d12fbaa604943c4fbf85a838239435b72771439dffd7b",
+          "bodySha256": "f6d6adac6a6e1802f07ea98e5dbe5ffccd8149105fb687592089617616fcf91d"
         },
         {
           "file": "packages/workbook-runtime/src/__tests__/workbook-snapshot.test.ts",
           "title": "returns immutable plain errors and nested metadata without exposing storage",
-          "sourceSha256": "019f506e255032becc6b1e820ab2ac84f4d02a3d2a2e3d4c4050acadd5b07018",
-          "bodySha256": "024fc83285ae297bb32d1d7f9c038111a030d4d3c7acc23179b781018c239d83"
+          "sourceSha256": "c4f3d091fed801c537f448b4efd57417ec707a119176d8a23bc8df29ef60132d",
+          "bodySha256": "c0d2be2880c39bad1c5dd060efcfd6acc4751683cd2bc792a12d21904070b48f"
+        },
+        {
+          "file": "packages/workbook-runtime/src/__tests__/adjacent-numeric-ranges.test.ts",
+          "title": "reads contiguous calculated numbers and retains localized formula settings",
+          "sourceSha256": "c7f42956ba3b1ca6779de156979d61806e96a27555d4f23fabde08d871e92e3d",
+          "bodySha256": "a5cbab864b151b7e7861a418e4effd7ddb43df2bbe6f97ba901a0c17ceadf93c"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "The legacy engine getter ownership catalog is replaced by an exhaustive public factory/facade inventory and explicit snapshot-key inventory. Mutation authority stays behind the frozen semantic facade; raw read/prepare, registry, numeric-backend and runtime-identity getters do not escape. The original 8x8 A3=42, OwnedValue range and A1:B1 merge fixture verifies statically read-only and runtime-frozen merge/name models, mutation rejection and zero publication. Later A3=9 updates the current name while the retained snapshot still reads 42. Companion snapshot tests cover immutable error/format metadata. This is an API ownership migration, not preservation of the old method names or exposed registry/backend tokens.",
+      "assertions": "The legacy engine getter ownership catalog is replaced by an exhaustive public factory/facade inventory and explicit snapshot-key inventory. Mutation authority stays behind the frozen semantic facade; raw read/prepare, registry, numeric-backend and runtime-identity getters do not escape. The original 8x8 A3=42, OwnedValue range and A1:B1 merge fixture verifies statically read-only and runtime-frozen merge/name models, mutation rejection and zero publication. Later A3=9 updates the current name while the retained snapshot still reads 42. Companion snapshot tests cover immutable error/format metadata. This is an API ownership migration, not preservation of the old method names or exposed registry/backend tokens. Re-reviewed the new validateWorkbookDocument export: it validates and returns owned canonical data using the loader preparation, without creating mutation/history/subscription capabilities. Existing runtime method keys, detached calls and private parser assertions are unchanged. Re-reviewed adjacentNumericRanges and localizeFormula: they expose frozen owned coordinate ranges and primitive localized text from retained settings, with no stores or registry access. The numeric-range regression asserts nested freezing, rejected coordinate mutation, repeat-read stability and retained localization; existing error/format ownership assertions remain unchanged. Re-reviewed the pivotSelectedMembers snapshot addition: the existing exhaustive key assertion includes the new semantic query; all immutable error/format checks remain unchanged. Focused selected-member tests verify frozen retained identities, rejected mixed/value/header selections, placement and snapshot stability, and bounded cached reads.",
       "helpers": []
     },
     {
@@ -17594,6 +17600,1556 @@
           "review": "Reviewed current session contract: end-coordinate resize retains normalized topLeft and derives row/column commands; no left-edge descriptor is supported. Explains the explicit legacy API migration without inventing an alternate command."
         }
       ]
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/definition.test.ts",
+        "title": "PivotDefinition normalization and persistence > normalizes sparse authoring definitions into a complete runtime shape",
+        "sourceSha256": "1c5b5fd1afd76705abac288fefaa25f7e459f1a394f2fca6e3cabc6cf733ff99",
+        "bodySha256": "82eaa3e212dacf2a11292577eea28e5ec71f525f269c5b3daeac29650c52544c"
+      },
+      "replacement": [
+        {
+          "file": "packages/pivot/src/__tests__/definition-shape-legacy-parity.test.ts",
+          "title": "normalizes the original sparse definition into the exact complete shape",
+          "sourceSha256": "bf496966fc41998e17f1442d1b71fc46539c16e817e159bd6d3a173b21c66ff7",
+          "bodySha256": "ffb8efa9af0f42a55694a5d56f6dbc2512a520f32a4f3f9a058bd410d1e79759"
+        }
+      ],
+      "disposition": "equivalent",
+      "assertions": "Original full declaration and sparseDefinition helper reviewed. Same public normalizePivotDefinition moved to standalone pivot domain. Exact full result asserted: region rowfield, emptycolumns/filters, sales-sum/SumofSales/sales/SUMmeasure, emptycollapse/date/numeric/manual/nodata/sort/subtotals, rowsAndColumns totals/tabular/repeattrue/style noneheadersTruebandFalse. No inheriteddefaults or wildcardshape comparison. Inline fixture closure reviewed.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/definition.test.ts",
+        "title": "PivotDefinition normalization and persistence > emits a versioned durable shape and removes persistence metadata on restore",
+        "sourceSha256": "1c5b5fd1afd76705abac288fefaa25f7e459f1a394f2fca6e3cabc6cf733ff99",
+        "bodySha256": "01ee8121ce02eeac823434f03161a07dc85b464c76a5d8e1634ebe96baf10da7"
+      },
+      "replacement": [
+        {
+          "file": "packages/pivot/src/__tests__/definition-shape-legacy-parity.test.ts",
+          "title": "emits the original versioned grouping and value-calculation definition",
+          "sourceSha256": "bf496966fc41998e17f1442d1b71fc46539c16e817e159bd6d3a173b21c66ff7",
+          "bodySha256": "2fc46da2322719daaca077d2d05ec39e902080bd6f81eda3d2eafb6069deeec2"
+        },
+        {
+          "file": "packages/msheet-format/src/__tests__/pivot-definition-legacy-parity.test.ts",
+          "title": "removes legacy definition metadata while owning every original nested field",
+          "sourceSha256": "d3897fc5ded4edd24875d2606e5573faf1366a02a6b9918a4383a3ca651fa16e",
+          "bodySha256": "69f7ac5c754b7f78afe96d5cf8aec4e302cfe1242a70bd8e3a61aebbd2cb4972"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original full emitter/restore declaration and helper reviewed. Domain emitter preserves schema6 and original percentDifferenceFrom baseRegion/North, collapse region:north, descendinglabelsort, amountgroup0/100/10, manualRegionGroupsGroup1East/North and normalizeddefaults with explicitshapeassertions. Newnativeadapter owns legacy metadata removal rather than retiredrestorePersistedSpreadsheetPivotTable. Adapterfixture contains same complete versioned definition and ownerpivot1/PivotTable1/source1/sheet1/anchor0/result1, adds a sourcecatalog required by migrationcontext. Restoreddefinitionexactminusversion, detachedcollapsedarray/sortrule/by/valueCalculation/numericrule/start/manualrule/itemsallchecked, plusmutationisolation. Adapterreturnsrebuildpivot1/nohistoricalcapture because legacyfiles lacknativecalculationcapture; this boundarytestdoesnotclaimstandalonefixtureisacompletecalculableworkbook. Bothlocalfixtureclosuresreviewed.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/definition.test.ts",
+        "title": "PivotDefinition normalization and persistence > rejects unversioned and unknown persisted definitions",
+        "sourceSha256": "1c5b5fd1afd76705abac288fefaa25f7e459f1a394f2fca6e3cabc6cf733ff99",
+        "bodySha256": "1d29dc29c2426c8ba3161af05e51bfde3390e6d550497d915369e82549587ac6"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/pivot-definition-legacy-parity.test.ts",
+          "title": "rejects the original missing and unknown legacy definition versions",
+          "sourceSha256": "d3897fc5ded4edd24875d2606e5573faf1366a02a6b9918a4383a3ca651fa16e",
+          "bodySha256": "8a913e6fff4cbde57870134b1e3cd271eddbadc178c88b58e66a411f7a7389f5"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original full missing/unknownversion declaration and sparseDefinition/createPersistedTable helpers reviewed. Legacyadapter nowrejectsunversionedandversion7definitions with NativeWorkbookFormatError unsupported-version; exactcurrentmessageassertedandinputJSONunchanged. Olderrorincludedoffendingversionnumber, currenttypedadaptererrorhasgenericlegacyversionmessage explicitlydifferent. Newvalidcompleteversion6fixture includesadvancedgroupingmetadataalreadytestedbyrestorationcase; only version is removed/changed. No acceptance of invalidversion or fallback normalization. Inlineowner/sourcecatalogfixture andcatchchecksreviewed.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/placement.test.ts",
+        "title": "PivotTable placement preflight > allows results to grow beyond the grid when their anchor is inside it",
+        "sourceSha256": "d333254c2abc6318dbe0f02fab28feae11d6a6030da7720993a5960117833a99",
+        "bodySha256": "9f82bf4251dfdafffea54e2d50550a2d25e15a05a33f41d8eb26ecd7dc4ce113"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-preflight-legacy-parity.test.ts",
+          "title": "allows the original in-grid anchor to grow its result and rejects an out-of-grid anchor",
+          "sourceSha256": "a064a8b43454c29bbdef69f64eee34aa9521e5ad85eef634249eeb57e012fe9d",
+          "bodySha256": "bcafd00f04c9395cfb38d1c020db1bb2cd5862fd12dccbc41ab7853f394ec6ff"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original declaration and complete createDocument/createSheet/createTable/targetRegion helper closure reviewed. Actual original growth branch removes all cells/merges/tables and moves sourceA1B2; replacement retains100x20sheet,anchorrow99col19,width3height4 exactregionthroughrow102col21. Preparedoutcome returnsgrid103x22 withoutmutatinginput;anchor100,19 rejects destinationOutOfBounds. Scopedheadlessplacementinput replaces oldwhole-document wrapper/nullsuccess, no relaxationofanchor rule.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/placement.test.ts",
+        "title": "PivotTable placement preflight > reports overlapping blockers in deterministic precedence order",
+        "sourceSha256": "d333254c2abc6318dbe0f02fab28feae11d6a6030da7720993a5960117833a99",
+        "bodySha256": "60f93ee6dbd48e3c1d5a2763f26887086acaf9b2b353e89168d4eb88d5bf5365"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-preflight-legacy-parity.test.ts",
+          "title": "preserves the original deterministic precedence across simultaneously overlapping blockers",
+          "sourceSha256": "a064a8b43454c29bbdef69f64eee34aa9521e5ad85eef634249eeb57e012fe9d",
+          "bodySha256": "312cc0daa967acca025acf7d76df3747b2bf27a15006de48e00bdf032341f422"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original entire precedence declaration and allfixturehelpers reviewed. TargetA11B12,100x20sheet,sourceoverlap,mergeA11B11,table1A11B12,activeandproposedreportIDs/regions,SEQUENCE2x2 atA11 withspill allpresent simultaneously. Checks removing one blocker atatime yields source->merge->table->activePivot->proposedPivot->spill->authoredBlockedcell->success. Authored/calculated sparse stores replaceoldcombinedcellrecord; source movedA1B2; finalscopedpivotroster replaces oldMap/excludeActive/proposedoptions, excludingactiveleavesproposed. StructuredpivotCollision/blockingkind/id replaces oldcollision/blockingRegionkind/objectId, withpivotkindrenamedfrompivotTable. Inputs scopedbycaller ratherthan lifecyclewrapper; allgeometries/IDs/cellcontents retained.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/dependency-cycle.test.ts",
+        "title": "PivotTable dependency-cycle preflight > excludes only the selected active region, not proposed regions",
+        "sourceSha256": "a476b4e06f3c4e93c99a30a4a11c6272a77afbf18d54e584c7e27513a88ec87d",
+        "bodySha256": "a1240fb86950d5d21826f7fb45083cf3943158f9aa2297663ba37298136efe15"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-preflight-legacy-parity.test.ts",
+          "title": "excludes the original retired active output without excluding its proposed replacement from cycle checks",
+          "sourceSha256": "a064a8b43454c29bbdef69f64eee34aa9521e5ad85eef634249eeb57e012fe9d",
+          "bodySha256": "8bf2fcdeccb3f4ac67b160ada2dd105b617bcc44d0bb901b1f1f65e2130e60c1"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original complete exclusion declaration and generatedRegion/resolvedSource/resultState helper closure reviewed. SameA1source,formulaA1readsB1,onecellB1generatedoutputpivot-table-1. Activeoutput yields pivotDependencyCycle concrete selfcycle;excludingoldoutput(null finaloutput) succeeds; installing sameproposedB1outputafterexclusionrejectsagain. Newobservedrangeplanner receivesfinalproviderroster ratherthanoldactiveMap+exclude/proposedlists; source1label/context/rawemptyrecordstub are notneededbynewgraph-onlyAPI. Typedcycleoutcome replaces dependencyCycle/sourceId wrapper with concretepivotcycle; test doesnotclaimautomaticoldregionfiltering inside newparticipant. Explicit root-ownedfinalregionassembly is the API migration.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/drill-through.test.ts",
+        "title": "PivotTable Show Details lineage > returns the exact source records for detail and grand-total cells",
+        "sourceSha256": "f19f3aaaec339558691a9232273ecb7627c2cac3a0a85797151f147a65499078",
+        "bodySha256": "84e43fc224c475bd1e90810dd5643b3305cfe83ca1aac97a9c3fa10f5591d65a"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
+          "title": "reads exact detail and grand-total lineage through the public snapshot",
+          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "bodySha256": "00f67f0ca6069b38edda6e92cdf9dff769a5f208832db7bc6fb0985a646a0dd4"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original 40x12 Region/Product/Sales fixture and detail/grand-total predicates are preserved: North/Apples returns source row 1 and original fields/values; the total returns rows 1 through 4 and both values are eligible. Snapshot reads replace engine methods. Explicit region/product/sales field IDs replace source-prefixed generated IDs; measure ID sum replaces sales-sum without changing the semantic axes or aggregation. The shared fixture and position helper were reviewed in full. Output ownership and no-publication assertions are additional.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/drill-through.test.ts",
+        "title": "PivotTable Show Details lineage > limits grand-total details to members retained by value filters",
+        "sourceSha256": "f19f3aaaec339558691a9232273ecb7627c2cac3a0a85797151f147a65499078",
+        "bodySha256": "61452d90398209954477764106efd2d7a63a005e934937477b1effc8b64c9a1b"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
+          "title": "filters total lineage to visible members",
+          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "bodySha256": "1a45fe75260cd559b27d4392f17c41c3d09e2f8e9821c322546ff1c56cf3a43e"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original Region value filter, sum greater than 50, retains only source rows 3 and 4 in the grand total. The shared original four-record fixture, threshold, grouping axes and total predicate are preserved; public snapshot extraction replaces the engine query.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/drill-through.test.ts",
+        "title": "PivotTable Show Details lineage > matches grouped semantic members while returning original source rows",
+        "sourceSha256": "f19f3aaaec339558691a9232273ecb7627c2cac3a0a85797151f147a65499078",
+        "bodySha256": "46356c2753c812466316abcc90bb1e63762e0d5cf7a9f946981c2eb0a0487b72"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
+          "title": "returns original values for grouped detail members",
+          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "bodySha256": "f91a4498033ab0b2a756f931b880456e12e7100d65ea4464dd63f3c335baa8d1"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original manual group combines North and South as All Regions. The grouped Apples detail returns original source rows 1 and 3 and original North/South values, not the synthetic group label. Explicit semantic field IDs and the definition command replace the legacy engine owner/update wrapper; the complete fixture and matching layout-coordinate helper were reviewed.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/drill-through.test.ts",
+        "title": "PivotTable Show Details lineage > uses the source snapshot consumed by the displayed result until refresh",
+        "sourceSha256": "f19f3aaaec339558691a9232273ecb7627c2cac3a0a85797151f147a65499078",
+        "bodySha256": "5b1bc2d4a818086a812c798a7b20206859e2aabd8bea0a8a991acf97d0b1b541"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
+          "title": "preserves manual refresh lineage across live edits, persistence, and history",
+          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "bodySha256": "93814865d863594762a114e92332b336d6b0f2aafcf053e3acdcb4db02157b88"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original Sales source edit from 10 to 99 remains invisible to the displayed manual-refresh detail extract until explicit refresh. Both retained and refreshed reads use the same grand-total coordinate. Public snapshot reads and pivot.refresh replace engine methods. Saved-document reload, old snapshot isolation and exact undo add coverage beyond the original declaration.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/drill-through.test.ts",
+        "title": "PivotTable Show Details lineage > rejects PivotTable headers",
+        "sourceSha256": "f19f3aaaec339558691a9232273ecb7627c2cac3a0a85797151f147a65499078",
+        "bodySha256": "eb849a5f2a34310545a687104f41a1471a37a9d9f137bc310a3971dfd7ac6223"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
+          "title": "rejects non-value cells without changing the workbook",
+          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "bodySha256": "3a06731b9fdccf32432a5729ec766218073d4e44434e9edcf6f8f897bc762420"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original row-field-header selection is ineligible and returns notValueCell. The public snapshot and atomic Show Details command both reject it; no new sheet or publication is produced. The original header predicate and full shared fixture are preserved.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/drill-through.test.ts",
+        "title": "PivotTable Show Details lineage > returns original rows from table-backed local sources",
+        "sourceSha256": "f19f3aaaec339558691a9232273ecb7627c2cac3a0a85797151f147a65499078",
+        "bodySha256": "8873a998175ca2b79cff68a23d2cb3db70e627b8197fdb2b39c3f2b166c6b04a"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
+          "title": "extracts table-backed reports on another sheet using original table fields",
+          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "bodySha256": "dbf479717f805b1cfe1189a434ea75b7793a0a24446581125ff4146d6b662b49"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original table-backed cross-sheet case preserves the 20x8 grid, Region/Sales headers, East 10 and West 20 body, LocalSales table at A1:B3, actual table-column field IDs and report on a second worksheet at A1. The grand-total extract returns the original two field names and source rows 1 and 2 with values. Atomic createOnNewSheet replaces separate sheet/report creation; stable runtime IDs replace engine-generated IDs.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/refresh-planner.test.ts",
+        "title": "Pivot refresh planner > orders reports deterministically by sheet and anchor",
+        "sourceSha256": "04356fc5076eaf27b38ce72ab57d7eeebc9e7f1f9c1ff3e34fc28824fb20872d",
+        "bodySha256": "aa6e9d6939ae1699ac6c4e2f1bb02b68918ce2aedf6dc4a4cceebe485ff76a62"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-refresh-order.test.ts",
+          "title": "orders the original reports by sheet and anchor in both planning and actual computation",
+          "sourceSha256": "dbfd23585bbfb528f6ca8ac825a9ef4dc081c96c92f6c1e2e01fd6d082ba013a",
+          "bodySha256": "8cb0a75dce5fb9c03357677b5b11c5ac04e8c6cd27ecebd9b44d61403834e838"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original sheet-b before sheet-a order, last/first/second reports, anchors (5,1), (8,2), (8,4), empty definitions and shared A1:C5 automatic range are preserved. The new scoped ordering helper, candidate dependency plan and actual captured computation results all produce first, second, last from reversed request order. Real sheets and headers are supplied only for computation, since the retired document-only sorting fixture lacked sheets. The complete original helper closure was reviewed; standalone graph tie-breaking accepts workbook priority while dependencies retain precedence.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/refresh-planner.test.ts",
+        "title": "Pivot refresh planner > selects automatic range sources from semantic dirtiness",
+        "sourceSha256": "04356fc5076eaf27b38ce72ab57d7eeebc9e7f1f9c1ff3e34fc28824fb20872d",
+        "bodySha256": "2cb37740e461a7cce7d3e97ef09a2a23f157dddb6f9ff1ed11eb82a7411ff2ca"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-refresh-order.test.ts",
+          "title": "refreshes automatic range sources for the original inside edit but ignores the outside coordinate",
+          "sourceSha256": "dbfd23585bbfb528f6ca8ac825a9ef4dc081c96c92f6c1e2e01fd6d082ba013a",
+          "bodySha256": "0f5f68745f4bc3cd5f634289a0df4abb66e795aca1c480454869ed46bc86a677"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original A1:C5 automatic source is edited at B4, then at zero-based (10,10). The inside edit refreshes every report and captures the new Product value; the outside edit leaves source revisions and all retained results unchanged. Actual semantic commands replace old range/cell-key dirtiness hints. Runtime sheet/source IDs replace sheet-a/source-1; the same two-sheet ordering, report anchors and empty definitions are retained. The formerly out-of-grid outside hint is exercised as a supported grid-growing write, still outside the source.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/refresh-planner.test.ts",
+        "title": "Pivot refresh planner > skips unchanged snapshots and plans changed sources atomically",
+        "sourceSha256": "04356fc5076eaf27b38ce72ab57d7eeebc9e7f1f9c1ff3e34fc28824fb20872d",
+        "bodySha256": "f0bf7b84b9a01a0271ee086223011cd1ac97b2fe5027a01120e61edd773956e8"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-refresh-order.test.ts",
+          "title": "skips unchanged source values and publishes a changed shared source and all reports atomically",
+          "sourceSha256": "dbfd23585bbfb528f6ca8ac825a9ef4dc081c96c92f6c1e2e01fd6d082ba013a",
+          "bodySha256": "41c18a2d2518720aae99338a912765ad120befdc935c30ab7587f185ca10f766"
+        },
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-refresh-order.test.ts",
+          "title": "orders the original reports by sheet and anchor in both planning and actual computation",
+          "sourceSha256": "dbfd23585bbfb528f6ca8ac825a9ef4dc081c96c92f6c1e2e01fd6d082ba013a",
+          "bodySha256": "8cb0a75dce5fb9c03357677b5b11c5ac04e8c6cd27ecebd9b44d61403834e838"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "A fresh automatic source comparison against equal retained data returns the same candidate and every original result identity at source revision 1. Changing North to South publishes exactly one committed snapshot with all shared-source reports at revision 2 and the new record; old snapshots retain North. The companion ordering test preserves first/second/last. The retired callback/cache/nextSources plan is replaced by command-scoped captured results and atomic publication. The original partial Region-only resolved-source stub for a three-column range is replaced by a valid three-header capture required by the runtime; this migration does not claim support for injecting an incomplete raw cache.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/result-consumers.test.ts",
+        "title": "PivotTable result consumers > keeps Pivot-backed names materialized across reshape, move, and restore",
+        "sourceSha256": "e399612f65be07e4c3edd32b81d5fd05714c916d1f81ef935da44cef74d17c6c",
+        "bodySha256": "4f0b513e78440900a9995fc893d7389f1481f40e8de01d7246cf6fe01bff637b"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-consumers-legacy-parity.test.ts",
+          "title": "keeps the original Pivot-backed name materialized across reshape, move, restoration and deletion",
+          "sourceSha256": "6b1a3aa629df38f3d8a15e00383067346239ad2c6722d4daf6ce0870a80bb756",
+          "bodySha256": "9ed9cac7e1bc3db5b5738e8d488e60dfa91dbde428745a9cdc47d525de8b7319"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The full original fixture and helpers are preserved: 30x10 grid, Region/Sales with North10/South20, second-sheet Pivot at B3 and SUM(PivotReport) at A11. Exact initial coverage B3:C6/sum60 reshapes to B3:C5/sum30, moves to source D16:E18/sum30, survives restoration, and the name disappears after Pivot deletion. name.setPivotResult derives location rather than accepting the ignored legacy A1 placeholder; explicit workbook scope is included in the expected record. Public snapshots and the captured formula preset replace engine reads.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/result-consumers.test.ts",
+        "title": "PivotTable result consumers > resolves ordinary charts from the latest Pivot result without changing source identity",
+        "sourceSha256": "e399612f65be07e4c3edd32b81d5fd05714c916d1f81ef935da44cef74d17c6c",
+        "bodySha256": "e0ce25338555b902a3d7d3feaabbcad4ba29436001001ae2b6a4421bc2354e9e"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-consumers-legacy-parity.test.ts",
+          "title": "keeps ordinary chart source identity while consuming the reshaped, moved and persisted Pivot result",
+          "sourceSha256": "6b1a3aa629df38f3d8a15e00383067346239ad2c6722d4daf6ce0870a80bb756",
+          "bodySha256": "69bd5250f6406e79b1911822f4d9c5d827ad054bf372df8556ec201f4ff10c84"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original ordinary chart at E7 consumes North/South/Grand Total values10/20/30 and caption Sum of Sales. Turning totals off and moving the report preserve North/South10/20, exact pivotTableResult source identity and columns orientation. The new chart read is explicitly ordinary, not a semantic PivotChart. A commit subscriber saves JSON-owned documents outside the runtime; loading that host save preserves name, chart source and series. This replaces engine-injected persistence and supplies explicit legal object dimensions; the complete original source/report fixture is preserved.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/timeline.test.ts",
+        "title": "Pivot timeline workbook lifecycle > creates only for date fields and persists its interval on slicer infrastructure",
+        "sourceSha256": "12591cd60ba9200e3198f4b0259cf66f2535f3c6a0218f5e8bb985361b4bea74",
+        "bodySha256": "de2664be720f5439f94b84333165c531a7a749a691bf0a1977465367789dfa56"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-consumers-legacy-parity.test.ts",
+          "title": "creates the original date-only timeline and persists its quarter level on slicer infrastructure",
+          "sourceSha256": "6b1a3aa629df38f3d8a15e00383067346239ad2c6722d4daf6ce0870a80bb756",
+          "bodySha256": "0e1d025a07fe430e8e42207c52e3a0087b7f9409045b58d30c54e47c00750dd6"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The complete original 30x14 fixture preserves four date serials (2024 Jan5,Feb10,Apr2;2025 Jan10), yyyy-mm-dd formatting, Apples/Pears10/20/30/40, Product row axis, A9 Pivot and E9 timeline at420x190. Product-field creation rejects without consuming identity; Date creates a slicer connected to the original report/source with month level. Quarter presentation persists in a JSON host save and survives loading. Typed rejection replaces null; explicit object metadata and field IDs replace engine defaults/generated IDs. Interval selection beyond the original level declaration is not claimed.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/slicer.test.ts",
+        "title": "Pivot slicer workbook lifecycle > duplicates sheet-owned PivotTables, sources, and slicer connections",
+        "sourceSha256": "f441b449b16a3cdcebd50f1ed0bb6be3d66457cef2a0ac59dd82b955c1b15e99",
+        "bodySha256": "c0c6aee94dd1aec3325e63d8afeb43bf0e9768951a7719f74300c7e0bc32d27b"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/slicer-lifecycle-legacy-parity.test.ts",
+          "title": "duplicates the original sheet-owned report, source and selected slicer connections",
+          "sourceSha256": "45420494154e4335b3221c51cb093c665f96ecc921a02746efaca63a0b8c8cc5",
+          "bodySha256": "ea0ad633d5bf4af1fcb9e53fd3492b92c707090987c5de451554236e0516d8fb"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Duplicating the original East-filtered source/report/slicer sheet creates distinct report, source and object identities, remaps the source sheet and connection/filter owner, preserves selected East and both totals of 30. The public command fixture retains the original source values and report anchors; explicit field IDs and literal selection values replace engine-generated field IDs and member-key mutation inputs.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/slicer.test.ts",
+        "title": "Pivot slicer workbook lifecycle > owns off-axis member selection and preserves it across report edits",
+        "sourceSha256": "f441b449b16a3cdcebd50f1ed0bb6be3d66457cef2a0ac59dd82b955c1b15e99",
+        "bodySha256": "d7707a53828e19d4a115ee95941e8c9c9faab7825d623e7ea01f276e4f483689"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/slicer-lifecycle-legacy-parity.test.ts",
+          "title": "preserves off-axis selection through report edits and clears it explicitly",
+          "sourceSha256": "45420494154e4335b3221c51cb093c665f96ecc921a02746efaca63a0b8c8cc5",
+          "bodySha256": "097914879f2b4197c42550eaa49e6ea72b6796e3c19af3d8dbb176db95d8c354"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original off-axis Region selection stores the exact East member key and slicer-owned filter, yields 30, survives an explicit filters-empty report edit and clears to 35. Runtime creation takes explicit metadata; the supporting session regression verifies source-field default naming. A semantically identical report edit may report unchanged rather than legacy ok. The public command fixture retains the original source values and report anchors; explicit field IDs and literal selection values replace engine-generated field IDs and member-key mutation inputs.",
+      "helpers": [
+        {
+          "file": "packages/session/src/__tests__/workbook-slicer-insertion.test.ts",
+          "sourceSha256": "a8c9542c4717e442b32db742a47ae502567ed988edc6b51fd5205b82e1fb3608",
+          "review": "Supporting session regression, outside the inventory roots: creates and selects a slicer with exact history and rejects stale insertion verifies the field Amount supplies the command default and actual object name and remains the next insertion default. The fixture and both tests were reviewed in full; browser insertion additionally checks the rendered accessible name."
+        }
+      ]
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/slicer.test.ts",
+        "title": "Pivot slicer workbook lifecycle > clears slicer filters on object deletion and cascades objects on report deletion",
+        "sourceSha256": "f441b449b16a3cdcebd50f1ed0bb6be3d66457cef2a0ac59dd82b955c1b15e99",
+        "bodySha256": "8fa4267fb14c74cb8a4690cc6f86fcf938cbc2fab248b638069ef9d1b9122275"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/slicer-lifecycle-legacy-parity.test.ts",
+          "title": "clears both reports on slicer deletion and cascades a single-report slicer on report deletion",
+          "sourceSha256": "45420494154e4335b3221c51cb093c665f96ecc921a02746efaca63a0b8c8cc5",
+          "bodySha256": "e1810d461dbda5a9d1a1977e173c4bbda3544f2cf0fb5fa0752b9f75cecc998b"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "West filters both connected reports to 5. Deleting the slicer removes both owned filters and restores both totals to 35; deleting a report removes its remaining single-report slicer. The public command fixture retains the original source values and report anchors; explicit field IDs and literal selection values replace engine-generated field IDs and member-key mutation inputs.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/slicer.test.ts",
+        "title": "Pivot slicer workbook lifecycle > restores durable slicer identity, connection, selection, and filtering",
+        "sourceSha256": "f441b449b16a3cdcebd50f1ed0bb6be3d66457cef2a0ac59dd82b955c1b15e99",
+        "bodySha256": "2757289e0e9d939ad77cf7cc937ac25958d7d96638342aaa146d846ccf1aff52"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/slicer-lifecycle-legacy-parity.test.ts",
+          "title": "restores durable identity, connections, selection and filtering from a committed host save",
+          "sourceSha256": "45420494154e4335b3221c51cb093c665f96ecc921a02746efaca63a0b8c8cc5",
+          "bodySha256": "b70adfb737cedd3ef507d0414e4074f8f0b9bdfa4a399a5c37fff26a6c91b0e7"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "A host commit subscriber saves JSON and public runtime loading restores the original slicer identity, source, field, both connections, West key, owned filters and both totals of 5. This replaces the legacy injected engine persistence callback at the documented host boundary. The public command fixture retains the original source values and report anchors; explicit field IDs and literal selection values replace engine-generated field IDs and member-key mutation inputs.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/slicer.test.ts",
+        "title": "Pivot slicer workbook lifecycle > clears a connected report when the slicer's host sheet is removed",
+        "sourceSha256": "f441b449b16a3cdcebd50f1ed0bb6be3d66457cef2a0ac59dd82b955c1b15e99",
+        "bodySha256": "8796efbdcd06d2831b568fd3203e0a84521f4d4c01c0555b90349e408f8cb6d5"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/slicer-lifecycle-legacy-parity.test.ts",
+          "title": "clears the connected report when the slicer host sheet is deleted",
+          "sourceSha256": "45420494154e4335b3221c51cb093c665f96ecc921a02746efaca63a0b8c8cc5",
+          "bodySha256": "4843114854e22c5f50731704ecf6c496c95d3ffe9a096c5d883dd21276185b7e"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Deleting the separate slicer host sheet removes the object and clears the report filter, restoring its total from 5 to 35. The public command fixture retains the original source values and report anchors; explicit field IDs and literal selection values replace engine-generated field IDs and member-key mutation inputs.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/slicer.test.ts",
+        "title": "Pivot slicer workbook lifecycle > connects and disconnects same-source reports while preserving one selection",
+        "sourceSha256": "f441b449b16a3cdcebd50f1ed0bb6be3d66457cef2a0ac59dd82b955c1b15e99",
+        "bodySha256": "0c243cd331125201c549631ab80d768e3543ea662e6141760981d4f07acbff3b"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/slicer-lifecycle-legacy-parity.test.ts",
+          "title": "connects and disconnects same-source reports while preserving the one West selection",
+          "sourceSha256": "45420494154e4335b3221c51cb093c665f96ecc921a02746efaca63a0b8c8cc5",
+          "bodySha256": "eac3c678efc2110dc4f30311f216bacc47c785c10934049507735b856c5346fe"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Connecting the second same-source report applies the existing West selection to both totals of 5. Disconnecting the first preserves second selection/total 5 and removes the first filter, restoring 35. The public command fixture retains the original source values and report anchors; explicit field IDs and literal selection values replace engine-generated field IDs and member-key mutation inputs.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/slicer.test.ts",
+        "title": "Pivot slicer workbook lifecycle > rejects incompatible connections without changing the slicer",
+        "sourceSha256": "f441b449b16a3cdcebd50f1ed0bb6be3d66457cef2a0ac59dd82b955c1b15e99",
+        "bodySha256": "36534a09a2e91f9d593e6daefd66fa0f5f2776e04cc042881634908ed55ce2d0"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/slicer-lifecycle-legacy-parity.test.ts",
+          "title": "rejects a connection to a distinct source over the same range without changing the slicer",
+          "sourceSha256": "45420494154e4335b3221c51cb093c665f96ecc921a02746efaca63a0b8c8cc5",
+          "bodySha256": "eb1fe7881911b81cbf15c33d4fc5f9a1ca6cbe637cc5f4c5348a8fd3c18b2abd"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "A distinct source over the identical original range is incompatible: connecting its report is rejected and preserves snapshot identity and the original connection. The public command fixture retains the original source values and report anchors; explicit field IDs and literal selection values replace engine-generated field IDs and member-key mutation inputs.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/slicer.test.ts",
+        "title": "Pivot slicer workbook lifecycle > keeps every connected report and the slicer unchanged when batch placement fails",
+        "sourceSha256": "f441b449b16a3cdcebd50f1ed0bb6be3d66457cef2a0ac59dd82b955c1b15e99",
+        "bodySha256": "a40e8c9c40cb114a9707b570fcdcb9d93fb4cc0a58c772898702939a6e085247"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/slicer-lifecycle-legacy-parity.test.ts",
+          "title": "rolls back both reports and selection when clearing the filter collides with the second report's blocker",
+          "sourceSha256": "45420494154e4335b3221c51cb093c665f96ecc921a02746efaca63a0b8c8cc5",
+          "bodySha256": "9db374ca70424476c610e23b0ef111ea0b2d1c17035a05a4c7784e88556ae102"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Clearing West while a blocker sits immediately below the second filtered report rejects with pivotCollision, publishes nothing and preserves snapshot identity, selected key, both result revisions and totals of 5. Removing the blocker allows clearing both to 35. The public command fixture retains the original source values and report anchors; explicit field IDs and literal selection values replace engine-generated field IDs and member-key mutation inputs.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/conditional-format-scope.test.ts",
+        "title": "PivotTable conditional-format scope > materializes semantic measure cells and follows layout and destination changes",
+        "sourceSha256": "9dec6d27235ccf60ddc1d1af4daa117bdaba63700fbab75ab0d186f07a4aa708",
+        "bodySha256": "ab54d89ec1042562f4c1ac0d2c584afb5165780d3d728af947e2e14ec62c560a"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-format-scope-legacy-parity.test.ts",
+          "title": "materializes the original measure scope through tabular layout, cross-sheet movement and deletion",
+          "sourceSha256": "84eebbe50f8c271ae7704e336a7717685ada90751c0e771224b45987bfe9c10e",
+          "bodySha256": "9cb3baa2e13192fde8e44ceb4a5b31068cf687e60cd9cc0fb86fd42e3ee78a43"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original 40x12 North/A/10, North/B/20, South/A/30 fixture and B2 report derive the exact measure scope from a value cell, expand rule coverage to exactly all semantic measure cells, change compact to tabular with different coordinates, move to E4 on a new sheet and remove the rule on report deletion. New authoring supplies ranges:[] for semantic scope rather than an ignored A1 placeholder; the snapshot read model wraps scope with presentation labels. Source field IDs are explicit; all fixtures and expansion helpers were reviewed in full and are local to the fingerprinted test files.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/conditional-format-scope.test.ts",
+        "title": "PivotTable conditional-format scope > duplicates scoped rules for the copied report with independent identity",
+        "sourceSha256": "9dec6d27235ccf60ddc1d1af4daa117bdaba63700fbab75ab0d186f07a4aa708",
+        "bodySha256": "d69f25017e20bdb0fe88bb0c96eca999499067ede4f32eaa70c600eeb2c77efb"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-format-scope-legacy-parity.test.ts",
+          "title": "duplicates scoped rules with independent identity and preserves the copy when the original is deleted",
+          "sourceSha256": "84eebbe50f8c271ae7704e336a7717685ada90751c0e771224b45987bfe9c10e",
+          "bodySha256": "cf5a8ccc75d8b35e0f990f6d15732c629af185912f98a91817c07860aab89038"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Duplicating the original report at B16 preserves the first rule ID and scope, gives the copied rule a distinct ID and copied-report scope, preserves condition and format, materializes exactly copied measure cells, and leaves only the copied rule after deleting the original report. Source field IDs are explicit; all fixtures and expansion helpers were reviewed in full and are local to the fingerprinted test files.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/conditional-format-scope.test.ts",
+        "title": "PivotTable conditional-format scope > does not strand a PivotTable id when scoped-rule id reservation is exhausted",
+        "sourceSha256": "9dec6d27235ccf60ddc1d1af4daa117bdaba63700fbab75ab0d186f07a4aa708",
+        "bodySha256": "42d5502276c5cdee9c0064a1a6c53e59c021e6001f1f18ca991ffb68024ac6d0"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-format-scope-legacy-parity.test.ts",
+          "title": "does not strand a report identity when copying two scoped rules exhausts rule identities",
+          "sourceSha256": "84eebbe50f8c271ae7704e336a7717685ada90751c0e771224b45987bfe9c10e",
+          "bodySha256": "f60ee5e3f339cb01fdef05ad48631212a0afea7c03d49ce71010db79c40ecda4"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Loading two original scoped rules with a generated rule ID at MAX_SAFE_INTEGER-2 and a custom second ID makes duplicate reservation fail with typed identityLimit instead of throwing RangeError. Snapshot identity and zero publications prove rollback; a subsequent plain report creation uses the unconsumed second report ID. Generated rule-/pivot- prefixes replace cf-/pivot-table-. Source field IDs are explicit; all fixtures and expansion helpers were reviewed in full and are local to the fingerprinted test files.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/conditional-format-scope.test.ts",
+        "title": "PivotTable conditional-format scope > clears the whole semantic rule when any materialized value cell is cleared",
+        "sourceSha256": "9dec6d27235ccf60ddc1d1af4daa117bdaba63700fbab75ab0d186f07a4aa708",
+        "bodySha256": "d6cff0030137642434ec859622194f7ea5a931bb07aa7df8b3b34cdba25721fd"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-format-scope-legacy-parity.test.ts",
+          "title": "clears the whole semantic rule when one materialized value cell is cleared",
+          "sourceSha256": "84eebbe50f8c271ae7704e336a7717685ada90751c0e771224b45987bfe9c10e",
+          "bodySha256": "23c85e1a4e0c3f980ff32688d93aaaada75c73fa2177b61b9040625fb7bbdd01"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Clearing the one-cell range at the original first materialized measure cell removes the entire semantic rule, represented as an empty collection instead of absent legacy metadata. Source field IDs are explicit; all fixtures and expansion helpers were reviewed in full and are local to the fingerprinted test files.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/conditional-format-scope.test.ts",
+        "title": "PivotTable conditional-format scope > restores the semantic target and rematerializes it from persisted Pivot state",
+        "sourceSha256": "9dec6d27235ccf60ddc1d1af4daa117bdaba63700fbab75ab0d186f07a4aa708",
+        "bodySha256": "bc363ea73c1fecb6af1d876d085e1eb04ed8dd3dfb85be142327ca8569bdfe3c"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-format-scope-legacy-parity.test.ts",
+          "title": "restores the semantic target and exact materialized values from a committed host save",
+          "sourceSha256": "84eebbe50f8c271ae7704e336a7717685ada90751c0e771224b45987bfe9c10e",
+          "bodySha256": "fe14c417d56cd84288edbb90592cac8b54ceb62aae071f697af1beb75731d654"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "A commit subscriber saves the original scoped rule through JSON; public runtime loading restores the semantic target and materialized coverage equals every retained measure cell. Host subscription replaces legacy engine-injected persistence. Source field IDs are explicit; all fixtures and expansion helpers were reviewed in full and are local to the fingerprinted test files.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/cache.test.ts",
+        "title": "PivotSource runtime cache > clones one immutable raw source revision",
+        "sourceSha256": "35ecc819d0be34b1518903e6ee56a9673f655ca9c3cd815d4cde2122b821068b",
+        "bodySha256": "f5cf127735b580d9036c3b8057c6e0c6d426a1f8f056ea01da07935e53c39cb9"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-cache-legacy-parity.test.ts",
+          "title": "owns the original raw source revision across command input, document ingress and snapshot egress",
+          "sourceSha256": "2ea54e7408aeb1df98771ff91ced87fc16a65f25d9e2b96e1660755a6dd53c8c",
+          "bodySha256": "6cc2b452a7489a6e8a3e31c657515aa5683ffa261a769a11011d663a34be73a6"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Public creation and loading own source revision 1, Region/North fields and records, and the original A1:B3 binding. Mutating caller command range, loaded document fields/records/range/revision cannot change retained state; egress is frozen. The old manually assembled partial source had one field and record despite a two-column/two-row data range. Replacement coverage uses a valid capture with explicit Other header and blank row, checks the original Region/North data and binding, and retains the full validated sourceSnapshot rather than a second raw-cache wrapper.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/cache.test.ts",
+        "title": "PivotSource runtime cache > tracks source binding and revision independently of refresh policy",
+        "sourceSha256": "35ecc819d0be34b1518903e6ee56a9673f655ca9c3cd815d4cde2122b821068b",
+        "bodySha256": "ed127f555373adcdda58c3800e71067c4dd9564fc395008b6eb92cc039d7f140"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-cache-legacy-parity.test.ts",
+          "title": "keeps policy-only revisions stable and distinguishes stale manual captures from changed bindings",
+          "sourceSha256": "2ea54e7408aeb1df98771ff91ced87fc16a65f25d9e2b96e1660755a6dd53c8c",
+          "bodySha256": "bd15f4906c6fff34e16d627cf27f775d5c7191a7bc41c1866e6e4d23a51e35bd"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Public policy-only edits preserve source revision 1 and raw data. A manual North-to-South input edit advances authored revision to 2 while retaining the identical result at revision 1; explicit refresh captures South at revision 2. Extending the original A1:B3 binding to A1:B4 advances and refreshes to revision 3 even with the same nonblank data; the old capture stays North/revision 1/original range. This maps old current-cache checks to authored and retained revision/binding semantics. The command-local computation cache intentionally may reuse equal calculation data across bindings; it rebases the source snapshot, so cache-hit identity is not claimed equivalent to the old source-cache predicate.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/orchestrator.test.ts",
+        "title": "PivotTableOrchestrator runtime result state > clones structural-edit state on ingress and egress",
+        "sourceSha256": "5f1fa811c3443dddd1386c8e0852cc6a34e839923729f7b71c9dc867f83c3212",
+        "bodySha256": "36b02548b4c4d4c53732cbd273daa208c79c597ea017f3b906f1c53f6675f848"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/pivot-result-state-ownership-legacy-parity.test.ts",
+          "title": "owns loaded result revisions and fields and isolates nested collision diagnostics from caller mutation",
+          "sourceSha256": "ef93a287bae2dee785980a7d92dd659d4381c2912273dcfefe47472cf5cae509",
+          "bodySha256": "767239535ef89e97f2f5ca13336f3de620e7fbfaadf9764575bea71684c5516e"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Public document loading captures a valid result and source fields. Caller mutation of sourceRevision to 99, Region field label and deletion from the input map cannot alter revision 1/Region; snapshot writes are rejected and result identity remains stable. A real placement collision at the original row 1/column 2 yields owned nested cell bounds: attempted diagnostic mutation and later command-anchor mutation cannot change the diagnostic, and repeated rejection preserves the exact runtime snapshot. The original orchestrator accepted incomplete synthetic result state and returned mutable clones including lastRefreshError. The replacement validates ingress, returns frozen snapshots and exposes collision diagnostics as command rejection data rather than mutable persisted result error state. The tested ownership invariant covers each migrated surface explicitly.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move-contract.test.ts",
+        "title": "Workbook reference-move contract > classifies every durable document owner family",
+        "sourceSha256": "d3c5702723de2ae8b8d7cc9fb30c188f022b423723ddc083e1113e0a821763f8",
+        "bodySha256": "11e1d34a5868b1fd6e737d3aed1b833683bb8959a5713fc5f0b6d176dd14bae3"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-contract-legacy-parity.test.ts",
+          "title": "classifies every authored document owner and requires every visited family in move composition",
+          "sourceSha256": "6db32e570e85e29142ce306f9750540680d967d43c9e2aeeb9c7550cce374685",
+          "bodySha256": "bc5888039961c08a4f4639c971fd134a5d6c8ccd5fa485cbc57270094ca0613c"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Exhaustive key equality and exact policy assertions cover the replacement AuthoredWorkbook schema, including defaultGrid/settings/customColors in place of legacy config. The derived visited-field type is consumed by range-move composition with satisfies, so all visited owner families must be supplied. Preservation of other authored fields remains explicit.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move-contract.test.ts",
+        "title": "Workbook reference-move contract > classifies every CellData field by reference-bearing behavior",
+        "sourceSha256": "d3c5702723de2ae8b8d7cc9fb30c188f022b423723ddc083e1113e0a821763f8",
+        "bodySha256": "5270cbfad0846ec97f80c9f1230e972b3bd85371162a95f5ba5f53d63e321cd0"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-contract-legacy-parity.test.ts",
+          "title": "classifies every authored cell field and requires all reference-bearing fields",
+          "sourceSha256": "6db32e570e85e29142ce306f9750540680d967d43c9e2aeeb9c7550cce374685",
+          "bodySha256": "a4e08546fff2e4011db46ad4bf34d5cef0b90c028558723f0e73e726e5373e96"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Exhaustive authored cell classification and exact reference-field subset cover content and hyperlink, with format/note/commentThread non-reference fields. Legacy input/value/source/spill split into authored content and separate calculated stores; calculated data does not enter the authored transfer record. The derived mandatory reference-field type is consumed by the cell move participant, supplementing the existing exhaustive physical transfer contract.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move-contract.test.ts",
+        "title": "Workbook reference-move contract > classifies every PivotSource and SheetObject kind",
+        "sourceSha256": "d3c5702723de2ae8b8d7cc9fb30c188f022b423723ddc083e1113e0a821763f8",
+        "bodySha256": "0bcf1d91dafceb3b426e1ab19203516311551170d05050eb12f4641878e55a6d"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-contract-legacy-parity.test.ts",
+          "title": "classifies every source and object kind including explicit region source geometry",
+          "sourceSha256": "6db32e570e85e29142ce306f9750540680d967d43c9e2aeeb9c7550cce374685",
+          "bodySha256": "4de3ebda004f9631fd20eb01cf152615093b6a55f255004b70dc8d31223fc847"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Exact policy and type-key assertions cover every replacement PivotSource and SheetObject kind. Explicit region sources add header-and-data geometry; range and table policies and chart/slicer/image policies retain original classifications. Both runtime dispatchers now contain exhaustive never guards so an added kind requires explicit handling.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move-contract.test.ts",
+        "title": "Workbook reference-move contract > runtime-dispatches explicitly preserved PivotSource and SheetObject kinds",
+        "sourceSha256": "d3c5702723de2ae8b8d7cc9fb30c188f022b423723ddc083e1113e0a821763f8",
+        "bodySha256": "e3e5a0bf4cb3a6dad284b4c82f6cf2717357676daf0e70a43f9efd44d026ce4f"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-contract-legacy-parity.test.ts",
+          "title": "dispatches preserved table sources, slicers and images without replacing their identities",
+          "sourceSha256": "6db32e570e85e29142ce306f9750540680d967d43c9e2aeeb9c7550cce374685",
+          "bodySha256": "2f8f5a5efd603d6d4c5fc8e59a0ea506c2a34dd2eea3e8fd9886a2d706c2584e"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The same table source at revision 3, slicer at (8,8), image at (12,8), metadata and A1-to-C3 cross-sheet move run through the scoped source and chart/object participants. The source and both object identities and their collections are preserved. Required manual policy and owned inputs replace the original incomplete whole-workbook wrapper; helpers have no unrelated workbook validation responsibility.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/range-transfer.test.ts",
+        "title": "Workbook range-transfer contract > accepts JSON-omitted border sides while rejecting malformed contributions",
+        "sourceSha256": "2f9307cd45265f9e1f150a6c8fd099f398747ace02a88e8c5f38aedab218f60c",
+        "bodySha256": "a3375e51c820408654a1fc40d30260dbdb019f4a39f0c52b66a64f58973b757c"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/range-transfer-contract-legacy-parity.test.ts",
+          "title": "accepts omitted border sides through range import and rejects malformed contributions",
+          "sourceSha256": "46bff121df811ea00f527154e7893606edf107f4593c570bc1e1dae920190659",
+          "bodySha256": "ea6495f4142857619d797854f39a494c5459d29207d1619cbb24f14dbcd28363"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Range-document import accepts the original red dashed width-2/order-1 v:1:0 start contribution with end undefined and after JSON omission; it rejects null end, extra edge properties and string width. The new valid capture envelope and throwing decoder replace a generic payload type predicate.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/range-transfer.test.ts",
+        "title": "Workbook range-transfer contract > is exhaustive over Worksheet/document fields and operation keys",
+        "sourceSha256": "2f9307cd45265f9e1f150a6c8fd099f398747ace02a88e8c5f38aedab218f60c",
+        "bodySha256": "714ada4538244df3e00c57b9165440dab806f56a2330073ee59593e920fdd7ad"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/range-transfer-contract-legacy-parity.test.ts",
+          "title": "classifies every authored sheet and document field and derives all five transferable stores",
+          "sourceSha256": "46bff121df811ea00f527154e7893606edf107f4593c570bc1e1dae920190659",
+          "bodySha256": "3eabd56fd7a792e108d5ddf2395bd194438cbbb852c8397f21f52ec8f10cb204"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Compile-time key equality covers every authored worksheet/document field, transfer/referenceMove/history operation keys, and all five original transferable stores. The capture and serialized range sheet derive their store keys from the exhaustive transfer policy. The schema splits authored cells from results and captures host identity/geometry separately. History is a complete-version operation, replacing per-field snapshot-scope selection; fill/clear effects are checked by actual command mutations in the adjacent regression.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/range-transfer.test.ts",
+        "title": "Workbook range-transfer contract > guards merges from transfer and delegates spills to CellData",
+        "sourceSha256": "2f9307cd45265f9e1f150a6c8fd099f398747ace02a88e8c5f38aedab218f60c",
+        "bodySha256": "7abc330fca3bae398d71cee48c9cd073548f1683ee1b31c8f133083e7f42f798"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/range-transfer-contract-legacy-parity.test.ts",
+          "title": "guards merged captures and separates spill values from transferable authored records",
+          "sourceSha256": "46bff121df811ea00f527154e7893606edf107f4593c570bc1e1dae920190659",
+          "bodySha256": "6d3af22452a81669290ee891aa153e0c88caa3d8a6e99d9c0d880afc0bdb9a66"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Merge policy is guard and public capture rejects a merged range without publication. A real SEQUENCE spill capture contains no authored spill field, records its child as blank authored content and stores its numeric value separately. This replaces the legacy CellData spill copy-exclusion policy with the authored/calculated ownership split.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/range-transfer.test.ts",
+        "title": "Workbook range-transfer contract > declares the exact Worksheet stores directly written by clear and fill operations",
+        "sourceSha256": "2f9307cd45265f9e1f150a6c8fd099f398747ace02a88e8c5f38aedab218f60c",
+        "bodySha256": "03745a055a3dbde7bb347ec39349f97b4305aafe3abfbe6ccf0afaf9ff26a9a3"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/range-transfer-contract-legacy-parity.test.ts",
+          "title": "changes exactly the original directly authored stores for clear and fill operations",
+          "sourceSha256": "46bff121df811ea00f527154e7893606edf107f4593c570bc1e1dae920190659",
+          "bodySha256": "0c1771a4f0109d0d0f1efd5090d24f8b824e500d974aebab2b6b8d5560679b41"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Actual public clearContent changes only cells; clearFormatting changes cells/borderEdges/conditionalFormats; clearAll, fillCopy and fillSeries each change cells/borderEdges/conditionalFormats/dataValidationRules and no other authored sheet keys in the populated fixture. This verifies the original exact store effects through execution rather than a metadata helper. Numeric list seeds permit both fill modes without weakening validation.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/range-transfer.test.ts",
+        "title": "Workbook range-transfer contract > builds and deeply clones every transferable range-owned store",
+        "sourceSha256": "2f9307cd45265f9e1f150a6c8fd099f398747ace02a88e8c5f38aedab218f60c",
+        "bodySha256": "8069f824b096ce590395cb32937e57d2ff54a20ee7bcb2dc7914c1708a380eeb"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/range-transfer-contract-legacy-parity.test.ts",
+          "title": "detaches every transferable store through export and import",
+          "sourceSha256": "46bff121df811ea00f527154e7893606edf107f4593c570bc1e1dae920190659",
+          "bodySha256": "f06728d1d8ed087249da7469c7fc76b154516cdd27fc137e308be0dc62731614"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Export and public import detach cells with nested note metadata, dashed #112233 border contribution, scoped conditional-format range, literal A/B validation values and column width 120. Mutating caller data for every store leaves both original and imported payload intact and live snapshot unchanged. Generic custom cell metadata is represented by valid authored note data, border keys are canonical h:0:0, and an unset second width stays omitted rather than a null tombstone.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/range-transfer.test.ts",
+        "title": "Workbook range-transfer contract > fails closed to document history for unknown or uncovered effects",
+        "sourceSha256": "2f9307cd45265f9e1f150a6c8fd099f398747ace02a88e8c5f38aedab218f60c",
+        "bodySha256": "9438c13a85cdd1e04eae039a84f48f0d20ea07d4f1c8be1ab9fbd6a992ffbbb9"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/range-transfer-contract-legacy-parity.test.ts",
+          "title": "restores complete versions and rejects fabricated history rather than trusting effect hints",
+          "sourceSha256": "46bff121df811ea00f527154e7893606edf107f4593c570bc1e1dae920190659",
+          "bodySha256": "222e35c538e26f6696c1e7ddb6eaabeb303e6588998d00334552c00af7c986c1"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "All eight original effect payload shapes, including unknown/prototype fields, malformed field lists and unknown kinds, are rejected as fabricated history authority and leave the current snapshot unchanged. A real clear-all token restores and redoes the complete exact workbook document. The replacement eliminates range-versus-document history inference: retained-version tokens always own the entire state, so effect hints cannot narrow restoration.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move.test.ts",
+        "title": "Workbook reference move > rejects $code before mutating the detached document",
+        "sourceSha256": "85259e705e29f5a833b2d50372ea282e94f6f78a08a699ee111dc7c68f3d8bce",
+        "bodySha256": "51946e8bea54ac831b202317329439aea6384af647bd491804bf3a7b19d70322"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-preflight-legacy-parity.test.ts",
+          "title": "rejects the original %s intersection before changing any reference",
+          "sourceSha256": "619a03df55e902bcad5ed9d8964a3f42ce9bf58e4a97e6b6bdea00db14c07727",
+          "bodySha256": "9eeea72ced1626123b497d40db1dd3be9d5bdc6953f11bc838df5df1d5175c83"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "All three original source blockers retain the original Source/Target/Refs sheets, 100x50 grid, A1:B2-to-D5 move, Refs!A1 formula and blocker ranges. Valid public table/filter/merge construction replaces incomplete synthetic owner records. The public command performs preflight internally and rejects with typed invalidRangeMove plus the corresponding cause message; exact snapshot identity, zero publications and unchanged reference formula prove atomic rejection. Per-cause legacy guard codes migrate to the command validation code.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move.test.ts",
+        "title": "Workbook reference move > rejects a partial chart $id during a $scope move without mutation",
+        "sourceSha256": "85259e705e29f5a833b2d50372ea282e94f6f78a08a699ee111dc7c68f3d8bce",
+        "bodySha256": "ecbf35c7fd3cbe635b613d186b5654b096d785c1f931e24c8bd22f1f40c5e393"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-preflight-legacy-parity.test.ts",
+          "title": "identifies partial chart $path for destination $targetSheetId without publishing",
+          "sourceSha256": "619a03df55e902bcad5ed9d8964a3f42ce9bf58e4a97e6b6bdea00db14c07727",
+          "bodySha256": "ecb3eeac84fcff1f2ecd95171622ff395dc61171715da8a7920a3ad705eba620"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "All ten original combinations run: same-sheet and cross-sheet moves for chart source, categorySource, and series[0] valuesSource/xValuesSource/bubbleSizeSource. The partial source remains Source!A1:C2, bubble chart remains on Refs at (10,10), size 300x200. Exact rejection owner identifies chart ID and field path with kind partialReference and host sheet; frozen result/owner, unchanged snapshot/reference and zero publications are asserted. The command uses invalidRangeMove and its direct-reference message rather than the legacy preflight envelope/code; full owner detail is preserved.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move.test.ts",
+        "title": "Workbook reference move > reports missing sheets through the typed guard result",
+        "sourceSha256": "85259e705e29f5a833b2d50372ea282e94f6f78a08a699ee111dc7c68f3d8bce",
+        "bodySha256": "fd6f299ea8153942b472f5b9d10f026589b2726160be76213a588c32999760a0"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-preflight-legacy-parity.test.ts",
+          "title": "reports a missing source through the typed rejection without changing the workbook",
+          "sourceSha256": "619a03df55e902bcad5ed9d8964a3f42ce9bf58e4a97e6b6bdea00db14c07727",
+          "bodySha256": "8cc408674fc0dc6dc5423490bb482e5aa53a28ddce6f73c6f779bb342d614efe"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original missing-source move rejects through the typed CommandRejection surface with exact invalidRangeMove/message and unchanged snapshot. This replaces the standalone preflight missingSourceSheet envelope while keeping missing-sheet failure explicit and mutation-free.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move.test.ts",
+        "title": "Workbook reference move > keeps the top-level reference-move policy exhaustive and fail-closed",
+        "sourceSha256": "85259e705e29f5a833b2d50372ea282e94f6f78a08a699ee111dc7c68f3d8bce",
+        "bodySha256": "5b37c7fc081faded18e3c8ba72a7a5881e761e6ebe3a61c4cfff3ddbf162db63"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-graph-legacy-parity.test.ts",
+          "title": "classifies every authored owner and explicitly guards worksheet containers during reference moves",
+          "sourceSha256": "3c9a3df4fc8bc7f9e8cd70b7953964eeadab76e48d212110a4a6ed04a617e8fb",
+          "bodySha256": "20f166ebefe7c9cff12c46a7ca175c95df5d6ef05174b7ecc3d9d451410c19a1"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Exhaustive type-key equality covers the replacement authored worksheet and workbook schemas. Exact policy assertions preserve cell/rule rewriting, merge/filter guarding, guarded table handling, fixed Pivot reports and dispatched sheet objects. This root reference policy is separate from physical border transfer; the replacement uses preserve/dispatch terminology instead of exclude/rewrite.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move.test.ts",
+        "title": "Workbook reference move > rewrites moved payload formulas against their original and output hosts",
+        "sourceSha256": "85259e705e29f5a833b2d50372ea282e94f6f78a08a699ee111dc7c68f3d8bce",
+        "bodySha256": "3b0573133b544992ce1f268166c23883b00dd16fdfc1e937f410fdf3f30f76a8"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-graph-legacy-parity.test.ts",
+          "title": "rewrites payload cell, hyperlink and rule references against their original and destination hosts",
+          "sourceSha256": "3c9a3df4fc8bc7f9e8cd70b7953964eeadab76e48d212110a4a6ed04a617e8fb",
+          "bodySha256": "3f7f2391790ee31914eaaee53ca00e799ac6f2eda09bd0372e8c055690eaa65c"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Public Source!A1:B2-to-Target!D5 move produces the original =Source!C1+D5 payload formula, exact moved hyperlink and CF formula, and Target!D5:E6 validation-list reference. The cell formula is authored at B2 with A1=1/C1=10, additionally proving numeric value 11. Rules start on the real source and move through the command instead of invoking legacy helper functions on already-relocated detached payloads. Exact history is verified.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/reference-move.test.ts",
+        "title": "Workbook reference move > rewrites the durable reference graph while keeping disjoint refs and anchors fixed",
+        "sourceSha256": "85259e705e29f5a833b2d50372ea282e94f6f78a08a699ee111dc7c68f3d8bce",
+        "bodySha256": "8fc7246388652912c7b278de008307f84f058a88320d8801590a1f5c380368a9"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/reference-move-graph-legacy-parity.test.ts",
+          "title": "moves the original durable reference families while preserving disjoint references, scopes and object anchors",
+          "sourceSha256": "3c9a3df4fc8bc7f9e8cd70b7953964eeadab76e48d212110a4a6ed04a617e8fb",
+          "bodySha256": "915ebdcf2cbe3dc668ef5441516f5d18852e850551562f7741b7f5bb1df8de6c"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "One public move covers the original qualified cell/hyperlink, local direct and disjoint names, formula-name base, calculated and custom-total formulas, moved/disjoint Pivot sources and source revision, all bubble-chart data/text/axis reference paths, fixed chart anchor, CF formula, numeric DV formula and rectangular DV list. A scoped name-target check additionally preserves the original overlapping Pivot-result name; a valid live report/name remains fixed through the public move. The original raw fixture had incomplete table/Pivot records: replacement creates valid columns/captures and uses the formula-total command. The legacy helper-only skipFormulaRanges option is absent from the production old move options and removed from the replacement command; supplying it rejects, and the formerly skipped Refs!A2 formula correctly moves to Target!E6 under the single-pass command. This explicit API removal is not claimed as preserving the old helper opt-out. Exact JSON loading and undo/redo verify the whole result.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "extractDependencies > extracts single cell reference",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "5c8205fffa586a3f7775e7a1f3aee764f8ae75f00dcde8d3a13f7b605472f3c5"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "records the original single-cell dependency",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "8496b41df479dd7780434fe0c877c734f23ebbe46a77bcd6a6b982b23c411c42"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original A1+1 records exactly A1. The committed dependency store records observed reads using canonical worksheet names and compact ranges instead of the old static string-key Set. Formula inputs and helper expansion were reviewed; internal read access observes that store without changing ownership.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "extractDependencies > extracts multiple cell references",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "0cefc87dee88bf7d0bc42837386575be5b7f945c17aecfc589cc57a3bba9ba95"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "records the original multiple-cell dependencies",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "864c5763c70db7377a2c51863c4e56457cc49575b8a1e25d072de435f0e880b1"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original A1+B1 records exactly both cells. The committed dependency store records observed reads using canonical worksheet names and compact ranges instead of the old static string-key Set. Formula inputs and helper expansion were reviewed; internal read access observes that store without changing ownership.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "extractDependencies > extracts range references",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "c01c9b30f9264d4921001664c93c3dae804f66e0b6e4e804ee7492a2fdbb0b2d"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "records the original range membership without expanding the runtime range representation",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "7faba06981c579e71228c437b5208448f1bf82be4329c21e94ed7f0473e65fec"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original SUM(A1:A3) records one compact range with exactly the original three-cell membership; expansion occurs only in the assertion helper. The committed dependency store records observed reads using canonical worksheet names and compact ranges instead of the old static string-key Set. Formula inputs and helper expansion were reviewed; internal read access observes that store without changing ownership.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "extractDependencies > extracts cross-sheet references",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "d1dd8a9397fa2ea7e3bf4bec8cbd13fe1d79bb37fd5d852f8268aebff3f448e0"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "records the original cross-sheet reference",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "a22505be256ec98952130015367d5efc73c68643e9f0b6b1d7033cdf133df8fc"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original Sheet2!A1 records exactly the cross-sheet cell. The committed dependency store records observed reads using canonical worksheet names and compact ranges instead of the old static string-key Set. Formula inputs and helper expansion were reviewed; internal read access observes that store without changing ownership.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "extractDependencies > returns empty set for literals",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "7bea1242d043e1b8befa38c354902965916b4672415866d3ddfa309dd50d9862"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "records no cell dependency for either original literal formula",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "7f3a72a83999fe3dd6685337d5deea6c8568e876ac586e50f524f63e9794a4f0"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Both original literal formulas, 42 and string hello, record no cell dependencies. The committed dependency store records observed reads using canonical worksheet names and compact ranges instead of the old static string-key Set. Formula inputs and helper expansion were reviewed; internal read access observes that store without changing ownership.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "extractDependencies > extracts deps from nested function calls",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "80a295fa09ba0b488466b74be55dc7357c7144feb6e4e076180c7ef1a047d824"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "records nested function reads and replaces inactive branch dependencies when the condition changes",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "0ee7c70ebb5eec3fab1ca815ee4def21d08458a476c5a5990bce42e90def1488"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original SUM(A1:A3)+IF(B1>0,B1,C1) with B1=0 reads the original required A1/B1/C1 cells and evaluates to 15. Changing B1 to 1 removes inactive C1 and evaluates to 7; actual-read tracking intentionally differs from static AST extraction. The committed dependency store records observed reads using canonical worksheet names and compact ranges instead of the old static string-key Set. Formula inputs and helper expansion were reviewed; internal read access observes that store without changing ownership.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "extractDependencies > expands workbook-scoped named ranges into their referenced cells",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "88fa4aba40180371f08881bdd7fe4dbf21b3268140907a3365ab5800631521bb"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "resolves a workbook-scoped name into the original three-cell membership",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "f53222039e008f4603163a9c5f5a841b7754a878490bf3aec9c8ca298de4c16b"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original SUM(Sales) resolves a real workbook name to the original three consecutive row cells on a separate sheet, recording both canonical name lookup and cell membership. Public name authoring replaces the supplied resolver callback. The committed dependency store records observed reads using canonical worksheet names and compact ranges instead of the old static string-key Set. Formula inputs and helper expansion were reviewed; internal read access observes that store without changing ownership.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "extractDependencies > does not treat lambda parameters as workbook-scoped named ranges",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "a0897e3bce3700f6cfdf2f8e10d0d1b29da17a65229d247c616f5b86e2fff83c"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "keeps a lambda parameter named Sales separate from the workbook name",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "035a4c25a17633d98b1964598b2c2d83057880861ae9447b13086b492354d721"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original MAP(A1:A2,LAMBDA(Sales,Sales*2)) records only A1/A2 and no workbook Sales lookup, despite a real workbook Sales name at another sheet J10. Exact spilled values 2/4 additionally prove lexical parameter binding. The committed dependency store records observed reads using canonical worksheet names and compact ranges instead of the old static string-key Set. Formula inputs and helper expansion were reviewed; internal read access observes that store without changing ownership.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "topologicalSort > sorts a simple chain",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "139d32cfe755e991b93f7b8b8e383f3a424cd32bc8a2121b4d0b47e5c4e8623b"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "evaluates the original chain in dependency order",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "9ca54630038d542e42eb86927c636361916c3d041e1ebf79956d15fa5db47eca"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original A-to-B-to-C chain is evaluated with trace functions that prove exact completion order C,B,A and final numeric value 3. Demand-driven calculation replaces a returned topological sort/cycle set. Command execution, actual evaluation traces or cell outcomes verify the corresponding order and cycle behavior.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "topologicalSort > sorts a diamond dependency",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "be24d19b5a83dce36f2bf55a09e28834c0a531d2b1ddb39be526da5134e39f8e"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "evaluates the original diamond after its shared dependency",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "d8ff3583559de6a331632b9dc8a87624d0835b361786585c97807e610d569fca"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original diamond A-to-B/C-to-D completes D once, before B and C, and both before A, with final value 5. Demand-driven calculation replaces a returned topological sort/cycle set. Command execution, actual evaluation traces or cell outcomes verify the corresponding order and cycle behavior.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "topologicalSort > detects simple cycle",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "d9ef64b05be8fbcd64a60ff85fb03249125a980a6c850fa26e376040cba064ae"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "detects both members of the original two-cell cycle",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "27041d865040638c9a64c451cecc5bb49cee3c92002cadcd3b6b62f7e171c440"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original A/B mutual cycle produces #CYCLE! for both cells. Demand-driven calculation replaces a returned topological sort/cycle set. Command execution, actual evaluation traces or cell outcomes verify the corresponding order and cycle behavior.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "topologicalSort > detects self-reference",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "c19b9b8f6e5a72728ba2531ffefc3d0cc273ad1875f2aab03dc8969b08ef0655"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "detects the original self-reference",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "2003a1ddd992a65d9c008183e2ddc335c6e3d7d34dff6a468739d44e3ee767f4"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original A self-reference produces #CYCLE!. Demand-driven calculation replaces a returned topological sort/cycle set. Command execution, actual evaluation traces or cell outcomes verify the corresponding order and cycle behavior.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/formula/__tests__/runtime/dependency-graph.test.ts",
+        "title": "topologicalSort > handles mixed: some in cycle, some not",
+        "sourceSha256": "f0371afecaa2d2555ef7e22a339d596d4dcf2c91a2287077098e575a9b7192b5",
+        "bodySha256": "1cc486cb0e3954fbf84d1bafaa147d96e91e0deaa0738c032a111ab613b49cfa"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/dependency-graph-legacy-parity.test.ts",
+          "title": "settles the independent node while preserving the original two-node cycle",
+          "sourceSha256": "f7c98a547f9cc4fff5cda39f026f0196a5fd9ee67df82caacd4bccf5dd252f56",
+          "bodySha256": "bd2e75716b1b61f03f536a0a18cc76b26dae934b3470997700e6ee1a619ef5c9"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original A/B cycle coexists with independent C: both cycle members remain #CYCLE! and C alone completes its traced evaluation to 1. Demand-driven calculation replaces a returned topological sort/cycle set. Command execution, actual evaluation traces or cell outcomes verify the corresponding order and cycle behavior.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > owns retained executor output before publishing a result revision",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "100db474b30761d0c8441a55b4c95a57f507fec4e6206359340e15f9b66450d8"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-boundary-legacy-parity.test.ts",
+          "title": "owns retained executor output before publishing the original total of 50",
+          "sourceSha256": "d6b700b73ec8614f0b4191246a2b60fe0a619c5da8e4a3d3d4030ae086f441be",
+          "bodySha256": "86034b36238583addf23cd3ac950f1af65e3232289ee5a81ec4a673e658e1c29"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original Region/Sales East20 West30 manual report totals50. Mutating the executor-returned grand total to500 after completion leaves the retained total50 and the exact published snapshot unchanged. Runtime snapshots replace legacy result-state revision access.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > does not expose source-cache records through executor input",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "9ce7ebc74ad0bd0e3c1f7ce891aae9382b8c5b4c20b369dad1347eaab5f055fd"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-boundary-legacy-parity.test.ts",
+          "title": "isolates source records from mutable executor input and ignores its canceled late output",
+          "sourceSha256": "d6b700b73ec8614f0b4191246a2b60fe0a619c5da8e4a3d3d4030ae086f441be",
+          "bodySha256": "d97dca14b97bdf2ec4a96f6a03f4cdeca76e861a2449a557775c1f8f1a06821c"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The executor mutates its detached Region field name and first sales value20 to200. The retained capture still contains Region/Sales and East20 West30, with the exact snapshot unchanged. Canceling reaches the host and late output cannot publish.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > keeps slicer state unchanged and exposes worker failures",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "b00bcaca10c0dc5d905abb6d13cafc083b9ba5c0b7beec3972667dceb573a516"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-boundary-legacy-parity.test.ts",
+          "title": "keeps slicer selection and retained results unchanged when its worker fails",
+          "sourceSha256": "d6b700b73ec8614f0b4191246a2b60fe0a619c5da8e4a3d3d4030ae086f441be",
+          "bodySha256": "0040c9558fc97c3c5a9f7f5837be5ce3bcde711e0229f8332562466184036b84"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original Region slicer selecting East fails through the held executor. The result is a typed computation rejection with original worker message, report ID and source ID; the exact prior snapshot preserves the unselected slicer and total50. Command rejection replaces the legacy task error and mutable lastRefreshError diagnostic; failure does not publish diagnostic-only workbook state.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > refreshes a batch through the executor and publishes it atomically",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "950e44149627f6b2f309106751682dfd38ece391add2aac3bea6f1e60bac5db4"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-boundary-legacy-parity.test.ts",
+          "title": "refreshes both shared-source reports in one publication after executor completion",
+          "sourceSha256": "d6b700b73ec8614f0b4191246a2b60fe0a619c5da8e4a3d3d4030ae086f441be",
+          "bodySha256": "3477c38fc91834d62fec32969eda147877d7137e7823cdbb058e7924a2cec2c0"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Both original shared-source reports refresh from50 to55 and each result revision advances exactly once in one publication. The snapshot stays unchanged while execution is held. Identical calculations reuse one command-local executor output instead of legacy parallel duplicate jobs. Source revisions now identify source content, so refreshing unchanged captured content stamps the existing revision instead of advancing a refresh counter.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > attributes a batch worker rejection to its PivotTable",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "d36efe8af65f2b76c8b6e091caa5caae5e87456efc990f12c2d977b798f24303"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-boundary-legacy-parity.test.ts",
+          "title": "attributes a later batch failure to its report without publishing the earlier completed result",
+          "sourceSha256": "d6b700b73ec8614f0b4191246a2b60fe0a619c5da8e4a3d3d4030ae086f441be",
+          "bodySha256": "a4b81392b2097e0212680c62aa13d3dbee1d9a3b366bfc61627adcb91077d1df"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Distinct sources/field IDs force two computations. The first completes privately before the second rejects with the original message. The typed computation rejection names the second report and source; no publication occurs and the exact prior snapshot remains. Sequential shared-budget execution replaces legacy parallel jobs, so the completed first executor needs no cancellation. Failure ownership is returned in the command result instead of mutating per-report lastRefreshError.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > cancels without publishing the computed partial result",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "21efc288b29963feca8340e5fb1ef6860030a12b3b66628f27f576a897ee9020"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-boundary-legacy-parity.test.ts",
+          "title": "cancels definition computation without publishing its late partial result",
+          "sourceSha256": "d6b700b73ec8614f0b4191246a2b60fe0a619c5da8e4a3d3d4030ae086f441be",
+          "bodySha256": "1ca8cd04e54914f3abe634bf030eab7f0867fec081a8f38315943999d8b68245"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Turning off grand totals remains private while held. Canceling reaches the executor, settles the public submission with canceled, and ignores late output while retaining the exact prior definition/result snapshot. Public submission cancellation replaces the old refresh-task computationCanceled code.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > reports a host executor startup failure through the refresh task",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "6917a9560acd950d4ea5cd6e1def3c8b8b6b4cd05241914c6485808258fe119b"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-boundary-legacy-parity.test.ts",
+          "title": "reports executor startup failure while retaining the previous result",
+          "sourceSha256": "d6b700b73ec8614f0b4191246a2b60fe0a619c5da8e4a3d3d4030ae086f441be",
+          "bodySha256": "e72a66350d89027e626f81afda9dcfb5d91bc07c4c915de9bee77dd3eac85b6f"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "An executor startup throw returns typed computation rejection preserving the original Host worker unavailable message, report ID and source ID. The exact prior snapshot and total50 remain intact; the prior snapshot replaces legacy previousResultState access.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > starts the executor before date grouping materialization",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "abb6c014cf8a0c54278ed490e467db590651b5f3c4eb13c20dd1c2a08dc93536"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-grouping-concurrency-legacy-parity.test.ts",
+          "title": "starts the executor with original date fields before materializing year and month groups",
+          "sourceSha256": "b7f356698e2185f10aff5ad74fb2130e1433f1f626ae408b5559931214bc345f",
+          "bodySha256": "057845b56325711997ed5fb9eba82a9fb66352e4049d9358d70265192e2fafd5"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original 2025 January5/March15 Date/Sales fixture with yyyy-mm-dd formatting and values20/30 reaches the held executor with its original two fields, original row field, and no generated year record property. Only executor completion yields year/month row fields and the exact original seven source-member field identities/order. The published snapshot stays unchanged until completion, then retains total50 and advances the result revision once. Generated source/field IDs and async command submission replace legacy synchronous task construction.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > publishes only one of two concurrent refreshes for the same shared source",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "7cfc063d9e85dfeb1a12e596d41bc095e65e8a286f2e56bf6927e18846514842"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-grouping-concurrency-legacy-parity.test.ts",
+          "title": "publishes only one concurrent refresh of the original two shared-source reports",
+          "sourceSha256": "b7f356698e2185f10aff5ad74fb2130e1433f1f626ae408b5559931214bc345f",
+          "bodySha256": "5ad46a64e23212271d91acc562a25533826008b0de454c76df13a74c8491630f"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Two original East20/West30 reports at A9/F9 share a source. Two concurrent refresh commands each explicitly select both source siblings, matching the session shared-source Refresh expansion. Completing the first publishes both result revisions once; completing the second rejects stale and preserves that exact snapshot, with one publication and both totals50. Command-local identical-calculation reuse replaces four legacy executor jobs with two. Content-based source revision stays unchanged when refreshing unchanged data; it no longer counts refresh invocations. Lower-level runtime selection is an explicit report list, while the session retains source-wide user Refresh semantics.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > invalidates an automatic source through formula dependencies",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "635bb83414c38350165e52944f481548a1c5cf674160640adca103ef28a16943"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/async-pivot-grouping-concurrency-legacy-parity.test.ts",
+          "title": "invalidates the original automatic source through D1 formula dependencies before publishing the edit",
+          "sourceSha256": "b7f356698e2185f10aff5ad74fb2130e1433f1f626ae408b5559931214bc345f",
+          "bodySha256": "27df59307c997412b24ab0fa14c85e0f22f693966fa7f591b07e0b78e56e5fb3"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original B2=D1 formula source is refreshed with D1=20 and switched to onSourceChange. Editing D1 to25 supplies25 to the held executor although D1 lies outside A1:B3. Completion advances the retained result revision once and publishes the calculated B2=25 and total55. The replacement transaction keeps the input edit, formula and automatic Pivot result private until one atomic publication, replacing legacy early input publication followed by background result publication.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > skips unrelated automatic-source checks and defers affected refreshes",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "f24aac8109f122e15e796c7250d0cab8857014911f8cbc7bdaf18274154f1384"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/automatic-pivot-source-scan-legacy-parity.test.ts",
+          "title": "skips original unrelated automatic-source resolution and defers the affected edit until refresh completes",
+          "sourceSha256": "de28df66cc1a62e03c5e31ad7b43adc902171e3538273a93878eb1b05052afd7",
+          "bodySha256": "7e7fa724966be4690830efd14bf9d97f6a45122d4ea78489eee149c9be22042a"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original East20/West30 A1:B3 source/report fixture switched to onSourceChange performs zero source resolutions and zero executor jobs for unrelated K21 edits, before and after a real refresh. The affected B2=25 edit starts no executor synchronously, then holds exactly one executor job; the original snapshot is unchanged until completion, which publishes total55 and advances the result revision once. A spy on the runtime source resolver replaces the legacy kernel resolver spy. The atomic command retains the source edit together with the result rather than publishing cells early. The current calculation pipeline uses four captures (dirty-source detection, computation preparation, source settlement, final-candidate validation) for an affected edit instead of the legacy single capture; the test checks these counts explicitly and preserves zero materialization for unrelated edits.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > replans an in-flight automatic refresh after moving a PivotTable",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "0d1001a8f2834f0d3b6f0aa3e21a0cab327a7304af7a6950b92f7a8d39999d66"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/automatic-pivot-replanning-legacy-parity.test.ts",
+          "title": "replans the original automatic source edit after a report %s without waiting for obsolete output",
+          "sourceSha256": "8dadf1f09876e44780313f9ca5042c77dd4b1a9dee55029115b67d281caca3dc",
+          "bodySha256": "27141bd3c7697a88b05d3fe813d6ca5f915112b31968615eef4ca0c0548fbb68"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The move branch preserves the original requested A17 anchor and the original report result revision advances once. The fixture retains original East20/West30 values, A1:B3 source, A9 report and B2=25 edit. The obsolete held executor is canceled and fresh preparation completes without releasing it; late output leaves the exact resulting snapshot unchanged. The source revision advances once, all surviving results stamp that revision, submission identity is preserved, and exact latest-base undo/redo and JSON reload succeed. Atomic source-edit/result publication replaces legacy early input publication; sequential command-local calculation reuse replaces parallel duplicate worker jobs. Intervening Pivot commands publish before the pending source edit, so history includes that current authored state.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > replans an in-flight automatic refresh after duplicating a PivotTable",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "9356d8cea8f2b5ce8bc65402747650fe61b44806606c401d893cfdc4fed1d5d5"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/automatic-pivot-replanning-legacy-parity.test.ts",
+          "title": "replans the original automatic source edit after a report %s without waiting for obsolete output",
+          "sourceSha256": "8dadf1f09876e44780313f9ca5042c77dd4b1a9dee55029115b67d281caca3dc",
+          "bodySha256": "27141bd3c7697a88b05d3fe813d6ca5f915112b31968615eef4ca0c0548fbb68"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The duplicate branch creates the second report at A17 and both original and copied reports finish at total55 with the new source revision. The fixture retains original East20/West30 values, A1:B3 source, A9 report and B2=25 edit. The obsolete held executor is canceled and fresh preparation completes without releasing it; late output leaves the exact resulting snapshot unchanged. The source revision advances once, all surviving results stamp that revision, submission identity is preserved, and exact latest-base undo/redo and JSON reload succeed. Atomic source-edit/result publication replaces legacy early input publication; sequential command-local calculation reuse replaces parallel duplicate worker jobs. Intervening Pivot commands publish before the pending source edit, so history includes that current authored state.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > replans an in-flight automatic refresh after creating a PivotTable",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "85bf130e3abc2248a53b54f648055fdf64b17d43f794ccb31eef4e812acc1869"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/automatic-pivot-replanning-legacy-parity.test.ts",
+          "title": "replans the original automatic source edit after a report %s without waiting for obsolete output",
+          "sourceSha256": "8dadf1f09876e44780313f9ca5042c77dd4b1a9dee55029115b67d281caca3dc",
+          "bodySha256": "27141bd3c7697a88b05d3fe813d6ca5f915112b31968615eef4ca0c0548fbb68"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The create branch creates a second shared-source report at A17 and both reports finish at total55 with the new source revision. The fixture retains original East20/West30 values, A1:B3 source, A9 report and B2=25 edit. The obsolete held executor is canceled and fresh preparation completes without releasing it; late output leaves the exact resulting snapshot unchanged. The source revision advances once, all surviving results stamp that revision, submission identity is preserved, and exact latest-base undo/redo and JSON reload succeed. Atomic source-edit/result publication replaces legacy early input publication; sequential command-local calculation reuse replaces parallel duplicate worker jobs. Intervening Pivot commands publish before the pending source edit, so history includes that current authored state.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > replans an in-flight automatic refresh after renaming a PivotTable",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "0eb4e85a1e17b76e7d323a54c84132ace1d62ca0b9a226891a73c562d5e17bd5"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/automatic-pivot-replanning-legacy-parity.test.ts",
+          "title": "replans the original automatic source edit after a report %s without waiting for obsolete output",
+          "sourceSha256": "8dadf1f09876e44780313f9ca5042c77dd4b1a9dee55029115b67d281caca3dc",
+          "bodySha256": "27141bd3c7697a88b05d3fe813d6ca5f915112b31968615eef4ca0c0548fbb68"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The rename branch retains Renamed PivotTable and advances the original report result revision once. The fixture retains original East20/West30 values, A1:B3 source, A9 report and B2=25 edit. The obsolete held executor is canceled and fresh preparation completes without releasing it; late output leaves the exact resulting snapshot unchanged. The source revision advances once, all surviving results stamp that revision, submission identity is preserved, and exact latest-base undo/redo and JSON reload succeed. Atomic source-edit/result publication replaces legacy early input publication; sequential command-local calculation reuse replaces parallel duplicate worker jobs. Intervening Pivot commands publish before the pending source edit, so history includes that current authored state.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > replans an in-flight automatic refresh after removing a PivotTable",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "663dbf7e457155827daf7c9633ece6ca3e9b0431317185090308248b2f6d77a9"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/automatic-pivot-replanning-legacy-parity.test.ts",
+          "title": "replans the original automatic source edit after a report %s without waiting for obsolete output",
+          "sourceSha256": "8dadf1f09876e44780313f9ca5042c77dd4b1a9dee55029115b67d281caca3dc",
+          "bodySha256": "27141bd3c7697a88b05d3fe813d6ca5f915112b31968615eef4ca0c0548fbb68"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The delete branch begins with a duplicate at A17, removes it while the source edit is held, and publishes total55 only for the surviving original report without resurrecting the deleted report. The fixture retains original East20/West30 values, A1:B3 source, A9 report and B2=25 edit. The obsolete held executor is canceled and fresh preparation completes without releasing it; late output leaves the exact resulting snapshot unchanged. The source revision advances once, all surviving results stamp that revision, submission identity is preserved, and exact latest-base undo/redo and JSON reload succeed. Atomic source-edit/result publication replaces legacy early input publication; sequential command-local calculation reuse replaces parallel duplicate worker jobs. Intervening Pivot commands publish before the pending source edit, so history includes that current authored state.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/async-computation.test.ts",
+        "title": "asynchronous PivotTable computation > cancels an in-flight automatic refresh before an explicit refresh",
+        "sourceSha256": "612a2e16f6121034506658f314bb241fd92db516374f966ad18baf005228fc92",
+        "bodySha256": "b61fde4b01c0e78b312c617aeb2ba59a5d8fa4f9ff01c8f1c5cd6077d948a3e3"
+      },
+      "replacement": [
+        {
+          "file": "packages/workbook-runtime/src/__tests__/automatic-explicit-refresh-contention-legacy-parity.test.ts",
+          "title": "preserves the pending source edit when an explicit refresh publishes first",
+          "sourceSha256": "39c5d7cea2779424331fcf7b3c40fdaba4272741b1aaee8b32055d1c2a25f25e",
+          "bodySha256": "5b3ef00e000bdb9e1dd02b373bc8b891c5ca866d65cadca4cd1be2afd6c272e1"
+        },
+        {
+          "file": "packages/workbook-runtime/src/__tests__/automatic-explicit-refresh-contention-legacy-parity.test.ts",
+          "title": "rejects an older explicit refresh when the atomic source edit publishes first",
+          "sourceSha256": "39c5d7cea2779424331fcf7b3c40fdaba4272741b1aaee8b32055d1c2a25f25e",
+          "bodySha256": "53548586fed401ba52bd2c43fe8946a83d1a2d0c3066bbda04f5f8bd9d7684ab"
+        },
+        {
+          "file": "packages/session/src/__tests__/legacy-parity/automatic-explicit-refresh-order.test.ts",
+          "title": "keeps %s explicit Refresh behind the original atomic foreground source edit",
+          "sourceSha256": "5db2aa84fd2c5c99b5b44ecb2cf018ceaba712c1639651c4d7202b5d2d61416b",
+          "bodySha256": "77b3973ed4ae6c31534a429fb5a947e3520d9735912800fd641951d571fdfa31"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original East20/West30 source with B2 edited to25 is exercised through both raw runtime completion orders and foreground session ordering. Automatic refresh now belongs to the private input-edit transaction, so the legacy separately published edit plus cancelable automatic job is intentionally absent. A session Refresh waits behind the foreground edit and computes from25; it does not cancel that edit. A revision-guarded descriptor captured before the edit rejects staleRevision, then a fresh descriptor computes55. Session history restores both publications exactly. At the lower-level concurrent API, explicit-first may refresh the still-published20/50 snapshot, then cancels obsolete automatic computation on publication and re-prepares the intact edit from25; late old output is ignored, final total55 is preserved, source revision advances once, two result publications advance twice, and latest-base history/identities are exact. Edit-first publishes25/55 once and the old explicit result rejects stale without replacing it. This explicitly replaces cancellation-before-explicit-start and the legacy single-result-publication count rather than claiming identical scheduling under the atomic command model.",
+      "helpers": []
     }
   ]
 }

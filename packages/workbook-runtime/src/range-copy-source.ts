@@ -1,3 +1,4 @@
+import type {RangeTransferSheetStores} from "./range-transfer-contract";
 import {captureRangeValues} from "./features/capture-range-values";
 import type {CellStore} from "./internal/cell-store";
 import type {StoredValue} from "./model/value";
@@ -24,7 +25,7 @@ export interface WorkbookRangeCopySource {
   readonly cols: number;
 }
 export interface CapturedRangeCopySource {
-  readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "name" | "gridRows" | "gridCols" | "cells" | "merges" | "borderEdges" | "dataValidationRules" | "conditionalFormats">> & {readonly columnWidths?: Immutable<AuthoredSheet["columnWidths"]>};
+  readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "name" | "gridRows" | "gridCols" | "merges"> & RangeTransferSheetStores>;
   readonly values?: CellStore<StoredValue>;
   readonly range: Immutable<CellRange>;
 }

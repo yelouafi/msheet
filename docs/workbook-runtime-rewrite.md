@@ -1,14 +1,14 @@
 # Workbook runtime replacement
 
-Status: implementation in progress; not a production replacement yet.
+Status: the default app uses the replacement runtime; final acceptance and legacy retirement remain in progress.
 
 Replacement grid overlays now clip against visible scrollbar tracks as well as
 their frozen panes. Growing editors and checkbox hit targets cannot cover the
 canvas scrollbars. Renderer tests cover both axes, either axis alone, and no
 scrollbars; a browser regression checks pointer access beside a growing draft.
 
-The package now exposes a development semantic facade through
-`createWorkbookRuntime`; public exposure does not imply feature or migration parity.
+The package exposes `createWorkbookRuntime`, used by the default application.
+Production cutover does not by itself establish full feature or migration parity.
 
 Scope: replace the current workbook execution model and migrate its consumers
 end to end. `engine-next` is excluded. The parallel package is
@@ -71,6 +71,18 @@ the remaining feature-parity, consumer or retirement gates.
 
 ## Current implementation status
 
+The default React entry mounts `WorkbookWorkspace` through the replacement
+runtime/session, with native-v2 persistence and runtime file adapters. The latest
+full validation passes all builds and 11,329 tests across 37 workspaces, plus
+25 compiled browser cases. The root commands now include data-validation.
+Large-workbook responsiveness, remaining UI/adapter acceptance and legacy
+source/API retirement remain open; [the requirements matrix](workbook-runtime-requirements.md)
+is the current gate-by-gate status.
+
+## Earlier implementation milestones (historical)
+
+Later verified entries supersede the counts and migration-gap statements below.
+
 The replacement workspace now includes the named-range manager, backed by
 session commands and exact-identity name reads. Its shared dialog retains the
 legacy presentation, protects stale drafts, and restores picker selections
@@ -97,18 +109,18 @@ Current migration gaps confirmed in source:
   browser tests. Formula scope capture uses `[0]!Name` when no workbook label
   is available, with rename/move, reload, history and XLSX regression coverage.
 
-- The default `apps/msheet/src/main.tsx` path still initializes the legacy store.
-  Development mode supports `?workbookRuntime=1`, which mounts an isolated replacement
-  workspace without loading that store. On first use it migrates the authoritative
+- The default `apps/msheet/src/main.tsx` path now mounts the replacement workspace
+  without loading the legacy store. On first use it migrates the authoritative
   legacy browser save into a separate native-v2 record, preserving the originals.
-  Production cutover remains open.
+  Twelve default compiled release tests pass, including page, split-pane and view controls and app/worker isolation;
+  remaining legacy consumer and browser-suite retirement is still open.
 - `packages/workbook-runtime/src/commands.ts` exposes copy/paste/move and directional
   copy/series fill and drag autofill. Session commands, grid shortcuts, series-dialog
   controls and renderer-owned drag previews are wired in the replacement workspace;
   production cutover remains open.
 - The replacement workspace now opens and downloads native/XLSX files through
-  runtime adapters. The default production host still uses legacy adapters;
-  broader supported-feature parity and production file-flow cutover remain open.
+  runtime adapters. The default production host uses these adapters and passes the compiled
+  file-flow checks; broader supported-feature comparison remains open.
 - Browser rich clipboard transport supports a versioned range-document payload
   across replacement sessions and reloads, plus authenticated in-process captures.
   Legacy-to-replacement payload import is covered by producer-fixture and browser
@@ -11587,3 +11599,580 @@ reviewed evidence. Overall parity is791/871;80 declarations and the broader
 completion gates remain open.
 
 Validation passes: 3,655 runtime tests, runtime type checks and repository checks.
+
+### Pivot definition normalization and legacy version handling
+
+The standalone Pivot package now verifies the original complete default shape
+and version6 emission for value calculations, collapsed members, sorting and
+numeric/manual grouping. The native-format adapter separately verifies removal
+of legacy persistence metadata and detached ownership of every original nested
+field. Mutating the input cannot change the migrated definition.
+
+Missing and unknown definition versions reject with the native adapter's typed
+unsupported-version error. The retired owner-restoration helper and its error
+message are explicitly mapped to this adapter boundary; calculated-result
+initialization remains a separate import step.
+
+No production change was needed. Reviewed parity is794/871;77 declarations and
+the broader completion gates remain open.
+
+Validation passes: 147 Pivot tests,83 native-format tests, both package type checks
+and repository checks.
+
+### Pivot placement precedence and replacement-output cycles
+
+The original preflight fixtures now verify that a result may grow beyond the
+grid from an in-grid anchor, while an out-of-grid anchor rejects. The complete
+stack of simultaneous blockers is checked in order: source, merge, table, active
+Pivot, proposed Pivot, spill and authored cell, followed by successful placement
+when all are removed.
+
+The one-cell dependency fixture preserves A1 reading B1: an active generated B1
+causes a cycle, removing that output permits the plan, and proposing B1 again
+restores the cycle. Scoped final-region inputs replace the old active/proposed
+wrapper API; this ownership change is explicit in the evidence.
+
+No production change was needed. Reviewed parity is797/871;74 declarations and
+the broader completion gates remain open.
+
+Validation passes: 3,658 runtime tests, runtime type checks and repository checks.
+
+### Pivot Show Details from retained source rows
+
+The replacement runtime now exposes bounded Pivot details reads and an atomic
+`pivot.showDetails` command. The standalone Pivot package matches detail,
+subtotal and total coordinates against captured rows, reapplies record filters
+and grouping, and restricts extracts to visible leaves after value filtering.
+It returns original source fields and values and rejects missing or inconsistent
+lineage. Allocation accounting covers preparation, lookup keys and output rows.
+
+Extraction uses the definition, locale and source snapshot of the published
+result. Editing a manual source does not change its details until refresh;
+persistence and history preserve that distinction. The new worksheet contains
+literal values, so formula-like source text cannot become an executable formula.
+Failed extraction or sheet creation publishes nothing and consumes no identity.
+
+The session exposes Show Details through a revision-bound context-menu command,
+selects A1 on the new worksheet and restores selection with undo/redo. Queued
+completion respects newer navigation and clipboard activity. React supplies the
+existing localized label and dispatches the semantic command.
+
+All six original drill-through declarations now have reviewed public-runtime
+coverage, including table-backed reports on another sheet. Reviewed parity is
+803/871; 68 declarations and the broader completion gates remain open.
+
+Validation: all 153 Pivot tests, the full runtime and session suites, additional
+focused resource/clipboard checks, package type checks and repository checks.
+A Bun.WebView test verifies the menu, retained values, worksheet creation,
+undo/redo and saved reload. Screenshots were inspected for menu and extract.
+
+### Deterministic Pivot refresh order and shared-source planning
+
+Independent refreshes now follow worksheet order, then row, column and report
+identity. This ordering is used for actual computation attempts and supplied as
+a priority to dependency planning. Upstream dependencies still run before their
+consumers. The root owns workbook presentation order; the graph receives only
+numeric priorities and scoped providers. Sorting and priority storage share the
+command's resource budget.
+
+The original three refresh-planner declarations have reviewed replacement
+coverage. The original report positions are checked against both the candidate
+plan and actual computation order. A B4 edit inside the A1:C5 automatic source
+updates every shared report, while an outside (10,10) edit preserves the retained
+results. Fresh comparison of unchanged captures retains the candidate and its
+results; North-to-South publishes all reports at source revision 2 in one commit.
+The old partial source-cache fixture is explicitly mapped to a valid runtime
+capture rather than being treated as a supported raw-cache injection API.
+
+Reviewed parity is806/871;65 declarations and the broader completion gates remain
+open. Validation passes: 3,671 runtime tests, runtime type checks and repository
+checks. The existing sibling-repair test now expects B before A because B is
+above A; its repair and atomic-publication assertions remain intact.
+
+### Pivot result consumers and timeline persistence
+
+The original named-range lifecycle now has public-runtime coverage for exact
+report geometry and SUM values through total removal, cross-sheet movement,
+document restoration and Pivot deletion. Workbook scope is explicit in the new
+name representation. The ordinary chart case verifies original categories,
+series captions and values, and exact source identity after reshape and move.
+JSON host-save restoration preserves both chart data and the Pivot-backed name.
+
+The original four-date timeline fixture verifies that Product cannot create a
+timeline, Date creates one through the slicer infrastructure, and changing its
+presentation from month to quarter survives host-save restoration. The test
+preserves original dates, values, report/timeline anchors and timeline dimensions.
+Persistence callbacks now belong to the host; they subscribe to committed
+snapshots instead of being injected into the workbook engine.
+
+No production change was needed for these three declarations. Reviewed parity
+is809/871;62 declarations and the broader completion gates remain open.
+Validation passes: 3,674 runtime tests, runtime type checks and repository checks.
+
+
+### Slicer lifecycle parity and source-field default names
+
+Eight original slicer lifecycle declarations now have reviewed public-runtime
+coverage: sheet duplication remaps identities and connections; off-axis selection
+survives report edits; deleting objects, reports or the host sheet clears the
+appropriate filters; host save/load preserves selection and connections; connecting
+and disconnecting reports preserves one selection; distinct-source connections
+are rejected; and failed batch placement leaves both reports and selection intact.
+The fixtures preserve the original East/West values, report anchors and exact
+filtered totals. Public command inputs and host persistence replace legacy engine
+mutation and injected persistence APIs explicitly.
+
+Review exposed a default-name mismatch: session insertion generated Slicer 1 or
+Timeline 1 instead of using the source field name. Both insertion definitions now
+use the field name, as the original creation policy did. Session regressions verify
+the command default, created name and subsequent default, and browser checks
+verify the actual accessible object names for slicer and timeline insertion.
+
+All 3,682 runtime and 1,600 session tests pass, as do session/runtime/app builds,
+both Bun.WebView browser flows and repository checks. Screenshots were inspected.
+Reviewed parity is 817/871; 54 declarations and the broader completion gates remain
+open. This does not complete production cutover or legacy retirement.
+
+### Original Pivot conditional-format scope lifecycle
+
+Five original scope declarations now have focused public-runtime counterparts.
+They retain the original North/South, Product and Sales fixture, B2 report, B16
+copy and E4 cross-sheet destination. Assertions compare expanded rule coverage
+against every semantic measure cell before and after compact-to-tabular layout,
+copying and movement, and verify rule cleanup on report deletion or one-cell
+format clearing. Host JSON save/load preserves scope and exact coverage.
+
+The identity-exhaustion case loads two scoped rules with the original near-limit
+ordinal pattern, rejects duplication with `identityLimit`, preserves the exact
+snapshot without publication, and then creates the next report with the unconsumed
+identity. This is a typed-command migration from the original thrown RangeError.
+Semantic rule authoring uses empty ranges, replacing the legacy ignored placeholder;
+the scope read model additionally carries report and measure labels.
+
+No production change was needed. All 3,687 runtime tests, the runtime build and
+repository checks pass. Reviewed parity is 822/871; 49 declarations and the broader
+completion gates remain open.
+
+### Retained Pivot source and result ownership
+
+The two original source-cache declarations and orchestrator ownership declaration
+now have explicit API-migration evidence. Valid source captures retain the original
+Region/North data and A1:B3 binding while adding the header and blank data required
+by complete capture validation. Caller changes to command inputs or loaded source
+fields, records, ranges and revision cannot alter retained data; snapshot writes
+are rejected. Policy-only source edits leave revision unchanged, manual data edits
+leave older captures intact until refresh, and range changes advance the binding
+revision even when nonblank records do not change.
+
+The replacement computation cache is command-local and may reuse equal calculation
+data across source bindings while attaching the new source snapshot. That is
+separate from the authored-versus-retained revision contract tested here. The
+original orchestrator's mutable result clones and last-refresh-error field migrate
+to immutable loaded result snapshots and owned command rejection diagnostics.
+A real collision at row 1, column 2 verifies nested diagnostic ownership, repeated
+rejection and unchanged runtime state.
+
+No production change was needed. The three focused regressions, full runtime
+suite, runtime build and repository checks pass. Reviewed parity is 825/871;
+46 declarations and the broader completion gates remain open.
+
+### Exhaustive reference-move contracts for the authored schema
+
+The original four reference-move contract declarations now cover the replacement
+schema. A root-owned policy classifies every authored document field, and the
+move composition must supply every visited family through its derived type.
+A feature-owned cell policy classifies every authored cell field and requires the
+move participant to supply content and hyperlink references. Calculated values,
+spills and programs remain separate from authored transfer records.
+
+Source and object policies include explicit region header/data geometry, and both
+runtime dispatchers now have exhaustive guards. The original stable table-source,
+slicer and image fixture passes through the scoped participants without replacing
+any identity. These contracts remain internal to their respective layers; the
+initial aggregate policy placement was corrected after the boundary check caught
+it inside a feature module.
+
+All 3,694 runtime tests passed; after the module-placement correction the thirteen
+focused contract/source/object cases, runtime build and repository checks pass.
+Reviewed parity is 829/871; 42 declarations and the broader completion gates remain
+open.
+
+### Range-transfer ownership and history contract
+
+Six original transfer declarations now have reviewed replacements. An exhaustive
+root-owned policy classifies every authored sheet and workbook field; the captured
+range type derives its five transferable stores from that policy. Host metadata,
+merge guards and excluded worksheet settings remain explicit. Range-document
+import accepts omitted border sides and rejects each original malformed border
+contribution. Export/import owns nested cell notes, borders, conditional formats,
+validation and widths independently of caller mutation.
+
+The merge/spill regression exercises capture directly: merged ranges reject,
+authored records exclude spill ownership and captured values retain spill output.
+Clear and fill cases compare actual before/after worksheet keys against each
+original exact store list. History no longer infers a partial snapshot from effect
+hints: every original unknown or malformed hint is rejected as fabricated authority,
+while a real token restores and redoes the entire exact workbook document.
+
+The six focused cases, full runtime suite, runtime build and repository checks
+pass. Reviewed parity is 835/871; 36 declarations and the broader completion gates
+remain open.
+
+### Reference-move preflight ownership diagnostics
+
+Three original declarations now have public command coverage for fourteen cases:
+source table/filter/merge intersections, missing source worksheets, and the ten
+same-sheet/cross-sheet combinations of partially moved chart references. The
+original geometry, chart type and reference-field paths are retained; public
+construction supplies valid owners in place of incomplete raw document records.
+
+The chart cases exposed missing owner diagnostics. Range projection errors now
+carry the chart host and exact source/category/series field path through the
+command rejection boundary. The result and owner are immutable. Failed moves
+preserve snapshot identity, the original reference formula and zero publications.
+The command-level `invalidRangeMove` code replaces the old standalone preflight
+codes, with the cause and owner preserved explicitly in the reviewed mappings.
+
+All 3,714 runtime tests, runtime/session builds and repository checks pass.
+Reviewed parity is 838/871; 33 declarations and the broader completion gates remain
+open. The remaining reference-move graph and payload cases still require review.
+
+### Complete reference graph and moved payload coverage
+
+The final three reference-move declarations now have reviewed replacements.
+The authored worksheet reference policy is exhaustive alongside the document
+policy. Payload tests verify the original mixed local/disjoint formula,
+hyperlink, conditional-format formula and validation-list target after movement,
+including the calculated value and exact history.
+
+A combined public move exercises named ranges and formula-name bases, table
+calculated/total formulas, Pivot source bindings and revisions, every chart
+source/text/axis reference path, conditional formats and validation. Disjoint
+references, local-name scope and chart placement remain fixed. A scoped participant
+also preserves the original overlapping Pivot-result name, while the public fixture
+uses valid tables and Pivot captures. JSON loading and undo/redo restore the exact
+whole result.
+
+The old helper-only skipFormulaRanges option was not used by the production move
+path. The replacement command rejects that extra field and rewrites all references
+once; the evidence records this removed helper option explicitly rather than
+claiming the old opt-out still exists. All 3,717 runtime tests, the runtime build
+and repository checks pass. Reviewed parity is 841/871; 30 declarations and the
+broader completion gates remain open.
+
+### Dependency membership, calculation order and cycles
+
+All thirteen original dependency-graph declarations now have runtime evidence.
+The original formulas cover single and multiple cells, ranges, cross-sheet reads,
+literals, nested calls, workbook names and lambda shadowing. Replacement assertions
+inspect committed actual-read dependencies, preserving compact range storage and
+expanding only in the test helper. An IF branch change additionally proves that
+inactive reads leave the dependency set; static AST extraction is no longer the
+runtime contract.
+
+Trace functions verify completion order for the original chain and diamond,
+including one shared-dependency evaluation. Cell outcomes prove two-cell and self
+cycles, while an independent node still completes beside a cycle. Demand-driven
+calculation replaces the old returned topological-order/cycle-set API explicitly.
+
+All 3,730 runtime tests, the final focused thirteen cases, runtime build and
+repository checks pass. Reviewed parity is 854/871; the remaining seventeen
+legacy declarations concern async Pivot computation. The broader production,
+responsiveness and retirement gates remain open.
+
+
+### Async Pivot executor ownership, failure and atomic publication
+
+Seven additional legacy cases now exercise the public runtime with the original
+Region/Sales fixture: retained executor output ownership, detached input records,
+slicer failure, shared-source batch publication, second-source failure attribution,
+cancellation with late output, and host startup failure.
+
+Host startup and promise failures now become typed computation rejections with
+PivotTable/source ownership. The boundary preserves domain and allocation errors;
+completion validation remains a runtime error. Host failures terminate refresh
+preparation rather than retrying an unavailable worker through fixed-point passes.
+Failed work preserves the exact prior snapshot, including slicer state and totals.
+
+Sequential shared-budget execution and command-local reuse replace parallel
+duplicate executor jobs. Source revisions identify content rather than counting
+refreshes. Returned command diagnostics replace mutable lastRefreshError state.
+These API differences are recorded explicitly in the seven assertion mappings.
+The existing slicer failure test now requires the typed rejection; its four
+previously mapped test bodies and shared fixture are unchanged.
+
+Reviewed parity is 861/871, leaving ten automatic-refresh/concurrency cases.
+
+Validation: all 3,737 runtime tests (759 files), runtime/parity TypeScript builds,
+repository checks, and diff checks pass.
+
+### Async grouping, shared-source contention and formula invalidation
+
+Three further original async fixtures now have direct public-runtime assertions.
+The Date/Sales fixture proves year/month grouping has not materialized before
+executor startup and checks the exact generated row fields and seven source-member
+field identities after computation. Competing refreshes of both shared-source
+reports publish once, with the second completion rejected as stale. The session
+expands Refresh to siblings; the low-level command receives those report IDs.
+Command-local reuse requires one computation per command for identical reports.
+
+The B2=D1 fixture proves an edit outside the source range invalidates its calculated
+source value. The source edit, formula and automatic result publish together only
+when execution completes. This replaces the legacy early cell publication followed
+by a separate automatic refresh. Source revisions identify content rather than
+counting unchanged refreshes. The assertion ledger records these API differences.
+
+Reviewed parity is 864/871. The remaining seven cases are source-scan avoidance,
+explicit-refresh contention, and automatic refresh interleavings with move,
+duplicate, create, rename and delete. Current authored-command preparation rejects
+intervening authored roots wholesale; those automatic-refresh variants need
+implementation and direct verification, not credit from explicit-refresh tests.
+
+Validation: all 3,740 runtime tests (760 files), runtime/parity TypeScript builds,
+repository checks, and diff checks pass.
+
+### Avoid unrelated automatic-source materialization
+
+Automatic refresh now reuses a published source capture when the retained report,
+source identity/revision, locale and complete source inputs remain unchanged.
+Change detection includes authored cells, formula results, generated cells and
+coverage, table metadata and range validity. It runs once per shared source in
+that pass. New, stale or changed captures still resolve, and dependency-cycle
+validation remains in place. The source-input adapter is shared with revision
+stamping so these two paths observe the same input boundaries.
+
+The original K21 unrelated-edit fixture now proves zero source resolutions and
+executor calls, both before and after a real B2=25 refresh. The affected edit
+remains private until computation completes, then publishes total55 and one
+result revision. The new pipeline's four affected-source captures are explicitly
+checked and documented in the mapping: detection, preparation, settlement and
+final validation replace the legacy single-capture lifecycle.
+
+All 3,741 runtime tests (761 files), runtime/parity builds, repository checks and
+diff checks pass. Reviewed parity is 865/871. The remaining six cases concern
+explicit-refresh contention and move/duplicate/create/rename/delete interleavings
+with an in-flight automatic refresh.
+
+### Replan pending source edits after Pivot lifecycle publication
+
+Cell-input commands now retain their authored worksheet and semantic preconditions
+while permitting intervening Pivot/source/object changes. They prepare against the
+current document and generated regions. Worksheet growth is permitted when the
+remaining worksheet fields retain their identities; changed cell inputs, shrinking
+geometry and other authored semantic changes still invalidate the pending command.
+Explicit revision expectations are transferred only after validating the original
+expectation. Allocator changes caused by new reports cannot overwrite current IDs.
+
+The coordinator supports a private publication-invalidation predicate paired with
+its existing re-preparation continuation. Obsolete work is canceled through the
+queue, its delivery is revoked, and preparation restarts with the same submission
+identity and command budget. It does not wait for the old host promise. Predicate
+failures, reentrant cancellation/disposal and late output cannot publish or leave
+replacement jobs running. Independent work can decline eager invalidation.
+
+The five original move/duplicate/create/rename/delete fixtures now preserve the
+B2=25 edit, total55, current report identities/placement/name, source stamps and
+result revisions. Exact latest-base history and JSON reload pass. Additional
+cases cover conflicting cell writes and a move that grows the worksheet.
+Atomic source-edit/result publication and command-local reuse are recorded in
+these mappings instead of reproducing the old early cell publication and parallel
+worker jobs. Reviewed parity is 870/871; explicit-refresh contention with a pending
+automatic edit remains to be reviewed.
+
+The session integration check exposed overly broad invalidation on independent
+manual-report refresh. Eager restart now watches automatic result changes while
+letting independent manual computation finish and reuse validated output. Committed
+structural effects explicitly invalidate pending cell coordinates, including empty
+cell targets where an inserted row could otherwise resemble harmless grid growth.
+
+Validation: all 3,754 runtime tests (763 files), 11 focused session integration
+tests, runtime/parity and session builds, repository checks, and diff checks pass.
+
+### Complete baseline assertion mapping: explicit/automatic contention
+
+The last async declaration now has direct evidence for both lower-level runtime
+completion orders and session foreground ordering using the original East/West
+sales fixture. An automatic refresh belongs to its atomic source-edit command.
+A session Refresh waits for that foreground edit; a descriptor with an obsolete
+revision rejects, and a fresh descriptor refreshes the edited value. Both commands
+retain exact publication-order history.
+
+At the concurrent runtime boundary, an explicit refresh that publishes first
+reads the still-published source, invalidates the obsolete automatic calculation,
+and lets the intact edit re-prepare. Late old output cannot overwrite the final
+25/55 input/total. When the edit publishes first, the older explicit result rejects
+stale. This intentionally replaces legacy cancellation-before-explicit-start and
+its single publication with atomic command ownership; the ledger records these
+differences instead of treating scheduler counts as identical behavior.
+
+All 871 baseline declarations now have reviewed assertion mappings. This closes
+the declaration inventory, not the rewrite. The current default main entry still
+loads App/spreadsheet-store, and legacy consumers/manifests remain. The next phase
+is final consumer/adapter verification, default application cutover, production
+UI/worker/persistence and scale checks, then retirement with dependency evidence.
+
+Validation: all 3,756 runtime tests (764 files), all 1,602 session tests (217 files),
+both package builds, repository checks, complete-ledger verification, and diff
+checks pass.
+
+### Pivot creation and member controls — 2026-09-10
+
+Migrated the first four Pivot basics browser cases to shared public-UI scenarios:
+empty field areas at creation, destination worksheet growth, and row/column
+member collapse and expansion. The development wrapper retains the seven
+unmigrated cases. A new compiled release group runs the four migrated cases.
+The new scenarios paste through the UI, use the Create PivotTable dialog and
+field controls, inspect the actual native saved document, and verify exact
+save/reload and undo/redo. They install no legacy store or synthetic storage.
+
+The browser migration exposed missing member controls in the replacement grid.
+Runtime snapshots now expose immutable range-scoped `pivotMemberControls` from
+retained results. A weak index follows retained layout lifetime, is published
+only after successful bounded construction, and avoids rescanning full report
+cells on later viewport reads. Session read models supply availability and
+revision-bound row/column commands; protected, editing, hidden and forged
+targets are rejected. Commands update collapsed member identities through the
+existing background pivot definition path. Recalculation uses the retained
+manual source capture, including when a foreground source edit publishes first.
+Renderer frame models own pane placement, frozen/hidden axes and scrollbar
+clipping. The app mechanically renders localized 16-pixel square plus/minus
+buttons, dispatches descriptors, prevents duplicate pending activation and
+restores grid focus after completion.
+
+Focused regressions cover immutable old snapshots, bounded index failures and
+recovery, row/column identity, exact undo/redo, stale and protected commands,
+foreground editing during held pivot work, frozen panes, hidden rows, French
+labels and DOM focus. The reviewed public-snapshot API evidence adds only the
+new method to its exact surface assertion; existing assertions remain intact.
+
+The complete compiled-browser release run passes 144 cases / 1,985 assertions
+across 9 sequential groups, including the new Pivot group.
+
+Validation: all 3,788 runtime tests (777 files), 1,651 session tests (226 files),
+503 renderer tests (109 files), and 920 app tests (129 files) pass. Runtime,
+session and renderer package builds and the production app build pass. Root
+boundary/parity checks pass with 871/871 reviewed declarations. The source and
+compiled pivot group each pass four cases / 78 assertions; the source run
+explicitly filters to those four, leaving seven legacy basics cases untouched.
+A Bun.WebView screenshot confirms controls align with the report's existing
+label indentation. The direct legacy inventory remains 171 imports and six
+manifest dependencies.
+
+The bundle measures 4,211,019 JavaScript bytes / 1,084,347 gzip bytes, adding
+5,187 raw bytes / 1,167 gzip bytes for the restored feature. The prior total
+gzip ceiling was exceeded by 347 bytes; the documented ceiling increases from
+1,084,000 to 1,085,000 bytes, with all other ceilings unchanged. The final
+bundle check passes.
+
+Twenty-six legacy Pivot browser cases remain: seven basics, five calculations,
+eight formatting and six integration. Broader adapter/catalog audits,
+large-workbook responsiveness and retained memory, and legacy source/API
+retirement remain open. This is a completed creation/member-control slice,
+not completion of the end-to-end goal.
+
+### Pivot basics, semantic selection and worker percentages — 2026-09-10
+
+Completed the remaining seven basics scenarios in the shared source/compiled
+browser suite. The eleven cases cover empty creation, worksheet growth, member
+expansion, semantic conditional-format coverage, disjoint value selection,
+independent report duplication, compact/outline/tabular layouts, repeated item
+labels, repeated source fields as independent measures, and grand/row/column/
+parent percentages. All use the current public UI and the actual native saved
+document, with exact reload checks. Selection areas are read through the existing
+conditional-format range field; no session globals or legacy stores are read.
+Generated values, indentation, report extents, retained member coordinates,
+independent identities and semantic totals remain explicit assertions.
+
+This migration exposed two missing UI behaviors. Runtime snapshots now expose
+bounded immutable `pivotSelectionRanges` from retained cell roles. Report,
+label and value regions coalesce without selecting compact-layout gaps. A weak
+layout cache retains only completed local regions; translated ranges follow
+report movement and old snapshots remain stable. Session supplies revision-bound
+selection descriptors and validates the active report, editing state and target.
+Selection changes neither workbook data nor history. The context menu renders
+localized report/label/value entries as a semantic group. Duplication now suggests
+a separate anchor below the report, or beside it when vertical space is
+insufficient; when neither fits, the form requires a destination. The existing
+session publication path activates the new report. Available fields also label
+repeated value insertion as “Values (add another)”.
+
+The real worker percentage cases exposed a completion-validation defect that
+synchronous session tests did not reach. Pivot computation gives percentage
+result measures their default `0.00%` format while leaving omitted authored
+formats implicit. Completion compared result measures directly with the authored
+format metadata and rejected valid output. Validation now compares with that
+specific derived default; it still rejects altered captions, calculations and
+formats. Seven calculation kinds, each with omitted, empty and explicit formats,
+are compared with synchronous results and tested against changed metadata.
+The three real-browser percentage flows now commit and survive native reload.
+The saved authored format stays implicit; the derived result/cell supplies the
+percent format, matching existing native persistence contracts.
+
+The current measure editor uses disclosures and separate Apply/calculation
+controls. Reopening the disclosure verifies the selected calculation and saved
+result format. These scenarios establish the current field-control behavior;
+they do not establish legacy field-drag gestures or modal-only focus trapping.
+Those interaction-affordance decisions remain part of the broader consumer
+parity/retirement review, rather than being silently credited as equivalent.
+
+The final sequential compiled release run passes 151 cases / 2,165 assertions
+across nine groups. An earlier run under concurrent validation had one
+validation-range-picker dropdown failure after reload; its complete command
+group passed in isolation, and the complete sequential run then passed. No
+product change was attributed to that non-reproduced failure.
+
+Validation: the source suite passes all eleven cases / 258 assertions. The
+final runtime suite passes 3,797 tests in 778 files, session passes 1,656 in
+227 files, renderer passes 503 in 109 files, and app passes 922 in 129 files.
+The focused Pivot panel suite passes eighteen tests, including separate
+duplication defaults and percentage edits after renaming an added measure.
+Runtime, session and renderer builds, the production app build and root checks
+pass; the evidence ledger remains 871/871. A real-browser screenshot confirms
+raw sums and percentage displays coexist correctly after reload.
+
+The final bundle is 4,214,167 JavaScript bytes / 1,085,490 gzip bytes, adding
+3,148 raw bytes / 1,143 gzip bytes to the preceding member-control build.
+The total gzip ceiling increases from 1,085,000 to 1,086,000 bytes for the
+restored behavior; all other ceilings remain unchanged. The final budget
+check passes. Direct legacy inventory remains 171 imports and six manifest
+dependencies.
+
+Nineteen legacy Pivot browser cases remain across calculations (five),
+formatting (eight) and integration (six). Adapter/catalog review, interaction
+affordance review, final responsiveness/retained-memory evidence and legacy
+source/API retirement remain open. The full end-to-end goal is not complete.
+
+
+### PivotTable calculation browser coverage (2026-09-10, partial migration)
+
+Added shared replacement-runtime browser scenarios for six base-field calculation modes, automatic field subtotals, and year/quarter/month date grouping. Fixtures enter through the UI; assertions inspect the saved native document and retained results, observe actual worker requests, and verify exact undo/redo and reload. Date input is recognized through ordinary paste without direct engine formatting.
+
+Validation: source-browser scenarios passed (3 tests, 132 assertions; `.tmp/pivot-calculations-dates.log`), and the same scenarios passed against the compiled app (3 tests, 132 assertions; `.tmp/pivot-calculations-compiled.log`). Persistent source and compiled wrappers now live beside the shared behavior module. No production code changed in this increment. These results do not constitute a fresh run of the entire release suite.
+
+This is partial migration: the original calculation suite remains until numeric grouping defaults and grouping selected grid items are restored and checked. Formatting/integration browser migration and the broader replacement/retirement gates remain open.
+
+
+### Numeric PivotTable grouping defaults (2026-09-10)
+
+Restored lazy session-owned grouping defaults from retained source members. The inspector itself does not enumerate members; opening numeric grouping resolves and caches the bounds for that snapshot. Existing rules keep their authored bounds without enumerating members. The React control keeps only transient drafts and shows read failures through the existing localized error presentation.
+
+Fractional/default-locale tests exposed an additional defect in both new defaults and the existing saved-rule formatter: an empty separator setting stripped decimal points. Both now use the shared resolved numeric separators. Tests cover zero-only, fractional, negative/ranged and comma-decimal inputs, application of the proposed defaults, lazy reads, and retained authored bounds.
+
+Validation: full session suite 1,660 tests / 227 files; full app suite 922 tests / 129 files before the final separator correction, followed by the current focused panel suite (18 tests); session typecheck and final app build passed. Final root checks passed (871/871 reviewed parity entries), and bundle budget passed at 1,085,837 gzip bytes with the existing 1,086,000 ceiling unchanged. The compiled calculation suite passed all four scenarios and 158 assertions, including default bounds, custom intervals, exact undo/redo, reload, clearing grouping, and restoring defaults (`.tmp/numeric-default-compiled-final.log`). This was a focused compiled check, not a fresh complete release-suite run.
+
+The old calculation suite remains pending restoration of grouping/ungrouping selected grid items. Broader formatting/integration browser migration and all remaining replacement/retirement requirements remain open.
+
+
+### PivotTable calculation migration and selected-member grouping (2026-09-10)
+
+All five original `smoke-pivot-calculations.test.ts` scenarios now share UI-driven replacement-runtime coverage with `runtime-release-pivot-calculations.test.ts`. The former temporary parallel source wrapper is removed. This closes the five calculation cases; fourteen original PivotTable formatting/integration browser cases remain, alongside the broader UI-affordance and runtime-retirement requirements.
+
+The new bounded `pivotSelectedMembers` snapshot query derives field/axis and raw values from retained layout/member identities. It rejects mixed fields, headers, values, totals, gaps and off-report ranges. The weak layout index is published only when complete; first builds and cached reads charge calculation limits. Query tests cover duplicate ranges, frozen output, retained snapshots, source edits without refresh, report moves, compact rows, column headers and exhausted budgets.
+
+Session derives revision-bound Group/Ungroup descriptors for the grid menu and delegates mutations to the existing manual-grouping commands. Default names avoid group/member-label collisions; protection and stale revisions prevent mutation. Group creation, renaming with stable identity, ungrouping and exact history pass through the UI. React supplies localized menu labels and scroll/focus mechanics. Numeric grouping now focuses its first input when opened and displays the localized active bounds summary. The source browser checks also verify typed numeric-group metadata and renamed field headers.
+
+Validation so far: migrated source suite **5 tests / 200 assertions** (`.tmp/pivot-calculations-migrated-final.log`); full runtime suite **3,799 tests / 778 files**, followed by the expanded focused retained-layout suite **5 tests**; final full session suite **1,662 tests / 227 files**; full app suite **922 tests / 129 files**, followed by the current focused panel suite **18 tests**. Runtime/session typechecks, final app build and root checks passed. The unchanged ownership assertions plus the new snapshot key were explicitly re-reviewed in the parity evidence; all **871/871** mappings pass.
+
+The final measured production gzip total is **1,086,555 bytes**. Numeric defaults, focus/summary and selected-member grouping add 1,065 bytes over the prior 1,085,490-byte baseline. The total ceiling is explicitly updated from 1,086,000 to 1,087,000 bytes; other ceilings remain unchanged, and the checker passes. This is an accounted feature increase, not a claim of unchanged bundle size.
+
+Final compiled verification: **156 tests / 2,365 assertions across 10 sequential groups** passed against the final production build (`.tmp/pivot-calculations-release-all.log`). Charts, commands, file handling, grid drawing, navigation, Pivot basics/calculations, print, shell and main workbook flows all passed. No gate is closed solely by these tests; the fourteen remaining original Pivot browser scenarios and broader acceptance/retirement work remain explicit.

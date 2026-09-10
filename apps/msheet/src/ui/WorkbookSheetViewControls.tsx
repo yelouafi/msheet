@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookToolbarSheetViewReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings} from "./ui-messages";
@@ -10,8 +11,7 @@ export function WorkbookSheetViewControls({session, displayLanguage, onOutcome, 
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarSheetViewReadModel(snapshot), {t} = getUiStrings(displayLanguage);
-  const pending = useRef(false), mounted = useRef(true), [busy, setBusy] = useState(false);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const pending = useRef(false), mounted = useMountedRef(), [busy, setBusy] = useState(false);
   const run = async (command: Parameters<WorkbookSession["execute"]>[0]) => {
     if (pending.current) return;
     pending.current = true; setBusy(true); returnFocusToGrid();

@@ -22,7 +22,6 @@
     "@msheet/formula": "1.0.0",
     "@msheet/formula-language": "1.0.0",
     "@msheet/pivot": "1.0.0",
-    "@msheet/workbook": "1.0.0",
     "@msheet/workbook-io": "1.0.0",
     "@msheet/workbook-runtime": "1.0.0",
     "@msheet/xlsx": "1.0.0"
@@ -30,6 +29,7 @@
   "devDependencies": {
     "@msheet/formula-packs-full-preset": "1.0.0",
     "@msheet/ooxml": "1.0.0",
+    "@msheet/workbook": "1.0.0",
     "typescript": "^6.0.2",
     "vitest": "^4.1.3"
   }

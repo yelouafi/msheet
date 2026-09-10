@@ -1,11 +1,13 @@
-import { loadWorkbookRuntime, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
+import { validateWorkbookDocument, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
+import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type { WorkbookFormatAdapter, WorkbookFormatDiagnostic } from "@msheet/workbook-io";
 import { NativeWorkbookFormatError, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_MIME_TYPE } from "./native-envelope";
+import {exportRuntimeMsheet, RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
+export {RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
 
 export {NativeWorkbookFormatError} from "./native-envelope";
 export type {NativeWorkbookFormatErrorCode} from "./native-envelope";
 
-export const RUNTIME_NATIVE_WORKBOOK_VERSION = 2;
 export type RuntimeWorkbookDocument = ReturnType<WorkbookSnapshot["document"]>;
 export interface RuntimeMsheetAdapterOptions extends WorkbookLoadOptions {
   /** Bound encoded input/output before admitting files to the host. */
@@ -23,16 +25,17 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
   constructor(options: RuntimeMsheetAdapterOptions) {
     this.#maxFileBytes = options.maxFileBytes ?? 64 * 1024 * 1024;
     if (!Number.isSafeInteger(this.#maxFileBytes) || this.#maxFileBytes < 1) throw new TypeError("Expected a positive native file byte limit.");
-    this.#options = {calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
+    this.#options = {numericBackend: options.numericBackend === undefined ? undefined : createOwnedNumericBackend(options.numericBackend),
+      calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
       formulaFunctionPacks: options.formulaFunctionPacks === undefined ? undefined : [...options.formulaFunctionPacks]};
   }
 
   #document(input: unknown): RuntimeWorkbookDocument {
     // Loading validates and owns all nested data before JSON serialization can
     // encounter caller getters or toJSON hooks. No commands/subscribers exist.
-    const loaded = loadWorkbookRuntime(input, this.#options, () => {});
-    if (loaded.status !== "loaded") throw new NativeWorkbookFormatError("invalid-document", loaded.message);
-    return loaded.runtime.snapshot().document();
+    const validated = validateWorkbookDocument(input, this.#options);
+    if (validated.status !== "validated") throw new NativeWorkbookFormatError("invalid-document", validated.message);
+    return validated.document;
   }
 
   async import(bytes: Uint8Array) {
@@ -63,9 +66,6 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
   }
 
   async export(document: RuntimeWorkbookDocument) {
-    const owned = this.#document(document);
-    const bytes = new TextEncoder().encode(JSON.stringify({format: NATIVE_WORKBOOK_FORMAT, version: RUNTIME_NATIVE_WORKBOOK_VERSION, document: owned}));
-    if (bytes.byteLength > this.#maxFileBytes) throw new NativeWorkbookFormatError("invalid-envelope", "Native workbook exceeds the file byte limit.");
-    return {bytes, diagnostics: []};
+    return exportRuntimeMsheet(document, {...this.#options, maxFileBytes: this.#maxFileBytes});
   }
 }

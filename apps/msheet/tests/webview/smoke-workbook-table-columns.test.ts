@@ -18,7 +18,7 @@ test("replacement table column controls include boundary columns through undo an
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)})?.disabled`, "true");
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("A1");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); const clipboardData = new DataTransfer();
@@ -30,6 +30,7 @@ test("replacement table column controls include boundary columns through undo an
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-create-table-range"]')`, "true");
     await view.evaluate(`document.querySelector('[role="dialog"] button[type="submit"]').click()`);
     await waitForExpression(view, `document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length`, "2");
+    await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.activeElement?.getAttribute('data-testid') === 'workbook-grid'`, "true");
     await goTo("A1"); await editColumn("insertBefore");
     await inputAt("A1", "Column1"); await inputAt("B1", "Name"); await inputAt("C3", "3");
     await goTo("C1"); await editColumn("insertAfter");
@@ -40,7 +41,7 @@ test("replacement table column controls include boundary columns through undo an
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
     await inputAt("D1", "Column4");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await inputAt("A1", "Column1"); await inputAt("D1", "Column4"); await inputAt("C3", "3");
   } catch (error) {await captureFailure(view, "workbook-table-columns-failure"); throw error;}

@@ -4,6 +4,8 @@ import {SpreadsheetError} from "@msheet/core/errors";
 import {createPivotCellValueKey, formatPivotMemberValue, getPivotManualGroupingMemberId} from "@msheet/pivot";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {getWorkbookPivotEditorReadModel} from "./workbook-pivot-editor";
+import {getWorkbookActivePivotReport, type WorkbookPivotEditorCommand} from "./workbook-pivot-editor";
+import {CalculationLimitError} from "@msheet/workbook-runtime";
 import {clearWorkbookPivotGroupingFeatures} from "./workbook-pivot-grouping";
 export type WorkbookPivotManualGroupingEdit =
   | {readonly kind: "create"; readonly name: string; readonly fieldName: string; readonly memberIndices: readonly number[]}
@@ -12,6 +14,29 @@ export type WorkbookPivotManualGroupingEdit =
 type Value = NonNullable<ReturnType<WorkbookSessionSnapshot["workbook"]["pivotMembers"]>>["members"][number]["value"];
 const restored = (value: Value) => value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value;
 const key = (value: Value) => createPivotCellValueKey(restored(value), numberBackend);
+export function getWorkbookPivotSelectedGroupingReadModel(snapshot: WorkbookSessionSnapshot) {
+  if (snapshot.editing || snapshot.formatPainter) return null;
+  const report = getWorkbookActivePivotReport(snapshot); if (!report) return null;
+  try {
+    const selected = snapshot.workbook.pivotSelectedMembers(report.id, snapshot.selection.ranges);
+    if (!selected) return null;
+    const editor = getWorkbookPivotEditorReadModel(snapshot, report.id); if (!editor) return null;
+    const rule = editor.report.definition.manualGroupings.find(rule => `${rule.fieldId}:manual-group` === selected.fieldId);
+    const model = getWorkbookPivotManualGroupingReadModel(snapshot, report.id, rule?.fieldId ?? selected.fieldId);
+    if (!model) return null;
+    let groupCommand: WorkbookPivotEditorCommand | null = null, ungroupCommand: WorkbookPivotEditorCommand | null = null;
+    const groupIds = rule ? selected.members.map(member => getPivotManualGroupingMemberId(restored(member.value))).filter((id): id is string => !!id) : [];
+    if (model.target && groupIds.length) ungroupCommand = {...model.target, edit: {kind: "remove", groupIds: [...new Set(groupIds)]}};
+    const selectedKeys = new Set(selected.members.map(member => key(member.value)));
+    const members = model.members.filter(member => selectedKeys.has(member.key));
+    if (model.target && !groupIds.length && members.length >= model.minimumMemberCount && members.length === selectedKeys.size && members.every(member => !member.assigned)) {
+      const usedNames = new Set([...model.groups.map(group => group.name), ...model.members.map(member => member.label)]);
+      let index = 1; while (usedNames.has(`Group${index}`)) index++;
+      groupCommand = {...model.target, edit: {kind: "create", name: `Group${index}`, fieldName: model.fieldName, memberIndices: members.map(member => member.index)}};
+    }
+    return ownData({groupCommand, ungroupCommand});
+  } catch (error) {if (error instanceof CalculationLimitError) return null; throw error;}
+}
 function derive(snapshot: WorkbookSessionSnapshot, pivotId: string, fieldId: string) {
   const model = getWorkbookPivotEditorReadModel(snapshot, pivotId), definition = model?.report.definition;
   if (!model || !definition || ![...definition.rowFieldIds, ...definition.columnFieldIds].includes(fieldId)

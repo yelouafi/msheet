@@ -14,10 +14,10 @@ test("replacement search, navigation and settings survive real browser focus and
     await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: ${JSON.stringify(key)}, ctrlKey: ${ctrlKey}, bubbles: true, cancelable: true}))`);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`localStorage.setItem('msheet-ui-settings', JSON.stringify({displayLanguage: 'en'}))`);
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'old'); grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'old'`, "true");
@@ -42,7 +42,7 @@ test("replacement search, navigation and settings survive real browser focus and
     await view.evaluate(`document.querySelector('[role="dialog"] button.bg-blue-600').click()`);
     await waitForExpression(view, `!document.querySelector('[role=dialog]') && JSON.parse(localStorage.getItem('msheet-ui-settings')).displayLanguage === 'fr' && document.activeElement === document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Enregistré localement'`, "true");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]') && !Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Settings')`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-navigation-browser.png', import.meta.url), await view.screenshot({format: "png"}));
   } catch (error) {await captureFailure(view, "workbook-navigation"); throw error;}
@@ -52,7 +52,7 @@ test("settings remain reachable in a short narrow window", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 480, height: 600, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Settings').click()`);
     await waitForExpression(view, `(() => {const dialog = document.querySelector('[role=dialog]'); if (!dialog) return false; const rect = dialog.getBoundingClientRect(); return rect.top >= 15 && rect.bottom <= innerHeight - 15 && dialog.scrollHeight > dialog.clientHeight;})()`, "true");

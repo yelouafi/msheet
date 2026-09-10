@@ -11,7 +11,7 @@ test("replacement validation dialog persists rules and restores clearing through
     await waitForExpression(view, `!!document.querySelector('[data-testid="data-validation-values-input"]')`, "true");
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await open();
     await view.evaluate(`(() => {const input = document.querySelector('[data-testid="data-validation-values-input"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'Red\\nBlue'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
@@ -22,7 +22,7 @@ test("replacement validation dialog persists rules and restores clearing through
     await Bun.write(new URL('../../../../.tmp/workbook-validation-menu-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(button => button.textContent.trim() === 'Blue').click()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Blue' && !document.querySelector('[data-testid="workbook-validation-menu"]') && document.querySelector('[role=status]')?.textContent === 'Saved locally'`, "true");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await open();
     await waitForExpression(view, `document.querySelector('[data-testid="data-validation-values-input"]').value === 'Red\\nBlue'`, "true");

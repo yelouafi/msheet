@@ -8,7 +8,7 @@ test("replacement print preview edits settings, prints, undoes and persists", as
   const select = async (id: string, value: string) => {await view.evaluate(`(() => {const node = document.querySelector('[data-testid="${id}"]'); node.value = ${JSON.stringify(value)}; node.dispatchEvent(new Event('change', {bubbles: true}));})()`);};
   const ready = async () => {await waitForExpression(view, `document.querySelector('[data-testid="print-preview"]')?.getAttribute('aria-busy') === 'false' && !document.querySelector('[role="alert"]')`, "true");};
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await click("workbook-hyperlink-edit");
     await input("hyperlink-target", "example.com"); await input("hyperlink-display-text", "Print report"); await click("hyperlink-save");
@@ -34,7 +34,7 @@ test("replacement print preview edits settings, prints, undoes and persists", as
     expect(await view.evaluate(`document.querySelector('[data-testid="print-scope"]')?.value`)).toBe("selection");
     await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await click("workbook-print-preview"); await ready();
     expect(await view.evaluate(`document.querySelector('[data-testid="print-orientation"]')?.value`)).toBe("landscape");

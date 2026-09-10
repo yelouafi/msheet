@@ -31,7 +31,7 @@ import {
 } from "@msheet/conditional-formatting";
 import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
 import {normalizeCellCommentThread} from "@msheet/core/threaded-comments";
-import type {WorkbookDocument} from "@msheet/workbook";
+import type {XlsxBridgeDocument} from "./xlsx-bridge-document";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreBorderRecord,
@@ -1180,7 +1180,7 @@ export function cellReferenceForMessage(row: number, col: number): string {
 
 
 export function addUnsupportedExportWarnings(
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
 ): void {
   for (const object of Object.values(state.sheetObjects ?? {})) {

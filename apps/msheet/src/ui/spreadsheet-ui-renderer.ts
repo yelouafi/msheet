@@ -76,3 +76,7 @@ export {resolveWorkbookImageDrag, type WorkbookImageOverlayViewModel} from "@msh
 
 export type {WorkbookOutlineOverlayViewModel} from "@msheet/renderer";
 export {getWorkbookContextMenuTarget, getWorkbookContextMenuPlacement} from "@msheet/renderer";
+
+export {createWorkbookGridView, type WorkbookGridView} from "@msheet/renderer";
+
+export type {WorkbookPivotMemberOverlayViewModel} from "@msheet/renderer";

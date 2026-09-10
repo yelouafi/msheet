@@ -2,12 +2,38 @@ import {normalizeBounds, unionBounds, type RectBounds} from "@msheet/core/bounds
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {getWorksheetOutlineHiddenMap} from "@msheet/core/worksheet-outline";
 import type {CellRange} from "@msheet/core/types";
-import type {SpreadsheetPrintReadModel, SpreadsheetPrintSheetReadModel, SpreadsheetPrintCellReadModel} from "./print-read-model";
+import type {SpreadsheetPrintReadModel, SpreadsheetPrintSheetReadModel, SpreadsheetPrintCellReadModel, SpreadsheetPageLayoutReadModel} from "./print-read-model";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {getWorkbookPrintSettings} from "./workbook-print-settings";
 import {getWorkbookPrintControlsReadModel} from "./workbook-print-controls";
 import {getWorkbookCellReadModel} from "./workbook-cell-read-model";
 import {coordInPrintRegionOrTitles, mergeIntersectsPrintRegionOrTitles, mergeHasVisibleAxes} from "./print-regions";
+
+function createPageLayoutReadModel(snapshot: WorkbookSessionSnapshot, sheetId: string, reports: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotReports"]>) {
+  const workbook = snapshot.workbook, sheet = workbook.sheet(sheetId), settings = getWorkbookPrintSettings(snapshot, sheetId);
+  const tables = Object.values(workbook.tables).filter(table => table.sheetId === sheetId), objects = workbook.objects(sheetId);
+  let regions: RectBounds[];
+  if (settings.printArea?.length) regions = settings.printArea.map(normalizeBounds);
+  else {
+    const used = workbook.usedRange(sheetId);
+    const candidates = [
+      ...(used ? [normalizeBounds(used)] : []), ...tables.map(table => normalizeBounds(table.range)),
+      ...reports.filter(report => report.sheetId === sheetId && report.range).map(report => normalizeBounds(report.range!)),
+      ...objects.map(object => ({topLeft: {...object.anchor.cell}, bottomRight: {...object.anchor.cell}})),
+    ];
+    regions = [candidates.reduce<RectBounds | null>((bounds, next) => bounds ? unionBounds(bounds, next) : next, null)
+      ?? {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}];
+  }
+  return {sheetId, settings, regions, columnWidths: sheet.columnWidths, rowHeights: sheet.rowHeights,
+    hiddenRows: {...sheet.hiddenRows, ...getWorksheetOutlineHiddenMap(sheet.rowGroups)},
+    hiddenColumns: {...sheet.hiddenColumns, ...getWorksheetOutlineHiddenMap(sheet.columnGroups)},
+    filteredRows: sheet.filteredRows, rowLimit: sheet.rows, columnLimit: sheet.columns};
+}
+
+/** Pagination needs sheet geometry and print semantics, without materializing cell text or chart data. */
+export function getWorkbookPageLayoutReadModel(snapshot: WorkbookSessionSnapshot): Immutable<SpreadsheetPageLayoutReadModel> {
+  return ownData(createPageLayoutReadModel(snapshot, snapshot.activeSheetId, snapshot.workbook.pivotReports()));
+}
 
 /** Bound preview materialization; an oversized preview fails whole, never truncates. */
 export interface WorkbookPrintReadOptions {maxCells?: number}
@@ -23,21 +49,9 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
   const sheets = selectedSheets.map(({id: sheetId}): Immutable<SpreadsheetPrintSheetReadModel> => {
     const sheet = workbook.sheet(sheetId), settings = getWorkbookPrintSettings(snapshot, sheetId);
     const tables = Object.values(workbook.tables).filter(table => table.sheetId === sheetId), objects = workbook.objects(sheetId);
-    let regions: RectBounds[];
-    if (scope === "selection") regions = snapshot.selection.ranges.map(normalizeBounds);
-    else if (settings.printArea?.length) regions = settings.printArea.map(normalizeBounds);
-    else {
-      const used = workbook.usedRange(sheetId);
-      const candidates = [
-        ...(used ? [normalizeBounds(used)] : []), ...tables.map(table => normalizeBounds(table.range)),
-        ...reports.filter(report => report.sheetId === sheetId && report.range).map(report => normalizeBounds(report.range!)),
-        ...objects.map(object => ({topLeft: {...object.anchor.cell}, bottomRight: {...object.anchor.cell}})),
-      ];
-      regions = [candidates.reduce<RectBounds | null>((bounds, next) => bounds ? unionBounds(bounds, next) : next, null)
-        ?? {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}];
-    }
-    const hiddenRows = {...sheet.hiddenRows, ...getWorksheetOutlineHiddenMap(sheet.rowGroups)},
-      hiddenColumns = {...sheet.hiddenColumns, ...getWorksheetOutlineHiddenMap(sheet.columnGroups)};
+    const page = createPageLayoutReadModel(snapshot, sheetId, reports);
+    const regions = scope === "selection" ? snapshot.selection.ranges.map(normalizeBounds) : page.regions;
+    const {hiddenRows, hiddenColumns} = page;
     // Cross repeat titles with each region, including the repeat-row/column corner.
     const ranges: CellRange[] = regions.flatMap(region => {
       const rows = [{start: region.topLeft.row, end: region.bottomRight.row}, ...(settings.repeatRows ? [settings.repeatRows] : [])];

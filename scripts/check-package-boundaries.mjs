@@ -128,7 +128,8 @@ const sourceRules = [
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/msheet-format", [
       "@msheet/workbook-runtime",
       "@msheet/core",
-      "@msheet/workbook",
+      "@msheet/formula",
+      "@msheet/pivot",
       "@msheet/workbook-io",
     ]),
     forbiddenText: browserGlobalPatterns,
@@ -145,7 +146,6 @@ const sourceRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/workbook",
       "@msheet/workbook-io",
       "@msheet/xlsx",
     ]),
@@ -286,7 +286,7 @@ const manifestRules = [
       "@msheet/formula-language",
       "@msheet/conditional-formatting",
     ]),
-    allowedExports: [".", "./package.json"],
+    allowedExports: [".", "./validation", "./package.json"],
   },
   {
     name: "@msheet/ooxml",
@@ -300,7 +300,7 @@ const manifestRules = [
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
       "@msheet/ooxml",
     ]),
-    allowedExports: [".", "./package.json"],
+    allowedExports: [".", "./format", "./package.json"],
   },
   {
     name: "@msheet/workbook-io",
@@ -314,10 +314,11 @@ const manifestRules = [
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/msheet-format", [
       "@msheet/workbook-runtime",
       "@msheet/core",
-      "@msheet/workbook",
+      "@msheet/formula",
+      "@msheet/pivot",
       "@msheet/workbook-io",
     ]),
-    allowedExports: [".", "./runtime", "./clipboard", "./package.json"],
+    allowedExports: [".", "./runtime", "./runtime-export", "./clipboard", "./package.json"],
   },
   {
     name: "@msheet/workbook-xlsx",
@@ -331,7 +332,6 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/workbook",
       "@msheet/workbook-io",
       "@msheet/xlsx",
     ]),
@@ -468,7 +468,7 @@ const importSurfaceRules = [
   },
   {
     packageName: "@msheet/xlsx",
-    allowedSpecifiers: ["@msheet/xlsx"],
+    allowedSpecifiers: ["@msheet/xlsx", "@msheet/xlsx/format"],
   },
   {
     packageName: "@msheet/workbook-io",
@@ -476,7 +476,7 @@ const importSurfaceRules = [
   },
   {
     packageName: "@msheet/msheet-format",
-    allowedSpecifiers: ["@msheet/msheet-format", "@msheet/msheet-format/runtime", "@msheet/msheet-format/clipboard"],
+    allowedSpecifiers: ["@msheet/msheet-format", "@msheet/msheet-format/runtime", "@msheet/msheet-format/runtime-export", "@msheet/msheet-format/clipboard"],
   },
   {
     packageName: "@msheet/workbook-xlsx",

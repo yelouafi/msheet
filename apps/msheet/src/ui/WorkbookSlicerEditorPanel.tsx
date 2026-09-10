@@ -3,8 +3,8 @@ import {getWorkbookSlicerEditorReadModel, type WorkbookSession, type WorkbookSli
 import {InspectorPanelHeaderView} from "./InspectorPrimitivesView";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
-export function WorkbookSlicerEditorPanel({session, objectId, displayLanguage, onClose}: {
-  session: WorkbookSession; objectId: string; displayLanguage?: DisplayLanguageSetting; onClose(): void;
+export function WorkbookSlicerEditorPanel({session, objectId, displayLanguage, onClose, onCollapse = onClose}: {
+  session: WorkbookSession; objectId: string; displayLanguage?: DisplayLanguageSetting; onClose(): void; onCollapse?(): void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), {t} = getUiStrings(displayLanguage);
   const owner = useMemo(() => ({session, objectId}), [session, objectId]), active = useRef<typeof owner | null>(owner); active.current = owner;
@@ -30,7 +30,7 @@ export function WorkbookSlicerEditorPanel({session, objectId, displayLanguage, o
   if (unavailable) return null;
   const current = draft?.owner === owner ? draft : {owner, target: model?.target ?? null, value: model?.name ?? ""};
   return <section className="flex h-full min-h-0 flex-col bg-white" data-testid="workbook-slicer-editor">
-    <InspectorPanelHeaderView title={t("slicer.reportConnections")} subtitle={model?.name} displayLanguage={displayLanguage} onClose={onClose} onCollapse={onClose} />
+    <InspectorPanelHeaderView title={t("slicer.reportConnections")} subtitle={model?.name} displayLanguage={displayLanguage} onClose={onClose} onCollapse={onCollapse} />
     {readError || failure?.owner === owner ? <p role="alert" className="p-3 text-xs text-red-700">{readError ?? failure?.message}</p> : null}
     {model ? <fieldset disabled={!model.enabled || pending === owner} className="flex flex-col gap-3 overflow-y-auto p-3 text-xs">
       <form className="flex gap-2" onSubmit={event => {event.preventDefault(); if (current.target) void run({...current.target, edit: {kind: "rename", name: current.value}});}}>

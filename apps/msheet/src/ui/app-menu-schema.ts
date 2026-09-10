@@ -1,5 +1,5 @@
-import type { UiMessageKey } from "./ui-i18n";
-import type { SpreadsheetCommandCategory } from "./use-spreadsheet-command-registry";
+import type { UiMessageKey } from "./ui-messages";
+type SpreadsheetCommandCategory = "file" | "edit" | "view" | "insert" | "format" | "data" | "tools";
 
 export type AppMenuNode =
   | {

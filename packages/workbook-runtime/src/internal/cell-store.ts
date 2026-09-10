@@ -50,7 +50,13 @@ export class CellEditor<Value> {
   read(row: number, col: number): CellPresence<Value> {
     assertIndex(row);
     assertIndex(col);
-    return this.#changes.get(`${row}:${col}`)?.after ?? readStoredCell(this.#base, row, col);
+    const key = `${row}:${col}`, pending = this.#changes.get(key);
+    if (!pending) return readStoredCell(this.#base, row, col);
+    // A read owns the exposed presence record without sealing effects that may
+    // still be superseded. Cache it privately to retain repeated-read identity.
+    const after = ownData(pending.after) as CellPresence<Value>;
+    if (after !== pending.after) this.#changes.set(key, {...pending, after});
+    return after;
   }
 
   set(row: number, col: number, value: Value | Immutable<Value>): void {
@@ -81,8 +87,11 @@ export class CellEditor<Value> {
     return (function* () {
       let work = 0;
       const byRow = new Map<number, NumericChange<Value>[]>();
-      for (const change of changes.values()) {
+      const captured: CellChange<Value>[] = [];
+      for (const pending of changes.values()) {
         if (++work % 128 === 0) yield;
+        const change = ownData(pending) as CellChange<Value>;
+        captured.push(change);
         let row = byRow.get(change.row);
         if (!row) { row = []; byRow.set(change.row, row); }
         row.push(change.after.present
@@ -98,7 +107,7 @@ export class CellEditor<Value> {
       }
       return ownData({
         cells: changeNumeric(base, rows),
-        changes: [...changes.values()],
+        changes: captured,
       }) as { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] };
     })();
   }
@@ -114,6 +123,8 @@ export class CellEditor<Value> {
     const key = `${row}:${col}`;
     if (before.present === after.present && (!before.present || (after.present && Object.is(before.value, after.value)))) {
       this.#changes.delete(key);
-    } else this.#changes.set(key, ownData({ row, col, before, after }) as CellChange<Value>);
+    // Values were captured by set(). Provisional effect records stay private
+    // until read or finalization, so overwritten/deleted drafts need no deep copy.
+    } else this.#changes.set(key, {row, col, before, after});
   }
 }

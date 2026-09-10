@@ -385,7 +385,8 @@ it("refreshes successful siblings together when their new extent repairs an init
   const attempts = preparePivotRefreshAttempts(candidate, ["C", "A", "B"], budget());
   expect(attempts).toMatchObject({status: "captured", failures: {C: {code: "invalidHeader"}}});
   if (attempts.status !== "captured") return;
-  expect(Object.keys(attempts.results)).toEqual(["A", "B"]);
+  // B is above A on the report sheet; request order does not set refresh order.
+  expect(Object.keys(attempts.results)).toEqual(["B", "A"]);
   const coordinator = new CommandCoordinator<WorkbookState, string>(candidate, base =>
     prepareSettledPivotRefresh(base.state, base.state, ["C", "A", "B"], registry, limits, new Date(0), budget()), () => {});
   let notifications = 0; coordinator.subscribe(() => notifications++);

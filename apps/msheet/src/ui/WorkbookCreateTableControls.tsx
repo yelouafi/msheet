@@ -1,4 +1,6 @@
-import {useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {ToolbarFloatingContent} from "./WorkbookToolbar";
+import {useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookCreateTableReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -12,18 +14,17 @@ export function WorkbookCreateTableControls({session, displayLanguage, onError, 
   return <>
     <button type="button" className="rounded px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" disabled={!model.enabled}
       onClick={() => setOpen(true)}>{t("toolbar.createTable")}</button>
-    {open ? <TableDialog session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={returnFocusToGrid} onClose={() => setOpen(false)} /> : null}
+    {open ? <ToolbarFloatingContent><WorkbookCreateTableDialog session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={returnFocusToGrid} onClose={() => setOpen(false)} /></ToolbarFloatingContent> : null}
   </>;
 }
 
-function TableDialog({session, displayLanguage, onError, returnFocusToGrid, onClose}: {
+export function WorkbookCreateTableDialog({session, displayLanguage, onError, returnFocusToGrid, onClose}: {
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onError: (error: unknown) => void; returnFocusToGrid: () => void; onClose: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookCreateTableReadModel(snapshot), {t} = getUiStrings(displayLanguage);
   const [reference, setReference] = useState(model.initialRangeLabel), [hasHeaders, setHasHeaders] = useState(model.hasHeaders);
   const [error, setError] = useState<UiMessageKey>(), [busy, setBusy] = useState(false);
-  const root = useRef<HTMLFormElement>(null), input = useRef<HTMLInputElement>(null), pending = useRef(false), closed = useRef(false), mounted = useRef(true);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const root = useRef<HTMLFormElement>(null), input = useRef<HTMLInputElement>(null), pending = useRef(false), closed = useRef(false), mounted = useMountedRef();
   const {closeAndRestoreFocus} = useModalFocus({containerRef: root, initialFocusRef: input, onInitialFocus: () => input.current?.select(),
     onClose: () => {if (!closed.current) {closed.current = true; onClose();}}, onReturnFocus: returnFocusToGrid});
   const submit = async () => {

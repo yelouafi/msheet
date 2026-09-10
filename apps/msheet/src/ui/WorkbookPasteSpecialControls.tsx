@@ -1,4 +1,6 @@
-import {useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {ToolbarFloatingContent} from "./WorkbookToolbar";
+import {useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookPasteSpecialReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
@@ -14,8 +16,7 @@ export function WorkbookPasteSpecialControls(props: Props) {
   const snapshot = useSyncExternalStore(props.session.subscribe, props.session.snapshot), model = getWorkbookPasteSpecialReadModel(snapshot);
   const [open, setOpen] = useState(false), {t} = getUiStrings(props.displayLanguage);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
-  const pending = useRef(false), mounted = useRef(true);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const pending = useRef(false), mounted = useMountedRef();
   const quickPaste = async (mode: string) => {
     const option = model.pasteTypeOptions.find(option => option.mode === mode);
     if (!option?.enabled || pending.current || open) return;
@@ -38,16 +39,15 @@ export function WorkbookPasteSpecialControls(props: Props) {
     <button type="button" data-testid="workbook-paste-special-open" disabled={!model.enabled || busy}
       className="rounded px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => {setError(undefined); setOpen(true);}}>{t("pasteSpecial.title")}</button>
     {error ? <span role="alert" className="text-sm text-red-700">{error}</span> : null}
-    {open ? <WorkbookPasteSpecialDialog {...props} onClose={() => setOpen(false)} /> : null}
+    {open ? <ToolbarFloatingContent><WorkbookPasteSpecialDialog {...props} onClose={() => setOpen(false)} /></ToolbarFloatingContent> : null}
   </>;
 }
-function WorkbookPasteSpecialDialog({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onClose}: Props & {onClose: () => void}) {
+export function WorkbookPasteSpecialDialog({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onClose}: Props & {onClose: () => void}) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const [draft, setDraft] = useState<Options>({mode: "values", operation: "none", transpose: false, skipBlanks: false});
   const model = getWorkbookPasteSpecialReadModel(snapshot, draft), {t} = getUiStrings(displayLanguage);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
-  const root = useRef<HTMLFormElement>(null), first = useRef<HTMLInputElement>(null), pending = useRef(false), mounted = useRef(true), closed = useRef(false);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const root = useRef<HTMLFormElement>(null), first = useRef<HTMLInputElement>(null), pending = useRef(false), mounted = useMountedRef(), closed = useRef(false);
   const {closeAndRestoreFocus} = useModalFocus({containerRef: root, initialFocusRef: first,
     onClose: () => {if (!pending.current) {closed.current = true; onClose();}}, onReturnFocus: () => {if (closed.current) returnFocusToGrid();}});
   const update = (patch: Partial<Options>) => {setDraft({...model.options, ...patch}); setError(undefined);};
@@ -67,6 +67,7 @@ function WorkbookPasteSpecialDialog({session, displayLanguage, onOutcome, onErro
     <form ref={root} data-testid="workbook-paste-special-dialog" role="dialog" aria-modal="true" aria-label={t("pasteSpecial.title")}
       className="w-full max-w-[430px] rounded-xl border border-gray-200 bg-white p-4 shadow-xl" onSubmit={event => {event.preventDefault(); void submit();}}>
       <h2 className="text-lg font-semibold">{t("pasteSpecial.title")}</h2>
+      {model.rangeSummary ? <p className="mt-1 text-xs text-gray-500">{t("pasteSpecial.rangeSummary", model.rangeSummary)}</p> : null}
       <div className="mt-4 grid grid-cols-2 gap-4">
         <fieldset disabled={busy} className="rounded-lg border border-gray-200 p-2">
           <legend className="px-1 text-sm">{t("pasteSpecial.pasteType")}</legend>

@@ -4,7 +4,7 @@ import {origin, waitForExpression, captureFailure, ROOT_DIR} from "./harness";
 test("replacement Save a Copy produces a readable native workbook download", async () => {
   await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
@@ -19,7 +19,7 @@ test("replacement Save a Copy produces a readable native workbook download", asy
     await waitForExpression(view, `window.__downloadName === 'Workbook.msheet' && !!window.__downloadBlob`, "true");
     await view.evaluate(`(async () => {
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
-      const {loadWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {loadWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const imported = await new RuntimeMsheetFormatAdapter({}).import(new Uint8Array(await window.__downloadBlob.arrayBuffer()));
       const loaded = loadWorkbookSession(imported.document, {}, () => {});
       window.__downloadValue = loaded.status === 'loaded' ? loaded.session.snapshot().workbook.cell('sheet-1', {row: 0, col: 0})?.input : loaded.message;

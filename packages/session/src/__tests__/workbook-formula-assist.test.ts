@@ -90,3 +90,27 @@ it("picks references through cell selection without committing the formula", asy
   expect(session.snapshot().history.undoDepth).toBe(0);
   session.dispose();
 });
+
+it("keeps autocomplete hidden while moving inside an existing formula and resumes it on typing", async () => {
+  const session = createWorkbookSession({formulaFunctionPacks: [aggregates]}, () => {});
+  try {
+    await session.pasteText("12"); await session.commitNameBoxValue("HT");
+    session.selectCell("sheet-1", {row: 0, col: 1}); await session.pasteText("=SUM(HT)");
+    session.beginEdit(); session.setEditSelection(6, 6);
+    const existing = getWorkbookFormulaAssistReadModel(session.snapshot());
+    expect(existing).toMatchObject({status: "available", result: {autocomplete: null, signature: {functionId: "sum"}}});
+    session.setEditInput("=SUM(H", 6);
+    const typed = getWorkbookFormulaAssistReadModel(session.snapshot());
+    expect(typed.status).toBe("available");
+    if (typed.status !== "available") throw Error("Expected formula assistance");
+    expect(typed.result.autocomplete?.suggestions.some(item => item.label === "HT")).toBe(true);
+    expect(session.handleFormulaAssistKey("Escape")).toBe(true);
+    session.setEditSelection(5, 5); session.setEditSelection(6, 6);
+    expect(getWorkbookFormulaAssistReadModel(session.snapshot())).toMatchObject({status: "available", result: {autocomplete: null}});
+    session.setEditInput("=SUM(HT", 7);
+    const resumed = getWorkbookFormulaAssistReadModel(session.snapshot());
+    expect(resumed.status).toBe("available");
+    if (resumed.status !== "available") throw Error("Expected resumed formula assistance");
+    expect(resumed.result.autocomplete?.suggestions.some(item => item.label === "HT")).toBe(true);
+  } finally {session.dispose();}
+});

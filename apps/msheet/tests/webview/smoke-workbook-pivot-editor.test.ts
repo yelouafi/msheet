@@ -1,14 +1,15 @@
 import {test} from "bun:test";
 import {resolve} from "node:path";
-import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, ROOT_DIR} from "./harness";
+import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, trackWorkbookWorkers, ROOT_DIR} from "./harness";
 test("replacement PivotTable panel edits fields and persists its report", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
+    await trackWorkbookWorkers(view);
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Month', 'Sales'], ['Jan', '10'], ['Feb', '20']]
@@ -64,7 +65,7 @@ test("replacement PivotTable panel edits fields and persists its report", async 
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-measure-sales"]').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-measure-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'Revenue' && document.querySelector('[data-testid="workbook-pivot-style"]')?.value === 'mediumGreen' && document.querySelector('[data-testid="workbook-pivot-area-values"]')?.textContent.includes('Sum of Sales')`, "true");
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-measure-sales"] select')?.value === 'average' && document.querySelectorAll('[data-testid="workbook-pivot-measure-sales"] input')[1]?.value === '0.00'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-measure-sales"]').open = true`);
@@ -78,7 +79,7 @@ test("replacement PivotTable panel edits fields and persists its report", async 
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-area-filters"]').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-filter-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-area-filters"] details')`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-area-filters"] details').open = true`);
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-area-filters"] input[aria-label="Jan"]')?.checked === false`, "true");
@@ -90,7 +91,7 @@ test("replacement PivotTable panel edits fields and persists its report", async 
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-axis-label-month"]').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-axis-filter-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-axis-filter-month"]')`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-axis-filter-month"]').open = true`);
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-axis-label-month"] input')?.value === 'Feb'`, "true");
@@ -108,7 +109,7 @@ test("creates a PivotTable from the toolbar and restores it after reload", async
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Month\\tSales\\nJan\\t10\\nFeb\\t20');
@@ -122,7 +123,7 @@ test("creates a PivotTable from the toolbar and restores it after reload", async
     await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.querySelector('[data-testid="workbook-pivot-area-values"]')?.textContent.includes('Sum of Sales')`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-created-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Pivot 1')`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Pivot 1').click()`);
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'PivotTable 1' && document.querySelector('[data-testid="workbook-pivot-area-values"]')?.textContent.includes('Sum of Sales')`, "true");
@@ -133,10 +134,11 @@ test("groups dates through the panel and preserves grouping after reload", async
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
+    await trackWorkbookWorkers(view);
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Date', 'Sales'], ['2024-01-01', '10'], ['2025-02-01', '20']]
@@ -159,7 +161,7 @@ test("groups dates through the panel and preserves grouping after reload", async
     }
     await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-date-grouping-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('${selector}')?.value === 'yearsMonths' && !!document.querySelector('[data-testid="workbook-pivot-axis-presentation-date:date-group:month"]')`, "true");
   } catch (error) {await captureFailure(view, "workbook-pivot-date-grouping"); throw error;}
 }, 30_000);
@@ -168,10 +170,11 @@ test("groups numeric intervals through the panel and restores them after reload"
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
+    await trackWorkbookWorkers(view);
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Age', 'Sales'], ['5', '10'], ['15', '20']]
@@ -195,7 +198,7 @@ test("groups numeric intervals through the panel and restores them after reload"
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-numeric-grouping-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelectorAll('${selector} input')[2]?.value === '20'`, "true");
     await view.evaluate(`document.querySelector('${selector}').open = true`);
     await view.evaluate(`Array.from(document.querySelectorAll('${selector} button')).find(button => button.textContent === 'Clear grouping').click()`);
@@ -207,10 +210,11 @@ test("creates and renames a manual group and restores it after reload", async ()
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
+    await trackWorkbookWorkers(view);
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Month', 'Sales'], ['Jan', '10'], ['Feb', '20']]
@@ -239,7 +243,7 @@ test("creates and renames a manual group and restores it after reload", async ()
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-manual-grouping-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('${selector}')`, "true");
     await view.evaluate(`document.querySelector('${selector}').open = true`);
     await waitForExpression(view, `document.querySelectorAll('${selector} input:not([type="checkbox"])')[1]?.value === 'First quarter'`, "true");
@@ -252,10 +256,11 @@ test("moves a report through the panel and persists its destination", async () =
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
+    await trackWorkbookWorkers(view);
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Month', 'Sales'], ['Jan', '10'], ['Feb', '20']]
@@ -277,7 +282,7 @@ test("moves a report through the panel and persists its destination", async () =
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'F2'`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-move-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="active-cell-label"]')`, "true");
     await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'F2'); input.dispatchEvent(new Event('input', {bubbles: true}));
@@ -290,10 +295,11 @@ test("duplicates a report through the panel and persists both reports", async ()
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
+    await trackWorkbookWorkers(view);
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Month', 'Sales'], ['Jan', '10'], ['Feb', '20']]
@@ -315,7 +321,7 @@ test("duplicates a report through the panel and persists both reports", async ()
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'F2'`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-duplicate-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="active-cell-label"]')`, "true");
     await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'F2'); input.dispatchEvent(new Event('input', {bubbles: true}));
@@ -328,10 +334,11 @@ test("changes a report source and preserves it after reload", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
+    await trackWorkbookWorkers(view);
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Month', 'Sales'], ['Jan', '10'], ['Feb', '20']]
@@ -361,7 +368,7 @@ test("changes a report source and preserves it after reload", async () => {
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-source-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('${selector} input:not([type="checkbox"])')?.value === 'A16:B18' && document.querySelector('${selector} input[type="checkbox"]')?.checked === true`, "true");
   } catch (error) {await captureFailure(view, "workbook-pivot-source"); throw error;}
 }, 30_000);

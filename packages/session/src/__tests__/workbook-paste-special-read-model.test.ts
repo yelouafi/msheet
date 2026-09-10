@@ -20,3 +20,29 @@ it("offers all captured modes, normalizes incompatible options and disables edit
   expect(getWorkbookPasteSpecialReadModel(session.snapshot()).pasteTypeOptions.every(option => !option.enabled)).toBe(true);
   expect(values.enabled).toBe(true); session.dispose();
 });
+
+it("previews the same target as execution for transpose, tiling, axes and width clipping", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    expect(getWorkbookPasteSpecialReadModel(session.snapshot()).rangeSummary).toBeNull();
+    await session.pasteText("2"); session.goTo("A1:A2"); session.copySelection();
+    for (const [selection, options, label] of [
+      ["D4", {mode: "values", operation: "add", transpose: true, skipBlanks: true}, "D4:E4"],
+      ["D4:G5", {mode: "values", operation: "none", transpose: true, skipBlanks: false}, "D4:G5"],
+      ["D4:F4", {mode: "values", operation: "none", transpose: true, skipBlanks: false}, "D4:E4"],
+      ["A4:J4", {mode: "values", operation: "none", transpose: true, skipBlanks: false}, "A4:B4"],
+      ["J20", {mode: "column-width", operation: "divide", transpose: true, skipBlanks: true}, "J20"],
+    ] as const) {
+      session.goTo(selection); const before = session.snapshot();
+      const model = getWorkbookPasteSpecialReadModel(before, options);
+      expect(model.rangeSummary).toEqual({source: "A1:A2", target: label}); expect(session.snapshot()).toBe(before);
+      expect((await session.execute(model.command)).status).not.toBe("rejected");
+      const {coordToLabel} = await import("@msheet/core/cell-address");
+      const range = session.snapshot().selection.ranges[0], start = coordToLabel(range.start), end = coordToLabel(range.end);
+      expect(start === end ? start : `${start}:${end}`).toBe(label);
+    }
+    session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}, {start: {row: 2, col: 0}, end: {row: 2, col: 0}}]});
+    session.copySelection(); session.goTo("D4");
+    expect(getWorkbookPasteSpecialReadModel(session.snapshot(), {mode: "values", operation: "none", transpose: true, skipBlanks: false}).rangeSummary).toEqual({source: "A1:A3", target: "D4:F4"});
+  } finally {session.dispose();}
+});

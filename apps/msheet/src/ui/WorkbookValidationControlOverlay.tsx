@@ -1,3 +1,4 @@
+import {useMountedRef} from "./use-mounted-ref";
 import {useEffect, useRef, useState} from "react";
 import type {WorkbookValidationControlOverlayViewModel} from "./spreadsheet-ui-renderer";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -20,8 +21,7 @@ function ValidationList({model, displayLanguage, dispatchCommand, onError, retur
   const {t} = getUiStrings(displayLanguage), read = model.readModel;
   const [open, setOpen] = useState(false), [pending, setPending] = useState(false), [error, setError] = useState<string>();
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), options = useRef<(HTMLButtonElement | null)[]>([]);
-  const busy = useRef(false), active = useRef(true);
-  useEffect(() => {active.current = true; return () => {active.current = false;};}, []);
+  const busy = useRef(false), active = useMountedRef();
   useEffect(() => {
     if (!open) return;
     options.current[Math.max(0, read.options.findIndex(option => option.selected))]?.focus();

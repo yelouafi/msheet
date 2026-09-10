@@ -1,4 +1,5 @@
-import { normalizeBounds } from "@msheet/core/bounds";
+import {CalculationLimitError} from "@msheet/workbook-runtime";
+import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import { ownData, type Immutable } from "@msheet/core/owned-data";
 import type { SelectionState } from "@msheet/core/types";
 import type { WorkbookSnapshot, WorkbookCellShiftAvailability } from "@msheet/workbook-runtime";
@@ -36,14 +37,21 @@ export interface WorkbookCellShiftAvailabilityReadModel {
 
 export function getWorkbookCellShiftReadModel(snapshot: WorkbookSessionSnapshot) {
   const sheet = snapshot.workbook.sheet(snapshot.activeSheetId), checked = snapshot.cellShiftAvailability;
+  const bounds = normalizeBounds(snapshot.selection.ranges.length === 1 ? snapshot.selection.ranges[0]
+    : {start: snapshot.selection.activeCell, end: snapshot.selection.activeCell});
+  let targetEditable = !snapshot.editing;
+  if (targetEditable) try {
+    targetEditable = !snapshot.workbook.pivotReports().some(report => report.sheetId === snapshot.activeSheetId
+      && report.range && doBoundsIntersect(bounds, normalizeBounds(report.range)));
+  } catch (error) {if (!(error instanceof CalculationLimitError)) throw error; targetEditable = false;}
   const options = (["insert", "delete"] as const).flatMap(operation => (["row", "column"] as const).map(axis => {
     const permission = axis === "row" ? operation === "insert" ? "insertRows" : "deleteRows" : operation === "insert" ? "insertColumns" : "deleteColumns";
-    const checkable = !snapshot.editing && (!sheet.protection || sheet.protection.permissions[permission]);
+    const checkable = targetEditable && (!sheet.protection || sheet.protection.permissions[permission]);
     const availability = checked?.results.find(result => result.axis === axis && result.operation === operation)?.availability;
     return {axis, operation, checkable, enabled: checkable && checked?.status === "ready" && availability?.status === "available",
       ...(availability?.status === "unavailable" ? {reason: {code: availability.code, message: availability.message}} : {}),
       command: {kind: "session.shiftSelectionCells" as const, axis, operation}};
   }));
-  return ownData({status: checked?.status ?? "unchecked", canCheck: options.some(option => option.checkable),
+  return ownData({targetEditable, status: checked?.status ?? "unchecked", canCheck: options.some(option => option.checkable),
     retryable: options.some(option => option.reason?.code === "cellShiftPlanningFailed"), options});
 }

@@ -1,33 +1,55 @@
 import type {RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 
-/** The replacement app's full-preset/default-limit export policy. Each save owns
- * its worker until settlement, including saves captured before workspace disposal.
- * Failed workers reject so persistence retains the error/retry state. */
-export function exportNativeWorkbookInWorker(document: RuntimeWorkbookDocument,
+export interface NativeExportRequest {id: number; document: RuntimeWorkbookDocument}
+
+/** The replacement app's full-preset/default-limit serializer reuses its module
+ * graph across saves. The host drains persistence before disposal, so already
+ * captured commits can finish saving. */
+export function createNativeWorkbookExporter(
   createWorker: () => Worker = () => new Worker(new URL("./native-export.worker.ts", import.meta.url),
-    {type: "module", name: "msheet-native-export"})): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    let worker: Worker;
-    try {worker = createWorker();} catch (error) {reject(error); return;}
-    let settled = false;
-    const finish = (bytes?: Uint8Array, error?: unknown) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
+    {type: "module", name: "msheet-native-export"})) {
+  let worker: Worker | undefined, disposed = false, sequence = 0;
+  const pending = new Map<number, (bytes?: Uint8Array, error?: unknown) => void>();
+  const reset = (error: unknown) => {
+    if (worker) {
       worker.onmessage = null; worker.onerror = null; worker.onmessageerror = null;
-      worker.terminate();
-      if (bytes) resolve(bytes); else reject(error);
+      worker.terminate(); worker = undefined;
+    }
+    for (const finish of pending.values()) finish(undefined, error);
+  };
+  const start = () => {
+    const current = createWorker();
+    worker = current;
+    current.onmessage = event => {
+      if (worker !== current) return;
+      const result = event.data, job = pending.get(result?.id);
+      // Completed request ids can arrive late; malformed ids cannot be associated safely.
+      if (!job && Number.isSafeInteger(result?.id) && result.id > 0 && result.id <= sequence) return;
+      if (!job || !(result?.status === "exported" && result.bytes instanceof Uint8Array && result.bytes.length > 0 && result.bytes.length <= 64 * 1024 * 1024
+        || result?.status === "rejected" && typeof result.message === "string")) {
+        reset(new Error("Invalid native export worker response.")); return;
+      }
+      if (result.status === "exported") job(result.bytes); else job(undefined, new Error(result.message));
     };
-    const timeout = setTimeout(() => finish(undefined, new Error("Native export worker timed out.")), 60_000);
-    worker.onmessage = event => {
-      const result = event.data;
-      if (result?.status === "exported" && result.bytes instanceof Uint8Array && result.bytes.length > 0 && result.bytes.length <= 64 * 1024 * 1024)
-        finish(result.bytes);
-      else finish(undefined, new Error(result?.status === "rejected" && typeof result.message === "string"
-        ? result.message : "Invalid native export worker response."));
-    };
-    worker.onerror = event => {event.preventDefault(); finish(undefined, new Error(event.message || "Native export worker failed."));};
-    worker.onmessageerror = () => finish(undefined, new Error("Native export worker response could not be decoded."));
-    try {worker.postMessage(document);} catch (error) {finish(undefined, error);}
-  });
+    current.onerror = event => {event.preventDefault(); if (worker === current) reset(new Error(event.message || "Native export worker failed."));};
+    current.onmessageerror = () => {if (worker === current) reset(new Error("Invalid native export worker response."));};
+    return current;
+  };
+  return {
+    exportDocument(document: RuntimeWorkbookDocument): Promise<Uint8Array> {
+      if (disposed) return Promise.reject(new Error("Native export worker is disposed."));
+      return new Promise((resolve, reject) => {
+        try {
+          const current = worker ?? start(), id = ++sequence;
+          const timer = setTimeout(() => reset(new Error("Native export worker timed out.")), 60_000);
+          pending.set(id, (bytes, error) => {
+            clearTimeout(timer); pending.delete(id);
+            if (bytes) resolve(bytes); else reject(error);
+          });
+          current.postMessage({id, document} satisfies NativeExportRequest);
+        } catch (error) {reset(error); reject(error);}
+      });
+    },
+    dispose() {if (disposed) return; disposed = true; reset(new Error("Native export worker is disposed."));},
+  };
 }

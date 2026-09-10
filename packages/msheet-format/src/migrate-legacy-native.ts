@@ -9,7 +9,8 @@ export function migrateLegacyNativeDocument(input: unknown, options: WorkbookLoa
     const mapped = mapLegacyNativeWorkbook(input, defaults, maxCells);
     const pivots = mapLegacyNativePivots(mapped.legacyPivotSources, mapped.legacyPivotTables);
     const imported = importWorkbookRuntime({authored: {...mapped.document, pivotSources: pivots.pivotSources, pivotTables: pivots.pivotTables},
-      retainedPivots: pivots.retainedPivots, rebuildPivots: pivots.rebuildPivots, evaluation: {time: Date.now(), randomSeed: Math.floor(Math.random() * 4294967296)}}, options, () => {});
+      retainedPivots: pivots.retainedPivots, rebuildPivots: pivots.rebuildPivots, reconcileTables: Object.keys(mapped.document.tables),
+      evaluation: {time: Date.now(), randomSeed: Math.floor(Math.random() * 4294967296)}}, options, () => {});
     if (imported.status !== "loaded") throw new NativeWorkbookFormatError("invalid-document", imported.message);
     return imported.runtime.snapshot().document();
   } catch (error) {

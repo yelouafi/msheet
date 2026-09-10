@@ -18,8 +18,8 @@ const labels = {filters: "pivotTable.area.filters", columns: "pivotTable.area.co
 const buttonClass = "rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50 disabled:opacity-40";
 
 /** Browser drafts and async settlement only; field meaning comes from session. */
-export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onClose}: {
-  session: WorkbookSession; pivotId: string; displayLanguage?: DisplayLanguageSetting; onClose: () => void;
+export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onClose, onCollapse = onClose}: {
+  session: WorkbookSession; pivotId: string; displayLanguage?: DisplayLanguageSetting; onClose: () => void; onCollapse?: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), {t} = getUiStrings(displayLanguage);
   const owner = useMemo(() => ({session, pivotId}), [session, pivotId]);
@@ -51,7 +51,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
   if (unavailable) return null;
   return <section className="flex h-full min-h-0 flex-col bg-white" data-testid="workbook-pivot-panel">
     <InspectorPanelHeaderView title={t("pivotTable.fieldListTitle")} subtitle={model?.report.name}
-      displayLanguage={displayLanguage} onClose={onClose} onCollapse={onClose} />
+      displayLanguage={displayLanguage} onClose={onClose} onCollapse={onCollapse} />
     {readFailed ? <p role="alert" className="p-3 text-sm text-red-700">{t("pivotTable.error.fieldUpdateFailed")}</p> : model ? <>
       {failure?.owner === owner ? <p role="alert" className="px-3 py-2 text-sm text-red-700">{t(failure.key)}</p> : null}
       <fieldset disabled={!model.enabled || pending === owner} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 text-sm">
@@ -68,7 +68,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
         </div>
         {model.retained?.sourceChanged ? <p role="status" className="text-xs text-amber-800">{t("pivotTable.sourceChanged")}</p> : null}
         <WorkbookPivotPlacementControls placement={model.placement} owner={owner} onCommand={run} displayLanguage={displayLanguage} />
-        <WorkbookPivotPlacementControls placement={model.placement} duplicate={{target: model.duplicateTarget, name: model.duplicateName}} owner={owner} onCommand={run} displayLanguage={displayLanguage} />
+        <WorkbookPivotPlacementControls placement={model.placement} duplicate={{target: model.duplicateTarget, name: model.duplicateName, anchor: model.duplicateAnchor}} owner={owner} onCommand={run} displayLanguage={displayLanguage} />
         <WorkbookInsertChartButton session={session} snapshot={snapshot} pivotId={pivotId} displayLanguage={displayLanguage}
           onOutcome={result => {if (result.status === "rejected") setFailure({owner, key: "pivotTable.error.fieldUpdateFailed"});}}
           onError={() => setFailure({owner, key: "pivotTable.error.fieldUpdateFailed"})} />
@@ -85,7 +85,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
             <select className="max-w-36 rounded border border-gray-300 px-1 py-1 text-xs" value="" aria-label={`${t("pivotTable.addTo")} ${field.name}`}
               onChange={event => void run(field.addCommands.find(option => option.area === event.target.value)?.command ?? null)}>
               <option value="">{t("pivotTable.addTo")}</option>
-              {field.addCommands.map(option => <option key={option.area} value={option.area} disabled={!option.command}>{t(labels[option.area])}</option>)}
+              {field.addCommands.map(option => <option key={option.area} value={option.area} disabled={!option.command}>{t(option.addsAnotherMeasure ? "pivotTable.addAnotherValue" : labels[option.area])}</option>)}
             </select>
           </div>)}
         </div>
@@ -102,7 +102,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
             <button className={buttonClass} type="button" aria-label={t("pivotTable.moveDown")} disabled={!item.moveLaterCommand} onClick={() => void run(item.moveLaterCommand)}>↓</button>
             <button className={buttonClass} type="button" aria-label={t("pivotTable.removeField", {label: item.name})} disabled={!item.removeCommand} onClick={() => void run(item.removeCommand)}>×</button>
             {item.manualGroupingAvailable ? <WorkbookPivotManualGroupingControls session={session} pivotId={pivotId} fieldId={item.fieldId} label={item.name} owner={owner} onCommand={run} displayLanguage={displayLanguage} /> : null}
-            {item.numericGrouping ? <WorkbookPivotNumericGroupingControls grouping={item.numericGrouping} fieldId={item.fieldId} label={item.name} owner={owner} onCommand={run} displayLanguage={displayLanguage} /> : null}
+            {item.numericGrouping ? <WorkbookPivotNumericGroupingControls session={session} pivotId={model.report.id} grouping={item.numericGrouping} fieldId={item.fieldId} label={item.name} owner={owner} onCommand={run} displayLanguage={displayLanguage} /> : null}
             {item.dateGrouping ? <label className="flex w-full flex-col gap-1 text-xs">{t("pivotTable.dateGroupingFor", {label: item.name})}
               <select className="rounded border border-gray-300 p-1" data-testid={`workbook-pivot-date-grouping-${item.fieldId}`} value={item.dateGrouping.selectedKey}
                 onChange={event => void run(item.dateGrouping!.options.find(option => option.key === event.target.value)?.command ?? null)}>

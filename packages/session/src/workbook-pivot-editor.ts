@@ -9,7 +9,7 @@ import {
   prepareWorkbookPivotManualGrouping,
   type WorkbookPivotManualGroupingEdit,
 } from "./workbook-pivot-manual-grouping";
-import {numericToApproxNumber} from "@msheet/core/numeric";
+import {numericToApproxNumber, resolveNumericSeparators} from "@msheet/core/numeric";
 import {
   prepareWorkbookPivotGrouping,
   WORKBOOK_PIVOT_DATE_GROUPINGS,
@@ -43,6 +43,7 @@ import type {WorkbookSessionSnapshot} from "./workbook-session";
 
 type Target = {readonly pivotId: string; readonly sheetId: string; readonly expectedRevision: number};
 export type WorkbookPivotEditorCommand = Target & (
+  | {readonly kind: "session.setPivotMemberExpanded"; readonly axis: "row" | "column"; readonly memberId: string; readonly expanded: boolean}
   | {readonly kind: "session.refreshPivot"}
   | {readonly kind: "session.renamePivot"; readonly name: string}
   | {readonly kind: "session.deletePivot"}
@@ -63,6 +64,7 @@ export type WorkbookPivotEditorCommand = Target & (
  * after an unrelated foreground edit. Source/placement/creation stay serialized. */
 export function isBackgroundWorkbookPivotEditorCommand(command: WorkbookPivotEditorCommand): boolean {
   switch (command.kind) {
+    case "session.setPivotMemberExpanded":
     case "session.refreshPivot":
     case "session.patchPivotPresentation":
     case "session.editPivotManualGrouping":
@@ -101,7 +103,7 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
   const axisIds = new Set([...report.definition.rowFieldIds, ...report.definition.columnFieldIds]);
   const filterIds = new Set(getWorkbookPivotFieldItems(report.definition, "filters").map(item => item.fieldId));
   const fields = (data.retained?.sourceFields ?? []).map(field => ({...field,
-    addCommands: areaNames.map(area => ({area, command: canAddWorkbookPivotField(report.definition, field.id, area)
+    addCommands: areaNames.map(area => ({area, addsAnotherMeasure: area === "values" && report.definition.measures.some(measure => measure.sourceFieldId === field.id), command: canAddWorkbookPivotField(report.definition, field.id, area)
       ? fieldCommand({kind: "add", fieldId: field.id, area}) : null}))}));
   const areas = areaNames.map(area => {
     const items = getWorkbookPivotFieldItems(report.definition, area);
@@ -112,8 +114,8 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
         && !report.definition.dateGroupings.some(rule => rule.fieldId === item.fieldId) && !report.definition.numericGroupings.some(rule => rule.fieldId === item.fieldId),
       numericGrouping: (area === "rows" || area === "columns") && sourceFields.get(item.fieldId)?.kind === "number" ? (() => {
         const rule = report.definition.numericGroupings.find(rule => rule.fieldId === item.fieldId);
-        const input = (value: Parameters<typeof numericToApproxNumber>[0] | undefined) => value ? String(numericToApproxNumber(value)).replace(".", workbook.settings.decimalSeparator ?? ".") : "";
-        return {start: input(rule?.start), end: input(rule?.end), step: input(rule?.step),
+        const input = (value: Parameters<typeof numericToApproxNumber>[0] | undefined) => value ? String(numericToApproxNumber(value)).replace(".", resolveNumericSeparators(workbook.settings).decimalSeparator) : "";
+        return {active: !!rule, start: input(rule?.start), end: input(rule?.end), step: input(rule?.step),
           target: enabled ? {...target, kind: "session.editPivotGrouping" as const, fieldId: item.fieldId} : null,
           clearCommand: enabled && rule ? {...target, kind: "session.editPivotGrouping" as const, fieldId: item.fieldId, edit: {kind: "clearNumeric" as const}} : null};
       })() : null,
@@ -142,6 +144,10 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
   const usedNames = new Set(reports.map(report => report.name.toUpperCase()));
   let duplicateNumber = 1; while (usedNames.has(`PIVOTTABLE ${duplicateNumber}`)) duplicateNumber++;
   const duplicateName = `PivotTable ${duplicateNumber}`;
+  const extent = data.retained?.range, sheet = workbook.sheet(report.sheetId);
+  const duplicateAnchor = extent ? [{row: extent.end.row + 2, col: extent.start.col}, {row: extent.start.row, col: extent.end.col + 2}]
+    .find(anchor => anchor.row + extent.end.row - extent.start.row < sheet.rows
+      && anchor.col + extent.end.col - extent.start.col < sheet.columns) : null;
   const definition = report.definition;
   const presentation = {
     grandTotals: {mode: definition.grandTotalMode, options: (["rowsAndColumns", "rowsOnly", "columnsOnly", "off"] as const)
@@ -163,7 +169,7 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
   }));
   return ownData({...target, enabled, ...data, fields, areas, presentation, measures, axisFields: getWorkbookPivotAxisFields(data),
     sourceSettings: readWorkbookPivotSourceSettings(snapshot, data, enabled),
-    duplicateTarget: enabled ? {...target, kind: "session.duplicatePivotReport" as const} : null, duplicateName,
+    duplicateTarget: enabled ? {...target, kind: "session.duplicatePivotReport" as const} : null, duplicateName, duplicateAnchor: duplicateAnchor ? coordToLabel(duplicateAnchor) : "",
     placement: {sheetId: report.sheetId, anchor: coordToLabel(report.anchor),
       target: enabled ? {...target, kind: "session.movePivotReport" as const} : null,
       destinations: workbook.sheets.filter(sheet => sheet.visibility === "visible").map(sheet => ({id: sheet.id, name: sheet.name,
@@ -182,6 +188,22 @@ export function getWorkbookPivotEditorReadModel(snapshot: WorkbookSessionSnapsho
 export type WorkbookPivotEditorReadModel = NonNullable<ReturnType<typeof getWorkbookPivotEditorReadModel>>;
 
 export function prepareWorkbookPivotEditor(snapshot: WorkbookSessionSnapshot, command: WorkbookPivotEditorCommand) {
+  if (command.kind === "session.setPivotMemberExpanded") {
+    const workbook = snapshot.workbook, data = workbook.pivotEditor(command.pivotId), report = data?.report;
+    const protection = report ? workbook.sheet(report.sheetId).protection : null;
+    const range = data?.retained?.range;
+    if (!report || report.sheetId !== command.sheetId || snapshot.editing || snapshot.formatPainter || !range
+      || !workbook.sheets.some(sheet => sheet.id === report.sheetId && sheet.visibility === "visible")
+      || protection && !protection.permissions.pivotTables || typeof command.expanded !== "boolean")
+      return {status: "rejected" as const, code: "unavailable", message: "The PivotTable is unavailable for editing."};
+    const member = workbook.pivotMemberControls(report.sheetId, range).find(member => member.pivotId === report.id && member.axis === command.axis && member.memberId === command.memberId);
+    if (!member) return {status: "rejected" as const, code: "invalidPivotMember", message: "The PivotTable member is no longer expandable."};
+    const key = command.axis === "row" ? "collapsedRowMemberIds" : "collapsedColumnMemberIds";
+    const collapsed = report.definition[key] ?? [];
+    const next = command.expanded ? collapsed.filter(id => id !== command.memberId) : [...new Set([...collapsed, command.memberId])];
+    return {status: "prepared" as const, command: {kind: "pivot.setDefinitions" as const,
+      updates: [{pivotId: report.id, definition: {...report.definition, [key]: next}}]}};
+  }
   const model = getWorkbookPivotEditorReadModel(snapshot, command.pivotId);
   if (!model?.enabled || model.sheetId !== command.sheetId)
     return {status: "rejected" as const, code: "unavailable", message: "The PivotTable is unavailable for editing."};

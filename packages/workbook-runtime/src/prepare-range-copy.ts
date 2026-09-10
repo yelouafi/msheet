@@ -15,7 +15,7 @@ import {getCopyRangeGeometry} from "./features/copy-range-geometry";
 import {validateCopyRangeOwners} from "./features/copy-range-guards";
 import {checkCopyRangeProtection} from "./features/copy-range-protection";
 import {prepareCopyRangeSource} from "./features/copy-range-source";
-import {copyRangeCells} from "./features/copy-range-cells";
+import {planCopyRangeCells} from "./features/copy-range-cells";
 import {prepareCopyRangeComments} from "./features/copy-range-comments";
 import {copyRangeRules} from "./features/copy-range-rules";
 import {prepareCopyRangeBorders} from "./features/copy-range-borders";
@@ -66,7 +66,7 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
       }
     }
     const comments = prepareCopyRangeComments(captured, bounds, residentThreads(), budget);
-    const cells = copyRangeCells({...source, cells: comments}, destination, bounds, start, budget);
+    const cells = yield* planCopyRangeCells({...source, cells: comments}, destination, bounds, start, budget);
     const borders = prepareCopyRangeBorders({...source, edges: source.borderEdges}, {...destination, edges: destination.borderEdges}, bounds, start, state.identities.nextBorderOrder, budget);
     const borderEdges = borders.edges;
     function* occupiedIds() {

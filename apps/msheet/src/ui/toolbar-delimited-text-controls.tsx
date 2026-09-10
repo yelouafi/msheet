@@ -1,3 +1,4 @@
+import {ToolbarFloatingContent} from "./WorkbookToolbar";
 import {
   useEffect,
   useId,
@@ -10,11 +11,7 @@ import {
   DelimitedTextImportIcon,
 } from "./icons";
 import { useDismissibleMenu } from "./toolbar-primitives";
-import { useUiStrings } from "./ui-i18n";
-import {
-  getSpreadsheetCommand,
-  type SpreadsheetCommandRegistryItem,
-} from "./use-spreadsheet-command-registry";
+import type {getUiStrings} from "./ui-messages";
 import {
   getMenuItemClass,
   handleMenuKeyboardNavigation,
@@ -23,7 +20,8 @@ import {
 } from "./menu-primitives";
 
 interface DelimitedTextToolbarControlsProps {
-  commands: readonly SpreadsheetCommandRegistryItem[];
+  commands: readonly {id: string; enabled: boolean; run: () => void}[];
+  t: ReturnType<typeof getUiStrings>["t"];
   disabled: boolean;
   importError: string | null;
 }
@@ -32,8 +30,8 @@ export function DelimitedTextToolbarControls({
   commands,
   disabled,
   importError,
+  t,
 }: DelimitedTextToolbarControlsProps) {
-  const { t } = useUiStrings();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
   const [open, setOpen] = useState(false);
@@ -47,7 +45,7 @@ export function DelimitedTextToolbarControls({
   }, [disabled]);
 
   const runCommand = (id: string) => {
-    const command = getSpreadsheetCommand(commands, id);
+    const command = commands.find(command => command.id === id);
     if (disabled || !command?.enabled) return;
     command.run();
     setOpen(false);
@@ -134,14 +132,14 @@ export function DelimitedTextToolbarControls({
         </div>
       ) : null}
       {importError ? (
-        <span
+        <ToolbarFloatingContent><span
           role="alert"
           className="ml-1 max-w-[150px] truncate text-[11px] text-red-600"
           data-testid="delimited-text-import-error"
           title={importError}
         >
           {importError}
-        </span>
+        </span></ToolbarFloatingContent>
       ) : null}
     </div>
   );

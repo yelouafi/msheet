@@ -4,7 +4,8 @@ import { ToolbarHistoryClipboardSection } from "./toolbar-history-clipboard-sect
 import { ToolbarNumberFontSection } from "./toolbar-number-font-section";
 import { ToolbarTextStyleSection } from "./toolbar-text-style-section";
 import { ToolbarCompactActionsSection } from "./toolbar-compact-actions-section";
-import { useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useRef } from "react";
+import {handleToolbarKeyDown} from "./toolbar-keyboard";
 import { SearchIcon } from "./icons";
 import { ToolButton } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
@@ -41,27 +42,6 @@ export function Toolbar({
   const removeDuplicatesCommand = getSpreadsheetCommand(commands, "remove-duplicates");
   const trimWhitespaceCommand = getSpreadsheetCommand(commands, "trim-whitespace");
 
-  const handleToolbarKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    if (event.target instanceof Element
-      && event.target.closest('[role="menu"], [role="dialog"]')) return;
-    const controls = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((control) => !control.closest('[role="menu"], [role="dialog"]'));
-    if (controls.length === 0) return;
-    const current = controls.indexOf(document.activeElement as HTMLElement);
-    const next = event.key === "Home"
-      ? 0
-      : event.key === "End"
-        ? controls.length - 1
-        : event.key === "ArrowRight"
-          ? (current + 1 + controls.length) % controls.length
-          : (current - 1 + controls.length) % controls.length;
-    event.preventDefault();
-    controls[next]?.focus();
-  };
 
   return (
     <div className="border-b border-gray-300 bg-gray-50">

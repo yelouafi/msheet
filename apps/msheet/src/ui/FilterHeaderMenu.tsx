@@ -20,10 +20,9 @@ import type {
   GridFilterHeaderMenuAnchorViewModel,
 } from "./spreadsheet-ui-renderer";
 import {
-  focusMenuElement,
-  focusRelativeMenuElement,
   getOwnedMenuFocusableElements,
 } from "./menu-keyboard";
+import {handleFilterMenuNavigation} from "./filter-menu-keyboard";
 import { useFilterHeaderMenuModel } from "./use-filter-header-menu-model";
 import { FilterHeaderMenuSortSection } from "./filter-header-menu-sort-section";
 import { FilterHeaderMenuFilterSection } from "./filter-header-menu-filter-section";
@@ -36,8 +35,6 @@ import { useFilterHeaderMenuPosition } from "./use-filter-header-menu-position";
 import { useFilterHeaderMenuDraft } from "./use-filter-header-menu-draft";
 import { usePopoverFocus } from "./use-popover-focus";
 import {
-  clickFocusedToggleControl,
-  shouldKeepNativeControlKeyHandling,
 } from "./filter-header-menu-utils";
 
 interface FilterHeaderMenuProps {
@@ -161,43 +158,7 @@ export function FilterHeaderMenu({
   });
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented) return;
-
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    if (event.key === "Enter" && clickFocusedToggleControl(target)) {
-      event.preventDefault();
-      return;
-    }
-
-    if (
-      event.key !== "ArrowDown"
-      && event.key !== "ArrowUp"
-      && event.key !== "Home"
-      && event.key !== "End"
-    ) {
-      return;
-    }
-
-    if (shouldKeepNativeControlKeyHandling(target, event.key)) return;
-
-    const focusable = getOwnedMenuFocusableElements(FILTER_HEADER_MENU_OWNER_ID);
-    if (focusable.length === 0) return;
-
-    event.preventDefault();
-    if (event.key === "Home") {
-      focusMenuElement(focusable[0]);
-      return;
-    }
-    if (event.key === "End") {
-      focusMenuElement(focusable[focusable.length - 1]);
-      return;
-    }
-
-    focusRelativeMenuElement(
-      focusable,
-      document.activeElement instanceof HTMLElement ? document.activeElement : target,
-      event.key === "ArrowDown" ? 1 : -1,
-    );
+    handleFilterMenuNavigation(event, () => getOwnedMenuFocusableElements(FILTER_HEADER_MENU_OWNER_ID));
   }
 
   return (

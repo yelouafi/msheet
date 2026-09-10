@@ -1,7 +1,7 @@
 import { ownData } from "@msheet/core/owned-data";
 import { resolveMergeAnchor } from "@msheet/core/merges";
 import { coordToLabel } from "@msheet/core/cell-address";
-import { DEFAULT_CELL_FONT_SIZE } from "@msheet/core/cell-format";
+import { DEFAULT_CELL_FONT_SIZE, MIN_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE } from "@msheet/core/cell-format";
 import { resolveCurrencySymbol } from "@msheet/core/locale-settings";
 import { buildCurrencyDisplayFormat, DISPLAY_FORMAT_PERCENT } from "@msheet/formula/display-format";
 import type { CellFormattingPatch } from "@msheet/workbook-runtime";
@@ -18,15 +18,16 @@ export function getWorkbookToolbarFormattingReadModel(snapshot: WorkbookSessionS
   const command = (format: CellFormattingPatch) => ({kind: "session.formatSelection" as const, format});
   const resolvedCurrencySymbol = resolveCurrencySymbol(settings.locale, settings.currencySymbol);
   const currencyFormat = buildCurrencyDisplayFormat(resolvedCurrencySymbol);
-  const currentDisplayFormat = activeCellFormat?.displayFormat;
+  const currentDisplayFormat = activeCellFormat?.displayFormat, currentFontSize = activeCellFormat?.fontSize ?? DEFAULT_CELL_FONT_SIZE;
   return ownData({
-    activeCellData, activeCellFormat, activeCellLabel: coordToLabel(selection.activeCell), enabled,
-    currencySymbol: settings.currencySymbol, resolvedCurrencySymbol, customColors: workbook.customColors,
-    currentDisplayFormat, currentFontFamily: activeCellFormat?.fontFamily,
-    currentFontSize: activeCellFormat?.fontSize ?? DEFAULT_CELL_FONT_SIZE,
+    activeCellFormat, activeCellLabel: coordToLabel(selection.activeCell), enabled,
+    currencySymbol: settings.currencySymbol, resolvedCurrencySymbol,
+    currentDisplayFormat,
+    currentFontSize,
+    fontSizeSteps: ([-1, 1] as const).map(delta => ({delta, enabled: enabled && (delta < 0 ? currentFontSize > MIN_CELL_FONT_SIZE : currentFontSize < MAX_CELL_FONT_SIZE),
+      command: {kind: "session.stepFontSize" as const, delta}})),
     currentWrapStyle: activeCellFormat?.wrapStyle ?? "overflow",
-    locale: settings.locale, functionLanguage: settings.functionLanguage, dateOrderPreference: settings.dateOrderPreference,
-    decimalSeparator: settings.decimalSeparator, thousandsSeparator: settings.thousandsSeparator,
+    locale: settings.locale, dateOrderPreference: settings.dateOrderPreference,
     textStyles: (["bold", "italic", "underline", "strikethrough"] as const).map(style => ({style, enabled,
       active: !!activeCellFormat?.[style], command: {kind: "session.toggleTextStyle" as const, style}})),
     horizontalAligns: (["left", "center", "right"] as const).map(align => ({align, enabled,

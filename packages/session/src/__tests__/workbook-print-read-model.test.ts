@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
-import {getWorkbookPrintReadModel} from "../workbook-print-read-model";
+import {getWorkbookPrintReadModel, getWorkbookPageLayoutReadModel} from "../workbook-print-read-model";
 import {createWorkbookPrintSettingsCommand} from "../workbook-print-settings";
 const sheetId = "sheet-1";
 it("prints formulas, spills, formatted blanks and conditional formatting from retained versions", async () => {
@@ -86,4 +86,29 @@ it("retains table style and image metadata in print content", async () => {
   expect(model.tables).toHaveLength(1); expect(model.tables[0].name).toBe("Sales");
   expect(model.sheetObjects[0].object).toMatchObject({kind: "image", image: {description: "Company logo", data: "AQ=="}});
   expect(model.regions[0].bottomRight).toEqual({row: 4, col: 2}); session.dispose();
+});
+
+it("reads page geometry without materializing print cells and ignores print selection scope", async () => {
+  const session = createWorkbookSession({rows: 100, cols: 20}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 70, col: 15, input: "End"}]});
+  await session.execute({kind: "outline.create", sheetId, axis: "row", start: 3, end: 5, collapsed: true});
+  session.setPrintScope("selection");
+  const captured = session.snapshot();
+  const guarded = {...captured, workbook: {...captured.workbook,
+    document: () => {throw new Error("Page geometry must not read the document cells");},
+    nonBlankCells: () => {throw new Error("Page geometry must not enumerate cells");},
+    chartData: () => {throw new Error("Page geometry must not materialize chart data");},
+  }};
+  const page = getWorkbookPageLayoutReadModel(guarded);
+  expect(page.regions).toEqual([{topLeft: {row: 70, col: 15}, bottomRight: {row: 70, col: 15}}]);
+  expect(page.hiddenRows[3]).toBe(true); expect(Object.isFrozen(page.regions)).toBe(true);
+  expect(getWorkbookPrintReadModel(captured).sheets[0].regions).toEqual([{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}]);
+  await session.execute(createWorkbookPrintSettingsCommand(session.snapshot(), {kind: "setActiveSheetPrintSettings", settings: {
+    printArea: [{start: {row: 0, col: 0}, end: {row: 60, col: 10}}], manualRowBreaks: [20], repeatRows: {start: 0, end: 1},
+  }}));
+  const changed = getWorkbookPageLayoutReadModel(session.snapshot());
+  expect(changed.regions[0].bottomRight).toEqual({row: 60, col: 10});
+  expect(changed.settings.manualRowBreaks).toEqual([20]);
+  expect(getWorkbookPageLayoutReadModel(captured)).toEqual(page);
+  session.dispose();
 });

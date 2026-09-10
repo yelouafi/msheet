@@ -11,7 +11,7 @@ import type {
 } from "@msheet/core/types";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import {normalizeDataValidationRules} from "@msheet/data-validation";
-import type {WorkbookDocument} from "@msheet/workbook";
+import type {XlsxBridgeDocument} from "./xlsx-bridge-document";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreDataValidationRecord,
@@ -452,7 +452,7 @@ function dataValidationFormulaRequiresX14(formula: string | undefined): boolean 
 function stateDataValidationListToCore(
   source: DataValidationListSource,
   currentSheetId: string,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
   sheetName: string,
 ): { formula: string; dialect: "standard" | "x14" } | null {
@@ -504,7 +504,7 @@ function stateDataValidationListToCore(
 
 export function stateDataValidationsToCore(
   sheet: Worksheet,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
 ): XlsxCoreDataValidationRecord[] {
   const normalized = normalizeDataValidationRules(sheet.dataValidationRules) ?? [];

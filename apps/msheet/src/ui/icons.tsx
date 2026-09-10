@@ -112,89 +112,53 @@ function FormatTextIcon({
   );
 }
 
-export function UndoIcon() {
-  return <TablerToolbarIcon icon={IconArrowBackUp} />;
+function toolbarIcon(icon: Parameters<typeof TablerToolbarIcon>[0]["icon"], size = TOOLBAR_ICON_SIZE, stroke = TOOLBAR_ICON_STROKE) {
+  return function ToolbarIcon({className = ""}: {className?: string} = {}) {
+    return <TablerToolbarIcon icon={icon} size={size} stroke={stroke} className={className} />;
+  };
 }
 
-export function RedoIcon() {
-  return <TablerToolbarIcon icon={IconArrowForwardUp} />;
-}
+export const UndoIcon = /* @__PURE__ */ toolbarIcon(IconArrowBackUp);
 
-export function CopyIcon() {
-  return <TablerToolbarIcon icon={IconCopy} />;
-}
+export const RedoIcon = /* @__PURE__ */ toolbarIcon(IconArrowForwardUp);
 
-export function CutIcon() {
-  return <TablerToolbarIcon icon={IconCut} />;
-}
+export const CopyIcon = /* @__PURE__ */ toolbarIcon(IconCopy);
 
-export function FormatPainterIcon() {
-  return <TablerToolbarIcon icon={IconBrush} />;
-}
+export const CutIcon = /* @__PURE__ */ toolbarIcon(IconCut);
 
-export function PasteIcon() {
-  return <TablerToolbarIcon icon={IconClipboard} />;
-}
+export const FormatPainterIcon = /* @__PURE__ */ toolbarIcon(IconBrush);
 
-export function PasteSpecialIcon() {
-  return <TablerToolbarIcon icon={IconClipboardText} />;
-}
+export const PasteIcon = /* @__PURE__ */ toolbarIcon(IconClipboard);
 
-export function PasteValuesIcon() {
-  return <TablerToolbarIcon icon={IconClipboardText} />;
-}
+export const PasteSpecialIcon = /* @__PURE__ */ toolbarIcon(IconClipboardText);
 
-export function PasteFormatsIcon() {
-  return <TablerToolbarIcon icon={IconClipboardTypography} />;
-}
+export const PasteValuesIcon = PasteSpecialIcon;
 
-export function PasteFormulasIcon() {
-  return <TablerToolbarIcon icon={IconFunction} />;
-}
+export const PasteFormatsIcon = /* @__PURE__ */ toolbarIcon(IconClipboardTypography);
 
-export function PasteValidationIcon() {
-  return <TablerToolbarIcon icon={IconClipboardCheck} />;
-}
+export const PasteFormulasIcon = /* @__PURE__ */ toolbarIcon(IconFunction);
 
-export function PasteColumnWidthsIcon() {
-  return <TablerToolbarIcon icon={IconColumns} />;
-}
+export const PasteValidationIcon = /* @__PURE__ */ toolbarIcon(IconClipboardCheck);
 
-export function TextToColumnsIcon() {
-  return <TablerToolbarIcon icon={IconColumns} />;
-}
+export const PasteColumnWidthsIcon = /* @__PURE__ */ toolbarIcon(IconColumns);
 
-export function TrimWhitespaceIcon() {
-  return <TablerToolbarIcon icon={IconEraser} />;
-}
+export const TextToColumnsIcon = PasteColumnWidthsIcon;
 
-export function ClearContentIcon() {
-  return <TablerToolbarIcon icon={IconEraser} />;
-}
+export const TrimWhitespaceIcon = /* @__PURE__ */ toolbarIcon(IconEraser);
 
-export function HideIcon() {
-  return <TablerToolbarIcon icon={IconEyeOff} />;
-}
+export const ClearContentIcon = TrimWhitespaceIcon;
 
-export function ShowIcon() {
-  return <TablerToolbarIcon icon={IconEye} />;
-}
+export const HideIcon = /* @__PURE__ */ toolbarIcon(IconEyeOff);
 
-export function FilterIcon() {
-  return <TablerToolbarIcon icon={IconFilter} />;
-}
+export const ShowIcon = /* @__PURE__ */ toolbarIcon(IconEye);
 
-export function TimelineIcon() {
-  return <TablerToolbarIcon icon={IconCalendarEvent} />;
-}
+export const FilterIcon = /* @__PURE__ */ toolbarIcon(IconFilter);
 
-export function TableCreateIcon() {
-  return <TablerToolbarIcon icon={IconTablePlus} />;
-}
+export const TimelineIcon = /* @__PURE__ */ toolbarIcon(IconCalendarEvent);
 
-export function ChartIcon() {
-  return <TablerToolbarIcon icon={IconChartBar} />;
-}
+export const TableCreateIcon = /* @__PURE__ */ toolbarIcon(IconTablePlus);
+
+export const ChartIcon = /* @__PURE__ */ toolbarIcon(IconChartBar);
 
 export function PivotTableIcon() {
   return (
@@ -228,61 +192,35 @@ export function RangeSelectIcon() {
   return <TablerToolbarIcon icon={IconTable} size={16} stroke={1.8} />;
 }
 
-export function ClearFilterIcon() {
-  return <TablerToolbarIcon icon={IconFilterOff} />;
-}
+export const ClearFilterIcon = /* @__PURE__ */ toolbarIcon(IconFilterOff);
 
-export function FreezePaneIcon() {
-  return <TablerToolbarIcon icon={IconFreezeRowColumn} />;
-}
+export const FreezePaneIcon = /* @__PURE__ */ toolbarIcon(IconFreezeRowColumn);
 
-export function GridlinesIcon() {
-  return <TablerToolbarIcon icon={IconTable} />;
-}
+export const GridlinesIcon = /* @__PURE__ */ toolbarIcon(IconTable);
 
-export function DelimitedTextImportIcon() {
-  return <TablerToolbarIcon icon={IconFileUpload} />;
-}
+export const DelimitedTextImportIcon = /* @__PURE__ */ toolbarIcon(IconFileUpload);
 
-export function DelimitedTextExportIcon() {
-  return <TablerToolbarIcon icon={IconFileDownload} />;
-}
+export const DelimitedTextExportIcon = /* @__PURE__ */ toolbarIcon(IconFileDownload);
 
 export function SearchIcon() {
   return <TablerToolbarIcon icon={IconSearch} size={15} stroke={1.9} className="text-gray-400" />;
 }
 
-export function SortAscendingIcon() {
-  return <TablerToolbarIcon icon={IconSortAZ} />;
-}
+export const SortAscendingIcon = /* @__PURE__ */ toolbarIcon(IconSortAZ);
 
-export function SortDescendingIcon() {
-  return <TablerToolbarIcon icon={IconSortZA} />;
-}
+export const SortDescendingIcon = /* @__PURE__ */ toolbarIcon(IconSortZA);
 
-export function RowInsertAboveIcon() {
-  return <TablerToolbarIcon icon={IconRowInsertTop} />;
-}
+export const RowInsertAboveIcon = /* @__PURE__ */ toolbarIcon(IconRowInsertTop);
 
-export function RowInsertBelowIcon() {
-  return <TablerToolbarIcon icon={IconRowInsertBottom} />;
-}
+export const RowInsertBelowIcon = /* @__PURE__ */ toolbarIcon(IconRowInsertBottom);
 
-export function RowDeleteIcon() {
-  return <TablerToolbarIcon icon={IconRowRemove} />;
-}
+export const RowDeleteIcon = /* @__PURE__ */ toolbarIcon(IconRowRemove);
 
-export function ColumnInsertLeftIcon() {
-  return <TablerToolbarIcon icon={IconColumnInsertLeft} />;
-}
+export const ColumnInsertLeftIcon = /* @__PURE__ */ toolbarIcon(IconColumnInsertLeft);
 
-export function ColumnInsertRightIcon() {
-  return <TablerToolbarIcon icon={IconColumnInsertRight} />;
-}
+export const ColumnInsertRightIcon = /* @__PURE__ */ toolbarIcon(IconColumnInsertRight);
 
-export function ColumnDeleteIcon() {
-  return <TablerToolbarIcon icon={IconColumnRemove} />;
-}
+export const ColumnDeleteIcon = /* @__PURE__ */ toolbarIcon(IconColumnRemove);
 
 export function BoldIcon() {
   return <FormatTextIcon className="font-semibold tracking-[-0.02em]">B</FormatTextIcon>;
@@ -314,61 +252,33 @@ export function StrikethroughIcon() {
   );
 }
 
-export function GearIcon() {
-  return <TablerToolbarIcon icon={IconSettings} />;
-}
+export const GearIcon = /* @__PURE__ */ toolbarIcon(IconSettings);
 
-export function ClearFormattingIcon() {
-  return <TablerToolbarIcon icon={IconClearFormatting} />;
-}
+export const ClearFormattingIcon = /* @__PURE__ */ toolbarIcon(IconClearFormatting);
 
-export function ClearAllIcon() {
-  return <TablerToolbarIcon icon={IconClearAll} />;
-}
+export const ClearAllIcon = /* @__PURE__ */ toolbarIcon(IconClearAll);
 
-export function ConditionalFormatIcon() {
-  return <TablerToolbarIcon icon={IconColorFilter} />;
-}
+export const ConditionalFormatIcon = /* @__PURE__ */ toolbarIcon(IconColorFilter);
 
-export function ColorFilterIcon() {
-  return <TablerToolbarIcon icon={IconColorFilter} />;
-}
+export const ColorFilterIcon = ConditionalFormatIcon;
 
-export function AddIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconPlus} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const AddIcon = /* @__PURE__ */ toolbarIcon(IconPlus, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
-export function DeleteIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconTrash} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const DeleteIcon = /* @__PURE__ */ toolbarIcon(IconTrash, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
-export function MoreIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconDotsVertical} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const MoreIcon = /* @__PURE__ */ toolbarIcon(IconDotsVertical, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
-export function RefreshIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconRefresh} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const RefreshIcon = /* @__PURE__ */ toolbarIcon(IconRefresh, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
-export function MoveIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconArrowsMove} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const MoveIcon = /* @__PURE__ */ toolbarIcon(IconArrowsMove, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
-export function SourceIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconTable} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const SourceIcon = /* @__PURE__ */ toolbarIcon(IconTable, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
-export function DragHandleIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconGripVertical} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const DragHandleIcon = /* @__PURE__ */ toolbarIcon(IconGripVertical, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
-export function MoveUpIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconArrowUp} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const MoveUpIcon = /* @__PURE__ */ toolbarIcon(IconArrowUp, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
-export function MoveDownIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconArrowDown} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const MoveDownIcon = /* @__PURE__ */ toolbarIcon(IconArrowDown, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
 export function TextColorIcon({ color }: { color: string | undefined }) {
   return (
@@ -425,14 +335,8 @@ export function WrapStyleIcon({ value }: { value: CellWrapStyle }) {
   );
 }
 
-export function ChevronDownIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconChevronDown} size={CHEVRON_ICON_SIZE} stroke={CHEVRON_ICON_STROKE} className={className} />;
-}
+export const ChevronDownIcon = /* @__PURE__ */ toolbarIcon(IconChevronDown, CHEVRON_ICON_SIZE, CHEVRON_ICON_STROKE);
 
-export function ChevronRightIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconChevronRight} size={CHEVRON_ICON_SIZE} stroke={CHEVRON_ICON_STROKE} className={className} />;
-}
+export const ChevronRightIcon = /* @__PURE__ */ toolbarIcon(IconChevronRight, CHEVRON_ICON_SIZE, CHEVRON_ICON_STROKE);
 
-export function CheckIcon({ className = "" }: { className?: string } = {}) {
-  return <TablerToolbarIcon icon={IconCheck} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
-}
+export const CheckIcon = /* @__PURE__ */ toolbarIcon(IconCheck, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);

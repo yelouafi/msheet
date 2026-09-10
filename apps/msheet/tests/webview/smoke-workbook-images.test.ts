@@ -5,10 +5,10 @@ test("imported embedded images decode and persist in the replacement grid", asyn
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {});
       const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 160;
@@ -28,7 +28,7 @@ test("imported embedded images decode and persist in the replacement grid", asyn
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-image-resize-object-1-se"]')`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-images-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await waitForExpression(view, `document.body.textContent.includes('Saved')`, "true");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, decoded, "true");
   } catch (error) {await captureFailure(view, "workbook-images"); throw error;}
 }, 60_000);

@@ -47,6 +47,31 @@ describe("delimited text import/export helpers", () => {
       .toThrow(DelimitedTextParseError);
   });
 
+  it("bounds empty fields and records while accepting the exact field limit", () => {
+    for (const delimiter of [",", "\t"] as const) {
+      const text = `${delimiter}\r\n${delimiter}`;
+      expect(parseDelimitedText(text, {delimiter, maxFields: 4})).toEqual([["", ""], ["", ""]]);
+      expect(() => parseDelimitedText(text, {delimiter, maxFields: 3}))
+        .toThrow(expect.objectContaining({code: "fieldLimit", offset: text.length}));
+      expect(() => parseDelimitedText(`${delimiter}${delimiter}\"unterminated`, {delimiter, maxFields: 1}))
+        .toThrow(expect.objectContaining({code: "fieldLimit", offset: 1}));
+    }
+    expect(parseDelimitedText("", {delimiter: ",", maxFields: 0})).toEqual([]);
+    expect(() => parseDelimitedText("\n", {delimiter: ",", maxFields: 0}))
+      .toThrow(expect.objectContaining({code: "fieldLimit"}));
+    expect(parseDelimitedText("\"a,b\nc\"", {delimiter: ",", maxFields: 1})).toEqual([["a,b\nc"]]);
+  });
+
+  it("checks text length before parsing and rejects invalid limit configuration", () => {
+    expect(parseDelimitedText("a,b", {delimiter: ",", maxLength: 3})).toEqual([["a", "b"]]);
+    expect(() => parseDelimitedText("\"abc", {delimiter: ",", maxLength: 3}))
+      .toThrow(expect.objectContaining({code: "textLimit", offset: 3}));
+    for (const limit of [-1, 0.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => parseDelimitedText("", {delimiter: ",", maxLength: limit})).toThrow(TypeError);
+      expect(() => parseDelimitedText("", {delimiter: ",", maxFields: limit})).toThrow(TypeError);
+    }
+  });
+
   it("serializes CSV with deterministic line endings and escaping", () => {
     expect(serializeDelimitedText([
       ["Name", "Note"],

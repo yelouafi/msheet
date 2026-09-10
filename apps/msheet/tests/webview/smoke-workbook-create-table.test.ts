@@ -5,7 +5,7 @@ test("replacement toolbar creates a table with rendered filter headers", async (
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();

@@ -2497,7 +2497,7 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
     await user.click(within(container).getByRole("button", { name: "Collapse inspector" }));
 
     const rail = within(container).getByTestId("inspector-rail");
-    expect(rail.className).toContain("w-9");
+    expect(rail.style.width).toBe("36px");
     expect(within(rail).getByRole("button", { name: "Expand inspector" })).toBeTruthy();
 
     await user.click(within(rail).getByRole("button", { name: "Expand inspector" }));

@@ -1247,7 +1247,7 @@ export function ChartEditorPanelView({
                     onChange={(color) =>
                       actions.setCategoryColor(activeViewModel.objectId, category.index, color)}
                     onRememberCustomColor={(color) => {
-                      actions.rememberCustomColor(color);
+                      return actions.rememberCustomColor(color);
                     }}
                   />
                 </div>

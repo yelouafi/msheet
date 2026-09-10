@@ -1,4 +1,5 @@
-import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {useLayoutEffect, useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookFormulaBarReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
 import {FormulaAutocompleteMenu, type FormulaAutocompleteMenuPlacement} from "./FormulaAutocompleteMenu";
@@ -17,8 +18,7 @@ export function WorkbookFormulaBar({session, controller, displayLanguage, onOutc
   const [focused, setFocused] = useState(false);
   const [placement, setPlacement] = useState<FormulaAutocompleteMenuPlacement | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const mounted = useRef(true), cancelledComposition = useRef(false);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const mounted = useMountedRef(), cancelledComposition = useRef(false);
   const composition = useRef<{edit: typeof snapshot.editing; cancelled: boolean} | null>(null);
   const [compositionText, setCompositionText] = useState<string | null>(null);
   const observe = (operation: Promise<WorkbookInteractionResult>, restore = false) => {
@@ -38,10 +38,11 @@ export function WorkbookFormulaBar({session, controller, displayLanguage, onOutc
   }, [snapshot.editing]);
   const update = (input: HTMLTextAreaElement) => observe(controller.dispatch({kind: "editInput", input: input.value,
     selectionStart: input.selectionStart, selectionEnd: input.selectionEnd}));
+  // A handled key can publish new text before React reports the old DOM caret.
   const syncSelection = () => {
     const input = inputRef.current, edit = session.snapshot().editing;
     if (composition.current && composition.current.edit !== edit) {composition.current.cancelled = true; setCompositionText(null);}
-    if (input && edit && !composition.current && (input.selectionStart !== edit.selectionStart || input.selectionEnd !== edit.selectionEnd))
+    if (input && document.activeElement === input && edit && input.value === edit.input && !composition.current && (input.selectionStart !== edit.selectionStart || input.selectionEnd !== edit.selectionEnd))
       observe(controller.dispatch({kind: "editSelection", start: input.selectionStart, end: input.selectionEnd}));
   };
   const assist = model.assist.status === "available" ? model.assist : null;

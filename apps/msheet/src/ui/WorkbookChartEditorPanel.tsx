@@ -3,9 +3,9 @@ import {createWorkbookChartEditor, type WorkbookSession} from "./spreadsheet-ui-
 import {ChartEditorPanelView, type ChartEditorPanelModel} from "./ChartEditorPanelView";
 import type {DisplayLanguageSetting} from "./display-language";
 
-export function WorkbookChartEditorPanel({session, objectId, displayLanguage, onClose, returnFocusToGrid}: {
+export function WorkbookChartEditorPanel({session, objectId, displayLanguage, onClose, onCollapse, returnFocusToGrid}: {
   session: WorkbookSession; objectId: string; displayLanguage?: DisplayLanguageSetting;
-  onClose: () => void; returnFocusToGrid: () => void;
+  onClose: () => void; onCollapse?: () => void; returnFocusToGrid: () => void;
 }) {
   useSyncExternalStore(session.subscribe, session.snapshot);
   const [binding, setBinding] = useState<{session: WorkbookSession; editor: ReturnType<typeof createWorkbookChartEditor>}>();
@@ -28,5 +28,5 @@ export function WorkbookChartEditorPanel({session, objectId, displayLanguage, on
   if (!current || !editor || !commands || !selectionService || !model) return null;
   return <ChartEditorPanelView model={{actions: commands, viewModel: model, referenceCommands: editor.referenceCommands}}
     selection={editor.commands.getCurrentSelection()} selectionService={selectionService} displayLanguage={displayLanguage}
-    onCollapse={() => {commands.close(); returnFocusToGrid();}} returnFocusToGrid={returnFocusToGrid} />;
+    onCollapse={onCollapse ?? (() => {commands.close(); returnFocusToGrid();})} returnFocusToGrid={returnFocusToGrid} />;
 }

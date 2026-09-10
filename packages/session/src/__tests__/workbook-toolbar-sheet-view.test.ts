@@ -42,3 +42,15 @@ it("reflects gridlines, one-axis presets and edit availability without mutating 
   expect(editing.freeze.options.every(option => !option.enabled)).toBe(true);
   session.dispose();
 });
+
+it("describes split preparation through an explicit unfreeze command", async () => {
+  const session = createWorkbookSession({}, () => {});
+  expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).split).toEqual({enabled: true, prepareCommand: null});
+  await session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 1, cols: 1});
+  const split = getWorkbookToolbarSheetViewReadModel(session.snapshot()).split;
+  expect(split).toEqual({enabled: true, prepareCommand: {kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 0, cols: 0}});
+  session.beginEdit("draft"); expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).split.enabled).toBe(false);
+  session.cancelEdit(); await session.execute(split.prepareCommand!);
+  session.beginEdit("draft"); expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).split).toEqual({enabled: true, prepareCommand: null});
+  session.dispose();
+});

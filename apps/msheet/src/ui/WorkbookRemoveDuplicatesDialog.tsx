@@ -1,3 +1,4 @@
+import {useMountedRef} from "./use-mounted-ref";
 import {useEffect, useId, useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookRemoveDuplicatesReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
@@ -16,10 +17,10 @@ export function WorkbookRemoveDuplicatesDialog({session, displayLanguage, onClos
   const [pending, setPending] = useState(false), [error, setError] = useState<string>();
   const [result, setResult] = useState<WorkbookDuplicateRemovalResult>();
   const {t} = getUiStrings(displayLanguage), titleId = useId(), first = useRef<HTMLInputElement>(null), submitButton = useRef<HTMLButtonElement>(null);
-  const busy = useRef(false), mounted = useRef(true);
+  const busy = useRef(false), mounted = useMountedRef();
   const stale = current.workbook.revision !== source.workbook.revision;
   const close = () => {onClose(); returnFocusToGrid();};
-  useEffect(() => {mounted.current = true; first.current?.focus(); return () => {mounted.current = false;};}, []);
+  useEffect(() => {first.current?.focus();}, []);
   useEffect(() => {if (result) submitButton.current?.focus();}, [result]);
   const submit = async () => {
     if (busy.current || stale || !model.command) return;

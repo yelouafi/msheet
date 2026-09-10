@@ -1,3 +1,4 @@
+import {useMountedRef} from "./use-mounted-ref";
 import {useEffect, useRef, useState} from "react";
 import {createWorkbookPivotInsertion, type WorkbookSession} from "./spreadsheet-ui-session";
 import {getUiStrings} from "./ui-messages";
@@ -13,9 +14,9 @@ function Content({insertion, onClose, returnFocusToGrid, displayLanguage}: {inse
   const [mode, setMode] = useState<"newSheet" | "existingSheet">("newSheet"), [anchor, setAnchor] = useState("A1");
   const [sheetId, setSheetId] = useState(model.enabled ? model.sourceSheetId : "");
   const [automatic, setAutomatic] = useState(false), [pending, setPending] = useState(false), [error, setError] = useState<string>();
-  const active = useRef(true), busy = useRef(false), form = useRef<HTMLFormElement>(null);
+  const active = useMountedRef(), busy = useRef(false), form = useRef<HTMLFormElement>(null);
   const close = () => {if (busy.current) return; onClose(); returnFocusToGrid();};
-  useEffect(() => {active.current = true; form.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus(); return () => {active.current = false;};}, []);
+  useEffect(() => {form.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();}, []);
   const submit = async () => {
     if (!model.enabled || busy.current) return;
     busy.current = true; setPending(true); setError(undefined);

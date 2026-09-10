@@ -1,9 +1,12 @@
 import { expect, it, vi } from "vitest";
 import * as api from "@msheet/workbook-runtime";
+import * as validation from "@msheet/workbook-runtime/validation";
 import type { WorkbookCommand, WorkbookHistoryChange, WorkbookRuntime } from "@msheet/workbook-runtime";
 
-it("exports only semantic factories, range document adapters and the identifiable read-budget error at runtime", () => {
-  expect(Object.keys(api).sort()).toEqual(["CalculationLimitError", "captureWorkbookFormulaFunctionPacks", "createWorkbookRangeDocumentImportTask", "createWorkbookRuntime", "exportWorkbookRangeDocument", "importWorkbookRangeDocument", "importWorkbookRangeDocuments", "importWorkbookRuntime", "loadWorkbookRuntime"]);
+it("exports only semantic factories, document validation, range document adapters and the identifiable read-budget error at runtime", () => {
+  expect(Object.keys(api).sort()).toEqual(["CalculationLimitError", "captureWorkbookFormulaFunctionPacks", "captureWorkbookNumericBackend", "createWorkbookRangeDocumentImportTask", "createWorkbookRuntime", "exportWorkbookRangeDocument", "importWorkbookRangeDocument", "importWorkbookRangeDocuments", "importWorkbookRuntime", "loadWorkbookRuntime", "validateWorkbookDocument"]);
+  expect(Object.keys(validation)).toEqual(["validateWorkbookDocument"]);
+  expect(validation.validateWorkbookDocument).toBe(api.validateWorkbookDocument);
   const runtime: WorkbookRuntime = api.createWorkbookRuntime({}, () => {});
   expect(Object.keys(runtime).sort()).toEqual(["cancelPendingCommands", "checkCellShift", "dispose", "execute", "pendingCommandCount", "restore", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
   expect(Object.getPrototypeOf(runtime)).toBe(Object.prototype);

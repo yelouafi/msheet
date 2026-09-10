@@ -20,7 +20,7 @@ import type {
 } from "@msheet/core/types";
 import {normalizeWorksheetPrintSettings} from "@msheet/core/print-settings";
 import {normalizeWorksheetProtection} from "@msheet/core/protection";
-import type {WorkbookDocument} from "@msheet/workbook";
+import type {XlsxBridgeDocument} from "./xlsx-bridge-document";
 import {
   normalizeSpreadsheetFormula,
   readXlsx,
@@ -99,9 +99,9 @@ import {
 } from "./xlsx-codec-validations";
 
 export interface ParsedXlsxWorkbook {
-  document: WorkbookDocument;
+  document: XlsxBridgeDocument;
   /** @deprecated Use document. */
-  state: WorkbookDocument;
+  state: XlsxBridgeDocument;
   warnings: XlsxCompatibilityWarning[];
 }
 
@@ -731,7 +731,7 @@ function coreDefinedNamesToState(
 function coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
-): WorkbookDocument {
+): XlsxBridgeDocument {
   const sheets: Record<string, Worksheet> = {};
   const sheetOrder: string[] = [];
   let rows = DEFAULT_ROWS;
@@ -824,7 +824,7 @@ function absoluteRangeReference(namedRange: NamedRange): string {
 }
 
 function stateDefinedNamesToCore(
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
 ): XlsxCoreDefinedNameRecord[] {
   const sheetIndexById = new Map(state.sheetOrder.map((sheetId, index) => [sheetId, index]));
@@ -910,7 +910,7 @@ function stateDefinedNamesToCore(
 
 function stateHyperlinksToCore(
   sheet: Worksheet,
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
 ): XlsxCoreHyperlinkRecord[] {
   const result: XlsxCoreHyperlinkRecord[] = [];
@@ -1039,7 +1039,7 @@ function stateWorksheetToCore(
   sheetId: string,
   sheet: Worksheet,
   tables: readonly XlsxCoreTableRecord[],
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
   styleRegistry: CoreStyleRegistry,
   differentialStyleRegistry: CoreDifferentialStyleRegistry,
@@ -1238,7 +1238,7 @@ function stateWorksheetToCore(
 }
 
 function stateToCoreWorkbook(
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
   pivotCaptures?: ReadonlyMap<string, XlsxPivotExportCapture>,
 ): XlsxCoreWorkbookRecord {
@@ -1336,7 +1336,7 @@ export async function parseXlsxWorkbook(
 }
 
 export async function serializeXlsxWorkbook(
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   pivotCaptures?: ReadonlyMap<string, XlsxPivotExportCapture>,
 ): Promise<SerializedXlsxWorkbook> {
   const warnings = new WarningBag();

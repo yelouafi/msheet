@@ -1,4 +1,4 @@
-import type { WorkbookDocument } from "@msheet/workbook";
+import type {NativeWorkbookDocumentV1} from "./legacy-native-document";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
 import { isValidNamedRangeName } from "@msheet/core/named-ranges";
@@ -14,21 +14,21 @@ export const NATIVE_WORKBOOK_VERSION = 1;
 export interface NativeWorkbookEnvelopeV1 {
   format: typeof NATIVE_WORKBOOK_FORMAT;
   version: typeof NATIVE_WORKBOOK_VERSION;
-  document: WorkbookDocument;
+  document: NativeWorkbookDocumentV1;
 }
 
 interface NativeWorkbookEnvelopeV0 {
   format: typeof NATIVE_WORKBOOK_FORMAT;
   version: 0;
-  workbook: WorkbookDocument;
+  workbook: NativeWorkbookDocumentV1;
 }
 
 export interface ParsedNativeWorkbook {
   envelope: NativeWorkbookEnvelopeV1;
   migratedFromVersion: number | null;
-  document: WorkbookDocument;
+  document: NativeWorkbookDocumentV1;
   /** @deprecated Use document. */
-  state: WorkbookDocument;
+  state: NativeWorkbookDocumentV1;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -247,7 +247,7 @@ function validateWorksheetProtection(
   }
 }
 
-function validatePersistedState(value: unknown): asserts value is WorkbookDocument {
+function validatePersistedState(value: unknown): asserts value is NativeWorkbookDocumentV1 {
   assertRecord(value, "Workbook document");
   assertRecord(value.sheets, "Workbook sheets");
   if (!Array.isArray(value.sheetOrder) || value.sheetOrder.length === 0) {
@@ -551,7 +551,7 @@ function migrateEnvelope(value: unknown): {
 }
 
 export function createNativeWorkbookEnvelope(
-  document: WorkbookDocument,
+  document: NativeWorkbookDocumentV1,
 ): NativeWorkbookEnvelopeV1 {
   validatePersistedState(document);
   return {
@@ -561,7 +561,7 @@ export function createNativeWorkbookEnvelope(
   };
 }
 
-export function serializeNativeWorkbook(document: WorkbookDocument): string {
+export function serializeNativeWorkbook(document: NativeWorkbookDocumentV1): string {
   return `${JSON.stringify(createNativeWorkbookEnvelope(document), null, 2)}\n`;
 }
 

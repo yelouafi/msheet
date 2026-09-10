@@ -17,6 +17,8 @@ import {
   type XlsxCoreWorkbookRecord,
 } from "@msheet/xlsx";
 import { SpreadsheetEngine } from "@msheet/workbook";
+import {RuntimeWorkbookXlsxAdapter} from "../runtime";
+import {expectRuntimeAdapterParity} from "./fixtures/runtime-adapter-parity";
 
 const SPREADSHEETML_NAMESPACE =
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -62,6 +64,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(state);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
     const sourceImage = state.sheetObjects["image-1"]!;
     if (sourceImage.kind !== "image") throw new Error("Expected an image fixture.");
@@ -118,6 +121,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const stylesXml = new TextDecoder().decode(archive.parts.get("xl/styles.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
 
     expect(serialized.warnings).toEqual([]);
     expect(stylesXml).toContain(
@@ -138,6 +142,7 @@ describe("XLSX workbook mapping", () => {
       archive.parts.get("xl/worksheets/sheet1.xml"),
     );
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const parsedSheetId = parsed.state.sheetOrder[0]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -267,6 +272,7 @@ describe("XLSX workbook mapping", () => {
     };
     const serialized = await serializeXlsxWorkbook(state);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
     expect(parsed.state.sheets["sheet-1"]?.cells["3,2"]?.commentThread)
@@ -349,6 +355,11 @@ describe("XLSX workbook mapping", () => {
       criteria: { 0: { type: "equals", value: "Tea" } },
       sort: { kind: "value", col: 2, order: "asc" },
     });
+    // The raw mapping fixture above intentionally omitted its custom total cell.
+    // Compare coherent totals while retaining actual calculated-column overrides.
+    state.sheets[sheetId]!.cells["3,1"] = {input: '=COUNTIF(SalesData[Qty],">0")',
+      value: {kind: "number", value: 2}, source: {kind: "formula"}};
+    await expectRuntimeAdapterParity((await serializeXlsxWorkbook(state)).bytes);
   });
 
   it("round-trips nested row and column outlines with collapsed state", async () => {
@@ -368,6 +379,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const worksheetXml = new TextDecoder().decode(archive.parts.get("xl/worksheets/sheet1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -553,6 +565,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(state);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -738,6 +751,7 @@ describe("XLSX workbook mapping", () => {
       .dataValidationRules!;
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restoredRules = parsed.state.sheets[parsed.state.sheetOrder[0]!]!
       .dataValidationRules!;
     const projectRules = (
@@ -804,6 +818,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(source);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -846,6 +861,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(source);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -890,6 +906,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -927,6 +944,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -954,6 +972,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
 
     expect(serialized.warnings).toEqual([{
       code: "data-validation",
@@ -1067,6 +1086,7 @@ describe("XLSX workbook mapping", () => {
       archive.parts.get("xl/worksheets/sheet1.xml"),
     );
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
 
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
@@ -1253,6 +1273,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1339,6 +1360,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1443,6 +1465,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([{
@@ -1528,6 +1551,7 @@ describe("XLSX workbook mapping", () => {
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const archive = await readOoxmlArchive(serialized.bytes);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
 
     expect(serialized.warnings).toEqual([{
       code: "charts",
@@ -1593,6 +1617,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1661,6 +1686,7 @@ describe("XLSX workbook mapping", () => {
       firstArchive.parts.get("xl/charts/chart1.xml"),
     );
     const firstImport = await parseXlsxWorkbook(firstExport.bytes);
+    await expectRuntimeAdapterParity(firstExport.bytes);
     const firstObject = Object.values(firstImport.state.sheetObjects ?? {})[0];
     if (firstObject?.kind !== "chart") throw new Error("Expected an imported Bubble chart.");
     const firstRestored = new SpreadsheetEngine({
@@ -1742,6 +1768,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1822,6 +1849,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1949,6 +1977,7 @@ describe("XLSX workbook mapping", () => {
       firstArchive.parts.get("xl/charts/chart1.xml"),
     );
     const firstImport = await parseXlsxWorkbook(firstExport.bytes);
+    await expectRuntimeAdapterParity(firstExport.bytes);
     const firstObject = Object.values(firstImport.state.sheetObjects ?? {})[0];
     if (firstObject?.kind !== "chart") throw new Error("Expected an imported Bubble chart.");
     const firstRestored = new SpreadsheetEngine({
@@ -2051,6 +2080,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(chartXml).toContain("'Metadata'!$C$1");
@@ -2130,6 +2160,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(restored).toMatchObject({
@@ -2265,6 +2296,7 @@ describe("XLSX workbook mapping", () => {
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const archive = await readOoxmlArchive(serialized.bytes);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([{
@@ -2342,6 +2374,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([{
@@ -2496,6 +2529,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
 
     expect(serialized.warnings).toEqual([]);
@@ -2563,6 +2597,7 @@ describe("XLSX workbook mapping", () => {
         message: `A logarithmic chart axis base outside Excel's supported 2–1000 range was normalized from ${invalidBase} to 10.`,
       }));
       const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
       const chart = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
       expect(chart?.axes?.primaryValue).toMatchObject({
         logarithmic: true,
@@ -2576,6 +2611,7 @@ describe("XLSX workbook mapping", () => {
         warning.message.includes("logarithmic chart axis base")
       ))).toBe(false);
       const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
       const chart = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
       expect(chart?.axes?.primaryValue).toMatchObject({
         logarithmic: true,
@@ -2607,6 +2643,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -2639,6 +2676,7 @@ describe("XLSX workbook mapping", () => {
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([{
@@ -2880,6 +2918,11 @@ describe("XLSX workbook mapping", () => {
       end: { row: 7, col: 2 },
     });
 
+    const runtimeAdapter = new RuntimeWorkbookXlsxAdapter();
+    const runtimeImport = await runtimeAdapter.import(first.bytes);
+    const runtimeExport = await runtimeAdapter.export(runtimeImport.document);
+    const runtimeDecoded = await parseXlsxWorkbook(runtimeExport.bytes);
+    expect(runtimeDecoded.document).toEqual(parsed.document);
   });
 
   it("canonicalizes shared formulas and maps legacy arrays into spill state", async () => {

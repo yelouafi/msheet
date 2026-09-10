@@ -49,3 +49,17 @@ it("opens XLSX by extension or MIME type and retains diagnostics without losing 
   expect(host.session.snapshot()).toBe(before); expect(files.diagnostics).toBe(diagnostics);
   source.dispose(); files.dispose(); host.dispose();
 });
+
+
+it("ignores a delayed open after New workbook and accepts a subsequent open", async () => {
+  const {host, files, file} = await setup();
+  let release!: (buffer: ArrayBuffer) => void;
+  const opening = files.open({...file, arrayBuffer: () => new Promise<ArrayBuffer>(resolve => {release = resolve;})});
+  const blank = host.createNewWorkbook(); files.cancelPending();
+  await blank.pasteText("new workbook edit");
+  const before = blank.snapshot(); release(await file.arrayBuffer());
+  expect(await opening).toBeNull(); expect(host.session).toBe(blank); expect(blank.snapshot()).toBe(before);
+  expect(await files.open(file)).toBe(host.session);
+  expect(host.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("new");
+  files.dispose(); host.dispose(); await host.flush();
+});

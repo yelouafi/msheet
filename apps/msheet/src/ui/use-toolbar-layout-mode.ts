@@ -26,6 +26,7 @@ function getInitialLayoutMode(): ToolbarLayoutMode {
 
 export function useToolbarLayoutMode(
   contentRef: RefObject<HTMLDivElement | null>,
+  contentVersion?: unknown,
 ): ToolbarLayoutMode {
   const [mode, setMode] = useState<ToolbarLayoutMode>(getInitialLayoutMode);
   const requiredWidthsRef = useRef<Partial<Record<ToolbarLayoutMode, number>>>({});
@@ -61,7 +62,7 @@ export function useToolbarLayoutMode(
 
   useLayoutEffect(() => {
     measure();
-  }, [measure]);
+  }, [measure, contentVersion]);
 
   useLayoutEffect(() => {
     const content = contentRef.current;

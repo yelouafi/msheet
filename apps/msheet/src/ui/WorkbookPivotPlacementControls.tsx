@@ -4,11 +4,11 @@ import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 type Placement = WorkbookPivotEditorReadModel["placement"];
 export function WorkbookPivotPlacementControls({placement, duplicate, owner, onCommand, displayLanguage}: {
-  placement: Placement; duplicate?: {target: WorkbookPivotEditorReadModel["duplicateTarget"]; name: string}; owner: object; onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>; displayLanguage?: DisplayLanguageSetting;
+  placement: Placement; duplicate?: {target: WorkbookPivotEditorReadModel["duplicateTarget"]; name: string; anchor: string}; owner: object; onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>; displayLanguage?: DisplayLanguageSetting;
 }) {
   const {t} = getUiStrings(displayLanguage), active = useRef(owner); active.current = owner;
   const [draft, setDraft] = useState<{owner: object; target: Placement["target"] | WorkbookPivotEditorReadModel["duplicateTarget"]; sheetId: string; anchor: string; name: string}>();
-  const current = draft?.owner === owner ? draft : {owner, target: duplicate ? duplicate.target : placement.target, sheetId: placement.sheetId, anchor: placement.anchor, name: duplicate?.name ?? ""};
+  const current = draft?.owner === owner ? draft : {owner, target: duplicate ? duplicate.target : placement.target, sheetId: placement.sheetId, anchor: duplicate ? duplicate.anchor : placement.anchor, name: duplicate?.name ?? ""};
   return <details className="text-xs" data-testid={duplicate ? "workbook-pivot-duplicate" : "workbook-pivot-placement"}>
     <summary className="cursor-pointer py-1 font-medium">{t(duplicate ? "pivotTable.duplicateTitle" : "pivotTable.moveTitle")}</summary>
     <form className="flex flex-col gap-2 py-1" onSubmit={event => {event.preventDefault(); if (current.target) {

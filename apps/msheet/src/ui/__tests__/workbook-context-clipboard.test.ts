@@ -63,3 +63,43 @@ it("reports unavailable clipboard writes and ignores changed paste destinations"
   await expect(runWorkbookContextClipboard("paste", controller, () => current, () => {})).rejects.toThrow("destination changed");
   expect(session.snapshot().history.undoDepth).toBe(0); controller.dispose(); session.dispose();
 });
+it("cuts a canvas range through native copy transport without converting it into a copy", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  await session.pasteText("2\t=A1*2"); session.goTo("B1"); const before = session.snapshot().workbook.document();
+  const values = new Map<string, string>();
+  const ordinaryCopy = (event: Event) => {handleWorkbookTextCopyEvent(event as unknown as Parameters<typeof handleWorkbookTextCopyEvent>[0], controller, "grid");};
+  document.addEventListener("copy", ordinaryCopy);
+  const exec = vi.fn((mode: string) => {
+    if (mode !== "copy") return false;
+    const event = new Event("copy", {bubbles: true, cancelable: true});
+    Object.defineProperty(event, "clipboardData", {value: {setData: (type: string, text: string) => values.set(type, text)}});
+    document.dispatchEvent(event); expect(event.defaultPrevented).toBe(true); return true;
+  });
+  Object.defineProperty(document, "execCommand", {configurable: true, value: exec});
+  try {
+    await runWorkbookContextClipboard("cut", controller, () => true, () => {});
+    expect(exec).toHaveBeenCalledWith("copy"); expect(session.snapshot().clipboard?.mode).toBe("cut");
+    expect(session.snapshot().workbook.document()).toEqual(before); expect(values.has("application/x-msheet-capture")).toBe(true);
+    document.removeEventListener("copy", ordinaryCopy);
+    const captured = session.snapshot(); document.dispatchEvent(new Event("copy", {bubbles: true, cancelable: true})); expect(session.snapshot()).toBe(captured);
+    vi.stubGlobal("navigator", {clipboard: {read: async () => [{types: [...values.keys()], getType: async (type: string) => ({text: async () => values.get(type)!})}]}});
+    session.goTo("D2"); expect((await runWorkbookContextClipboard("paste", controller, () => true, () => {}))?.status).toBe("committed");
+    expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})).toBeUndefined();
+    expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 3})).toMatchObject({input: "=A1*2", value: {kind: "number", value: 4}});
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  } finally {document.removeEventListener("copy", ordinaryCopy); controller.dispose(); session.dispose();}
+});
+it("cleans up the cut listener after native failure and rejects a target changed during focus", async () => {
+  const session = createWorkbookSession({}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  const exec = vi.fn(() => {throw Error("Native write failed");});
+  Object.defineProperty(document, "execCommand", {configurable: true, value: exec});
+  try {
+    await expect(runWorkbookContextClipboard("cut", controller, () => true, () => {})).rejects.toThrow("Native write failed");
+    const before = session.snapshot(), event = new Event("copy", {cancelable: true});
+    Object.defineProperty(event, "clipboardData", {value: {setData() {}}}); document.dispatchEvent(event);
+    expect(session.snapshot()).toBe(before);
+    let current = true;
+    await expect(runWorkbookContextClipboard("cut", controller, () => current, () => {current = false;})).rejects.toThrow("selection changed");
+    expect(exec).toHaveBeenCalledTimes(1);
+  } finally {controller.dispose(); session.dispose();}
+});

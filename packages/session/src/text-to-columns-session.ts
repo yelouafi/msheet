@@ -15,7 +15,10 @@ import type {
   WorkbookReadView,
 } from "@msheet/workbook";
 
-export type SpreadsheetTextToColumnsQuote = "double" | "single" | "none";
+import {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError} from "@msheet/core/text-to-columns";
+import type {SpreadsheetTextToColumnsQuote} from "@msheet/core/text-to-columns";
+export {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError} from "@msheet/core/text-to-columns";
+export type {SpreadsheetTextToColumnsQuote, SpreadsheetTextToColumnsParseOptions, SpreadsheetTextToColumnsParseErrorCode} from "@msheet/core/text-to-columns";
 
 export interface SpreadsheetTextToColumnsDestinationInput {
   anchor: string;
@@ -103,30 +106,6 @@ export interface SpreadsheetTextToColumnsResult {
   writeResult?: CellWriteResult;
 }
 
-export interface SpreadsheetTextToColumnsParseOptions {
-  delimiter: string;
-  quote: SpreadsheetTextToColumnsQuote;
-}
-
-export type SpreadsheetTextToColumnsParseErrorCode =
-  | "invalidDelimiter"
-  | "delimiterMatchesQuote"
-  | "unterminatedQuote";
-
-export class SpreadsheetTextToColumnsParseError extends Error {
-  constructor(
-    readonly code: SpreadsheetTextToColumnsParseErrorCode,
-    readonly offset: number,
-  ) {
-    super(code === "unterminatedQuote"
-      ? "The source text contains an unterminated quoted field."
-      : code === "delimiterMatchesQuote"
-        ? "The delimiter and quote character must be different."
-        : "The delimiter must contain exactly one character.");
-    this.name = "SpreadsheetTextToColumnsParseError";
-  }
-}
-
 export interface TextToColumnsSessionState {
   activeSheetId: string;
   editingCell: CellCoord | null;
@@ -206,65 +185,6 @@ function quoteCharacter(quote: SpreadsheetTextToColumnsQuote): string | null {
 
 function isSingleCharacter(value: string): boolean {
   return Array.from(value).length === 1;
-}
-
-/** Splits one cell into columns while honoring the selected text qualifier. */
-export function parseTextToColumnsRow(
-  text: string,
-  options: SpreadsheetTextToColumnsParseOptions,
-): string[] {
-  if (!isSingleCharacter(options.delimiter)) {
-    throw new SpreadsheetTextToColumnsParseError("invalidDelimiter", 0);
-  }
-  const quote = quoteCharacter(options.quote);
-  if (quote === options.delimiter) {
-    throw new SpreadsheetTextToColumnsParseError("delimiterMatchesQuote", 0);
-  }
-
-  const fields: string[] = [];
-  let field = "";
-  let quoteState: "none" | "open" | "closed" = "none";
-  let index = 0;
-
-  const pushField = () => {
-    fields.push(field);
-    field = "";
-    quoteState = "none";
-  };
-
-  while (index < text.length) {
-    if (quote && text.startsWith(quote, index)) {
-      if (quoteState === "open") {
-        if (text.startsWith(quote, index + quote.length)) {
-          field += quote;
-          index += quote.length * 2;
-          continue;
-        }
-        quoteState = "closed";
-      } else if (quoteState === "none" && field.length === 0) {
-        quoteState = "open";
-      } else {
-        field += quote;
-      }
-      index += quote.length;
-      continue;
-    }
-
-    if (text.startsWith(options.delimiter, index) && quoteState !== "open") {
-      pushField();
-      index += options.delimiter.length;
-      continue;
-    }
-
-    field += text[index];
-    index += 1;
-  }
-
-  if (quoteState === "open") {
-    throw new SpreadsheetTextToColumnsParseError("unterminatedQuote", text.length);
-  }
-  pushField();
-  return fields;
 }
 
 function formatRangeLabel(range: SelectionRange): string {

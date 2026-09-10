@@ -70,14 +70,14 @@ it("can edit the remaining name after deleting a selected name", async () => {
   view.unmount(); session.dispose();
 });
 
-it("finishes range picking safely when the original selection no longer fits", async () => {
+it("restores range picking within the fixed grid after deleting the original rows", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   session.goTo("A10");
   const view = render(<WorkbookNamedRangeManagerDialog session={session} displayLanguage="en" onClose={vi.fn()} returnFocusToGrid={vi.fn()} />);
   fireEvent.click(view.getByTestId("named-range-reference-pick"));
   await act(async () => {await session.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "row", operation: "delete", index: 5, count: 5});});
   fireEvent.keyDown(document, {key: "Escape"});
-  expect(session.snapshot().selection.activeCell).toEqual({row: 4, col: 0});
+  expect(session.snapshot().selection.activeCell).toEqual({row: 9, col: 0});
   expect(view.getByTestId("named-range-name")).toBeTruthy();
   view.unmount(); session.dispose();
 });

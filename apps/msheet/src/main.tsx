@@ -22,17 +22,8 @@ function showStartupError(error: unknown) {
 }
 
 async function start() {
-  if (import.meta.env.MODE === "workbook-runtime"
-    || (import.meta.env.DEV && new URLSearchParams(window.location.search).get("workbookRuntime") === "1")) {
-    const {mountWorkbookWorkspace} = await import("./mount-workbook-workspace");
-    const dispose = await mountWorkbookWorkspace(root);
-    import.meta.hot?.dispose(dispose);
-  } else {
-    const [{default: App}, {initializeSpreadsheetStore}] = await Promise.all([
-      import("./App"), import("./store/spreadsheet-store"),
-    ]);
-    await initializeSpreadsheetStore();
-    root.render(<StrictMode><App /></StrictMode>);
-  }
+  const {mountWorkbookWorkspace} = await import("./mount-workbook-workspace");
+  const dispose = await mountWorkbookWorkspace(root);
+  import.meta.hot?.dispose(dispose);
 }
 void start().catch(showStartupError);

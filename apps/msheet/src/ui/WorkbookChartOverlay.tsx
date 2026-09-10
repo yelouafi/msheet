@@ -1,3 +1,4 @@
+import {useMountedRef} from "./use-mounted-ref";
 import type {WorkbookOpenPivotChartReportCommand} from "./spreadsheet-ui-session";
 import {getUiStrings} from "./ui-messages";
 import {WorkbookObjectPointerController, type WorkbookObjectResizeHandle} from "@msheet/interaction";
@@ -29,14 +30,14 @@ function ChartObject({object, frame, applyAnchor, displayLanguage, selectObject,
   Omit<ComponentProps<typeof WorkbookChartOverlay>, "model"> & {object: Model["objects"][number]}) {
   const {t} = getUiStrings(displayLanguage);
   const root = useRef<HTMLDivElement>(null), controller = useRef(new WorkbookObjectPointerController());
-  const captured = useRef<typeof frame | null>(null), active = useRef(true), busy = useRef(false);
+  const captured = useRef<typeof frame | null>(null), active = useMountedRef(), busy = useRef(false);
   const [preview, setPreview] = useState<NonNullable<ReturnType<typeof resolveWorkbookChartDrag>> | null>(null);
   const cancel = (pointerId?: number) => {
     const cancelled = controller.current.cancel(pointerId);
     if (pointerId !== undefined && !cancelled) return;
     captured.current = null; setPreview(null);
   };
-  useEffect(() => {active.current = true; return () => {active.current = false; controller.current.cancel();};}, []);
+  useEffect(() => () => {controller.current.cancel();}, []);
   useEffect(() => {cancel();}, [frame.charts.gestureKey, frame.sheetId]);
   useEffect(() => {if (!object.selected) cancel();}, [object.selected]);
   const input = (event: ReactPointerEvent) => ({pointerId: event.pointerId, x: event.clientX, y: event.clientY});

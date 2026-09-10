@@ -2,6 +2,9 @@ export type DelimitedTextDelimiter = "," | "\t";
 
 export interface DelimitedTextParseOptions {
   delimiter: DelimitedTextDelimiter;
+  /** Optional transport bounds, checked before retaining oversized output. */
+  maxFields?: number;
+  maxLength?: number;
 }
 
 export interface DelimitedTextSerializeOptions {
@@ -9,7 +12,7 @@ export interface DelimitedTextSerializeOptions {
   lineEnding?: "\n" | "\r\n";
 }
 
-export type DelimitedTextParseErrorCode = "unterminatedQuotedField";
+export type DelimitedTextParseErrorCode = "unterminatedQuotedField" | "fieldLimit" | "textLimit";
 
 export class DelimitedTextParseError extends Error {
   constructor(
@@ -25,6 +28,8 @@ function getDelimitedTextParseErrorMessage(code: DelimitedTextParseErrorCode): s
   switch (code) {
     case "unterminatedQuotedField":
       return "The selected delimited text contains an unterminated quoted field.";
+    case "fieldLimit": return "The selected delimited text contains too many fields.";
+    case "textLimit": return "The selected delimited text is too large.";
   }
 }
 
@@ -39,6 +44,12 @@ export function parseDelimitedText(
   text: string,
   options: DelimitedTextParseOptions,
 ): string[][] {
+  for (const limit of [options.maxFields, options.maxLength]) {
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0))
+      throw new TypeError("Delimited text limits must be nonnegative safe integers.");
+  }
+  if (options.maxLength !== undefined && text.length > options.maxLength)
+    throw new DelimitedTextParseError("textLimit", options.maxLength);
   if (text.length === 0) return [];
 
   const rows: string[][] = [];
@@ -47,8 +58,12 @@ export function parseDelimitedText(
   let quoteState: "none" | "open" | "closed" = "none";
   let index = 0;
   let lastTokenWasRecordBreak = false;
+  let fields = 0;
 
   const pushField = () => {
+    if (options.maxFields !== undefined && fields >= options.maxFields)
+      throw new DelimitedTextParseError("fieldLimit", index);
+    fields++;
     row.push(field);
     field = "";
     quoteState = "none";

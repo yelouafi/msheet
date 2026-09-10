@@ -314,6 +314,8 @@ export function Spreadsheet() {
       {commandFinderOpen ? (
         <CommandFinder
           commands={commands}
+          displayLanguage={commandRegistry.settings.displayLanguage}
+          onExecute={id => commands.find(command => command.id === id && command.enabled)?.run()}
           open
           onClose={() => setCommandFinderOpen(false)}
         />

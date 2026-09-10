@@ -1,3 +1,4 @@
+import {orderPivotRefreshIds} from "./features/pivot-refresh-order";
 import {readEnvironmentNumeric} from "./formula-environment";
 import { PivotSourceResolutionError } from "@msheet/pivot";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -31,7 +32,7 @@ export function* planSettledPivotRefresh(
   budget: CalculationBudget,
   retainedSources: RetainedPivotSources = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
-  const ids = [...new Set(refreshIds)];
+  const ids = orderPivotRefreshIds(candidate.document.pivotTables, candidate.document.sheetOrder, refreshIds, budget);
   const liveIds = ids.filter(id => !Object.hasOwn(retainedSources, id));
   if (!ids.length) return {status: "prepared", state: candidate};
   let current = candidate;

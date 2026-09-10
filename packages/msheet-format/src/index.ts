@@ -19,3 +19,5 @@ export {
   readMsheet,
   writeMsheet,
 } from "./msheet-adapter";
+
+export type {NativeWorkbookDocumentV1, NativeWorkbookPivotTableV6} from "./legacy-native-document";

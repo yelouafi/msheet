@@ -18,18 +18,20 @@ it("creates and selects a slicer with exact history and rejects stale insertion"
   const read = getWorkbookSlicerInsertionReadModel(session.snapshot(), "pivot-1");
   if (!read.enabled) throw new Error("Expected insertion");
   expect(read.fields.map(field => field.name)).toEqual(["Amount"]);
+  expect(read.fields[0].definition.name).toBe("Amount");
   const before = session.snapshot().workbook.document();
   const command = {kind: "session.insertSlicer" as const, expectedRevision: read.expectedRevision,
     definition: {...read.fields[0].definition, anchor: {cell: {row: 1, col: 4}, offsetX: 0, offsetY: 0, width: 230, height: 260}}};
   expect((await session.execute(command)).status).toBe("committed");
   expect(session.snapshot().selectedSheetObjectId).toBe("object-1");
+  expect(session.snapshot().workbook.object("object-1")?.name).toBe("Amount");
   expect(session.snapshot().workbook.slicerMembers("object-1")?.members).toHaveLength(2);
   const after = session.snapshot().workbook.document();
   expect(await session.execute(command)).toMatchObject({status: "rejected", code: "staleRevision"});
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
   await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
   const next = getWorkbookSlicerInsertionReadModel(session.snapshot(), "pivot-1");
-  expect(next.enabled && next.fields[0].definition.name).toBe("Slicer 2");
+  expect(next.enabled && next.fields[0].definition.name).toBe("Amount");
   session.beginEdit("draft"); expect(getWorkbookSlicerInsertionReadModel(session.snapshot(), "pivot-1").enabled).toBe(false);
   expect(await session.execute({...command, expectedRevision: session.snapshot().workbook.revision})).toMatchObject({status: "rejected", code: "unavailable"});
   session.cancelEdit(); session.dispose();

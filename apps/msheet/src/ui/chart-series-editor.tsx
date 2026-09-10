@@ -157,16 +157,16 @@ export function ChartSeriesRow({
   );
   const axisGroupEditable = series.allowedAxisGroups.length > 1;
   const updateStyle = (style: ChartSeriesStyle | undefined) => {
-    onStyleChange(viewModel.objectId, series.index, style);
+    return onStyleChange(viewModel.objectId, series.index, style);
   };
   const updateFill = (fill: NonNullable<ChartSeriesStyle["fill"]>) => {
-    updateStyle({ ...series.style, fill });
+    return updateStyle({ ...series.style, fill });
   };
   const updateLine = (line: NonNullable<ChartSeriesStyle["line"]>) => {
-    updateStyle({ ...series.style, line });
+    return updateStyle({ ...series.style, line });
   };
   const updateMarker = (marker: NonNullable<ChartSeriesStyle["marker"]>) => {
-    updateStyle({ ...series.style, marker });
+    return updateStyle({ ...series.style, marker });
   };
   const fillColor = series.style?.fill?.color ?? series.color;
   const lineColor = series.style?.line?.color ?? series.color;
@@ -217,7 +217,7 @@ export function ChartSeriesRow({
           icon={<ChartSeriesColorIcon color={series.color} />}
           onChange={(color) => onColorChange(viewModel.objectId, series.index, color)}
           onRememberCustomColor={(color) => {
-            onRememberCustomColor(color);
+            return onRememberCustomColor(color);
           }}
         />
       </div>
@@ -607,7 +607,7 @@ function ChartSeriesStyleColorField({
         icon={<ChartSeriesColorIcon color={effectiveColor} />}
         onChange={onChange}
         onRememberCustomColor={(nextColor) => {
-          onRememberCustomColor(nextColor);
+          return onRememberCustomColor(nextColor);
         }}
       />
     </div>

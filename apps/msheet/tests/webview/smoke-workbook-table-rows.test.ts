@@ -18,7 +18,7 @@ test("replacement table row controls append body rows through deletion undo and 
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)})?.disabled`, "true");
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("A1");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); const clipboardData = new DataTransfer();
@@ -46,7 +46,7 @@ test("replacement table row controls append body rows through deletion undo and 
     await inputAt("A5", "");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await inputAt("A1", "Name"); await inputAt("B3", "3"); await inputAt("A5", "");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");

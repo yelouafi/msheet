@@ -1,11 +1,13 @@
 import { resolveGridRootScrollIntoView } from "./grid-root-scroll-into-view-controller";
-import type { createWorkbookGridFrame } from "./workbook-grid-frame";
+import { createWorkbookGridFrame } from "./workbook-grid-frame";
 import type { GridViewportState } from "./grid-viewport-state";
 import { getGridRootWheelScrollDelta, type GridRootWheelScrollIntent } from "./grid-root-wheel-scroll-controller";
 import { hitTestGridRootScrollbar, resolveGridRootScrollbarThumbDragScroll, type GridRootScrollbarAxisModel } from "./grid-root-scrollbar-model";
 import type { GridHitTestPoint } from "./grid-hit-testing";
 import { getWorkbookSelectionDragStep } from "./workbook-selection-drag";
 
+import {getGridSplitPaneAtPoint, getGridSplitPaneAxisPeers, type GridSplitPaneId, type GridSplitPaneScrollPositions} from "./split-pane-view-model";
+type PaneState = {key: number; activePaneId: GridSplitPaneId; scrolls: GridSplitPaneScrollPositions};
 type Frame = ReturnType<typeof createWorkbookGridFrame>;
 /** Renderer-owned viewport state; hosts supply dimensions and normalized input. */
 export function createWorkbookGridViewport(initial: GridViewportState, onListenerError: (error: unknown) => void) {
@@ -13,22 +15,83 @@ export function createWorkbookGridViewport(initial: GridViewportState, onListene
   let state = Object.freeze({width: normalize(initial.width), height: normalize(initial.height), scrollLeft: normalize(initial.scrollLeft), scrollTop: normalize(initial.scrollTop)});
   let hostViewport = state;
   let frame: Frame | null = null;
+  const paneStates = new Map<string, PaneState>();
+  const preparedPanes = new WeakMap<Frame, PaneState | null>();
+  const activePane = () => {
+    const split = frame?.frame.renderTransaction.splitPane;
+    return split?.enabled ? frame!.frame.renderTransaction.cellPanes.find(pane =>
+      pane.splitPaneId === (paneStates.get(frame!.sheetId)?.activePaneId ?? split.activePaneId)) : undefined;
+  };
   const sheetScroll = new Map<string, {scrollLeft: number; scrollTop: number}>();
   let drag: {id: number; point: GridHitTestPoint; scrollbar: GridRootScrollbarAxisModel; start: typeof state; layout: Frame["frame"]["layout"]} | null = null;
   const listeners = new Set<() => void>();
-  const publish = (next: GridViewportState) => {
-    if (next.width === state.width && next.height === state.height && next.scrollLeft === state.scrollLeft && next.scrollTop === state.scrollTop) return false;
+  const publish = (next: GridViewportState, force = false) => {
+    if (!force && next.width === state.width && next.height === state.height && next.scrollLeft === state.scrollLeft && next.scrollTop === state.scrollTop) return false;
     state = Object.freeze({...next});
     for (const listener of [...listeners]) {
       try {listener();} catch (error) {try {onListenerError(error);} catch { /* Reporting cannot reject scrolling. */ }}
     }
     return true;
   };
-  const scrollTo = (left: number, top: number) => publish({...state,
-    scrollLeft: Math.min(normalize(left), frame?.scrollbarModel.horizontal?.maxScroll ?? 0),
-    scrollTop: Math.min(normalize(top), frame?.scrollbarModel.vertical?.maxScroll ?? 0)});
+  const scrollTo = (left: number, top: number, force = false) => {
+    const pane = activePane();
+    const scrollLeft = Math.min(normalize(left), pane ? Math.max(0, frame!.frame.layout.width - pane.sheetViewport.width) : frame?.scrollbarModel.horizontal?.maxScroll ?? 0);
+    const scrollTop = Math.min(normalize(top), pane ? Math.max(0, frame!.frame.layout.height - pane.sheetViewport.height) : frame?.scrollbarModel.vertical?.maxScroll ?? 0);
+    const saved = frame && paneStates.get(frame.sheetId), split = frame?.frame.renderTransaction.splitPane;
+    if (saved && split?.enabled) {
+      const peers = getGridSplitPaneAxisPeers(split.panes, saved.activePaneId), scrolls = {...saved.scrolls};
+      for (const id of peers.horizontal) scrolls[id] = {...scrolls[id]!, scrollLeft};
+      for (const id of peers.vertical) scrolls[id] = {...scrolls[id]!, scrollTop};
+      paneStates.set(frame!.sheetId, {...saved, scrolls});
+    }
+    return publish({...state, scrollLeft, scrollTop}, force);
+  };
   return {
     snapshot: () => state,
+    /** Resolve pane state inside renderer; the host only supplies semantic snapshots/options. */
+    createFrame: (snapshot: Parameters<typeof createWorkbookGridFrame>[0], options: Parameters<typeof createWorkbookGridFrame>[2] = {},
+      tablePreview: Parameters<typeof createWorkbookGridFrame>[3] = null, fillPreview: Parameters<typeof createWorkbookGridFrame>[4] = null) => {
+      const currentSheetOptions = options.splitPaneSheetId === undefined || options.splitPaneSheetId === snapshot.activeSheetId;
+      const requested = currentSheetOptions ? options.splitPane : null;
+      const preference = requested?.preference;
+      const horizontal = Number.isFinite(preference?.horizontalRatio);
+      const vertical = Number.isFinite(preference?.verticalRatio);
+      const key = +horizontal * 2 + +vertical;
+      let saved = paneStates.get(snapshot.activeSheetId);
+      if (saved?.key !== key) saved = undefined;
+      const viewport = frame && frame.sheetId !== snapshot.activeSheetId
+        ? {...state, ...(sheetScroll.get(snapshot.activeSheetId) ?? {scrollLeft: 0, scrollTop: 0})} : state;
+      let next = createWorkbookGridFrame(snapshot, viewport, {...options, splitPane: requested ? {...requested,
+        ...(saved ? {activePaneId: saved.activePaneId, scrolls: saved.scrolls} : {})} : null}, tablePreview, fillPreview);
+      const split = next.frame.renderTransaction.splitPane;
+      if (split?.enabled && (!saved || split.panes.some(pane => !saved!.scrolls[pane.id]) || !split.panes.some(pane => pane.id === saved!.activePaneId))) {
+        const surface = next.frame.renderTransaction.sheetSurfaceRect;
+        const scrolls: GridSplitPaneScrollPositions = {...saved?.scrolls};
+        for (const pane of split.panes) {
+          const supplied = requested?.scrolls?.[pane.id];
+          scrolls[pane.id] = scrolls[pane.id] ?? {
+            scrollLeft: normalize(supplied?.scrollLeft ?? viewport.scrollLeft + (pane.rect.left > surface.left ? surface.width * (split.verticalRatio ?? 0) : 0)),
+            scrollTop: normalize(supplied?.scrollTop ?? viewport.scrollTop + (pane.rect.top > surface.top ? surface.height * (split.horizontalRatio ?? 0) : 0)),
+          };
+        }
+        saved = {key, activePaneId: split.activePaneId, scrolls};
+        next = createWorkbookGridFrame(snapshot, viewport, {...options, splitPane: {...requested, ...saved}}, tablePreview, fillPreview);
+      }
+      // Host subscriptions can deliver the new session before its view options.
+      // A frame carrying another sheet's options must not erase retained panes.
+      if (currentSheetOptions) preparedPanes.set(next, horizontal || vertical ? saved ?? null : null);
+      return next;
+    },
+    activatePane: (point: GridHitTestPoint) => {
+      const split = frame?.frame.renderTransaction.splitPane;
+      const saved = frame && paneStates.get(frame.sheetId);
+      if (!split?.enabled || !saved || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+      const pane = getGridSplitPaneAtPoint(split, point);
+      if (!pane || pane.id === saved.activePaneId) return false;
+      const position = saved.scrolls[pane.id] ?? pane.scroll;
+      paneStates.set(frame!.sheetId, {...saved, activePaneId: pane.id}); drag = null;
+      return scrollTo(position.scrollLeft, position.scrollTop, true);
+    },
     dragSelection: (point: GridHitTestPoint, axis: "row" | "column" | "both", elapsedMs: number) => {
       if (!frame) return null;
       const next = getWorkbookSelectionDragStep(frame, state, point, axis, elapsedMs);
@@ -54,11 +117,16 @@ export function createWorkbookGridViewport(initial: GridViewportState, onListene
     reconcile: (next: Frame) => {
       const liveSheets = new Set(next.sheetIds);
       for (const id of sheetScroll.keys()) if (!liveSheets.has(id)) sheetScroll.delete(id);
+      for (const id of paneStates.keys()) if (!liveSheets.has(id)) paneStates.delete(id);
+      const prepared = preparedPanes.get(next);
+      if (prepared) paneStates.set(next.sheetId, prepared);
+      else if (prepared === null) paneStates.delete(next.sheetId);
+      const panePosition = next.frame.renderTransaction.splitPane?.enabled ? prepared?.scrolls[prepared.activePaneId] : undefined;
       if (frame && frame.sheetId !== next.sheetId) {
         if (liveSheets.has(frame.sheetId)) sheetScroll.set(frame.sheetId, {scrollLeft: state.scrollLeft, scrollTop: state.scrollTop});
         const restored = sheetScroll.get(next.sheetId) ?? {scrollLeft: 0, scrollTop: 0};
         frame = next; drag = null;
-        return scrollTo(restored.scrollLeft, restored.scrollTop);
+        return scrollTo(panePosition?.scrollLeft ?? restored.scrollLeft, panePosition?.scrollTop ?? restored.scrollTop);
       }
       if (drag && (drag.layout !== next.frame.layout || drag.start.width !== state.width || drag.start.height !== state.height)) drag = null;
       const editorStarted = next.editor && next.editor.id !== frame?.editor?.id;
@@ -67,17 +135,21 @@ export function createWorkbookGridViewport(initial: GridViewportState, onListene
       frame = next;
       if (reveal && targetRect && (editorStarted || next.selectionFocus.axis !== "none")) {
         const transaction = next.frame.renderTransaction;
-        const target = resolveGridRootScrollIntoView({chrome: {rowHeaderWidth: transaction.sheetSurfaceRect.left, columnHeaderHeight: transaction.sheetSurfaceRect.top}, freeze: transaction.freeze, currentScroll: state,
-          model: {viewportWidth: state.width - (next.scrollbarModel.vertical ? next.scrollbarModel.thickness : 0),
-            viewportHeight: state.height - (next.scrollbarModel.horizontal ? next.scrollbarModel.thickness : 0)}, targetRect});
+        const pane = activePane();
+        const rect = pane?.viewportRect;
+        const width = rect ? Math.max(0, Math.min(rect.left + rect.width, next.scrollbarModel.vertical?.track.left ?? state.width) - rect.left) : state.width - (next.scrollbarModel.vertical ? next.scrollbarModel.thickness : 0);
+        const height = rect ? Math.max(0, Math.min(rect.top + rect.height, next.scrollbarModel.horizontal?.track.top ?? state.height) - rect.top) : state.height - (next.scrollbarModel.horizontal ? next.scrollbarModel.thickness : 0);
+        const target = resolveGridRootScrollIntoView({chrome: {rowHeaderWidth: pane ? 0 : transaction.sheetSurfaceRect.left, columnHeaderHeight: pane ? 0 : transaction.sheetSurfaceRect.top}, freeze: transaction.freeze, currentScroll: state,
+          model: {viewportWidth: width, viewportHeight: height}, targetRect});
         return scrollTo(!editorStarted && next.selectionFocus.axis === "row" ? state.scrollLeft : target.scrollLeft,
           !editorStarted && next.selectionFocus.axis === "column" ? state.scrollTop : target.scrollTop);
       }
-      return scrollTo(state.scrollLeft, state.scrollTop);
+      return scrollTo(panePosition?.scrollLeft ?? state.scrollLeft, panePosition?.scrollTop ?? state.scrollTop);
     },
     wheel: (wheel: GridRootWheelScrollIntent) => {
       if (!frame || !Number.isFinite(wheel.deltaX) || !Number.isFinite(wheel.deltaY)) return false;
-      const model = {viewportWidth: state.width, viewportHeight: state.height,
+      const pane = activePane();
+      const model = {viewportWidth: pane?.sheetViewport.width ?? state.width, viewportHeight: pane?.sheetViewport.height ?? state.height,
         contentWidth: frame.scrollbarModel.horizontal?.contentLength ?? state.width,
         contentHeight: frame.scrollbarModel.vertical?.contentLength ?? state.height,
         maxScrollLeft: frame.scrollbarModel.horizontal?.maxScroll ?? 0, maxScrollTop: frame.scrollbarModel.vertical?.maxScroll ?? 0};

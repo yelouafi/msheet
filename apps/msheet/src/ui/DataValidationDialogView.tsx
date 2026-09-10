@@ -1,3 +1,4 @@
+import {useMountedRef} from "./use-mounted-ref";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { DataValidationDialogActions } from "./use-data-validation-dialog-model";
 import type { WorkbookDataValidationDialogReadModel, SpreadsheetDataValidationCommand, SpreadsheetDataValidationCommandResult } from "./spreadsheet-ui-session";
@@ -76,8 +77,7 @@ function getDefaultComparisonOperands(kind: DataValidationNumericMode): [string,
 export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLanguage, actions, viewModel, readError }: DataValidationDialogViewProps) {
   const { t } = getUiStrings(displayLanguage);
   const [pending, setPending] = useState(false);
-  const busy = useRef(false), active = useRef(true);
-  useEffect(() => {active.current = true; return () => {active.current = false;};}, []);
+  const busy = useRef(false), active = useMountedRef();
   const dialogId = useId();
   const valuesId = useId();
   const operandId = useId();

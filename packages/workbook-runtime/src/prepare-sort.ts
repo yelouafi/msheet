@@ -12,7 +12,7 @@ import { equalData } from "./internal/equal-data";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { prepareRowSortPlan } from "./features/row-sort-plan";
 import { validateRowSortRegion } from "./features/row-sort-guards";
-import { prepareRowCellPermutation } from "./features/row-cell-permutation";
+import { planRowCellPermutation } from "./features/row-cell-permutation";
 import { prepareRowBorderPermutation } from "./features/row-border-permutation";
 import { prepareRowValidationPermutation } from "./features/row-validation-permutation";
 import { prepareRowConditionalFormatPermutation } from "./features/row-conditional-format-permutation";
@@ -57,7 +57,7 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
         formats ??= createCandidateFormatReader(state, registry, now, budget, limits);
         return formats.read(sheetId, {row, col}).format;
       }}, budget);
-    const cells = prepareRowCellPermutation(sheet.cells, body, plan.sourceRows, budget);
+    const cells = yield* planRowCellPermutation(sheet.cells, body, plan.sourceRows, budget);
     const borderEdges = prepareRowBorderPermutation(sheet.borderEdges, body, plan.sourceRows, budget);
     const dataValidationRules = sheet.dataValidationRules && prepareRowValidationPermutation(sheet.dataValidationRules, body, plan.sourceRows, budget, registry);
     const conditionalFormats = sheet.conditionalFormats && prepareRowConditionalFormatPermutation(sheet.conditionalFormats, body, plan.sourceRows, budget, registry);

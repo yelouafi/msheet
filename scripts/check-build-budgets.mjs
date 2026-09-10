@@ -4,13 +4,27 @@ import { gzipSync } from "node:zlib";
 
 const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 
-// These ceilings establish the 2026-08-20 production baseline with small
-// regression headroom. Tighten them when a deliberate code-splitting change lands.
+// These ceilings retain the production baseline with small regression headroom.
+// 2026-09-10: restored desktop menus and existing icons add ~9.8 kB gzip;
+// measured total 1,074,048 bytes. Allow 1.08 MB; other ceilings are unchanged.
+// AutoSum toolbar parity adds 1,198 gzip bytes through a shared picker;
+// measured total 1,081,192 bytes. Allow 1.082 MB; other ceilings are unchanged.
+// Reusing the autosave worker with request correlation and drained disposal adds
+// 580 gzip bytes; measured total 1,082,091 bytes. Allow 1.083 MB.
+// Restored inspector collapse/expand and persistent resizing add 1,000 gzip
+// bytes; measured total 1,083,091 bytes. Allow 1.084 MB.
+// Restored row/column Pivot member controls across runtime/session/renderer/UI
+// add 1,167 gzip bytes; measured total 1,084,347 bytes. Allow 1.085 MB.
+// Restored Pivot region selection, duplicate defaults and percentage completion
+// add 1,143 gzip bytes; measured total 1,085,490 bytes. Allow 1.086 MB.
+// Lazy numeric defaults, focus/summary and selected Pivot member grouping add
+// 1,065 gzip bytes; measured total 1,086,555 bytes. Allow 1.087 MB.
+// Tighten them when a deliberate code-splitting change lands.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_650_000,
   largestJavaScriptGzipBytes: 400_000,
   totalJavaScriptBytes: 4_300_000,
-  totalJavaScriptGzipBytes: 1_070_000,
+  totalJavaScriptGzipBytes: 1_087_000,
   largestCssBytes: 75_000,
 });
 

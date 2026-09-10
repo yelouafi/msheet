@@ -13,11 +13,14 @@ export function copyCellContent(content: Immutable<CellContent>, source: Readonl
   budget.charge("maxCellReads", 1);
   if (content.kind !== "formula") return ownData(content);
   const rowOffset = destination.row - source.row, colOffset = destination.col - source.col;
-  // Reserve before tokenization and before larger coordinate strings are built.
-  // A safe-integer A1 endpoint is under 32 characters; 64 covers both endpoints.
-  budget.charge("maxExpressionSteps", content.formula.length * 64);
+  // Bound tokenization, reference scanning and output assembly before parsing.
+  // Constants and quoted text cannot expand into coordinate strings.
+  budget.charge("maxExpressionSteps", (content.formula.length + 1) * 4);
   const formula = rewriteFormulaReferenceCoordinates(content.formula, {hostSheetName: sourceSheetName, targetSheetName: null,
     mapRange: (start, end, anchors) => {
+      // Reserve both safe-integer A1 endpoints before formatting them. Sheet
+      // qualifiers are retained verbatim by this coordinate-only transform.
+      budget.charge("maxExpressionSteps", 64);
       const translate = (coord: Readonly<CellCoord>, flags: {readonly absRow: boolean; readonly absCol: boolean}) => ({
         row: flags.absRow ? coord.row : coord.row + rowOffset,
         col: flags.absCol ? coord.col : coord.col + colOffset,

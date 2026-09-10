@@ -4,6 +4,25 @@ import { createWorkbookSession } from "../workbook-session";
 import { getWorkbookToolbarFormattingReadModel } from "../workbook-toolbar-formatting";
 import { buildCurrencyDisplayFormat } from "@msheet/formula/display-format";
 
+it("steps font sizes in queue order over merged selections and clamps at both limits", async () => {
+  const session = createWorkbookSession({}, () => {});
+  await session.execute({kind: "cells.merge", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, mode: "all", coveredContent: "reject"});
+  session.select("sheet-1", {activeCell: {row: 1, col: 1}, ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}]});
+  const before = session.snapshot().workbook.document(), step = getWorkbookToolbarFormattingReadModel(session.snapshot()).fontSizeSteps[1].command;
+  await Promise.all([session.execute(step), session.execute(step)]);
+  expect(getWorkbookToolbarFormattingReadModel(session.snapshot()).currentFontSize).toBe(15);
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 1})).toBeUndefined();
+  await session.undo(); await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  for (const [fontSize, delta] of [[6, -1], [72, 1]] as const) {
+    await session.formatSelection({fontSize}); const atLimit = session.snapshot().workbook.document();
+    expect(getWorkbookToolbarFormattingReadModel(session.snapshot()).fontSizeSteps.find(item => item.delta === delta)?.enabled).toBe(false);
+    await session.execute({kind: "session.stepFontSize", delta}); expect(session.snapshot().workbook.document()).toEqual(atLimit);
+  }
+  await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, formatCells: false}}});
+  expect(getWorkbookToolbarFormattingReadModel(session.snapshot()).fontSizeSteps.every(item => !item.enabled)).toBe(true);
+  expect((await session.execute({kind: "session.stepFontSize", delta: -1})).status).toBe("rejected"); session.dispose();
+});
+
 it("derives owned formatting controls and dispatches relative commands in queue order", async () => {
   const session = createWorkbookSession({settings: {locale: "fr-FR"}}, () => {});
   const before = getWorkbookToolbarFormattingReadModel(session.snapshot());

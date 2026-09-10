@@ -100,6 +100,7 @@ export async function serializeRuntimeXlsxWorkbook(input: ReturnType<WorkbookSna
       const {totalOverride, ...data} = column;
       if (!totalOverride) return domainData(data) as SpreadsheetTable["columns"][number];
       if (!table.showTotals) warnings.add("tables-and-filters", "A hidden table total override cannot be retained in XLSX.", sheets[table.sheetId].name);
+      else if (column.total) warnings.add("tables-and-filters", "A table total override was exported as the current cell content instead of its underlying total definition.", sheets[table.sheetId].name);
       return {...domainData(data) as SpreadsheetTable["columns"][number], total: totalOverride.kind === "formula"
         ? {function: "none", customFormula: totalOverride.formula} : {function: "none"}};
     })};

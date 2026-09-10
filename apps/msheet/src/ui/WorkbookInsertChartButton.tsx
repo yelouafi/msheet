@@ -1,9 +1,10 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useRef, useState, type Ref} from "react";
 import type {WorkbookSession, WorkbookSessionSnapshot} from "./spreadsheet-ui-session";
 import {createWorkbookChartInsertionViewModel} from "./spreadsheet-ui-renderer";
 import type {DisplayLanguageSetting} from "./display-language";
 import {getUiStrings} from "./ui-messages";
-export function WorkbookInsertChartButton({session, snapshot, pivotId, displayLanguage, onOutcome, onError}: {
+export function WorkbookInsertChartButton({session, snapshot, pivotId, displayLanguage, onOutcome, onError, buttonRef}: {
+  buttonRef?: Ref<HTMLButtonElement>;
   session: WorkbookSession; snapshot: WorkbookSessionSnapshot; pivotId?: string; displayLanguage?: DisplayLanguageSetting;
   onOutcome: (outcome: Awaited<ReturnType<WorkbookSession["execute"]>>) => void; onError: (error: unknown) => void;
 }) {
@@ -17,6 +18,6 @@ export function WorkbookInsertChartButton({session, snapshot, pivotId, displayLa
     catch (error) {if (epoch === lifetime.current) onError(error);}
     finally {if (epoch === lifetime.current) {busy.current = false; setPending(false);}}
   };
-  return <button type="button" disabled={!model.enabled || pending} title={model.readError ?? undefined}
+  return <button ref={buttonRef} type="button" disabled={!model.enabled || pending} title={model.readError ?? undefined}
     className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => {void insert();}}>{t(pivotId ? "pivotChart.insert" : "toolbar.insertChart")}</button>;
 }

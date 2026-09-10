@@ -30,6 +30,7 @@ export function createWorkbookFileOpen(host: {readonly session: WorkbookSession;
         return replacement;
       } catch (error) {if (disposed || id !== request) return null; throw error;}
     },
+    cancelPending() {request++;},
     dispose() {disposed = true; request++;},
   };
 }

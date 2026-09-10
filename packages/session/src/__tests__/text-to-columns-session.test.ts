@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "@msheet/workbook";
-import {
-  parseTextToColumnsRow,
-  SpreadsheetTextToColumnsParseError,
-} from "../text-to-columns-session";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { unwrapCellValue } from "./helpers/cell-values";
 
@@ -22,37 +18,6 @@ function value(
 ) {
   return unwrapCellValue(engine.getCellData(sheetId, row, col)?.value ?? null);
 }
-
-describe("Text to Columns parsing", () => {
-  it("handles consecutive delimiters, double-quoted fields, and escaped quotes", () => {
-    expect(parseTextToColumnsRow('Tea,,"Rabat, Morocco","a""b"', {
-      delimiter: ",",
-      quote: "double",
-    })).toEqual(["Tea", "", "Rabat, Morocco", 'a"b']);
-  });
-
-  it("supports a custom delimiter and single or disabled quote handling", () => {
-    expect(parseTextToColumnsRow("Tea|'Rabat|Morocco'|12", {
-      delimiter: "|",
-      quote: "single",
-    })).toEqual(["Tea", "Rabat|Morocco", "12"]);
-    expect(parseTextToColumnsRow('"a,b",c', {
-      delimiter: ",",
-      quote: "none",
-    })).toEqual(['"a', 'b"', "c"]);
-  });
-
-  it("rejects invalid delimiters and unterminated quoted fields", () => {
-    expect(() => parseTextToColumnsRow("a,b", {
-      delimiter: "",
-      quote: "double",
-    })).toThrow(SpreadsheetTextToColumnsParseError);
-    expect(() => parseTextToColumnsRow('"a,b', {
-      delimiter: ",",
-      quote: "double",
-    })).toThrow(expect.objectContaining({ code: "unterminatedQuote" }));
-  });
-});
 
 describe("SpreadsheetSession Text to Columns", () => {
   it("owns dialog defaults, quote-aware preview, and destination range derivation", () => {

@@ -5,11 +5,11 @@ test("charts and slicers share authored stacking order and deterministic ties", 
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
     for (const slicerZIndex of [2, 1, 0]) {
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Date', 'Sales'], ['2024-01-03', '10'], ['2024-02-07', '20']]

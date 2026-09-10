@@ -5,10 +5,10 @@ test("replacement slicer filters and persists its selection", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Month', 'Sales'], ['Jan', '10'], ['Feb', '20']]
@@ -31,6 +31,7 @@ test("replacement slicer filters and persists its selection", async () => {
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-insert-slicer-month"]')`, "true");
     await view.click('[data-testid="workbook-insert-slicer-month"]');
     const root = '[data-testid="workbook-slicer-object-1"]';
+    await waitForExpression(view, `document.querySelector('${root}')?.getAttribute('aria-label') === 'Month'`, "true");
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed]').length === 2`, "true");
     await view.click(root + ' button[aria-pressed]');
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed="true"]').length === 1`, "true");
@@ -64,7 +65,7 @@ test("replacement slicer filters and persists its selection", async () => {
     await view.evaluate(`document.querySelector('${root}').dispatchEvent(new PointerEvent('pointerup', {bubbles: true, pointerId: 10, clientX: 760, clientY: 330}))`);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-slicer-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed="true"]').length === 1`, "true");
     await waitForExpression(view, `document.querySelector('${root}').style.width === '290px' && document.querySelector('${root}').style.height === '290px' && document.querySelector('${root}').style.left === '296px'`, "true");
     await view.click(root + ' button[aria-pressed]');

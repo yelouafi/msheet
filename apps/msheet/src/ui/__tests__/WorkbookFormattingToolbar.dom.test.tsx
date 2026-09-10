@@ -4,6 +4,21 @@ import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
 import {WorkbookFormattingToolbar} from "../WorkbookFormattingToolbar";
 afterEach(cleanup);
+it("selects a font family, steps size and restores formatting through undo", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("Text"); const before = session.snapshot().workbook.document();
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  fireEvent.click(view.getByTestId("workbook-font-color-controls").querySelector("summary")!);
+  fireEvent.change(view.getByRole("combobox", {name: "Font family"}), {target: {value: "Georgia, serif"}});
+  fireEvent.click(view.getByRole("button", {name: "Apply: Font family"}));
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.fontFamily).toBe("Georgia, serif"));
+  fireEvent.click(view.getByRole("button", {name: "Increase font size"}));
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format).toMatchObject({fontFamily: "Georgia, serif", fontSize: 14}));
+  fireEvent.change(view.getByRole("combobox", {name: "Font family"}), {target: {value: ""}});
+  fireEvent.click(view.getByRole("button", {name: "Apply: Font family"}));
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.fontFamily).toBeUndefined());
+  await act(async () => {await session.undo(); await session.undo(); await session.undo();});
+  expect(session.snapshot().workbook.document()).toEqual(before); view.unmount(); session.dispose();
+});
 it("formats the selected range and updates pressed state across undo", async () => {
   const session = createWorkbookSession({}, () => {}); await session.pasteText("1\t2"); session.goTo("A1:B1");
   const focus = vi.fn(), onOutcome = vi.fn();
@@ -58,5 +73,17 @@ it("clears content and formatting independently and restores both through undo",
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("2");
   await act(async () => {await session.undo();});
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.bgColor).toBe("#ffff00");
+  view.unmount(); session.dispose();
+});
+it("starts a menu-selected formula preview without publishing workbook changes", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("10\n20"); session.goTo("A3");
+  const before = session.snapshot().workbook.document();
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  fireEvent.click(view.getByRole("button", {name: "AutoSum options"}));
+  fireEvent.click(view.getByRole("menuitem", {name: "Average"}));
+  expect(session.snapshot().editing?.input).toBe("=AVERAGE(A1:A2)");
+  expect(session.snapshot().workbook.document()).toEqual(before);
+  expect(view.getByRole("button", {name: "AutoSum options"}).matches(":disabled")).toBe(true);
+  expect(view.queryByRole("menu")).toBeNull();
   view.unmount(); session.dispose();
 });

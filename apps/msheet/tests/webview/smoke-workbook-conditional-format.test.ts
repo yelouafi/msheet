@@ -8,7 +8,7 @@ test("replacement conditional-format panel creates and manages persisted rules",
     await view.evaluate(`Array.from(${inPanel ? "document.querySelector(" + JSON.stringify(panel) + ")" : "document"}.querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(text)}).click()`);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '8'); grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '8'`, "true");
@@ -26,7 +26,7 @@ test("replacement conditional-format panel creates and manages persisted rules",
     await click("Undo", false);
     await waitForExpression(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2 && document.querySelector('[role=status]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-conditional-format-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await click("Conditional formatting", false);
     await waitForExpression(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2`, "true");

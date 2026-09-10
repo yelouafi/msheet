@@ -15,7 +15,7 @@ import {equalData} from "./internal/equal-data";
 import {CalculationLimitError, type CalculationBudget, type CalculationLimits} from "./model/calculation-limits";
 import {prepareFillRangeGeometry} from "./features/fill-range-geometry";
 import {prepareCopyRangeSource} from "./features/copy-range-source";
-import {fillRangeCells} from "./features/fill-range-cells";
+import {planFillRangeCells} from "./features/fill-range-cells";
 import {fillRangeBorders} from "./features/fill-range-borders";
 import {fillRangeRules} from "./features/fill-range-rules";
 import {validateFillRangeOwners} from "./features/fill-range-guards";
@@ -68,7 +68,7 @@ export function *planRangeFill(state: Immutable<WorkbookState>, command: Immutab
       return rebaseComments(thread);
     };
     const cells = command.kind === "range.autofill" ? autofillRangeCells({...sheet, sourceCells}, geometry, state.document.settings, budget, readEnvironmentNumeric(registry), copyCommentThread)
-      : fillRangeCells({...sheet, sourceCells}, command.range, options.direction, fill, budget, readEnvironmentNumeric(registry), copyCommentThread);
+      : yield* planFillRangeCells({...sheet, sourceCells}, command.range, options.direction, fill, budget, readEnvironmentNumeric(registry), copyCommentThread);
     const targets = cells.transferRanges;
     if (!targets.length) return {status: "unchanged", validationSteps: []};
     validateFillRangeOwners(sheet, geometry, targets, budget);

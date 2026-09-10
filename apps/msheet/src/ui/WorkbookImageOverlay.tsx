@@ -1,3 +1,4 @@
+import {useMountedRef} from "./use-mounted-ref";
 import {WorkbookObjectPointerController, type WorkbookObjectResizeHandle} from "@msheet/interaction";
 import {resolveWorkbookImageDrag} from "./spreadsheet-ui-renderer";
 import {useEffect, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent} from "react";
@@ -22,14 +23,14 @@ export function WorkbookImageOverlay({model, frame, applyAnchor, selectObject, d
 function ImageObject({object, frame, applyAnchor, selectObject, deleteObject, returnFocusToGrid}:
   Omit<ComponentProps<typeof WorkbookImageOverlay>, "model"> & {object: Model["objects"][number]}) {
   const root = useRef<HTMLDivElement>(null), controller = useRef(new WorkbookObjectPointerController());
-  const captured = useRef<typeof frame | null>(null), active = useRef(true), busy = useRef(false);
+  const captured = useRef<typeof frame | null>(null), active = useMountedRef(), busy = useRef(false);
   const [preview, setPreview] = useState<NonNullable<ReturnType<typeof resolveWorkbookImageDrag>> | null>(null);
   const cancel = (pointerId?: number) => {
     const cancelled = controller.current.cancel(pointerId);
     if (pointerId !== undefined && !cancelled) return;
     captured.current = null; setPreview(null);
   };
-  useEffect(() => {active.current = true; return () => {active.current = false; controller.current.cancel();};}, []);
+  useEffect(() => () => {controller.current.cancel();}, []);
   useEffect(() => {cancel();}, [frame.images.gestureKey, frame.sheetId]);
   useEffect(() => {if (!object.selected) cancel();}, [object.selected]);
   const input = (event: ReactPointerEvent) => ({pointerId: event.pointerId, x: event.clientX, y: event.clientY});

@@ -24,7 +24,7 @@ test("replacement ordinary editing infers table formulas and grows rows through 
     await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, input);
   };
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Item\\tDerived\\n2\\t\\n3\\t');
@@ -43,7 +43,7 @@ test("replacement ordinary editing infers table formulas and grows rows through 
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
     await expectInput("A4", "4"); await expectInput("B4", "=A4*2");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await edit("A5", "5"); await expectInput("B5", "=A5*2");
     await goTo("A6");

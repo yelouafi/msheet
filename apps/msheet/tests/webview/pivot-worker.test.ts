@@ -76,7 +76,7 @@ test("computes and reuses Pivot datasets through the standalone browser worker",
 
 test("the replacement app uses a fresh worker pool after opening another workbook", async () => {
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
-  await view.navigate(origin + "/?workbookRuntime=1");
+  await view.navigate(origin + "/");
   await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
   await view.evaluate(`(async () => {
     const NativeWorker = window.Worker;
@@ -98,7 +98,7 @@ test("the replacement app uses a fresh worker pool after opening another workboo
         if (this.pivotWorker) window.__workerLifecycle.terminated++;
         if (this.nativeSaveWorker) window.__nativeSaveLifecycle.terminated++;} super.terminate();}
     };
-    const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+    const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
     const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
     const seed = createWorkbookSession({rows: 20, cols: 10}, () => {});
     await seed.execute({kind: 'cells.write', sheetId: 'sheet-1', writes: [
@@ -131,9 +131,13 @@ test("the replacement app uses a fresh worker pool after opening another workboo
   await view.evaluate(`(() => {window.__holdWorkerReply = true; const select = document.querySelector('${select}');
     select.value = 'count'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
   await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-cancel-calculation"]') && !!window.__deliverLateWorkerReply`, "true");
+  expect(await view.evaluate(`document.querySelector('[role="status"]')?.textContent`)).toBe("Saving…");
+  expect(await view.evaluate(`(() => {const event = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(event); return event.defaultPrevented;})()`)).toBe(true);
   await view.click('[data-testid="workbook-cancel-calculation"]');
   await waitForExpression(view, `!document.querySelector('[data-testid="workbook-cancel-calculation"]')
     && document.querySelector('${select}')?.value === 'average' && !document.querySelector('[role="alert"]')`, "true");
+  await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+  expect(await view.evaluate(`(() => {const event = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(event); return event.defaultPrevented;})()`)).toBe(false);
   await view.evaluate(`(() => {window.__holdWorkerReply = false; window.__deliverLateWorkerReply();})()`);
   expect(await view.evaluate(`document.querySelector('${select}').value`)).toBe("average");
   expect(await view.evaluate(`window.__workerLifecycle.terminated`)).toBe(2);
@@ -143,9 +147,9 @@ test("the replacement app uses a fresh worker pool after opening another workboo
   expect(await view.evaluate(`window.__workerLifecycle.created`)).toBe(3);
   await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
   const saves = JSON.parse(String(await view.evaluate(`JSON.stringify(window.__nativeSaveLifecycle)`)));
-  expect(saves.created).toBeGreaterThan(0);
-  expect(saves.replies).toBe(saves.created);
-  expect(saves.terminated).toBe(saves.created);
+  expect(saves.created).toBe(1);
+  expect(saves.replies).toBeGreaterThan(1);
+  expect(saves.terminated).toBe(0);
 }, 30_000);
 
 test("runs replacement-session automatic refresh and history through the real browser worker", async () => {
@@ -159,7 +163,7 @@ test("runs replacement-session automatic refresh and history through the real br
     };
     let session, timer;
     try {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {createPivotComputationWorkerExecutor} = await import('/src/workers/pivot-computation-worker-executor.ts');
       session = createWorkbookSession({rows: 20, cols: 10, pivotComputationExecutor: createPivotComputationWorkerExecutor(1)}, error => {throw error;});
       const run = async () => {
@@ -217,7 +221,7 @@ test.each(["refresh", "definition", "slicer"] as const)("re-prepares a session %
     let session, pool, timer, hold = false;
     const releases = [];
     try {
-      const {createWorkbookSession, loadWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession, loadWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {createPivotComputationWorkerExecutor} = await import('/src/workers/pivot-computation-worker-executor.ts');
       pool = createPivotComputationWorkerExecutor(1);
       const executor = {acceptsImmutableDataset: true, execute(input, options) {
@@ -274,7 +278,7 @@ test("preserves and commits an editor draft when real worker calculations finish
     let session, pool, timer, hold = false, calls = 0;
     const releases = [];
     try {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {createPivotComputationWorkerExecutor} = await import('/src/workers/pivot-computation-worker-executor.ts');
       pool = createPivotComputationWorkerExecutor(1);
       const executor = {acceptsImmutableDataset: true, execute(input, options) {

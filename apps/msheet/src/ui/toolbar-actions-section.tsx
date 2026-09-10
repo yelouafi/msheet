@@ -152,6 +152,7 @@ export function ToolbarActionsSection({
       />
       <Separator />
       <DelimitedTextToolbarControls
+        t={t}
         commands={commands}
         disabled={isEditing}
         importError={delimitedTextImportError}

@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {useRef, useState} from "react";
 import type {WorkbookOutlineOverlayViewModel} from "./spreadsheet-ui-renderer";
 import type {WorkbookOutlineCommand} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
@@ -10,9 +11,8 @@ export function WorkbookOutlineOverlay({model, displayLanguage, dispatchCommand,
   dispatchCommand(command: WorkbookOutlineCommand): Promise<WorkbookInteractionResult>;
   onError(error: unknown): void; returnFocusToGrid(): void;
 }) {
-  const {t} = getUiStrings(displayLanguage), mounted = useRef(true), pending = useRef(false);
+  const {t} = getUiStrings(displayLanguage), mounted = useMountedRef(), pending = useRef(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const run = async (control: {enabled: boolean; command: WorkbookOutlineCommand}) => {
     if (!control.enabled || pending.current) return;
     pending.current = true; setBusy(true);

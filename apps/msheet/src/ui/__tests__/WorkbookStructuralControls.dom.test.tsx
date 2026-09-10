@@ -49,7 +49,14 @@ it.each((["row", "column"] as const).flatMap(axis => (["insertBefore", "insertAf
     fireEvent.change(select, {target: {value: operation}});
     await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(1));
     expect(onOutcome.mock.calls[0][0].status).toBe("committed");
-    expect(session.snapshot().workbook.sheet("sheet-1")[axis === "row" ? "rows" : "columns"]).toBe(operation === "delete" ? 4 : 8);
+    expect(session.snapshot().workbook.sheet("sheet-1")[axis === "row" ? "rows" : "columns"]).toBe(6);
+    const workbook = session.snapshot().workbook;
+    if (axis === "row") {
+      expect(workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("1");
+      if (operation === "delete") expect(workbook.cell("sheet-1", {row: 1, col: 0})?.input).toBeUndefined();
+      else expect(workbook.cell("sheet-1", {row: operation === "insertBefore" ? 3 : 1, col: 0})?.input).toBe("3");
+    } else if (operation === "delete") expect(workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBeUndefined();
+    else expect(workbook.cell("sheet-1", {row: 0, col: operation === "insertBefore" ? 2 : 0})?.input).toBe("1");
     expect(session.snapshot().history.undoDepth).toBe(1);
     expect(returnFocusToGrid).toHaveBeenCalledTimes(1); expect((select as HTMLSelectElement).value).toBe("");
     view.unmount(); session.dispose();
@@ -110,10 +117,15 @@ it("prevents repeated submission and does not report a late failure after unmoun
   expect(onOutcome).not.toHaveBeenCalled(); expect(onError).not.toHaveBeenCalled(); expect(returnFocusToGrid).not.toHaveBeenCalled();
   session.dispose();
 });
-it("disables the controls while editing and prevents deleting the entire axis", async () => {
-  const {session, view} = await fixture(); act(() => {session.goTo("A1:F6");});
-  expect(view.getByRole("option", {name: "Delete rows"}).matches(":disabled")).toBe(true);
-  expect(view.getByRole("option", {name: "Delete columns"}).matches(":disabled")).toBe(true);
+it("disables the controls while editing and permits clearing a whole fixed-size axis", async () => {
+  const {session, view, onOutcome} = await fixture(); act(() => {session.goTo("A1:F6");});
+  expect(view.getByRole("option", {name: "Delete rows"}).matches(":disabled")).toBe(false);
+  expect(view.getByRole("option", {name: "Delete columns"}).matches(":disabled")).toBe(false);
+  fireEvent.change(view.getByTestId("workbook-structure-row"), {target: {value: "delete"}});
+  await waitFor(() => expect(onOutcome).toHaveBeenCalledOnce());
+  expect(onOutcome.mock.calls[0][0].status).toBe("committed");
+  expect(session.snapshot().workbook.sheet("sheet-1")).toMatchObject({rows: 6, columns: 6});
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBeUndefined();
   act(() => {session.beginEdit();});
   expect(view.getAllByRole("combobox").every(select => select.matches(":disabled"))).toBe(true);
   view.unmount(); session.dispose();

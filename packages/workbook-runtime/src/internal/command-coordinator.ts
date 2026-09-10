@@ -24,6 +24,9 @@ export interface BackgroundPreparation<State, Feedback = unknown, Effects = unkn
   /** Trusted dispatcher continuation. It must validate command owners and
    * prepare anew; the coordinator never rebases or publishes an old state. */
   reprepare?(base: Version<State>): Preparation<State, Feedback, Effects> | BackgroundPreparation<State, Feedback, Effects>;
+  /** Trusted invalidation predicate. Restart obsolete work without awaiting its
+   * host result; the continuation must still validate and prepare the new base. */
+  restartOnPublication?(base: Version<State>, effects?: Immutable<Effects>): boolean;
 }
 
 interface PendingPreparation<State, Feedback, Effects> {
@@ -34,6 +37,7 @@ interface PendingPreparation<State, Feedback, Effects> {
   readonly reject: (error: unknown) => void;
   readonly delivery: BackgroundDelivery<Preparation<State, Feedback, Effects>>;
   readonly reprepare?: BackgroundPreparation<State, Feedback, Effects>["reprepare"];
+  readonly restartOnPublication?: BackgroundPreparation<State, Feedback, Effects>["restartOnPublication"];
 }
 
 interface BackgroundDelivery<Result> {
@@ -204,16 +208,18 @@ export class CommandCoordinator<State, Command, Feedback = unknown, Effects = un
     const plan = this.#store.prepare(base, result.state, result.effects, identity);
     const publication = this.#store.publish(plan);
     if (!publication.ok) throw new Error(`Unexpected publication conflict: ${publication.reason}`);
+    this.#restartInvalidated(publication.commit.effects);
     return {status: "committed", commit: publication.commit, ...feedback};
   }
 
   #startBackground(base: Version<State>, task: BackgroundPreparation<State, Feedback, Effects>,
     resolve: PendingPreparation<State, Feedback, Effects>["resolve"], reject: PendingPreparation<State, Feedback, Effects>["reject"], identity?: CommandIdentity): void {
-    const cancel = task.cancel, result = task.result, reprepare = task.reprepare;
+    const cancel = task.cancel, result = task.result, reprepare = task.reprepare, restart = task.restartOnPublication;
     if (typeof cancel !== "function") throw new TypeError("Background preparation requires cancellation.");
     const delivery: BackgroundDelivery<Preparation<State, Feedback, Effects>> = {};
     const pending: PendingPreparation<State, Feedback, Effects> = {base, identity, cancel: () => cancel.call(task), resolve, reject, delivery,
-      reprepare: reprepare ? latest => reprepare.call(task, latest) : undefined};
+      reprepare: reprepare ? latest => reprepare.call(task, latest) : undefined,
+      restartOnPublication: restart && reprepare ? (latest, effects) => restart.call(task, latest, effects) : undefined};
     this.#pending.add(pending);
     delivery.accept = preparation => {
       if (!this.#pending.has(pending)) return;
@@ -253,6 +259,33 @@ export class CommandCoordinator<State, Command, Feedback = unknown, Effects = un
       catch (error) {pending.reject(error);}
       finally {this.#notifyPending();}
     }).catch(pending.reject);
+  }
+
+  #restartInvalidated(effects?: Immutable<Effects>): void {
+    const latest = this.#store.read();
+    for (const pending of [...this.#pending]) {
+      if (!pending.restartOnPublication || latest === pending.base) continue;
+      let invalidated: boolean;
+      let invalidationFailure: {error: unknown} | undefined;
+      try {invalidated = pending.restartOnPublication(latest, effects);}
+      catch (error) {invalidationFailure = {error}; invalidated = true;}
+      if (!invalidated) continue;
+      this.#queueCompletion(pending, () => {
+        // Revoke old delivery before calling a potentially reentrant host.
+        pending.delivery.accept = undefined; pending.delivery.reject = undefined;
+        try {pending.cancel();}
+        catch (error) {try {this.#onHostError(error);} catch { /* Restart remains authoritative. */ }}
+        if (this.#disposed) return disposedOutcome();
+        if (pending.identity && !this.#submissions.has(pending.identity)) return canceledOutcome();
+        if (invalidationFailure) throw invalidationFailure.error;
+        const base = this.#store.read(), next = pending.reprepare!(base);
+        if (next.status === "pending") {
+          this.#startBackground(base, next, pending.resolve, pending.reject, pending.identity);
+          return undefined;
+        }
+        return this.#complete(base, next, pending.identity);
+      });
+    }
   }
 
   #cancelBackground(outcome: CommandRejection = Object.freeze({status: "rejected", code: "canceled", message: "History restoration canceled background preparation."})): void {

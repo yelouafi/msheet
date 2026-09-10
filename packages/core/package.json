@@ -34,6 +34,7 @@
     "./table-cell-style": "./src/table-cell-style.ts",
     "./owned-data": "./src/owned-data.ts",
     "./delimited-text": "./src/delimited-text.ts",
+    "./text-to-columns": "./src/text-to-columns.ts",
     "./autofill-plan": "./src/autofill-plan.ts",
     "./autofill-series": "./src/autofill-series.ts"
   },

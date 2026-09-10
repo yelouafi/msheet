@@ -98,9 +98,17 @@ it("keeps focus in another input while synchronizing external draft and caret ch
   const editor = view.getByLabelText("Cell editor") as HTMLTextAreaElement;
   const other = view.getByLabelText("Other input");
   act(() => {other.focus();});
+  // WebKit may focus a textarea when its selection is updated. Simulate that
+  // behavior so jsdom also catches focus stolen from the formula bar.
+  const setSelectionRange = editor.setSelectionRange.bind(editor);
+  const selection = vi.spyOn(editor, "setSelectionRange").mockImplementation((start, end, direction) => {
+    editor.focus(); setSelectionRange(start, end, direction);
+  });
   act(() => {f.session.setEditInput("replacement", 1, 4);});
   expect(document.activeElement).toBe(other);
   expect(editor.value).toBe("replacement");
+  expect(selection).not.toHaveBeenCalled();
+  act(() => {editor.focus();});
   expect([editor.selectionStart, editor.selectionEnd]).toEqual([1, 4]);
   expect(f.session.snapshot().history.undoDepth).toBe(0);
   f.dispose();

@@ -202,3 +202,20 @@ it("renders captured panel references through frozen panes only on their owning 
   expect(createWorkbookGridFrame(captured, scrolled).frame.overlayCommandGroups[0]).toEqual(references);
   session.dispose();
 });
+
+it("presents an armed painter without competing fill/resize handles or a clipboard outline", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  await session.pasteText("TRUE\nFALSE");
+  await session.execute({kind: "dataValidation.create", sheetId, definition: {ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 0}}],
+    condition: {kind: "boolean"}, allowBlank: false, invalidBehavior: "warn"}});
+  expect(createWorkbookGridFrame(session.snapshot(), viewport).checkboxes.length).toBeGreaterThan(0);
+  session.copySelection(); session.captureFormatPainter();
+  const frame = createWorkbookGridFrame(session.snapshot(), viewport);
+  expect(frame.selectionCursor).toBe("crosshair"); expect(frame.canResize).toBe(false);
+  expect(frame.autofill).toBeNull(); expect(frame.tableResize).toBeNull();
+  expect(frame.checkboxes).toEqual([]); expect(frame.tableFilters).toEqual([]);
+  expect(frame.validationControl).toBeNull(); expect(frame.tableTotal).toBeNull();
+  expect(frame.frame.overlayCommandGroups[1]).toEqual([]);
+  session.cancelFormatPainter();
+  expect(createWorkbookGridFrame(session.snapshot(), viewport).selectionCursor).toBeUndefined(); session.dispose();
+});

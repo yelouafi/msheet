@@ -5,10 +5,10 @@ test("replacement PivotChart creation and conversion persist", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Month', 'Sales'], ['Jan', '10'], ['Feb', '20']]
@@ -37,7 +37,7 @@ test("replacement PivotChart creation and conversion persist", async () => {
     await waitForExpression(view, `!document.querySelector('[data-testid="pivot-chart-managed-data"]') && !!document.querySelector('[data-testid="workbook-chart-object-1"]')`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-chart-convert-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-chart-object-1"]')`, "true");
     await view.click('[data-testid="workbook-chart-object-1"]');
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-chart-editor-panel"]') && !document.querySelector('[data-testid="pivot-chart-managed-data"]')`, "true");

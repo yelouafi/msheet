@@ -1,4 +1,5 @@
-import { pivotSourceInputsChanged, type PivotSourceInputs } from "./features/pivot-source-changes";
+import { pivotSourceInputsChanged } from "./features/pivot-source-changes";
+import {readPivotSourceInputs} from "./pivot-source-inputs";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { Preparation } from "./internal/command-coordinator";
 import type { CalculatedPivot, WorkbookState } from "./model/workbook";
@@ -10,18 +11,10 @@ export function preparePivotSourceRevisions(base: Immutable<WorkbookState>, cand
   retainedPivots: Readonly<Record<string, Immutable<CalculatedPivot>>> = {}): Preparation<WorkbookState> {
   const sources = {...candidate.document.pivotSources};
   let changed = false;
-  function inputs(state: Immutable<WorkbookState>, id: string): PivotSourceInputs {
-    const source = state.document.pivotSources[id];
-    const table = source.kind === "table" ? state.document.tables[source.tableId] : undefined;
-    const sheetId = source.kind !== "table" ? source.sheetId : table?.sheetId;
-    return {source, table, sheet: sheetId === undefined ? undefined : state.document.sheets[sheetId],
-      calculated: sheetId === undefined ? null : state.calculation.cells[sheetId] ?? null,
-      generated: sheetId === undefined ? undefined : state.calculation.generated[sheetId]};
-  }
   try {
     for (const [id, source] of Object.entries(sources)) {
       const original = base.document.pivotSources[id];
-      if (!original || !pivotSourceInputsChanged(inputs(base, id), inputs(candidate, id), budget)) continue;
+      if (!original || !pivotSourceInputsChanged(readPivotSourceInputs(base, id), readPivotSourceInputs(candidate, id), budget)) continue;
       const revision = original.revision + 1;
       if (!Number.isSafeInteger(revision) || revision < 1) return {status: "rejected", code: "pivotSourceRevisionLimit", message: "The Pivot source revision cannot advance."};
       sources[id] = ownData({...source, revision}); changed = true;

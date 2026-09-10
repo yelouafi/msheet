@@ -4,13 +4,13 @@ import type {RuntimeMsheetAdapterOptions} from "@msheet/msheet-format/runtime";
 
 /** Capture the committed version before awaiting serialization or browser effects. */
 export function createWorkbookFileDownload(session: WorkbookSession, options: RuntimeMsheetAdapterOptions,
-  download: (bytes: Uint8Array, fileName: string, mimeType: string) => void = downloadBytes) {
+  download: (bytes: Uint8Array, fileName: string, mimeType: string) => void = downloadBytes, workbookName = "Workbook") {
   const formats = createWorkbookFileFormats(options);
   return async (format: WorkbookFileFormat = "msheet") => {
     const document = session.snapshot().workbook.document();
     const adapter = await formats(format);
     const {bytes, diagnostics} = await adapter.export(document);
-    download(bytes, `Workbook${adapter.format.extension}`, adapter.format.mimeType);
+    download(bytes, `${workbookName}${adapter.format.extension}`, adapter.format.mimeType);
     return diagnostics;
   };
 }

@@ -130,3 +130,21 @@ it("protects the last visible sheet from deletion and exposes the authored tab c
   expect(model.deleteCommand).toEqual({kind: "sheet.delete", sheetId: "sheet-2"}); expect(model.color).toBe("#ff0000");
   session.dispose();
 });
+it("targets visible inactive sheets without changing activation or selection", async () => {
+  const {getWorkbookSheetManagementReadModel} = await import("../workbook-sheet-read-models");
+  const session = createWorkbookSession({}, () => {});
+  await session.createSheet("Other"); session.goTo("C3");
+  const before = session.snapshot();
+  const model = getWorkbookSheetManagementReadModel(before, "sheet-1")!;
+  expect(model.renameCommand).toEqual({kind: "sheet.rename", sheetId: "sheet-1", name: "Sheet1"});
+  expect(model.deleteCommand).toEqual({kind: "sheet.delete", sheetId: "sheet-1"});
+  expect(model.moveLeftCommand).toBeNull();
+  expect(model.moveRightCommand).toEqual({kind: "sheet.moveBefore", sheetId: "sheet-1", beforeSheetId: null});
+  expect(session.snapshot()).toBe(before);
+  await session.execute(model.hideCommand!);
+  expect(session.snapshot().activeSheetId).toBe("sheet-2");
+  expect(session.snapshot().selection.activeCell).toEqual({row: 2, col: 2});
+  expect(getWorkbookSheetManagementReadModel(session.snapshot(), "sheet-1")).toBeNull();
+  expect(getWorkbookSheetManagementReadModel(session.snapshot(), "missing")).toBeNull();
+  session.dispose();
+});

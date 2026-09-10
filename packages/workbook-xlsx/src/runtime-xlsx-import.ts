@@ -59,7 +59,7 @@ export async function parseRuntimeXlsxWorkbook(
     settings: defaults.settings, namedRanges: mapped.namedRanges ?? {}, tables,
     sheetObjects: mapped.sheetObjects ?? {}, customColors: mapped.customColors ?? [],
     pivotSources: mapped.pivotSources ?? {}, pivotTables},
-    retainedPivots: {}, rebuildPivots: Object.keys(pivotTables), evaluation}, options, () => {});
+    retainedPivots: {}, rebuildPivots: Object.keys(pivotTables), reconcileTables: Object.keys(tables), evaluation}, options, () => {});
   if (imported.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
   return {document: imported.runtime.snapshot().document(), warnings: decoded.warnings};
 }

@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {useRef, useState} from "react";
 import type {WorkbookSession} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {SettingsModalView} from "./SettingsModalView";
@@ -10,12 +11,12 @@ export function WorkbookSettingsDialog({session, displayLanguage = "", onDisplay
 }) {
   const [initialSettings] = useState(() => session.snapshot().workbook.settings);
   const [pending, setPending] = useState(false), [error, setError] = useState<string>();
-  const busy = useRef(false), active = useRef(true);
-  useEffect(() => {active.current = true; return () => {active.current = false;};}, []);
+  const busy = useRef(false), active = useMountedRef();
   return <SettingsModalView initialSettings={initialSettings} initialDisplayLanguage={displayLanguage}
     returnFocusToGrid={returnFocusToGrid} onCancel={onClose} pending={pending} error={error}
     onSave={(settings, language) => {
       if (busy.current) return;
+      if (settings === initialSettings) {onDisplayLanguageChange(language); onClose(); returnFocusToGrid(); return;}
       busy.current = true; setPending(true); setError(undefined);
       void session.execute({kind: "workbook.setSettings", settings}).then(result => {
         if (!active.current) return;

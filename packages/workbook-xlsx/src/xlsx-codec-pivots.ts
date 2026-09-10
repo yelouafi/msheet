@@ -27,7 +27,7 @@ import {
   type PivotTabularLayout,
   type ResolvedPivotSource,
 } from "@msheet/pivot";
-import type {PersistedSpreadsheetPivotTableV6, WorkbookDocument} from "@msheet/workbook";
+import type {XlsxBridgePivotTableV6, XlsxBridgeDocument} from "./xlsx-bridge-document";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreCellValue,
@@ -53,10 +53,10 @@ export function corePivotsToState(
   warnings: WarningBag,
 ): {
   pivotSources: Record<string, PivotSource>;
-  pivotTables: Record<string, PersistedSpreadsheetPivotTableV6>;
+  pivotTables: Record<string, XlsxBridgePivotTableV6>;
 } {
   const pivotSources: Record<string, PivotSource> = {};
-  const pivotTables: Record<string, PersistedSpreadsheetPivotTableV6> = {};
+  const pivotTables: Record<string, XlsxBridgePivotTableV6> = {};
   const fieldIdsByCacheId = new Map<number, readonly (string | undefined)[]>();
   const cachesById = new Map<number, XlsxCorePivotCacheRecord>();
   const tablesByName = new Map(
@@ -669,13 +669,14 @@ function isSemanticPivotExportSupported(
 
 
 export function statePivotsToCore(
-  state: WorkbookDocument,
+  state: XlsxBridgeDocument,
   warnings: WarningBag,
   captures?: ReadonlyMap<string, XlsxPivotExportCapture>,
 ): CorePivotExportProjection {
   const materializedCellsBySheet = new Map<string, CorePivotMaterializedCell[]>();
   const pivotTablesBySheet = new Map<string, XlsxCorePivotTableRecord[]>();
   const prepared: PreparedPivotExport[] = [];
+  const retainedCacheKeys = new Map<string, string>();
   const resolvedSources = new Map<string, ResolvedPivotSource | null>();
   const sheetIndexById = new Map(state.sheetOrder.map((sheetId, index) => [sheetId, index]));
   const grid = {
@@ -831,16 +832,31 @@ export function statePivotsToCore(
         destinationSheet.name,
       );
     }
+    let cacheKey = pivotGroupingCacheKey(candidate.pivotTable.sourceId, candidate.pivotTable.definition);
+    if (capture) {
+      // Sharing is based on the retained cache inputs, not report identity or
+      // current worksheet values. Grouping output also includes locale effects.
+      const source = resolvedSource.source;
+      const location = source.kind === "range" ? [source.kind, source.sheetId, source.range.start.row, source.range.start.col, source.range.end.row, source.range.end.col]
+        : source.kind === "table" ? [source.kind, source.tableId] : source;
+      const records = (fields: ResolvedPivotSource["fields"], rows: ResolvedPivotSource["records"]) =>
+        rows.map(row => fields.map(field => pivotCoreValueKey(pivotCoreValue(row[field.id]))));
+      const signature = JSON.stringify([cacheKey, location, resolvedSource.fields, records(resolvedSource.fields, resolvedSource.records),
+        effectiveFields, records(effectiveFields, effectiveRecords)]);
+      let retainedKey = retainedCacheKeys.get(signature);
+      if (retainedKey === undefined) {
+        retainedKey = `retained:${retainedCacheKeys.size}`;
+        retainedCacheKeys.set(signature, retainedKey);
+      }
+      cacheKey = retainedKey;
+    }
     prepared.push({
       ...candidate,
       resolvedSource,
       effectiveFields,
       effectiveRecords,
       effectiveDefinition,
-      cacheKey: capture ? JSON.stringify(["retained", candidate.id]) : pivotGroupingCacheKey(
-        candidate.pivotTable.sourceId,
-        candidate.pivotTable.definition,
-      ),
+      cacheKey,
       layout,
       result,
       semanticExportSupported,

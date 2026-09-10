@@ -1,3 +1,6 @@
+import {readEnvironmentNumeric} from "./formula-environment";
+import {readPivotDetails} from "./read-pivot-details";
+import {preparePivotDetailsCells} from "./features/pivot-details-cells";
 import {ownCommandRejection} from "./command-rejection";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import { readVisibleRanges } from "./read-visible-ranges";
@@ -716,6 +719,19 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       return yield* planPivotDeletion(commandBase, base.state, command.pivotIds, registry, limits, now, budget);
     case "pivot.setDefinitions":
       return yield* planPivotDefinitionEdit(commandBase, base.state, command, registry, limits, now, budget);
+    case "pivot.showDetails": {
+      const sourceSheet = typeof command.sheetId === "string" && Object.hasOwn(document.sheets, command.sheetId) ? document.sheets[command.sheetId] : undefined;
+      if (!sourceSheet || !command.cell || ![command.cell.row, command.cell.col].every(value => Number.isSafeInteger(value) && value >= 0)
+        || command.cell.row >= sourceSheet.gridRows || command.cell.col >= sourceSheet.gridCols)
+        return {status: "rejected", code: "invalidPivotDetails", message: "Choose a PivotTable value cell."};
+      const details = readPivotDetails(base.state, command.sheetId, command.cell, budget, readEnvironmentNumeric(registry), false);
+      if (!details.ok) return {status: "rejected", code: details.error.code, message: details.error.message};
+      const sheetId = `sheet-${base.state.identities.nextSheet}`;
+      const created = yield* planCommand(base, {kind: "sheet.create", name: command.sheetName}, registry, limits, now, budget, commandBase, copyOrigins);
+      if (created.status !== "prepared") return created;
+      const cells = preparePivotDetailsCells(details, budget);
+      return yield* planAuthoredCellChanges(ownData(created.state), sheetId, cells, registry, limits, now, budget);
+    }
     case "pivot.createOnNewSheet": {
       // Compose both owners privately. A failed source/report leaves no sheet,
       // consumed identities, intermediate publication or separate history step.
@@ -874,6 +890,36 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       if (result.status === "rejected") return result;
       return result.order === document.sheetOrder ? { status: "unchanged" }
         : { status: "prepared", state: { ...base.state, document: { ...document, sheetOrder: result.order } } };
+    }
+    case "sheet.createFromRows": {
+      if (!Array.isArray(command.rows))
+        return {status: "rejected", code: "invalidSheetRows", message: "Expected rows of cell input text."};
+      const writes: {row: number; col: number; input: string}[] = [];
+      let cols = 1, work = 0;
+      for (let row = 0; row < command.rows.length; row++) {
+        const fields = command.rows[row];
+        if (!Array.isArray(fields))
+          return {status: "rejected", code: "invalidSheetRows", message: "Expected rows of cell input text."};
+        // Count empty rows and fields too: sparse imports still consume work.
+        budget.charge("maxMaterializedCells", Math.max(1, fields.length));
+        cols = Math.max(cols, fields.length);
+        if (++work >= 128) {work = 0; yield;}
+        for (let col = 0; col < fields.length; col++) {
+          const input = fields[col];
+          if (typeof input !== "string")
+            return {status: "rejected", code: "invalidSheetRows", message: "Expected rows of cell input text."};
+          if (input !== "") writes.push({row, col, input});
+          if (++work >= 128) {work = 0; yield;}
+        }
+      }
+      // The allocator and all three operations stay inside one private plan.
+      // Rejection, cancellation, and undo therefore include grid growth too.
+      const sheetId = `sheet-${base.state.identities.nextSheet}`;
+      return yield* planCommand(base, {kind: "workbook.batch", commands: [
+        {kind: "workbook.ensureGrid", rows: Math.max(1, command.rows.length), cols},
+        {kind: "sheet.create", name: command.name},
+        {kind: "cells.write", sheetId, writes},
+      ]}, registry, limits, now, budget, commandBase, copyOrigins);
     }
     case "sheet.create": {
       if (typeof command.name === "string" && document.settings.workbookName?.toUpperCase() === command.name.trim().toUpperCase()) {

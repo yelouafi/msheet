@@ -1,3 +1,8 @@
+import {getWorkbookPivotSelectedGroupingReadModel} from "./workbook-pivot-manual-grouping";
+import type {WorkbookPivotEditorCommand} from "./workbook-pivot-editor";
+import {getWorkbookPivotSelectionReadModel, type WorkbookPivotSelectionCommand} from "./workbook-pivot-selection";
+import {getWorkbookCellShiftReadModel, type WorkbookCellShiftSelectionCommand} from "./workbook-cell-shift-selection";
+import {getWorkbookPivotDetailsReadModel, type WorkbookPivotDetailsCommand} from "./workbook-pivot-details";
 import {getWorkbookInsertCutReadModel, getWorkbookInsertCopiedReadModel, type WorkbookInsertCutCommand, type WorkbookInsertCopiedCommand} from "./workbook-clipboard";
 import {getWorkbookTrimWhitespaceReadModel, type WorkbookTrimWhitespaceCommand} from "./workbook-trim-whitespace";
 import {getWorkbookHyperlinkReadModel, getWorkbookHyperlinkDestination, type WorkbookHyperlinkCommand} from "./workbook-hyperlink";
@@ -14,7 +19,7 @@ import {getWorkbookPasteSpecialReadModel} from "./workbook-paste-special";
 export type WorkbookContextMenuTarget = {readonly kind: "cell"; readonly row: number; readonly col: number}
   | {readonly kind: "row" | "column"; readonly index: number} | {readonly kind: "all" | "selection"};
 export type WorkbookContextMenuKind = "cell" | "row" | "column" | "all";
-type ContextCommand = WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
+type ContextCommand = WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarClearReadModel>["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFillReadModel>["directions"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]
@@ -30,13 +35,15 @@ export function resolveWorkbookContextMenuSelection(snapshot: WorkbookSessionSna
   if (sheet.visibility !== "visible") throw new RangeError("Context menus require a visible worksheet.");
   if (!["cell", "row", "column", "all", "selection"].includes(target.kind)) throw new RangeError("Unknown context menu target.");
   const sameSheet = sheetId === snapshot.activeSheetId;
-  if (target.kind === "selection") {
-    if (!sameSheet) throw new RangeError("The selection belongs to another worksheet.");
+  const selectionKind = (): WorkbookContextMenuKind => {
     const bounds = snapshot.selection.ranges.map(normalizeBounds);
     const rows = bounds.every(range => range.topLeft.col === 0 && range.bottomRight.col === sheet.columns - 1);
     const columns = bounds.every(range => range.topLeft.row === 0 && range.bottomRight.row === sheet.rows - 1);
-    const kind: WorkbookContextMenuKind = rows && columns ? "all" : rows ? "row" : columns ? "column" : "cell";
-    return {kind, selection: snapshot.selection, focus: snapshot.selectionFocus};
+    return rows && columns ? "all" : rows ? "row" : columns ? "column" : "cell";
+  };
+  if (target.kind === "selection") {
+    if (!sameSheet) throw new RangeError("The selection belongs to another worksheet.");
+    return {kind: selectionKind(), selection: snapshot.selection, focus: snapshot.selectionFocus};
   }
   const cell = target.kind === "cell" ? {row: target.row, col: target.col} : target.kind === "row" ? {row: target.index, col: 0}
     : target.kind === "column" ? {row: 0, col: target.index} : {row: 0, col: 0};
@@ -49,7 +56,7 @@ export function resolveWorkbookContextMenuSelection(snapshot: WorkbookSessionSna
         : target.kind === "column" ? bounds.topLeft.row === 0 && bounds.bottomRight.row === sheet.rows - 1 && target.index >= bounds.topLeft.col && target.index <= bounds.bottomRight.col
           : bounds.topLeft.row === 0 && bounds.topLeft.col === 0 && bounds.bottomRight.row === sheet.rows - 1 && bounds.bottomRight.col === sheet.columns - 1;
   });
-  if (keep) return {kind: target.kind, selection: snapshot.selection, focus: snapshot.selectionFocus};
+  if (keep) return {kind: target.kind === "cell" ? selectionKind() : target.kind, selection: snapshot.selection, focus: snapshot.selectionFocus};
   const end = target.kind === "row" ? {row: cell.row, col: sheet.columns - 1} : target.kind === "column" ? {row: sheet.rows - 1, col: cell.col}
     : target.kind === "all" ? {row: sheet.rows - 1, col: sheet.columns - 1} : cell;
   const bounds = expandBoundsToMergedRegions(sheet, {topLeft: cell, bottomRight: end});
@@ -64,15 +71,29 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     ({id: `insertCut.${option.shift}`, enabled: option.enabled, command: option.command}))});
   if (snapshot.clipboard?.mode === "copy") sections.push({id: "insertCopied", items: getWorkbookInsertCopiedReadModel(snapshot).options.map(option =>
     ({id: `insertCopied.${option.shift}`, enabled: option.enabled, command: option.command}))});
-  sections.push({id: "pasteSpecial", items: getWorkbookPasteSpecialReadModel(snapshot).pasteTypeOptions.map(option =>
+  sections.push({id: "pasteSpecial", items: getWorkbookPasteSpecialReadModel(snapshot).pasteTypeOptions.filter(option => kind !== "row" || option.mode !== "column-width").map(option =>
     ({id: `pasteSpecial.${option.mode}`, enabled: option.enabled, command: option.command}))});
-  if (kind === "row" || kind === "column") {
-    const axis = getWorkbookStructuralReadModel(snapshot).axes.find(axis => axis.axis === kind)!;
-    sections.push({id: "structure", items: axis.options.map(option => ({id: `${kind}.${option.operation}`, enabled: option.enabled, command: option.command}))});
+  if (kind !== "all") {
+    const items = getWorkbookStructuralReadModel(snapshot).axes.filter(axis => kind === "cell" || axis.axis === kind)
+      .flatMap(axis => axis.options.filter(option => kind !== "cell" || option.command.kind === "session.spliceSelection")
+        .map(option => ({id: `${axis.axis}.${option.operation}`, enabled: option.enabled, command: option.command})));
+    sections.push({id: "structure", items});
   }
   sections.push({id: "clear", items: getWorkbookToolbarClearReadModel(snapshot).options.map(option =>
     ({id: `clear.${option.id}`, enabled: option.enabled, command: option.command}))});
   if (kind === "cell") {
+    sections.push({id: "cellShift", items: getWorkbookCellShiftReadModel(snapshot).options.map(option =>
+      ({id: `cellShift.${option.operation}.${option.axis}`, enabled: option.enabled, command: option.command}))});
+    const pivotSelection = getWorkbookPivotSelectionReadModel(snapshot);
+    if (pivotSelection) sections.push({id: "pivotSelection", items: pivotSelection.options.map(option =>
+      ({id: `pivot.select.${option.target}`, enabled: option.enabled, command: option.command}))});
+    const grouping = getWorkbookPivotSelectedGroupingReadModel(snapshot);
+    if (grouping?.groupCommand || grouping?.ungroupCommand) sections.push({id: "pivotGrouping", items: [
+      {id: "pivot.group", enabled: !!grouping.groupCommand, command: grouping.groupCommand},
+      {id: "pivot.ungroup", enabled: !!grouping.ungroupCommand, command: grouping.ungroupCommand},
+    ]});
+    const details = getWorkbookPivotDetailsReadModel(snapshot);
+    if (details.enabled) sections.push({id: "pivot", items: [{id: "pivot.showDetails", enabled: true, command: details.command}]});
     const trim = getWorkbookTrimWhitespaceReadModel(snapshot);
     sections.push({id: "cleanup", items: [{id: "trimWhitespace", enabled: trim.enabled, command: trim.command}]});
     const hyperlink = getWorkbookHyperlinkReadModel(snapshot), destination = getWorkbookHyperlinkDestination(snapshot);

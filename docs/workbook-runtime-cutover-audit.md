@@ -5,18 +5,23 @@ in `workbook-runtime-rewrite.md`, including consumer migration and retirement of
 the legacy implementation. This audit records concrete remaining work; passing
 individual feature tests does not close those gates.
 
-## Confirmed blockers
+## Earlier cutover evidence (historical)
+
+The current gate status is maintained in [the requirements matrix](workbook-runtime-requirements.md).
+The table and dated entries below retain earlier findings; later verified entries
+supersede earlier counts and remaining-work statements.
 
 | Requirement | Current evidence | Remaining work |
 | --- | --- | --- |
-| Production entry point | The default production build still initializes the legacy store. The explicit `workbook-runtime` build mode compiles and mounts the replacement without a development query; its built assets pass the release lifecycle suite. | Switch the default production entry point after consumer parity and the remaining release gates pass. |
+| Production entry point | The default production build mounts the replacement without a development query. Twelve release tests (70 assertions) pass; app/worker module inventories exclude the legacy engine and unchanged bundle budgets pass. | Default entry-point cutover is verified; complete remaining consumer retirement and wider production semantics below. |
+| New/native file lifecycle | `release-lifecycle.test.ts` now exercises the default workspace through browser controls and downloaded documents. The same scenario passes in the compiled release suite: New, Open, Save a Copy and Print shortcuts, validation, formulas, print settings, names, saved reload and delayed-open cancellation. | This lifecycle is migrated. Other legacy-host browser scenarios and command coverage remain part of consumer retirement. |
 | Defined-name scope capture | The replacement manager is connected and tested through session, DOM and Bun.WebView. `name.rename` preserves formula and validation-list captures with explicit qualification, including lexical bindings. Charts and hyperlinks retain explicit scope even without a workbook name. Formula captures without a workbook label now use `[0]!Name`, including cross-sheet moves; native reload, exact history and XLSX round trips are tested. | Include these semantics in the full requirement-to-evidence matrix and production release coverage. |
 | Legacy retirement | The parser-based inventory in `workbook-legacy-retirement.md` classifies direct imports and manifests. App/session/native/XLSX dependencies remain; interaction and replacement runtime use development dependencies. Generic workbook-IO now has no engine dependency and requires an explicit adapter document type. | Verify and migrate the remaining production/session consumers and preserve legacy file migration before removing the old implementation; direct-import inventory does not prove bundle reachability or parity. |
-| Production file/persistence flow | The dedicated replacement production build passes startup, native import/download, XLSX download/import, worker calculation/autosave, IndexedDB reload, save failure/retry, legacy golden-save migration with recovery-record preservation, and corrupt-save preservation. | Expand release coverage to the remaining supported semantics and recovery variants, then verify these flows after the default entry-point cutover. |
+| Production file/persistence flow | The default production build passes startup, native import/download, XLSX download/import, worker calculation/autosave, IndexedDB reload, save failure/retry, legacy golden-save migration with recovery-record preservation, and corrupt-save preservation. | Expand release coverage to the remaining supported semantics and recovery variants. The listed flows pass after default entry-point cutover. |
 | Asynchronous Pivot lifecycle | The standalone executor/worker transport carries allocation limits and usage. The replacement runtime now accepts a trusted `pivotComputationExecutor`, retained after load/import. Commands compose shared resumable plans through Pivot authoring, slicers, structural edits, retained sheet copies, batches, automatic refresh and final candidate settling. Non-Pivot commands keep their original queue turn. Runtime tests verify delayed creation, stale completion, cancellation on history restore, rollback and exact history; source/definition ownership and bounded completion have focused tests. Runtime/session disposal now cancels pending work and rejects queued mutations while retaining readable snapshots. A real Bun.WebView worker test verifies replacement-session automatic refresh, bounded requests and exact undo/redo (no fallback). The replacement workspace selects a per-session worker pool; persistence disposes the previous pool only after a successful replacement, and the pool cancels queued/active/fallback jobs and terminates idle workers. A mounted-app browser test verifies real worker replies and fresh workers after replacement. A session pending-command read model exposes Cancel calculation; tests prove cancellation preserves history, unblocks queued edits, ignores delayed replies and leaves the app usable. | Explicit refresh now re-prepares against current report owners and reuses matching validated computation inputs. Complete other authored-command interleavings, session commit attribution and scale verification, including persistence costs. |
 | Clipboard interoperability | Actual macOS/WebKit rich clipboard transfer now passes between replacement pages and in both directions with the legacy app, including context-menu paste. Compatibility limits and evidence are recorded in `workbook-clipboard-interoperability.md`. | Complete ordinary external-text paste with the Mac unlocked; retain explicit limits for newer semantics the legacy format cannot represent. |
 | Scale/performance | Correctness-checked benchmarks cover dense storage, a 10,000-formula incremental/full comparison, and 10,000-cell dense/tall/wide/sparse public-runtime workloads with structural moves, row insertion, sparse reads, export/reload and 100 retained undo/redo versions. Dimensions, timings and memory are recorded in the benchmark README and raw JSON. | Repeated formula-heavy structural workloads now pass at 1,000, 10,000 and 50,000 formulas (three samples each). Add table/Pivot/chart workloads and resolve production-browser responsiveness before closing the gate. |
-| Full parity evidence | `workbook-runtime-requirements.md` now maps all thirteen gates and captures a 58-file/871-declaration legacy baseline. The async case review found and fixed unrelated-edit refresh rejection. The complete case-level parity review is still open. | Map existing behavior and tests to the replacement and resolve missing or indirect evidence. |
+| Full parity evidence | `workbook-runtime-requirements.md` now maps all thirteen gates and captures a 58-file/871-declaration legacy baseline. The async case review found and fixed unrelated-edit refresh rejection. All 871 baseline declarations now have reviewed assertion mappings. | Complete final production verification and resolve missing or indirect evidence beyond the baseline mappings. |
 | Formula-pack hydration | The runtime queues trusted `setFormulaFunctionPacks` installation, rebuilding formulas and settling derived owners before one publication. Each immutable state retains its own host environment, including exact history. Session installation captures host definitions before queueing and follows the same submission order as edits and undo. Tests cover original hydration declarations, localized persisted canonical formulas, stale/canceled work, limits, volatile inputs, spills, host-input capture, observer commands, session history and active formula assistance. Native loading deliberately requires packs matching retained results. The replacement mount continues to preload its full preset before session creation. | Include these runtime/session lifecycle checks in the final consumer audit; hosts changing functions on an existing session must use its method. |
 
 The Pivot worker opts into immutable dataset inputs. Runtime-owned field/record
@@ -120,9 +125,11 @@ from the bundle. Native download and reload preserve exact documents. Independen
 XLSX import and legacy migration comparisons preserve authored data and calculated
 values while excluding newly captured clock/random evaluation inputs; subsequent
 native persistence is checked exactly. Both normal and replacement builds and
-boundary checks pass. The default production build remains legacy, and legacy
-source/manifests remain for compatibility and the default application. The
-replacement app and worker bundles now exclude rendered legacy workbook modules.
+boundary checks pass. The default production build now mounts the replacement; legacy source/manifests
+remain for compatibility and consumers awaiting retirement. Default app and worker
+bundles exclude rendered legacy workbook modules. The current canonical release
+command is `test:webview:release`, which builds the normal `dist` output and
+passes twelve tests with 70 assertions; `test:webview:runtime-release` is an alias.
 
 A native export benchmark now verifies the Pivot sum and exact document round
 trips for 1,000 and 10,000 source rows. Three post-warmup 10,000-row samples take
@@ -1035,3 +1042,2345 @@ the current displayed template, while surviving cells retain their programs.
 The full runtime/session suites pass (2,736 and 1,511 tests), as do runtime/parity
 type checks, repository checks and the replacement production build.
 Reviewed parity is 82/871, leaving 789 declarations and the other cutover gates open.
+
+
+## Default-workspace browser sweep
+
+The 27 replacement smoke suites now navigate to the normal root URL. Their
+fixture authors use the isolated runtime session entry. The sweep found a real
+persistence-status race: pending commands could leave the previous revision's
+“Saved locally” label visible. Persistence now reports saving until those commands
+settle, preserves save errors, and restores the prior state on cancellation.
+The unload guard also checks pending commands directly. A held real-worker reply
+verifies the saving label and unload prevention, followed by cancellation and a
+saved/unblocked state; all seven worker browser tests pass (34 assertions).
+
+The latest complete development-server sweep ran 41 tests: 36 passed and five
+failed across PivotChart, Pivot editor, corrupt-save startup and table-cell editing.
+The eight Pivot editor tests subsequently passed together with worker diagnostics
+installed. This is not a complete browser pass: intermittent loading/save waits
+remain unproven. The harness now captures page contents/resources and optional
+worker request/reply timings on failure. No timeouts or assertions were removed.
+Two simulated-click helpers now wait for the modal to close or the command button
+to become enabled, and validation feedback checks the actual allowed-value message.
+The original legacy-host browser suites remain separate migration obligations.
+
+After the status fix, all 828 app tests, the production build, six compiled release
+tests (40 assertions), existing bundle budgets and all boundary/parity checks pass.
+The production JavaScript total is 4,085,548 bytes / 1,054,467 gzip. These checks do
+not close the intermittent development-browser or older lifecycle migration work.
+
+
+## New workbook and native file lifecycle
+
+The persistence host now creates a fresh session before transferring ownership,
+then uses the existing serialized save queue. An old in-flight write cannot
+replace the new blank workbook; construction failure preserves the current session.
+New clears history, file warnings and file identity and invalidates outstanding
+file opens. An old open's completion cannot clear a newer open's busy state.
+Opened names are retained for native/XLSX downloads and print titles; New resets
+them using the existing browser identity preference.
+
+New/Open/Save a Copy/Print shortcuts dispatch through their actual buttons, so
+editing, dialogs, composition and busy-save guards apply equally to mouse and
+keyboard. The migrated lifecycle retains the original validation, calculation,
+print, filename and reopen assertions and adds blank autosave/reload, fresh
+history and a delayed file read finishing after New and a subsequent edit.
+It uses no legacy-store mutation helpers. The identical scenario passes against
+the default compiled build.
+
+Validation: 834 app tests, production build, seven compiled release tests with
+52 assertions, boundary/parity checks and existing bundle budgets pass. Total
+production JavaScript is 4,088,213 bytes / 1,055,111 gzip. The earlier intermittent
+development-browser sweep and remaining legacy consumers are still open.
+
+## Atomic row import foundation
+
+The missing default CSV/TSV controls exposed the need for a format-neutral row
+import operation. `sheet.createFromRows` privately composes global grid growth,
+sheet allocation and cell writes into one publication and history step. Empty
+fields preserve dimensions without materializing empty cells; empty rows and
+fields still count toward preparation limits. The internal batch retains concrete
+write intents for validation by later batch members.
+
+The session's `importRows` method resolves valid, unique sheet names when queued
+work starts, captures caller data at submission, and activates the new sheet only
+if navigation has not changed. It preserves a newer clipboard and rejects if an
+edit started before execution. Tests cover malformed inputs, duplicate names,
+limit rejection, cancellation, exact document/history/reload, and later validation
+rejecting an otherwise prepared import without consuming its sheet identity.
+
+Validation: all 3,763 runtime tests and 1,606 session tests pass, along with both
+package builds, the app production build and repository boundary/parity checks.
+This is a headless foundation: default CSV/TSV file controls, bounded file parsing,
+displayed-value export and browser lifecycle coverage remain to be connected.
+
+## Default CSV/TSV file controls
+
+The default workspace now imports CSV/TSV into the atomic new-sheet operation
+and downloads the active used region as displayed values. Quotes, delimiters,
+embedded newlines, formulas, locale formatting, empty sheets and merged anchors
+retain their text semantics. The shared menu now receives labels and host
+callbacks explicitly and has no legacy-store or command-registry dependency.
+
+The parser supports optional field and text bounds; the app caps reads before
+decoding large files and checks 250,000 fields / 8,000,000 characters before
+submitting an import. Dense exports check their used extent before allocation.
+Busy imports prevent duplicate submissions, and session replacement/unmount
+invalidates outstanding file reads. Parse/limit failures leave the workbook intact.
+New localized failures cover import, export and oversized data.
+
+The compiled lifecycle asserts exact CSV/TSV download contents, malformed-file
+rejection, delayed-read cancellation on New, a subsequent successful import,
+autosave/reload and absence of the obsolete imported sheet. Reload explicitly
+reselects the imported sheet because navigation is not persisted. Its screenshot
+was inspected. This adds to, rather than replaces, the native lifecycle and
+app/worker module-isolation checks.
+
+Validation passes: 114 core tests, 1,608 session tests, 837 app tests, core/session
+builds, app production build, eight compiled release tests (57 assertions),
+boundary/parity checks and unchanged bundle budgets. An initial full app run hit
+the existing Pivot dialog's 10-second timeout; the complete rerun passed without
+changing that test. Total production JavaScript is 4,099,726 bytes / 1,058,727 gzip.
+The earlier development-browser intermittency and other legacy consumers remain
+open; this does not close the full replacement/retirement gates.
+
+## Text to Columns migration preparation
+
+Text to Columns remains a missing default-workspace command. Its existing session
+tests require quote-aware preview, cross-sheet destinations, explicit overwrite
+permission, rectangular blank-field clearing, preservation of cell formatting,
+one undo step, no history for no-ops, and atomic validation/protection failures.
+Those requirements remain open for the replacement session and dialog.
+
+The row parser now lives in `packages/core/src/text-to-columns.ts`. The legacy
+session re-exports the same parser/error types, while the replacement runtime
+entry imports the parser directly from core. The three original parser cases
+moved to core unchanged. Three additional cases cover Unicode delimiters,
+embedded record breaks, exact optional field/text bounds and invalid limit
+configuration. These optional limits let replacement preparation reject an
+oversized row before allocating all of its fields; legacy calls retain their
+existing default behavior.
+
+All 120 core tests and 1,605 session tests pass (the session count decreased by
+the three relocated parser cases), as do core/session/app builds, repository
+checks, eight compiled release tests and unchanged production bundle budgets.
+The parser extraction alone does not make Text to Columns available in the
+default UI.
+
+## Default Text to Columns command and dialog
+
+Text to Columns now has replacement session availability, a semantic preview,
+and a revision-bound command. Preparation reads the captured source, checks
+destination/overwrite/merge/spill constraints, bounds text and rectangular output
+while parsing, and composes global grid growth with cell writes into one atomic
+operation. Existing formatting is retained; short rows clear missing fields.
+Equivalent ordinary cells are skipped, but Pivot-generated cells still reach
+runtime protection checks even when their input is empty.
+
+The session owns output selection and clipboard completion, preserving later
+navigation or copies. Stale commands and edits started before queued execution
+reject; concrete writes retain the source revision through delayed preparation; no-op conversion selects the output without adding history. Source text
+conversion retains the existing contract: text and boolean results use their
+value, while other values retain authored input syntax.
+
+The default workspace includes the localized preview/destination dialog with
+custom delimiters, quote choices and explicit overwrite permission. The browser
+owns draft state, focus, dismissal and pending/error presentation. The legacy
+dialog remains separately wired until its remaining shell consumers retire.
+
+Nine new session cases cover preview, cross-sheet output/recalculation, blank
+clearing, formatting, overwrite, exact undo/redo, stale commands, limits,
+validation rollback including grid growth, merges, spill children, Pivot
+protection, no-op history and newer navigation/clipboard. Three dialog cases cover
+overwrite, rejection/retry and late failure after dismissal. The compiled browser checks preview, overwrite
+confirmation, numeric output and undo/redo; its screenshot was inspected.
+
+All 1,614 session tests and 840 app tests pass. Session/app builds, repository
+checks, nine compiled release tests (60 assertions) and unchanged bundle budgets
+pass. Production JavaScript totals 4,117,311 bytes / 1,062,029 gzip. This closes
+the missing default Text to Columns flow; wider legacy shell retirement,
+development-browser intermittency and performance gates remain open.
+
+
+## Default grid view controls
+
+The replacement workspace now exposes zoom (50–200%, with reset), formula-bar
+visibility, formula display and headings. Renderer owns grid view state and
+stable snapshots; the app persists visibility preferences and owns formula-bar
+DOM visibility. Zoom remains transient. Display preferences leave workbook
+content and undo history unchanged. Visibility controls are disabled during editing.
+
+Default row/column headers now scale with zoom, matching the cell geometry.
+Explicit caller-provided chrome dimensions retain their existing interpretation.
+Hiding headings also removes outline gutters, matching the legacy view behavior.
+Renderer fixtures check zoom limits, notifications, outline/header geometry and
+resize hit testing; app fixtures check canvas formula text, persistence and editing.
+
+Validation: 488 renderer tests and 842 app tests pass, with renderer/app builds.
+All ten compiled release tests pass (65 assertions). The added browser flow checks
+B2 hit testing at 200%, formula text on canvas, A1 hit testing with headings hidden,
+formula-bar visibility and preference restoration after reload. The screenshot
+was inspected. Repository checks and unchanged bundle budgets pass: JavaScript
+4,121,554 bytes / 1,063,101 gzip, CSS 70,707 bytes.
+
+Split panes, page views and command finder remain separate migration work;
+these controls do not close the full consumer-retirement gate.
+
+## Split-pane scroll range preparation
+
+The replacement window model already renders split panes, but its root
+scrollbar limits used the entire viewport. A smaller active pane could not reach
+its final rows/columns through those limits. Scrollbar limits now follow the
+captured active pane, and offsets use that pane's clamped sheet coordinates.
+Tracks remain at the root edge. Frozen panes and viewports too small for a split
+retain their ordinary scrollbar model.
+
+Two renderer regressions cover unequal four-way panes, independent offsets,
+last-row/column reachability, root track placement, and suppressed splits.
+All 490 renderer tests, the renderer build and repository checks pass.
+This fixes the window-model prerequisite; the replacement viewport controller
+still needs per-pane scroll state, activation and navigation before split-pane
+controls can be exposed in the default workspace.
+
+## Replacement pane viewport integration
+
+`WorkbookGrid` now asks its renderer viewport controller to capture each frame.
+The controller owns pane scroll positions, active pane, topology transitions and
+per-sheet restoration. React reports pointer/wheel coordinates; it does not
+assemble pane options. Horizontal scrolling is shared by panes in the same
+column, vertical scrolling by panes in the same row. Navigation and editing
+reveal their target within the active pane. Selection autoscroll uses that pane's
+edge and the resulting sheet coordinates.
+
+Six renderer regressions cover axis sharing, navigation/edit reveal, ratio and
+sheet changes, removing/recreating splits, freeze suppression, partial suppression
+in narrow viewports and selection autoscroll. A DOM regression exercises wheel
+and pointer input in two independently scrolled panes. All 496 renderer tests and
+843 app tests pass, with renderer/app builds and repository checks. Production
+bundle budgets remain unchanged and pass (4,125,031 JavaScript bytes / 1,064,081
+gzip). The default workspace still needs split controls and divider dragging;
+this is viewport integration, not completion of the split-pane migration.
+
+
+## Default split controls and dividers
+
+The View menu now enables horizontal and vertical splits and removes them.
+Renderer owns bounded per-sheet preferences, divider hit testing, drag/cancel
+state and keyboard adjustments. React renders the captured divider rectangles,
+reports pointer coordinates and supplies browser capture/focus mechanics. Split
+ratios use the existing browser preference key; pane scroll positions stay
+transient. Freezing removes split preferences. Enabling a split on a frozen sheet
+first executes the session-provided unfreeze descriptor. A delayed completion
+cannot apply the split after the user switches sheets or freezes again.
+
+Dividers support pointer dragging, cancellation, arrow-key adjustment and removal
+with Delete/Backspace. Dragging to the edge removes that axis. Renderer tests
+cover ratio bounds, per-sheet state, freeze transitions, drag cancellation and
+keyboard adjustment without selection changes. Session tests cover split command
+availability during editing and explicit unfreeze preparation. DOM tests cover
+unfreezing, divider movement, persistence and a delayed sheet-switch race.
+
+Validation: 498 renderer tests, 1,615 session tests and 845 app tests pass; renderer,
+session and app builds and repository checks pass. Eleven compiled release tests
+pass (68 assertions). The new production flow checks independent horizontal
+scrolling, four-way splits, divider dragging without changing selection, persisted
+ratios after reload and freezing away both dividers. Its screenshot was inspected.
+Unchanged bundle budgets pass: 4,131,286 JavaScript bytes / 1,065,899 gzip;
+largest chunk 1,390,633 bytes / 366,101 gzip; CSS 70,707 bytes.
+
+Page views, command finder, remaining legacy consumer retirement and the broader
+scale/performance gates remain open.
+
+
+## Default worksheet page views
+
+Normal, Page Layout and Page Break Preview now use the replacement frame and
+persist the selected mode through the existing browser UI setting. The session
+provides `getWorkbookPageLayoutReadModel`: print regions, settings, row/column
+sizes and visibility without materializing cell display text or chart data. Print
+preview and page views share region derivation. Page views always describe the
+active sheet, independently of the print dialog's selection/workbook scope.
+
+Renderer reuses the existing pagination and canvas implementation, with cached
+page models keyed by retained workbook snapshot, sheet, layout and mode.
+Navigation reuses pagination; zoom and workbook changes invalidate it. Mode
+changes leave workbook content and history unchanged. Browser focus returns to
+the active cell editor when a draft is open, including split/view-menu operations.
+
+Validation passes: 1,616 session tests, 499 renderer tests and 846 app tests;
+session/renderer/app builds and repository checks. Headless fixtures cover light
+geometry reads, hidden outline rows, explicit print areas, manual breaks,
+selection-scope independence, retained snapshots, cache reuse and zoom scaling.
+DOM tests check canvas page numbers, preference persistence and editor focus.
+All twelve compiled release tests pass (70 assertions); the new flow checks
+canvas page numbers, page/margin strokes, reload restoration and Normal mode.
+The page-break screenshot was inspected. Unchanged bundle budgets pass:
+4,136,886 JavaScript bytes / 1,067,447 gzip, largest chunk 1,391,061 bytes /
+366,188 gzip, CSS 70,707 bytes.
+
+Command finder, remaining legacy consumer retirement and broader scale/performance
+gates remain open.
+
+## Command finder presentation preparation
+
+The shared command finder now accepts plain localized entries and an execution-ID
+callback. It no longer imports the legacy command registry or subscribes to the
+legacy language hook. The legacy host supplies its current language and dispatches
+IDs through its own registry; the replacement will supply its own catalog.
+
+Keyboard handling now ignores composition Enter/Escape, keeps focus within the
+modal, exposes an accessible active option and handles empty search results
+without a negative selection index. Closing cancels a pending focus request.
+Four focused DOM fixtures cover search, enabled-ID dispatch, changing command
+availability, composition, focus wrapping, result limits and reopening. All 850
+app tests pass, including existing legacy command-finder workflows. Repository
+checks pass. The replacement catalog and default-workspace finder wiring are
+still outstanding; this change only removes the presentation dependency.
+
+## Replacement semantic command catalog foundation
+
+`getWorkbookCommandCatalogReadModel` now collects 76 semantic entries from the
+replacement session's existing read models: text/number/font formatting,
+alignment/wrapping, structural insertion/deletion, cell shifts, clear/fill/merge,
+freeze/gridlines, filter/trim and print settings. Entries contain stable IDs,
+categories, availability, optional checked state and command descriptors. They
+contain no localized labels or callbacks. Merge discard confirmation remains a
+separate descriptor; ordinary execution still rejects covered content. Print
+commands preserve their selection/revision guards instead of silently retargeting.
+
+Cell-shift entries remain disabled until the session's asynchronous availability
+request finishes. The catalog exposes that preparation state explicitly. Four
+regressions exercise real formatting, merge rejection/confirmation and undo,
+stale print selection, Automatic number format, and prepared cell shifts and
+row insertion. All 1,620 session tests pass. The remaining history/clipboard,
+formula, hyperlink and host/view command groups still need catalog integration,
+along with the replacement command-finder dispatcher and default UI wiring.
+
+The catalog now also includes the five paste-special variants (81 entries in
+total), using the existing session read model and descriptors. Availability
+requires captured clipboard data and no active edit. A regression dispatches
+paste values from the catalog, checks the resulting literal value and undo,
+and verifies that a retained enabled descriptor is rejected during editing.
+All 1,621 session tests and the session build pass. Browser clipboard effects,
+history, and the other command groups and default UI wiring remain outstanding.
+
+History, browser clipboard requests, and hyperlink open/remove bring the catalog
+to 88 entries. Operation descriptors are distinguished from executable workbook
+commands: hosts use existing history methods and clipboard/hyperlink bridges,
+resolving the current catalog item before dispatch. Undo/redo availability follows
+history depth, including during editing; clipboard requests are disabled during
+editing and do not infer browser permissions from the internal clipboard.
+Hyperlink destinations use existing validation, and removal keeps the active-cell
+and revision guards. Regressions cover history availability, clipboard editing
+state, validated external destinations, stale selection rejection, retained cell
+text, and undo of hyperlink removal. All 1,623 session tests, the session build,
+and repository checks pass. Formula/format-painter and host/view/dialog catalog
+coverage and the default command-finder dispatcher and UI remain outstanding.
+
+## Default workspace command finder
+
+The default workspace now mounts the replacement command finder and opens it
+through Search commands, Alt+/ or Ctrl+Shift+P. The app supplies localized labels
+for all 88 session catalog entries and adds its existing file, dialog and renderer
+controls. Execution resolves the current semantic entry by ID, preserves merge
+confirmation, prepares cell-shift availability asynchronously, uses the existing
+browser clipboard bridge with destination/lifetime checks, and reports failures
+in the workspace. Closing the finder restores grid focus; opening a dialog then
+transfers focus to that dialog. Table and hyperlink shortcuts use the same dialogs.
+The closed finder does not construct the semantic catalog.
+
+The shared merge, table and paste-special dialogs handle confirmation and form
+drafts for both the toolbar and finder; session commands still own mutations. Delimited-text controls share one app hook for toolbar and finder
+file effects. Split controls share the same session-preparation/renderer-preference
+orchestration. No legacy store or DOM inspection supplies command meaning.
+
+Four finder DOM regressions cover complete label localization, real formatting and
+undo, prepared shifts, merge confirmation/cancellation, current availability, host
+routing and delayed clipboard rejection. The workspace regression checks keyboard
+opening, semantic dispatch, dialog routing, focus restoration and view controls.
+The compiled release regression exercises real-browser finder dispatch and checks
+that the inventoried XLSX codec/ZIP chunks stay unloaded at startup.
+
+That startup check exposed a transitive codec import in format identification.
+`@msheet/xlsx/format` now exposes the existing metadata/error leaf, and the workbook
+bridge's format entry uses it. The exact public entry was added to the boundary
+allowlist. Production bundling uses JSZip's module entry instead of its nested UMD
+bundle; there are no new dependencies or increased bundle limits. The XLSX/adapter
+checks also exposed a pie-chart round-trip error: synthesized source bounds were
+being interpreted as a header-bearing range despite explicit value references.
+Import now retains ordinal categories for those series; the existing regression
+verifies both sample values, both labels, and an unchanged source document.
+
+Full legacy finder coverage remains open: formula suggestions, format painter,
+grouped insert/delete dialogs, and legacy search aliases still require migration.
+Legacy consumer retirement and the broader scale/performance gates also remain open.
+
+Validation: all 855 app tests, 128 standalone XLSX tests and 117 workbook/XLSX
+adapter tests pass. App, XLSX and adapter builds pass, as do repository checks
+with all 871 baseline mappings. All thirteen compiled release tests pass with
+74 assertions, including the exact built XLSX/ZIP chunk inventory startup check
+and XLSX download/import. Bundle budgets are unchanged and pass: total JavaScript
+4,105,227 bytes / 1,057,510 gzip; largest chunk 1,394,986 bytes / 367,374 gzip;
+CSS 70,707 bytes. The command-finder browser screenshot is retained under `.tmp/`.
+
+## Replacement command search aliases
+
+The app now shares the legacy search terms between semantic catalog entries and
+host dialog/file entries. This restores terms such as normalize, deduplicate,
+transpose, cell reference name and autofill down while retaining ID-based search
+and localized labels. These are app presentation strings; they do not alter
+command availability or execution. A regression runs Trim Whitespace through
+normalize, and the workspace/browser regressions open Go To through cell reference
+name. The full app suite passes 856 tests; the focused finder/workspace suite
+passes 16. All thirteen compiled browser release tests pass with 74 assertions.
+Production builds, repository checks and unchanged bundle budgets pass
+(total JavaScript 4,107,540 bytes / 1,058,134 gzip).
+
+The existing grouped insert/delete dialog still imports legacy session hooks.
+Migrating it requires a replacement semantic dialog read model combining prepared
+cell shifts and row/column insertion/deletion, including default-option selection;
+the current finder already offers the individual shift commands. Formula
+suggestions and format painter also remain to migrate.
+
+### Grouped cell insertion and deletion in the replacement workspace
+
+The command finder now opens replacement Insert Cells and Delete Cells dialogs.
+A session read model owns option availability, range labels and default choice,
+combining prepared cell shifts with entire-row and entire-column commands. React
+owns the radio draft, pending state, errors and focus restoration; submission
+checks the current semantic option before execution. The legacy dialog remains
+for legacy consumers but is not imported by the replacement workspace.
+
+All eight dialog choices have app regressions that check resulting cell locations,
+exact document restoration on undo and focus return. Session tests cover prepared
+defaults, editing availability, disjoint selection and retained read models.
+The compiled browser test opens the grouped dialog through its search alias,
+checks all four choices, inserts an entire row and restores formatting with undo.
+The captured dialog was visually checked.
+
+Validation: session 1,625 tests; app 864 tests; compiled release 13 tests and
+75 assertions. Session/app builds, repository checks and existing bundle budgets
+pass. Total JavaScript is 4,112,179 bytes / 1,059,274 gzip; largest chunk
+1,396,051 bytes / 367,625 gzip; CSS 70,768 bytes. Formula suggestions and format
+painter remain to migrate; the broader retirement gates are still open.
+
+### Formula suggestions in the replacement session
+
+AutoSum, Average, Count, Min and Max now enter editable formulas through the
+replacement session and command finder. Alt+= starts AutoSum from the workspace.
+The session chooses the longest immediate numeric run above or left, preferring
+the column on ties, and resolves merged targets to their anchor. Empty targets
+without a numeric neighbor receive an empty argument list. Starting a suggestion
+clears the clipboard overlay; it does not write the formula before confirmation.
+
+The runtime exposes immediate numeric runs using one read budget across both
+directions and localizes canonical formula text using its retained settings and
+function registry. Reads include calculated numeric cells and stop at blanks,
+text, booleans and errors. The session disables suggestions when discovery or
+localization reaches a calculation limit. Editing availability and inference
+remain outside React; display labels and search aliases remain app-side.
+
+Regressions cover range choice, column ties, French formulas, retained snapshots,
+editable drafts, commit/undo, clipboard dismissal, coordinate validation and
+shared-budget exhaustion. The compiled browser check exercises Alt+=, editor
+focus and finder dispatch for Average; its screenshot was visually checked.
+Format painter and the broader legacy retirement gates remain open.
+
+Validation: runtime 3,765 tests, session 1,627 tests and app 865 tests pass.
+The thirteen compiled browser release tests pass with 76 assertions. Runtime,
+session and production app builds pass. Existing bundle limits pass at total
+JavaScript 4,114,790 bytes / 1,059,934 gzip, largest chunk 1,397,807 bytes /
+368,100 gzip and CSS 70,768 bytes. Two initial app timeouts while running all
+three suites concurrently did not recur when the app suite ran separately;
+no timeout limits were raised.
+
+The parity ownership record was re-reviewed for the two added snapshot methods.
+It now includes the numeric-range regression's nested freezing, rejected mutation
+and retained localization assertions; the existing error/format ownership checks
+remain intact. Repository checks pass with all 871 baseline declarations mapped.
+
+### Format painter in the replacement workspace
+
+Format painter now captures a session-owned source and paints through the existing
+formats-only paste path. It tiles formatting, borders and translated conditional
+formats, preserves cell contents and merged targets, and records one undoable
+edit. Capturing avoids browser-text serialization and preserves existing copied
+data; a separate session clipboard-overlay flag hides the outline. Successful
+and unchanged paints consume the source. Rejected paints keep it armed, and an
+older completion cannot consume a newer capture or overwrite newer navigation.
+Starting cell editing cancels painting.
+
+The interaction controller owns capture, cancellation and pointer completion.
+Release waits for initial selection and buffered movement to settle. Cancellation,
+newer navigation and teardown invalidate stale strokes; duplicate releases cannot
+paint twice. Escape cancels, while invoking the toolbar/finder command again
+recaptures the current selection, matching the legacy command. Renderer frames
+supply the painting cursor and suppress competing fill, resize and cell-control
+hit targets while preserving their canvas presentation.
+
+Four session regressions cover rich tiling, clipboard retention, protected targets,
+unchanged paints, merged-cell clearing, late completion and exact undo/redo. Four
+interaction regressions cover early release, cancellation, teardown and retry.
+The renderer regression verifies the cursor and suppressed checkbox/control
+hit targets. Finder coverage verifies recapture and complete legacy search aliases.
+The production browser scenario paints a dragged range, inspects its final cell,
+and undoes the change; the armed toolbar screenshot was visually checked.
+
+Validation: session 1,631 tests, interaction 80 tests, renderer 500 tests (plus
+16 focused frame tests after cell-control suppression), and app 866 tests pass.
+Session, interaction, renderer and production app builds pass. Existing bundle
+limits pass at total JavaScript 4,118,340 bytes / 1,060,656 gzip, largest chunk
+1,400,524 bytes / 368,605 gzip and CSS 70,855 bytes. The broader legacy retirement,
+remaining browser migration and large-workbook performance gates remain open.
+
+The final thirteen compiled release tests pass with 79 assertions. Repository
+checks also pass with all 871 baseline declarations mapped.
+
+### Range-move preparation checkpoints and provisional effects (2026-09-10)
+
+Range moves now prepare cell clearing, relocation/reference rewriting and final
+cell-store changes through a generator with checkpoints every 128 visited
+records. The command root consumes that plan through its existing host scheduler;
+the synchronous helper drains the same plan. Cancellation before evaluation
+leaves the public snapshot and publication count unchanged, and retry preserves
+references, exact undo/redo and reload. A separate paused overlapping-move test
+checks source retention at every yield and equivalence with synchronous output.
+
+CellEditor still captures caller values immediately, but seals private provisional
+effect records only when read or finalized. Repeated reads retain frozen identity;
+overwritten drafts need not be deep-copied. Ownership tests cover caller mutation,
+rejected accessor input, retained reads and paused finalization. The affected
+parity helper was explicitly reviewed and its fingerprint updated without changing
+the checker or baseline assertions.
+
+Validation: runtime suite 768 files / 3,768 tests, plus the subsequently added
+one-test paused move suite; session suite 224 files / 1,631 tests; runtime build;
+repository checks including 871/871 reviewed parity declarations; diff checks.
+The existing Bun.WebView scheduled-calculation suite passes all seven operations
+(14 assertions), retaining exact undo/redo and observing no partial snapshots.
+Its 4,000-formula move measured 491 ms total, 56 browser timer ticks, maximum task
+gap 53 ms, maximum scheduler checkpoint gap 41 ms and final segment 23 ms. These
+are observations, not latency guarantees; compilation overlapped this run.
+
+The 50,000-formula / 100,000-cell correctness benchmark also passes retained
+snapshots, formula rewriting, exact JSON reload and all history transitions.
+This run measured move 5,544 ms, row insertion 8,735 ms, incremental edit 2.23 ms,
+reload 8,868 ms, and retained process RSS 5,290,983,424 bytes. Other validation
+processes overlapped portions of the run, so this is not a controlled speedup
+comparison. RSS includes retained benchmark history and is not a live-heap
+measurement. Repeated isolated samples, 50,000-formula browser latency and retained
+memory profiling remain necessary; the large-workbook performance gate stays open.
+
+### Scaled browser copy accounting (2026-09-10)
+
+The scheduled browser fixture accepts `MSHEET_SCHEDULING_FORMULAS` from 4,000 to
+50,000 and checks setup success explicitly. Its default 4,000-formula timeout
+remains 30 seconds; the opt-in larger workload has a separate 180-second timeout.
+Failure diagnostics retain the operation and measurements of completed operations.
+This measures the real browser host scheduler with constant arithmetic formulas,
+not app rendering or a dependency-heavy graph. Copy doubles the formula count.
+
+At 50,000 initial formulas, copy failed under the default expression-work limit.
+The cause was reserving 64 units per input character, including constants and
+quoted text that cannot expand. Copy now reserves four input-length scans before
+tokenization and 64 units per mapped reference before formatting its endpoints.
+The syntax transform retains sheet qualifiers verbatim. Default calculation
+limits are unchanged. Focused tests retain rejection for oversized scans and
+reference-dense formulas, preserve quoted reference-looking text, and copy 50,000
+constant formulas with one shared default budget.
+
+The full seven-operation 50,000-formula browser workload now passes last-cell
+values, exact serialized undo/redo and no partial snapshot publication (14
+assertions). The successful run had no competing test/build jobs. Its longest
+browser-task gaps were 294 ms for recalculation, 746 ms for insertion, 601 ms for
+move, 486 ms for bulk write, 862 ms for copy, 986 ms for fill and 984 ms for sort.
+These remain unacceptable evidence for claiming consistently responsive large
+operations. No latency ceiling was added or relaxed; the performance gate stays
+open. Raw failure/success measurements and their limits are retained in
+`packages/workbook-runtime/benchmarks/scheduling-scale-2026-09-10.json`.
+
+Validation includes the complete runtime suite (770 files / 3,771 tests), runtime
+build and repository checks (871/871 reviewed baseline declarations). The next
+performance work must address synchronous tree finalization and transfer/sort
+preparation, then repeat these measurements; green correctness checks do not
+close the responsiveness gate.
+The session suite also passes (224 files / 1,631 tests), and the default
+4,000-formula browser workload passes its original timeout with 14 assertions.
+
+### Finalization experiments and tableless moves (2026-09-10)
+
+Three cell-store finalization experiments were tested and reverted: recursive
+radix assembly checkpoints, a small-batch shortcut, and bounded chunks using the
+existing radix updater. They preserved the focused ownership, cancellation and
+seeded-map comparisons, and all seven scaled browser operations passed. Final
+segments often shortened, but complete workload observations increased from the
+prior roughly 57 seconds to 63–74 seconds, with substantial browser-task gaps
+remaining. These measurements do not justify retaining the implementations.
+`numeric-tree.ts` and `cell-store.ts` are restored to their pre-experiment state;
+no new ownership API or recursive scheduling machinery remains. The diagnostic
+runs are retained in
+`packages/workbook-runtime/benchmarks/scheduling-finalization-experiments-2026-09-10.json`.
+
+The retained optimization is narrower: a prepared range move returns directly
+when its resulting workbook has no tables. Table expansion/inference cannot
+change that state, so scanning and sorting every destination cell for table work
+is unnecessary. Workbooks containing tables retain the existing settlement path.
+The complete runtime suite passes (770 files / 3,771 tests), as do the runtime
+build and repository checks, including 871/871 reviewed parity declarations.
+The final 50,000-formula browser workload passes all seven operations and 14
+assertions in 57.4 seconds, with no competing test/build processes. Move time is
+6,339 ms versus the earlier 6,337 ms observation: this does not establish a
+measured speedup. Avoided table scanning is a direct reduction in unnecessary
+work, while other preparation and publication costs still dominate. Long gaps
+remain, including a 1,417 ms sort task gap in this sample. The performance gate
+stays open. This final measurement is included alongside the rejected experiments.
+
+### Profiled copy-loop checkpoints (2026-09-10)
+
+A 50,000-cell phase measurement found 84 ms in source capture, 51 ms in comment
+scanning, and 625 ms in cell placement/finalization. The reproducible synchronous
+fixture is `packages/workbook-runtime/benchmarks/copy-phases.ts`; it checks every
+copied record outside the timings. This is phase evidence, not browser latency.
+
+`planCopyRangeCells` now yields every 128 source/destination cells and delegates
+to the existing `CellEditor.planFinish`. The copy/paste coordinator consumes the
+plan; the existing synchronous helper drains it. Tree representation and
+finalization remain unchanged. Paused overlapping-copy tests retain all original
+records at every checkpoint and check relative formulas, anchored references,
+notes, source retention, frozen effects and synchronous equivalence. The public
+scheduled structural test now includes copy cancellation before evaluation,
+zero publications, successful retry, reload and exact undo/redo.
+
+The isolated 50,000-formula browser workload passes all seven operations and 14
+assertions. Copy's observed maximum task gap changes from 796 ms to 375 ms and its
+execution duration from 5,963 ms to 6,537 ms. This trades some elapsed time for
+shorter uninterrupted work; it is a single observed comparison, not a guaranteed
+latency bound or throughput improvement. Fill and sort still exceed one second
+in this run. The raw comparison and phase measurements are retained in
+`packages/workbook-runtime/benchmarks/copy-scheduling-2026-09-10.json`.
+
+Validation: complete runtime suite, 771 files / 3,773 tests; runtime build;
+repository checks, including 871/871 reviewed baseline declarations; and the
+new phase fixture smoke run. Large-workbook responsiveness and the broader
+retirement gates remain open.
+The complete session suite also passes: 224 files / 1,631 tests.
+
+### Profiled fill-loop checkpoints (2026-09-10)
+
+A synchronous 50,000-cell copy-fill phase took 548 ms before scheduling changes;
+all resulting records were checked outside the timing. The reproducible fixture
+is `packages/workbook-runtime/benchmarks/fill-phases.ts`.
+`planFillRangeCells` now yields every 128 visits in stored-target clearing,
+source iteration and target placement, then delegates the existing cell-editor
+finalization. The range-fill coordinator consumes the plan. Its synchronous
+helper remains available; autofill and the numeric tree are unchanged.
+
+Paused copy/series tests retain original cells at every yield, compare exact
+synchronous results, check relative and anchored formulas, preserve cells beyond
+a series stop, and freeze the resulting transfer coverage. The public scheduled
+structural regression includes fill cancellation before formula evaluation,
+zero publications, retry, reload and exact undo/redo.
+
+The isolated scaled browser workload passes all seven operations and 14
+assertions. Fill's observed maximum task gap changed from 1,156 ms to 677 ms;
+execution duration changed from 6,552 ms to 6,654 ms. This single comparison shows
+shorter observed interruptions, not a guaranteed latency bound. Sort still paused
+for 1,358 ms, and large-workbook responsiveness remains open. Raw phase and
+browser measurements are in
+`packages/workbook-runtime/benchmarks/fill-scheduling-2026-09-10.json`.
+Validation also passes the complete runtime suite (772 files / 3,776 tests),
+complete session suite (224 files / 1,631 tests), runtime build, repository checks
+with 871/871 reviewed baseline declarations, the phase fixture smoke run, and
+whitespace/diff checks.
+
+### Profiled sorted-cell placement checkpoints (2026-09-10)
+
+A synchronous 50,000-row/two-column phase fixture measured 141 ms determining
+row order and 830 ms placing cells. It checks every resulting record outside
+timing and is reproducible with `benchmarks/sort-phases.ts` in workbook-runtime.
+`planRowCellPermutation` now yields every 128 stored cells while clearing and
+placing sorted rows, then delegates existing cell-editor finalization. Range and
+table sorting consume that plan. The synchronous helper remains available;
+comparison, tie-breaking, ordering, metadata participants and tree layout are
+unchanged.
+
+A paused reverse-order test retains original cells at every checkpoint, checks
+relative and anchored formulas plus notes, compares the synchronous result,
+checks inverse restoration and frozen effects. The public scheduled structural
+regression adds sort cancellation before formula evaluation, zero publications,
+successful retry, reload and exact undo/redo.
+
+All seven scaled browser operations pass with 14 assertions. Sort's observed
+maximum task gap changes from 1,358 ms to 684 ms, and execution duration from
+6,610 ms to 6,578 ms. This is one observation per revision, not a latency bound
+or statistical throughput claim; a short read-only dependency inventory overlapped
+part of the latter run. Several operations still pause for hundreds of milliseconds.
+Raw phase and browser records are in `benchmarks/sort-scheduling-2026-09-10.json`.
+
+The refreshed legacy-import inventory still finds 175 direct declarations across
+3 app-consumer files, 56 session-consumer files, 2 native/migration files, 6 legacy
+XLSX adapter files and 101 test/benchmark/fixture files. This agrees with the
+retirement inventory and confirms that production bundle isolation has not yet
+become source/dependency retirement. The broader gates remain open.
+Validation passes the complete runtime suite (773 files / 3,778 tests), complete
+session suite (224 files / 1,631 tests), runtime build, repository checks with
+871/871 reviewed baseline declarations, the phase fixture smoke run, and diff
+checks. The scheduled test's command variable has an explicit public command
+type to avoid an incompatible inferred union when adding the sort variant.
+
+### Current production build and external-text release coverage (2026-09-10)
+
+Rebuilt the default production app after the runtime scheduling changes. Its
+fourteen compiled release tests pass with 91 assertions, including a new external
+`text/plain` clipboard-event fixture containing CRLF records, quoted embedded
+tabs/newlines and formulas. The test reads the real autosave record through the
+native adapter, reloads it through the public runtime, checks literal text and
+calculated values, checks blank state after undo, and requires exact saved
+document equality after redo and a fresh page load. It uses the compiled default
+workspace without a development query parameter. This proves browser clipboard
+event handling and persistence, not macOS pasteboard permission behavior.
+
+All 117 app test files / 866 tests pass. The existing bundle caps also pass:
+4,118,923 total JavaScript bytes / 1,060,818 gzip, largest chunk 1,401,021 bytes /
+368,732 gzip, and CSS 70,855 bytes. The compiled suite continues to enforce
+replacement-only app and worker inventories and exercises their runtime flows.
+
+The opt-in real external system-clipboard test was attempted twice with the
+native helper saving/restoring clipboard formats. Both attempts timed out after
+eight seconds at `target.click([data-testid="paste"])`. Failure diagnostic
+browser calls could not finish, so no fresh screenshot establishes the cause;
+older screenshots are not evidence for these attempts. Restoration completed
+without a helper error. The second attempt adds the click selector to timeout
+messages so this failure is distinguishable from target navigation. No timeout,
+assertion, clipboard permission or production behavior was weakened. Real
+external system paste remains unverified; the compiled event test does not close
+that gate. Rich/legacy system-paste coverage was skipped in these external-only
+runs and is not claimed as newly verified.
+
+### Format-owned historical native contract (2026-09-10)
+
+Native v0/v1 envelope parsing and the compatibility adapter now use
+`NativeWorkbookDocumentV1`, exported by the format package. The historical
+contract retains every old field and refers to the standalone Pivot package's
+explicit version-six definition. It is separate from the current runtime
+workbook document. A compile-time exact type comparison with the old engine
+contract and a rich v0/v1 round-trip regression establish compatibility; parser,
+validation and serialization behavior are unchanged.
+
+The native package's production dependencies now use shared formula/Pivot domain
+types directly and omit the legacy workbook. The old engine is a development
+oracle only. Source and manifest boundary rules now prohibit the production
+legacy dependency, with the lockfile synchronized. Two app persistence helpers
+also consume the historical format contract through its public API. The refreshed
+inventory falls from 175 to 172 declarations: native production references drop
+from two files to zero, app references from three files to one, and a new test-only
+compatibility declaration is retained. Other legacy consumers remain.
+
+Validation passes all 23 native-format files / 84 tests, including existing
+migration and golden fixtures; exact type assertions compile in the native
+build. The app build and 117 app files / 866 tests pass. Fourteen compiled release
+tests / 91 assertions pass, including real legacy-browser-save migration,
+recovery preservation and new quoted-text paste/history coverage. Bundle caps
+remain unchanged and pass. Real external system-paste verification from the
+previous stage remains open; it was not rerun or treated as fixed by this change.
+
+
+## XLSX bridge-owned compatibility contract (2026-09-10)
+
+Removed all six production legacy-workbook type imports from the XLSX feature
+codec and compatibility adapter. `XlsxBridgeDocument` and its version-six Pivot
+record now belong to the bridge, without coupling to native storage. Public
+parser/serializer/adapter types remain structurally identical to the historical
+API, checked by the TypeScript build against a development-only engine oracle.
+Production source and manifest boundary rules now prohibit the old dependency;
+the manifest and lockfile retain it only for development tests.
+
+The bridge build and all 118 tests across 16 files pass, including the runtime
+adapter regressions and format corpus smoke tests. The app build and repository
+checks pass (871/871 baseline declarations mapped). Regenerated direct imports
+show zero production native/XLSX references; app and session references remain.
+No file mapping or parsing behavior changed. This closes these direct production
+dependencies, not full supported-feature comparison or legacy source retirement.
+
+
+## Finder self-entry migration (2026-09-10)
+
+Restored the old registry's `command-finder` host entry, localized under Tools with
+its Alt+/ shortcut. Its host callback reopens after closing so the existing finder
+lifecycle resets query and input focus. A session/lifetime guard prevents a queued
+reopen on a replaced or unmounted workspace. Workbook/session semantics remain
+unchanged. Workspace DOM coverage verifies reset, focus, formatting, Go To and
+other shortcuts; compiled browser coverage verifies self-dispatch then formatting
+and the existing dialog/view/file flows. Validation: 11 focused workspace tests,
+app build, 14 compiled release tests / 92 assertions, and bundle budgets pass.
+
+
+## Numeric backend through file adapters (2026-09-10)
+
+Both runtime format adapters accepted `WorkbookLoadOptions` but omitted its
+numeric backend from captured options. Regressions reproduced export rejection
+for a valid document calculated with custom numeric methods. Native/XLSX adapter
+constructors now capture the supplied backend with the existing owned numeric
+adapter. The app's deferred XLSX factory captures it before the lazy module load,
+through the public runtime `captureWorkbookNumericBackend` host-service helper.
+No backend implementation is persisted in workbook data.
+
+Tests deliberately replace the caller's addition method after adapter/factory
+construction. They verify native exact round-trip, XLSX cached formula export
+and recalculated import, mismatch rejection by the default backend, native v0/v1
+migration followed by exact v2 reload, and the app factory's immediate/deferred
+adapter consistency. The three reviewed public-API evidence references were
+updated only for the added numeric capture export; runtime capability assertions
+remain unchanged. Boundaries continue to prohibit app imports of core internals.
+
+Validation passes: all 3,778 runtime tests, 87 native tests, 119 XLSX bridge tests,
+867 app tests, runtime/parity/native/XLSX/app builds, repository checks (871/871
+mapped declarations), and all 14 compiled release tests (92 assertions). Existing
+bundle caps pass at 4,119,328 raw / 1,060,955 gzip total JavaScript. The broad final
+adapter feature comparison and remaining legacy retirement gates are still open.
+
+
+## Table import ownership and feature comparisons (2026-09-10)
+
+The existing mixed grid/name fixture passes through replacement XLSX import/export
+with exact decoded document equality. Added independent legacy/replacement
+recalculation comparisons to fourteen feature scenarios: images, custom colors,
+tab colors, threaded comments, tables, outlines, conditional formats, validation,
+hyperlinks, notes, print settings, protection, checkbox approximation and x14 data
+bars. These compare all decoded document fields and verify export input ownership;
+they are not a claim that the full chart/Pivot/format matrix is complete.
+
+The table comparison exposed strict-import rejection of actual worksheet content
+that differs from table definitions, including legacy unqualified SUBTOTAL formulas.
+A first experiment regenerated definitions, which changed actual cell values; it
+was replaced with preservation of worksheet content as explicit overrides. The
+public import transaction now accepts an explicit `reconcileTables` identity list.
+After validating sheet/table metadata it captures calculated-column differences
+(including empty cells) and total differences as overrides, normalizes header text
+from column identities, and performs ordinary strict validation/reconstruction.
+It retains existing explicit overrides, annotations and presentation. Reconciliation
+has no persisted switch and is never enabled by strict document loading. Its list
+validation rejects unknown/duplicate IDs, holes and accessors without invoking
+getters; body scans and allocated overrides use the import transaction's budget.
+
+XLSX import and native v0/v1 migration opt in. Runtime tests exercise unchanged
+source data, exact strict reload, strict rejection when overrides are removed,
+malformed lists and a bounded sparse-table scan. Native tests verify both historical
+versions and exact subsequent v2 round-trip. The existing raw XLSX table fixture
+intentionally omitted a cell for its custom total formula; its complete equality
+comparison supplies that cell while preserving actual calculated-column overrides.
+A separate regression preserves the raw inconsistent fixture's worksheet values
+and retains the original definition plus an explicit empty override in runtime.
+XLSX export already flattened such total overrides to their current content; it
+now reports that the underlying definition is not exported instead of losing it
+silently. Native export remains exact for both the definition and override.
+
+A new default compiled browser case imports an external XLSX representation with
+calculated-column overrides and unqualified totals, verifies values 6/12/18 and
+recorded ownership, then checks exact native autosave/reload. All 15 compiled release
+checks pass with 99 assertions. Full validation passes 3,781 runtime, 89 native,
+120 XLSX bridge and 867 app tests; runtime/parity/native/XLSX/app builds and repository
+checks pass. Bundle caps pass at 4,122,733 raw / 1,061,972 gzip total JavaScript.
+Remaining acceptance gates, broad format comparison and source retirement stay open.
+
+
+## Retained Pivot cache identity and chart/Pivot comparisons (2026-09-10)
+
+Extended the complete decoded-document legacy/replacement comparison to eighteen
+chart serialization sites and twelve Pivot scenarios. The shared helper now lives
+in a bridge-owned test fixture. Chart cases include range, Scatter, Bubble,
+headerless and horizontal roles, source/name precedence, combo/secondary axes,
+logarithmic normalization, Doughnut and Pie export. Pivot cases include native
+and filtered PivotCharts, table sources, shared and differently grouped caches,
+multiple measures, report/axis filters, advanced sorting, numeric/date/manual groups.
+
+The shared-cache case failed because the retained export path keyed each cache
+by report ID. Two reports using the same retained source became two source identities
+when reopening the XLSX. Retained cache grouping now uses source identity and
+location, grouping definitions, retained field/value sequences and effective
+grouping output. It excludes report identity and source revision; record values
+are compared in field order. Equivalent captures share one deterministic cache,
+including differing report filters/revisions and record property order. Different
+retained values and grouping shapes still produce separate caches. No current
+worksheet reads substitute for retained values, and refresh-on-load stays disabled.
+
+The direct regression verifies shared old values while current worksheet data is
+newer, byte determinism and common source identity after decoding. Existing different
+capture-value coverage remains green; the incompatible-grouping test now also
+supplies retained captures directly. A new compiled default-app download case exports
+two reports at retained total 10 while their worksheet source contains 99, verifies
+one cache with refresh-on-load disabled and one reopened source identity.
+
+Validation: the 121-test XLSX workspace suite passes; its final 20-test Pivot file
+also passes after adding the direct retained-grouping assertion. Adapter/app builds,
+repository checks (871/871 declarations), and all 16 compiled release tests pass
+(110 assertions). Bundle caps pass at 4,123,055 raw / 1,062,102 gzip total JavaScript.
+These exercised comparisons do not complete the exhaustive format matrix or the
+remaining legacy source retirement, responsiveness and production acceptance gates.
+
+
+### Selection status UI restored
+
+The replacement workspace now mounts the existing semantic status read model
+through a store-independent shared presenter. Selection totals, six primary and
+visible calculation choices, persisted preferences, keyboard dismissal/focus,
+editing state, shared number formats and workbook locale are verified. Zoom
+controls use the replacement grid view and leave workbook/history unchanged.
+The legacy status wrapper keeps using the same presentation.
+
+Current validation: all 869 app tests across 119 files; 78 focused integration
+checks; production build; repository checks (871/871 reviewed parity entries);
+17 compiled browser release tests with 114 assertions. The status picker browser
+screenshot was inspected. Bundle caps pass at 4,130,935 raw / 1,064,292 gzip total
+JavaScript (largest chunk 1,403,272 raw / 369,495 gzip; CSS 70,855 bytes).
+This closes the missing status UI, not the remaining legacy shell retirement.
+
+
+### Desktop application menus restored
+
+The replacement workspace now renders File/Edit/View/Insert/Format/Data menus
+with the existing nested schema, icon slots and keyboard behavior. A shared
+presenter removes the menu's store dependency. The replacement finder supplies
+current-catalog dispatch and existing confirmation/effect handling; host view
+commands supply checkmarks and page-view radio state. Menu and finder catalog
+preparation is deferred until either surface opens.
+
+Two new DOM cases verify nested insertion with exact undo, focus, current
+availability, host dialogs and view preferences. The compiled keyboard/submenu
+case passes and its screenshot was visually checked. Full validation: 871 app
+tests across 120 files; 18 browser release cases / 116 assertions; production
+build; repository checks. Total compressed JavaScript grew by 9,756 bytes to
+1,074,048. The explicit 1,080,000 ceiling admits the restored menu feature with
+small headroom; raw/chunk/CSS ceilings are unchanged. Remaining toolbar and legacy
+shell obligations are not closed by this addition.
+
+
+### Toolbar keyboard traversal
+
+Shared DOM-only toolbar navigation now drives the replacement command and
+formatting toolbars as well as the legacy toolbar. It respects local input/menu
+keys, modifiers and preventDefault; skips hidden/disabled/inert and closed-details
+contents; and orders controls by document position. Focus regressions include
+real replacement session integration and the compiled app. Validation: 874 app
+tests / 121 files, 19 browser release cases / 120 assertions, production build,
+repository checks and unchanged bundle caps. Totals are 4,171,118 raw / 1,074,692
+gzip bytes. This closes keyboard traversal; responsive overflow and remaining
+legacy shell retirement are still open.
+
+
+### Responsive toolbar overflow
+
+Command and formatting toolbars now measure full/compact/condensed layouts and
+expose persistent controls through More tools. Shared app-only floating hosts
+keep dialogs and file errors outside hidden controls; primary calculation
+cancellation stays available. Layout transitions preserve focus, and native
+inputs retain their key handling. Content changes remeasure the toolbar.
+
+DOM tests verify resizing, collapse/expand identity, focus, menu-triggered file
+failure visibility and open dialog visibility. Browser flows reveal controls
+before clicking them. Compiled 360px and 640px checks and screenshots verify the
+narrow layout and errors outside collapsed owners. Final validation: 876 app
+tests across 122 files; 21 browser release cases / 128 assertions; production
+build; repository checks; unchanged bundle ceilings (4,174,415 raw / 1,075,033
+gzip total JavaScript). Legacy UI source retirement remains open.
+
+
+### Native clipboard verification through the compiled app
+
+The earlier WebKit programmatic Paste path timed out. Native plain-text writes
+plus raw modified-key automation did not insert data; a Chrome probe recorded
+zero paste events and an unprevented key. Explicit Chrome Paste editing commands
+in the headless backend produced a paste event without the expected desktop
+clipboard content. Visible Chrome in a new temporary profile received the exact
+native pasteboard text and calculated the expected value. The automation now
+uses that proven desktop path. This is browser test plumbing, not a production
+clipboard workaround or a permissions change. The relevant primary APIs are
+[Bun WebView input](https://bun.com/docs/runtime/webview#pressing-keys) and
+[Chrome editing-command dispatch](https://chromedevtools.github.io/devtools-protocol/tot/Input/#method-dispatchKeyEvent).
+
+The external case additionally loads the normal compiled app, pastes at A9,
+verifies C9's formula/value through the saved native document, undoes and redoes
+while checking persisted documents, then reloads and compares the complete saved
+document. It waits for actual persistence rather than a stale Saved label.
+A test attempt incorrectly expected undo history after browser restart; source
+inspection confirmed reload creates a new session, so the final test exercises
+live undo/redo before reload. No production history behavior was changed.
+
+The rich WebKit scenario again verifies formulas and formatting across replacement
+and legacy pages, plain text export and context paste. Its legacy page now has an
+explicit test-only entry, independent of the production cutover. The canonical
+clipboard command builds the app and runs both cases: 2 pass, 17 assertions,
+with `restored` reported after each scenario. The compiled screenshot was visually
+checked. Repository checks and unchanged production bundle caps pass. The last
+full app suite remains 876 tests and the compiled release suite remains 21 cases;
+this change touched test infrastructure and its opt-in script only. Broader
+legacy retirement and production-scale requirements are still open.
+
+
+## Workbook identity restoration — 2026-09-10
+
+The replacement workspace now exposes workbook-name editing through the session's
+settings command. The runtime owns validation and workbook-qualifier rewrites;
+the header owns only draft, focus, pending and error presentation. Enter and blur
+commit, Escape discards, worksheet-name conflicts remain editable with an error,
+and undo restores both the name and qualified formulas. Untouched imported-file
+labels do not create semantic edits. Print preview uses the current session name.
+
+The mount host mirrors committed names to the existing browser identity record,
+follows undo (including a return to no explicit name), detaches subscriptions on
+replacement/disposal, and captures the current name for each download. Loaded
+semantic workbook names take precedence over a file's display label.
+
+Validation: 878 app tests across 123 files pass, including qualified-formula
+rewrites and rejection/cancel/undo paths with legacy-store imports forbidden.
+The production build and root checks pass. All 22 compiled release cases pass
+(134 assertions), including identity persistence, undo, reload, download naming,
+and a visually checked 360-pixel header. The browser test dispatches an explicit
+DOM Enter event, consistent with the existing release suite; a raw WebView press
+attempt did not commit the input. Bundle caps are unchanged and pass: total
+JavaScript 4,176,995 bytes / 1,075,777 gzip; largest chunk unchanged at 1,403,272 /
+369,495 gzip. Remaining UI parity, adapter coverage, scale and source/API
+retirement gates are still open.
+
+
+## Sheet-tab pointer parity — 2026-09-10
+
+The replacement tab strip now supports pointer drag reordering without activating
+the dragged sheet. `WorkbookSheetTabPointerController` owns the gesture threshold,
+visible-order validation and move command descriptor. The app hook reports DOM
+measurements, manages pointer capture/listeners and suppresses the drag's click;
+the session executes the existing move command and owns undo. The marker uses DOM
+tab-chrome placement. Hidden sheets stay absent from the strip.
+
+Escape, blur, pointer cancellation and lost capture clear the gesture. Starting
+an edit or changing the visible tab order also cancels it before release. Foreign
+pointers and unchanged destinations do not submit moves, and subscriptions and
+capture are released on unmount. Keyboard-generated clicks remain available.
+
+Validation: 82 interaction tests and the interaction build pass. The full app
+suite passes 879 tests; a focused follow-up also checks lost capture and a
+concurrent tab-order change. The production build and root boundary checks pass.
+All 23 compiled release cases pass (140 assertions). A fresh isolated Chrome
+WebView uses native mouse input to verify acquired/released capture, the rendered
+drop marker, inactive-tab dragging, preserved activation, undo and Escape. The
+mid-drag screenshot was visually inspected. Browser input follows the documented
+[Bun CDP bridge](https://bun.com/docs/runtime/webview#raw-chrome-devtools-protocol).
+The unchanged bundle caps pass: total JavaScript 4,181,308 bytes / 1,077,110 gzip;
+largest chunk 1,404,371 / 369,872 gzip. Remaining sheet-tab context-menu/rename
+entry-point parity, broader UI/adapter review and source/API retirement remain
+open; this entry does not claim the old tab implementation is retired.
+
+
+## Targeted sheet menus and rename entry points — 2026-09-10
+
+The sheet management read model now accepts an explicit visible-sheet target,
+without activating it or changing its selection. Existing default callers still
+use the active sheet. The replacement tab strip exposes context-click and
+Shift+F10/ContextMenu-key commands plus inline double-click/F2/menu renaming.
+The menu dispatches session descriptors for moves, duplication, hide/unhide,
+color and deletion, with existing move/copy and delete-confirmation dialogs.
+Rejected renames retain their draft and error; Escape discards the draft.
+
+Accessible palette/unhide presentation was extracted into neutral dialog views;
+legacy wrappers keep their existing language/focus hooks, and replacement menus
+pass explicit host props. Async submissions guard repeated clicks and unmounted
+views. The palette fits 360 pixels, including keyboard radio traversal. White
+sheet colors have a visible inset outline. Menu and modal dismissal restore tab
+focus without changing activation. Tests verify qualified-reference rewrites,
+undo, rejection, F2/double-click, inactive-target semantics, last-visible-sheet
+protection, hide/unhide, palette keyboard use and confirmed deletion.
+
+A browser check exposed a separate menu-focus race: the application menu opens
+before its lazily populated command catalog arrives. The previous animation-frame
+callback could find no items and discard the focus request. A five-run check
+reproduced one failure with focus still on the Edit trigger. Focus now runs after
+DOM commit and keeps its request until an available item exists; Arrow Down also
+works on an already-open menu. The regression passes with animation frames held,
+and five subsequent compiled-browser repetitions all pass.
+
+Validation: full app suite 882 tests / 124 files; full session suite 1,632 / 224;
+app and session builds; root checks (871 reviewed parity declarations); unchanged
+bundle caps. The reviewed naming helper hash was updated after confirming that
+its default-name behavior was unchanged. Final compiled release: 24 cases,
+149 assertions, all passing. Native Chrome context-click/type/key flows also
+verify the saved name/color by loading the actual native autosave. Mobile menu
+and palette screenshots were visually inspected. Bun reused Chrome test-origin
+storage across views despite ephemeral options, so both Chrome cases now clear
+only their isolated local server's origin before loading the application using
+[Storage.clearDataForOrigin](https://chromedevtools.github.io/devtools-protocol/tot/Storage/#method-clearDataForOrigin).
+No user browser origin or storage is touched.
+
+Bundle totals are 4,194,406 JavaScript bytes / 1,079,971 gzip; largest chunk
+1,404,396 / 369,870 gzip. Remaining all-sheets/scroll affordances and action
+announcements still need UI parity review, alongside the broader adapter,
+performance and source/API retirement gates.
+
+
+### 2026-09-10 — sheet navigation, announcements and consolidated controls
+
+The replacement sheet strip now includes a keyboard-accessible all-sheets menu,
+visible tab colors, active-sheet selection, measured overflow buttons and automatic
+reveal of newly activated tabs. Selection from the menu restores tab focus.
+The compiled Chrome test explicitly resizes to and asserts a 360-pixel viewport;
+the resulting screenshot was visually inspected. Hidden sheets are omitted, and
+scroll buttons do not change the active worksheet.
+
+Committed sheet commands now publish a session-owned feedback read model from
+that command's exact before/after snapshots. Rejections, unchanged operations,
+undo/redo and mounting do not replay announcements. The app localizes, deduplicates
+and bounds the visible messages, expires them and clears timers on dismissal,
+unmount or session replacement. The interim sheet-controls form was removed;
+the Sheet actions button opens the same menu used by context-click and Shift+F10.
+Its original rename, duplicate, move, hide/unhide, color and undo checks now drive
+that menu. Hide/delete outcomes remain observable after the target disappears;
+delayed outcomes cannot reach an unmounted or replaced host.
+
+To retain the existing bundle ceilings, repeated mount guards, toolbar popup
+positioning/Escape handling and icon wrappers were consolidated. The formula pack
+preset marks only its unused flattened/merged data construction as pure; exported
+pack order and contents are unchanged. Formula implementation modules now follow
+their dependency consumers instead of a forced named group. The compiled checks
+still verify deferred XLSX loading and app/worker isolation. Reviewed
+preset helper fingerprints were updated after the 22 preset tests passed.
+
+Validation: 888 app tests / 125 files, 1,633 session tests / 225 files, 22 preset
+tests / 2 files, app/session/preset builds, root checks with 871 reviewed parity
+declarations, and 25 compiled browser cases / 157 assertions all pass. The
+separate save/reload browser flow was ported from the removed form to the actual
+menu, inline rename and color dialog and also passes. Bundle totals: 4,191,998 JavaScript bytes /
+1,079,998 gzip; largest chunk 1,389,965 bytes / 365,877 gzip; CSS 71,359 bytes.
+No ceiling was raised. Compressed-size headroom remains very small and needs a
+larger deliberate reduction as more UI is restored. This closes the remaining
+sheet navigation/announcement slice; broader UI/adapter, scale and source/API
+retirement gates remain open.
+
+
+### 2026-09-10 — ownership tracking and complete root validation
+
+A CPU profile of the 50,000-cell copy fixture showed costs in descriptor capture,
+freezing and traversal collections. Core `ownData` now uses one WeakMap instead
+of a WeakMap plus a per-call WeakSet: null marks a node currently being visited,
+and a completed copy preserves aliases. It retains the global ownership set,
+all prototype/accessor checks, caller isolation and deep freezing. Added tests
+cover active-ancestor cycles, nested shared references, failed capture followed
+by retry, and 40 seeded alias graphs. Bulk-descriptor and lazy-allocation
+experiments were discarded because they showed no consistent additional gain.
+
+The copy-cell phase median across three fresh processes decreased from 589.75 ms
+to 561.79 ms, about 4.7%. The full 50,000-formula browser test took 57.44 seconds
+before and 57.37 seconds after; this does not establish an end-to-end speedup.
+All seven commands preserve published snapshot identity, last-cell values and
+exact serialized undo/redo in both runs. Task gaps of 293–679 ms remain after
+the change, so large-workbook responsiveness remains open. Reproduction commands,
+source fingerprints and raw results are in `benchmarks/ownership-2026-09-10.json`
+under the workbook-runtime package.
+
+The root build, report-build and test commands had omitted the data-validation
+workspace. They now include it. The full `npm test` run passes every build,
+boundary/parity checks (871 reviewed baseline declarations), and 11,329 tests
+across 37 workspaces, including 123 core, 3,781 runtime, 1,633 session and 888 app
+tests. The default compiled release suite passes all 25 cases / 157 assertions.
+The unchanged bundle caps pass at 4,191,974 JavaScript bytes / 1,079,990 gzip;
+largest chunk 1,389,953 / 365,876 gzip; CSS 71,359 bytes. The default-app status
+and current validation summary were corrected without closing the outstanding
+UI/adapter, responsiveness or legacy source/API retirement gates.
+
+
+### View-menu browser migration and formula-bar focus (2026-09-10)
+
+The three existing formula-display, worksheet-headings and formula-bar visibility
+browser scenarios now exercise the default replacement app through browser
+controls. Shared scenarios also run against the compiled release; they no longer
+read or seed the retired app store. Native saves verify unchanged authored data
+and calculated values, clipboard output checks selection, and actual undo/redo
+proves that display toggles add no workbook history. Menu checkbox state, focus,
+canvas output, heading-aware hit testing and formula-bar layout are retained.
+
+The browser migration exposed a WebKit focus regression: synchronizing the
+inactive cell editor's textarea selection moved focus away from the formula bar.
+Caret synchronization now waits until the cell editor owns DOM focus and resumes
+when focus returns. The DOM regression simulates WebKit's focus behavior and
+checks both preservation and resumed caret synchronization; the real-browser
+formula-bar scenario verifies focus and the disabled visibility command while
+editing. No session or renderer ownership was moved into React.
+
+Validation: all three development browser scenarios pass in isolated server
+lifecycles; all 28 compiled release cases / 189 assertions pass; 125 app test
+files / 888 tests pass; app build, root boundary/parity checks (871 reviewed),
+and unchanged bundle caps pass. JavaScript totals are 4,192,004 bytes / 1,079,998
+gzip; largest chunk remains 1,389,953 / 365,876 gzip; CSS is 71,359 bytes. The
+remaining browser migrations, adapter comparison, responsiveness and legacy
+source/API retirement gates remain open.
+
+
+### Localization browser migration and caret/value regressions (2026-09-10)
+
+All seven original localization browser scenarios now run through the default
+replacement app and share their exercises with the compiled release. The tests
+use settings controls, editor keys, native file opening, clipboard events and
+saved native documents instead of `msheet-data` or the retired store. They retain
+semicolon autocomplete/signature help, saved formula redisplay, reference insertion,
+localized frozen Paste Values, locale-driven formula vocabulary, independent
+function language and independent display language. Display-language changes also
+preserve the complete native document across reload.
+
+This migration exposed stale DOM caret events after formula completion and
+reference insertion. Formula editor selection handlers now ignore events from an
+inactive editor or from text that has not caught up with the session edit. The
+workspace DOM regression and real browser cases verify the resulting text,
+caret, signature help and continued formula entry. Paste Values also bypassed the
+legacy display-and-parse behavior for formula results. Runtime preparation now
+uses captured formatting and values with destination locale, freezes rounded
+numeric results, and falls back to the captured typed value when a custom display
+cannot be parsed. Focused runtime tests verify retained source values/formatting,
+destination metadata and exact undo/redo, plus custom-format numeric fallback.
+
+Validation: seven development browser cases pass; the final compiled release
+passes 35 cases / 214 assertions, including app/worker isolation and deferred XLSX
+loading. Runtime tests pass 775 files / 3,784 tests; session tests pass 225 files /
+1,633 tests; app tests pass 125 files / 889 tests. App and runtime builds and root
+boundary/parity checks (871 reviewed declarations) pass. The first combined app
+run found a new test's inherited hidden-formula-bar preference and an unrelated
+Pivot focus test timeout under concurrent full suites; the test setup was fixed
+and the complete app rerun passed.
+
+Stable UI translation dictionaries now have a separate chunk so they compress
+and cache independently. The unchanged bundle caps pass at 4,193,227 JavaScript
+bytes / 1,079,998 gzip, largest chunk 1,390,963 / 366,176 gzip, CSS 71,359 bytes.
+Grouping formula modules or formula dictionaries was tested and discarded; those
+changes increased total compressed size. The remaining UI migrations, adapter
+comparison, scale responsiveness and legacy source/API retirement remain open.
+
+
+### Formula-editing browser migration and existing-formula suggestions (2026-09-10)
+
+All seven original formula-editing browser scenarios now run on the default app
+and in the compiled release, using browser controls and native saved documents.
+They preserve exponentiation/percent calculations, in-cell menu placement,
+autocomplete navigation/dismissal, narrowed named-range suggestions and upward
+placement, active signature arguments, existing-formula double-click/caret
+behavior, and arrow reference insertion through a named cell. The in-cell
+completion case additionally commits a completed formula and verifies the saved
+result. Shared browser helpers were extracted from the localization exercises;
+neither suite reads the retired store or legacy local-storage format.
+
+The migration found that caret movement inside an existing formula reopened
+suggestions. Session begin-edit now suppresses autocomplete when opening existing
+content, and caret-only changes retain dismissal. Typing resumes suggestions;
+signature help remains available. A session regression covers existing named
+references, resumed typing, Escape and further caret movement. In-cell keyboard
+completion and named-reference traversal pass without further editor changes.
+
+Validation: all seven development cases pass; the compiled release passes 42
+cases / 231 assertions, including the previously migrated localization cases.
+Session tests pass 225 files / 1,634 tests; app tests pass 125 files / 889 tests.
+Session and app builds, root boundary/parity checks (871 reviewed declarations),
+and unchanged bundle limits pass. JavaScript totals are 4,193,210 bytes /
+1,079,996 gzip; largest chunk 1,390,946 / 366,177 gzip; CSS is 71,359 bytes.
+Other UI migrations, final adapter comparison, responsiveness and legacy
+source/API retirement remain open.
+
+### Numeric-tree scheduling experiment (2026-09-10)
+
+Three numeric finalization scheduling designs were tested and reverted. Yielding
+during batch capture and recursive radix grouping increased the seven-command
+execution total from 35,838 ms to 41,246 ms in isolated 50,000-formula browser
+samples. A single-column point-update shortcut reduced that total to 36,413 ms;
+its copy pause improved in that sample, but other long pauses remained. These
+single samples do not establish an overall latency improvement. A narrower
+internal leaf shortcut passed the browser assertions, but detailed timing was
+not emitted for that run. All three designs exceeded the unchanged compressed
+bundle cap, by 42, 501 and 268 bytes respectively.
+
+The original numeric-tree and cell-store implementations were restored exactly
+from their pre-experiment copies. Independent differential tests were retained:
+mixed batches of 5,000 changes, duplicate keys, large coordinates, single-cell
+updates, no-op identity, input ownership and retained base contents. Restored
+validation passes 776 runtime files / 3,786 tests, app and runtime builds, root
+boundary/parity checks, and the bundle cap at 1,079,996 gzip bytes. Production
+code is unchanged by this experiment; the prior compiled-release evidence still
+applies. Measurements and limitations are recorded in
+`packages/workbook-runtime/benchmarks/numeric-scheduling-experiments-2026-09-10.json`.
+Responsiveness remains open. Attribute the remaining long phases before another
+numeric finalization scheduling redesign.
+
+
+### Data-cleanup browser migration (2026-09-10)
+
+Four existing browser scenarios now use the default replacement app and the
+compiled release: full-toolbar whitespace trimming, compact-toolbar trimming,
+ordinary-range duplicate removal, and table duplicate removal. Shared exercises
+use browser paste, selection keys, toolbar controls, the create-table dialog,
+and native autosaves; the migrated files no longer import the retired store,
+test commands, or legacy browser fixture.
+
+The checks preserve literal-only trimming, untouched formula text/results and
+numeric sources, selection extent, grid focus and out-of-range cells. Duplicate
+removal compares selected columns case-insensitively, keeps the first matching
+row and its unselected-column value, clears the vacated tail, and resizes the
+table. The table case starts from one active body cell and checks the locked
+header option. All four additionally verify exact saved-document undo/redo and
+reload. Replacement UX differences are explicit: the wide toolbar needs 3,200
+pixels to expose this command directly; the 768-pixel case uses the expandable
+formatting toolbar row instead of the retired popup. Table cleanup uses the
+shared Remove Duplicates toolbar command and acknowledges the result summary.
+
+Validation: development runs pass 2 trim cases / 27 assertions, 1 ordinary-range
+case / 21 assertions, and 1 table case / 23 assertions. The full compiled release
+passes 46 cases / 302 assertions, including app/worker isolation. Repository
+boundary/parity checks pass (871 reviewed baseline declarations). No production
+code changed, so the previously built production artifact and its passing bundle
+measurement remain applicable. The initial test attempts exposed stale selector,
+focus, reference-display and empty-cell assumptions in the migration harness;
+those were corrected to match the replacement's public controls and data API.
+Other browser migrations, final adapter comparison, responsiveness and legacy
+source/API retirement remain open.
+
+
+### Table browser migration and header status icons (2026-09-10)
+
+Seven original table browser scenarios now run against the default app and the
+compiled release: creation with current-region inference and filter placement,
+metadata reload, multi-key sorting, Tab from the edited final body cell into a
+new row, edit commit/cancel focus, filtered row paste below a table, and a
+calculated-column paste beside a table with totals. The three migrated test files
+share `workbook-table-behavior.ts` and no longer access the retired store or test
+commands. Rich setup uses a native workbook opened through the real file input;
+creation, sorting, editing and paste interactions use browser controls. Mutating
+scenarios check exact saved undo/redo; reload cases retain complete documents.
+Additional assertions verify calculated values and totals, not only formulas.
+
+The reload case found that replacement filter buttons always showed the dropdown
+chevron, even though their read model supplied filter and sort state. Both shells
+now share a small presentation helper: filtered headers show a funnel, value
+sorts show direction arrows, and color sorts show the color icon. The replacement
+also highlights sorted headers. Existing Grid DOM coverage now verifies the
+indicator changes after filtering, clearing, sorting and undo. The browser reload
+case checks the restored sorted header. No spreadsheet semantics moved into React.
+
+UI and canonical-data differences are explicit: the name box displays the whole
+selected range; generated subtotal formulas qualify `Table1[Amount]`; filter
+buttons are right-aligned and vertically centered in their cells; multi-key sort
+uses the table popup controls, dismissed with Escape, instead of the retired
+modal dialog. The original row order, calculated-column propagation, filter
+membership, totals, outside-cell preservation and history requirements remain.
+
+Validation: all seven development scenarios pass. The final compiled release
+passes 53 cases / 402 assertions, including isolation and deferred codec checks.
+All 125 app files / 889 tests pass, as do the app build and root boundary/parity
+checks (871 reviewed declarations). The unchanged bundle cap passes at 4,196,687
+JavaScript bytes / 1,079,744 gzip, largest chunk 1,390,776 / 365,906 gzip, CSS
+71,359 bytes. Rolldown now performs two passes of eligible imported-constant
+inlining before minification; the final compiled suite exercises that output.
+Separate icon/core chunks were measured and discarded because they increased
+compressed size. No budget threshold was raised. Remaining browser migrations,
+final adapter comparison, scale responsiveness, retained memory and legacy
+source/API retirement remain open.
+
+
+### Filter navigation and scroll behavior (2026-09-10)
+
+Four replacement browser scenarios now cover filter-menu keyboard navigation,
+checklist wheel containment, header alignment during virtual scrolling, and
+current-region filter creation/clearing. They run in development and in the
+compiled release. The keyboard scenario reproduced a missing ArrowDown focus
+transition from the search field. Both filter menus now share navigation with
+the existing menu primitives while retaining native text/select keys and Enter
+checkbox/radio toggles. DOM coverage also checks focus wrapping and Escape
+returning focus without applying the draft.
+
+This is a partial migration of the original filter browser suite. The original
+`filters.test.ts` remains intact: automatic apply and its value/color/numeric/
+date flows still require equivalent replacement coverage. Manual Apply coverage
+does not establish automatic-apply parity, and the filter suite is not retired.
+
+
+Validation: the full app suite passes 125 files / 890 tests; the final native
+select-key simplification also passes the focused 35-test grid suite. The app
+build and root boundary/parity checks pass (871 reviewed declarations). The
+existing bundle cap passes at 4,197,351 JavaScript bytes / 1,079,982 gzip,
+largest chunk 1,390,776 / 365,906 gzip, and CSS 71,359 bytes. Navigation reuses
+the existing shared menu handler; no bundle cap was increased. An existing
+compiled all-sheets test now waits for the scheduled animation-frame focus
+restoration before asserting the focused tab, preserving the same requirement.
+
+The final compiled release passes all 57 cases / 428 assertions. Remaining
+filter automatic-apply parity and the wider acceptance gates remain open.
+
+
+### Filter automatic apply and remaining browser migration (2026-09-10)
+
+The replacement filter menu now defaults to automatic apply. Valid value,
+condition and color edits publish without closing the menu; manual mode keeps
+its draft until Apply or until automatic apply is enabled again. Pending work
+is serialized, so a newer draft uses the refreshed range-filter revision after
+the preceding result. The menu accepts only its own matching publication for
+refresh. Unrelated publications, rejected commands and failures close the
+stale menu; a late completion cannot reopen or replace a subsequently opened
+menu. Sort, Clear and Apply controls wait while automatic submission is pending.
+
+Six new grid DOM cases cover range/table repeated edits and history, switching
+between manual and automatic modes, unrelated publication during a delayed
+completion, closing/reopening with an unsent newer draft, rejection and thrown
+failure without retries or workbook changes. Existing manual-apply tests now
+select manual mode explicitly. One old value test clicked an option container
+instead of its checkbox and only checked one hidden row; it now clicks the
+checkbox and verifies the exact hidden-row set.
+
+`filters.test.ts` now runs all eight replacement browser scenarios using native
+workbook fixtures. The separate temporary navigation wrapper was removed.
+Coverage includes the previous four navigation/scroll/toolbar cases plus value
+sorting/search/manual Apply/repeated automatic Apply, color filtering/clearing/
+sorting/reload, decimal-comma numeric conditions, and date-specific operators
+and date parsing. All eight scenarios also run against the compiled release.
+The original locale settings, values, color and date fixtures and filter effects
+are retained. UI adaptation is explicit: Values/Conditions/Color tabs replace
+simultaneous fields and nested color menus; the replacement retains its explicit
+no-color option rather than an empty text-color submenu, and Clear closes the
+popup before the next operation. Browser assertions check the absence of
+invented text colors, placement and actual saved filtering/sorting behavior.
+
+
+An additional unchanged-draft check exposed a session-level no-op issue:
+clearing an already unfiltered table column created empty filter metadata and
+an undo entry. Filter preparation now returns an empty command batch in that
+case. A session regression checks unchanged outcome, snapshot identity and
+history; both range and table DOM cases check unchanged drafts as well.
+
+The final build keeps renderer modules in their own package chunk, with shared
+dependencies retained in the runtime chunk, and applies three passes of eligible
+imported-constant inlining consistently to app and worker outputs. Condition
+operator labels share their common message prefix with an exhaustive typed alias
+map. Filter keyboard handling keeps the same native input-type set. The original
+bundle thresholds remain unchanged: 4,198,149 JavaScript bytes / 1,080,000 gzip,
+largest chunk 1,390,892 / 365,923 gzip, and CSS 71,359 bytes. Both total and per-
+chunk limits pass. Broader module reordering and chunk experiments that increased
+size or violated the largest-chunk limit were discarded.
+
+
+Final validation passes: eight development filter scenarios / 94 assertions;
+61 compiled release cases / 496 assertions; 125 app files / 896 tests; 225
+session files / 1,635 tests; the persistence browser smoke; session and app
+builds; and root boundary/parity checks (871 reviewed declarations). The focused
+53 grid/workspace DOM tests also pass. Other browser migrations, final adapter
+comparison, production-scale responsiveness, retained-memory evidence and legacy
+source/API retirement remain open; completing the filter domain does not close
+those acceptance gates.
+
+
+### Go To browser migration (2026-09-10)
+
+All eight `go-to.test.ts` scenarios now use the replacement workspace and native
+workbook fixtures: references and case-insensitive names; invalid/missing targets
+and no-match errors; unsupported Special entries; current region and last cell;
+blanks/constants/formulas; coalesced validation areas; value-type predicates;
+and visible cells excluding hidden columns, hidden rows and filtered rows.
+The shared scenarios also run against the compiled release.
+
+The selection oracle uses existing UI: the name box and formula bar verify
+selection labels and active-cell content, and the unsubmitted conditional-format
+form's Apply to range field exposes every selected area and its boundaries.
+The supporting read model formats `selection.ranges` directly without merging
+areas. Each scenario verifies unchanged saved workbook data; opening and closing
+the range-inspection form creates no rule. Error fixtures give the active cell
+unique content so an unnoticed active-cell change cannot pass merely because
+both cells are blank. Visible-row fixtures use an authored filter, rather than
+injecting derived `filteredRows` into storage. No production test hook, legacy
+store mutation or app/runtime implementation change was needed.
+
+The expanded single-process compiled run stalled before the last two workflows
+began. Both passed independently. Explicit garbage collection did not help, and
+an independent empty-page diagnostic also stalled at its 65th successive ephemeral
+WebView on Bun 1.3.12. The release command now runs each `runtime-release*.test.ts`
+group in a separate process, matching the existing full browser-suite strategy.
+The eight Go To cases live in `runtime-release-navigation.test.ts`; the existing
+61 cases remain intact. No case is skipped and any group failure fails the command.
+Temporary tracing and the ineffective garbage-collection hook were removed.
+
+Final validation passes: all eight development Go To cases / 57 assertions;
+all 69 compiled cases / 553 assertions in two separate processes (8 navigation,
+61 existing release cases), through the standard build-and-release command;
+production app build; bundle limits (1,080,000 gzip bytes, unchanged); and root
+boundary/parity checks (871 reviewed declarations). The Go To migration changes
+only browser tests and release orchestration. Remaining browser migrations,
+final adapter comparison, production-scale responsiveness, retained memory and
+legacy source/API retirement remain open.
+
+### Grid browser migration (2026-09-10)
+
+All eleven `grid.test.ts` scenarios now use replacement workbook fixtures opened
+through the native file input. Shared browser scenarios cover horizontal hit
+selection with the conditional-format inspector open; row-header and corner
+border clipping; first-column selection clipping; the column-header bottom
+stroke; frozen-body border clipping; frozen and scrolling cell hit testing;
+canvas/divider pinning; frozen border pinning; hidden-column border ownership;
+and thin gridlines after 105 fractional wheel events. The exact legacy border
+contributions are reproduced with public border commands, including separate
+hidden-start and visible-end owners at the same collapsed edge. Freeze behavior
+uses the visible toolbar and verifies persisted row/column counts. No legacy
+storage seed or dynamic app-store import remains in these scenarios.
+
+The frozen-divider oracle previously constructed its expected coordinate twice.
+It now samples the actual canvas pixels along both dividers, verifies that an
+unfrozen grid does not qualify, then checks paint before and after scrolling.
+The fractional-scroll oracle retains the minimum fifteen-line requirement and
+also bounds each dark pixel run to the device-scaled one-pixel line thickness.
+All scenarios compare saved workbook data before and after their interactions;
+freeze commands are completed before capturing the selection/scroll baseline.
+Synthetic pointer-up now bubbles through the actual target so the replacement
+grid receives the gesture end. These are browser-input mechanics, with no
+production test hooks or application behavior changes.
+
+The compiled grid group runs separately through the standard release glob.
+Navigation and grid groups share a small production-static-file server; neither
+starts the development harness or imports application internals into the page.
+
+Fixture imports use distinct workbook names and wait for completed animation
+frames before pixel assertions, so the second hidden-border import cannot be
+mistaken for the already saved first fixture. Final validation passes: eleven
+development grid cases / 50 assertions; all 80 compiled browser cases / 603
+assertions in three isolated groups; the final grid fixture-settling revision
+also passes all eleven compiled grid cases. The production build, root boundary
+and parity checks (871 reviewed declarations), and unchanged bundle limit
+(1,080,000 gzip bytes) pass. No production runtime or UI source changed.
+Other legacy browser migrations, final adapter comparison, responsiveness at
+production scale, retained-memory evidence and legacy source/API retirement
+remain open.
+
+### Fill and context-menu browser migration (2026-09-10)
+
+The fill browser workflow now uses the replacement workspace, clipboard events,
+the real Edit/Fill/Series dialog, and a context-menu command. It retains the
+Ctrl+R prevention, Ctrl+D fill, step-two/stop-four series and context fill checks,
+and adds actual Ctrl+R relative-formula propagation, exact document undo/redo
+for each fill, numeric result checks and a complete saved-document reload.
+Undo assertions account for the session restoring the original selection.
+
+The two context-menu workflows also use replacement UI and saved documents.
+They verify clipboard and Paste Special availability, values-only paste of a
+formula, both row and column insertion with undo, whole-axis scope when the
+pointer is inside the selected body, hide/show commands, hidden-axis undo/redo,
+and reload. The replacement presentation keeps Paste Special choices in a flat
+menu group, now named for accessibility; the old submenu-open assertion maps to
+that group's available choices and an executed values-only paste. Row menus
+exclude the unrelated column-width choice. No legacy app-store import or storage
+seed is used in these three workflows.
+
+The migration exposed concrete production gaps. Three new session regressions
+failed before the fix: body targets inside selected whole rows/columns returned
+cell scope, and ordinary cell menus omitted both axis splice families. Selection
+scope is now derived in session for retained cell targets, just as it is for a
+keyboard menu. Cell menus expose row/column splices through existing semantic
+command descriptors; axis menus retain only their own structure commands. React
+adds the localized Cell/Row/Column actions label and the Paste Special group name.
+Two focused grid DOM regressions cover the resulting accessible scope and options.
+
+The context menu now reuses the existing app menu keyboard handler, including
+single Enter/Space activation. Its labels reuse semantic clipboard identifiers
+and existing translation keys instead of identity mappings. This keeps the
+restored behavior under the unchanged bundle cap (1,079,991 gzip bytes). An
+attempt to extract command-item construction reduced raw bytes but increased
+gzip size and was removed; no runtime limits or bundle thresholds were raised.
+The activation tests observe the host outcome callback because the session API
+is intentionally frozen, and verify one result, one history entry and restored
+focus. The standard app test configuration now bounds DOM file concurrency to
+two after the unrestricted run timed out in eight existing chart/Pivot cases.
+All assertions and per-test timeouts are retained.
+
+The compiled command group additionally executes values-only Paste Special with
+native Enter in Chrome through Bun.WebView. The same workflow remains covered
+in WebKit using its normal click path. A temporary key trace found no keydown,
+keyup or click events after native Enter on a focused WebKit page, including
+after the full wait; Chrome delivers the native key and passes the full workflow.
+The Chrome case clears only the isolated test origin before loading. Temporary
+tracing was removed. The final full app run passes all 125 files / 900 tests,
+including the two new activation checks, with two DOM workers and unchanged
+per-test timeouts.
+
+Final validation passes: three development fill/context scenarios / 117
+assertions; all 84 compiled browser cases / 751 assertions in four isolated
+groups, including the additional native-Enter Chrome workflow; all 125 app files
+/ 900 tests; all 225 session files / 1,638 tests; session and production app builds;
+root boundary/parity checks (871 reviewed declarations); and the unchanged bundle
+cap at 1,079,991 gzip bytes. The focused grid DOM suite passes all 45 tests.
+The context-menu fixes are complete for these workflows. Remaining legacy
+browser/catalog migrations, final adapter comparison, production responsiveness,
+retained-memory evidence and legacy source/API retirement remain open.
+
+
+### Text to Columns browser migration (2026-09-10)
+
+The original Text to Columns browser scenario now exercises the replacement
+workspace through the Data menu, public clipboard input and saved native
+workbook documents. It no longer imports legacy test commands or store debug
+snapshots. Its shared scenario also runs against the compiled production entry.
+The existing compiled in-place overwrite case remains intact.
+
+The destination scenario checks quoted commas, output-range preview, explicit
+overwrite approval, unchanged saved data before applying, every output cell,
+source preservation, numeric interpretation, selected output and restored grid
+focus. Undo and redo restore exact saved documents; reload preserves the result,
+and copying the destination returns the expected two-row TSV. No production
+behavior changed in this migration.
+
+Validation: the development scenario passes 38 assertions; the production build
+and all 85 compiled browser cases pass 789 assertions across four isolated groups.
+Root boundary/parity checks pass, including 871 reviewed declarations, and the
+unchanged production bundle cap passes at 1,079,991 gzip bytes. The first browser
+attempt could not bind its local server under sandbox restrictions; the authorized
+local-server rerun passed. Split-pane and page-layout legacy scenarios remain
+for migration alongside the other open catalog, adapter, responsiveness,
+retained-memory and source/API retirement gates.
+
+
+### Combined split-pane browser migration (2026-09-10)
+
+The original combined split-pane browser scenario now uses the replacement
+workspace and shares its workflow with the compiled release suite. It checks
+View-menu split toggles, full-span divider geometry, before/after cell hit tests
+for linked lower-pane scrolling and unchanged upper-pane scrolling, selection
+preservation during wheel input and divider dragging, per-sheet restoration,
+reload preferences and New-workbook cleanup. The existing compiled toolbar split
+scenario remains intact. The migrated scenario reads saved native documents to
+verify that view changes do not mutate workbook data, without legacy store or
+renderer debug imports.
+
+This browser migration exposed and fixed two production regressions. A new
+session snapshot can reach the renderer before its matching sheet view options;
+that intermediate frame previously erased the sheet's saved pane state. Returning
+to the sheet then reinitialized the split scroll, moving the probed lower row
+from 21 to 34. The renderer now ignores pane-state replacement from another
+sheet's options. A focused renderer test verifies exact pane positions and active
+pane across that delivery order, while retaining explicit split-removal cleanup.
+New workbooks now clear the browser's split preferences before mounting their
+workspace, preventing reused sheet IDs from inheriting the prior workbook's split.
+
+To retain the bundle limit, split topology uses a numeric key, redundant null
+checks are removed (Number.isFinite already rejects null/undefined), pane-state
+reconciliation is flattened, and the three View checkboxes share their rendering
+and focus handler. Checkbox semantics and localization remain unchanged.
+
+
+Final validation passes: one development split scenario / 11 assertions; the
+production build and all 86 compiled browser cases / 800 assertions; all 125 app
+files / 900 tests; all 108 renderer files / 501 tests; renderer build; root
+boundary/parity checks (871 reviewed declarations); and the unchanged production
+bundle limit at 1,080,000 gzip bytes. The bundle currently has no gzip headroom.
+The final full browser and app runs include the consolidated View controls.
+Page-layout and other remaining legacy browser/catalog migrations, final adapter
+comparison, production responsiveness, retained-memory evidence and legacy
+source/API retirement remain open.
+
+
+### Page-layout editing browser migration (2026-09-10)
+
+The original page-layout browser scenario now imports a native runtime fixture
+through the file picker and exercises the replacement workspace. The fixture
+retains two print areas and manual row/column breaks. Canvas observations verify
+multiple visible page rectangles and page-number labels, and distinct normal,
+page-layout and page-break-preview output. The existing compiled toolbar page
+scenario remains intact; the shared migrated scenario runs in development and
+in the compiled command group.
+
+The browser exposed a focus regression: a View-menu page command preserved the
+editing draft but unconditionally focused the grid. WorkbookWorkspace now owns a
+shared returnFocusToSheet callback that restores the current editor, or the grid
+when no edit is active. The command finder, menu and View controls share that
+browser focus policy. The browser verifies a distinct uncommitted draft and its
+selected text survive the mode change, the authored native document is unchanged,
+Escape restores the original cell with no added history, and reload retains the
+view mode, print settings and document. A focused workspace DOM regression covers
+menu, finder and toolbar commands while editing, followed by grid focus after
+cancelling the edit.
+
+Final validation passes: development page-layout scenario / 12 assertions;
+production build and all 87 compiled browser cases / 812 assertions; all 125 app
+files / 901 tests (including the new focus regression); the focused workspace and
+finder suites / 20 tests; root boundary/parity checks (871 reviewed declarations);
+and the unchanged bundle cap at 1,079,971 gzip bytes. No production changes
+followed the final full browser/app run. Remaining legacy smoke/catalog and PDF
+browser migrations, final adapter comparison, responsiveness, retained memory and
+source/API retirement remain open.
+
+
+### Actual Chrome PDF browser migration (2026-09-10)
+
+The original print/PDF regression now imports a native runtime fixture through
+the normal file picker, opens print preview through the grid shortcut, and uses
+Bun.WebView's isolated Chrome backend for Page.printToPDF. Its custom CDP client
+and manually managed Chrome process/profile are removed. The shared scenario
+runs in development and in a new compiled print release group; neither path
+imports legacy store commands into the browser.
+
+This exposed a real output-loss regression: a two-page preview produced a
+one-page PDF because the replacement mount wrapper retained its screen-height
+and hidden overflow during printing. The wrapper now uses automatic height and
+visible overflow in print media. Screen layout is unchanged.
+
+The regression retains the original A4/custom-margin/75%-scale/manual-break
+fixture and external-consumer checks: PDF page count and paper size, text-marker
+positions and relative scaling, a raster-measured grid origin, the correct
+content on each page, and exclusion of cells outside the print area. It also
+checks unchanged saved workbook data and grid focus after closing preview. Both
+PDF pages are rendered to PNG and were visually inspected after the final
+production run. Output is in `.tmp/pdfs/print-output-parity.pdf` with corresponding
+page PNGs. The print release test requires Chrome through Bun.WebView and Poppler
+(`pdfinfo`, `pdftotext`, `pdftoppm`) on PATH or in `/opt/homebrew/bin`; missing tools
+fail explicitly. This external PDF check is part of `test:webview:release`.
+
+Final validation passes: the development PDF scenario / 22 assertions;
+production build and all 88 compiled browser cases / 834 assertions across five
+isolated groups; root boundary/parity checks (871 reviewed declarations); and the
+unchanged bundle cap at 1,079,985 gzip bytes. The final generated two-page PDF
+matches the preview and passes visual inspection. No production code changed
+after the full release run. Remaining legacy smoke/catalog migrations, final
+adapter comparison, responsiveness, retained-memory evidence and source/API
+retirement remain open.
+
+
+### Print controls, focus and cell graphics browser migration (2026-09-10)
+
+Four original smoke-print-files scenarios now share replacement-runtime workflows
+with the compiled print release group. They use native fixtures, public grid and
+menu input, preview controls and saved native documents; their browser paths no
+longer import the legacy store. The remaining six scenarios in that smoke file
+are unchanged and still require migration. Original development timeouts are
+retained (30 seconds for setup, 20 seconds for each of the other three cases).
+
+The setup workflow authors print area, repeated rows/columns and both manual
+break axes through File/Page Setup, verifies four pages with repeated headings,
+merged cells, borders and conditional color, and invokes the browser print
+handler. Header/footer text and page numbers are edited then cleared; repeated
+titles, print area and manual breaks are cleared. Landscape, gridlines and
+headings are saved and reloaded with exact native document equality.
+
+The frozen-sheet workflow verifies the toolbar freeze command, single occurrences
+of printable content without implicit repeated titles, focus containment on Tab,
+Escape restoration to the grid and an unchanged saved document. Table printing
+checks the semantic header color and overflow width, clip width and wrapped text
+CSS. Conditional graphics check positive/negative bars, axes, icon directions,
+configured bar colors and hidden numeric text, with unchanged native data.
+The production conditional-graphics screenshot was visually inspected.
+
+Validation passes: four migrated development scenarios / 27 assertions (six other
+smoke cases filtered out); production build and all 92 compiled browser cases /
+861 assertions across five isolated groups, including the real Chrome PDF case;
+root boundary/parity checks (871 reviewed declarations); and the unchanged bundle
+cap at 1,079,985 gzip bytes. No production source change was needed for these four
+workflows. Chart/Pivot print scenarios and the other legacy smoke/catalog,
+adapter comparison, responsiveness, retained-memory and source/API retirement
+gates remain open.
+
+
+### Chart, slicer-warning and PivotTable print browser coverage
+
+Two more `smoke-print-files.test.ts` scenarios now share public-runtime/native-file
+fixtures with the compiled release suite. The chart case verifies a rendered
+column chart and bars, the unsupported slicer placeholder and visible warning,
+and unchanged saved workbook data. The PivotTable case verifies generated cells,
+the green measure-header palette, both region labels and measure totals, and
+unchanged saved data. Its fixture sets the style explicitly: omitted runtime
+style settings intentionally preserve historical unstyled output. Both preview
+screenshots were visually inspected. Development wrappers retain their original
+20-second limits; four file/link/name/XLSX scenarios remain unmigrated here.
+
+Validation passes: both migrated development cases / 12 assertions; production
+build and all 94 compiled browser cases / 873 assertions across five isolated
+groups, including seven print cases / 61 assertions and the real Chrome PDF case;
+root boundary/parity checks (871 reviewed declarations); and the unchanged bundle
+cap at 1,079,985 gzip bytes. No production source change was needed. The remaining
+legacy browser/catalog coverage, adapter comparison, responsiveness, retained-memory
+and source/API retirement gates remain open.
+
+
+### Portable native files and safe hyperlink browser coverage
+
+Two more `smoke-print-files.test.ts` scenarios now run against both development
+and compiled production through shared browser helpers. The portable-file case
+checks the v2 native envelope and exact exported document, literal/formula values
+through two downloads and reopens, download and opened-file names, French UI
+preference preservation, and malformed-file rejection. Rejection preserves the
+mounted grid, current saved document and pending undo entry; undo and reload
+restore the exact reopened document. This uses the current native v2 envelope and
+`Workbook.msheet` default download name; localized untitled chrome remains checked.
+
+The hyperlink case authors label, tooltip and normalized URL through Ctrl+K,
+checks that an ordinary cell pointer selection does not open the link, and
+activates the scrolled context command with `_blank` and `noopener,noreferrer`.
+An imported unsafe URL remains stored but cannot be activated from the toolbar
+or context menu, cannot be saved from the edit dialog, and shows the allowed-
+protocol explanation. This makes the replacement's disabled-command behavior
+explicit instead of injecting a legacy engine mutation and demanding an active
+unsafe command. All authored and imported data checks use public runtime/native
+APIs outside the browser; no legacy store or source imports are used in either
+scenario. Original 25-second development timeouts are retained.
+
+Validation passes: both development cases / 46 assertions (eight other cases
+filtered out); production build and all 96 compiled browser cases / 919 assertions
+across six isolated groups; root boundary/parity checks (871 reviewed declarations);
+and the unchanged 1,079,985 gzip-byte bundle budget. No production source change
+was needed. The named-range and XLSX scenarios remain unmigrated in this smoke
+file; broader catalog, adapter comparison, responsiveness, retained-memory and
+source/API retirement gates remain open.
+
+
+### Complete print/file smoke migration: scoped names and XLSX semantics
+
+The final two legacy cases in `smoke-print-files.test.ts` now share browser
+scenarios with the compiled production suite. The file contains all ten migrated
+cases and no legacy store or runtime imports. Existing 20-second named-range and
+30-second XLSX development limits are retained.
+
+The name-manager case opens from Data, picks D4:E5 on another sheet, keeps picking
+active after mouseup, restores the original sheet/selection/active-cell value,
+and creates a worksheet-scoped name targeting that other sheet. It edits the
+reference to F6:G7, checks exact persisted scope/target/bounds, navigates to the
+named range with the expected active-cell value, checks exact selected bounds in
+the existing conditional-format inspector, and verifies document and dialog data
+after reload. Marker cells distinguish active cells from the rest of each range.
+
+The XLSX case uses a public runtime/native fixture and the File/Download menu.
+It checks the ZIP signature, MIME type, name and sole clip-text compatibility
+warning. Reopening verifies literal/formula values, numeric result, named range,
+tab color, both outline axes, print orientation/area/gridlines/scaling, table
+filter/sort, all three conditional rules and the complete data-bar settings.
+The text and numeric rule conditions, ranges and formatting are checked explicitly.
+A malformed XLSX keeps the mounted grid and exact saved document intact, including
+a subsequent browser reload. No production source change was needed.
+
+Validation passes: all ten development print/file scenarios / 129 assertions;
+production build and all 98 compiled browser cases / 963 assertions across six
+isolated groups, including four file cases / 90 assertions; root boundary/parity
+checks (871 reviewed declarations); and the unchanged 1,079,985 gzip-byte bundle
+budget. Other legacy browser/catalog scenarios, adapter comparison,
+responsiveness, retained memory and source/API retirement gates remain open.
+
+
+### Navigation basics and font controls (2026-09-10)
+
+Two navigation/editing scenarios now use the replacement workbook browser harness
+in development and the normal compiled application. They exercise name-box name
+creation/navigation, pointer selection, explicitly committed formula-bar edits,
+underline/strikethrough, font-family selection, font-size increments, sheet creation
+and exact saved-document reload. The second extends selection through thirty rows,
+checks the visible endpoint, clicks the scrolled grid and preserves workbook data.
+All eight existing compiled Go To scenarios remain registered alongside these cases.
+The other five legacy navigation/editing scenarios still need migration.
+
+The existing Text and cell style popup now exposes all 26 unchanged font-family
+presets and decrease/increase size controls. Size steps are session commands with
+captured selection, merged-anchor handling, queued relative changes, undo and
+protection/size-limit availability. Unused toolbar read-model fields were removed;
+shared formatting-button presentation and font-label derivation reduce repetition.
+Screenshots of the popup and scrolled selection were inspected.
+
+Validation passes: session suite (1,639 tests), app suite (902 tests), session build,
+root boundary/parity checks (871 declarations), production build, focused development
+browser cases (2 tests / 12 assertions), and the complete compiled browser suite
+(100 tests / 975 assertions across six isolated groups). All 26 font labels and CSS
+values match the previous presets. The production gzip total is 1,079,994 bytes
+against the unchanged 1,080,000-byte limit. The previously recorded whole-workspace
+run is historical; it was not rerun for this increment. Remaining catalog/browser,
+adapter comparison, responsiveness, retained-memory and legacy-retirement gates
+remain open.
+
+
+### AutoSum toolbar and browser migration (2026-09-10)
+
+The replacement formatting toolbar now includes the missing AutoSum split-button
+picker with Sum, Average, Count, Min and Max. Its plain function descriptors and
+availability come from the session formula-suggestions read model; dispatch starts
+the existing session-owned editing preview. The shared picker takes an explicit
+display language and command dispatcher. The old toolbar uses a small compatibility
+wrapper, so the replacement bundle does not import the legacy store.
+
+The migrated development and compiled browser scenario checks menu viewport bounds,
+initial focus, End navigation, Escape focus restoration, direct Sum activation,
+editor focus, disabled suggestions while editing and exact unchanged saved data
+during preview. Editing to AVERAGE calculates 15; exact document comparisons cover
+undo, redo and reload. French settings plus Alt+Equal produce SOMME, and cancelling
+preserves the document. A focused app test also selects Average from the menu.
+The compiled popup screenshot was inspected. Three of seven navigation/editing
+scenarios now use the replacement harness; four remain on the legacy host.
+
+Validation: development AutoSum case (1 test / 16 assertions), app suite (903 tests
+in 125 files, including legacy picker integration), production build, all 101
+compiled browser cases / 991 assertions across six isolated groups, and root
+boundary/parity checks (871 reviewed declarations) pass. The shared picker adds
+1,198 compressed JavaScript bytes: measured total 1,081,192 bytes. The total gzip
+budget explicitly increases by 2,000 bytes to 1,082,000 for this restored feature;
+all other size ceilings remain unchanged and pass. No new whole-workspace test
+run is claimed. Remaining adapter, catalog/browser, responsiveness, memory and
+legacy-retirement gates remain open.
+
+
+### Cell-shift context commands and saved history (2026-09-10)
+
+The replacement cell context menu now exposes insert-down/right and delete-up/left
+commands. Session-owned menu preparation explicitly awaits cell-shift availability;
+read-model construction itself performs no planning. Overflowing and protected
+operations are disabled. Preparation rejects a stale menu after navigation,
+editing, workbook publication or disposal changes its target. The app only renders
+labels and dispatches the supplied commands.
+
+The migrated browser case authors two numbers and a dependent formula, opens the
+Insert Cells dialog through the desktop menu, verifies all four radio options,
+inserts down, then deletes up through the scrolled cell context menu. It checks
+moved values and formula-reference updates, exact saved undo/redo snapshots,
+whole-row insertion with the selected range retained, and reload. New operations
+may refresh calculation metadata; exact document comparisons apply to history
+restoration and reload, while inverse operations verify their cell/formula results.
+The context-menu screenshot was inspected. Shared browser helpers now scroll
+context items into view before native clicks; this also preserves Fill down
+coverage after the additional menu entries.
+
+Validation passes: 1,644 session tests (including five new context-menu cases),
+903 app tests, session and production builds, root checks (871 reviewed declarations),
+one focused development browser case / 58 assertions, and all 102 compiled browser
+cases / 1,049 assertions across six isolated groups. The final production total is
+1,081,309 gzip bytes, within the unchanged 1,082,000-byte allowance; all other size
+limits pass. Four of seven navigation/editing cases now use the replacement harness.
+Generated-Pivot guards, held-arrow updates and global-navigation browser migration
+remain, alongside the broader adapter/catalog, responsiveness, retained-memory and
+source/API retirement gates. The historical whole-workspace count is not renewed.
+
+
+### Generated-Pivot guards and completed navigation-browser migration (2026-09-10)
+
+Cell-shift eligibility now checks the effective target against retained PivotTable
+result ranges. This prevents Insert/Delete Cells dialogs from being advertised as
+available merely because their whole-row/column choices remain enabled. All dialog
+choices and direct cell-shift commands are disabled when the target intersects a
+report. No shift planning is requested for that target. Ordinary cells outside the
+report retain availability; reversed ranges and disjoint active-cell semantics are
+covered. Exhausting the report-range read budget disables choices safely without
+changing the workbook. The session owns this decision; no app-side Pivot logic was
+added.
+
+The browser case imports a generated-report fixture through the public native-file
+flow, verifies disabled Insert/Edit menu entries, both command-search entries and
+all four context-menu cell shifts, then checks exact saved data and reload. The
+menu screenshot was inspected. All seven navigation/editing scenarios now use the
+replacement harness. The final two monitor visible label changes during twelve
+held-arrow events (at least six intermediate labels, ending at A13), and exercise
+command-search zoom, hit targets on both sides of the 26.4px header boundary at
+110%, the 96px expanded formula bar, and selecting B2 while nonmodal Find stays
+open. Both preserve saved workbook data; the global-navigation screenshot was
+inspected.
+
+Validation passes: all seven development navigation cases / 103 assertions; 1,646
+session tests; 903 app tests; session and production builds; root checks (871
+reviewed declarations); and production bundle limits at 1,081,366 gzip bytes
+against the unchanged 1,082,000-byte allowance. Compiled coverage against that same
+production build totals 105 cases / 1,066 assertions: five release groups supply
+90 cases / 906 assertions, and the final complete navigation group supplies 15
+cases / 160 assertions, including all eight Go To cases and all seven navigation
+cases. Only browser tests changed after the complete release run; the enlarged
+navigation group was then rerun against its unchanged assets. Other browser and
+command-catalog scenarios, adapter comparisons, responsiveness, retained memory,
+and legacy source/API retirement remain open. No renewed whole-workspace test
+count is claimed.
+
+
+### Native context-menu Cut and rich range browser migration (2026-09-10)
+
+Context-menu Cut now uses the browser's native copy event to transport clipboard
+formats while the session captures cut semantics. WebKit rejects native `cut` on
+the canvas grid because it is not an editable DOM element. A temporary capture
+listener handles the cut, prevents the ordinary copy handler from replacing it,
+and is always removed. The host rechecks the destination after focus changes.
+The source stays intact until paste commits. Two focused app regressions cover
+native transport, captured paste, exact undo, listener cleanup on success/failure,
+and rejecting a changed target without issuing another native write.
+
+All seven range-mutation browser scenarios now use public file import and browser
+controls, with no legacy store imports. They cover rich copy/move, Insert Cut,
+repeated Insert Copied Cells, rejected insertion with retained copy outline and
+usable clipboard, Delete Cells up/left with clipboard reuse and exact history,
+guarded deletion, and stale-cut rejection after a formula-bar edit. New copies
+receive distinct comment IDs; moves preserve identity. Assertions verify formulas,
+values, formatting, hyperlinks, notes and comments, and saved documents through
+history/reload. Copy, cut and rejected-copy screenshots were inspected. The linked
+structural scenario also uses the replacement browser harness: row insertion
+relocates formulas, a named range and a merged range with exact undo/redo/reload.
+
+Validation: seven development range cases / 252 assertions; the development
+structural case; 905 app tests across 125 files; production build; root checks
+including all 871 reviewed parity declarations; and all 113 compiled browser
+cases / 1,426 assertions across six isolated groups. The production bundle totals
+1,081,356 gzip bytes against the unchanged 1,082,000-byte allowance; all size
+limits pass. The compiled command group includes all eight newly migrated
+structural/range cases. This does not renew the whole-workspace test count.
+Validation/command and chart/Pivot browser migrations, broader adapter/catalog
+comparisons, responsiveness, retained memory, and legacy source/API retirement
+remain open.
+
+
+### Validation commands, Paste Special preview and editing focus (2026-09-10)
+
+The twelve original validation/command browser scenarios now use the replacement
+app through menus, command search, editors, pointer input, native-file fixtures,
+and saved documents. Their shared helper is registered in the compiled command
+suite. Development wrappers are split into command, validation-source, and
+validation-editor groups of four cases each. Coverage includes menu placement and
+command dispatch, pixel-level gridline visibility and reload, literal warnings,
+validation-only paste, transpose/add/skip-blanks with exact history, one-shot
+format painting with borders and translated conditional formulas, pointer and
+Space checkbox toggling, locale-aware numeric and calculated-text constraints,
+custom-formula rejection of edits/pastes/clears, source range picking, and live
+range/named-range dropdowns. Rejected edits retain saved data. Changing display
+language updates validation feedback, restores editor focus, and permits immediate
+Escape cancellation. Tests use the replacement feedback surface and renderer-owned
+painter cursor rather than legacy store state or DOM markers.
+
+This migration exposed and fixed three behavior gaps. Paste Special now displays
+its localized source/target range summary. Session preparation and the read model
+share the target calculation, including transpose, compatible tiling, whole-axis
+fallback, width clipping, and disjoint source bounds. The summary uses constant
+size range bounds instead of enumerating all captured areas. Space now dispatches
+the selected valid checkbox's existing session command from the interaction layer;
+Ctrl/Meta/Alt-modified Space, ordinary cells, invalid checkbox values and editing remain excluded.
+A settings draft containing only a display-language change no longer dispatches a
+workbook settings command, preserving the rejected edit, feedback and history. The
+settings host uses the existing editor-aware focus-restoration callback.
+
+The development suites exposed intermittent page-load and autosave stalls in longer
+sweeps. Splitting reduced run size but did not conclusively eliminate the stalls;
+all three domain groups have passing independent runs. Temporary startup and worker
+diagnostics were removed. The last isolated editor group passed without manually
+refocusing the editor. Treat longer development sweep stability as an open gate;
+do not infer that passing compiled or focused runs resolves it.
+
+Validation: 1,647 session tests, 83 interaction tests, and 906 app tests pass.
+The final settings focus binding then passes 29 focused UI tests, including the
+workspace, settings and Paste Special dialogs, plus four development editor cases
+/ 58 assertions. Passing development command and source groups supply four cases
+/ 75 assertions and four cases / 47 assertions respectively. Against the final
+production build, all 125 compiled browser cases / 1,606 assertions pass across
+six sequential groups; the command group contributes 27 cases / 749 assertions.
+Session, interaction and app builds pass, as do root boundary/parity checks (871
+reviewed declarations) and unchanged bundle limits: 1,081,511 total gzip bytes
+against 1,082,000 allowed. The direct legacy-import inventory was regenerated.
+No renewed whole-workspace total or resolved development-sweep stability is claimed.
+Chart/Pivot and workbook-shell browser migration, broader adapter/catalog audits,
+responsiveness, retained memory, and legacy source/API retirement remain open.
+
+
+### Reused autosave worker and development-browser reliability
+
+The previously failing twelve-case validation sequence was reproduced with
+request and worker-startup tracing. Recorded server requests completed promptly;
+worker markers placed save stalls in module loading, before export execution.
+A focused `@msheet/workbook-runtime/validation` public entry now lets the native
+export adapter load document validation without importing the runtime barrel.
+That improvement alone passed the twelve-case sequence twice, but a separate
+consecutive-save test still stalled after more than fifty saves. It was not
+accepted as a complete fix.
+
+The app now owns a reusable native export worker for its persistence lifetime,
+including workbook replacement. Requests carry ids so overlapping or late
+responses cannot settle another save. Validation rejection keeps a healthy
+worker available. Malformed responses, transport errors and timeouts reject
+outstanding requests and retire the worker; the next request starts a fresh one.
+Disposal stops new requests and clears outstanding timers. Workspace cleanup
+first stops persistence observation, drains captured saves, and then disposes the
+exporter. An integration test closes the workspace with an export in flight and
+a newer committed snapshot waiting; the final snapshot is saved before the one
+worker is terminated.
+
+A permanent shared browser regression edits and saves A1 150 times through DOM
+clipboard events, verifies one worker handled all 150 requests and replies
+without errors, and reloads the persisted final value. It passes in development
+and in the compiled release. The existing large native-worker test now verifies
+successful export, invalid-document rejection, successful retry and explicit
+cleanup with one worker. Its 10,000-cell/Pivot export preserved the document and
+allowed 149 browser timer ticks during an 856 ms export in the recorded run;
+those timings are observations, not portable performance thresholds. Existing
+Pivot worker replacement/cancellation tests still pass and now assert that
+native serialization remains shared across workbook replacements.
+
+Validation: all 21 development-browser cases / 220 assertions pass across the
+original twelve-case sequence and the autosave/native/Pivot worker groups. All
+126 compiled browser cases / 1,610 assertions pass across six sequential groups.
+The file group now includes five cases / 94 assertions. The full app suite passes
+912 tests in 126 files, including 32 focused worker/persistence/lifecycle checks.
+The workbook runtime suite passes 3,786 tests; the subsequently strengthened
+public-surface assertions also pass in six focused tests. All 89 native-format
+tests pass. App, workbook-runtime and native-format builds pass. Root boundary
+and parity checks pass with 871/871 reviewed declarations; three existing public
+API evidence references were refreshed after reviewing the added validation-entry
+assertions. The direct legacy-import inventory was regenerated.
+
+The measured bundle is 4,203,002 JavaScript bytes / 1,082,091 gzip bytes, a 580-byte
+gzip increase over the previous build. The total gzip allowance is explicitly
+adjusted from 1,082,000 to 1,083,000 bytes for worker request ownership and drained
+cleanup; all other ceilings are unchanged. The bundle gate passes.
+
+These checks resolve the reproduced repeated-autosave failure and validate the
+previously unstable twelve-case development sequence. They do not establish a
+new all-domain development-browser or whole-workspace test total. Chart/Pivot
+and workbook-shell browser migration, broader adapter/catalog audits, large-
+workbook responsiveness and retained memory, and legacy source/API retirement
+remain open.
+
+### Workbook-shell browser migration and inspector restoration — 2026-09-10
+
+All ten workbook-shell browser cases now run against the replacement workspace
+through shared source/release scenarios. The original smoke wrapper no longer
+imports the legacy store or test utilities. Coverage includes narrow status
+summaries, sheet reorder/copy/hide/color, workbook chrome, outlines and frozen
+prefixes, pointer autofill with copied validation enforcement, and find/replace.
+Assertions use visible controls, native persisted documents, exact undo/redo,
+and reload where appropriate. Copied validation retains its canonical source
+anchor; rejecting an invalid value at the destination verifies relative
+application instead of requiring a different storage representation.
+
+The chrome scenario exposed a production regression: Collapse closed the
+inspector and discarded its draft. A shared app-owned InspectorRailView now
+provides collapse/expand and persistent keyboard/pointer resizing for conditional
+format, chart, Pivot and slicer panels. Collapsed content remains mounted and
+hidden; expansion restores focus. Grid geometry follows the rail width. These
+are DOM and presentation mechanics, with no new session or renderer behavior.
+The legacy rail uses the same view through its localization wrapper. Resize
+labels support English and French. Four integration cases verify draft retention,
+focus, unchanged workbook state and selected-object identity across all panels;
+the conditional-format case also switches display language while retaining its
+draft. An existing legacy test now checks the 36-pixel collapsed width directly
+instead of depending on a particular CSS class.
+
+Validation: all ten final source-browser cases / 136 assertions and seven real
+Pivot-worker cases / 34 assertions pass. The full compiled-browser run passes
+136 cases / 1,746 assertions across seven sequential groups. The focused inspector
+and existing panel/workspace group passes 37 tests across six files. The full
+app suite passes 916 tests across 127 files. The app production build and root boundary/parity checks pass, with 871/871 reviewed
+declarations. The direct legacy-import inventory was regenerated; its 171
+imports and six manifest dependencies remain unchanged. Browser scenario
+migration is evidence of behavior coverage, not a reduction in that static
+import inventory.
+
+The production bundle measures 4,205,574 JavaScript bytes / 1,083,091 gzip bytes.
+The restored inspector adds 1,000 gzip bytes over the previous build. The total
+gzip allowance is explicitly adjusted from 1,083,000 to 1,084,000 bytes; other
+ceilings remain unchanged and the bundle gate passes.
+
+The remaining chart/Pivot legacy browser suites, broader adapter/catalog audit,
+large-workbook responsiveness and retained memory, and legacy source/API
+retirement remain open. These results do not establish a new whole-workspace
+test total or completion of the end-to-end retirement goal.
+
+### Ordinary-chart browser migration and custom-color ordering — 2026-09-10
+
+All four cases in smoke-charts now exercise the replacement workspace through
+shared source/release scenarios. They retain chart-family conversion, explicit
+and inferred Bubble roles, secondary axes, series ordering/naming/styles,
+category/source range picking and cancellation, legend geometry, data labels,
+hidden-data alignment, and durable identity through Pie/Doughnut conversion.
+The gesture checks verify actual hit targets, preview deltas, unchanged durable
+state during a drag, committed size changes and exact undo/redo for movement,
+resize, duplication and deletion. Every scenario reloads its final native saved
+document and compares it exactly. Browser commands use visible controls and
+saved documents are read from IndexedDB; no legacy store imports or synthetic
+application storage are installed.
+
+The migrated assertions explicitly reflect existing replacement contracts:
+the editor retains hidden series and their durable targets; materializing
+series references preserves their effective palette colors; explicit Bubble
+roles store values/X/size references without a redundant implicit sourceIndex.
+The invalid-source case uses A1::B1 because semicolon-separated references are
+supported by the replacement reference parser. Drag assertions use relative
+geometry and exact history instead of assuming the legacy insertion dimensions.
+These changes retain the underlying behavior checks while matching the actual
+native document representation and documented editor read model.
+
+The large styling case reproduced a real custom-color ordering bug. Remembering
+a custom color advanced the workbook revision before the revision-bound chart
+edit, leaving fill, line and marker colors unapplied. The shared color picker
+now awaits the edit before remembering the custom color and closing. Chart
+style and palette callbacks propagate their promises. Rejected edits leave the
+picker open; errors are displayed and retry does not remember an unapplied
+color. A real-session integration test verifies the custom fill, saved palette,
+and exact undo/redo. A separate picker test covers deferred failure and retry.
+
+Validation: the final source and compiled chart runs each pass four cases / 161
+assertions, preserving the original 1440×900 and 1200×800 viewports. All 140
+compiled-browser cases / 1,907 assertions pass across eight sequential groups;
+after the final unchanged-color completion adjustment, the four compiled chart
+cases pass again. The full final app suite passes 919 tests in 128 files,
+including the three new custom-color ordering, failure/retry, and unchanged-color
+regressions. An unchanged edit closes normally; thrown rejections keep the
+picker open. The production app build and root boundary/parity checks pass,
+with 871/871 reviewed declarations. The regenerated direct legacy-import
+inventory remains at 171 imports and six manifest dependencies.
+
+The final bundle measures 4,205,832 JavaScript bytes / 1,083,180 gzip bytes,
+258 raw bytes and 89 gzip bytes above the preceding inspector build. It passes
+the existing 1,084,000-byte total gzip ceiling without a budget change.
+
+Thirty legacy Pivot browser cases remain across basics, calculations,
+formatting and integration. Broader adapter/catalog audits, large-workbook
+responsiveness and retained memory, and legacy source/API retirement also
+remain open. This completes the ordinary-chart smoke migration, not the
+end-to-end retirement goal.
+
+### Pivot creation and member controls — 2026-09-10
+
+Migrated the first four Pivot basics browser cases to shared public-UI scenarios:
+empty field areas at creation, destination worksheet growth, and row/column
+member collapse and expansion. The development wrapper retains the seven
+unmigrated cases. A new compiled release group runs the four migrated cases.
+The new scenarios paste through the UI, use the Create PivotTable dialog and
+field controls, inspect the actual native saved document, and verify exact
+save/reload and undo/redo. They install no legacy store or synthetic storage.
+
+The browser migration exposed missing member controls in the replacement grid.
+Runtime snapshots now expose immutable range-scoped `pivotMemberControls` from
+retained results. A weak index follows retained layout lifetime, is published
+only after successful bounded construction, and avoids rescanning full report
+cells on later viewport reads. Session read models supply availability and
+revision-bound row/column commands; protected, editing, hidden and forged
+targets are rejected. Commands update collapsed member identities through the
+existing background pivot definition path. Recalculation uses the retained
+manual source capture, including when a foreground source edit publishes first.
+Renderer frame models own pane placement, frozen/hidden axes and scrollbar
+clipping. The app mechanically renders localized 16-pixel square plus/minus
+buttons, dispatches descriptors, prevents duplicate pending activation and
+restores grid focus after completion.
+
+Focused regressions cover immutable old snapshots, bounded index failures and
+recovery, row/column identity, exact undo/redo, stale and protected commands,
+foreground editing during held pivot work, frozen panes, hidden rows, French
+labels and DOM focus. The reviewed public-snapshot API evidence adds only the
+new method to its exact surface assertion; existing assertions remain intact.
+
+The complete compiled-browser release run passes 144 cases / 1,985 assertions
+across 9 sequential groups, including the new Pivot group.
+
+Validation: all 3,788 runtime tests (777 files), 1,651 session tests (226 files),
+503 renderer tests (109 files), and 920 app tests (129 files) pass. Runtime,
+session and renderer package builds and the production app build pass. Root
+boundary/parity checks pass with 871/871 reviewed declarations. The source and
+compiled pivot group each pass four cases / 78 assertions; the source run
+explicitly filters to those four, leaving seven legacy basics cases untouched.
+A Bun.WebView screenshot confirms controls align with the report's existing
+label indentation. The direct legacy inventory remains 171 imports and six
+manifest dependencies.
+
+The bundle measures 4,211,019 JavaScript bytes / 1,084,347 gzip bytes, adding
+5,187 raw bytes / 1,167 gzip bytes for the restored feature. The prior total
+gzip ceiling was exceeded by 347 bytes; the documented ceiling increases from
+1,084,000 to 1,085,000 bytes, with all other ceilings unchanged. The final
+bundle check passes.
+
+Twenty-six legacy Pivot browser cases remain: seven basics, five calculations,
+eight formatting and six integration. Broader adapter/catalog audits,
+large-workbook responsiveness and retained memory, and legacy source/API
+retirement remain open. This is a completed creation/member-control slice,
+not completion of the end-to-end goal.
+
+### Pivot basics, semantic selection and worker percentages — 2026-09-10
+
+Completed the remaining seven basics scenarios in the shared source/compiled
+browser suite. The eleven cases cover empty creation, worksheet growth, member
+expansion, semantic conditional-format coverage, disjoint value selection,
+independent report duplication, compact/outline/tabular layouts, repeated item
+labels, repeated source fields as independent measures, and grand/row/column/
+parent percentages. All use the current public UI and the actual native saved
+document, with exact reload checks. Selection areas are read through the existing
+conditional-format range field; no session globals or legacy stores are read.
+Generated values, indentation, report extents, retained member coordinates,
+independent identities and semantic totals remain explicit assertions.
+
+This migration exposed two missing UI behaviors. Runtime snapshots now expose
+bounded immutable `pivotSelectionRanges` from retained cell roles. Report,
+label and value regions coalesce without selecting compact-layout gaps. A weak
+layout cache retains only completed local regions; translated ranges follow
+report movement and old snapshots remain stable. Session supplies revision-bound
+selection descriptors and validates the active report, editing state and target.
+Selection changes neither workbook data nor history. The context menu renders
+localized report/label/value entries as a semantic group. Duplication now suggests
+a separate anchor below the report, or beside it when vertical space is
+insufficient; when neither fits, the form requires a destination. The existing
+session publication path activates the new report. Available fields also label
+repeated value insertion as “Values (add another)”.
+
+The real worker percentage cases exposed a completion-validation defect that
+synchronous session tests did not reach. Pivot computation gives percentage
+result measures their default `0.00%` format while leaving omitted authored
+formats implicit. Completion compared result measures directly with the authored
+format metadata and rejected valid output. Validation now compares with that
+specific derived default; it still rejects altered captions, calculations and
+formats. Seven calculation kinds, each with omitted, empty and explicit formats,
+are compared with synchronous results and tested against changed metadata.
+The three real-browser percentage flows now commit and survive native reload.
+The saved authored format stays implicit; the derived result/cell supplies the
+percent format, matching existing native persistence contracts.
+
+The current measure editor uses disclosures and separate Apply/calculation
+controls. Reopening the disclosure verifies the selected calculation and saved
+result format. These scenarios establish the current field-control behavior;
+they do not establish legacy field-drag gestures or modal-only focus trapping.
+Those interaction-affordance decisions remain part of the broader consumer
+parity/retirement review, rather than being silently credited as equivalent.
+
+The final sequential compiled release run passes 151 cases / 2,165 assertions
+across nine groups. An earlier run under concurrent validation had one
+validation-range-picker dropdown failure after reload; its complete command
+group passed in isolation, and the complete sequential run then passed. No
+product change was attributed to that non-reproduced failure.
+
+Validation: the source suite passes all eleven cases / 258 assertions. The
+final runtime suite passes 3,797 tests in 778 files, session passes 1,656 in
+227 files, renderer passes 503 in 109 files, and app passes 922 in 129 files.
+The focused Pivot panel suite passes eighteen tests, including separate
+duplication defaults and percentage edits after renaming an added measure.
+Runtime, session and renderer builds, the production app build and root checks
+pass; the evidence ledger remains 871/871. A real-browser screenshot confirms
+raw sums and percentage displays coexist correctly after reload.
+
+The final bundle is 4,214,167 JavaScript bytes / 1,085,490 gzip bytes, adding
+3,148 raw bytes / 1,143 gzip bytes to the preceding member-control build.
+The total gzip ceiling increases from 1,085,000 to 1,086,000 bytes for the
+restored behavior; all other ceilings remain unchanged. The final budget
+check passes. Direct legacy inventory remains 171 imports and six manifest
+dependencies.
+
+Nineteen legacy Pivot browser cases remain across calculations (five),
+formatting (eight) and integration (six). Adapter/catalog review, interaction
+affordance review, final responsiveness/retained-memory evidence and legacy
+source/API retirement remain open. The full end-to-end goal is not complete.
+
+
+### PivotTable calculation browser coverage (2026-09-10, partial migration)
+
+Added shared replacement-runtime browser scenarios for six base-field calculation modes, automatic field subtotals, and year/quarter/month date grouping. Fixtures enter through the UI; assertions inspect the saved native document and retained results, observe actual worker requests, and verify exact undo/redo and reload. Date input is recognized through ordinary paste without direct engine formatting.
+
+Validation: source-browser scenarios passed (3 tests, 132 assertions; `.tmp/pivot-calculations-dates.log`), and the same scenarios passed against the compiled app (3 tests, 132 assertions; `.tmp/pivot-calculations-compiled.log`). Persistent source and compiled wrappers now live beside the shared behavior module. No production code changed in this increment. These results do not constitute a fresh run of the entire release suite.
+
+This is partial migration: the original calculation suite remains until numeric grouping defaults and grouping selected grid items are restored and checked. Formatting/integration browser migration and the broader replacement/retirement gates remain open.
+
+
+### Numeric PivotTable grouping defaults (2026-09-10)
+
+Restored lazy session-owned grouping defaults from retained source members. The inspector itself does not enumerate members; opening numeric grouping resolves and caches the bounds for that snapshot. Existing rules keep their authored bounds without enumerating members. The React control keeps only transient drafts and shows read failures through the existing localized error presentation.
+
+Fractional/default-locale tests exposed an additional defect in both new defaults and the existing saved-rule formatter: an empty separator setting stripped decimal points. Both now use the shared resolved numeric separators. Tests cover zero-only, fractional, negative/ranged and comma-decimal inputs, application of the proposed defaults, lazy reads, and retained authored bounds.
+
+Validation: full session suite 1,660 tests / 227 files; full app suite 922 tests / 129 files before the final separator correction, followed by the current focused panel suite (18 tests); session typecheck and final app build passed. Final root checks passed (871/871 reviewed parity entries), and bundle budget passed at 1,085,837 gzip bytes with the existing 1,086,000 ceiling unchanged. The compiled calculation suite passed all four scenarios and 158 assertions, including default bounds, custom intervals, exact undo/redo, reload, clearing grouping, and restoring defaults (`.tmp/numeric-default-compiled-final.log`). This was a focused compiled check, not a fresh complete release-suite run.
+
+The old calculation suite remains pending restoration of grouping/ungrouping selected grid items. Broader formatting/integration browser migration and all remaining replacement/retirement requirements remain open.
+
+
+### PivotTable calculation migration and selected-member grouping (2026-09-10)
+
+All five original `smoke-pivot-calculations.test.ts` scenarios now share UI-driven replacement-runtime coverage with `runtime-release-pivot-calculations.test.ts`. The former temporary parallel source wrapper is removed. This closes the five calculation cases; fourteen original PivotTable formatting/integration browser cases remain, alongside the broader UI-affordance and runtime-retirement requirements.
+
+The new bounded `pivotSelectedMembers` snapshot query derives field/axis and raw values from retained layout/member identities. It rejects mixed fields, headers, values, totals, gaps and off-report ranges. The weak layout index is published only when complete; first builds and cached reads charge calculation limits. Query tests cover duplicate ranges, frozen output, retained snapshots, source edits without refresh, report moves, compact rows, column headers and exhausted budgets.
+
+Session derives revision-bound Group/Ungroup descriptors for the grid menu and delegates mutations to the existing manual-grouping commands. Default names avoid group/member-label collisions; protection and stale revisions prevent mutation. Group creation, renaming with stable identity, ungrouping and exact history pass through the UI. React supplies localized menu labels and scroll/focus mechanics. Numeric grouping now focuses its first input when opened and displays the localized active bounds summary. The source browser checks also verify typed numeric-group metadata and renamed field headers.
+
+Validation so far: migrated source suite **5 tests / 200 assertions** (`.tmp/pivot-calculations-migrated-final.log`); full runtime suite **3,799 tests / 778 files**, followed by the expanded focused retained-layout suite **5 tests**; final full session suite **1,662 tests / 227 files**; full app suite **922 tests / 129 files**, followed by the current focused panel suite **18 tests**. Runtime/session typechecks, final app build and root checks passed. The unchanged ownership assertions plus the new snapshot key were explicitly re-reviewed in the parity evidence; all **871/871** mappings pass.
+
+The final measured production gzip total is **1,086,555 bytes**. Numeric defaults, focus/summary and selected-member grouping add 1,065 bytes over the prior 1,085,490-byte baseline. The total ceiling is explicitly updated from 1,086,000 to 1,087,000 bytes; other ceilings remain unchanged, and the checker passes. This is an accounted feature increase, not a claim of unchanged bundle size.
+
+Final compiled verification: **156 tests / 2,365 assertions across 10 sequential groups** passed against the final production build (`.tmp/pivot-calculations-release-all.log`). Charts, commands, file handling, grid drawing, navigation, Pivot basics/calculations, print, shell and main workbook flows all passed. No gate is closed solely by these tests; the fourteen remaining original Pivot browser scenarios and broader acceptance/retirement work remain explicit.

@@ -1,3 +1,4 @@
+import {useMountedRef} from "./use-mounted-ref";
 import {useEffect, useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookStructuralReadModel, getWorkbookCellShiftReadModel, getWorkbookOutlineReadModel, type WorkbookSession, type WorkbookSessionCommand} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
@@ -15,14 +16,13 @@ export function WorkbookStructuralControls({session, displayLanguage, onOutcome,
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookStructuralReadModel(snapshot);
   const cellShifts = getWorkbookCellShiftReadModel(snapshot);
-  const {t} = getUiStrings(displayLanguage), mounted = useRef(true), pending = useRef(false);
+  const {t} = getUiStrings(displayLanguage), mounted = useMountedRef(), pending = useRef(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const [cellsOpen, setCellsOpen] = useState(false);
   const cellsTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (cellsOpen && cellShifts.canCheck && cellShifts.status === "unchecked") void session.requestCellShiftAvailability();
   }, [cellsOpen, cellShifts.canCheck, cellShifts.status, snapshot.workbook, snapshot.selection, snapshot.editing, session]);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const run = async (option: {enabled: boolean; command: WorkbookSessionCommand}) => {
     if (!option.enabled || pending.current) return;
     pending.current = true; setBusy(true); setError(undefined);

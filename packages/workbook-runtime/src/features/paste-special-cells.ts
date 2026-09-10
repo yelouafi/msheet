@@ -1,3 +1,5 @@
+import {pasteFormulaValue} from "./paste-formula-value";
+import type {NumericBackend} from "@msheet/core/numeric";
 import {isPasteSpecialRange, preparePasteSpecialSourceGeometry} from "./paste-special-geometry";
 import {ErrorType} from "@msheet/core/errors";
 import type {CellRange} from "@msheet/core/types";
@@ -5,7 +7,7 @@ import {CellEditor, readStoredCell, type CellStore} from "../internal/cell-store
 import {equalData} from "../internal/equal-data";
 import {ownData, type Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
-import type {AuthoredCell, CellContent} from "../model/workbook";
+import type {AuthoredCell, CellContent, WorkbookSettings} from "../model/workbook";
 import type {StoredValue} from "../model/value";
 import type {CapturedRangeCopySource} from "../range-copy-source";
 import {copyCellContent} from "./copy-cell-content";
@@ -39,6 +41,8 @@ function arithmetic(left: Immutable<StoredValue>, right: Immutable<StoredValue>,
  * Destination reads always refer to the original version, including arithmetic. */
 export function preparePasteSpecialCells(input: {
   readonly sources: readonly CapturedRangeCopySource[];
+  readonly settings?: Immutable<WorkbookSettings>;
+  readonly numericBackend?: NumericBackend;
   readonly destination: CellStore<AuthoredCell>;
   readonly target: Immutable<CellRange>;
   readonly options: PasteSpecialCellOptions;
@@ -83,7 +87,8 @@ export function preparePasteSpecialCells(input: {
               next = ownData({...rest, ...(cell?.format === undefined ? {} : {format: cell.format})});
             } else {
               const content = options.operation !== "none" ? literal(arithmetic(input.readDestinationValue(to.row, to.col), value, options.operation))
-                : options.mode === "values" ? cell?.content.kind === "literal" && equalData(cell.content.value, value) ? cell.content : literal(value)
+                : options.mode === "values" ? cell?.content.kind === "formula" ? pasteFormulaValue(cell, value, input.settings ?? {}, budget, input.numericBackend)
+                  : cell?.content.kind === "literal" && equalData(cell.content.value, value) ? cell.content : literal(value)
                 : cell ? copyCellContent(cell.content, {row, col}, to, source.sheet.name, budget) : literal(null);
               next = ownData({...old, content});
             }

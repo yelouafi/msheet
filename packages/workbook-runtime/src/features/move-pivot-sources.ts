@@ -15,7 +15,12 @@ export function movePivotSources(current: Readonly<Record<string, Immutable<Pivo
     if (!Object.hasOwn(current, id)) continue;
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
     const source = current[id]; result[id] = source;
-    if (source.kind === "table" || source.sheetId !== move.sourceSheetId) continue;
+    switch (source.kind) {
+      case "table": continue;
+      case "range": case "region": break;
+      default: {const unexpected: never = source; throw new TypeError(`Unknown moved Pivot source: ${String(unexpected)}`);}
+    }
+    if (source.sheetId !== move.sourceSheetId) continue;
     if (source.kind === "range") {
       const next = moveDirectRangeReference(source, move, budget);
       if (!equalData(next, source)) {

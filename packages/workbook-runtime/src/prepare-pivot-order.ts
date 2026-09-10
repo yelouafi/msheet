@@ -1,3 +1,4 @@
+import {orderPivotRefreshIds} from "./features/pivot-refresh-order";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
 import { preparePivotDependencyOrder } from "./features/pivot-dependencies";
@@ -30,7 +31,7 @@ export function prepareCandidatePivotOrder(state: Immutable<WorkbookState>, refr
       });
     }
   }
-  const pivots = [...new Set(refreshIds)].map(id => {
+  const pivots = orderPivotRefreshIds(state.document.pivotTables, state.document.sheetOrder, refreshIds, budget).map((id, priority) => {
     const pivot = state.document.pivotTables[id];
     if (!pivot) throw new Error("Pivot dependency references a missing PivotTable.");
     const source = state.document.pivotSources[pivot.sourceId];
@@ -48,7 +49,7 @@ export function prepareCandidatePivotOrder(state: Immutable<WorkbookState>, refr
     const output = layout?.width && layout.height ? range(pivot.sheetId, {
       topLeft: pivot.anchor, bottomRight: {row: pivot.anchor.row + layout.height - 1, col: pivot.anchor.col + layout.width - 1},
     }) : null;
-    return {id: pivot.id, source: sourceRange, output};
+    return {id: pivot.id, source: sourceRange, output, priority};
   });
   return preparePivotDependencyOrder({formulas, pivots, budget});
 }

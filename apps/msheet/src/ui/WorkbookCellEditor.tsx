@@ -52,10 +52,12 @@ export function WorkbookCellEditor({model, edit, controller, focus = true, displ
       composition.current.cancelled = true; setCompositionText(null);
     }
     const input = inputRef.current;
-    if (!input || !edit || !model || composition.current) return;
+    // Updating selection in an unfocused textarea can transfer focus in WebKit.
+    // The formula bar owns its own selection while it is the active editor.
+    if (!input || !edit || !model || composition.current || document.activeElement !== input) return;
     if (input.selectionStart !== edit.selectionStart || input.selectionEnd !== edit.selectionEnd)
       input.setSelectionRange(edit.selectionStart, edit.selectionEnd);
-  }, [edit, model?.id, compositionText]);
+  }, [edit, model?.id, compositionText, focused]);
   if (!model || !edit) return null;
   const measured = createMeasuredGridCellEditorViewModel(model, measurement?.id === model.id ? measurement : null);
   const observe = (operation: Promise<WorkbookInteractionResult>, restoreFocus = false) => {
@@ -68,9 +70,10 @@ export function WorkbookCellEditor({model, edit, controller, focus = true, displ
   };
   const updateInput = (input: HTMLTextAreaElement) => observe(controller.dispatch({kind: "editInput", input: input.value,
     selectionStart: input.selectionStart, selectionEnd: input.selectionEnd}));
+  // A handled key can publish new text before React reports the old DOM caret.
   const syncSelection = () => {
     const input = inputRef.current;
-    if (input && !composition.current && edit.status === "editing"
+    if (input && document.activeElement === input && input.value === edit.input && !composition.current && edit.status === "editing"
       && (input.selectionStart !== edit.selectionStart || input.selectionEnd !== edit.selectionEnd))
       observe(controller.dispatch({kind: "editSelection", start: input.selectionStart, end: input.selectionEnd}));
   };

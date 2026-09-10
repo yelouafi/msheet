@@ -1,3 +1,8 @@
+import {readPivotSelectedMembers} from "./read-pivot-selected-members";
+import {readPivotSelectionRanges, type WorkbookPivotSelectionTarget} from "./read-pivot-selection";
+import {readPivotMemberControls} from "./read-pivot-member-controls";
+import {localizeFormulaInput} from "@msheet/formula-language";
+import {readPivotDetails, type WorkbookPivotDetails} from "./read-pivot-details";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {readEnvironmentNumeric} from "./formula-environment";
 import {readCellEditorInput} from "./read-cell-editor-input";
@@ -85,12 +90,17 @@ export type WorkbookSheetDetails = WorkbookSheetSnapshot & Immutable<Pick<Worksh
   readonly filters: Immutable<Record<string, AuthoredRangeFilter>>;
 };
 export interface WorkbookSnapshot {
+  /** Localize canonical formula text with this version's settings and registry. */
+  localizeFormula(input: string): string;
+  /** Immediate numeric runs above and left; one shared budget for both scans. */
+  adjacentNumericRanges(sheetId: string, cell: Readonly<CellCoord>): Readonly<{column: Immutable<CellRange> | null; row: Immutable<CellRange> | null}>;
   dataValidation(sheetId: string, cell: Readonly<CellCoord>): ReturnType<typeof readDataValidation>;
   conditionalFormatFormulaInput(input: string, source?: "authored" | "draft"): ReturnType<typeof readConditionalFormatFormulaInput>;
   conditionalFormatPivotScope(query: ConditionalFormatPivotScopeQuery): ReturnType<typeof readConditionalFormatPivotScope>;
   formulaReferences(sheetId: string, cell: Readonly<CellCoord>, input: string): WorkbookFormulaReferences;
   cellEditorInput(sheetId: string, cell: Readonly<CellCoord>): string;
   pivotFormulaReference(sheetId: string, cell: Readonly<CellCoord>, editingSheetId: string): string | null;
+  pivotMemberControls(sheetId: string, range: Immutable<CellRange>): ReturnType<typeof readPivotMemberControls>;
   pivotCellStyles(sheetId: string, range: Immutable<CellRange>): ReturnType<typeof readPivotCellStyles>;
   formulaAssist(sheetId: string, cell: Readonly<CellCoord>, input: string, cursor: number): WorkbookFormulaAssist;
   findReplacements(options: WorkbookReplacementOptions): readonly WorkbookFindReplacement[];
@@ -104,9 +114,13 @@ export interface WorkbookSnapshot {
   readonly tables: Immutable<Record<string, SpreadsheetTable>>;
   readonly namedRanges: Immutable<Record<string, NamedRange>>;
   /** Retained report identities and result ranges without serializing the workbook. */
+  canShowPivotDetails(sheetId: string, cell: Readonly<CellCoord>): boolean;
+  pivotDetails(sheetId: string, cell: Readonly<CellCoord>): WorkbookPivotDetails;
   pivotReports(): readonly WorkbookPivotReport[];
   /** Authored report/source and retained inspector metadata; never refreshes. */
   pivotMembers(pivotId: string, fieldId: string, scope?: "effective" | "source"): WorkbookPivotMembers | null;
+  pivotSelectedMembers(pivotId: string, ranges: readonly Immutable<CellRange>[]): ReturnType<typeof readPivotSelectedMembers>;
+  pivotSelectionRanges(pivotId: string, target: WorkbookPivotSelectionTarget): readonly Immutable<CellRange>[];
   pivotEditor(pivotId: string): WorkbookPivotEditorData | null;
   pivotSource(source: Immutable<WorkbookPivotSourceInput>): WorkbookPivotSourceReadModel;
   /** Rectangles and qualified absolute reference expressions only. Computed or
@@ -194,6 +208,26 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     return {id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols, visibility: sheet.visibility ?? "visible"};
   }));
   return Object.freeze({revision, sheets,
+    localizeFormula(input: string) {
+      if (typeof input !== "string") throw new TypeError("Expected canonical formula text.");
+      createCalculationBudget(limits).charge("maxExpressionSteps", input.length);
+      return localizeFormulaInput(input, {...state.document.settings, functionRegistry: registry});
+    },
+    adjacentNumericRanges(sheetId: string, cell: Readonly<CellCoord>) {
+      const sheet = validateCoordinate(sheetId, cell), budget = createCalculationBudget(limits);
+      const source = {cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null, generated: state.calculation.generated[sheetId]};
+      const scan = (vertical: boolean): CellRange | null => {
+        const end = {row: cell.row - (vertical ? 1 : 0), col: cell.col - (vertical ? 0 : 1)};
+        let start: CellCoord | null = null;
+        for (let row = end.row, col = end.col; row >= 0 && col >= 0; row -= vertical ? 1 : 0, col -= vertical ? 0 : 1) {
+          const value = readCandidateDomainCell(source, row, col, budget)?.value;
+          if (typeof value !== "object" || value === null || !("kind" in value) || value.kind !== "number") break;
+          start = {row, col};
+        }
+        return start ? {start, end} : null;
+      };
+      return ownData({column: scan(true), row: scan(false)});
+    },
     captureRange: (sheetId: string, range: Immutable<CellRange>) => captureRangeCopySource(state, sheetId, range, createCalculationBudget(limits), copyOrigins?.get(sheetId)),
     dataValidation(sheetId: string, cell: Readonly<CellCoord>) {
       validateCoordinate(sheetId, cell);
@@ -205,6 +239,23 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     conditionalFormatPivotScope(query: ConditionalFormatPivotScopeQuery) {
       if ("cell" in query) validateCoordinate(query.sheetId, query.cell);
       return readConditionalFormatPivotScope(state, query, createCalculationBudget(limits));
+    },
+    pivotSelectedMembers(pivotId: string, ranges: readonly Immutable<CellRange>[]) {
+      const report = Object.hasOwn(state.document.pivotTables, pivotId) ? state.document.pivotTables[pivotId] : null;
+      if (!report) return null;
+      const budget = createCalculationBudget(limits);
+      for (const range of ranges) {
+        budget.charge("maxCellReads", 1);
+        if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
+        validateCoordinate(report.sheetId, range.start); validateCoordinate(report.sheetId, range.end);
+      }
+      return readPivotSelectedMembers(state, pivotId, ranges, budget);
+    },
+    pivotSelectionRanges: (pivotId: string, target: WorkbookPivotSelectionTarget) => readPivotSelectionRanges(state, pivotId, target, createCalculationBudget(limits)),
+    pivotMemberControls(sheetId: string, range: Immutable<CellRange>) {
+      if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
+      validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
+      return readPivotMemberControls(state, sheetId, range, createCalculationBudget(limits));
     },
     pivotCellStyles(sheetId: string, range: Immutable<CellRange>) {
       if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
@@ -288,6 +339,14 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     document: () => exportWorkbookDocument(state, createCalculationBudget(limits)),
     settings: state.document.settings, customColors: state.document.customColors,
     tables: state.document.tables, namedRanges: state.document.namedRanges,
+    canShowPivotDetails(sheetId: string, cell: Readonly<CellCoord>) {
+      validateCoordinate(sheetId, cell);
+      return readPivotDetails(state, sheetId, cell, createCalculationBudget(limits), readEnvironmentNumeric(registry), true) === true;
+    },
+    pivotDetails(sheetId: string, cell: Readonly<CellCoord>) {
+      validateCoordinate(sheetId, cell);
+      return readPivotDetails(state, sheetId, cell, createCalculationBudget(limits), readEnvironmentNumeric(registry), false);
+    },
     pivotReports: () => readPivotReports(state, createCalculationBudget(limits)),
     pivotSource: (source: Immutable<WorkbookPivotSourceInput>) => readPivotSource(state, source, createCalculationBudget(limits)),
     pivotMembers: (pivotId: string, fieldId: string, scope?: "effective" | "source") => readPivotMembers(state, pivotId, fieldId, createCalculationBudget(limits), scope, readEnvironmentNumeric(registry)),

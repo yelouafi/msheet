@@ -88,16 +88,26 @@ export function createGridWindowModel({
     splitPane,
     viewport: resolvedViewport,
   });
+  const split = renderTransaction.splitPane;
+  const activePane = split?.enabled
+    ? renderTransaction.cellPanes.find(pane => pane.splitPaneId === split.activePaneId)
+    : undefined;
+  const contentSize = createGridRootScrollContentSize({
+    chrome, freeze: renderTransaction.freeze, layout,
+  });
+  // Tracks stay at the root edge, but their range follows the active pane.
+  // Use the captured pane so frozen/suppressed splits and clamped offsets agree
+  // with both painting and hit testing.
+  if (activePane) {
+    contentSize.width += Math.max(0, resolvedViewport.width - chrome.rowHeaderWidth - activePane.sheetViewport.width);
+    contentSize.height += Math.max(0, resolvedViewport.height - chrome.columnHeaderHeight - activePane.sheetViewport.height);
+  }
   const scrollbarModel = createGridRootScrollbarModel({
     model: createGridRootScrollModel({
-      contentSize: createGridRootScrollContentSize({
-        chrome,
-        freeze: renderTransaction.freeze,
-        layout,
-      }),
+      contentSize,
       viewportSize: resolvedViewport,
     }),
-    scroll: resolvedViewport,
+    scroll: activePane ? {scrollLeft: activePane.sheetViewport.left, scrollTop: activePane.sheetViewport.top} : resolvedViewport,
   });
 
   return {

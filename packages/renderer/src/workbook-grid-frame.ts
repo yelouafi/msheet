@@ -1,3 +1,15 @@
+import {createWorkbookPivotMemberOverlays} from "./workbook-pivot-member-overlay";
+import {getWorkbookPageLayoutReadModel} from "@msheet/session/runtime";
+import {createGridPageLayoutViewModel, NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL, type GridPageViewMode, type GridPageLayoutViewModel} from "./page-layout-view-model";
+const pageLayouts = new WeakMap<WorkbookSessionSnapshot["workbook"], Map<string, {layout: object; modes: Partial<Record<GridPageViewMode, GridPageLayoutViewModel>>}>>();
+function pageLayout(snapshot: WorkbookSessionSnapshot, layout: Parameters<typeof createGridPageLayoutViewModel>[0]["layout"], mode: GridPageViewMode = "normal") {
+  if (mode === "normal") return NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL;
+  let sheets = pageLayouts.get(snapshot.workbook);
+  if (!sheets) {sheets = new Map(); pageLayouts.set(snapshot.workbook, sheets);}
+  let cached = sheets.get(snapshot.activeSheetId);
+  if (!cached || cached.layout !== layout) {cached = {layout, modes: {}}; sheets.set(snapshot.activeSheetId, cached);}
+  return cached.modes[mode] ??= createGridPageLayoutViewModel({layout, mode, sheet: getWorkbookPageLayoutReadModel(snapshot)});
+}
 import {createWorkbookOutlineOverlay} from "./workbook-outline-overlay";
 import {createWorkbookImageOverlays} from "./workbook-image-overlay";
 import {createWorkbookSlicerOverlays} from "./workbook-slicer-overlay";
@@ -25,7 +37,7 @@ import { createWorkbookTableFilterOverlays } from "./workbook-table-filter-overl
 
 /** Capture once at the host boundary so every pane and overlay agrees. */
 export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewport: GridViewportState,
-  options: WorkbookGridWindowOptions & {readonly showFormulas?: boolean} = {}, tableResizePreview: TableResizePreview | null = null, autofillPreview: WorkbookAutofillPreview | null = null) {
+  options: WorkbookGridWindowOptions & {readonly showFormulas?: boolean; readonly pageViewMode?: GridPageViewMode} = {}, tableResizePreview: TableResizePreview | null = null, autofillPreview: WorkbookAutofillPreview | null = null) {
   const input = createWorkbookGridWindowInput(snapshot, options), window = createGridWindowModel({...input, viewport: {...viewport}});
   const workbook = snapshot.workbook, sheet = workbook.sheet(snapshot.activeSheetId);
   const selection = {activeCell: {...snapshot.selection.activeCell}, ranges: snapshot.selection.ranges.map(range =>
@@ -33,9 +45,10 @@ export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewp
   const editingCell = snapshot.editing?.sheetId === sheet.id ? {...snapshot.editing.cell} : null;
   const tables = Object.values(workbook.tables).filter(table => table.sheetId === sheet.id);
   const references = getWorkbookReferenceHighlightsReadModel(snapshot);
-  const autofill = getWorkbookAutofillReadModel(snapshot);
-  const tableResize = getWorkbookTableResizeReadModel(snapshot);
+  const autofill = snapshot.formatPainter ? null : getWorkbookAutofillReadModel(snapshot);
+  const tableResize = snapshot.formatPainter ? null : getWorkbookTableResizeReadModel(snapshot);
   const frame = createGridFrameModel({layout: input.layout, renderTransaction: window.renderTransaction, visibleWindow: window.visibleWindow,
+    pageLayout: pageLayout(snapshot, input.layout, options.pageViewMode),
     showGridlines: sheet.showGridlines, headerSelection: selection,
     cellModel: {sourceProvider: createWorkbookCanvasCellSource(snapshot, input.layout, {scale: options.zoom, showFormulas: options.showFormulas}), tables},
     borderState: {borderEdges: sheet.borderEdges ?? {}, merges: sheet.merges ?? {},
@@ -46,24 +59,26 @@ export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewp
     clipboardModel: {activeSheetId: sheet.id, clipboard: snapshot.clipboard ? {
       bounds: normalizeBounds(snapshot.clipboard.range), sourceSheetId: snapshot.clipboard.sheetId,
       ranges: snapshot.clipboard.ranges.map(normalizeBounds),
-    } : null, clipboardMode: snapshot.clipboard?.mode ?? null, showClipboardOverlay: snapshot.clipboard !== null},
+    } : null, clipboardMode: snapshot.clipboard?.mode ?? null, showClipboardOverlay: snapshot.clipboardOverlayVisible},
     refHighlightModel: {activeSheetName: sheet.name, editingSheetName: snapshot.editing
       ? workbook.sheets.find(sheet => sheet.id === snapshot.editing!.sheetId)?.name : undefined,
       formulaRefs: references.status === "available" ? references.refs.map(ref => ({...ref, cells: ref.cells.map(cell => ({...cell}))})) : []},
   });
   const focusedCell = getWorkbookCellReadModel(snapshot, snapshot.selectionFocus);
-  return {autofill, tableResize, revision: workbook.revision, sheetId: snapshot.activeSheetId, zoom: options.zoom ?? 1, canResize: snapshot.editing === null,
+  return {autofill, tableResize, revision: workbook.revision, sheetId: snapshot.activeSheetId, zoom: options.zoom ?? 1, canResize: snapshot.editing === null && !snapshot.formatPainter,
+    selectionCursor: snapshot.formatPainter ? "crosshair" as const : undefined,
     sheetIds: Object.freeze(snapshot.workbook.sheets.map(sheet => sheet.id)), selectionFocus: snapshot.selectionFocus,
     selectionFocusRect: getBoundsLayoutRect(input.layout, focusedCell.bounds), frame, scrollbarModel: window.scrollbarModel,
+    pivotMembers: createWorkbookPivotMemberOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
     outlines: createWorkbookOutlineOverlay(snapshot, input.layout, window.renderTransaction),
     editor: createWorkbookEditorOverlay(snapshot, input.layout, window.renderTransaction, options.zoom, window.scrollbarModel),
     slicers: createWorkbookSlicerOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel, options.zoom),
     images: createWorkbookImageOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel, options.zoom),
     charts: createWorkbookChartOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel, options.zoom),
-    validationControl: createWorkbookValidationControlOverlay(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
-    tableTotal: createWorkbookTableTotalOverlay(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
-    tableFilters: createWorkbookTableFilterOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
-    checkboxes: createWorkbookCheckboxOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel)};
+    validationControl: snapshot.formatPainter ? null : createWorkbookValidationControlOverlay(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
+    tableTotal: snapshot.formatPainter ? null : createWorkbookTableTotalOverlay(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
+    tableFilters: snapshot.formatPainter ? [] : createWorkbookTableFilterOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
+    checkboxes: snapshot.formatPainter ? [] : createWorkbookCheckboxOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel)};
 }
 
 /** Body-only hit testing over the same captured transaction used for painting. */

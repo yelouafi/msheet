@@ -1,4 +1,4 @@
-import type { PersistedState } from "@msheet/workbook";
+import type {NativeWorkbookDocumentV1 as PersistedState} from "@msheet/msheet-format";
 
 /** Scheduling controls for cooperative workbook serialization. */
 export interface PersistedStateSerializationOptions {

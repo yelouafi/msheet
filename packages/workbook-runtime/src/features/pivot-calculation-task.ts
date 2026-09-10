@@ -6,6 +6,7 @@ import { restoreDomainData } from "../model/domain-data";
 import type { completePivotCalculation } from "./pivot-calculation-completion";
 import { completePivotCalculation as complete } from "./pivot-calculation-completion";
 import {readPivotExecutorDataset} from "./pivot-executor-dataset";
+import {pivotExecutorError} from "./pivot-executor-error";
 
 interface Delivery {
   accept?: (output: PivotComputationOutput) => void;
@@ -22,7 +23,7 @@ function observe(result: Promise<PivotComputationOutput>, delivery: Delivery): v
   }, error => {
     const reject = delivery.reject;
     delivery.accept = undefined; delivery.reject = undefined;
-    reject?.(error);
+    reject?.(pivotExecutorError(error));
   });
 }
 
@@ -36,7 +37,10 @@ export function startPivotCalculation(input: Parameters<typeof completePivotCalc
   const source = executor.acceptsImmutableDataset === true ? readPivotExecutorDataset(captured.source) : restoreDomainData(captured.source);
   const definition = restoreDomainData(captured.definition);
   const allocationLimit = input.budget.remaining("maxMaterializedCells");
-  const execution = executor.execute({fields: source.fields, records: source.records, definition, locale: captured.locale, numericBackend: captured.numericBackend}, {allocationLimit});
+  let execution: ReturnType<PivotComputationExecutor["execute"]>;
+  try {
+    execution = executor.execute({fields: source.fields, records: source.records, definition, locale: captured.locale, numericBackend: captured.numericBackend}, {allocationLimit});
+  } catch (error) {throw error instanceof PivotAllocationLimitError ? new CalculationLimitError("maxMaterializedCells") : pivotExecutorError(error);}
   const delivery: Delivery = {};
   let settled = false;
   const result = new Promise<ReturnType<typeof complete>>((resolve, reject) => {

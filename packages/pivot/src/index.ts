@@ -23,3 +23,4 @@ export * from "./data-query";
 export * from "./semantic-index";
 
 export * from "./pivot-chart-data";
+export * from "./drill-through";

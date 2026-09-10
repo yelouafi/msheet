@@ -9,7 +9,7 @@ import { DEFAULT_GRID_RENDER_WINDOW_OVERSCAN, type GridRendererWindowStateInput,
   type CreateGridRendererWindowStateInputFromSessionOptions } from "./grid-renderer-session";
 
 export type WorkbookGridWindowOptions = Pick<CreateGridRendererWindowStateInputFromSessionOptions,
-  "chrome" | "onViewportChange" | "overscan" | "splitPane" | "splitPaneSheetId"> & {readonly zoom?: number};
+  "chrome" | "onViewportChange" | "overscan" | "splitPane" | "splitPaneSheetId"> & {readonly zoom?: number; readonly showHeadings?: boolean};
 
 const layouts = new WeakMap<WorkbookSessionSnapshot["workbook"], {sheetId: string; zoom: number; layout: GridLayoutMetrics}>();
 
@@ -29,9 +29,15 @@ export function createWorkbookGridWindowInput(snapshot: WorkbookSessionSnapshot,
     cached = {sheetId: sheet.id, zoom, layout}; layouts.set(snapshot.workbook, cached);
   }
   const layout = cached.layout;
+  const resolvedChrome = resolveGridOutlineChrome(options.chrome ?? {
+    rowHeaderWidth: DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth * zoom,
+    columnHeaderHeight: DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight * zoom,
+  }, sheet.rowGroups, sheet.columnGroups);
+  const chrome = options.showHeadings === false ? {...resolvedChrome,
+    rowHeaderWidth: 0, columnHeaderHeight: 0, rowOutlineGutterWidth: 0, columnOutlineGutterHeight: 0} : resolvedChrome;
   return {activeSheetId: sheet.id, rows: sheet.rows, cols: sheet.columns, layout,
     freeze: getFreezePaneMetrics(layout, {frozenRows: sheet.frozenRows, frozenColumns: sheet.frozenColumns}),
-    chrome: resolveGridOutlineChrome(options.chrome ?? DEFAULT_GRID_RENDER_SURFACE_CHROME, sheet.rowGroups, sheet.columnGroups),
+    chrome,
     overscan: options.overscan ?? DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
     onViewportChange: options.onViewportChange, splitPane: options.splitPane, splitPaneSheetId: options.splitPaneSheetId};
 }

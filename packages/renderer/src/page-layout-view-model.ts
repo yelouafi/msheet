@@ -1,3 +1,4 @@
+import type {Immutable} from "@msheet/core/owned-data";
 import type { RectBounds } from "@msheet/core/bounds";
 import {
   DEFAULT_COL_WIDTH,
@@ -68,7 +69,7 @@ export interface GridPageLayoutViewModel {
 export interface CreateGridPageLayoutViewModelInput {
   layout: GridLayoutMetrics;
   mode: GridPageViewMode;
-  sheet: SpreadsheetPageLayoutReadModel | null | undefined;
+  sheet: Immutable<SpreadsheetPageLayoutReadModel> | null | undefined;
 }
 
 export const NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL: GridPageLayoutViewModel = Object.freeze({

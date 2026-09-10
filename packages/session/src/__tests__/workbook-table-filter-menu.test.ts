@@ -123,3 +123,14 @@ it("uses captured locale settings for decimal and date condition operands", asyn
     session.dispose();
   }
 });
+
+
+it("does not create a filter or history entry when clearing an already unfiltered table column", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 2}, () => {});
+  await session.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 1}});
+  const header = getWorkbookTableFilterHeadersReadModel(session.snapshot())[0], before = session.snapshot();
+  expect((await session.execute(header.clearCommand)).status).toBe("unchanged");
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth);
+  session.dispose();
+});

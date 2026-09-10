@@ -1,3 +1,5 @@
+import {useDetailsPopup} from "./use-details-popup";
+import {useMountedRef} from "./use-mounted-ref";
 import {useEffect, useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookToolbarTableReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
@@ -14,19 +16,11 @@ export function WorkbookTableControls(props: Props) {
 }
 function TableControls({session, model, displayLanguage, onOutcome, onError, returnFocusToGrid}: Props & {model: ReturnType<typeof getWorkbookToolbarTableReadModel>}) {
   const {t} = getUiStrings(displayLanguage), table = model.activeTable!;
-  const [name, setName] = useState(table.name), [error, setError] = useState<string>(), [busy, setBusy] = useState(false), [left, setLeft] = useState(0);
-  const [maxHeight, setMaxHeight] = useState<number>();
+  const [name, setName] = useState(table.name), [error, setError] = useState<string>(), [busy, setBusy] = useState(false);
   const [sortKeys, setSortKeys] = useState<{columnId: string; order: "asc" | "desc"}[]>([{columnId: table.columns[0].id, order: "asc"}]);
-  const pending = useRef(false), mounted = useRef(true), root = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const pending = useRef(false), mounted = useMountedRef();
   useEffect(() => {setName(table.name); setError(undefined);}, [table.name]);
-  const measure = () => {
-    if (!root.current?.open) return;
-    const rect = root.current.getBoundingClientRect(), width = Math.min(320, window.innerWidth * .85);
-    setLeft(Math.max(-rect.left, Math.min(0, window.innerWidth - rect.left - width - 8)));
-    setMaxHeight(Math.max(120, window.innerHeight - rect.bottom - 16));
-  };
-  useEffect(() => {window.addEventListener("resize", measure); return () => window.removeEventListener("resize", measure);}, []);
+  const {root, left, maxHeight, measure, onKeyDown} = useDetailsPopup(320);
   const run = async (command: Parameters<WorkbookSession["execute"]>[0], restoreFocus = false) => {
     if (pending.current || !model.enabled) return;
     pending.current = true; setBusy(true); setError(undefined);
@@ -37,9 +31,7 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
     } catch (error) {if (mounted.current) {setError(String(error)); onError(error);}}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
-  return <details ref={root} data-testid="workbook-table-controls" className="relative" onToggle={measure} onKeyDown={event => {
-    if (event.key === "Escape") {event.preventDefault(); if (root.current) {root.current.open = false; root.current.querySelector("summary")?.focus();}}
-  }}>
+  return <details ref={root} data-testid="workbook-table-controls" className="relative" onToggle={measure} onKeyDown={onKeyDown}>
     <summary className="cursor-pointer rounded px-2 py-1 text-sm text-green-800 hover:bg-green-50">{table.name}</summary>
     <div data-testid="workbook-table-controls-panel" style={{left, maxHeight}} className="absolute top-full z-50 mt-1 w-80 max-w-[85vw] overflow-y-auto rounded border border-gray-200 bg-white p-3 shadow-lg">
       <form className="mb-3 flex items-end gap-2" onSubmit={event => {event.preventDefault(); void run({kind: "table.rename", tableId: table.id, name});}}>

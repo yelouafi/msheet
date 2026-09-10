@@ -39,9 +39,9 @@ export const FULL_PRESET_FORMULA_FUNCTION_PACKS: readonly FormulaFunctionPack[] 
 ];
 
 export const FULL_PRESET_FORMULA_FUNCTION_DEFINITIONS =
-  FULL_PRESET_FORMULA_FUNCTION_PACKS.flatMap((pack) => pack.functions ?? []);
+  /* @__PURE__ */ FULL_PRESET_FORMULA_FUNCTION_PACKS.flatMap((pack) => pack.functions ?? []);
 
-export const FULL_PRESET_FORMULA_FUNCTION_PACK = mergeFormulaFunctionPacks(
+export const FULL_PRESET_FORMULA_FUNCTION_PACK = /* @__PURE__ */ mergeFormulaFunctionPacks(
   "full-preset",
   FULL_PRESET_FORMULA_FUNCTION_PACKS,
 );

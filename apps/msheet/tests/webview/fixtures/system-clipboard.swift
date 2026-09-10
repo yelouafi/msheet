@@ -42,6 +42,10 @@ if operation == "save" {
         } else {
             print("unchanged")
         }
+    } else if operation == "write-external" {
+        guard belongsToTest || board.changeCount == saved.changeCount else { throw ClipboardTestError.changedByAnotherApplication }
+        board.clearContents()
+        guard board.setString(marker + "\t5\t=B9+4", forType: .string) else { throw ClipboardTestError.failedWrite }
     } else if operation == "assert-owned" {
         if !belongsToTest && board.changeCount != saved.changeCount { throw ClipboardTestError.changedByAnotherApplication }
     } else if operation == "inspect" {

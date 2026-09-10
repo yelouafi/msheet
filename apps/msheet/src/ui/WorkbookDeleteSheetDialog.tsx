@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {useRef, useState} from "react";
 import type {WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings} from "./ui-messages";
@@ -11,9 +12,8 @@ export function WorkbookDeleteSheetDialog({session, target, displayLanguage, onC
   onClose: () => void; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void;
 }) {
   const {t} = getUiStrings(displayLanguage), root = useRef<HTMLDivElement>(null), cancel = useRef<HTMLButtonElement>(null);
-  const pending = useRef(false), closed = useRef(false), mounted = useRef(true);
+  const pending = useRef(false), closed = useRef(false), mounted = useMountedRef();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const close = () => {if (!closed.current) {closed.current = true; onClose();}};
   const {closeAndRestoreFocus} = useModalFocus({containerRef: root, initialFocusRef: cancel, onClose: close});
   const submit = async () => {
@@ -21,8 +21,8 @@ export function WorkbookDeleteSheetDialog({session, target, displayLanguage, onC
     pending.current = true; setBusy(true);
     try {
       const result = await session.execute({kind: "sheet.delete", sheetId: target.sheetId});
-      if (!mounted.current || closed.current) return;
       onOutcome(result);
+      if (!mounted.current || closed.current) return;
       if (result.status === "rejected") setError(result.message);
       else closeAndRestoreFocus();
     } catch (error) {if (mounted.current && !closed.current) {setError(String(error)); onError(error);}}

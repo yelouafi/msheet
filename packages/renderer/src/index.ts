@@ -472,3 +472,7 @@ export {createWorkbookAutofill, hitTestWorkbookAutofill, type WorkbookAutofillPr
 
 export {createWorkbookOutlineOverlay, type WorkbookOutlineOverlayViewModel} from "./workbook-outline-overlay";
 export {getWorkbookContextMenuTarget, getWorkbookContextMenuPlacement} from "./workbook-context-menu";
+
+export {createWorkbookGridView, type WorkbookGridView, type WorkbookGridViewSettings} from "./workbook-grid-view";
+
+export {createWorkbookPivotMemberOverlays, type WorkbookPivotMemberOverlayViewModel} from "./workbook-pivot-member-overlay";

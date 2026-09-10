@@ -1,4 +1,5 @@
 import type {WorkbookFormatAdapter} from "@msheet/workbook-io";
+import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type {WorkbookLoadOptions, WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {XLSX_WORKBOOK_EXTENSION, XLSX_WORKBOOK_MIME_TYPE} from "@msheet/xlsx";
 import type {WorkbookXlsxDiagnostic} from "./workbook-xlsx-adapter";
@@ -9,7 +10,8 @@ export class RuntimeWorkbookXlsxAdapter implements WorkbookFormatAdapter<ReturnT
   readonly format = {id: "xlsx", extension: XLSX_WORKBOOK_EXTENSION, mimeType: XLSX_WORKBOOK_MIME_TYPE} as const;
   readonly #options: WorkbookLoadOptions;
   constructor(options: WorkbookLoadOptions = {}) {
-    this.#options = {calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
+    this.#options = {numericBackend: options.numericBackend === undefined ? undefined : createOwnedNumericBackend(options.numericBackend),
+      calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
       formulaFunctionPacks: options.formulaFunctionPacks === undefined ? undefined : [...options.formulaFunctionPacks]};
   }
   async import(bytes: Uint8Array) {

@@ -1,3 +1,5 @@
+import {DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT, isPivotPercentageValueCalculation} from "@msheet/pivot";
+import {restoreDomainData} from "../model/domain-data";
 import type { NormalizedPivotDefinition } from "@msheet/core/pivot-definition";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { equalData } from "../internal/equal-data";
@@ -17,7 +19,11 @@ export function decodeDocumentPivotResult(input: unknown, definition: Immutable<
     || typeof value.includedRecordCount !== "number" || !Number.isSafeInteger(value.includedRecordCount)
     || value.includedRecordCount < 0 || value.includedRecordCount > capturedRecordCount) throw new TypeError("Pivot result counts disagree with the captured source.");
   const measures = decodeDocumentPivotMeasures(value.measures, budget);
-  if (!equalData(measures, definition.measures)) throw new TypeError("Pivot result measures disagree with the effective definition.");
+  // Calculated percentage measures acquire a result-only default format. The
+  // authored/effective definition retains the user's explicit format choice.
+  const expectedMeasures = definition.measures.map(measure => isPivotPercentageValueCalculation(restoreDomainData(measure.valueCalculation)) && !measure.displayFormat
+    ? {...measure, displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT} : measure);
+  if (!equalData(measures, expectedMeasures)) throw new TypeError("Pivot result measures disagree with the effective definition.");
   const rowTree = decodeDocumentPivotTree(value.rowTree, definition.rowFieldIds, capturedRecordCount, budget);
   const columnTree = decodeDocumentPivotTree(value.columnTree, definition.columnFieldIds, capturedRecordCount, budget);
   const measureIds = measures.map(measure => measure.id);

@@ -78,3 +78,87 @@ it("exposes hyperlink editing, safe destinations and revision-bound removal", as
   expect(protectedMenu.readModel.sections.find(section => section.id === "hyperlink")!.items.map(item => item.enabled)).toEqual([false, true, false]);
   session.dispose();
 });
+it.each(["row", "column"] as const)("keeps %s scope when the context pointer is inside a selected axis", async kind => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    await session.selectHeader(id, {kind, index: 1}); await session.selectHeader(id, {kind, index: 3}, true);
+    const before = session.snapshot().selection;
+    const menu = await session.prepareContextMenu(id, {kind: "cell", row: kind === "row" ? 2 : 5, col: kind === "column" ? 2 : 5});
+    expect(menu).toMatchObject({status: "ready", readModel: {kind}});
+    expect(session.snapshot().selection).toEqual(before);
+    if (menu.status !== "ready") throw Error("Expected menu");
+    const items = menu.readModel.sections.flatMap(section => section.items);
+    expect(items.find(item => item.id === `${kind}.hide`)?.enabled).toBe(true);
+    expect(items.some(item => item.id.startsWith(kind === "row" ? "column." : "row."))).toBe(false);
+    expect(items.some(item => item.id === "pasteSpecial.column-width")).toBe(kind === "column");
+    const hidden = items.find(item => item.id === `${kind}.hide`)!;
+    await session.execute(hidden.command!);
+    expect(session.snapshot().workbook.sheet(id)[kind === "row" ? "hiddenRows" : "hiddenColumns"]).toEqual({1: true, 2: true, 3: true});
+    await session.undo(); expect(session.snapshot().selection).toEqual(before);
+    const outside = await session.prepareContextMenu(id, {kind: "cell", row: 7, col: 7});
+    expect(outside).toMatchObject({status: "ready", readModel: {kind: "cell"}});
+    expect(session.snapshot().selection.activeCell).toEqual({row: 7, col: 7});
+  } finally {session.dispose();}
+});
+it("exposes both axis splices in a cell menu and applies the selected span with undo", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    await session.execute({kind: "cells.write", sheetId: id, writes: [{row: 1, col: 1, input: "Marker"}]});
+    session.goTo("B2:C3"); const before = session.snapshot().workbook.document();
+    const menu = await session.prepareContextMenu(id, {kind: "cell", row: 2, col: 2});
+    if (menu.status !== "ready") throw Error("Expected menu");
+    const items = menu.readModel.sections.flatMap(section => section.items);
+    for (const axis of ["row", "column"]) for (const operation of ["insertBefore", "insertAfter", "delete"])
+      expect(items.find(item => item.id === `${axis}.${operation}`)?.enabled).toBe(true);
+    await session.execute(items.find(item => item.id === "row.insertBefore")!.command!);
+    expect(session.snapshot().workbook.cell(id, {row: 3, col: 1})?.input).toBe("Marker");
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  } finally {session.dispose();}
+});
+it("prepares cell-shift commands and preserves formula references through history", async () => {
+  const session = createWorkbookSession({rows: 8, cols: 5}, () => {});
+  try {
+    await session.pasteText("10\t=A1\n20"); session.goTo("A1"); const before = session.snapshot().workbook.document();
+    let menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
+    if (menu.status !== "ready") throw Error("Expected cell menu");
+    const options = menu.readModel.sections.find(section => section.id === "cellShift")!.items;
+    expect(options.map(item => [item.id, item.enabled])).toEqual([
+      ["cellShift.insert.row", true], ["cellShift.insert.column", true],
+      ["cellShift.delete.row", true], ["cellShift.delete.column", true],
+    ]);
+    expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.execute(options[0].command!);
+    expect(session.snapshot().workbook.cell(id, {row: 0, col: 1})).toMatchObject({input: "=A2", value: {kind: "number", value: 10}});
+    menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
+    if (menu.status !== "ready") throw Error("Expected cell menu");
+    await session.execute(menu.readModel.sections.find(section => section.id === "cellShift")!.items.find(item => item.id === "cellShift.delete.row")!.command!);
+    expect(session.snapshot().workbook.cell(id, {row: 0, col: 0})).toMatchObject({input: "10"});
+    expect(session.snapshot().workbook.cell(id, {row: 1, col: 0})).toMatchObject({input: "20"});
+    expect(session.snapshot().workbook.cell(id, {row: 0, col: 1})).toMatchObject({input: "=A1", value: {kind: "number", value: 10}});
+    await session.undo(); await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  } finally {session.dispose();}
+});
+it("disables overflowing and protected cell shifts in the context menu", async () => {
+  const session = createWorkbookSession({rows: 3, cols: 3}, () => {});
+  try {
+    session.goTo("A3"); await session.pasteText("Keep");
+    let menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
+    if (menu.status !== "ready") throw Error("Expected cell menu");
+    expect(menu.readModel.sections.find(section => section.id === "cellShift")!.items.find(item => item.id === "cellShift.insert.row")!.enabled).toBe(false);
+    await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+    menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
+    if (menu.status !== "ready") throw Error("Expected protected cell menu");
+    expect(menu.readModel.sections.find(section => section.id === "cellShift")!.items.every(item => !item.enabled)).toBe(true);
+  } finally {session.dispose();}
+});
+it.each(["navigation", "editing", "disposal"] as const)("rejects menu preparation superseded by %s during cell-shift checks", async change => {
+  const session = createWorkbookSession({rows: 8, cols: 8}, () => {});
+  try {
+    const menu = session.prepareContextMenu(id, {kind: "cell", row: 1, col: 1});
+    expect(session.snapshot().cellShiftAvailability?.status).toBe("checking");
+    if (change === "navigation") {session.goTo("C3"); session.goTo("B2");}
+    else if (change === "editing") {session.beginEdit(); session.cancelEdit();}
+    else session.dispose();
+    expect(await menu).toMatchObject({status: "rejected", code: "selectionChanged"});
+  } finally {session.dispose();}
+});

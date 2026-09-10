@@ -1,4 +1,6 @@
 import { PivotSourceResolutionError } from "@msheet/pivot";
+import {pivotSourceInputsChanged} from "./features/pivot-source-changes";
+import {readPivotSourceInputs} from "./pivot-source-inputs";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { Preparation } from "./internal/command-coordinator";
 import { equalData } from "./internal/equal-data";
@@ -41,9 +43,25 @@ export function* planAutomaticPivotRefresh(
     for (;;) {
       budget.charge("maxDependencyEdges", 1);
       const captures = new Map<string, ReturnType<typeof captureCandidatePivotSource> | null>();
+      const unchangedInputs = new Map<string, boolean>();
       let dirty = false;
       for (const id of watched) {
         const pivot = current.document.pivotTables[id];
+        const retained = current.calculation.pivots[id], originalSource = commandBase.document.pivotSources[pivot.sourceId];
+        // A published, current capture remains valid when its complete source
+        // inputs are unchanged. Check once per shared source and avoid allocating
+        // another record set for unrelated edits. New/stale results still resolve.
+        if (!localeChanged && retained && retained === commandBase.calculation.pivots[id]
+          && retained.sourceSnapshot.source.id === pivot.sourceId && retained.locale === current.document.settings.locale
+          && originalSource === current.document.pivotSources[pivot.sourceId]
+          && retained.sourceRevision === originalSource.revision) {
+          let unchanged = unchangedInputs.get(pivot.sourceId);
+          if (unchanged === undefined) {
+            unchanged = !pivotSourceInputsChanged(readPivotSourceInputs(commandBase, pivot.sourceId), readPivotSourceInputs(current, pivot.sourceId), budget);
+            unchangedInputs.set(pivot.sourceId, unchanged);
+          }
+          if (unchanged) continue;
+        }
         if (!captures.has(pivot.sourceId)) {
           try { captures.set(pivot.sourceId, captureCandidatePivotSource(current, pivot.sourceId, budget)); }
           catch (error) {

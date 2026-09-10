@@ -8,12 +8,19 @@ export interface RangeMoveRuleOwner {
   readonly sheetId: string;
 }
 
+export interface RangeMoveReferenceOwner {
+  readonly kind: "partialReference";
+  readonly id: string;
+  readonly sheetId: string;
+}
+
 export interface CommandRejection {
   readonly status: "rejected";
   readonly code: string;
   readonly message: string;
-  readonly owner?: RangeMoveRuleOwner;
+  readonly owner?: RangeMoveRuleOwner | RangeMoveReferenceOwner;
   readonly pivotTableId?: string;
+  readonly sourceId?: string;
   readonly blocking?: {
     readonly sheetId: string;
     readonly kind: "source" | "merge" | "table" | "pivot" | "cell" | "spill";
@@ -32,7 +39,7 @@ export interface CommandRejection {
 /** Preserve every declared diagnostic while excluding private preparation data. */
 export function ownCommandRejection(rejection: CommandRejection): Immutable<CommandRejection> {
   const details: {[Key in Exclude<keyof CommandRejection, "status" | "code" | "message">]-?: CommandRejection[Key]} = {
-    owner: rejection.owner, spill: rejection.spill, pivotTableId: rejection.pivotTableId, blocking: rejection.blocking,
+    owner: rejection.owner, spill: rejection.spill, pivotTableId: rejection.pivotTableId, sourceId: rejection.sourceId, blocking: rejection.blocking,
   };
   return ownData({status: rejection.status, code: rejection.code, message: rejection.message,
     ...Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined))});

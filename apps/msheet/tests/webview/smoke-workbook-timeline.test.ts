@@ -5,10 +5,10 @@ test("replacement timeline creation, range selection and interval persist", asyn
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
     await view.evaluate(`(async () => {
-      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = 'sheet-1';
       await session.execute({kind: 'cells.write', sheetId, writes: [['Date', 'Sales'], ['2024-01-03', '10'], ['2024-02-07', '20']]
@@ -28,6 +28,7 @@ test("replacement timeline creation, range selection and interval persist", asyn
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-insert-timeline-month"]')`, "true");
     await view.click('[data-testid="workbook-insert-timeline-month"]');
     const root = '[data-testid="workbook-slicer-object-1"]';
+    await waitForExpression(view, `document.querySelector('${root}')?.getAttribute('aria-label') === 'Date'`, "true");
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed]').length === 2`, "true");
     await view.click('[data-testid="workbook-timeline-bucket-month:2024-01"]');
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed="true"]').length === 1`, "true");
@@ -37,7 +38,7 @@ test("replacement timeline creation, range selection and interval persist", asyn
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-timeline-bucket-day:2024-01-03"]')`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-timeline-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.navigate(origin + "/?workbookRuntime=1");
+    await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('${root} select')?.value === 'day' && document.querySelectorAll('${root} button[aria-pressed="true"]').length === 2`, "true");
     await view.click(root + ' button[aria-label="Clear slicer filter"]');
     await waitForExpression(view, `document.querySelector('${root} button[aria-label="Clear slicer filter"]')?.disabled`, "true");

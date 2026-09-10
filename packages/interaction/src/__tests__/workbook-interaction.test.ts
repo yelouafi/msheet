@@ -569,3 +569,24 @@ it("leaves modified fill keys and non-grid focus to the host", async () => {
   expect(session.snapshot().editing?.input).toBe("draft");
   dispose();
 });
+
+it("toggles the selected checkbox with Space while preserving history and ignoring unrelated keys", async () => {
+  const {session, controller, dispose} = setup();
+  try {
+    expect(controller.handleGridKey({key: " "})).toBeNull();
+    await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {
+      ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "boolean"}, presentation: {kind: "checkbox"}, allowBlank: true, invalidBehavior: "warn"}});
+    const blank = session.snapshot().workbook.document();
+    for (const modifier of [{ctrl: true}, {meta: true}, {alt: true}]) expect(controller.handleGridKey({key: " ", ...modifier})).toBeNull();
+    expect((await controller.handleGridKey({key: " "}))?.status).toBe("committed");
+    expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe(true);
+    const checked = session.snapshot().workbook.document();
+    expect((await controller.handleGridKey({key: " "}))?.status).toBe("committed");
+    expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe(false);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(checked);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(blank);
+    session.beginEdit("draft"); expect(controller.handleGridKey({key: " "})).toBeNull(); session.cancelEdit();
+    await session.pasteText("invalid"); const invalid = session.snapshot();
+    expect(controller.handleGridKey({key: " "})).toBeNull(); expect(session.snapshot()).toBe(invalid);
+  } finally {dispose();}
+});

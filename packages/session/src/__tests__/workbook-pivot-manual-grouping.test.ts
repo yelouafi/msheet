@@ -73,3 +73,44 @@ it("uses retained source members despite report filtering and rejects non-axis f
   expect(getWorkbookPivotManualGroupingReadModel(session.snapshot(), "pivot-1", "sales")).toBeNull();
   session.dispose();
 });
+
+it("groups selected grid members and ungroups retained identities with exact history", async () => {
+  const {getWorkbookPivotSelectedGroupingReadModel} = await import("../workbook-pivot-manual-grouping");
+  const {session, definition} = await fixture();
+  const select = (row: number, col: number, endRow = row, endCol = col) => session.select("sheet-1", {activeCell: {row,col}, ranges: [{start:{row,col},end:{row:endRow,col:endCol}}]});
+  const read = () => getWorkbookPivotSelectedGroupingReadModel(session.snapshot());
+  try {
+    for (const [row,col,endRow,endCol] of [[8,4,9,4],[9,4,9,5],[9,5,10,5],[13,4,13,4]]) {
+      select(row!,col!,endRow!,endCol!); expect(read()).toBeNull();
+    }
+    select(9,4);expect(read()?.groupCommand).toBeNull();
+    select(9,4,10,4);const before=session.snapshot().workbook.document(), command=read()!.groupCommand!;
+    expect(command).toMatchObject({kind:"session.editPivotManualGrouping",fieldId:"region",edit:{kind:"create",name:"Group1",fieldName:"Region Groups",memberIndices:[0,1]}});
+    expect((await session.execute(command)).status).toBe("committed");
+    const grouped=session.snapshot().workbook.document();expect(definition().manualGroupings[0]!.groups[0]!.items).toEqual(["East","West"]);
+    expect((await session.execute(command)).status).toBe("rejected");
+    select(9,4);expect(read()?.groupCommand).toBeNull();expect(read()?.ungroupCommand).toMatchObject({edit:{kind:"remove",groupIds:["region:manual-group:1"]}});
+    expect((await session.execute(read()!.ungroupCommand!)).status).toBe("committed");expect(definition().manualGroupings).toEqual([]);
+    await session.undo();expect(session.snapshot().workbook.document()).toEqual(grouped);
+    await session.undo();expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo();expect(session.snapshot().workbook.document()).toEqual(grouped);
+  } finally {session.dispose();}
+});
+
+it("does not offer selected grouping for protected reports or alias colliding group names", async () => {
+  const {getWorkbookPivotSelectedGroupingReadModel} = await import("../workbook-pivot-manual-grouping");
+  const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
+  const {session, create} = await fixture();
+  try {
+    await create("Group1", [0,1]);
+    session.select("sheet-1", {activeCell:{row:10,col:4},ranges:[{start:{row:10,col:4},end:{row:11,col:4}}]});
+    const command=getWorkbookPivotSelectedGroupingReadModel(session.snapshot())!.groupCommand!;
+    expect(command).toMatchObject({edit:{kind:"create",name:"Group2",memberIndices:[2,3]}});
+    const protection={permissions:{...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,pivotTables:false}};
+    expect((await session.execute({kind:"sheet.protect",sheetId:"sheet-1",definition:protection})).status).toBe("committed");
+    const before=session.snapshot().workbook.document();
+    expect(getWorkbookPivotSelectedGroupingReadModel(session.snapshot())).toMatchObject({groupCommand:null,ungroupCommand:null});
+    expect((await session.execute({...command,expectedRevision:session.snapshot().workbook.revision})).status).toBe("rejected");
+    expect(session.snapshot().workbook.document()).toEqual(before);
+  } finally {session.dispose();}
+});

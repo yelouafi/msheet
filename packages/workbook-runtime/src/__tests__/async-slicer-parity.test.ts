@@ -57,7 +57,7 @@ it("publishes the slicer selection and both connected results only after every w
 it("returns worker failure without publishing slicer filters or partial report results", async () => {
   const {runtime, host} = await fixture(), before = runtime.snapshot();
   let publications = 0; runtime.subscribe(() => publications++); host.fail = true;
-  await expect(runtime.execute(select)).rejects.toThrow("Slicer worker failed.");
+  expect(await runtime.execute(select)).toMatchObject({status: "rejected", code: "computation", message: "Slicer worker failed.", pivotTableId: "pivot-1", sourceId: "pivot-source-1"});
   expect(runtime.snapshot()).toBe(before); expect(publications).toBe(0);
   host.fail = false; await history(runtime, await runtime.execute(select)); expectSelected(runtime); runtime.dispose();
 });

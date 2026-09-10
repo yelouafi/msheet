@@ -1,7 +1,7 @@
 import type { Immutable } from "@msheet/core/owned-data";
 import type { SelectionState } from "@msheet/core/types";
 import type { WorkbookSession, WorkbookNavigationDirection, WorkbookClipboardReadModel } from "@msheet/session";
-import { getWorkbookClipboardTextReadModel } from "@msheet/session/runtime";
+import { getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel } from "@msheet/session/runtime";
 import type { KeyboardTarget, KeyInput, EditorSurface } from "./InteractionController";
 
 export type WorkbookInteractionIntent =
@@ -44,6 +44,8 @@ export class WorkbookInteractionController {
     axis: "row" | "column" | null;
     snapshot: ReturnType<WorkbookSession["snapshot"]>;
     latest: {row: number; col: number} | null;
+    painting: WorkbookClipboardReadModel | null;
+    settled: Promise<void>; settle: () => void;
   } | null = null;
   private updatingCellPointer = false;
   private cellPointerPublications = 0;
@@ -67,7 +69,7 @@ export class WorkbookInteractionController {
         if (!pointer.ready && !snapshot.editing && snapshot.activeSheetId === pointer.sheetId) {
           pointer.ready = true; pointer.snapshot = snapshot;
         } else if (snapshot.selection !== pointer.snapshot.selection || snapshot.workbook !== pointer.snapshot.workbook
-          || snapshot.editing !== pointer.snapshot.editing || snapshot.activeSheetId !== pointer.sheetId) this.clearCellSelectionPointer();
+          || snapshot.editing !== pointer.snapshot.editing || snapshot.activeSheetId !== pointer.sheetId || snapshot.formatPainter !== pointer.painting) this.clearCellSelectionPointer();
       }
       if (this.updatingPointer) this.pointerPublications++;
       if (!this.updatingPointer && this.pointerReference !== session.snapshot().editing?.reference) this.clearFormulaReferencePointer();
@@ -120,6 +122,8 @@ export class WorkbookInteractionController {
     if (this.updatingCellPointer || !Number.isSafeInteger(pointerId) || pointerId < 0) return null;
     if (!axis && this.beginFormulaReferencePointer(pointerId, sheetId, cell, extend)) return null;
     const epoch = ++this.epoch;
+    const painting = this.session.snapshot().formatPainter;
+    if (painting) extend = false;
     this.clearCellSelectionPointer(); this.clearFormulaReferencePointer();
     this.updatingCellPointer = true; this.cellPointerPublications = 0;
     let operation: Promise<WorkbookInteractionResult>;
@@ -127,7 +131,9 @@ export class WorkbookInteractionController {
       : this.session.selectCell(sheetId, cell, extend);}
     finally {this.updatingCellPointer = false;}
     const snapshot = this.session.snapshot();
-    const pointer = {id: pointerId, sheetId, axis, ready: !snapshot.editing, released: false, settling: true, snapshot, latest: null as {row: number; col: number} | null};
+    let settle!: () => void;
+    const settled = new Promise<void>(resolve => {settle = resolve;});
+    const pointer = {painting, settled, settle, id: pointerId, sheetId, axis, ready: !snapshot.editing, released: false, settling: true, snapshot, latest: null as {row: number; col: number} | null};
     if (this.epoch === epoch && this.cellPointerPublications <= 1 && snapshot.activeSheetId === sheetId) {
       this.cellPointer = pointer;
       this.setState({...this.state, cellSelectionPointerId: pointerId});
@@ -147,12 +153,12 @@ export class WorkbookInteractionController {
         pointer.released = released; await movement;
       }
       pointer.settling = false;
-      if (pointer.released && this.cellPointer === pointer) this.clearCellSelectionPointer();
+      if (pointer.released && !pointer.painting && this.cellPointer === pointer) this.clearCellSelectionPointer();
       return outcome;
     } catch (error) {
       if (this.cellPointer === pointer) this.clearCellSelectionPointer();
       throw error;
-    }
+    } finally {pointer.settle();}
   }
 
   async moveCellPointer(pointerId: number, sheetId: string, cell: {readonly row: number; readonly col: number}): Promise<WorkbookInteractionResult> {
@@ -179,6 +185,33 @@ export class WorkbookInteractionController {
       else {pointer.snapshot = snapshot; pointer.latest = null;}
     }
     return operation;
+  }
+
+  /** Releases selection and applies an armed painter only after selection has settled. */
+  async finishCellPointer(pointerId: number): Promise<WorkbookInteractionResult> {
+    this.assertLive();
+    const pointer = this.cellPointer;
+    if (!pointer?.painting || pointer.id !== pointerId) {this.endCellPointer(pointerId); return null;}
+    if (pointer.released) return null;
+    pointer.released = true;
+    this.setState({...this.state, cellSelectionPointerId: null});
+    await pointer.settled;
+    if (this.disposed || this.cellPointer !== pointer || this.session.snapshot().formatPainter !== pointer.painting) return null;
+    this.clearCellSelectionPointer();
+    return this.session.paintFormats();
+  }
+
+  startFormatPainting(): WorkbookInteractionResult {
+    this.assertLive(); this.epoch++;
+    this.clearCellSelectionPointer(); this.clearFormulaReferencePointer();
+    const result = this.session.captureFormatPainter();
+    if (result.status === "rejected") return result;
+    this.setKeyboardTarget("grid"); return null;
+  }
+
+  cancelFormatPainting(): boolean {
+    this.assertLive(); this.epoch++; this.clearCellSelectionPointer();
+    return this.session.cancelFormatPainter();
   }
 
   endCellPointer(pointerId: number, cancelled = false): boolean {
@@ -277,6 +310,11 @@ export class WorkbookInteractionController {
     };
     const direction = Object.hasOwn(directions, input.key) ? directions[input.key] : undefined;
     if (direction) return this.dispatch({ kind: "navigate", direction, extend: input.shift });
+    if (input.key === " " && this.state.keyboardTarget === "grid") {
+      const snapshot = this.session.snapshot();
+      const checkbox = getWorkbookCheckboxReadModel(snapshot.workbook, snapshot.activeSheetId, snapshot.selection.activeCell);
+      if (checkbox && checkbox.state !== "invalid") return this.session.execute(checkbox.toggleCommand);
+    }
     if (input.key === "Tab") return this.dispatch({ kind: "tab", backwards: input.shift });
     if (input.key === "F2" || (input.key === "Enter" && !input.shift)) return this.dispatch({ kind: "beginEdit" });
     if (input.key === "Escape") return this.dispatch({kind: "clearClipboard"});
@@ -373,7 +411,7 @@ export class WorkbookInteractionController {
     this.clearCellSelectionPointer();
     this.clearFormulaReferencePointer();
     switch (intent.kind) {
-      case "clearClipboard": this.session.clearClipboard(); this.setKeyboardTarget("grid"); return null;
+      case "clearClipboard": this.session.cancelFormatPainter(); this.session.clearClipboard(); this.setKeyboardTarget("grid"); return null;
       case "pasteText": return this.session.pasteText(intent.text);
       case "tab": return this.session.tab(intent.backwards);
       case "navigate":

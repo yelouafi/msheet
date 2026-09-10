@@ -1,11 +1,5 @@
 import { memo } from "react";
-import {
-  ChevronDownIcon,
-  ColorFilterIcon,
-  FilterIcon,
-  MoveDownIcon,
-  MoveUpIcon,
-} from "./icons";
+import { getFilterHeaderStatusIcon } from "./filter-header-status-icon";
 import type {
   GridFilterHeaderButtonViewModel,
   GridFilterHeaderMenuAnchorViewModel,
@@ -30,15 +24,6 @@ interface FilterHeaderOverlayButtonsProps {
   columns: FilterHeaderOverlayButton[];
   getColumnButtonLabel: (headerLabel: string) => string;
   onToggleMenu: (entry: FilterHeaderOverlayButton) => void;
-}
-
-function getFilterHeaderButtonIcon(entry: FilterHeaderOverlayButton) {
-  if (entry.filtered) return <FilterIcon />;
-  if (entry.sort?.kind === "value") {
-    return entry.sort.order === "asc" ? <MoveUpIcon /> : <MoveDownIcon />;
-  }
-  if (entry.sort?.kind === "color") return <ColorFilterIcon />;
-  return <ChevronDownIcon />;
 }
 
 export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButtons({
@@ -89,7 +74,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
               onToggleMenu(entry);
             }}
           >
-            {getFilterHeaderButtonIcon(entry)}
+            {getFilterHeaderStatusIcon(entry)}
           </button>
         );
       })}

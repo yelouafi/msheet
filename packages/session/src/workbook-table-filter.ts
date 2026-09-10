@@ -36,6 +36,8 @@ export function prepareWorkbookTableFilterCommand(workbook: WorkbookSnapshot, in
     kind: "table.sort", tableId: table.id, keys: [{kind: "value", col, order: intent.order}]}};
   if (intent.kind === "session.sortTableColumnByColor") return {status: "prepared", command: {
     kind: "table.sort", tableId: table.id, keys: [{kind: "color", col, target: intent.target, ...(intent.color === undefined ? {} : {color: intent.color})}]}};
+  if (intent.criterion === null && !table.filter?.criteria[col])
+    return {status: "prepared", command: {kind: "workbook.batch", commands: []}};
   const criteria = {...table.filter?.criteria};
   if (intent.criterion === null) delete criteria[col]; else criteria[col] = intent.criterion;
   // Runtime owns and validates command input; legacy criterion types still

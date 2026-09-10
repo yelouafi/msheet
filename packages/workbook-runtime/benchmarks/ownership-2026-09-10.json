@@ -1,0 +1,388 @@
+{
+  "date": "2026-09-10",
+  "runtime": "Bun 1.3.12, local macOS arm64; Bun.WebView for browser samples",
+  "change": "Use one traversal WeakMap: null means an active ancestor; an object means a completed copy. Retain the global owned-value WeakSet and all descriptor/prototype checks and freezes.",
+  "source": "packages/core/src/owned-data.ts",
+  "beforeSha256": "8bd70411d77e0c5533402509323908342349f8b84541b87654efe01e041c031b",
+  "afterSha256": "d3729d6e187d8c2adce898b729c20f786e501a2d445bd514bd17176c6783d7cf",
+  "commands": {
+    "phases": "bun packages/workbook-runtime/benchmarks/copy-phases.ts 50000",
+    "profile": "bun --cpu-prof-md --cpu-prof-dir=.tmp --cpu-prof-name=ownership-before packages/workbook-runtime/benchmarks/copy-phases.ts 50000",
+    "browser": "MSHEET_REPORT_SCHEDULING=1 MSHEET_SCHEDULING_FORMULAS=50000 bun test apps/msheet/tests/webview/scheduled-calculation.test.ts"
+  },
+  "sampling": "Three fresh processes per phase variant, sequentially; no competing test/build jobs. One browser run per implementation, baseline first. Observations are local samples, not latency guarantees or a statistical end-to-end speedup.",
+  "phaseFixture": "50,000 constant formulas. Exact copied content/effects are checked outside timings. No scheduler, recalculation or app rendering in phase measurements.",
+  "profile": {
+    "durationMs": 1350,
+    "samples": 883,
+    "scope": "Whole process including fixture construction and assertions; sampled self time is not an isolated phase total.",
+    "selfMs": {
+      "getOwnPropertyDescriptor": 124.8,
+      "freeze": 112.2,
+      "WeakMap": 32.8,
+      "WeakSet": 31.0
+    }
+  },
+  "phaseSamples": {
+    "before": [
+      {
+        "count": 50000,
+        "sourceMs": 81.602709,
+        "commentsMs": 45.07983300000001,
+        "cellsMs": 589.747333,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      },
+      {
+        "count": 50000,
+        "sourceMs": 81.52425000000005,
+        "commentsMs": 47.101541999999995,
+        "cellsMs": 582.94275,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      },
+      {
+        "count": 50000,
+        "sourceMs": 82.58779200000004,
+        "commentsMs": 48.59050000000002,
+        "cellsMs": 591.948375,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      }
+    ],
+    "singleTracker": [
+      {
+        "count": 50000,
+        "sourceMs": 93.44241699999998,
+        "commentsMs": 32.33883400000002,
+        "cellsMs": 561.7949160000001,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      },
+      {
+        "count": 50000,
+        "sourceMs": 94.18625000000003,
+        "commentsMs": 35.630874999999946,
+        "cellsMs": 543.229333,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      },
+      {
+        "count": 50000,
+        "sourceMs": 94.76066700000001,
+        "commentsMs": 35.49699999999996,
+        "cellsMs": 570.4194160000001,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      }
+    ],
+    "bulkDescriptors": [
+      {
+        "count": 50000,
+        "sourceMs": 93.67962499999999,
+        "commentsMs": 33.519457999999986,
+        "cellsMs": 636.483458,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      },
+      {
+        "count": 50000,
+        "sourceMs": 76.29758300000003,
+        "commentsMs": 47.00754200000006,
+        "cellsMs": 573.829167,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      },
+      {
+        "count": 50000,
+        "sourceMs": 92.69266700000003,
+        "commentsMs": 36.46612499999992,
+        "cellsMs": 599.510125,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      }
+    ],
+    "lazyTracker": [
+      {
+        "count": 50000,
+        "sourceMs": 83.94975000000005,
+        "commentsMs": 45.06070799999998,
+        "cellsMs": 561.0424999999999,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      },
+      {
+        "count": 50000,
+        "sourceMs": 82.40949999999998,
+        "commentsMs": 43.42175000000009,
+        "cellsMs": 547.388875,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      },
+      {
+        "count": 50000,
+        "sourceMs": 82.44366699999995,
+        "commentsMs": 48.87708399999997,
+        "cellsMs": 565.167125,
+        "note": "Synchronous phase timings; exact copied records checked outside timings; no scheduler or recalculation."
+      }
+    ]
+  },
+  "phaseMedian": {
+    "beforeCellsMs": 589.747333,
+    "afterCellsMs": 561.7949160000001,
+    "reductionPercent": 4.739727580929979
+  },
+  "discardedVariants": {
+    "bulkDescriptors": "No consistent phase improvement; reverted.",
+    "lazyTracker": "No material additional improvement over one map; reverted in favor of the simpler algorithm."
+  },
+  "browserBefore": {
+    "formulaCount": 50000,
+    "results": [
+      {
+        "kind": "workbook.recalculate",
+        "ticks": 276,
+        "maximumTaskGap": 303,
+        "executionElapsed": 2810,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 271,
+        "finalSegment": 113,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 3653
+      },
+      {
+        "kind": "sheet.spliceAxis",
+        "ticks": 470,
+        "maximumTaskGap": 653,
+        "executionElapsed": 5197,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 580,
+        "finalSegment": 109.99999999999818,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 6177
+      },
+      {
+        "kind": "range.move",
+        "ticks": 654,
+        "maximumTaskGap": 532,
+        "executionElapsed": 6083,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 526,
+        "finalSegment": 138.99999999999636,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 6957
+      },
+      {
+        "kind": "cells.write",
+        "ticks": 512,
+        "maximumTaskGap": 478,
+        "executionElapsed": 4603,
+        "submissionElapsed": 46,
+        "maximumCheckpointGap": 471,
+        "finalSegment": 115,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 5473.000000000004
+      },
+      {
+        "kind": "range.copy",
+        "ticks": 610,
+        "maximumTaskGap": 498.99999999999636,
+        "executionElapsed": 5583,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 498.99999999999636,
+        "finalSegment": 167,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 7199
+      },
+      {
+        "kind": "range.fill",
+        "ticks": 660,
+        "maximumTaskGap": 623,
+        "executionElapsed": 6294,
+        "submissionElapsed": 1.000000000007276,
+        "maximumCheckpointGap": 610.9999999999927,
+        "finalSegment": 164,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8087
+      },
+      {
+        "kind": "range.sort",
+        "ticks": 702,
+        "maximumTaskGap": 591.0000000000073,
+        "executionElapsed": 6119,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 581.0000000000073,
+        "finalSegment": 100,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 7964
+      }
+    ],
+    "testResult": {
+      "pass": 1,
+      "fail": 0,
+      "assertions": 14
+    }
+  },
+  "browserAfter": {
+    "formulaCount": 50000,
+    "results": [
+      {
+        "kind": "workbook.recalculate",
+        "ticks": 263,
+        "maximumTaskGap": 292.9999999999991,
+        "executionElapsed": 2630.999999999999,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 258.9999999999991,
+        "finalSegment": 112,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 3473.999999999999
+      },
+      {
+        "kind": "sheet.spliceAxis",
+        "ticks": 453,
+        "maximumTaskGap": 591,
+        "executionElapsed": 5048.999999999998,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 583,
+        "finalSegment": 109.99999999999818,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 5919.999999999998
+      },
+      {
+        "kind": "range.move",
+        "ticks": 635,
+        "maximumTaskGap": 679,
+        "executionElapsed": 6065,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 658.9999999999964,
+        "finalSegment": 138,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 7026
+      },
+      {
+        "kind": "cells.write",
+        "ticks": 502,
+        "maximumTaskGap": 461,
+        "executionElapsed": 4324,
+        "submissionElapsed": 40,
+        "maximumCheckpointGap": 453.99999999999636,
+        "finalSegment": 107.99999999999636,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 5357
+      },
+      {
+        "kind": "range.copy",
+        "ticks": 593,
+        "maximumTaskGap": 572,
+        "executionElapsed": 5658,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 565,
+        "finalSegment": 170,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 7169
+      },
+      {
+        "kind": "range.fill",
+        "ticks": 677,
+        "maximumTaskGap": 609,
+        "executionElapsed": 6498,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 601,
+        "finalSegment": 162,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8488
+      },
+      {
+        "kind": "range.sort",
+        "ticks": 720,
+        "maximumTaskGap": 611.9999999999927,
+        "executionElapsed": 6125,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 603,
+        "finalSegment": 101,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8177
+      }
+    ],
+    "testResult": {
+      "pass": 1,
+      "fail": 0,
+      "assertions": 14
+    }
+  },
+  "assessment": "The copy-cell phase median decreased about 4.7%. The full browser test took 57.44 s before and 57.37 s after; no end-to-end speedup is claimed. Both runs preserve published snapshot identity and exact undo/redo through all seven operations. Long task gaps remain (293\u2013679 ms after), so the responsiveness gate is still open."
+}

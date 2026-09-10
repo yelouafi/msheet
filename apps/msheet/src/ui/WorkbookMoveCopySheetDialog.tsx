@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {useMountedRef} from "./use-mounted-ref";
+import {useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookMoveCopySheetReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings} from "./ui-messages";
@@ -14,8 +15,7 @@ export function WorkbookMoveCopySheetDialog({session, sheetId, displayLanguage, 
   const [destination, setDestination] = useState(model?.defaultMoveCommand.beforeSheetId ?? "");
   const [copy, setCopy] = useState(!model?.canMove), [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const root = useRef<HTMLFormElement>(null), select = useRef<HTMLSelectElement>(null);
-  const pending = useRef(false), closed = useRef(false), mounted = useRef(true);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const pending = useRef(false), closed = useRef(false), mounted = useMountedRef();
   const {closeAndRestoreFocus} = useModalFocus({containerRef: root, initialFocusRef: select,
     onClose: () => {if (!closed.current) {closed.current = true; onClose();}}});
   const position = model?.positions.find(position => (position.beforeSheetId ?? "") === destination);

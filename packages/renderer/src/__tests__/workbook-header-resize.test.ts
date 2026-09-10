@@ -10,7 +10,7 @@ it("derives resize cursors from the same frozen and zoomed hits used to begin dr
   await session.execute({kind: "sheet.setFreeze", sheetId, rows: 1, cols: 1});
   const before = session.snapshot();
   const frame = createWorkbookGridFrame(before, {...viewport, scrollLeft: 200, scrollTop: 240}, {zoom: 2});
-  for (const [point, cursor] of [[{x: 249, y: 10}, "col-resize"], [{x: 20, y: 71}, "row-resize"],
+  for (const [point, cursor] of [[{x: 299, y: 10}, "col-resize"], [{x: 20, y: 95}, "row-resize"],
     [{x: 20, y: 10}, undefined], [{x: 595, y: 10}, undefined], [{x: 250, y: 150}, undefined]] as const) {
     expect(getWorkbookHeaderResizeCursor(frame, point)).toBe(cursor);
     expect(resize.begin(frame, 1, point)).toBe(cursor !== undefined); resize.cancel();
@@ -53,7 +53,7 @@ it("converts frozen header movement from zoomed pixels and clamps shrinking to a
   resize.move(frame, 3, {x: 20, y: top + 48 + 19});
   expect(resize.snapshot()).toMatchObject({size: 34, line: {top: top + 68}});
   expect(resize.end(frame, 3)).toMatchObject({axis: "row", writes: [{index: 0, size: 34}]});
-  expect(resize.begin(frame, 4, {x: 249, y: 10})).toBe(true);
+  expect(resize.begin(frame, 4, {x: 299, y: 10})).toBe(true);
   resize.move(frame, 4, {x: -1000, y: 10});
   expect(resize.end(frame, 4)).toMatchObject({axis: "column", writes: [{index: 0, size: 30}]});
   session.dispose();

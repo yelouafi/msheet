@@ -36,11 +36,11 @@ export function getWorkbookMoveCopySheetReadModel(snapshot: WorkbookSessionSnaps
   return ownData({...model, positions, defaultMoveCommand: defaultPosition.moveCommand, defaultCopyCommand: defaultPosition.copyCommand});
 }
 
-/** Plain commands and availability for the active sheet's management controls. */
-export function getWorkbookSheetManagementReadModel(snapshot: WorkbookSessionSnapshot) {
-  const sheets = snapshot.workbook.sheets, sheetId = snapshot.activeSheetId;
+/** Plain commands and availability for a visible sheet, without activating it. */
+export function getWorkbookSheetManagementReadModel(snapshot: WorkbookSessionSnapshot, sheetId = snapshot.activeSheetId) {
+  const sheets = snapshot.workbook.sheets;
   const index = sheets.findIndex(sheet => sheet.id === sheetId), sheet = sheets[index];
-  if (!sheet) return null;
+  if (!sheet || sheet.visibility === "hidden") return null;
   const visible = sheets.filter(sheet => sheet.visibility === "visible"), visibleIndex = visible.findIndex(sheet => sheet.id === sheetId);
   const enabled = !snapshot.editing;
   return ownData({sheetId, name: sheet.name, enabled,

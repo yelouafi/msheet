@@ -18,9 +18,18 @@ let devServerStderr = "";
 let devServerStdoutPromise: Promise<string> = Promise.resolve("");
 let devServerStderrPromise: Promise<string> = Promise.resolve("");
 
-function readProcessStream(stream: ReadableStream<Uint8Array> | null | undefined): Promise<string> {
-  if (!stream) return Promise.resolve("");
-  return new Response(stream).text();
+async function readProcessStream(stream: ReadableStream<Uint8Array> | null | undefined, onOutput?: (output: string) => void): Promise<string> {
+  if (!stream) return "";
+  const reader = stream.getReader(), decoder = new TextDecoder();
+  let output = "";
+  try {
+    while (true) {
+      const next = await reader.read();
+      output += decoder.decode(next.value, {stream: !next.done});
+      onOutput?.(output);
+      if (next.done) return output;
+    }
+  } finally {reader.releaseLock();}
 }
 
 function describeProcessFailure(): string {
@@ -70,8 +79,8 @@ async function waitForServer(url: string, timeoutMs: number = 15_000): Promise<v
     }
 
     if (devServer && devServer.exitCode !== null) {
-      devServerStdout = await readProcessStream(devServer.stdout);
-      devServerStderr = await readProcessStream(devServer.stderr);
+      devServerStdout = await devServerStdoutPromise;
+      devServerStderr = await devServerStderrPromise;
       throw new Error(`Vite exited before the app was ready.${describeProcessFailure()}`);
     }
 
@@ -245,14 +254,14 @@ export async function scrollGridViewport(
     })()`);
 }
 
-export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<void> {
-  await view.navigate(origin);
+export async function navigateEnglishSpreadsheet(view: Bun.WebView, url = origin): Promise<void> {
+  await view.navigate(url);
   await waitForExpression(view, "document.title", "msheet");
   await clearSpreadsheetStorage(view);
   await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
     })()`);
-  await view.navigate(origin);
+  await view.navigate(url);
   await waitForExpression(view, "document.title", "msheet");
   await waitForExpression(
     view,
@@ -952,10 +961,35 @@ export async function clickSettingsButton(view: Bun.WebView): Promise<void> {
 }
 
 export async function captureFailure(view: Bun.WebView, name: string): Promise<string> {
+  const diagnostics = await view.evaluate(`JSON.stringify({url: location.href, readyState: document.readyState, capturedAt: performance.now(),
+    title: document.title, body: document.body.innerHTML,
+    workers: window.__workbookWorkerDiagnostics,
+    resources: performance.getEntriesByType('resource').map(entry => ({name: entry.name, duration: entry.duration}))}, null, 2)`);
+  await Bun.write(resolve(ROOT_DIR, `.tmp/${name}.json`), JSON.stringify({...JSON.parse(String(diagnostics)),
+    server: {stdout: devServerStdout, stderr: devServerStderr}}, null, 2));
   const screenshot = await view.screenshot({ format: "png" });
   const path = resolve(ROOT_DIR, `.tmp/${name}.png`);
   await Bun.write(path, screenshot);
   return path;
+}
+
+export async function trackWorkbookWorkers(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(() => {
+    if (window.__workbookWorkerDiagnostics) return;
+    const NativeWorker = window.Worker, records = window.__workbookWorkerDiagnostics = [];
+    window.Worker = class extends NativeWorker {
+      constructor(...args) {
+        super(...args);
+        this.record = {name: args[1]?.name, url: String(args[0]), started: performance.now(), events: []};
+        records.push(this.record);
+        this.addEventListener('message', event => this.record.events.push({at: performance.now(), status: event.data?.status, ok: event.data?.response?.ok}));
+        this.addEventListener('error', event => this.record.events.push({at: performance.now(), error: event.message}));
+        this.addEventListener('messageerror', () => this.record.events.push({at: performance.now(), error: 'messageerror'}));
+      }
+      postMessage(...args) {this.record.events.push({at: performance.now(), sent: true}); return super.postMessage(...args);}
+      terminate() {this.record.events.push({at: performance.now(), terminated: true}); return super.terminate();}
+    };
+  })()`);
 }
 
 export async function ensureWebviewTmpDir(): Promise<void> {
@@ -977,8 +1011,8 @@ beforeAll(async () => {
     },
   });
 
-  devServerStdoutPromise = readProcessStream(devServer.stdout);
-  devServerStderrPromise = readProcessStream(devServer.stderr);
+  devServerStdoutPromise = readProcessStream(devServer.stdout, output => {devServerStdout = output;});
+  devServerStderrPromise = readProcessStream(devServer.stderr, output => {devServerStderr = output;});
 
   try {
     await waitForServer(origin);
