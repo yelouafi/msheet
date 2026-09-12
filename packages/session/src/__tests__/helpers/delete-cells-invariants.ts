@@ -4,6 +4,8 @@ import { ErrorType } from "@msheet/core/errors";
 import type { CellCommentThread, CellCoord, CellRange } from "@msheet/core/types";
 import {
   createPivotRangeSource,
+} from "@msheet/pivot";
+import {
   SpreadsheetEngine,
   type DocumentSnapshot,
   type PersistenceAdapter,

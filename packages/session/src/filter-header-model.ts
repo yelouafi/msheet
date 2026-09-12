@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { inferFilterTypeFromCriterion } from "./filter-menu";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { cellKey, colToLetter } from "@msheet/core/cell-address";
@@ -18,7 +19,7 @@ import {
   worksheetFilterTargetsEqual,
 } from "@msheet/core/worksheet-filters";
 import { normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
-import type { WorkbookReadView } from "@msheet/workbook";
+
 import type {
   FilterCellDisplayResolver,
   FilterColumnValueType,
@@ -28,11 +29,11 @@ import type {
   FilterHeaderOption,
 } from "./filter-menu";
 
-type WorksheetReadView = WorkbookReadView<Worksheet>;
+type WorksheetReadView = DeepReadonly<Worksheet>;
 
 function getFilterRegionsForReadView(
   sheet: WorksheetReadView | undefined,
-  tables: WorkbookReadView<Record<string, SpreadsheetTable>> | undefined,
+  tables: DeepReadonly<Record<string, SpreadsheetTable>> | undefined,
 ): WorksheetFilterRegion[] {
   return getWorksheetFilterRegionsForSheet(sheet, tables);
 }
@@ -63,13 +64,12 @@ function sortFilterHeaderColorOptions(options: FilterHeaderColorOption[]): Filte
   });
 }
 
-
-function isNumericCellValue(cell: WorkbookReadView<CellData> | undefined): boolean {
+function isNumericCellValue(cell: DeepReadonly<CellData> | undefined): boolean {
   const value = cell?.value ?? null;
   return typeof value === "number" || isNumericValue(value);
 }
 
-function isDateCell(cell: WorkbookReadView<CellData> | undefined): boolean {
+function isDateCell(cell: DeepReadonly<CellData> | undefined): boolean {
   return (
     cell?.source?.kind === "temporal"
     && cell.source.temporalKind !== "time"

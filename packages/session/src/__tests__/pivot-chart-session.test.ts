@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createPivotRangeSource, SpreadsheetEngine } from "@msheet/workbook";
+import {
+  createPivotRangeSource,
+} from "@msheet/pivot";
+import {
+  SpreadsheetEngine,
+} from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
 function createFixture() {

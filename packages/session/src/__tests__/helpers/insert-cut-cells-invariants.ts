@@ -8,6 +8,8 @@ import type {
 } from "@msheet/core/types";
 import {
   createPivotRangeSource,
+} from "@msheet/pivot";
+import {
   SpreadsheetEngine,
   type DocumentSnapshot,
 } from "@msheet/workbook";

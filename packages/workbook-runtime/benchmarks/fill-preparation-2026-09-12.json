@@ -1,0 +1,543 @@
+{
+  "date": "2026-09-12",
+  "change": "Skip sparse fill-target coordinate collection and ordering for table inference when the target worksheet owns no tables.",
+  "source": "packages/workbook-runtime/src/prepare-range-fill.ts",
+  "afterSha256": "1d183429105c7667c8733df60b3d5379e0e067cb95c94a478932cae384475c27",
+  "command": "MSHEET_REPORT_SCHEDULING=1 MSHEET_SCHEDULING_FORMULAS=50000 bun test ./apps/msheet/tests/webview/scheduled-calculation.test.ts",
+  "sampling": "Prior uninstrumented sample from cleanup-scheduling-2026-09-12.json and one isolated uninstrumented run after this change. These are local observations, not statistical or causal latency guarantees. No competing builds or tests.",
+  "limitations": "Fill still stalls for 463 ms; insert reaches 745 ms. Other operation timings vary and sort is slower in the latest sample. Temporary marker instrumentation attributes a 429 ms fill preparation segment but does not isolate its constituent costs. No claim that responsiveness is complete.",
+  "prior": {
+    "formulaCount": 50000,
+    "results": [
+      {
+        "kind": "workbook.recalculate",
+        "ticks": 360,
+        "maximumTaskGap": 377.9999999999982,
+        "executionElapsed": 3135.0000000000027,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 270.9999999999982,
+        "finalSegment": 134.00000000000182,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 4157.000000000001
+      },
+      {
+        "kind": "sheet.spliceAxis",
+        "ticks": 670,
+        "maximumTaskGap": 719.9999999999982,
+        "executionElapsed": 6596,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 713,
+        "finalSegment": 135,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 7628
+      },
+      {
+        "kind": "range.move",
+        "ticks": 890,
+        "maximumTaskGap": 317.99999999999636,
+        "executionElapsed": 7406,
+        "submissionElapsed": 1,
+        "maximumCheckpointGap": 311,
+        "finalSegment": 181,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8579
+      },
+      {
+        "kind": "cells.write",
+        "ticks": 703,
+        "maximumTaskGap": 308.99999999999636,
+        "executionElapsed": 5717,
+        "submissionElapsed": 53.00000000000364,
+        "maximumCheckpointGap": 302,
+        "finalSegment": 144,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 6900
+      },
+      {
+        "kind": "range.copy",
+        "ticks": 806,
+        "maximumTaskGap": 340,
+        "executionElapsed": 6954,
+        "submissionElapsed": 1,
+        "maximumCheckpointGap": 326,
+        "finalSegment": 334,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8744
+      },
+      {
+        "kind": "range.fill",
+        "ticks": 938,
+        "maximumTaskGap": 722.9999999999927,
+        "executionElapsed": 7876,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 411,
+        "finalSegment": 254,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 10169
+      },
+      {
+        "kind": "range.sort",
+        "ticks": 996,
+        "maximumTaskGap": 297,
+        "executionElapsed": 7698,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 287.0000000000073,
+        "finalSegment": 163,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 10490
+      }
+    ]
+  },
+  "after": {
+    "formulaCount": 50000,
+    "results": [
+      {
+        "kind": "workbook.recalculate",
+        "ticks": 372,
+        "maximumTaskGap": 515,
+        "executionElapsed": 3194.000000000002,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 376,
+        "finalSegment": 126.00000000000182,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 4212
+      },
+      {
+        "kind": "sheet.spliceAxis",
+        "ticks": 602,
+        "maximumTaskGap": 745.0000000000018,
+        "executionElapsed": 6073,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 738.0000000000018,
+        "finalSegment": 134,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 7075
+      },
+      {
+        "kind": "range.move",
+        "ticks": 845,
+        "maximumTaskGap": 331,
+        "executionElapsed": 7107,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 323,
+        "finalSegment": 167,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8094
+      },
+      {
+        "kind": "cells.write",
+        "ticks": 686,
+        "maximumTaskGap": 302.99999999999636,
+        "executionElapsed": 5869,
+        "submissionElapsed": 52,
+        "maximumCheckpointGap": 303.99999999999636,
+        "finalSegment": 138,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 6883
+      },
+      {
+        "kind": "range.copy",
+        "ticks": 803,
+        "maximumTaskGap": 523,
+        "executionElapsed": 7082,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 373,
+        "finalSegment": 216,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 9043
+      },
+      {
+        "kind": "range.fill",
+        "ticks": 882,
+        "maximumTaskGap": 463,
+        "executionElapsed": 7418,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 457,
+        "finalSegment": 125,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 9664
+      },
+      {
+        "kind": "range.sort",
+        "ticks": 1256,
+        "maximumTaskGap": 398,
+        "executionElapsed": 9621,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 392,
+        "finalSegment": 130,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 12117.000000000015
+      }
+    ]
+  },
+  "diagnostic": {
+    "method": "Temporary markers before void yields record segments over 80 ms. The host scheduler resets the segment clock after each pause. Instrumentation can affect timing; this run is not a baseline for speedup claims. All markers were removed afterward.",
+    "results": {
+      "formulaCount": 50000,
+      "results": [
+        {
+          "phases": [
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 133
+            },
+            {
+              "from": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 81
+            }
+          ],
+          "kind": "workbook.recalculate",
+          "ticks": 436,
+          "maximumTaskGap": 257.0000000000018,
+          "executionElapsed": 3570.999999999998,
+          "submissionElapsed": 0,
+          "maximumCheckpointGap": 250,
+          "finalSegment": 137,
+          "partial": false,
+          "value": {
+            "kind": "number",
+            "value": 50000
+          },
+          "undoExact": true,
+          "redoExact": true,
+          "elapsed": 4604.999999999998
+        },
+        {
+          "phases": [
+            {
+              "from": "packages/workbook-runtime/src/features/structural-hyperlinks.ts:17",
+              "to": "packages/workbook-runtime/src/internal/cell-store.ts:92",
+              "ms": 97
+            },
+            {
+              "from": "packages/workbook-runtime/src/features/structural-cell-formulas.ts:16",
+              "to": "packages/workbook-runtime/src/internal/cell-store.ts:92",
+              "ms": 95
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/internal/cell-store.ts:92",
+              "ms": 222.00000000000182
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:107",
+              "ms": 217
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:152",
+              "ms": 128
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 133
+            }
+          ],
+          "kind": "sheet.spliceAxis",
+          "ticks": 734,
+          "maximumTaskGap": 843,
+          "executionElapsed": 7118,
+          "submissionElapsed": 0,
+          "maximumCheckpointGap": 831,
+          "finalSegment": 135,
+          "partial": false,
+          "value": {
+            "kind": "number",
+            "value": 50000
+          },
+          "undoExact": true,
+          "redoExact": true,
+          "elapsed": 8188
+        },
+        {
+          "phases": [
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:107",
+              "ms": 195.00000000000364
+            },
+            {
+              "from": "packages/workbook-runtime/src/features/calculation.ts:107",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:107",
+              "ms": 97
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:152",
+              "ms": 171
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 138
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:607",
+              "ms": 175
+            }
+          ],
+          "kind": "range.move",
+          "ticks": 988,
+          "maximumTaskGap": 446,
+          "executionElapsed": 8040,
+          "submissionElapsed": 1,
+          "maximumCheckpointGap": 334.00000000000364,
+          "finalSegment": 182,
+          "partial": false,
+          "value": {
+            "kind": "number",
+            "value": 50000
+          },
+          "undoExact": true,
+          "redoExact": true,
+          "elapsed": 9076
+        },
+        {
+          "phases": [
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:107",
+              "ms": 147.00000000000364
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:156",
+              "ms": 144
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 151
+            },
+            {
+              "from": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 184
+            }
+          ],
+          "kind": "cells.write",
+          "ticks": 821,
+          "maximumTaskGap": 787,
+          "executionElapsed": 7024,
+          "submissionElapsed": 53,
+          "maximumCheckpointGap": 595.0000000000073,
+          "finalSegment": 145,
+          "partial": false,
+          "value": {
+            "kind": "number",
+            "value": 50001
+          },
+          "undoExact": true,
+          "redoExact": true,
+          "elapsed": 8079
+        },
+        {
+          "phases": [
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:107",
+              "ms": 286
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:156",
+              "ms": 138
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 151.00000000000728
+            },
+            {
+              "from": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 179
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:607",
+              "ms": 146
+            }
+          ],
+          "kind": "range.copy",
+          "ticks": 915,
+          "maximumTaskGap": 303,
+          "executionElapsed": 7451,
+          "submissionElapsed": 0,
+          "maximumCheckpointGap": 286,
+          "finalSegment": 240,
+          "partial": false,
+          "value": {
+            "kind": "number",
+            "value": 50001
+          },
+          "undoExact": true,
+          "redoExact": true,
+          "elapsed": 9373
+        },
+        {
+          "phases": [
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:107",
+              "ms": 429
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:156",
+              "ms": 129.99999999999272
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 138
+            }
+          ],
+          "kind": "range.fill",
+          "ticks": 1021,
+          "maximumTaskGap": 686,
+          "executionElapsed": 8369,
+          "submissionElapsed": 0,
+          "maximumCheckpointGap": 686,
+          "finalSegment": 219,
+          "partial": false,
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "undoExact": true,
+          "redoExact": true,
+          "elapsed": 10941
+        },
+        {
+          "phases": [
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:107",
+              "ms": 127.00000000000728
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:156",
+              "ms": 119
+            },
+            {
+              "from": "packages/workbook-runtime/src/features/calculation.ts:156",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:156",
+              "ms": 224.99999999999272
+            },
+            {
+              "from": "packages/workbook-runtime/src/internal/cell-store.ts:103",
+              "to": "packages/workbook-runtime/src/features/calculation.ts:575",
+              "ms": 146
+            }
+          ],
+          "kind": "range.sort",
+          "ticks": 1035,
+          "maximumTaskGap": 335,
+          "executionElapsed": 7796,
+          "submissionElapsed": 0,
+          "maximumCheckpointGap": 303,
+          "finalSegment": 137,
+          "partial": false,
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "undoExact": true,
+          "redoExact": true,
+          "elapsed": 10483
+        }
+      ]
+    }
+  }
+}

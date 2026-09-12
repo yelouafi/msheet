@@ -94,6 +94,8 @@ it("applies custom number formats across a selection, cancels drafts and restore
   const custom = view.getByTestId("workbook-custom-number-format");
   fireEvent.click(custom.querySelector("summary")!);
   fireEvent.change(view.getByTestId("workbook-number-format-pattern"), {target: {value: "yyyy-mm-dd"}});
+  expect(view.getByTestId("workbook-number-format-preview").textContent).toBe("2024-01-05");
+  expect(session.snapshot().workbook.document()).toEqual(before);
   fireEvent.submit(custom.querySelector("form")!);
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.format?.displayFormat).toBe("yyyy-mm-dd"));
   const formatted = session.snapshot().workbook.document();

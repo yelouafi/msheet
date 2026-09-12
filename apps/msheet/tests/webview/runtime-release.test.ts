@@ -639,27 +639,41 @@ test("compiled replacement starts without a development query, imports, calculat
   expect(requests.some(path => path.startsWith("/src/") || path.startsWith("/@"))).toBe(false);
 }, 60_000);
 
-test("compiled replacement migrates a real legacy browser save and retains the recovery record", async () => {
+test("compiled print preview restores grid focus without a focused opener", async () => {
+  await using view = new Bun.WebView({width: 1000, height: 700, dataStore: "ephemeral"});
+  await view.navigate(origin);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
+  expect(await view.evaluate(`(() => {
+    document.activeElement?.blur?.();
+    const noOpener = document.activeElement === document.body;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'p', ctrlKey: true, bubbles: true, cancelable: true}));
+    return noOpener;
+  })()`)).toBe(true);
+  await wait(view, `document.activeElement?.getAttribute('aria-label') === 'Close print preview'`);
+  await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
+  await wait(view, `!document.querySelector('[data-testid="print-preview"]') && document.activeElement?.getAttribute('data-testid') === 'workbook-grid'`);
+  expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
+}, 30_000);
+
+test("compiled startup ignores obsolete autosaves and reopens current native saves", async () => {
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]')`);
-  const fixture = await Bun.file(resolve(import.meta.dir, "../../../../packages/msheet-format/test-data/golden/everyday-workbook.msheet")).json();
-  const raw = JSON.stringify({...fixture.document, activeSheetId: fixture.document.sheetOrder[0]});
-  await writeRecord(view, "autosave", raw);
-  await view.navigate(origin);
-  await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
-  expect(await readRecord(view, "autosave")).toBe(raw);
-  const migrated = await readRecord(view, "workbook-runtime-v2-autosave");
-  expect(JSON.parse(migrated!).version).toBe(2);
-  const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
-  const expected = await adapter.import(new TextEncoder().encode(JSON.stringify(fixture)));
-  const actual = (await adapter.import(new TextEncoder().encode(migrated!))).document;
-  expect(withoutEvaluationInputs(actual)).toEqual(withoutEvaluationInputs(expected.document));
-  expect(await view.evaluate(`window.__releaseWorkers.saves`)).toBeGreaterThan(0);
+  const obsolete = "{obsolete-invalid-save";
+  await writeRecord(view, "autosave", obsolete);
+  await view.evaluate(`(() => {localStorage.setItem('msheet-data', '{broken'); localStorage.setItem('msheet-data-recovery-authoritative', '1');})()`);
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]')`);
-  expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBe(migrated);
-  expect(await readRecord(view, "autosave")).toBe(raw);
+  expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
+  expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBeNull();
+  expect(await readRecord(view, "autosave")).toBe(obsolete);
+  const current = new TextDecoder().decode(new Uint8Array(await seedBytes()));
+  await writeRecord(view, "workbook-runtime-v2-autosave", current);
+  await view.navigate(origin);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-sum"] select')`);
+  expect(await view.evaluate(`document.querySelector('[role="status"]')?.textContent`)).toBe("Saved locally");
+  expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBe(current);
+  expect(await readRecord(view, "autosave")).toBe(obsolete);
 }, 60_000);
 
 test("compiled replacement preserves an unreadable save instead of autosaving a blank workbook", async () => {
@@ -977,3 +991,43 @@ for (const [name, exercise] of [...filterNavigationScenarios, ...filterApplyScen
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await exercise(view, origin);
 }, 25_000);
+
+test("compiled wrapping expands the row in one save and restores exact dimensions through history", async () => {
+  await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
+  await view.navigate(origin);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
+  const text = "one two three four five six seven eight nine ten";
+  await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
+    const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
+    grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  const saved = async () => {
+    const raw = await readRecord(view, "workbook-runtime-v2-autosave"); expect(raw).not.toBeNull();
+    return (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw!))).document;
+  };
+  const before = await saved(), saves = await view.evaluate(`window.__releaseWorkers.saves`);
+  expect(before.sheets["sheet-1"].rowHeights[0]).toBeUndefined();
+  await revealToolbarControl(view, 'select[aria-label="Text wrapping"]');
+  await view.evaluate(`(() => {const control = document.querySelector('select[aria-label="Text wrapping"]'); control.value = 'wrap'; control.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await wait(view, `document.querySelector('select[aria-label="Text wrapping"]')?.value === 'wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally' && window.__releaseWorkers.saves > ${saves}`);
+  const wrapped = await saved();
+  await Bun.write(resolve(artifacts, "workbook-automatic-row-height-browser.png"), await view.screenshot({format: "png"}));
+  expect(wrapped.sheets["sheet-1"].rowHeights[0]).toBeGreaterThan(24);
+  expect(await view.evaluate(`window.__releaseWorkers.saves`)).toBe(Number(saves) + 1);
+  // A real editor uses the same measured geometry as the committed canvas row.
+  await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'F2', bubbles: true}));})()`);
+  await wait(view, `!!document.querySelector('textarea[aria-label="Cell editor"]')`);
+  expect(await view.evaluate(`Number.parseFloat(document.querySelector('textarea[aria-label="Cell editor"]').style.height)`)).toBe(wrapped.sheets["sheet-1"].rowHeights[0]);
+  await view.evaluate(`document.querySelector('textarea[aria-label="Cell editor"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
+  await wait(view, `!document.querySelector('textarea[aria-label="Cell editor"]')`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+  await wait(view, `document.querySelector('select[aria-label="Text wrapping"]')?.value === 'overflow' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  expect(await saved()).toEqual(before);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+  await wait(view, `document.querySelector('select[aria-label="Text wrapping"]')?.value === 'wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  expect(await saved()).toEqual(wrapped);
+  await view.navigate(origin);
+  await wait(view, `document.querySelector('select[aria-label="Text wrapping"]')?.value === 'wrap'`);
+  expect(await saved()).toEqual(wrapped);
+  expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
+}, 30_000);

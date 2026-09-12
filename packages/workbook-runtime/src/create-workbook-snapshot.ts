@@ -1,3 +1,4 @@
+import {createNonBlankCellFilter, type WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";
 import {readPivotSelectedMembers} from "./read-pivot-selected-members";
 import {readPivotSelectionRanges, type WorkbookPivotSelectionTarget} from "./read-pivot-selection";
 import {readPivotMemberControls} from "./read-pivot-member-controls";
@@ -171,7 +172,7 @@ export interface WorkbookSnapshot {
   cells(sheetId: string, range: Immutable<CellRange>): readonly WorkbookCellEntry[];
   /** Row-major cells with non-null values in the union of local ranges. Sparse
    * authored, calculated and generated layers share one bounded read budget. */
-  nonBlankCells(sheetId: string, ranges: readonly Immutable<CellRange>[], maxCells?: number): readonly WorkbookCellEntry[];
+  nonBlankCells(sheetId: string, ranges: readonly Immutable<CellRange>[], maxCells?: number, filter?: WorkbookNonBlankCellFilter): readonly WorkbookCellEntry[];
   /** Dense reads preserving exact area order, boundaries, and blank positions. */
   referenceCells(areas: readonly WorkbookReferenceArea[]): readonly Immutable<WorkbookReferenceCells>[];
 }
@@ -474,7 +475,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         },
       });
     },
-    nonBlankCells(sheetId: string, ranges: readonly Immutable<CellRange>[], maxCells = limits.maxArrayCells) {
+    nonBlankCells(sheetId: string, ranges: readonly Immutable<CellRange>[], maxCells = limits.maxArrayCells, filter?: WorkbookNonBlankCellFilter) {
       const sheet = requireSheet(sheetId), budget = createCalculationBudget(limits);
       if (!Number.isSafeInteger(maxCells) || maxCells < 1) throw new TypeError("Expected a positive cell limit.");
       for (const range of ranges) {
@@ -482,8 +483,15 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         if (!range || range.sheet !== undefined) throw new RangeError("Snapshot cell range must be local to its worksheet.");
         validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
       }
-      return readNonBlankCells({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
-        generated: state.calculation.generated[sheetId]}, ranges, Math.min(maxCells, limits.maxArrayCells), budget);
+      const source = {cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null, generated: state.calculation.generated[sheetId]};
+      const ownedFilter = filter === undefined ? undefined : ownData(filter);
+      if (ownedFilter) for (const range of ownedFilter.includeRanges ?? []) {
+        budget.charge("maxExpressionSteps", 1);
+        if (!range || range.sheet !== undefined) throw new RangeError("Filter ranges must be local to the worksheet.");
+        validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
+      }
+      return readNonBlankCells(source, ranges, Math.min(maxCells, limits.maxArrayCells), budget,
+        ownedFilter === undefined ? undefined : createNonBlankCellFilter(source, ownedFilter, budget, {rows: sheet.gridRows, columns: sheet.gridCols}));
     },
     cells(sheetId: string, range: Immutable<CellRange>) {
       const {sheet, top, bottom, left, right, budget} = prepareRegionRead(sheetId, range);

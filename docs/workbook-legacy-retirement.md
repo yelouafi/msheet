@@ -1,5 +1,11 @@
 # Legacy workbook retirement inventory
 
+Current scope (2026-09-12): the user explicitly does not require migration from
+old native formats. Earlier requirements in this historical inventory to retain
+native v0/v1 compatibility or legacy browser-save migration are superseded.
+Retirement should preserve current-format saves and the final product behavior;
+old-native compatibility must not delay it.
+
 Regenerate the direct dependency inventory with:
 
 ```sh
@@ -45,10 +51,10 @@ Current direct references after removing the generic IO dependency:
 | Responsibility | Files | Type-only declarations | Declarations with value syntax |
 | --- | ---: | ---: | ---: |
 | App consumers | 1 | 1 | 1 |
-| Session consumers | 56 | 54 | 8 |
+| Session consumers | 46 | 42 | 8 |
 | Native format and migration | 0 | 0 | 0 |
 | XLSX adapter | 0 | 0 | 0 |
-| Tests, benchmarks and fixtures | 107 | 7 | 100 |
+| Tests, benchmarks and fixtures | 104 | 7 | 97 |
 
 One file may contain multiple declarations. Production references remain in the app and session manifests. Native
 format, XLSX adapter, interaction and the replacement runtime reference the legacy workbook
@@ -1433,3 +1439,118 @@ All six original Pivot integration scenarios now run through the replacement UI 
 Final compiled release verification passes **171 tests / 2,780 assertions across 12 groups**. All **41 current source smoke files** are verified (**124 tests / 1,997 assertions**) across successful unchanged prefixes, repaired cases and resumed suffixes; the per-file manifest in `.tmp/pivot-m2-smoke-summary.json` checks exact current-file coverage. The audit records stale test assumptions, the pointer-capture guard and the initially unexplained source-only blank reload; this is not presented as one uninterrupted green source run.
 
 A fresh `audit-legacy-workbook-imports.mjs` run exactly matches `workbook-legacy-import-inventory.json`: app consumers remain 1 file (1 type-only declaration, 1 declaration with value syntax); session consumers 56 files (54 type-only, 8 with value syntax); tests/oracles/fixtures 107 files (7 type-only, 100 with value syntax). Manifest dependencies are unchanged. Browser migration has not by itself retired those dependencies. Remaining UI/catalog details, adapter comparison, responsiveness, retained memory, source reload investigation and legacy source/API retirement still require work.
+
+## Shared read-only contracts (increment 451)
+
+`WorkbookReadView<T>` is exactly `DeepReadonly<T>` from core. All 24 session source
+and fixture imports now use `@msheet/core/readonly` directly (21 production files,
+three test/fixture files). Shared display-format previews use domain-owned date
+and formula-language types plus an explicit five-field input contract instead of
+legacy `SpreadsheetSettings`. This changes ownership, not structural types or
+behavior. Eight production session files no longer import the legacy package at
+all. The regenerated direct inventory records 48 session consumer files and 258
+bindings, down from 56 files and 280 bindings. Legacy value declarations remain at
+eight, so this does not retire the old session implementation.
+
+Validation: 1,673 session tests in 230 files; session and app builds; repository
+checks including 871/871 reviewed baseline mappings; unchanged production gzip
+size of 1,094,641 bytes; and diff checks all pass. The current inventory also
+includes previously added adapter tests, so its test classification changes are
+not all attributable to this type-only refactor.
+
+## Direct domain imports (increment 452)
+
+The session now resolves 116 additional imported/re-exported bindings across 29
+source and test files directly to their existing owners: core Pivot definitions,
+Pivot computation/read types, chart resolution types, validation source errors,
+core print types and formula-language cell parsing. Each move was selected by
+TypeScript symbol identity against the destination's public exports; definitions
+were not copied or approximated. The public session re-export names are preserved.
+
+The refreshed inventory records 46 production session consumer files with 173
+legacy bindings, down from 48 files with 258 bindings in increment 451. The eight
+legacy declarations with value syntax still remain. Engine-specific source and
+contracts still require removal. All 1,673 session tests, session/app builds,
+repository checks and unchanged production bundle budgets pass.
+
+## Obsolete autosave startup retired (increment 453)
+
+Production startup now reads only `workbook-runtime-v2-autosave`. The legacy
+`autosave`/`msheet-data` recovery fallback, its loading module and its five
+migration-specific tests are removed under the user's explicit exclusion of
+old-native migration. Obsolete records are left untouched and cannot prevent a
+new workbook from opening. Current-record read/validation failures still fail
+closed; saving, retry, flush and replacement ownership are unchanged.
+
+The unused legacy `App.tsx` entry is also removed. The old `Spreadsheet` and store
+still have legacy test consumers and are not yet retired. Explicit old-format
+file import support has not been removed in this increment; the change concerns
+automatic startup fallback. A new mount regression and the updated compiled
+startup scenario cover ignored corrupt obsolete records plus current native
+save/reopen behavior.
+
+Increment 453 validation passes 926 app tests, 119 focused persistence/mount tests,
+61 compiled release cases with 498 assertions, the app build and reviewed parity
+checks. Total production JavaScript gzip is 1,094,346 bytes, 295 bytes smaller.
+No all-group browser or whole-root rerun is claimed for this incremental change.
+
+## Print-preview coverage migrated (increment 454)
+
+All 13 original print presentation scenarios now run against
+`WorkbookPrintPreview` and `createWorkbookSession` in
+`WorkbookPrintPreview.presentation.dom.test.tsx`. Original scenario names and
+rendered assertions remain, including durable page setup, scope/browser printing,
+print area, manual breaks, repeating titles, headers/footers, merges/borders,
+conditional colors/data bars/icons, table/text layout, automatic Pivot insertion,
+Bubble chart points, slicer warnings and embedded images. Fixtures use public
+commands; allocator-owned object IDs replace hard-coded legacy IDs. A test guard
+throws if the legacy workbook engine or store is loaded. The two pre-existing
+replacement error/recovery tests now import the runtime session entry too.
+
+All 15 print tests, the app build, repository checks and unchanged bundle budgets
+pass. The legacy PrintPreview wrapper remains referenced by the old Spreadsheet
+shell; this migration removes its test dependency, not that remaining shell.
+Other legacy UI scenarios must migrate before deleting the shell and store.
+
+## Print menu integration migrated (increment 455)
+
+All six old print-menu scenarios now use the current workspace and session, with
+legacy import guards; their original names and assertions are preserved. The
+mixed legacy file/layout suite retains its other 24 scenarios. The migrated tests
+also exposed a missing current-grid focus fallback after document-level Ctrl+P.
+The shared print view now accepts a host focus callback; current and temporary
+legacy wrappers supply their own grid mechanics. A new DOM and compiled-browser
+regression verifies focus returns after Escape when there was no focused opener.
+
+All 46 affected tests, 927 app tests, 62 compiled release cases, the app build,
+repository checks and bundle limits pass. Print UI coverage no longer needs the
+legacy host; other old UI groups still prevent deleting that host wholesale.
+
+## Layout coverage migration and discovered gap (increment 456)
+
+Twelve old layout/editor/clearing/wrapping-control cases now use the current
+workspace, session and controller with legacy import guards. Shared canvas and
+DOM measurement helpers are store-free; remaining old tests reexport them.
+Five automatic-row-height cases stay on the old host because their current-host
+reproducers fail: wrapping, column widths, font sizes and committed edits never
+expand stored row dimensions. Restoring that behavior is the next product fix;
+these cases are not waived. Seven file/hyperlink cases also remain in the mixed
+suite. No production code or bundle size changed in this increment.
+
+All 927 app tests / 132 files, the final 12-case pointer run, app build,
+repository checks and unchanged bundle limits pass.
+
+## Automatic row sizing restored during edits (increment 457)
+
+The five automatic-height cases discovered in increment 456 now run on the
+current workspace. All 17 layout cases are migrated; only seven file/hyperlink
+cases remain in the mixed legacy suite. The current runtime validates renderer
+measurement proposals before publishing the triggering edit, so expansion and
+content share one save and undo entry. Tests cover manual minima, same-size
+manual intent, exact history, structural batches, hidden columns and merges.
+The 63-case compiled release group also verifies real wrapping and persistence.
+
+Initial/imported unmeasured content, font-loading reflow and automatic minimum
+provenance after reopen still require work. Actual measured row dimensions save
+correctly; this increment does not claim those remaining lifecycle guarantees.
+See increment 457 in the cutover audit for scoped validation and benchmarks.

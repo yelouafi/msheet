@@ -1,8 +1,7 @@
 import type { CellFormat } from "@msheet/core/types";
 import { isNumericValue } from "@msheet/core/numeric";
-import { isFormulaInput } from "@msheet/formula-language";
+import { createCellDataFromInput, isFormulaInput } from "@msheet/formula-language";
 import {
-  createCellDataFromInput,
   PREPARED_CELL_INPUT_KIND,
   type PreparedCellInputBatch,
   type SpreadsheetSettings,

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { coordToLabel } from "@msheet/core/cell-address";
 import type { CellData, SelectionRange } from "@msheet/core/types";
@@ -7,7 +8,6 @@ import type {
   WorkbookFillDirection,
   WorkbookFillResult,
   WorkbookFillSeriesType,
-  WorkbookReadView,
 } from "@msheet/workbook";
 
 export interface SpreadsheetFillSelectionCommand {
@@ -119,7 +119,7 @@ function getSourceCell(
   sheetId: string,
   range: SelectionRange,
   direction: WorkbookFillDirection,
-): WorkbookReadView<CellData> | undefined {
+): DeepReadonly<CellData> | undefined {
   const bounds = normalizeBounds(range);
   const row = direction === "up" ? bounds.bottomRight.row : bounds.topLeft.row;
   const col = direction === "left" ? bounds.bottomRight.col : bounds.topLeft.col;
@@ -127,7 +127,7 @@ function getSourceCell(
 }
 
 function inferSeriesType(
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
 ): WorkbookFillSeriesType {
   if (cell?.source?.kind === "temporal" && cell.source.temporalKind !== "time") {
     return "date";

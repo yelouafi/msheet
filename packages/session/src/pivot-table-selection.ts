@@ -4,8 +4,10 @@ import type {
 } from "@msheet/core/types";
 import type {
   PivotTableResultState,
-  PivotTabularLayoutCell,
 } from "@msheet/workbook";
+import type {
+  PivotTabularLayoutCell,
+} from "@msheet/pivot";
 
 export type SpreadsheetPivotTableSelectionTarget =
   | "report"

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { areBoundsEqual, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { getSelectionBounds } from "@msheet/core/selection";
@@ -9,9 +10,8 @@ import type {
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import { criterionForCell } from "@msheet/core/worksheet-filters";
-import type { WorkbookReadView } from "@msheet/workbook";
 
-type WorksheetReadView = WorkbookReadView<Worksheet>;
+type WorksheetReadView = DeepReadonly<Worksheet>;
 
 export interface FilterGridConfig {
   rows: number;
@@ -25,8 +25,8 @@ export interface SelectedCellFilterRequest {
 }
 
 function cellHasContent(
-  cell: WorkbookReadView<CellData> | undefined,
-): cell is WorkbookReadView<CellData> {
+  cell: DeepReadonly<CellData> | undefined,
+): cell is DeepReadonly<CellData> {
   return !!cell && (cell.input.trim() !== "" || cell.value !== null);
 }
 

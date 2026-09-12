@@ -39,9 +39,11 @@ export type {
 } from "@msheet/core/types";
 export type {
   DataValidationMessageCode,
+} from "@msheet/workbook";
+export type {
   DataValidationSourceError,
   DataValidationSourceErrorCode,
-} from "@msheet/workbook";
+} from "@msheet/data-validation";
 export type {
   SpreadsheetPrintCellReadModel,
   SpreadsheetPrintAreaReadModel,
@@ -79,7 +81,7 @@ export type {
   WorksheetHeaderFooterSections,
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
-} from "@msheet/workbook";
+} from "@msheet/core/types";
 export {DelimitedTextParseError, parseDelimitedText} from "@msheet/core/delimited-text";
 export type {
   SpreadsheetPivotTableAxisFieldReadModel,
@@ -701,7 +703,7 @@ export { summarizeStatusBarCells, type StatusBarCellSample } from "./status-bar-
 export { getWorkbookStatusBarReadModel } from "./workbook-status-bar";
 export { getWorkbookSheetTabsReadModel, getWorkbookSheetTabColorReadModel, getWorkbookMoveCopySheetReadModel } from "./workbook-sheet-read-models";
 
-export { getWorkbookToolbarFormattingReadModel } from "./workbook-toolbar-formatting";
+export { getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel } from "./workbook-toolbar-formatting";
 
 export { getWorkbookToolbarBordersReadModel } from "./workbook-toolbar-borders";
 
@@ -907,3 +909,7 @@ export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadMode
 export {getWorkbookPivotFieldDragReadModel, type WorkbookPivotFieldDragSource} from "./workbook-pivot-field-drag";
 
 export {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu} from "./workbook-pivot-report-filter";
+
+export type {WorkbookRowHeightResolver, WorkbookAutomaticRowHeight, WorkbookResolvedRowHeights} from "@msheet/workbook-runtime";
+
+export {getWorkbookCellTextReadModel} from "./workbook-cell-read-model";

@@ -15,7 +15,7 @@ import type {
   PivotSortBy,
   PivotSortDirection,
   PivotValueFilterOperator,
-} from "@msheet/workbook";
+} from "@msheet/core/pivot-definition";
 import type {
   SpreadsheetCreatePivotTableCommand,
   SpreadsheetPivotTableCommand,

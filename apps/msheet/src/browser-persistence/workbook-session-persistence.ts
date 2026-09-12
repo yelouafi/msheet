@@ -17,16 +17,12 @@ export async function openPersistedWorkbookSession(options: {
   scheduleSave?: (save: () => void) => (() => void) | void;
   createPivotExecutor?: () => PivotComputationExecutor & {dispose(): void};
   createPreparationScheduler?: () => WorkbookPreparationScheduler;
-  loadLegacy?: () => Promise<string | null>;
   onError: (error: unknown) => void;
   onState: (state: WorkbookPersistenceState) => void;
 }) {
   const {backend, runtime, onError, onState} = options;
   const adapter = new RuntimeMsheetFormatAdapter(runtime);
-  const currentRaw = await backend.load();
-  const legacyRaw = currentRaw === null ? await options.loadLegacy?.() ?? null : null;
-  const raw = currentRaw ?? legacyRaw;
-  const migratedLegacy = legacyRaw !== null;
+  const raw = await backend.load();
   const openSession = (document?: RuntimeWorkbookDocument) => {
     const executor = options.createPivotExecutor?.();
     const disposeExecutor = () => {
@@ -114,11 +110,7 @@ export async function openPersistedWorkbookSession(options: {
     reportState("saving"); schedulePump();
   });
   let unsubscribe = observe();
-  if (migratedLegacy) {
-    pending = session.snapshot().workbook;
-    reportState("saving"); pump();
-    while (running) await running;
-  } else reportState(raw === null ? "idle" : "saved");
+  reportState(raw === null ? "idle" : "saved");
   const replaceOwned = (loaded: ReturnType<typeof openSession>) => {
     const previous = owned;
     unsubscribe(); owned = loaded; session = owned.session;
@@ -131,7 +123,6 @@ export async function openPersistedWorkbookSession(options: {
   };
   return {
     get session() {return session;},
-    migratedLegacy,
     /** Validate first, then switch ownership in one synchronous host operation.
      * The existing save pump serializes old in-flight writes before this version. */
     replaceDocument(document: RuntimeWorkbookDocument): WorkbookSession {

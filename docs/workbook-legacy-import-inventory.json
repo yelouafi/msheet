@@ -47,19 +47,6 @@
   ],
   "imports": [
     {
-      "file": "apps/msheet/src/browser-persistence/__tests__/legacy-workbook-save.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
       "file": "apps/msheet/src/engine/__benchmarks__/formula-recalc-large.bench.ts",
       "line": 2,
       "specifier": "@msheet/workbook",
@@ -209,19 +196,6 @@
       ]
     },
     {
-      "file": "apps/msheet/src/ui/__tests__/PrintPreview.dom.test.tsx",
-      "line": 6,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        }
-      ]
-    },
-    {
       "file": "apps/msheet/src/ui/__tests__/replacement-to-legacy-clipboard.test.ts",
       "line": 2,
       "specifier": "@msheet/workbook",
@@ -236,7 +210,7 @@
     },
     {
       "file": "apps/msheet/src/ui/__tests__/Spreadsheet.files-print-layout.dom.test.tsx",
-      "line": 12,
+      "line": 11,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
@@ -714,7 +688,7 @@
     },
     {
       "file": "packages/session/src/__tests__/clipboard-insert-bundle.test.ts",
-      "line": 11,
+      "line": 12,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
@@ -722,10 +696,6 @@
         {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
         }
       ]
     },
@@ -777,29 +747,12 @@
       ]
     },
     {
-      "file": "packages/session/src/__tests__/cut-paste-reference-graph-owners.test.ts",
-      "line": 1,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/__tests__/cut-paste-reference-graph-partial-owner-guards.test.ts",
-      "line": 1,
+      "line": 4,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
         {
           "name": "SpreadsheetEngine",
           "kind": "type"
@@ -834,15 +787,11 @@
     },
     {
       "file": "packages/session/src/__tests__/delete-cells-guards.test.ts",
-      "line": 3,
+      "line": 6,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
         {
           "name": "SpreadsheetEngine",
           "kind": "value"
@@ -944,19 +893,6 @@
       ]
     },
     {
-      "file": "packages/session/src/__tests__/helpers/copied-comment-thread.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/__tests__/helpers/cut-paste-reference-graph-invariants.ts",
       "line": 2,
       "specifier": "@msheet/workbook",
@@ -983,15 +919,11 @@
     },
     {
       "file": "packages/session/src/__tests__/helpers/delete-cells-invariants.ts",
-      "line": 5,
+      "line": 8,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
         {
           "name": "SpreadsheetEngine",
           "kind": "value"
@@ -1025,15 +957,11 @@
     },
     {
       "file": "packages/session/src/__tests__/helpers/insert-cut-cells-invariants.ts",
-      "line": 9,
+      "line": 12,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
         {
           "name": "SpreadsheetEngine",
           "kind": "value"
@@ -1046,22 +974,14 @@
     },
     {
       "file": "packages/session/src/__tests__/helpers/object-structural-integrity.ts",
-      "line": 2,
+      "line": 5,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
         {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
-        {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        },
-        {
-          "name": "PivotDefinition",
-          "kind": "type"
         },
         {
           "name": "WorkbookDocument",
@@ -1174,15 +1094,11 @@
     },
     {
       "file": "packages/session/src/__tests__/pivot-chart-session.test.ts",
-      "line": 2,
+      "line": 5,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
         {
           "name": "SpreadsheetEngine",
           "kind": "value"
@@ -1191,126 +1107,50 @@
     },
     {
       "file": "packages/session/src/__tests__/pivot-slicer-session.test.ts",
-      "line": 2,
+      "line": 10,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
         {
-          "name": "computePivotOutput",
-          "kind": "value"
-        },
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
-        {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        },
-        {
-          "name": "ComputePivotResultInput",
-          "kind": "type"
-        },
-        {
-          "name": "PivotComputationExecution",
-          "kind": "type"
-        },
-        {
-          "name": "PivotComputationExecutor",
-          "kind": "type"
-        },
-        {
-          "name": "PivotComputationOutput",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/__tests__/pivot-table-formula-reference.test.ts",
-      "line": 4,
+      "line": 8,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
         {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
-        {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        },
-        {
-          "name": "PivotDefinition",
-          "kind": "type"
-        },
-        {
-          "name": "PivotTabularCellRole",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/__tests__/pivot-table-session.test.ts",
-      "line": 4,
+      "line": 15,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
         {
-          "name": "computePivotOutput",
-          "kind": "value"
-        },
-        {
-          "name": "getPivotDateGroupingFieldId",
-          "kind": "value"
-        },
-        {
-          "name": "getPivotManualGroupingFieldId",
-          "kind": "value"
-        },
-        {
-          "name": "getPivotManualGroupingMemberValue",
-          "kind": "value"
-        },
-        {
-          "name": "getPivotNumericGroupingFieldId",
-          "kind": "value"
-        },
-        {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        },
-        {
-          "name": "ComputePivotResultInput",
-          "kind": "type"
-        },
-        {
-          "name": "PivotComputationExecution",
-          "kind": "type"
-        },
-        {
-          "name": "PivotComputationExecutor",
-          "kind": "type"
-        },
-        {
-          "name": "PivotComputationOutput",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/__tests__/pivot-timeline-session.test.ts",
-      "line": 4,
+      "line": 7,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
         {
           "name": "SpreadsheetEngine",
           "kind": "value"
@@ -1332,22 +1172,14 @@
     },
     {
       "file": "packages/session/src/__tests__/range-mutation-seeded-metamorphic.test.ts",
-      "line": 4,
+      "line": 7,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
         {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
-        {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        },
-        {
-          "name": "PivotDefinition",
-          "kind": "type"
         }
       ]
     },
@@ -1409,26 +1241,14 @@
     },
     {
       "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
-      "line": 2,
+      "line": 6,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
       "bindings": [
         {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
-        {
           "name": "SpreadsheetEngine",
           "kind": "value"
-        },
-        {
-          "name": "PivotDefinition",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
         }
       ]
     },
@@ -1516,7 +1336,7 @@
     },
     {
       "file": "packages/session/src/cell-data.ts",
-      "line": 7,
+      "line": 8,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -1532,44 +1352,6 @@
         {
           "name": "cloneWorkbookCell",
           "kind": "value"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/cell-display.ts",
-      "line": 5,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/chart-editor-command-session.ts",
-      "line": 29,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "ResolvedBubbleChartDefinition",
-          "kind": "type"
-        },
-        {
-          "name": "ResolvedBubbleRoleDefinition",
-          "kind": "type"
-        },
-        {
-          "name": "ResolvedBubbleSeriesDefinition",
-          "kind": "type"
         }
       ]
     },
@@ -1588,7 +1370,7 @@
     },
     {
       "file": "packages/session/src/clipboard-actions.ts",
-      "line": 37,
+      "line": 38,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -1647,10 +1429,6 @@
         },
         {
           "name": "WorkbookReferenceMoveError",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
           "kind": "type"
         }
       ]
@@ -1726,47 +1504,8 @@
       ]
     },
     {
-      "file": "packages/session/src/conditional-format-clipboard.ts",
-      "line": 29,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/conditional-format-formulas.ts",
-      "line": 26,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/conditional-format-ranges.ts",
-      "line": 9,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/conditional-format-session.ts",
-      "line": 10,
+      "line": 11,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -1778,26 +1517,18 @@
         {
           "name": "SpreadsheetSettings",
           "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/data-validation-clipboard.ts",
-      "line": 10,
+      "line": 11,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
         {
           "name": "SpreadsheetEngine",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
           "kind": "type"
         }
       ]
@@ -1847,10 +1578,6 @@
           "kind": "type"
         },
         {
-          "name": "DataValidationSourceError",
-          "kind": "type"
-        },
-        {
           "name": "DataValidationWarning",
           "kind": "type"
         },
@@ -1862,7 +1589,7 @@
     },
     {
       "file": "packages/session/src/delimited-text-session.ts",
-      "line": 9,
+      "line": 10,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -1882,52 +1609,18 @@
         {
           "name": "SpreadsheetEngine",
           "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/display-format-menu.ts",
-      "line": 15,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetSettings",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/display-format-menu.ts",
-      "line": 16,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/editor-session.ts",
-      "line": 21,
+      "line": 22,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
         {
           "name": "DataValidationMessageCode",
-          "kind": "type"
-        },
-        {
-          "name": "DataValidationSourceError",
           "kind": "type"
         },
         {
@@ -1941,16 +1634,12 @@
         {
           "name": "SpreadsheetEngine",
           "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/fill-session.ts",
-      "line": 4,
+      "line": 5,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -1974,10 +1663,6 @@
         {
           "name": "WorkbookFillSeriesType",
           "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
         }
       ]
     },
@@ -1990,45 +1675,6 @@
       "bindings": [
         {
           "name": "SpreadsheetEngine",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/filter-header-model.ts",
-      "line": 21,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/filter-menu.ts",
-      "line": 16,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/filter-region.ts",
-      "line": 12,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "WorkbookReadView",
           "kind": "type"
         }
       ]
@@ -2140,7 +1786,7 @@
     },
     {
       "file": "packages/session/src/grid-read-session.ts",
-      "line": 21,
+      "line": 22,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -2155,10 +1801,6 @@
         },
         {
           "name": "SpreadsheetSettings",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
           "kind": "type"
         }
       ]
@@ -2203,20 +1845,12 @@
         {
           "name": "DataValidationMessageCode",
           "kind": "type"
-        },
-        {
-          "name": "DataValidationSourceError",
-          "kind": "type"
-        },
-        {
-          "name": "DataValidationSourceErrorCode",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/index.ts",
-      "line": 67,
+      "line": 69,
       "specifier": "@msheet/workbook",
       "syntax": "export",
       "responsibility": "session-consumer",
@@ -2237,52 +1871,7 @@
     },
     {
       "file": "packages/session/src/index.ts",
-      "line": 72,
-      "specifier": "@msheet/workbook",
-      "syntax": "export",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "PrintMargins",
-          "kind": "type"
-        },
-        {
-          "name": "PrintOrientation",
-          "kind": "type"
-        },
-        {
-          "name": "PrintPaperSize",
-          "kind": "type"
-        },
-        {
-          "name": "PrintScaling",
-          "kind": "type"
-        },
-        {
-          "name": "WorksheetHeaderFooter",
-          "kind": "type"
-        },
-        {
-          "name": "WorksheetHeaderFooterField",
-          "kind": "type"
-        },
-        {
-          "name": "WorksheetHeaderFooterSections",
-          "kind": "type"
-        },
-        {
-          "name": "WorksheetPrintSettings",
-          "kind": "type"
-        },
-        {
-          "name": "WorksheetPrintTitleRange",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/index.ts",
-      "line": 547,
+      "line": 549,
       "specifier": "@msheet/workbook",
       "syntax": "export",
       "responsibility": "session-consumer",
@@ -2387,66 +1976,13 @@
     },
     {
       "file": "packages/session/src/pivot-table-axis-field-read-model.ts",
-      "line": 2,
+      "line": 9,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
-        {
-          "name": "PivotDefinition",
-          "kind": "type"
-        },
-        {
-          "name": "PivotLabelFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotRankFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSortRule",
-          "kind": "type"
-        },
-        {
-          "name": "PivotValueFilter",
-          "kind": "type"
-        },
         {
           "name": "SpreadsheetPivotTable",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/pivot-table-command-validation.ts",
-      "line": 11,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "PivotAggregation",
-          "kind": "type"
-        },
-        {
-          "name": "PivotLabelFilterOperator",
-          "kind": "type"
-        },
-        {
-          "name": "PivotRankFilterDirection",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSortBy",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSortDirection",
-          "kind": "type"
-        },
-        {
-          "name": "PivotValueFilterOperator",
           "kind": "type"
         }
       ]
@@ -2474,35 +2010,11 @@
     },
     {
       "file": "packages/session/src/pivot-table-filter-read-model.ts",
-      "line": 6,
+      "line": 16,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
-        {
-          "name": "PivotAxisItemFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotItemFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotMemberDisplayOptions",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSourceMember",
-          "kind": "type"
-        },
-        {
-          "name": "ResolvedPivotSource",
-          "kind": "type"
-        },
-        {
-          "name": "ResolvedPivotSourceField",
-          "kind": "type"
-        },
         {
           "name": "SpreadsheetPivotTable",
           "kind": "type"
@@ -2511,19 +2023,11 @@
     },
     {
       "file": "packages/session/src/pivot-table-formula-reference.ts",
-      "line": 8,
+      "line": 14,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
-        {
-          "name": "PivotDataQuery",
-          "kind": "type"
-        },
-        {
-          "name": "PivotMemberReference",
-          "kind": "type"
-        },
         {
           "name": "SpreadsheetEngine",
           "kind": "type"
@@ -2532,29 +2036,13 @@
     },
     {
       "file": "packages/session/src/pivot-table-grid-read-model.ts",
-      "line": 4,
+      "line": 9,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
         {
-          "name": "PivotAxisItemFilter",
-          "kind": "type"
-        },
-        {
           "name": "PivotGeneratedCellMatch",
-          "kind": "type"
-        },
-        {
-          "name": "PivotItemFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotStyleId",
-          "kind": "type"
-        },
-        {
-          "name": "PivotTabularCellRole",
           "kind": "type"
         },
         {
@@ -2565,21 +2053,13 @@
     },
     {
       "file": "packages/session/src/pivot-table-manual-grouping.ts",
-      "line": 16,
+      "line": 20,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
         {
-          "name": "PivotDefinition",
-          "kind": "type"
-        },
-        {
           "name": "PivotGeneratedCellMatch",
-          "kind": "type"
-        },
-        {
-          "name": "PivotManualGroupingRule",
           "kind": "type"
         },
         {
@@ -2615,102 +2095,22 @@
         {
           "name": "PivotTableResultState",
           "kind": "type"
-        },
-        {
-          "name": "PivotTabularLayoutCell",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/pivot-table-session.ts",
-      "line": 34,
+      "line": 63,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
         {
-          "name": "PivotAggregation",
-          "kind": "type"
-        },
-        {
-          "name": "PivotAxisItemFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotDateGroupingLevel",
-          "kind": "type"
-        },
-        {
-          "name": "PivotDateGroupingRule",
-          "kind": "type"
-        },
-        {
-          "name": "PivotDefinition",
-          "kind": "type"
-        },
-        {
-          "name": "PivotFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotGrandTotalMode",
-          "kind": "type"
-        },
-        {
           "name": "PivotGeneratedCellMatch",
           "kind": "type"
         },
         {
-          "name": "PivotItemFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotLabelFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotLabelFilterOperator",
-          "kind": "type"
-        },
-        {
-          "name": "PivotMeasure",
-          "kind": "type"
-        },
-        {
-          "name": "PivotMemberNode",
-          "kind": "type"
-        },
-        {
-          "name": "PivotManualGroupingRule",
-          "kind": "type"
-        },
-        {
-          "name": "PivotNumericGroupingRule",
-          "kind": "type"
-        },
-        {
-          "name": "PivotRankFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotRankFilterDirection",
-          "kind": "type"
-        },
-        {
           "name": "PivotRefreshError",
-          "kind": "type"
-        },
-        {
-          "name": "PivotRefreshPolicy",
-          "kind": "type"
-        },
-        {
-          "name": "PivotReportLayout",
-          "kind": "type"
-        },
-        {
-          "name": "PivotValueCalculation",
           "kind": "type"
         },
         {
@@ -2719,62 +2119,6 @@
         },
         {
           "name": "PivotTableResultState",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSortBy",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSortDirection",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSortRule",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSource",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSourceMember",
-          "kind": "type"
-        },
-        {
-          "name": "ResolvedPivotSourceField",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSourceFieldKind",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSubtotalMode",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSubtotalRule",
-          "kind": "type"
-        },
-        {
-          "name": "PivotStyleId",
-          "kind": "type"
-        },
-        {
-          "name": "PivotStyleOptions",
-          "kind": "type"
-        },
-        {
-          "name": "PivotValueFilter",
-          "kind": "type"
-        },
-        {
-          "name": "PivotValueFilterOperator",
-          "kind": "type"
-        },
-        {
-          "name": "ResolvedPivotSource",
           "kind": "type"
         },
         {
@@ -2789,29 +2133,13 @@
     },
     {
       "file": "packages/session/src/pivot-table-source-lifecycle.ts",
-      "line": 22,
+      "line": 30,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
         {
-          "name": "PivotDefinition",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSource",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSourceFieldKind",
-          "kind": "type"
-        },
-        {
           "name": "PivotTableResultState",
-          "kind": "type"
-        },
-        {
-          "name": "ResolvedPivotSource",
           "kind": "type"
         },
         {
@@ -2822,17 +2150,13 @@
     },
     {
       "file": "packages/session/src/print-session.ts",
-      "line": 20,
+      "line": 21,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
         {
           "name": "SpreadsheetEngine",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
           "kind": "type"
         }
       ]
@@ -2856,7 +2180,7 @@
     },
     {
       "file": "packages/session/src/selection-session.ts",
-      "line": 26,
+      "line": 27,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -2884,10 +2208,6 @@
         {
           "name": "WorkbookRangeFillCellMapping",
           "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
         }
       ]
     },
@@ -2906,19 +2226,11 @@
     },
     {
       "file": "packages/session/src/sheet-object-session.ts",
-      "line": 43,
+      "line": 47,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
-        {
-          "name": "ResolvedBubbleRoleDefinition",
-          "kind": "type"
-        },
-        {
-          "name": "ResolvedBubbleSeriesDefinition",
-          "kind": "type"
-        },
         {
           "name": "PivotRefreshError",
           "kind": "type"
@@ -2930,20 +2242,12 @@
         {
           "name": "PivotSlicerMutationTask",
           "kind": "type"
-        },
-        {
-          "name": "PivotSourceFieldKind",
-          "kind": "type"
-        },
-        {
-          "name": "PivotSourceMember",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/sheet-session.ts",
-      "line": 9,
+      "line": 10,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -2954,10 +2258,6 @@
         },
         {
           "name": "SpreadsheetEngine",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
           "kind": "type"
         }
       ]
@@ -2971,10 +2271,6 @@
       "bindings": [
         {
           "name": "DataValidationMessageCode",
-          "kind": "type"
-        },
-        {
-          "name": "DataValidationSourceError",
           "kind": "type"
         },
         {
@@ -2997,7 +2293,7 @@
     },
     {
       "file": "packages/session/src/SpreadsheetSession.ts",
-      "line": 21,
+      "line": 23,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -3088,10 +2384,6 @@
       "responsibility": "session-consumer",
       "bindings": [
         {
-          "name": "createCellDataFromInput",
-          "kind": "value"
-        },
-        {
           "name": "PREPARED_CELL_INPUT_KIND",
           "kind": "value"
         },
@@ -3107,7 +2399,7 @@
     },
     {
       "file": "packages/session/src/text-to-columns-session.ts",
-      "line": 9,
+      "line": 10,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -3131,16 +2423,12 @@
         {
           "name": "SpreadsheetEngine",
           "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
-          "kind": "type"
         }
       ]
     },
     {
       "file": "packages/session/src/toolbar-session.ts",
-      "line": 30,
+      "line": 31,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
@@ -3159,10 +2447,6 @@
         },
         {
           "name": "WorkbookMutationEffect",
-          "kind": "type"
-        },
-        {
-          "name": "WorkbookReadView",
           "kind": "type"
         }
       ]
@@ -3467,6 +2751,19 @@
       ]
     },
     {
+      "file": "packages/workbook-xlsx/src/__tests__/runtime-xlsx-loss-parity.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
       "file": "packages/workbook-xlsx/src/__tests__/runtime-xlsx-table-content.test.ts",
       "line": 2,
       "specifier": "@msheet/workbook",
@@ -3550,7 +2847,7 @@
     },
     {
       "file": "packages/workbook-xlsx/src/__tests__/xlsx-workbook.test.ts",
-      "line": 11,
+      "line": 13,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",

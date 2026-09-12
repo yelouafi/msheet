@@ -5,6 +5,8 @@ import type {
   PivotRankFilter,
   PivotSortRule,
   PivotValueFilter,
+} from "@msheet/core/pivot-definition";
+import type {
   SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import type {

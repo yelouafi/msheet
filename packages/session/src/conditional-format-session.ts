@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
   CellCoord,
   CellFormat,
@@ -10,7 +11,6 @@ import type {
 import type {
   SpreadsheetEngine,
   SpreadsheetSettings,
-  WorkbookReadView,
 } from "@msheet/workbook";
 import {
   isFormulaReferenceInput,
@@ -121,7 +121,7 @@ export type SpreadsheetConditionalFormatPanelFormatSettings = Pick<
 >;
 
 export interface SpreadsheetConditionalFormatPanelViewModel {
-  allRules: readonly WorkbookReadView<ConditionalFormatRule>[];
+  allRules: readonly DeepReadonly<ConditionalFormatRule>[];
   customColors: string[];
   formatSettings: SpreadsheetConditionalFormatPanelFormatSettings;
   pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
@@ -177,7 +177,7 @@ export interface SpreadsheetConditionalFormatSessionApi {
   ): string;
   parseRangeText(text: string, separator?: string): SelectionRange[] | null;
   rulesIntersectRanges(
-    rules: readonly WorkbookReadView<ConditionalFormatRule>[],
+    rules: readonly DeepReadonly<ConditionalFormatRule>[],
     ranges: readonly SelectionRange[],
   ): boolean;
   getPanelViewModel(): SpreadsheetConditionalFormatPanelViewModel;
@@ -194,7 +194,7 @@ export interface SpreadsheetConditionalFormatSessionApi {
     separator?: string,
     editingSheetId?: string | null,
   ): string;
-  getActiveRules(): readonly WorkbookReadView<ConditionalFormatRule>[];
+  getActiveRules(): readonly DeepReadonly<ConditionalFormatRule>[];
   getRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[];
   getFormulaHighlightRefs(input: string): FormulaRef[];
   isFormulaOperandInput(value: string): boolean;
@@ -278,7 +278,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
   }
 
   rulesIntersectRanges(
-    rules: readonly WorkbookReadView<ConditionalFormatRule>[],
+    rules: readonly DeepReadonly<ConditionalFormatRule>[],
     ranges: readonly SelectionRange[],
   ): boolean {
     return conditionalFormatRulesIntersectRanges(rules, ranges);
@@ -333,7 +333,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     };
   }
 
-  getActiveRules(): readonly WorkbookReadView<ConditionalFormatRule>[] {
+  getActiveRules(): readonly DeepReadonly<ConditionalFormatRule>[] {
     const state = this.context.getState();
     return this.context.engine.getSheet(state.activeSheetId)?.conditionalFormats
       ?? EMPTY_CONDITIONAL_FORMAT_RULES;

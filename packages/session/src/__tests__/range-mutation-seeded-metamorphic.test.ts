@@ -3,9 +3,13 @@ import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { coordToLabel } from "@msheet/core/cell-address";
 import {
   createPivotRangeSource,
+} from "@msheet/pivot";
+import {
   SpreadsheetEngine,
-  type PivotDefinition,
 } from "@msheet/workbook";
+import {
+  type PivotDefinition,
+} from "@msheet/core/pivot-definition";
 import { describe, expect, it } from "vitest";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import type {

@@ -1,4 +1,6 @@
-import { createPivotRangeSource } from "@msheet/workbook";
+import {
+  createPivotRangeSource,
+} from "@msheet/pivot";
 import { describe, expect, it } from "vitest";
 import {
   createCutPasteReferenceHarness,

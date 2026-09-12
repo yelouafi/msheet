@@ -52,3 +52,43 @@ it("charges sparse index traversal even when every visited row has no selected c
     createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 100})))).toThrow("maxExpressionSteps");
   expect(readNonBlankCells(source, ranges, 10, createCalculationBudget(resolveCalculationLimits()))).toEqual([]);
 });
+
+it("filters presentation candidates without losing changed or retained sparse subtrees", async () => {
+  const runtime = createWorkbookRuntime({rows: 2000, cols: 3}, () => {}), sheetId = "sheet-1";
+  await runtime.execute({kind: "cells.write", sheetId, writes: Array.from({length: 2000}, (_, row) => ({row, col: 0, input: String(row)}))});
+  const range = {start: {row: 0, col: 0}, end: {row: 1999, col: 2}};
+  const filter = {formatFields: ["wrapStyle", "fontSize"] as const, multilineText: true, multilineDisplayFormat: true};
+  const before = runtime.snapshot();
+  expect(before.nonBlankCells(sheetId, [range], 1, filter)).toEqual([]);
+  await runtime.execute({kind: "workbook.batch", commands: [
+    {kind: "cells.formatRanges", sheetId, ranges: [{start: {row: 1000, col: 0}, end: {row: 1000, col: 0}}], format: {wrapStyle: "wrap"}},
+    {kind: "cells.write", sheetId, writes: [{row: 1999, col: 1, input: "first\nsecond"}, {row: 0, col: 2, input: "=B2000"}]},
+  ]});
+  const after = runtime.snapshot(), selected = after.nonBlankCells(sheetId, [range], undefined, filter);
+  expect(selected.map(({row, col}) => [row, col])).toEqual([[0, 2], [1000, 0], [1999, 1]]);
+  expect(selected).toEqual(after.nonBlankCells(sheetId, [range]).filter(({cell}) => cell.format?.wrapStyle !== undefined
+    || typeof cell.value === "string" && cell.value.includes("\n")));
+  expect(before.nonBlankCells(sheetId, [range], 1, filter)).toEqual([]);
+  expect(() => after.nonBlankCells(sheetId, [range], 2, filter)).toThrow(CalculationLimitError);
+  await runtime.execute({kind: "cells.clearAll", sheetId, ranges: [range]});
+  expect(runtime.snapshot().nonBlankCells(sheetId, [range], 1, filter)).toEqual([]);
+  expect(after.nonBlankCells(sheetId, [range], undefined, filter)).toEqual(selected);
+  const included = before.nonBlankCells(sheetId, [range], 1, {...filter, includeRanges: [{start: {row: 1900, col: 0}, end: {row: 1900, col: 0}}]});
+  expect(included).toEqual([{row: 1900, col: 0, cell: before.cell(sheetId, {row: 1900, col: 0})}]);
+  expect(() => before.nonBlankCells(sheetId, [range], 1, {...filter, includeRanges: [{start: {row: 2000, col: 0}, end: {row: 2000, col: 0}}]})).toThrow();
+  runtime.dispose();
+});
+
+
+it("keeps a narrow filtered read bounded when unrelated sparse cells are numerous", async () => {
+  const {CellEditor} = await import("../internal/cell-store");
+  const {createNonBlankCellFilter} = await import("../nonblank-cell-filter");
+  const {readNonBlankCells} = await import("../read-nonblank-cells");
+  const {createCalculationBudget, resolveCalculationLimits} = await import("../model/calculation-limits");
+  const authored = new CellEditor<import("../model/workbook").AuthoredCell>(null);
+  for (let row = 0; row < 2000; row++) authored.set(row, 0, {content: {kind: "literal", input: "1", value: {kind: "number", value: 1}}});
+  const source = {cells: authored.finish().cells, calculated: null};
+  const budget = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 200}));
+  const filter = createNonBlankCellFilter(source, {formatFields: ["fontFamily"]}, budget, {rows: 2000, columns: 3});
+  expect(readNonBlankCells(source, [{start: {row: 1000, col: 0}, end: {row: 1000, col: 0}}], 1, budget, filter)).toEqual([]);
+});

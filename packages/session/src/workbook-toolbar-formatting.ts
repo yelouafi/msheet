@@ -7,6 +7,24 @@ import { resolveNumericSeparators } from "@msheet/core/numeric";
 import { buildCurrencyDisplayFormat, DISPLAY_FORMAT_PERCENT } from "@msheet/formula/display-format";
 import type { CellFormattingPatch } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
+import { SpreadsheetError } from "@msheet/core/errors";
+import { DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL, formatDisplayFormatPreview } from "./display-format-menu";
+
+/** A draft format never mutates the selected cell or creates history. */
+export function getWorkbookNumberFormatPreviewReadModel(snapshot: WorkbookSessionSnapshot, pattern: string) {
+  const {workbook, selection, activeSheetId} = snapshot;
+  const anchor = resolveMergeAnchor(workbook.sheet(activeSheetId), selection.activeCell);
+  const stored = workbook.cell(activeSheetId, anchor);
+  const source = stored && stored.input.trim() !== "" ? stored : undefined;
+  const value = source?.value;
+  const cell = source ? {input: source.input,
+    value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value ?? null}
+    : DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL;
+  const settings = workbook.settings, separators = resolveNumericSeparators(settings);
+  return ownData({sourceLabel: source ? coordToLabel(anchor) : undefined, input: cell.input,
+    display: formatDisplayFormatPreview(cell, pattern, settings.locale, settings.dateOrderPreference,
+      separators.decimalSeparator, separators.thousandsSeparator, settings.functionLanguage)});
+}
 
 /** Formatting meaning from one captured version. Relative commands remain
  * relative until session dispatch, so queued toggles and decimal steps compose. */

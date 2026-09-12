@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import type { RectBounds } from "@msheet/core/bounds";
 import {
   formatTemporalInput,
@@ -13,7 +14,7 @@ import type {
   WorksheetFilterSort,
   WorksheetFilterValue,
 } from "@msheet/core/types";
-import type { WorkbookReadView } from "@msheet/workbook";
+
 import {
   getWorksheetFilterCriterionKey,
   getWorksheetFilterValueKey,
@@ -24,7 +25,7 @@ import { resolveBooleanLiteral } from "@msheet/formula/localization";
 export type FilterColumnValueType = "text" | "number" | "date" | "boolean";
 
 export type FilterCellDisplayResolver = (
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
 ) => string;
 
 export interface FilterHeaderColumnModel {

@@ -32,7 +32,11 @@ const BUDGETS = Object.freeze({
   // add 1,406 gzip bytes; measured total 1,093,627 bytes.
   // Selection summaries, general number-format controls and retained Pivot
   // member formats add 514 gzip bytes; measured total 1,094,141 bytes.
-  totalJavaScriptGzipBytes: 1_094_500,
+  // Custom-format active-cell/sample preview adds 202 gzip bytes; measured
+  // total 1,094,603 bytes. Source startup diagnostics are development-only.
+  // Automatic row sizing, atomic measurement preparation and sparse candidate
+  // caching add 3,643 gzip bytes. Measured total: 1,097,988 bytes.
+  totalJavaScriptGzipBytes: 1_099_000,
   largestCssBytes: 75_000,
 });
 

@@ -61,3 +61,7 @@ export type {WorkbookPreparationScheduler} from "./preparation-scheduler";
 export type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell-shift-availability";
 
 export type {WorkbookCommandFeedback, WorkbookDuplicateRemovalResult} from "./command-feedback";
+
+export type {WorkbookRowHeightResolver, WorkbookResolvedRowHeights, WorkbookAutomaticRowHeight} from "./row-height-resolver";
+
+export type {WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";

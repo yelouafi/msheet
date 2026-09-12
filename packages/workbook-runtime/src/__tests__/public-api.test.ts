@@ -8,7 +8,7 @@ it("exports only semantic factories, document validation, range document adapter
   expect(Object.keys(validation)).toEqual(["validateWorkbookDocument"]);
   expect(validation.validateWorkbookDocument).toBe(api.validateWorkbookDocument);
   const runtime: WorkbookRuntime = api.createWorkbookRuntime({}, () => {});
-  expect(Object.keys(runtime).sort()).toEqual(["cancelPendingCommands", "checkCellShift", "dispose", "execute", "pendingCommandCount", "restore", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
+  expect(Object.keys(runtime).sort()).toEqual(["attachRowHeightResolver", "cancelPendingCommands", "checkCellShift", "dispose", "execute", "pendingCommandCount", "restore", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
   expect(Object.getPrototypeOf(runtime)).toBe(Object.prototype);
   expect(Object.isFrozen(runtime)).toBe(true);
   expect(runtime).not.toHaveProperty("read");

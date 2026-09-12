@@ -1,0 +1,30 @@
+{
+  "bun": "1.3.12",
+  "platform": "darwin",
+  "arch": "arm64",
+  "rows": 50000,
+  "formulas": 50000,
+  "occupiedCells": 100000,
+  "method": "One isolated headless process. Seed before attaching the resolver; first edit populates sparse candidate caches, second edit reuses unchanged immutable subtrees. Both calculated results, absent dimension overrides, one history entry per edit and undo/redo are checked. No DOM measurement or browser responsiveness claim; individual timings are observations, not statistical bounds.",
+  "observations": [
+    {
+      "stage": "cold",
+      "measurementMs": 144.32137499999953,
+      "commandMs": 147.36104200000045
+    },
+    {
+      "stage": "warm",
+      "measurementMs": 0.1272499999995489,
+      "commandMs": 1.1867080000001806
+    }
+  ],
+  "sourceSha256": {
+    "packages/renderer/src/workbook-row-height-resolver.ts": "a7b4ef5f3eabc3e8e124456cd314d3f04b6fb55dcc0ef08173578d27992008f4",
+    "packages/renderer/benchmarks/automatic-row-height.ts": "83fb7adfd090bf963c3e25d770e480129f8cf8600f446db3144362b53efbc989",
+    "packages/workbook-runtime/src/nonblank-cell-filter.ts": "fc096f26d18a45846d0d8d63fb92be7d98f354c278bb87380a40c0253ddc3582",
+    "packages/workbook-runtime/src/read-nonblank-cells.ts": "4c89fe5c14b37b31d78bb328e300fda5f676b313f1db11a82ecdcad08b62a60e",
+    "packages/workbook-runtime/src/WorkbookRuntime.ts": "93acab690c2ecbb03aa23e94f57e5abc263dcefeb823a32e6fbc00811ecf9558",
+    "packages/workbook-runtime/src/prepare-resolved-row-heights.ts": "32a9184f69c3246cf66285c9be915d3660a061eea7367e8180b22e0c6677f204",
+    "packages/workbook-runtime/src/create-workbook-snapshot.ts": "e4eec893bad669b72c200d33d30c6509363dd7d6ca38a93566484cd7c4e5737b"
+  }
+}

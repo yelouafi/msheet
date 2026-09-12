@@ -25,7 +25,7 @@ export { summarizeStatusBarCells, type StatusBarCellSample } from "./status-bar-
 export { getWorkbookStatusBarReadModel } from "./workbook-status-bar";
 export { getWorkbookSheetTabsReadModel, getWorkbookSheetTabColorReadModel, getWorkbookMoveCopySheetReadModel } from "./workbook-sheet-read-models";
 
-export { getWorkbookToolbarFormattingReadModel } from "./workbook-toolbar-formatting";
+export { getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel } from "./workbook-toolbar-formatting";
 
 export { getWorkbookToolbarBordersReadModel } from "./workbook-toolbar-borders";
 
@@ -234,3 +234,7 @@ export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadMode
 export {getWorkbookPivotFieldDragReadModel, type WorkbookPivotFieldDragSource} from "./workbook-pivot-field-drag";
 
 export {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu} from "./workbook-pivot-report-filter";
+
+export type {WorkbookRowHeightResolver, WorkbookAutomaticRowHeight, WorkbookResolvedRowHeights} from "@msheet/workbook-runtime";
+
+export {getWorkbookCellTextReadModel} from "./workbook-cell-read-model";

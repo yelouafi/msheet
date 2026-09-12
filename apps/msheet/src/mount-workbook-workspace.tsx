@@ -1,4 +1,3 @@
-import {loadLegacyWorkbookSave} from "./browser-persistence/legacy-workbook-save";
 import {loadPersistedDisplayLanguage, savePersistedDisplayLanguage} from "./store/display-language-persistence";
 import type {WorkbookFileFormat} from "./workbook-file-formats";
 import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
@@ -15,16 +14,13 @@ import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "./bro
 import {createPivotComputationWorkerExecutor} from "./workers/pivot-computation-worker-executor";
 import {createNativeWorkbookExporter} from "./workers/native-export-worker";
 
-/** Migration host saves native v2 separately, retaining the original legacy record. */
+/** Own the current native autosave and replace complete runtime sessions. */
 export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   const report = (error: unknown) => console.error(error);
   const key = "workbook-runtime-v2-autosave";
   const backend = typeof indexedDB !== "undefined"
     ? new IndexedDbPersistenceBackend(indexedDB, key)
     : new LocalStoragePersistenceBackend(localStorage, key);
-  const legacyBackend = typeof indexedDB !== "undefined"
-    ? new IndexedDbPersistenceBackend(indexedDB)
-    : new LocalStoragePersistenceBackend(localStorage, "msheet-data");
   let displayLanguage = loadPersistedDisplayLanguage();
   let state: WorkbookPersistenceState = "idle";
   let render = () => {};
@@ -33,15 +29,15 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   let workbookName = getWorkbookIdentity().name ?? undefined;
   let fileNotice: WorkbookFileNotice | undefined;
   const exporter = typeof Worker === "undefined" ? undefined : createNativeWorkbookExporter();
+  if (import.meta.env.DEV) performance.mark("msheet:persistence-open-start");
   const persistence = await openPersistedWorkbookSession({backend,
     exportDocument: exporter?.exportDocument,
     createPivotExecutor: () => createPivotComputationWorkerExecutor(),
     createPreparationScheduler: createWorkbookPreparationScheduler,
-    loadLegacy: () => loadLegacyWorkbookSave(legacyBackend, localStorage),
     runtime: {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError: report,
     onState: next => {state = next; queueMicrotask(() => {if (!disposed && !opening) render();});}})
     .catch(error => {exporter?.dispose(); throw error;});
-  legacyMigrated = persistence.migratedLegacy;
+  if (import.meta.env.DEV) performance.mark("msheet:persistence-open-end");
   let session = persistence.session;
   const watchName = () => {
     let previous = session.snapshot().workbook.settings.workbookName;
@@ -99,6 +95,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
     if (state === "saving" || state === "error" || session.snapshot().pendingCommandCount > 0) {event.preventDefault(); event.returnValue = "";}
   };
   window.addEventListener("beforeunload", beforeUnload);
+  if (import.meta.env.DEV) performance.mark("msheet:initial-render-requested");
   render();
   return () => {
     if (disposed) return;

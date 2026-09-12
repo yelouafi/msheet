@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import {coordInPrintRegionOrTitles, mergeIntersectsPrintRegionOrTitles, mergeHasVisibleAxes} from "./print-regions";
 import { legacyChartPointData } from "./legacy-chart-point-data";
 import {
@@ -17,7 +18,7 @@ import type {
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
 } from "@msheet/core/types";
-import type { SpreadsheetEngine, WorkbookReadView } from "@msheet/workbook";
+import type {SpreadsheetEngine} from "@msheet/workbook";
 import {
   createCellDisplayResolver,
   getCellDisplayTextAlign,
@@ -101,7 +102,7 @@ export interface PrintSessionContext {
     row: number,
     col: number,
     context: CellReadContext,
-  ): WorkbookReadView<CellData> | undefined;
+  ): DeepReadonly<CellData> | undefined;
   withDocumentHistoryResult<T>(
     action: () => T,
     shouldRecord?: (result: T) => boolean,

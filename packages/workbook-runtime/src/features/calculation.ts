@@ -148,8 +148,12 @@ export function* planCalculation(input: {
       if (dependencies.visibility.length) selected.include({sheetId, row, col});
     }
   }
-  if (input.full) for (const [sheetId, store] of Object.entries(programs)) for (const [row, col] of storedCells(store)) selected.include({ sheetId, row, col });
+  if (input.full) for (const [sheetId, store] of Object.entries(programs)) for (const [row, col] of storedCells(store)) {
+    if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
+    selected.include({ sheetId, row, col });
+  }
   for (const [sheetId, changes] of Object.entries(input.changes)) for (const change of changes) {
+    if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
     selected.include({ sheetId, row: change.row, col: change.col });
     selected.invalidate({ sheet: input.sheets[sheetId].name, top: change.row, bottom: change.row, left: change.col, right: change.col }, true);
   }
@@ -161,29 +165,36 @@ export function* planCalculation(input: {
       selected.invalidate({sheet: input.sheets[id].name, top: bounds.topLeft.row, left: bounds.topLeft.col, bottom: bounds.bottomRight.row, right: bounds.bottomRight.col}, false);
     }
   }
-  function cleanProjection() {
+  function* cleanProjection() {
     const clean = new Map<string, CellEditor<CalculatedCell>>();
     for (const sheetId of Object.keys(input.sheets)) clean.set(sheetId, new CellEditor(input.previousCells[sheetId] ?? null));
     // Clear only the previous formula projection, including removed formulas.
     for (const key of selected.dirty) {
+      if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
       const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
       if (!readStoredCell(input.previousPrograms[sheetId] ?? null, row, col).present) continue;
       const editor = clean.get(sheetId);
       if (!editor) continue;
       const previous = editor.read(row, col);
       if (previous.present && previous.value.spill?.kind === "anchor") {
-        for (let r = 0; r < previous.value.spill.height; r++) for (let c = 0; c < previous.value.spill.width; c++) editor.delete(row + r, col + c);
+        for (let r = 0; r < previous.value.spill.height; r++) for (let c = 0; c < previous.value.spill.width; c++) {
+          if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
+          editor.delete(row + r, col + c);
+        }
       } else editor.delete(row, col);
     }
     for (const [sheetId, changes] of Object.entries(input.changes)) {
       const editor = clean.get(sheetId)!;
       for (const change of changes) {
+        if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
         if (change.after.present && change.after.value.content.kind === "literal") {
           editor.set(change.row, change.col, { value: change.after.value.content.value });
         } else editor.delete(change.row, change.col);
       }
     }
-    return Object.fromEntries([...clean].map(([id, editor]) => [id, editor.finish().cells]));
+    const cells: Record<string, CellStore<CalculatedCell>> = {};
+    for (const [id, editor] of clean) cells[id] = (yield* editor.planFinish()).cells;
+    return cells;
   }
   let aliases = previousAliases;
   // Once evaluation proves a cycle, removing its failed spill must not make
@@ -194,7 +205,7 @@ export function* planCalculation(input: {
   for (let pass = 0; pass <= selected.dirty.size + 1; pass++) {
     const passDirty = new Set(selected.dirty);
     const passDirtyCount = passDirty.size;
-    const editors = new Map(Object.entries(cleanProjection()).map(([id, cells]) => [id, new CellEditor<CalculatedCell>(cells)]));
+    const editors = new Map(Object.entries(yield* cleanProjection()).map(([id, cells]) => [id, new CellEditor<CalculatedCell>(cells)]));
     const states = new Map<string, "evaluating" | "done">();
     const activePath: string[] = [];
     const observed = new Map<string, CalculationReads>();

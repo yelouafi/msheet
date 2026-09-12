@@ -72,6 +72,20 @@ it("can abandon a paused calculation without evaluating remaining formulas or pu
   runtime.dispose();
 });
 
+it("can cancel initial preparation before invoking any formula implementation", async () => {
+  const {runtime, calls, input} = await fixture();
+  const before = runtime.read(), document = runtime.snapshot().document();
+  const plan = planCalculation(input());
+  expect(plan.next().done).toBe(false);
+  expect(calls).toHaveLength(0);
+  plan.return(undefined as never);
+  expect(plan.next().done).toBe(true);
+  expect(runtime.read()).toBe(before);
+  expect(runtime.snapshot().document()).toEqual(document);
+  expect(calls).toHaveLength(0);
+  runtime.dispose();
+});
+
 it("resumes compilation checkpoints before evaluating newly authored formula programs", async () => {
   const {runtime, calls, input} = await fixture();
   const source = input();

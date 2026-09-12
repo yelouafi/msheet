@@ -21,10 +21,14 @@ import {
 } from "@msheet/pivot";
 import type {
   PivotDefinition,
+} from "@msheet/core/pivot-definition";
+import type {
   PivotSource,
   PivotSourceFieldKind,
-  PivotTableResultState,
   ResolvedPivotSource,
+} from "@msheet/pivot";
+import type {
+  PivotTableResultState,
   SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import {

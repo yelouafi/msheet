@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
   CellCoord,
   DataValidationRule,
@@ -7,7 +8,7 @@ import type {
 } from "@msheet/core/types";
 import type { MoveFormulaReferenceOptions } from "@msheet/formula-language";
 import {cloneDataValidationRule} from "@msheet/data-validation";
-import {type SpreadsheetEngine, type WorkbookReadView} from "@msheet/workbook";
+import {type SpreadsheetEngine} from "@msheet/workbook";
 import type { SpreadsheetClipboard } from "./clipboard";
 import { offsetRange } from "./conditional-format-ranges";
 import {
@@ -60,7 +61,7 @@ function getAbsoluteClipboardRanges(
 }
 
 export function getClipboardDataValidationRules(
-  sheet: WorkbookReadView<Worksheet>,
+  sheet: DeepReadonly<Worksheet>,
   selection: SelectionState,
 ): DataValidationRule[] {
   // Capture is pure and returns owned clones.

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { getSheetTabsReadModel, getSheetTabColorReadModel, getSheetVisibilityReadModel, getMoveCopySheetReadModel,
   type SheetReadMetadata, type SpreadsheetSheetTabsViewModel, type SpreadsheetSheetTabColorReadModel,
   type SpreadsheetSheetVisibilityReadModel, type SpreadsheetMoveCopySheetReadModel } from "./sheet-read-models";
@@ -9,7 +10,6 @@ import { renameSheetRefsInFormula } from "@msheet/formula-language";
 import type {
   SpreadsheetDocumentState,
   SpreadsheetEngine,
-  WorkbookReadView,
 } from "@msheet/workbook";
 
 export type SpreadsheetSheetTabCommand =
@@ -87,7 +87,7 @@ export interface SheetSessionContext {
   readonly engine: SpreadsheetEngine;
   buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId: string): SelectionState;
   dismissClipboardOverlay(): void;
-  getDocumentState(): WorkbookReadView<SpreadsheetDocumentState>;
+  getDocumentState(): DeepReadonly<SpreadsheetDocumentState>;
   getState(): SheetSessionState;
   isFormulaMode(): boolean;
   resetEditingState(sheetId: string): SheetSessionStatePatch;

@@ -3,12 +3,16 @@ import type { CellCoord } from "@msheet/core/types";
 import {PivotSourceResolutionError} from "@msheet/pivot";
 import type {
   PivotAxisItemFilter,
-  PivotGeneratedCellMatch,
   PivotItemFilter,
   PivotStyleId,
-  PivotTabularCellRole,
+} from "@msheet/core/pivot-definition";
+import type {
+  PivotGeneratedCellMatch,
   SpreadsheetEngine,
 } from "@msheet/workbook";
+import type {
+  PivotTabularCellRole,
+} from "@msheet/pivot";
 import {
   createPivotTableAxisFieldReadModel,
   type SpreadsheetPivotTableAxisFieldReadModel,

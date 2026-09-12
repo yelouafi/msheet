@@ -30,7 +30,7 @@ import type {
   ResolvedBubbleChartDefinition,
   ResolvedBubbleRoleDefinition,
   ResolvedBubbleSeriesDefinition,
-} from "@msheet/workbook";
+} from "@msheet/charts";
 import type {
   ChartEditorCommandContext,
   SpreadsheetChartAxisKey,

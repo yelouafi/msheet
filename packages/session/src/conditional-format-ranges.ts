@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { normalizeBounds, doBoundsIntersect, type RectBounds } from "@msheet/core/bounds";
 import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
 import type {
@@ -6,7 +7,6 @@ import type {
   ConditionalFormatRule,
   SelectionRange,
 } from "@msheet/core/types";
-import type { WorkbookReadView } from "@msheet/workbook";
 
 export interface ConditionalFormatGridConfig {
   rows: number;
@@ -98,7 +98,7 @@ export function normalizeConditionalFormatRanges(
 }
 
 export function conditionalFormatRulesIntersectRanges(
-  rules: readonly WorkbookReadView<ConditionalFormatRule>[],
+  rules: readonly DeepReadonly<ConditionalFormatRule>[],
   ranges: readonly SelectionRange[],
 ): boolean {
   if (rules.length === 0 || ranges.length === 0) return false;

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
 import type {
@@ -12,7 +13,6 @@ import type {
   DataValidationWarning,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
-  WorkbookReadView,
 } from "@msheet/workbook";
 
 import {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError} from "@msheet/core/text-to-columns";
@@ -127,7 +127,7 @@ export interface TextToColumnsSessionContext {
   buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId: string): SelectionState;
   dismissClipboardOverlay(): void;
   engine: SpreadsheetEngine;
-  getDocumentState(): WorkbookReadView<SpreadsheetDocumentState>;
+  getDocumentState(): DeepReadonly<SpreadsheetDocumentState>;
   getState(): TextToColumnsSessionState;
   resetEditingState(sheetId: string): TextToColumnsSessionStatePatch;
   setDataValidationFeedback(warning: DataValidationWarning | null): void;
@@ -224,7 +224,7 @@ function normalizeDialogInput(
   };
 }
 
-function getCellText(cell: WorkbookReadView<CellData> | undefined): string {
+function getCellText(cell: DeepReadonly<CellData> | undefined): string {
   if (!cell) return "";
   if (
     typeof cell.value === "string"
@@ -236,7 +236,7 @@ function getCellText(cell: WorkbookReadView<CellData> | undefined): string {
   return cell.input;
 }
 
-function hasCellContent(cell: WorkbookReadView<CellData> | undefined): boolean {
+function hasCellContent(cell: DeepReadonly<CellData> | undefined): boolean {
   return Boolean(cell && (cell.input !== "" || cell.value !== null));
 }
 
@@ -649,7 +649,7 @@ export class TextToColumnsSessionFacet implements SpreadsheetTextToColumnsSessio
 }
 
 function isEquivalentOrdinaryCell(
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   input: string,
   isGenerated: boolean,
 ): boolean {

@@ -593,6 +593,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
 
 export interface PrintPreviewViewProps {
   onClose: () => void;
+  returnFocusToGrid?: () => void;
   displayLanguage?: DisplayLanguageSetting;
   settingsDisabled?: boolean;
   pending?: boolean;
@@ -608,7 +609,7 @@ export interface PrintPreviewViewProps {
 }
 
 export function PrintPreviewView({
-  onClose, actions, activeSettings, readModel, viewModel, displayLanguage, settingsDisabled, pending, error,
+  onClose, returnFocusToGrid, actions, activeSettings, readModel, viewModel, displayLanguage, settingsDisabled, pending, error,
 }: PrintPreviewViewProps) {
   const strings = getUiStrings(displayLanguage), {t} = strings;
   const updateSettings = actions.updateActiveSheetSettings;
@@ -616,6 +617,8 @@ export function PrintPreviewView({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const returnFocusRef = useRef(returnFocusToGrid);
+  returnFocusRef.current = returnFocusToGrid;
   const close = useCallback(() => onCloseRef.current(), []);
   const previewAvailable = activeSettings !== undefined;
 
@@ -644,8 +647,7 @@ export function PrintPreviewView({
           previousFocus.focus();
           return;
         }
-        const grid = document.querySelector('[data-testid="grid-root"]');
-        if (grid instanceof HTMLElement) grid.focus();
+        returnFocusRef.current?.();
       });
     };
   }, [close, previewAvailable]);

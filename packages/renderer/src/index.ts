@@ -479,3 +479,5 @@ export {createWorkbookPivotMemberOverlays, type WorkbookPivotMemberOverlayViewMo
 export {createWorkbookPivotFieldOverlays, type WorkbookPivotFieldOverlayViewModel} from "./workbook-pivot-field-overlay";
 
 export type {WorkbookPivotReportFilterOverlayViewModel} from "./workbook-pivot-report-filter-overlay";
+
+export {createWorkbookRowHeightResolver, type WorkbookRowHeightMeasurementHost, type WorkbookTextMeasurementViewModel} from "./workbook-row-height-resolver";

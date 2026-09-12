@@ -2,7 +2,7 @@
 import {cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement print preview must not load the legacy store.");});
-import {createWorkbookSession} from "@msheet/session";
+import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookPrintPreview} from "../WorkbookPrintPreview";
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 it("blocks printing an oversized preview and recovers when the scope is reduced", async () => {

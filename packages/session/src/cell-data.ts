@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import type {
   CellData,
@@ -8,11 +9,10 @@ import {
   areWorkbookCellFormatsEqual,
   areWorkbookCellsEqual,
   cloneWorkbookCell,
-  type WorkbookReadView,
 } from "@msheet/workbook";
 
 export function cloneCellData(
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
 ): CellData | undefined {
   return cell ? cloneWorkbookCell(cell) : undefined;
 }
@@ -28,16 +28,16 @@ export function areCellFormatsEqual(left?: CellFormat, right?: CellFormat): bool
 }
 
 export function areCellDataEqual(
-  left: WorkbookReadView<CellData> | undefined,
-  right: WorkbookReadView<CellData> | undefined,
+  left: DeepReadonly<CellData> | undefined,
+  right: DeepReadonly<CellData> | undefined,
 ): boolean {
   return areWorkbookCellsEqual(left, right);
 }
 
 export function getStableCellData(
-  previous: WorkbookReadView<CellData> | undefined,
-  next: WorkbookReadView<CellData> | undefined,
-): WorkbookReadView<CellData> | undefined {
+  previous: DeepReadonly<CellData> | undefined,
+  next: DeepReadonly<CellData> | undefined,
+): DeepReadonly<CellData> | undefined {
   return areWorkbookCellsEqual(previous, next)
     ? previous
     : next ? cloneWorkbookCell(next) : undefined;

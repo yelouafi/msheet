@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createWorkbookSession } from "../workbook-session";
-import { getWorkbookCellReadModel } from "../workbook-cell-read-model";
+import { getWorkbookCellReadModel, getWorkbookCellTextReadModel } from "../workbook-cell-read-model";
 const sheetId = "sheet-1", cell = {row: 0, col: 0};
 
 it("reads localized calculated values and conditional formatting from the captured version", async () => {
@@ -87,4 +87,20 @@ it("exposes checkbox toggle availability separately from its value during editin
   expect(getWorkbookCellReadModel(before, cell).checkbox?.canToggle).toBe(true);
   session.cancelEdit(); expect(getWorkbookCellReadModel(session.snapshot(), cell).checkbox?.canToggle).toBe(true);
   session.dispose();
+});
+
+
+it("reads candidate text with shared display semantics independently of editing", async () => {
+  const session = createWorkbookSession({rows: 5, cols: 5}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [{...cell, input: "1234.5"}]});
+  await session.execute({kind: "cells.formatRanges", sheetId, ranges: [{start: cell, end: cell}], format: {displayFormat: "0.00", fontSize: 24}});
+  await session.execute({kind: "cells.merge", sheetId, range: {start: cell, end: {row: 0, col: 1}}, mode: "all", coveredContent: "reject"});
+  const workbook = session.snapshot().workbook, text = getWorkbookCellTextReadModel(workbook, sheetId, cell);
+  const rendered = getWorkbookCellReadModel(session.snapshot(), cell);
+  expect(text).toMatchObject({cell: rendered.cell, display: rendered.display, bounds: rendered.bounds,
+    textAlign: rendered.textAlign, textColor: rendered.textColor, isCovered: false});
+  expect(text.display.text).toBe("1234.50");
+  session.beginEdit("draft"); expect(getWorkbookCellTextReadModel(workbook, sheetId, cell)).toEqual(text);
+  expect(getWorkbookCellTextReadModel(workbook, sheetId, {row: 0, col: 1})).toMatchObject({isCovered: true, display: text.display, bounds: text.bounds});
+  expect(Object.isFrozen(text.cell?.format)).toBe(true); session.dispose();
 });

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { getSelectionBounds } from "@msheet/core/selection";
@@ -26,7 +27,7 @@ import {
   cloneConditionalFormatRule,
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
-import type { WorkbookReadView } from "@msheet/workbook";
+
 import type { SpreadsheetClipboard } from "./clipboard";
 import { isSpreadsheetClipboardCellBlank } from "./clipboard";
 import {
@@ -150,7 +151,7 @@ function getAbsoluteClipboardRanges(
 }
 
 export function getClipboardConditionalFormatRules(
-  sheet: WorkbookReadView<Worksheet>,
+  sheet: DeepReadonly<Worksheet>,
   selection: SelectionState,
   functionRegistry?: FormulaFunctionRegistryReadView,
 ): ConditionalFormatRule[] {

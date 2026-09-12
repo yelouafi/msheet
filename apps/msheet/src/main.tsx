@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 
+if (import.meta.env.DEV) performance.mark("msheet:entry");
 const root = createRoot(document.getElementById("root")!);
 
 function StartupError() {
@@ -13,6 +14,7 @@ function StartupError() {
 }
 
 function showStartupError(error: unknown) {
+  if (import.meta.env.DEV) performance.mark("msheet:startup-error");
   console.error(error);
   root.render(
     <StrictMode>
@@ -23,6 +25,7 @@ function showStartupError(error: unknown) {
 
 async function start() {
   const {mountWorkbookWorkspace} = await import("./mount-workbook-workspace");
+  if (import.meta.env.DEV) performance.mark("msheet:workspace-module-loaded");
   const dispose = await mountWorkbookWorkspace(root);
   import.meta.hot?.dispose(dispose);
 }

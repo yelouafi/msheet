@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import {
   createConditionalFormatEvaluationCache,
   getEffectiveCellData,
@@ -6,7 +7,7 @@ import type {
   CellCoord,
   SelectionState,
 } from "@msheet/core/types";
-import type {CellWrite, CellWriteResult, SpreadsheetDocumentState, SpreadsheetEngine, WorkbookReadView} from "@msheet/workbook";
+import type {CellWrite, CellWriteResult, SpreadsheetDocumentState, SpreadsheetEngine} from "@msheet/workbook";
 import type {DelimitedTextDelimiter} from "@msheet/core/delimited-text";
 import {serializeDelimitedText} from "@msheet/core/delimited-text";
 import { createCellDisplayResolver } from "./cell-display";
@@ -56,7 +57,7 @@ export interface DelimitedTextSessionContext {
   readonly engine: SpreadsheetEngine;
   buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId: string): SelectionState;
   dismissClipboardOverlay(): void;
-  getDocumentState(): WorkbookReadView<SpreadsheetDocumentState>;
+  getDocumentState(): DeepReadonly<SpreadsheetDocumentState>;
   getState(): DelimitedTextSessionState;
   resetEditingState(sheetId: string): DelimitedTextSessionStatePatch;
   setSelectionFocus(coord: CellCoord, sheetId: string): void;

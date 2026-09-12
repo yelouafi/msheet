@@ -286,3 +286,72 @@ and 57.37 seconds after, so no end-to-end speedup is claimed. Observed task gaps
 remain 293–679 ms after the change. This is a small reduction in preparation
 cost, not closure of the responsiveness gate. Raw samples, source fingerprints,
 commands and limitations are in [ownership-2026-09-10.json](ownership-2026-09-10.json).
+
+## Formula preparation cleanup scheduling — 2026-09-12
+
+Full formula selection, changed-cell invalidation and projection cleanup now
+share the calculation generator's 128-item checkpoints. Cleanup also uses the
+existing resumable cell-editor finalization. The input snapshot remains retained
+and no intermediate projection is published.
+
+One isolated 50,000-formula browser sample per version passed all seven command
+results and exact undo/redo checks. Worst task gaps for move/write/copy/sort fell
+from 902/691/782/749 ms to 318/309/340/297 ms. The complete browser test took
+69.12 seconds before and 68.11 seconds after. These are local observations, not
+statistical latency or throughput guarantees. Insert and fill still reached
+about 720 ms, and recalculate's worst gap increased from 330 to 378 ms in this
+sample, so the responsiveness gate remains open. Inputs, fingerprints and raw
+measurements are in [cleanup-scheduling-2026-09-12.json](cleanup-scheduling-2026-09-12.json).
+
+### Fill preparation without local tables (2026-09-12)
+
+Fill avoids collecting and sorting sparse target coordinates for table inference
+when its worksheet has no tables. A temporary checkpoint probe located a 429 ms
+segment between fill cell finalization and calculation preparation; the trace
+cannot isolate the individual costs in that segment. All instrumentation was
+removed. The uninstrumented 50,000-formula run passed seven operations and exact
+history checks. Fill's worst observed task gap was 463 ms versus 723 ms in the
+preceding cleanup sample. Other timings vary; these observations do not establish
+statistical latency guarantees. Raw samples and diagnostic limitations are in
+[fill-preparation-2026-09-12.json](fill-preparation-2026-09-12.json).
+
+Recursive numeric-tree scheduling remains rejected as documented in
+[numeric-scheduling-experiments-2026-09-10.json](numeric-scheduling-experiments-2026-09-10.json).
+Do not repeat that design as an assumed fix without new evidence.
+
+### Isolated retained memory (2026-09-12)
+
+Run `npm --workspace @msheet/workbook-runtime run bench:memory`. Each population
+uses a fresh Bun process, with one literal and one dependent formula per row.
+The benchmark retains three full-sheet value-edit history handles, verifies
+undo/redo at first/middle/last formula, releases the handles, disposes and releases
+the runtime, requests additional collection, then creates and releases a second
+workbook. It never exports documents or retains strong snapshots. Each sample
+requests four full collections separated by task boundaries; extended collection
+adds twenty more requests. WeakRef results are observations, not leak assertions.
+
+Observed JSC process heap size, MiB (one run per population):
+
+| Formulas | Live workbook | Three history handles | History released | Second runtime released |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 | 18.2 | 28.2 | 17.7 | 9.0 |
+| 10,000 | 97.6 | 205.6 | 114.0 | 34.0 |
+| 50,000 | 469.5 | 1,007.6 | 469.2 | 6.1 |
+
+All public runtime WeakRefs cleared after release, and old snapshot WeakRefs
+cleared while history handles remained alive. That does not prove every internal
+object was released. The 10,000-formula residual remains 32–34 MiB after extra
+collections and needs attribution. RSS stays high because allocators may retain
+reservations; it is not interchangeable with live heap. These results concern the
+headless formula runtime, not the full session/browser or table/Pivot/chart
+populations. Memory acceptance remains open. Raw values and scope limits are in
+[retained-memory-2026-09-12.json](retained-memory-2026-09-12.json).
+
+## Suspended row-measurement cancellation
+
+`bun packages/workbook-runtime/benchmarks/row-height-cancellation.ts` retains an
+unresolved host result and its cancellation probe after canceling the command
+and disposing the runtime implementation. The 2026-09-12 artifact observes that
+the implementation WeakRef is gone after 20 full Bun GC requests separated by
+task boundaries. This validates that cancellation path only; it does not resolve
+the separate whole-application memory-attribution gate.

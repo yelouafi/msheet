@@ -1,3 +1,4 @@
+import type {WorkbookRowHeightResolver} from "@msheet/workbook-runtime";
 import {resolveWorkbookPivotSelection, type WorkbookPivotSelectionCommand} from "./workbook-pivot-selection";
 import {DEFAULT_CELL_FONT_SIZE, MIN_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE} from "@msheet/core/cell-format";
 import {getWorkbookSheetCommandFeedback, type WorkbookSheetCommandFeedbackReadModel} from "./workbook-sheet-command-feedback";
@@ -303,6 +304,7 @@ export interface WorkbookSession {
   subscribe(listener: (snapshot: WorkbookSessionSnapshot) => void): () => void;
   dispose(): void;
   cancelPendingCommands(): boolean;
+  attachRowHeightResolver(resolver: WorkbookRowHeightResolver): () => void;
 }
 
 /** Replacement session root. Runtime mutation authority never escapes this root;
@@ -1728,6 +1730,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       : owner[command.kind === "pivot.refresh" || command.kind === "pivot.setDefinitions" || command.kind === "slicer.setSelection" ? "executeBackground" : "execute"]({command});
     },
     undo: () => owner.undo(), redo: () => owner.redo(), clearHistory: () => owner.clearHistory(),
+    attachRowHeightResolver: (resolver: WorkbookRowHeightResolver) => runtime.attachRowHeightResolver(resolver),
     cancelPendingCommands: () => !disposed && runtime.cancelPendingCommands(),
     setFormulaFunctionPacks: (packs: readonly FormulaFunctionPack[]) => owner.execute({command: {kind: "workbook.batch", commands: []},
       formulaFunctions: captureWorkbookFormulaFunctionPacks(packs)}),

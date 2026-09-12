@@ -359,7 +359,11 @@ describe("XLSX workbook mapping", () => {
     // Compare coherent totals while retaining actual calculated-column overrides.
     state.sheets[sheetId]!.cells["3,1"] = {input: '=COUNTIF(SalesData[Qty],">0")',
       value: {kind: "number", value: 2}, source: {kind: "formula"}};
-    await expectRuntimeAdapterParity((await serializeXlsxWorkbook(state)).bytes);
+    // Runtime explicitly retains the unqualified total cell as an override of
+    // its generated qualified formula. Export diagnoses replacing the underlying
+    // definition; the full decoded document comparison still requires equality.
+    await expectRuntimeAdapterParity((await serializeXlsxWorkbook(state)).bytes, [{severity: "warning", code: "tables-and-filters",
+      message: "A table total override was exported as the current cell content instead of its underlying total definition.", sheetName: "Sheet1"}]);
   });
 
   it("round-trips nested row and column outlines with collapsed state", async () => {
@@ -435,6 +439,7 @@ describe("XLSX workbook mapping", () => {
     state.sheets[sheetId]!.filteredRows = { 2: true };
 
     const serialized = await serializeXlsxWorkbook(state);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!.filters;
 
@@ -638,6 +643,7 @@ describe("XLSX workbook mapping", () => {
     ];
 
     const serialized = await serializeXlsxWorkbook(state);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const archive = await readOoxmlArchive(serialized.bytes);
     const worksheetXml = new TextDecoder().decode(
       archive.parts.get("xl/worksheets/sheet1.xml"),
@@ -1023,9 +1029,9 @@ describe("XLSX workbook mapping", () => {
         }],
       };
 
-      const parsed = await parseXlsxWorkbook(
-        await writeOoxmlArchive(encodeXlsxCoreWorkbook(workbook)),
-      );
+      const bytes = await writeOoxmlArchive(encodeXlsxCoreWorkbook(workbook));
+      await expectRuntimeAdapterParity(bytes);
+      const parsed = await parseXlsxWorkbook(bytes);
 
       expect(parsed.warnings).toEqual([]);
       expect(parsed.state.sheets["sheet-1"]?.cells["0,0"]).toMatchObject({
@@ -1178,17 +1184,31 @@ describe("XLSX workbook mapping", () => {
     expect(() => decodeXlsxCoreWorkbook(withWorkbookXml(
       `<definedName name="Rate"></definedName>`,
     ))).toThrowError(/no expression/i);
-    const relative = await parseXlsxWorkbook(await writeOoxmlArchive(withWorkbookXml(
+    const relativeBytes = await writeOoxmlArchive(withWorkbookXml(
       `<definedName name="Relative" localSheetId="0">Sheet1!A1</definedName>`,
-    )));
+    ));
+    await expectRuntimeAdapterParity(relativeBytes);
+    const relative = await parseXlsxWorkbook(relativeBytes);
     expect(relative.state.namedRanges?.["worksheet:sheet-1:RELATIVE"]).toMatchObject({
       refersTo: "=Sheet1!A1",
       baseCell: { row: 0, col: 0 },
     });
-    await expect(parseXlsxWorkbook(await writeOoxmlArchive(withWorkbookXml(
+    for (const xml of [
+      `<definedName name="Local" localSheetId="1">Sheet1!$A$1</definedName>`,
+      `<definedName name="Rate"></definedName>`,
       `<definedName name="Backwards">Sheet1!$B$2:$A$1</definedName>`,
-    )))).rejects.toMatchObject({ code: "invalid-file" });
-    const linkedMetadata = await parseXlsxWorkbook(await writeOoxmlArchive(
+      `<definedName name="Rate">0.2</definedName><definedName name="rate">0.3</definedName>`,
+    ]) {
+      const bytes = await writeOoxmlArchive(withWorkbookXml(xml));
+      await expect(parseXlsxWorkbook(bytes)).rejects.toMatchObject({code: "invalid-file"});
+      await expect(new RuntimeWorkbookXlsxAdapter().import(bytes)).rejects.toMatchObject({code: "invalid-file"});
+    }
+    const invalidNameBytes = await writeOoxmlArchive(withWorkbookXml(`<definedName name="A1">0.2</definedName>`));
+    const invalidName = await parseXlsxWorkbook(invalidNameBytes);
+    expect(invalidName.document.namedRanges).toEqual({});
+    expect(invalidName.warnings).toEqual([{code: "named-ranges", message: "An invalid workbook defined name was not imported."}]);
+    await expectRuntimeAdapterParity(invalidNameBytes);
+    const linkedBytes = await writeOoxmlArchive(
       encodeXlsxCoreWorkbook({
         ...emptyWorkbook,
         definedNames: [
@@ -1196,19 +1216,19 @@ describe("XLSX workbook mapping", () => {
           { name: "_xlnm.Print_Area", expression: "Sheet1!$A$1" },
         ],
       }),
-    ));
+    );
+    await expectRuntimeAdapterParity(linkedBytes);
+    const linkedMetadata = await parseXlsxWorkbook(linkedBytes);
     expect(linkedMetadata.state.namedRanges?.HIDDENRATE).toMatchObject({
       name: "HiddenRate",
       refersTo: "=0.2",
     });
     expect(linkedMetadata.state.namedRanges?.["_XLNM.PRINT_AREA"]).toBeUndefined();
     expect(linkedMetadata.warnings).toContainEqual(expect.objectContaining({ code: "named-ranges" }));
-    await expect(parseXlsxWorkbook(await writeOoxmlArchive(
-      encodeXlsxCoreWorkbook({
-        ...emptyWorkbook,
-        definedNames: [{ name: "Huge", expression: "Sheet1!$A$1:$XFD$1048576" }],
-      }),
-    ))).rejects.toMatchObject({ code: "file-too-large" });
+    const hugeBytes = await writeOoxmlArchive(encodeXlsxCoreWorkbook({...emptyWorkbook,
+      definedNames: [{name: "Huge", expression: "Sheet1!$A$1:$XFD$1048576"}]}));
+    await expect(parseXlsxWorkbook(hugeBytes)).rejects.toMatchObject({code: "file-too-large"});
+    await expect(new RuntimeWorkbookXlsxAdapter().import(hugeBytes)).rejects.toMatchObject({code: "file-too-large"});
     expect(() => encodeXlsxCoreWorkbook({
       ...emptyWorkbook,
       definedNames: [
@@ -2453,7 +2473,9 @@ describe("XLSX workbook mapping", () => {
       ["xl/charts/chart1.xml", new TextEncoder().encode(importedChartXml)],
     ]);
 
-    const parsed = await parseXlsxWorkbook(await writeOoxmlArchive(importedPackage));
+    const bytes = await writeOoxmlArchive(importedPackage);
+    await expectRuntimeAdapterParity(bytes);
+    const parsed = await parseXlsxWorkbook(bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
 
     expect(parsed.warnings).toEqual([]);
@@ -2742,9 +2764,9 @@ describe("XLSX workbook mapping", () => {
       }],
     };
 
-    const parsed = await parseXlsxWorkbook(
-      await writeOoxmlArchive(encodeXlsxCoreWorkbook(source)),
-    );
+    const bytes = await writeOoxmlArchive(encodeXlsxCoreWorkbook(source));
+    await expectRuntimeAdapterParity(bytes);
+    const parsed = await parseXlsxWorkbook(bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(parsed.warnings).toContainEqual({
@@ -2959,7 +2981,9 @@ describe("XLSX workbook mapping", () => {
       ...[...base.parts].filter(([partName]) => partName !== "xl/worksheets/sheet1.xml"),
       ["xl/worksheets/sheet1.xml", new TextEncoder().encode(worksheetXml)],
     ]);
-    const parsed = await parseXlsxWorkbook(await writeOoxmlArchive(pkg));
+    const bytes = await writeOoxmlArchive(pkg);
+    await expectRuntimeAdapterParity(bytes);
+    const parsed = await parseXlsxWorkbook(bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(restored.cells["1,0"]?.input).toBe("=A1+$A$1");
@@ -2999,6 +3023,7 @@ describe("XLSX workbook mapping", () => {
     });
 
     const serialized = await serializeXlsxWorkbook(source);
+    await expectRuntimeAdapterParity(serialized.bytes);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const decoded = decodeXlsxCoreWorkbook(pkg);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
@@ -3057,9 +3082,11 @@ describe("XLSX workbook mapping", () => {
       + `</row></sheetData></worksheet>`
     );
 
-    const dataTable = await parseXlsxWorkbook(await writeOoxmlArchive(withWorksheet(
+    const dataTableBytes = await writeOoxmlArchive(withWorksheet(
       worksheet(`<c r="A1"><f t="dataTable" ref="A1:B2"/><v>7</v></c>`),
-    )));
+    ));
+    await expectRuntimeAdapterParity(dataTableBytes);
+    const dataTable = await parseXlsxWorkbook(dataTableBytes);
     expect(dataTable.state.sheets["sheet-1"]?.cells["0,0"]).toMatchObject({
       input: "7",
       value: { kind: "number", value: 7 },
@@ -3069,13 +3096,13 @@ describe("XLSX workbook mapping", () => {
       code: "formula-result",
     }));
 
-    await expect(parseXlsxWorkbook(await writeOoxmlArchive(withWorksheet(
-      worksheet(`<c r="A1"><f t="shared" si="4"/><v>1</v></c>`),
-    )))).rejects.toMatchObject({ code: "invalid-file" });
-
-    await expect(parseXlsxWorkbook(await writeOoxmlArchive(withWorksheet(
-      worksheet(`<c r="A1"><f t="array" ref="A1:XFD1048576">1</f><v>1</v></c>`),
-    )))).rejects.toMatchObject({ code: "file-too-large" });
+    const runtime = new RuntimeWorkbookXlsxAdapter();
+    for (const [formula, code] of [[`<f t="shared" si="4"/>`, "invalid-file"],
+      [`<f t="array" ref="A1:XFD1048576">1</f>`, "file-too-large"]] as const) {
+      const bytes = await writeOoxmlArchive(withWorksheet(worksheet(`<c r="A1">${formula}<v>1</v></c>`)));
+      await expect(parseXlsxWorkbook(bytes)).rejects.toMatchObject({code});
+      await expect(runtime.import(bytes)).rejects.toMatchObject({code});
+    }
 
     expect(() => encodeXlsxCoreWorkbook({
       ...emptyWorkbook,
@@ -3129,7 +3156,9 @@ describe("XLSX workbook mapping", () => {
       ...[...base.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
       ["xl/worksheets/sheet1.xml", richWorksheet],
     ]);
-    const rich = await parseXlsxWorkbook(await writeOoxmlArchive(richPackage));
+    const richBytes = await writeOoxmlArchive(richPackage);
+    await expectRuntimeAdapterParity(richBytes);
+    const rich = await parseXlsxWorkbook(richBytes);
     expect(rich.state.sheets["sheet-1"]?.cells["0,0"]?.value).toBe("Rich text");
     expect(rich.warnings.map((warning) => warning.code)).toContain("rich-text");
 
@@ -3142,7 +3171,8 @@ describe("XLSX workbook mapping", () => {
       ...[...base.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
       ["xl/worksheets/sheet1.xml", invalidWorksheet],
     ]);
-    await expect(parseXlsxWorkbook(await writeOoxmlArchive(invalidPackage)))
-      .rejects.toBeInstanceOf(XlsxWorkbookFormatError);
+    const invalidBytes = await writeOoxmlArchive(invalidPackage);
+    await expect(parseXlsxWorkbook(invalidBytes)).rejects.toBeInstanceOf(XlsxWorkbookFormatError);
+    await expect(new RuntimeWorkbookXlsxAdapter().import(invalidBytes)).rejects.toBeInstanceOf(XlsxWorkbookFormatError);
   });
 });

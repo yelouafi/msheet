@@ -84,3 +84,20 @@ it("reads and toggles the merged anchor when the selected cell is covered", asyn
   expect(session.snapshot().selection.activeCell).toEqual({row: 1, col: 1});
   session.dispose();
 });
+
+it("previews sample, merged formula values and errors without changing the captured document", async () => {
+  const {getWorkbookNumberFormatPreviewReadModel: preview} = await import('../workbook-toolbar-formatting');
+  const session = createWorkbookSession({settings: {locale: 'en-US'}}, () => {});
+  expect(preview(session.snapshot(), '0.00')).toMatchObject({sourceLabel: undefined, input: '1234.56', display: {text: '1234.56'}});
+  await session.pasteText('=100/4');
+  await session.execute({kind: 'cells.merge', sheetId: 'sheet-1', range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, mode: 'all', coveredContent: 'reject'});
+  session.goTo('B2');
+  const before = session.snapshot();
+  expect(preview(before, '0.00%')).toMatchObject({sourceLabel: 'A1', input: '=100/4', display: {text: '2500.00%'}});
+  expect(preview(before, '')).toMatchObject({display: {text: '25'}});
+  expect(session.snapshot()).toBe(before);
+  session.goTo('C1'); await session.pasteText('=1/0');
+  expect(preview(session.snapshot(), '0.00')).toMatchObject({sourceLabel: 'C1', display: {text: '#DIV/0!'}});
+  expect(preview(before, '0.00')).toMatchObject({sourceLabel: 'A1', display: {text: '25.00'}});
+  session.dispose();
+});

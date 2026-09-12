@@ -1,10 +1,14 @@
 import type { SheetObject } from "@msheet/core/types";
 import {
   createPivotRangeSource,
+} from "@msheet/pivot";
+import {
   SpreadsheetEngine,
-  type PivotDefinition,
   type WorkbookDocument,
 } from "@msheet/workbook";
+import {
+  type PivotDefinition,
+} from "@msheet/core/pivot-definition";
 import { SpreadsheetSession } from "../../SpreadsheetSession";
 
 const SOURCE_ROWS = 50;

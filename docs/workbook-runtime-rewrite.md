@@ -2,6 +2,11 @@
 
 Status: the default app uses the replacement runtime; final acceptance and legacy retirement remain in progress.
 
+Scope clarification (2026-09-12): the user does not require migration from old
+native formats. Earlier v0/v1 and legacy-autosave preservation requirements are
+superseded. Focus acceptance on the final runtime, current native saves, XLSX
+support, product behavior, responsiveness, memory and removal of legacy code.
+
 Replacement grid overlays now clip against visible scrollbar tracks as well as
 their frozen panes. Growing editors and checkbox hit targets cannot cover the
 canvas scrollbars. Renderer tests cover both axes, either axis alone, and no
@@ -58,7 +63,7 @@ Existing independent domain algorithms may be reused or extracted.
 - [ ] Charts, pivots, slicers/timelines, async computation and refresh lifecycle.
 - [ ] Exact undo/redo, stale-history rejection and async history integration.
 - [ ] Session/renderer/app migration and host persistence failure handling.
-- [ ] Native and XLSX adapter migration with full existing supported behavior.
+- [ ] Current-native and XLSX adapters with full supported behavior.
 - [ ] Existing semantic tests ported; construction/command parity, differential,
   metamorphic and seeded tests; injected failures at preparation boundaries.
 - [ ] Full builds, boundary checks, tests, representative UI smoke checks and
@@ -73,8 +78,8 @@ the remaining feature-parity, consumer or retirement gates.
 
 The default React entry mounts `WorkbookWorkspace` through the replacement
 runtime/session, with native-v2 persistence and runtime file adapters. The latest
-full validation passes all builds and 11,329 tests across 37 workspaces, plus
-25 compiled browser cases. The root commands now include data-validation.
+full validation passes all builds and 11,450 tests across 37 workspaces.
+The current compiled browser evidence is recorded in the requirements matrix. The root commands now include data-validation.
 Large-workbook responsiveness, remaining UI/adapter acceptance and legacy
 source/API retirement remain open; [the requirements matrix](workbook-runtime-requirements.md)
 is the current gate-by-gate status.
@@ -12306,3 +12311,69 @@ Removed a byte-identical temporary Pivot-formatting wrapper while retaining its 
 Final compiled release verification after the capture guard passes **171 tests / 2,780 assertions across 12 sequential groups** (`.tmp/pivot-m2-release-final.log`). Full session verification passes **1,672 tests / 230 files**; affected app checks pass **22 Pivot/settings DOM tests**, followed by **3 tab DOM tests** for the capture guard. Session and final production app builds, root checks (**871/871 reviewed mappings**) and unchanged bundle budgets pass. The final measured gzip total is **1,094,401 bytes**, up **260 bytes** from increment 443, within the **1,094,500-byte** allowance. Workbook runtime and standalone Pivot implementations did not change in this increment.
 
 All original Pivot browser scenarios now have replacement coverage. Broader UI-affordance/catalog review (including custom-format preview), adapter comparison, responsiveness, retained-memory, the unexplained initial source reload, and legacy source/API retirement remain open.
+
+Increment 445 restores custom-number-format previews and adds source startup diagnostics. See the corresponding cutover-audit entry for implementation and verification evidence. Repeated reloads pass, but the original blank reload still has no established cause; overall acceptance and retirement remain open.
+
+Increment 446 strengthens the shared XLSX differential oracle with diagnostics and byte/document ownership checks, extends remaining formula/grid/rich-text fixtures, and verifies malformed/oversized input rejection through both adapters. All 121 bridge tests, its build and repository checks pass. Exact scope and the explicit table-override diagnostic difference are recorded in the cutover audit; adapter and overall retirement gates remain open.
+
+Increment 447 verifies five chart export-loss cases directly from matching authored legacy/replacement commands, plus imported chart defaults, multi-series Pie import and defined-name warning/rejection behavior. The 126 bridge tests, bridge build and repository checks pass. See the cutover audit for exact coverage; broader acceptance and retirement remain open.
+
+Increment 448 applies the user's final-product scope (old-native migration is not required) and makes formula selection/cleanup resumable. Isolated 50,000-formula samples show shorter worst stalls for move/write/copy/sort with similar total duration; insert/fill remain around 720 ms. Full validation passes all builds/checks and 11,450 tests across 37 workspaces, plus 171 compiled browser cases / 2,781 assertions. The unchanged bundle budgets pass. See the cutover audit and recorded benchmark for limitations and remaining responsiveness/memory/retirement work.
+
+Increment 449 removes unused fill table-inference coordinate collection on sheets
+without tables. See the cutover audit and `fill-preparation-2026-09-12.json` for
+focused validation and diagnostic evidence. Responsiveness remains incomplete;
+this does not replace increment 448's full-root/compiled-release evidence.
+
+Increment 450 adds isolated retained-memory evidence for formula workbooks and
+history release. The 50,000-formula process returns near its module baseline after
+two lifecycles, but the 10,000-formula residual and full session/browser memory
+still require attribution. See the cutover audit and retained-memory benchmark;
+this evidence does not close the memory gate.
+
+Increment 451 replaces session's legacy read-only aliases with core's identical
+contract and detaches shared format previews from legacy settings. Eight session
+files lose their legacy import; 48 remain. Session tests, builds, repository checks
+and unchanged bundle budgets pass. Full legacy retirement is still incomplete.
+
+Increment 452 replaces legacy workbook re-export imports with identical public
+domain definitions. Production session legacy bindings fall from 258 to 173;
+46 consumer files and the engine-specific APIs remain. Tests/builds/checks pass
+with unchanged production bundle size; this is partial retirement, not completion.
+
+Increment 453 removes obsolete browser-save migration from startup and deletes the
+unused legacy App entry. Current native saving/reopening and corrupt-current-save
+protection remain verified. The final app suite passes 926 tests; the affected
+compiled release group passes 61 cases / 498 assertions. See the cutover audit for
+scope and bundle evidence. Remaining legacy consumers still require retirement.
+
+Increment 454 migrates every original print-preview DOM scenario to the current
+host with guards against loading the legacy engine/store. All 15 current print
+tests pass with the app build/checks and unchanged bundle. The old shell still
+references its wrapper, so shell/store retirement remains incomplete.
+
+Increment 455 migrates the six old print-menu scenarios and fixes focus restoration
+after Ctrl+P from the document body. Shared preview focus fallback is host-owned.
+All 927 app tests and 62 cases in the affected compiled release group pass, along
+with builds/checks/bundle limits. Legacy retirement and the performance/memory
+gates remain incomplete.
+
+### Increment 456 — current layout coverage and automatic-height gap
+
+Extracted the DOM geometry/font mocks and canvas operation recorder/query helpers into `grid-canvas-dom-test-harness.ts`, which imports no workbook engine or app store. The temporary old harness reexports these helpers unchanged. Twelve layout, toolbar clearing, wrapping-control, editor and canvas text scenarios now mount `WorkbookWorkspace` with the current session/controller and guards that throw if the legacy engine/store loads. Original scenario names and rendering/state assertions are retained; native select controls replace old menu selectors, current snapshot reads replace cell-map access, and the editor color assertion checks the visible text layer when the textarea is transparent. Cell clicks use pointer events on the current grid. The old mixed suite retains twelve cases: five automatic-height scenarios and seven file/hyperlink scenarios.
+
+The initial 17-case migration exposed a real current-product gap: automatic row expansion is absent from `WorkbookGrid`, while the legacy `grid-runtime.ts` invokes `recomputeAutoExpandedRowHeightsFromSession`. The five unchanged legacy cases cover switching to wrap (52px), resizing wrapped columns (72px to 52px), changing wrapped font size (52px to 68px), larger single-line fonts (41px), and committing a long wrapped edit (52px). Current dimensions remained undefined in each corresponding reproducer (`.tmp/current-layout-tests.log`). This is an open product requirement, not accepted behavior or a reason to remove those assertions. Next implementation must restore measurement-driven expansion, including resizing/shrinking behavior and safe session/history ownership, then migrate those five cases. No automatic-height production fix is included here.
+
+Validation: 24 tests across the migrated and remaining suites pass, with a separate final 12-case pointer-input run. The complete app suite passes 927 tests across 132 files (`.tmp/current-layout-app.log`). App build, repository checks (871/871 reviewed mappings), diff checks and the unchanged production bundle budget pass. No browser rerun is claimed for test-helper extraction.
+
+### Increment 457 — automatic row sizing prepared with edits
+
+Restored automatic row expansion for wrapping, larger fonts, multiline calculated/display text, column-width changes and committed edits in the current workspace. All five previously failing legacy cases now pass on `WorkbookWorkspace`; the old mixed file/layout suite retains only its seven file/hyperlink cases. The 17 migrated layout cases preserve their rendering and state assertions.
+
+The runtime accepts a trusted, non-serializable row-height resolver lease through session. Renderer computes text-measurement view models from a shared session text read model; the browser mechanically measures hidden elements and removes them in `finally`. The resolver sees an immutable candidate before publication and can return row dimensions only. Runtime validates those proposals and installs them with the triggering command in one publication, native save and history entry. Pending measurement supports cancellation and stale re-preparation. Transient automatic-size provenance follows exact in-process history, including same-size manual resize intent, manual minima, whole-row insertion and ordered structural batches. Hidden columns and covered/multirow merged cells do not spuriously expand rows. The host cancellation probe is created outside any workbook lexical scope, and canceled host promises are raced so an unresolved measurement cannot keep its continuation suspended indefinitely.
+
+An initial performance probe exposed excessive full-cell presentation reads. Optional sparse `nonBlankCells` filters now use bounded query-policy caches with weak, boolean summaries over immutable authored/calculated/generated subtrees. Full-sheet queries use these summaries; narrow queries retain bounded range traversal, verified by a 200-step read budget with 2,000 unrelated rows. They preserve retained snapshots and changed-subtree invalidation, perform final candidate-value matching, and retain no workbook graphs in cache values. The isolated 50,000-input / 50,000-formula session benchmark records **144.32 ms cold / 0.127 ms warm** sizing work (**147.36 ms / 1.19 ms** complete edits); both values, absent unnecessary row overrides and exact history behavior are checked. This is a headless observation, not a general browser responsiveness bound. Reproducible code and raw fingerprints are under `packages/renderer/benchmarks/`. A separate runtime benchmark retained an unresolved host result and cancellation probe; the canceled/disposed implementation WeakRef was absent after 20 full Bun collections across task boundaries. That scoped result does not resolve the broader memory-attribution gate.
+
+Validation passes **3,813 runtime tests / 781 files**, a final **11-test** resolver/filter run after cancellation-lifetime changes, **516 renderer tests / 111 files**, **1,674 session tests / 230 files**, and **927 app tests / 132 files**. Runtime (including parity typing), session, renderer and app builds pass. The compiled browser release group passes **63 cases / 513 assertions**, including real wrapped-row measurement, one save, editor geometry and exact undo/redo/reload. A separate **one-case / 13-assertion** run captured `.tmp/workbook-automatic-row-height-browser.png`; visual inspection confirms all four text lines fit the expanded row. Repository checks retain **871/871** reviewed baseline mappings. The strictly enumerated public facade tests were reviewed for the new host lease; existing privacy, detached-call and ownership assertions remain. Production JavaScript gzip is **1,097,988 bytes**, an intentional **3,643-byte** increase; the total ceiling is **1,099,000**, with all other ceilings unchanged.
+
+Scope remains explicit: attaching the resolver affects subsequent prepared commands. Initial/imported content without measured dimensions and later browser font-loading reflow still need lifecycle coverage and implementation; no initial-load normalization is claimed here. Saved actual row heights are durable, while the automatic minimum provenance is process-local (as the former renderer map was), so reflow below a previously saved automatic height after reopen is also not proven. These follow-ups, remaining legacy UI retirement, broad responsiveness and memory attribution keep the end-product goal open. No whole-root or all-browser-group rerun is claimed for this increment.

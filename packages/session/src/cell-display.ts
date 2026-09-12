@@ -1,8 +1,9 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { isError } from "@msheet/core/errors";
 import { isNumericValue } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { CellData, CellValue } from "@msheet/core/types";
-import type { WorkbookReadView } from "@msheet/workbook";
+
 import {
   DISPLAY_FORMAT_PLAIN_TEXT,
   formatCellDisplay as resolveCellDisplay,
@@ -38,7 +39,7 @@ let newestDisplayCacheEntry: DisplayCacheEntry | undefined;
 
 export const EMPTY_CELL_DISPLAY: FormattedCellDisplay = Object.freeze({ text: "" });
 export type CellDisplayResolver = (
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
 ) => FormattedCellDisplay;
 export type { FormattedCellDisplay };
 
@@ -246,7 +247,7 @@ export function createCellDisplayResolver(
 }
 
 export function formatCellDisplay(
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
@@ -296,12 +297,12 @@ export function formatCellDisplay(
   );
 }
 
-export function isCellErrorValue(cell: WorkbookReadView<CellData> | undefined): boolean {
+export function isCellErrorValue(cell: DeepReadonly<CellData> | undefined): boolean {
   return !!cell?.value && isError(cell.value);
 }
 
 export function getCellDisplayTextAlign(
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
 ): "left" | "center" | "right" {
   if (cell?.format?.align) return cell.format.align;
   if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
@@ -309,7 +310,7 @@ export function getCellDisplayTextAlign(
 }
 
 export function getCellDisplayTextColor(
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   display: FormattedCellDisplay = EMPTY_CELL_DISPLAY,
   fallback = "inherit",
 ): string {
@@ -318,7 +319,7 @@ export function getCellDisplayTextColor(
 }
 
 export function formatCellValue(
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
@@ -336,7 +337,7 @@ export function formatCellValue(
 }
 
 export function getCellDisplayColor(
-  cell: WorkbookReadView<CellData> | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import {
   createConditionalFormatEvaluationCache,
   getEffectiveCellFormat,
@@ -22,7 +23,6 @@ import type {
   SpreadsheetDocumentState,
   SpreadsheetEngine,
   SpreadsheetSettings,
-  WorkbookReadView,
 } from "@msheet/workbook";
 import {
   createSpreadsheetCheckboxReadModel,
@@ -82,7 +82,7 @@ export interface CellReadModel {
   coord: CellCoord;
   anchor: CellCoord;
   bounds: RectBounds;
-  cell: WorkbookReadView<CellData> | undefined;
+  cell: DeepReadonly<CellData> | undefined;
   isAnchor: boolean;
   isCovered: boolean;
   isMerged: boolean;
@@ -118,10 +118,10 @@ export interface SpreadsheetGridReadSessionApi {
   createCellReadContext(): CellReadContext;
   getActiveReferenceHighlights(): SpreadsheetReferenceHighlight[];
   getCellDisplayTextAlign(
-    cell: WorkbookReadView<CellData> | undefined,
+    cell: DeepReadonly<CellData> | undefined,
   ): "left" | "center" | "right";
   getCellDisplayTextColor(
-    cell: WorkbookReadView<CellData> | undefined,
+    cell: DeepReadonly<CellData> | undefined,
     display?: FormattedCellDisplay,
   ): string;
   getCellMergeBounds(row: number, col: number, sheetId?: string): RectBounds;
@@ -136,13 +136,13 @@ export interface SpreadsheetGridReadSessionApi {
     options?: CellReadOptions,
   ): CellReadModel[];
   getDisplaySettings(): SpreadsheetGridReadDisplaySettings;
-  getDocumentState(): WorkbookReadView<SpreadsheetDocumentState>;
+  getDocumentState(): DeepReadonly<SpreadsheetDocumentState>;
   getDocumentRevision(): number;
   getEffectiveCellData(
     row: number,
     col: number,
     options?: CellReadOptions,
-  ): WorkbookReadView<CellData> | undefined;
+  ): DeepReadonly<CellData> | undefined;
   getGridSize(): { cols: number; rows: number };
   getStableCellMergeState(
     row: number,
@@ -153,10 +153,10 @@ export interface SpreadsheetGridReadSessionApi {
   getStableEffectiveCellData(
     row: number,
     col: number,
-    previous?: WorkbookReadView<CellData>,
+    previous?: DeepReadonly<CellData>,
     options?: CellReadOptions,
-  ): WorkbookReadView<CellData> | undefined;
-  getStoredCellData(row: number, col: number, sheetId?: string): WorkbookReadView<CellData> | undefined;
+  ): DeepReadonly<CellData> | undefined;
+  getStoredCellData(row: number, col: number, sheetId?: string): DeepReadonly<CellData> | undefined;
 }
 
 export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
@@ -166,7 +166,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
 
   constructor(private readonly context: GridReadSessionContext) {}
 
-  getDocumentState(): WorkbookReadView<SpreadsheetDocumentState> {
+  getDocumentState(): DeepReadonly<SpreadsheetDocumentState> {
     return this.context.engine.getState();
   }
 
@@ -217,13 +217,13 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
   }
 
   getCellDisplayTextAlign(
-    cell: WorkbookReadView<CellData> | undefined,
+    cell: DeepReadonly<CellData> | undefined,
   ): "left" | "center" | "right" {
     return getResolvedCellDisplayTextAlign(cell);
   }
 
   getCellDisplayTextColor(
-    cell: WorkbookReadView<CellData> | undefined,
+    cell: DeepReadonly<CellData> | undefined,
     display?: FormattedCellDisplay,
   ): string {
     return getResolvedCellDisplayTextColor(cell, display, "");
@@ -243,7 +243,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     row: number,
     col: number,
     sheetId: string = this.context.getState().activeSheetId,
-  ): WorkbookReadView<CellData> | undefined {
+  ): DeepReadonly<CellData> | undefined {
     return this.context.engine.getCellData(sheetId, row, col);
   }
 
@@ -251,7 +251,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     row: number,
     col: number,
     options: CellReadOptions = {},
-  ): WorkbookReadView<CellData> | undefined {
+  ): DeepReadonly<CellData> | undefined {
     const state = this.context.getState();
     const sheetId = options.sheetId ?? state.activeSheetId;
     const sheet = this.context.engine.getSheet(sheetId);
@@ -280,9 +280,9 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
   getStableEffectiveCellData(
     row: number,
     col: number,
-    previous?: WorkbookReadView<CellData>,
+    previous?: DeepReadonly<CellData>,
     options: CellReadOptions = {},
-  ): WorkbookReadView<CellData> | undefined {
+  ): DeepReadonly<CellData> | undefined {
     return getStableCellData(
       previous,
       this.getEffectiveCellData(row, col, options),

@@ -1,3 +1,4 @@
+import type {WorkbookRowHeightResolver} from "./row-height-resolver";
 import { WorkbookRuntime as RuntimeImplementation, type WorkbookRuntimeOptions, type WorkbookLoadOptions, type WorkbookCommit, type WorkbookCommandOutcome, type WorkbookCommandSubmission } from "./WorkbookRuntime";
 import type { CommandRejection } from "./command-rejection";
 import type { WorkbookCommand } from "./commands";
@@ -11,6 +12,7 @@ import type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell
  * mutations are queued semantic operations or exact restoration of history. */
 export interface WorkbookRuntime {
   snapshot(): WorkbookSnapshot;
+  attachRowHeightResolver(resolver: WorkbookRowHeightResolver): () => void;
   /** Read-only semantic preparation, shared per current version and query.
    * A successful check grants no publication authority; commands prepare afresh. */
   checkCellShift(query: WorkbookCellShiftQuery): Promise<WorkbookCellShiftAvailability>;
@@ -63,6 +65,7 @@ export function importWorkbookRuntime(document: unknown, options: WorkbookLoadOp
 function facade(runtime: RuntimeImplementation): WorkbookRuntime {
   return Object.freeze({
     snapshot: () => runtime.snapshot(),
+    attachRowHeightResolver: (resolver: WorkbookRowHeightResolver) => runtime.attachRowHeightResolver(resolver),
     checkCellShift: (query: WorkbookCellShiftQuery) => runtime.checkCellShift(query),
     dispose: () => runtime.dispose(),
     pendingCommandCount: () => runtime.pendingCommandCount(),

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
   createBorderEdgeKey,
@@ -49,7 +50,6 @@ import {
   type WorkbookRangeMoveDestinationWrite,
   type WorkbookRangeMoveBundleResult,
   type WorkbookReferenceMoveError,
-  type WorkbookReadView,
 } from "@msheet/workbook";
 import {cloneDataValidationRule} from "@msheet/data-validation";
 import {
@@ -101,7 +101,7 @@ type FormulaValuePasteFallback = NonNullable<Extract<CellWrite, { kind: "value-i
 type MaterializedCellSource = Exclude<CellSource, { kind: "formula" }>;
 
 function getMaterializedCellSource(
-  cell: WorkbookReadView<CellData>,
+  cell: DeepReadonly<CellData>,
 ): MaterializedCellSource | undefined {
   if (cell.source && cell.source.kind !== "formula") {
     return { ...cell.source };
@@ -125,7 +125,7 @@ function getMaterializedCellSource(
 }
 
 function createMaterializedClipboardCell(
-  cell: WorkbookReadView<CellData>,
+  cell: DeepReadonly<CellData>,
 ): SpreadsheetClipboardCell {
   const valueText = cellValueToClipboardText(cell.value);
   const source = getMaterializedCellSource(cell);
@@ -172,7 +172,7 @@ function createMaterializedValueWrite(
   };
 }
 
-function hasStoredCellContent(cell: WorkbookReadView<CellData> | undefined): boolean {
+function hasStoredCellContent(cell: DeepReadonly<CellData> | undefined): boolean {
   return Boolean(
     cell
     && (
@@ -294,7 +294,7 @@ function buildFormulaClipboardValueDisplay(
 }
 
 function getBorderClearPatchesForBounds(
-  sheet: WorkbookReadView<Worksheet> | undefined,
+  sheet: DeepReadonly<Worksheet> | undefined,
   bounds: RectBounds,
   includedCells?: ReadonlySet<string>,
 ): Array<{ key: string; owner: BorderEdgeOwner; style: null }> {

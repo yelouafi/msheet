@@ -12,12 +12,14 @@ import type {
 } from "@msheet/core/types";
 import type {
   DataValidationMessageCode,
-  DataValidationSourceError,
   SpreadsheetEngine,
   WorkbookHistoryCheckpoint,
   WorkbookMutationEffect,
   WorkbookDocument,
 } from "@msheet/workbook";
+import type {
+  DataValidationSourceError,
+} from "@msheet/data-validation";
 import { getWorkbookMutationHistoryScope } from "@msheet/workbook";
 import {
   type HistoryEntry,

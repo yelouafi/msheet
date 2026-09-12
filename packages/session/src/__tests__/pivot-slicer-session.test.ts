@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import {
   computePivotOutput,
   createPivotRangeSource,
-  SpreadsheetEngine,
   type ComputePivotResultInput,
   type PivotComputationExecution,
   type PivotComputationExecutor,
   type PivotComputationOutput,
+} from "@msheet/pivot";
+import {
+  SpreadsheetEngine,
 } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 

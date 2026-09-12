@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import {
   normalizeBounds,
   type RectBounds,
@@ -30,7 +31,6 @@ import {
   createWorkbookCellTransferWrite,
   type CellWrite,
   type WorkbookRangeFillCellMapping,
-  type WorkbookReadView,
 } from "@msheet/workbook";
 import type { SessionKernel } from "./session-kernel";
 
@@ -38,7 +38,7 @@ export type Direction = "up" | "down" | "left" | "right";
 
 export interface SpreadsheetSelectionReadModel {
   activeCell: CellCoord;
-  activeCellData: WorkbookReadView<CellData> | undefined;
+  activeCellData: DeepReadonly<CellData> | undefined;
   activeCellLabel: string;
   bounds: RectBounds;
   focusCell: CellCoord;
@@ -87,7 +87,7 @@ export interface SpreadsheetSelectionSessionApi {
   extendColumnHeaderSelection(col: number, rows: number): boolean;
   extendRowHeaderSelection(row: number, cols: number): boolean;
   getActiveCell(): CellCoord;
-  getActiveCellData(): WorkbookReadView<CellData> | undefined;
+  getActiveCellData(): DeepReadonly<CellData> | undefined;
   getActiveCellLabel(): string;
   getAutofillPlan(target: CellCoord): AutofillPlan | null;
   getBounds(): RectBounds;
@@ -465,7 +465,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     return this.context.getState().selection.activeCell;
   }
 
-  getActiveCellData(): WorkbookReadView<CellData> | undefined {
+  getActiveCellData(): DeepReadonly<CellData> | undefined {
     const state = this.context.getState();
     const { activeCell } = state.selection;
     return this.context.engine.getCellData(state.activeSheetId, activeCell.row, activeCell.col);

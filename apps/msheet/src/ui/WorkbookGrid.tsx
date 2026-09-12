@@ -1,3 +1,4 @@
+import {createWorkbookBrowserRowHeightResolver} from "./workbook-row-height-measurement";
 import {WorkbookPivotReportFilterOverlay} from "./WorkbookPivotReportFilterOverlay";
 import {WorkbookPivotMemberOverlay} from "./WorkbookPivotMemberOverlay";
 import {WorkbookPivotFieldOverlay} from "./WorkbookPivotFieldOverlay";
@@ -43,6 +44,7 @@ interface WorkbookGridProps {
 export function WorkbookGrid({view, session, controller, viewport, options, displayLanguage, onOutcome, onError, editorFocus = true}: WorkbookGridProps) {
   const {t} = getUiStrings(displayLanguage);
   useEffect(() => {const cancel = () => {view?.cancelSplitDrag();}; window.addEventListener("blur", cancel); return () => {window.removeEventListener("blur", cancel); cancel();};}, [view]);
+  useLayoutEffect(() => session.attachRowHeightResolver(createWorkbookBrowserRowHeightResolver(document)), [session]);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const fontVersion = useDocumentFontVersion();
   const errorHandler = useRef(onError); errorHandler.current = onError;

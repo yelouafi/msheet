@@ -11,6 +11,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.parity.json --noEmit",
     "test": "vitest run src/__tests__",
+    "bench:memory": "bun benchmarks/retained-memory.ts",
     "bench:cells": "bun benchmarks/cell-storage.ts",
     "bench:workloads": "bun benchmarks/workloads.ts",
     "bench:formula-structure": "bun benchmarks/formula-structure.ts",

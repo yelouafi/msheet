@@ -43,12 +43,16 @@ import {createPivotCellValueKey} from "@msheet/pivot";
 import type {
   ResolvedBubbleRoleDefinition,
   ResolvedBubbleSeriesDefinition,
+} from "@msheet/charts";
+import type {
   PivotRefreshError,
   PivotSlicerMutationResult,
   PivotSlicerMutationTask,
+} from "@msheet/workbook";
+import type {
   PivotSourceFieldKind,
   PivotSourceMember,
-} from "@msheet/workbook";
+} from "@msheet/pivot";
 import type { SheetObjectAnchorInput } from "@msheet/core/sheet-objects";
 import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/formula/display-format";
 import { formatCellValue } from "./cell-display";

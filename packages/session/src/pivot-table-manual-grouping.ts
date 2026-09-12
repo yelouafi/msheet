@@ -15,8 +15,10 @@ import {
 } from "@msheet/pivot";
 import type {
   PivotDefinition,
-  PivotGeneratedCellMatch,
   PivotManualGroupingRule,
+} from "@msheet/core/pivot-definition";
+import type {
+  PivotGeneratedCellMatch,
   SpreadsheetEngine,
   SpreadsheetPivotTable,
 } from "@msheet/workbook";

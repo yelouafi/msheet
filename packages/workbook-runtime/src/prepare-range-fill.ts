@@ -95,9 +95,16 @@ export function *planRangeFill(state: Immutable<WorkbookState>, command: Immutab
     }
     const validationSteps = ownData([{command, fillTargets: targets}]);
     const coords = new Map<string, {row: number; col: number}>();
-    // Include unchanged authored targets and cleared cells, without walking
+    let hasTables = false;
+    for (const table of Object.values(state.document.tables)) {
+      budget.charge("maxCellReads", 1);
+      if (table.sheetId === original.id) {hasTables = true; break;}
+    }
+    // Table inference needs unchanged authored targets and cleared cells only
+    // when this worksheet owns tables. Avoid collecting unused coordinates.
+    // Include them without walking
     // every empty grid cell in a large fill rectangle.
-    for (const target of targets) for (const source of [original.cells, cells.cells])
+    if (hasTables) for (const target of targets) for (const source of [original.cells, cells.cells])
       for (const [row, col] of storedCellsInRange(source, target.topLeft.row, target.topLeft.col,
         target.bottomRight.row, target.bottomRight.col, () => budget.charge("maxCellReads", 1))) {
         const key = `${row}:${col}`;

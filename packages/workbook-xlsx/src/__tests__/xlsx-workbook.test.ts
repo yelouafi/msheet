@@ -1,3 +1,5 @@
+import {RuntimeWorkbookXlsxAdapter} from "../runtime";
+import {expectRuntimeAdapterParity} from "./fixtures/runtime-adapter-parity";
 import {
   createOoxmlPackage,
   readOoxmlArchive,
@@ -50,6 +52,7 @@ describe("public XLSX workbook interchange", () => {
     engine.setFreezePanes(sheetId, 1, 1);
 
     const exported = await serializeXlsxWorkbook(engine.createPersistedState());
+    await expectRuntimeAdapterParity(exported.bytes);
     const parsed = await parseXlsxWorkbook(exported.bytes);
     const restored = restore(parsed.state);
     const restoredId = restored.getState().sheetOrder[0]!;
@@ -108,6 +111,7 @@ describe("public XLSX workbook interchange", () => {
     };
 
     const exported = await serializeXlsxWorkbook(state);
+    await expectRuntimeAdapterParity(exported.bytes);
     const parsed = await parseXlsxWorkbook(exported.bytes);
     const cell = parsed.state.sheets[parsed.state.sheetOrder[0]!]!.cells["0,0"]!;
 
@@ -154,13 +158,16 @@ describe("public XLSX workbook interchange", () => {
   });
 
   it("rejects invalid and oversized input with typed errors", async () => {
-    await expect(parseXlsxWorkbook(new Uint8Array())).rejects.toMatchObject({
-      code: "invalid-file",
+    const runtime = new RuntimeWorkbookXlsxAdapter();
+    for (const parse of [parseXlsxWorkbook, (bytes: Uint8Array) => runtime.import(bytes)]) {
+      await expect(parse(new Uint8Array())).rejects.toMatchObject({
+        code: "invalid-file",
     });
-    await expect(parseXlsxWorkbook(new TextEncoder().encode("not a zip"))).rejects
+    await expect(parse(new TextEncoder().encode("not a zip"))).rejects
       .toBeInstanceOf(XlsxWorkbookFormatError);
-    await expect(parseXlsxWorkbook(new Uint8Array(50 * 1024 * 1024 + 1))).rejects
+    await expect(parse(new Uint8Array(50 * 1024 * 1024 + 1))).rejects
       .toMatchObject({ code: "file-too-large" });
+    }
 
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
@@ -179,6 +186,7 @@ describe("public XLSX workbook interchange", () => {
     parts.set("xl/workbook.xml", new TextEncoder().encode(expandedXml));
     const expandedName = await writeOoxmlArchive(createOoxmlPackage(parts));
 
+    await expect(runtime.import(expandedName)).rejects.toMatchObject({code: "file-too-large"});
     await expect(parseXlsxWorkbook(expandedName)).rejects.toMatchObject({
       code: "file-too-large",
     });

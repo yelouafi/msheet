@@ -2,6 +2,8 @@ import { normalizeBounds } from "@msheet/core/bounds";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import {
   createPivotRangeSource,
+} from "@msheet/pivot";
+import {
   SpreadsheetEngine,
 } from "@msheet/workbook";
 import { describe, expect, it, vi } from "vitest";

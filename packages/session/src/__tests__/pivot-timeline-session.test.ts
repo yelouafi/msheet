@@ -1,7 +1,12 @@
 import { buildDateSerial } from "@msheet/core/temporal";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import { describe, expect, it } from "vitest";
-import { createPivotRangeSource, SpreadsheetEngine } from "@msheet/workbook";
+import {
+  createPivotRangeSource,
+} from "@msheet/pivot";
+import {
+  SpreadsheetEngine,
+} from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
 function createFixture() {

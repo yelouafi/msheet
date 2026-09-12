@@ -471,7 +471,7 @@ export {getWorkbookFormulaBarReadModel} from "@msheet/session/runtime";
 export {getWorkbookSheetTabsReadModel} from "@msheet/session/runtime";
 export {getWorkbookSheetManagementReadModel} from "@msheet/session/runtime";
 export {getWorkbookMoveCopySheetReadModel} from "@msheet/session/runtime";
-export {getWorkbookToolbarFormattingReadModel} from "@msheet/session/runtime";
+export {getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel} from "@msheet/session/runtime";
 export {getWorkbookToolbarBordersReadModel} from "@msheet/session/runtime";
 export {getWorkbookToolbarMergeReadModel, type WorkbookConfirmedMergeCommand} from "@msheet/session/runtime";
 export {getWorkbookToolbarSheetViewReadModel} from "@msheet/session/runtime";

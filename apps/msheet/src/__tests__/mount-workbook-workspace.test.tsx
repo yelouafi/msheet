@@ -44,3 +44,28 @@ it("drains captured saves before disposing the workspace's reused export worker"
   const saved = JSON.parse(localStorage.getItem("workbook-runtime-v2-autosave")!);
   expect(saved.document.sheets["sheet-1"].cells).toMatchObject([{row: 0, col: 0, data: {content: {input: "2"}}}]);
 });
+
+it("starts with no current save even when obsolete recovery records are corrupt", async () => {
+  vi.stubGlobal("indexedDB", undefined);
+  vi.stubGlobal("Worker", undefined);
+  // jsdom's host TextEncoder creates Node-realm byte arrays; browser encoding
+  // creates arrays in the same realm as the native adapter.
+  const encoder = new TextEncoder();
+  vi.stubGlobal("TextEncoder", class {encode(value?: string) {return new Uint8Array(encoder.encode(value));}});
+  localStorage.setItem("msheet-data", "{obsolete");
+  localStorage.setItem("msheet-data-recovery-authoritative", "1");
+  const render = vi.fn(), root = {render, unmount: vi.fn()} as unknown as Root;
+  unmount = await mountWorkbookWorkspace(root);
+  const tree = render.mock.calls[0][0] as ReactElement<{children: ReactElement<{children: ReactElement<{session: WorkbookSession}>}>}>;
+  const session = tree.props.children.props.children.props.session;
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined();
+  expect(localStorage.getItem("workbook-runtime-v2-autosave")).toBeNull();
+  expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+2"}]})).status).toBe("committed");
+  await vi.waitFor(() => expect(localStorage.getItem("workbook-runtime-v2-autosave")).not.toBeNull());
+  unmount(); unmount = undefined;
+  render.mockClear();
+  unmount = await mountWorkbookWorkspace(root);
+  const reopened = render.mock.calls[0][0] as typeof tree;
+  expect(reopened.props.children.props.children.props.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 3});
+  expect(localStorage.getItem("msheet-data")).toBe("{obsolete");
+});

@@ -20,10 +20,12 @@ import type {
   DataValidationListRuleInput,
   DataValidationNumericRuleInput,
   DataValidationMessageCode,
-  DataValidationSourceError,
   DataValidationWarning,
   SpreadsheetEngine,
 } from "@msheet/workbook";
+import type {
+  DataValidationSourceError,
+} from "@msheet/data-validation";
 import {dataValidationRulesIntersectRanges} from "@msheet/data-validation";
 import { formatCellRange, parseCellRangeText } from "./conditional-format-ranges";
 import { formatCellValue } from "./cell-display";

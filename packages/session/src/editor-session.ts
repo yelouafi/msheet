@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
   CellCoord,
   SelectionState,
@@ -20,12 +21,13 @@ import {
 } from "@msheet/core/tables";
 import type {
   DataValidationMessageCode,
-  DataValidationSourceError,
   DataValidationWarning,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
-  WorkbookReadView,
 } from "@msheet/workbook";
+import type {
+  DataValidationSourceError,
+} from "@msheet/data-validation";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
 import type {
@@ -151,7 +153,7 @@ function getStructuredReferenceAreaBounds(
 
 function resolveStructuredReferenceHighlightRef(
   reference: StructuredReferenceNode,
-  document: WorkbookReadView<SpreadsheetDocumentState>,
+  document: DeepReadonly<SpreadsheetDocumentState>,
   currentSheetId: string,
   currentCell: CellCoord | undefined,
 ): { cells: CellCoord[]; sheet?: string } | null {

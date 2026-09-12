@@ -3,10 +3,14 @@ import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import type { CellCoord, CellValue } from "@msheet/core/types";
 import {
   createPivotRangeSource,
-  SpreadsheetEngine,
-  type PivotDefinition,
   type PivotTabularCellRole,
+} from "@msheet/pivot";
+import {
+  SpreadsheetEngine,
 } from "@msheet/workbook";
+import {
+  type PivotDefinition,
+} from "@msheet/core/pivot-definition";
 import { describe, expect, it } from "vitest";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 

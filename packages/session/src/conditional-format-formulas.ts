@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import {
   resolveNamedRange,
   resolveQualifiedNamedRange,
@@ -23,7 +24,7 @@ import {
   type FormulaReferenceEditState,
 } from "@msheet/formula-language";
 import { normalizeConditionalFormatFormulaInput } from "@msheet/conditional-formatting";
-import type { WorkbookReadView } from "@msheet/workbook";
+
 import { cellsForCellRange, formatCellRange } from "./conditional-format-ranges";
 
 type FormulaDialectOptions = Parameters<typeof canonicalizeFormulaInput>[1];
@@ -47,8 +48,8 @@ export interface ConditionalFormulaReferenceEditOutput {
 }
 
 export interface FormulaDocumentContext {
-  sheets: WorkbookReadView<Record<string, Worksheet>>;
-  namedRanges: WorkbookReadView<Record<string, NamedRange>>;
+  sheets: DeepReadonly<Record<string, Worksheet>>;
+  namedRanges: DeepReadonly<Record<string, NamedRange>>;
   workbookName?: string;
 }
 

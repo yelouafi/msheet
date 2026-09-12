@@ -964,7 +964,9 @@ export async function captureFailure(view: Bun.WebView, name: string): Promise<s
   const diagnostics = await view.evaluate(`JSON.stringify({url: location.href, readyState: document.readyState, capturedAt: performance.now(),
     title: document.title, body: document.body.innerHTML,
     workers: window.__workbookWorkerDiagnostics,
-    resources: performance.getEntriesByType('resource').map(entry => ({name: entry.name, duration: entry.duration}))}, null, 2)`);
+    marks: performance.getEntriesByType('mark').map(entry => ({name: entry.name, startTime: entry.startTime})),
+    resources: performance.getEntriesByType('resource').map(entry => ({name: entry.name, startTime: entry.startTime,
+      duration: entry.duration, responseStatus: entry.responseStatus, transferSize: entry.transferSize}))}, null, 2)`);
   await Bun.write(resolve(ROOT_DIR, `.tmp/${name}.json`), JSON.stringify({...JSON.parse(String(diagnostics)),
     server: {stdout: devServerStdout, stderr: devServerStderr}}, null, 2));
   const screenshot = await view.screenshot({ format: "png" });

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { describe, expect, it } from "vitest";
 import {
   createBorderEdgeKey,
@@ -8,7 +9,7 @@ import type {
   CellCoord,
   ConditionalFormatRule,
 } from "@msheet/core/types";
-import { SpreadsheetEngine, type WorkbookReadView } from "@msheet/workbook";
+import {SpreadsheetEngine} from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { expectCopiedCommentThread } from "./helpers/copied-comment-thread";
 
@@ -78,7 +79,7 @@ function addRichCell(
 }
 
 function ruleContainsCoord(
-  rule: WorkbookReadView<ConditionalFormatRule>,
+  rule: DeepReadonly<ConditionalFormatRule>,
   coord: CellCoord,
 ): boolean {
   return rule.ranges.some((range) => {

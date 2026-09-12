@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import {
   createBorderEdgeKey,
   createBorderStyle,
@@ -32,7 +33,6 @@ import {
   type CellWriteResult,
   type SpreadsheetSettings,
   type WorkbookMutationEffect,
-  type WorkbookReadView,
 } from "@msheet/workbook";
 import {
   isSpreadsheetPasteSpecialMode,
@@ -310,7 +310,7 @@ export interface SpreadsheetToolbarActionsViewModel {
 }
 
 export interface SpreadsheetToolbarFormattingViewModel {
-  activeCellData: WorkbookReadView<CellData> | undefined;
+  activeCellData: DeepReadonly<CellData> | undefined;
   activeCellFormat: CellFormat | undefined;
   activeCellLabel: string;
   currencySymbol: SpreadsheetToolbarSettings["currencySymbol"];
@@ -803,7 +803,7 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
     }
   }
 
-  private getActiveCellData(): WorkbookReadView<CellData> | undefined {
+  private getActiveCellData(): DeepReadonly<CellData> | undefined {
     const state = this.context.getState();
     const { activeCell } = state.selection;
     return this.context.engine.getCellData(

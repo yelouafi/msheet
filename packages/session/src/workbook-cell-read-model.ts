@@ -4,7 +4,7 @@ import { expandBoundsToMergedRegions, getMergeBounds } from "@msheet/core/merges
 import { isBoundsContained, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { ownData } from "@msheet/core/owned-data";
 import type { CellCoord } from "@msheet/core/types";
-import type { WorkbookCellSnapshot, WorkbookCellFormatSnapshot } from "@msheet/workbook-runtime";
+import type { WorkbookSnapshot, WorkbookCellSnapshot, WorkbookCellFormatSnapshot } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 import { formatCellDisplay, getCellDisplayTextAlign, getCellDisplayTextColor } from "./cell-display";
 
@@ -23,21 +23,11 @@ export function getWorkbookCellReadModel(snapshot: WorkbookSessionSnapshot, coor
 function deriveWorkbookCellReadModel(snapshot: WorkbookSessionSnapshot, coord: Readonly<CellCoord>, sheetId: string,
   bounds: RectBounds, stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot, pivotTableStyle?: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotCellStyles"]>[number]["pivotTableStyle"], checkbox?: WorkbookCheckboxReadModel | null) {
   const workbook = snapshot.workbook, anchor = bounds.topLeft;
-  const cell = stored || presentation.format ? {...stored, input: stored?.input ?? "", value: stored?.value ?? null,
-    format: presentation.format} : undefined;
-  // Existing format algorithms take domain error instances. This temporary
-  // input never escapes; published cell values remain immutable plain data.
-  const value = cell?.value;
-  const displayInput = cell && {input: cell.input, format: cell.format,
-    value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value ?? null};
-  const settings = workbook.settings;
-  const display = presentation.hidden ? {text: ""} : formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
-    settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage);
+  const {cell, display, textAlign, textColor} = deriveWorkbookCellText(workbook, stored, presentation);
   const isAnchor = anchor.row === coord.row && anchor.col === coord.col;
   return ownData({sheetId, coord: {...coord}, anchor, bounds, cell,
     ...(pivotTableStyle ? {pivotTableStyle} : {}), ...(checkbox ? {checkbox: {...checkbox, canToggle: snapshot.editing === null}} : {}),
-    hidden: presentation.hidden, display, textAlign: getCellDisplayTextAlign(displayInput),
-    textColor: getCellDisplayTextColor(displayInput, display, ""),
+    hidden: presentation.hidden, display, textAlign, textColor,
     isAnchor, isCovered: !isAnchor,
     isMerged: bounds.topLeft.row !== bounds.bottomRight.row || bounds.topLeft.col !== bounds.bottomRight.col,
     isActive: sheetId === snapshot.activeSheetId && snapshot.selection.activeCell.row === anchor.row && snapshot.selection.activeCell.col === anchor.col,
@@ -94,4 +84,29 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
     cache.batches.set(key, result); cache.cells += result.length;
   }
   return result;
+}
+
+/** Text and effective styling for measurement of an unpublished candidate.
+ * Selection, editing and pixels do not participate in this semantic read. */
+export function getWorkbookCellTextReadModel(workbook: WorkbookSnapshot, sheetId: string, coord: Readonly<CellCoord>) {
+  const sheet = workbook.sheet(sheetId), bounds = getMergeBounds(sheet, coord), anchor = bounds.topLeft;
+  const stored = workbook.cell(sheetId, anchor), presentation = workbook.format(sheetId, anchor);
+  const checkbox = deriveWorkbookCheckboxReadModel(sheet.dataValidationRules ?? [], sheetId, anchor, stored);
+  return ownData({coord: {row: coord.row, col: coord.col}, bounds, ...deriveWorkbookCellText(workbook, stored, presentation),
+    hidden: presentation.hidden || Boolean(checkbox && checkbox.state !== "invalid"),
+    isCovered: coord.row !== anchor.row || coord.col !== anchor.col});
+}
+
+function deriveWorkbookCellText(workbook: WorkbookSnapshot, stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot) {
+  const cell = stored || presentation.format ? {...stored, input: stored?.input ?? "", value: stored?.value ?? null,
+    format: presentation.format} : undefined;
+  // Existing format algorithms take domain error instances. This temporary
+  // input never escapes; published cell values remain immutable plain data.
+  const value = cell?.value;
+  const displayInput = cell && {input: cell.input, format: cell.format,
+    value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value ?? null};
+  const settings = workbook.settings;
+  const display = presentation.hidden ? {text: ""} : formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
+    settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage);
+  return {cell, display, textAlign: getCellDisplayTextAlign(displayInput), textColor: getCellDisplayTextColor(displayInput, display, "")};
 }

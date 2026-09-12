@@ -7,7 +7,11 @@ import {
 } from "@msheet/formula-language";
 import type {
   PivotDataQuery,
+} from "@msheet/pivot";
+import type {
   PivotMemberReference,
+} from "@msheet/core/pivot-definition";
+import type {
   SpreadsheetEngine,
 } from "@msheet/workbook";
 

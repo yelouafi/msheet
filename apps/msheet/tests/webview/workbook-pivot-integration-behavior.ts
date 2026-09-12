@@ -52,6 +52,7 @@ export async function exerciseFloatingPivotTimeline(view: Bun.WebView, origin: s
   await ui.goTo('A2:A5');
   await view.click('[data-testid="workbook-custom-number-format"] summary');
   await ui.input('[data-testid="workbook-number-format-pattern"]','yyyy-mm-dd');
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-number-format-preview"]').textContent`)).toBe('2024-01-05');
   await ui.button('Apply','[data-testid="workbook-custom-number-format"]'); await ui.saved();
   await ui.goTo('A1:C5'); await ui.create();
   const report = Object.values((await ui.document()).pivotTables)[0]!;

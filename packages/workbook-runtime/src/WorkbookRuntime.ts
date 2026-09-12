@@ -1,3 +1,5 @@
+import {prepareResolvedRowHeights} from "./prepare-resolved-row-heights";
+import type {WorkbookAutomaticRowHeight, WorkbookRowHeightResolver} from "./row-height-resolver";
 import {WorksheetCopyOriginStore} from "./internal/worksheet-copy-origins";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import type {WorkbookCommandEffects} from "./model/command-effects";
@@ -69,6 +71,9 @@ export type WorkbookCommandOutcome = WorkbookCommandFeedback & (
 /** Development runtime. Not yet exported from the package: feature and adapter
  * parity are required before consumers migrate. There is no legacy kernel. */
 export class WorkbookRuntime {
+  #disposed = false;
+  #rowHeightResolver: WorkbookRowHeightResolver | undefined;
+  readonly #automaticRows = new WeakMap<Immutable<WorkbookState>, readonly WorkbookAutomaticRowHeight[]>();
   readonly #numeric: NumericBackend;
   readonly #copyOrigins: WorksheetCopyOriginStore;
   readonly #cellShiftAvailability: CellShiftAvailability;
@@ -92,19 +97,24 @@ export class WorkbookRuntime {
     const initial = ownData(prepared?.state ?? createEmptyWorkbook(documentOptions));
     this.#environments.set(initial, registry);
     this.#copyOrigins = new WorksheetCopyOriginStore(initial);
-    this.#coordinator = new CommandCoordinator(initial, (base, command) => {
+    const prepare = (base: Version<WorkbookState>, command: Immutable<RuntimeCommand>): RuntimePreparation => {
       const current = this.#environment(base.state);
       if (command?.kind === "runtime.setFormulaEnvironment") {
         const next = command.environment && this.#environmentCommands.get(command.environment);
         if (!next) return {status: "rejected", code: "invalidFormulaEnvironment", message: "Formula environments require trusted host configuration."};
         if (sameFormulaEnvironment(current, next)) return {status: "unchanged"};
-        return this.#retainEnvironment(prepareFormulaEnvironment(base.state, next, limits, pivotComputationExecutor, preparationScheduler), next, base.state);
+        const result = this.#retainEnvironment(prepareFormulaEnvironment(base.state, next, limits, pivotComputationExecutor, preparationScheduler), next, base.state);
+        const resolver = this.#rowHeightResolver;
+        return !resolver ? result : this.#resolveRowHeights(result, base, null, resolver, latest => prepare(latest, command));
       }
       const result = !pivotComputationExecutor && !preparationScheduler ? prepareWorkbookCommand(base, command, current, limits, undefined, undefined, this.#copyOrigins.read(base.state))
         : command?.kind === "pivot.refresh" ? preparePivotRefreshBackground(base, command, current, limits, pivotComputationExecutor, preparationScheduler)
         : prepareAuthoredCommandBackground(base, command, current, limits, pivotComputationExecutor, preparationScheduler, this.#copyOrigins.read(base.state));
-      return this.#retainEnvironment(result, current, base.state);
-    }, onListenerError);
+      const retained = this.#retainEnvironment(result, current, base.state);
+      const resolver = this.#rowHeightResolver;
+      return !resolver ? retained : this.#resolveRowHeights(retained, base, command, resolver, next => prepare(next, command));
+    };
+    this.#coordinator = new CommandCoordinator(initial, prepare, onListenerError);
     this.#cellShiftAvailability = new CellShiftAvailability(() => this.#coordinator.read(), (base, command) =>
       prepareAuthoredCommandBackground(base, command, this.#environment(base.state), limits, pivotComputationExecutor, preparationScheduler));
     this.#coordinator.subscribe(() => this.#cellShiftAvailability.invalidate());
@@ -135,7 +145,16 @@ export class WorkbookRuntime {
   subscribePendingCommands(listener: (count: number) => void): () => void { return this.#coordinator.subscribePendingCommands(listener); }
   cancelPendingCommands(): boolean { return this.#coordinator.cancelPendingCommands(); }
   checkCellShift(query: WorkbookCellShiftQuery) { return this.#cellShiftAvailability.check(query); }
-  dispose(): void { this.#cellShiftAvailability.dispose(); this.#coordinator.dispose(); }
+  dispose(): void { this.#disposed = true; this.#rowHeightResolver = undefined; this.#cellShiftAvailability.dispose(); this.#coordinator.dispose(); }
+  /** A host lease changes future preparations only; stale cleanup cannot detach
+   * a newer grid's resolver. The service never receives publication authority. */
+  attachRowHeightResolver(resolver: WorkbookRowHeightResolver): () => void {
+    if (this.#disposed) throw new Error("Workbook runtime is disposed.");
+    if (typeof resolver !== "function") throw new TypeError("Expected a row height resolver.");
+    const installed: WorkbookRowHeightResolver = input => resolver(input);
+    this.#rowHeightResolver = installed;
+    return () => {if (this.#rowHeightResolver === installed) this.#rowHeightResolver = undefined;};
+  }
   /** Trusted host operation. Function implementations are captured outside the
    * data-command surface; installation is queued and produces exact history. */
   setFormulaFunctionPacks(packs: readonly FormulaFunctionPack[] | WorkbookFormulaFunctionPacks): Promise<WorkbookCommandOutcome> {
@@ -189,6 +208,7 @@ export class WorkbookRuntime {
       if (previous && previous !== registry) throw new Error("Cannot replace the formula environment of a retained workbook state.");
       this.#environments.set(state, registry);
       this.#copyOrigins.retain(baseState, state);
+      if (!this.#automaticRows.has(state)) this.#automaticRows.set(state, this.#automaticRows.get(baseState) ?? []);
       return {...result, state};
     }
     if (result.status !== "pending") return result;
@@ -199,6 +219,35 @@ export class WorkbookRuntime {
         return this.#retainEnvironment(result.reprepare!(base), registry, base.state);
       }} : {}),
     };
+  }
+  #resolveRowHeights(result: RuntimePreparation, base: Version<WorkbookState>, command: Immutable<WorkbookCommand> | null,
+    resolver: WorkbookRowHeightResolver, reprepare: (base: Version<WorkbookState>) => RuntimePreparation): RuntimePreparation {
+    if (result.status === "unchanged") {
+      const commands = command?.kind === "workbook.batch" ? command.commands : command ? [command] : [];
+      const automatic = this.#automaticRows.get(base.state) ?? [];
+      const adoptsAutomaticSize = commands.some(next => next.kind === "sheet.setDimensions" && next.axis === "row"
+        && next.writes.some(write => automatic.some(row => row.sheetId === next.sheetId && row.row === write.index)));
+      if (adoptsAutomaticSize) result = this.#retainEnvironment({...result, status: "prepared", state: ownData({...base.state})}, this.#environment(base.state), base.state);
+    }
+    if (result.status !== "prepared" && result.status !== "pending") return result;
+    const cancellation = createRowMeasurementCancellation();
+    const canceledOutcome = {status: "rejected" as const, code: "canceled", message: "Row measurement canceled."};
+    const resolve = async (prepared: Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects> | null) => {
+      if (cancellation.isCanceled() || prepared === null) return canceledOutcome;
+      if (prepared.status !== "prepared") return prepared;
+      const state = ownData(prepared.state);
+      const candidate = this.#snapshot(Object.freeze({state, revision: base.revision}));
+      const measured = await Promise.race([resolver({before: this.#snapshot(base), candidate, command,
+        structure: prepared.effects?.structure ?? [], automaticRows: this.#automaticRows.get(base.state) ?? [], isCanceled: cancellation.isCanceled}), cancellation.promise]);
+      if (cancellation.isCanceled()) return canceledOutcome;
+      if (measured === null) throw new TypeError("Expected a row measurement result.");
+      const resolved = prepareResolvedRowHeights(state, measured, this.#limits);
+      this.#automaticRows.set(resolved.state, resolved.automaticRows);
+      return this.#retainEnvironment({...prepared, state: resolved.state}, this.#environment(state), base.state);
+    };
+    return {status: "pending", result: Promise.race([result.status === "pending" ? result.result : Promise.resolve(result), cancellation.promise]).then(resolve),
+      cancel: () => {cancellation.cancel(); if (result.status === "pending") result.cancel();},
+      reprepare, restartOnPublication: result.status === "pending" ? result.restartOnPublication : () => true};
   }
   #commit(commit: Commit<WorkbookState, WorkbookCommandEffects>): WorkbookCommit {
     let result = this.#commits.get(commit);
@@ -215,4 +264,11 @@ export class WorkbookRuntime {
       ? Object.freeze({status: "committed", commit: this.#commit(outcome.commit), ...feedback})
       : Object.freeze({status: "unchanged", snapshot: this.#snapshot(outcome.version), ...feedback});
   }
+}
+
+// Keep a retained host cancellation probe outside any workbook lexical scope.
+function createRowMeasurementCancellation() {
+  let canceled = false, finish!: (value: null) => void;
+  const promise = new Promise<null>(resolve => {finish = resolve;});
+  return {promise, isCanceled: () => canceled, cancel: () => {canceled = true; finish(null);}};
 }

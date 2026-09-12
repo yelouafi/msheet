@@ -6,10 +6,14 @@ import type { CellValue } from "@msheet/core/types";
 import type {
   PivotAxisItemFilter,
   PivotItemFilter,
+} from "@msheet/core/pivot-definition";
+import type {
   PivotMemberDisplayOptions,
   PivotSourceMember,
   ResolvedPivotSource,
   ResolvedPivotSourceField,
+} from "@msheet/pivot";
+import type {
   SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import {formatPivotMemberValue} from "@msheet/pivot";

@@ -1,10 +1,14 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPivotRangeSource,
+} from "@msheet/pivot";
+import {
   SpreadsheetEngine,
-  type PivotDefinition,
-  type WorkbookReadView,
 } from "@msheet/workbook";
+import {
+  type PivotDefinition,
+} from "@msheet/core/pivot-definition";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { canInsertClipboardCellsFromSessionState } from "../grid-context-menu-session";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
@@ -2794,7 +2798,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     )).toBe(true);
 
     const resolveDisplayText = (
-      cell: WorkbookReadView<CellData> | undefined,
+      cell: DeepReadonly<CellData> | undefined,
     ) => cell?.input ?? "";
     expect(session.filters.getHeaderModel(resolveDisplayText)).toEqual({
       target: { kind: "range", sheetId },
@@ -2888,7 +2892,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(table).not.toBeNull();
 
     const resolveDisplayText = (
-      cell: WorkbookReadView<CellData> | undefined,
+      cell: DeepReadonly<CellData> | undefined,
     ) => cell?.input ?? "";
     const [model] = session.filters.getHeaderModels(resolveDisplayText);
     expect(model).toMatchObject({
@@ -2954,7 +2958,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
 
     const resolveDisplayText = (
-      cell: WorkbookReadView<CellData> | undefined,
+      cell: DeepReadonly<CellData> | undefined,
     ) => cell?.input ?? "";
     const headerModel = session.filters.getHeaderModels(resolveDisplayText)[0];
     expect(headerModel?.columns[0]).toMatchObject({
@@ -3008,7 +3012,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     )).toBe(true);
 
     const resolveDisplayText = (
-      cell: WorkbookReadView<CellData> | undefined,
+      cell: DeepReadonly<CellData> | undefined,
     ) => cell?.input ?? "";
     const model = session.filters.getHeaderMenuModel(0, resolveDisplayText);
     expect(model?.col).toBe(0);

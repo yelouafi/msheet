@@ -10,7 +10,7 @@ it("imports into an owned public runtime with fresh history and exact subsequent
   const reporter = vi.fn(), imported = importWorkbookRuntime(input, options, reporter);
   if (imported.status !== "loaded") throw new Error(imported.message);
   const runtime = imported.runtime, initial = runtime.snapshot();
-  expect(initial.revision).toBe(0); expect(Object.keys(runtime).sort()).toEqual(["cancelPendingCommands", "checkCellShift", "dispose", "execute", "pendingCommandCount", "restore", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
+  expect(initial.revision).toBe(0); expect(Object.keys(runtime).sort()).toEqual(["attachRowHeightResolver", "cancelPendingCommands", "checkCellShift", "dispose", "execute", "pendingCommandCount", "restore", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
   expect(Object.isFrozen(runtime)).toBe(true); expect(reporter).not.toHaveBeenCalled();
   input.authored.sheetOrder = []; expect(runtime.snapshot().sheets).toHaveLength(1);
   expect(initial.cell("sheet-1", {row: 1, col: 0})?.value).toEqual({kind: "number", value: 3});

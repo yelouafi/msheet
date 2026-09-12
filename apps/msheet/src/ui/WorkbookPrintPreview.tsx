@@ -6,8 +6,8 @@ import type {DisplayLanguageSetting} from "./display-language";
 import {createWorkbookPrintSettingsCommand, getWorkbookPrintReadModel, getWorkbookPrintControlsReadModel,
   type SpreadsheetPrintCommand, type WorkbookSession} from "./spreadsheet-ui-session";
 
-export function WorkbookPrintPreview({session, displayLanguage, onClose, workbookName}: {
-  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose(): void; workbookName?: string;
+export function WorkbookPrintPreview({session, displayLanguage, onClose, workbookName, returnFocusToGrid}: {
+  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose(): void; workbookName?: string; returnFocusToGrid?: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), {t} = getUiStrings(displayLanguage);
   const [openedAt] = useState(() => new Date()), [pending, setPending] = useState(false), [error, setError] = useState<string>();
@@ -35,7 +35,7 @@ export function WorkbookPrintPreview({session, displayLanguage, onClose, workboo
   // A failed read still presents scope/settings controls so a smaller print area
   // can be chosen. Never expose an incomplete page collection to browser printing.
   const readModel = model.readModel ?? {...controls, sheets: []};
-  return <PrintPreviewView onClose={onClose} displayLanguage={displayLanguage} activeSettings={controls.activeSettings}
+  return <PrintPreviewView onClose={onClose} returnFocusToGrid={returnFocusToGrid} displayLanguage={displayLanguage} activeSettings={controls.activeSettings}
     readModel={readModel} viewModel={model.viewModel ?? {pages: [], pageCount: 0, warnings: []}}
     settingsDisabled={!controls.enabled} pending={pending} error={model.error ?? error}
     actions={{setScope: scope => dispatch({kind: "setPrintScope", scope}),

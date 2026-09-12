@@ -43,7 +43,7 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
     <button key={key} type="button" title={t(label)} aria-label={t(label)} aria-pressed={option.active} disabled={!option.enabled}
       className={buttonClass(option.active ?? false)} onClick={() => run(option.command)}>{content}</button>;
   return <WorkbookToolbar label={t("toolbar.group.numberFont")} primaryLabel={t("toolbar.group.numberFont")} moreLabel={t("toolbar.moreTools")} testId="workbook-formatting-toolbar" primary={<>
-    <WorkbookNumberFormatControls model={model} displayLanguage={displayLanguage} onCommand={run} />
+    <WorkbookNumberFormatControls snapshot={snapshot} model={model} displayLanguage={displayLanguage} onCommand={run} />
     {model.textStyles.map(option => commandButton(option.style, styleLabels[option.style], option,
       <span className={styleClasses[option.style]}>{option.style[0].toUpperCase()}</span>))}
     {model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
