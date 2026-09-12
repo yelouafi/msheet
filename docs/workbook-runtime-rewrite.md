@@ -12176,3 +12176,133 @@ Validation so far: migrated source suite **5 tests / 200 assertions** (`.tmp/piv
 The final measured production gzip total is **1,086,555 bytes**. Numeric defaults, focus/summary and selected-member grouping add 1,065 bytes over the prior 1,085,490-byte baseline. The total ceiling is explicitly updated from 1,086,000 to 1,087,000 bytes; other ceilings remain unchanged, and the checker passes. This is an accounted feature increase, not a claim of unchanged bundle size.
 
 Final compiled verification: **156 tests / 2,365 assertions across 10 sequential groups** passed against the final production build (`.tmp/pivot-calculations-release-all.log`). Charts, commands, file handling, grid drawing, navigation, Pivot basics/calculations, print, shell and main workbook flows all passed. No gate is closed solely by these tests; the fourteen remaining original Pivot browser scenarios and broader acceptance/retirement work remain explicit.
+
+
+### Show Details header formatting restored (2026-09-12)
+
+The UI-driven Show Details scenario now runs through both the source and compiled replacement app. It verifies the new details worksheet, exact records, bold headers, unchanged report definitions, undo/redo and native reload. The first compiled check exposed a real parity defect: extracted headers were ordinary text. `preparePivotDetailsCells` now authors bold formatting on the header row only, inside the same atomic extraction. Runtime regression coverage checks all headers, unbolded records and exact redo document; session coverage checks the published header format.
+
+Current validation: source and compiled browser checks each pass **1 test / 17 assertions**; focused runtime extraction **8 tests**; full session **1,662 tests / 227 files**; app production build and root boundary/parity checks pass (**871/871 reviewed mappings**). Six evidence references to the edited extraction test file were re-reviewed: prior lineage/eligibility assertions remain intact, with new formatting/history assertions. Bundle checks pass at **1,086,579 gzip bytes**, within the unchanged 1,087,000-byte ceiling. The initial runtime run caught an optional-format access in the new negative assertion; that test access was corrected and the focused suite passed.
+
+This closes verification of one of the fourteen previously outstanding original Pivot formatting/integration scenarios. The original formatting wrapper is retained until its other seven cases are migrated; thirteen scenarios still need replacement-browser verification. The grid field-menu affordance and broader acceptance/retirement gates remain open. This entry does not claim a fresh full compiled release-suite run.
+
+Final full runtime verification also passed: **3,800 tests / 778 files** (`.tmp/pivot-details-runtime-final.log`).
+
+
+### Pivot value number-format picker restored (2026-09-12)
+
+Value Field Settings now exposes the shared number-format picker with Automatic, Number, Percent, Scientific, Currency and rounded Currency presets. The custom format input remains available. Choosing a preset changes the form draft; Apply sends the existing revision-bound measure command. The session editor read model supplies resolved currency and separators plus semantic locale/function settings, without app display language.
+
+The replacement browser scenario selects Currency through the picker and verifies three formatted Sales cells, including the grand total, while the other measure stays unchanged. Exact native-document undo/redo and reload pass. The source and compiled formatting suites each pass **2 tests / 35 assertions**. An initial browser attempt could not click the picker below the inspector viewport; scrolling the control into view resolved the test setup without another production change.
+
+Validation: focused panel **18 tests**; full session **1,662 tests / 227 files**; production build and root checks pass (**871/871 reviewed parity mappings**). The production bundle is **1,086,990 gzip bytes**, within the unchanged 1,087,000-byte ceiling. No full compiled release-suite rerun is claimed in this increment.
+
+Two of the original fourteen Pivot formatting/integration scenarios are now verified on the replacement browser path. Twelve remain, including the grid field-menu keyboard affordance. The old formatting wrapper remains until all its scenarios are migrated, and the broader acceptance/retirement requirements remain open.
+
+Final full app validation passed: **922 tests / 129 files** (`.tmp/pivot-format-picker-app.log`).
+
+
+### Formatted Pivot clipboard text and style parity (2026-09-12)
+
+The browser copy scenario exposed a shared clipboard defect: copy text used canonical numeric strings even when the cell displayed a fixed-decimal format. Session clipboard capture now uses the existing display formatter with resolved cell formatting and workbook locale settings. Rich captures remain unchanged, preserving underlying values/formulas and formats separately from the clipboard text. Existing selection, text-size and calculation limits still apply.
+
+New session regressions cover localized decimals, formula-preserving rich paste, retained Pivot value formats and detached editable pasted cells. The browser scenario verifies exact TSV (`20.00`, `30.00`, `50.00`), ordinary numeric pasted cells with the original format, exact undo/redo and native reload; editing the copied cell leaves the generated result unchanged. A second migrated scenario verifies medium-green style, row/column banding, header/body style metadata and history/reload. A persisted browser screenshot was inspected (`.tmp/pivot-style-result.png`).
+
+Current validation: source and compiled formatting suites each **4 tests / 75 assertions**; full session **1,664 tests / 228 files**, followed by final focused clipboard **16 tests** after narrowing the formatter's typed input; full app **922 tests / 129 files**; production build and root checks pass (**871/871 mappings**). The bundle totals **1,087,047 gzip bytes**, 47 above the previous limit; the allowance is explicitly raised by 100 to **1,087,100 bytes**. The combined Show Details, picker and formatted-copy changes add 492 gzip bytes over the previous 1,086,555-byte baseline. All other budgets are unchanged.
+
+Four of fourteen original Pivot formatting/integration scenarios are now verified on the replacement path. Ten remain; the original formatting wrapper is retained until its remaining scenarios are migrated. This does not close the broader acceptance, performance or retirement requirements.
+
+Final full compiled verification passed: **160 tests / 2,440 assertions across 11 sequential groups** (`.tmp/pivot-copy-release-all.log`), including the shared clipboard change throughout the normal production app.
+
+
+### Empty Pivot items and icon-set authoring verified (2026-09-12)
+
+Two more original formatting scenarios now use the replacement browser path. Moving Channel to Filters and excluding Retail removes West; enabling Show items with no data restores West with a null value and zero source records, while Grand Total remains 40. The check covers authored field settings, retained result lineage, exact undo/redo and native reload.
+
+Icon-set authoring now has replacement-browser coverage for ArrowDown, Home/End, typeahead, Escape focus restoration, reopening and choosing an icon set. Reversed icons, icon-only display and picking B1 as the percent threshold produce the expected low/high icons through the public formatted-cell snapshot. History and reload pass. The first check asserted focus before the picker's scheduled animation-frame restoration; waiting for that existing restoration resolved the test without a production change.
+
+The source and compiled formatting suites each pass **6 tests / 107 assertions** (`.tmp/pivot-icons-source-final.log`, `.tmp/pivot-icons-compiled-verified.log`). This increment changes browser tests only; it does not claim a fresh whole-release run beyond the previously verified 160-test suite. Eight original scenarios remain: field-menu keyboard focus, the comprehensive create/field-list workflow, and six Pivot integration cases. The original formatting wrapper is retained until both remaining scenarios are migrated. Broader acceptance, responsiveness, adapter and retirement gates stay open.
+
+
+### Pivot grid field menus restored (2026-09-12)
+
+The replacement grid now exposes row/column field-header controls and a menu with label sorting, draft member selection, Apply/Cancel, clearing, and label/value/rank filter dialogs. Compact headers offer their effective field choices. DOM IDs are instance-scoped; browser coverage verifies stable trigger identity and focus return instead of relying on the old globally fixed ID.
+
+The runtime's bounded `pivotFieldHeaders` query indexes retained layout headers, translates report placement and exposes compact field identities without recapturing source records. Only complete indexes are published. Snapshot tests cover viewport bounds, row/column/compact layouts, retained source changes, moves, immutable old snapshots, invalid inputs and cached/initial read limits. Session header read models avoid member enumeration until a menu is opened; revision-bound member selection commits in one history step and rejects invalid/stale input. Renderer tests verify frozen placement, zoom, clipping and hidden rows. A full renderer failure-injection test exposed the need to isolate optional header discovery; unavailable metadata now suppresses those controls while leaving the grid and charts renderable.
+
+App tests cover Tab/Shift-Tab containment, Escape/Cancel focus return, uncommitted checkbox drafts, Apply, label dialogs, stale-menu dismissal and an older submission settling after a new menu opens. The shared browser scenario verifies keyboard focus, sorting, cancelled/applied member choices and label/value/rank filters with exact undo/redo and reload. The visual menu was inspected in `.tmp/pivot-field-menu-result.png`.
+
+Validation: full runtime **3,802 tests / 779 files**; full session **1,666 tests / 229 files**; final full renderer **506 tests / 110 files**. Full app **925 tests / 130 files** passed, followed by final grid/menu **48 tests** after the optional renderer-read guard. Runtime/session/renderer builds and the final production app build pass. Root checks pass with **871/871 reviewed mappings**; the snapshot public-surface reference was re-reviewed with its ownership assertions unchanged. Source formatting checks pass **7 tests / 160 assertions**. An optional-access type assertion in the previous Show Details session test was corrected during package typechecks.
+
+The new field controls and dialogs add **3,511 gzip bytes**, bringing the measured total to **1,090,558 bytes**. The total allowance is explicitly updated from 1,087,100 to **1,091,000 bytes**; all other budgets are unchanged and pass.
+
+Final compiled release verification passed **163 tests / 2,525 assertions across 11 sequential groups** (`.tmp/pivot-field-menu-release-all.log`) against the final production build.
+
+Seven original Pivot browser scenarios remain: the comprehensive creation/field-list workflow (including field drag and grid report-filter affordances) and six integration scenarios. The original formatting wrapper is retained until that comprehensive case is ported. Broader acceptance, responsiveness, adapter and legacy-retirement gates remain open.
+
+
+### Increment 440 — PivotTable field pointer dragging
+
+Restored drag handles for available fields and placed field items in the replacement inspector. Session derives revision-bound commands for each insertion position, including same-area reordering and disabled/no-op slots. The interaction package owns the pointer threshold, hit selection and drop commitment. React measures inspector regions, captures/releases the pointer, renders the target outline and scrolls the inspector near its edges. Dropdown and move-button alternatives remain available.
+
+Gestures cancel on Escape, pointer cancellation/lost capture, window blur, workbook revision changes, entering edit mode and replacement of the session/report owner. The browser scenario actually dispatches pointer gestures: rows to columns, an available field to report filters, measure reordering, edge scrolling, cancelled drops, exact undo/redo and reload. This is additional coverage of the remaining comprehensive scenario; it does not retire that original scenario while its grid report-filter affordance remains outstanding.
+
+Validation: full session **1,667 tests / 229 files**, full interaction **85 tests / 8 files**, full app **926 tests / 130 files**; the final editing-state cancellation guard was then checked with all **19 PivotTable panel DOM tests**. Session/interaction builds and the final production app build pass. Source browser checks passed **8 tests / 188 assertions** before the final editing-state guard; final compiled checks passed **8 tests / 188 assertions** after it. Root checks pass with **871/871 reviewed mappings**. Visual inspection of `.tmp/pivot-field-drag-result.png` confirmed visible handles and readable area controls. The latest whole compiled release run remains increment 439's **163 tests / 2,525 assertions**; this increment reran the affected compiled formatting group.
+
+The drag implementation adds **1,663 gzip bytes** to the preceding total, for **1,092,221 bytes**. The explicit total allowance is now **1,092,500 bytes**; other build budgets are unchanged and pass. Seven original Pivot browser scenarios remain, including the comprehensive field-list workflow and six integration scenarios. The broader acceptance and retirement gates remain open.
+
+
+### Increment 441 — complete PivotTable formatting workflow
+
+Restored grid report-filter anchors at the report's upper-right edge and a staged member-selection popup. Session discovers filter identities without enumerating members until open, validates the captured member indices/revision and applies the whole selection as one command. Renderer owns pane placement and clipping. The popup contains keyboard focus, restores its trigger, preserves cancelled drafts and ignores settlement of a retired menu. Inactive include/exclude filters no longer incorrectly mark an axis header as filtered. The active report outline now draws its true edges through clipped frozen panes.
+
+The inspector now exposes Refresh All through a session command that refreshes independent sources atomically and respects every report's protection. The comprehensive browser workflow uncovered two further gaps: generated numeric report values appeared blank in the formula bar, and deleting the last UI report left an unused source. The runtime editor-input read now presents generated values without authoring input; session deletion removes the last report and source together, preserving a shared source until its last report is removed. Tests include dependent slicer removal and exact undo/redo. Low-level `pivot.delete` still preserves reusable sources by design.
+
+The original `smoke-pivot-formatting.test.ts` now runs the shared replacement scenarios. The new comprehensive scenario covers source preview, automatic fields, handle sizing, report outline, grand totals, grid sorting and label/value/rank/member filters, actual field pointer dragging, measure caption/aggregation, staged grid report filtering, manual/automatic/whole-workbook refresh, source replacement with reordered field IDs, moving the report, deletion, undo/redo and reload. Inspector details and direct controls replace the old nested command/measure menus; the source preview uses a quoted worksheet and local range rather than the old absolute-reference spelling. These are presentation differences; the workflow preserves the underlying operations and results. The separate field-menu case retains explicit keyboard focus coverage.
+
+Validation: full runtime **3,803 tests / 779 files**; final full session **1,671 tests / 230 files**; full renderer **508 tests / 110 files**. Full app **928 tests / 131 files** passed before the last generated-input/source-cleanup fixes, followed by **66 grid/panel/report-menu DOM tests** on the final implementation. Runtime/session/renderer and final production app builds pass. The generated-input test's final read-only assertion also passes independently after correcting its document-shape type assertion. Root checks pass with **871/871 reviewed mappings**. Canonical source formatting checks pass **9 tests / 247 assertions**. The report-filter popup and outline were visually inspected in `.tmp/pivot-report-filter-result.png`.
+
+Final full compiled release verification passes **165 tests / 2,612 assertions across 11 sequential groups** (`.tmp/pivot-comprehensive-release-all.log`). The new controls and fixes add **1,406 gzip bytes**, bringing the measured total to **1,093,627 bytes**; the explicit total allowance is **1,094,000 bytes**, with other budgets unchanged and passing.
+
+Six original Pivot integration scenarios remain in `smoke-pivot-integration.test.ts`: M2 acceptance across reload, named ranges/charts bound to refreshed results, GETPIVOTDATA reference picking, floating slicer, timeline and synchronized PivotChart. Broader performance, acceptance, adapter and legacy-retirement gates remain open.
+
+
+### Increment 442 — Pivot formula, filter-object and chart integration
+
+Added shared source/compiled browser scenarios for GETPIVOTDATA reference picking, floating Pivot slicers, timelines and synchronized PivotCharts. They use UI commands, saved native documents and public runtime snapshots, including exact undo/redo and reload. The saved-document inspection helper now loads the formula function packs, matching production, so GETPIVOTDATA is recalculated during independent verification.
+
+Slicers and timelines again show their selection summary. Session supplies selected/total member counts; React renders the existing localized labels. Normal slicers use a 230-pixel width and expose report connections in the inspector; plain click selects one member and Ctrl/Meta-click toggles membership. These differ from the legacy scenario's 218-pixel width, popup connections and plain-click toggling. Timeline month/range selection, year level, clear, history and reload pass. PivotCharts omit grand totals, update categories/series as report fields change and reopen the report inspector from field buttons.
+
+Validation: full session **1,671 tests / 230 files**, renderer **508 tests / 110 files**, affected slicer DOM **2 tests**, session build, production app build and root checks (**871/871 reviewed mappings**) pass. New source and compiled integration groups each pass **4 tests / 81 assertions**. Full compiled release verification passes **169 tests / 2,693 assertions across 12 sequential groups** (`.tmp/pivot-integration-release-all.log`). The measured JavaScript gzip total is **1,093,732 bytes**, within the unchanged **1,094,000-byte** allowance; all other build budgets pass. Visual inspection confirms readable summaries in `.tmp/pivot-integration-slicer.png` and `.tmp/pivot-integration-timeline.png`.
+
+The timeline screenshot exposed a remaining parity gap: this fixture pastes ISO dates without explicitly applying the legacy fixture's `yyyy-mm-dd` source format, and generated date cells appear as serial numbers. The replacement formatting toolbar currently exposes only shortcuts, without a general format picker. Restore that UI affordance, apply the source format through the UI and verify generated date display before claiming the original timeline scenario fully migrated. The original integration wrapper remains unchanged. M2 acceptance across reload and named-range/chart result binding also remain unported; three other integration scenarios now have replacement coverage. Broader acceptance, performance, adapter and legacy-retirement gates remain open.
+
+
+### Increment 443 — general number formats and Pivot date labels
+
+Restored a general number-format picker and a custom-pattern editor in the replacement toolbar. Presets and custom patterns dispatch the existing selection-formatting command; session supplies resolved locale/currency/separator settings and permission availability. App drafts support Apply, Cancel and Escape, and formatting retains exact undo/redo. This editor uses a toolbar popup rather than the legacy modal; the custom-preview affordance has not been recreated in this increment.
+
+Applying the original timeline fixture's `yyyy-mm-dd` source format through the UI exposed a domain bug: generated Pivot member cells retained temporal metadata but dropped the source field's display format. Pivot layout now carries that format to member cells on both axes, leaving grouped-member display transformations alone. The timeline browser scenario applies the format before report creation and asserts all four displayed dates through the browser clipboard. A compiled screenshot (`.tmp/pivot-integration-timeline.png`) confirms readable date labels and the selection summary. The earlier timeline-formatting gap is closed.
+
+Validation completed so far: full runtime **3,803 tests / 779 files**, full session **1,671 tests / 230 files**, full Pivot **153 tests / 21 files**, full app **930 tests / 131 files**, Pivot/session and production app builds, and root checks (**871/871 reviewed mappings**) pass. Source integration passes **4 tests / 85 assertions**. Compiled slicer/timeline visual checks pass **2 tests / 49 assertions**. The final full compiled release run passes **169 tests / 2,697 assertions across 12 sequential groups** (`.tmp/number-format-release-all.log`), including responsive toolbar and localization checks.
+
+The measured JavaScript gzip total is **1,094,141 bytes**, up **409 bytes** from increment 442. The explicit total allowance is **1,094,500 bytes**; all other ceilings remain unchanged and all budgets pass. Two original Pivot integration scenarios remain unported: M2 acceptance across reload and named-range/chart binding to refreshed results. The legacy integration wrapper remains until these are migrated. Broader acceptance, performance, adapter, UI-affordance and legacy-retirement gates remain open.
+
+
+### Increment 444 — complete original Pivot integration scenarios
+
+The canonical `smoke-pivot-integration.test.ts` now runs six shared replacement scenarios with the original titles. Removed its legacy engine/store setup and temporary duplicate source wrapper. Source and compiled integration runs each pass **6 tests / 168 assertions**.
+
+The full acceptance workflow enters formula-backed dates and their format through UI, sets YMD date order, creates automatic fields, removes/re-adds a measure, changes aggregation, performs pointer field moves with explicit insertion order, applies date report filters, proves a source edit remains stale until manual refresh, references generated values from ordinary formulas, and verifies exact drag history plus native reload. Formula-source metadata, field kinds, temporal member metadata, captions, filter counts, values and final definitions are asserted. Report references use the replacement worksheet name (`'Pivot 1'`) rather than the old generated `Sheet2` name.
+
+The result-consumer workflow names the report through the name box and inserts an ordinary chart bound to its result. It switches the source to a fixed range and back, verifies the ordinary chart includes the grand total, then removes report totals and checks the named range and chart shrink together. Binding survives exact undo/redo and reload.
+
+These workflows exposed two gaps: Settings omitted the supported YMD date order, and aggregation changes left automatic measure captions unchanged. Both are fixed. Session caption preparation now updates automatic names (including canonical numbered suffixes), preserves custom/explicit names and avoids collisions. Regressions cover these cases and exact history. The implementation reads declared retained/source field metadata.
+
+The full source smoke review found stale test assumptions: native clicks on clipped menu items, a generic XLSX filename after importing a named workbook, pre-drag caption markup, empty numeric-group defaults, a next-duplicate draft mistaken for current placement, and popup geometry measured inside a collapsed toolbar. Updated those tests to exercise the visible UI and current semantics; the duplicate test now checks both saved report anchors and a shared source. A source-only blank reload also occurred. Diagnostics showed an earlier uncaught tab pointer-capture exception, but causality was not established. Guarded capture failure while preserving window gesture listeners; all ten shell cases and three tab DOM tests pass afterward, including reorder/history/cancellation with capture throwing. The initial blank-reload cause remains an explicit follow-up investigation.
+
+Removed a byte-identical temporary Pivot-formatting wrapper while retaining its canonical scenarios. All **41 current source smoke files** are verified: **124 tests / 1,997 assertions** across successful unchanged prefixes, focused repairs and resumed suffixes. This was not one uninterrupted green run; raw failure logs are retained. `.tmp/pivot-m2-smoke-summary.json` records per-file evidence and verifies exact coverage of the current smoke-file inventory.
+
+Final compiled release verification after the capture guard passes **171 tests / 2,780 assertions across 12 sequential groups** (`.tmp/pivot-m2-release-final.log`). Full session verification passes **1,672 tests / 230 files**; affected app checks pass **22 Pivot/settings DOM tests**, followed by **3 tab DOM tests** for the capture guard. Session and final production app builds, root checks (**871/871 reviewed mappings**) and unchanged bundle budgets pass. The final measured gzip total is **1,094,401 bytes**, up **260 bytes** from increment 443, within the **1,094,500-byte** allowance. Workbook runtime and standalone Pivot implementations did not change in this increment.
+
+All original Pivot browser scenarios now have replacement coverage. Broader UI-affordance/catalog review (including custom-format preview), adapter comparison, responsiveness, retained-memory, the unexplained initial source reload, and legacy source/API retirement remain open.

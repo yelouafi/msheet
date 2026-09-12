@@ -229,3 +229,8 @@ export {getWorkbookPivotMemberReadModels} from "./workbook-pivot-member-read-mod
 export {getWorkbookPivotSelectionReadModel, type WorkbookPivotSelectionCommand} from "./workbook-pivot-selection";
 
 export {getWorkbookPivotNumericGroupingReadModel} from "./workbook-pivot-numeric-grouping";
+export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadModel} from "./workbook-pivot-field-menu";
+
+export {getWorkbookPivotFieldDragReadModel, type WorkbookPivotFieldDragSource} from "./workbook-pivot-field-drag";
+
+export {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu} from "./workbook-pivot-report-filter";

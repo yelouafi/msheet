@@ -26,6 +26,7 @@ it("offers Show Details for a published value and restores workbook and selectio
   const after = session.snapshot();
   expect(after.activeSheetId).toBe("sheet-2"); expect(after.selection.activeCell).toEqual({row: 0, col: 0});
   expect(after.workbook.sheets[1].name).toBe("Details 1");
+  expect(after.workbook.format("sheet-2", {row: 0, col: 0}).format?.bold).toBe(true);
   expect(after.workbook.cell("sheet-2", {row: 1, col: 1})?.value).toEqual({kind: "number", value: 10});
   expect(getWorkbookPivotDetailsReadModel(after)).toMatchObject({enabled: false, command: null});
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());

@@ -4,6 +4,7 @@ import {
   type WorkbookPivotSourceEdit,
 } from "./workbook-pivot-source-edit";
 import {coordToLabel} from "@msheet/core/cell-address";
+import {resolveCurrencySymbol} from "@msheet/core/locale-settings";
 import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
 import {
   prepareWorkbookPivotManualGrouping,
@@ -45,6 +46,7 @@ type Target = {readonly pivotId: string; readonly sheetId: string; readonly expe
 export type WorkbookPivotEditorCommand = Target & (
   | {readonly kind: "session.setPivotMemberExpanded"; readonly axis: "row" | "column"; readonly memberId: string; readonly expanded: boolean}
   | {readonly kind: "session.refreshPivot"}
+  | {readonly kind: "session.refreshAllPivots"}
   | {readonly kind: "session.renamePivot"; readonly name: string}
   | {readonly kind: "session.deletePivot"}
   | {readonly kind: "session.patchPivotPresentation"; readonly patch: WorkbookPivotPresentationPatch}
@@ -66,6 +68,7 @@ export function isBackgroundWorkbookPivotEditorCommand(command: WorkbookPivotEdi
   switch (command.kind) {
     case "session.setPivotMemberExpanded":
     case "session.refreshPivot":
+    case "session.refreshAllPivots":
     case "session.patchPivotPresentation":
     case "session.editPivotManualGrouping":
     case "session.editPivotGrouping":
@@ -168,6 +171,10 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
       ? {...target, kind: "session.patchPivotMeasure" as const, measureId: measure.id, patch: {summarizeBy}} : null})),
   }));
   return ownData({...target, enabled, ...data, fields, areas, presentation, measures, axisFields: getWorkbookPivotAxisFields(data),
+    numberFormatSettings: {locale: workbook.settings.locale, functionLanguage: workbook.settings.functionLanguage,
+      dateOrderPreference: workbook.settings.dateOrderPreference,
+      currencySymbol: resolveCurrencySymbol(workbook.settings.locale, workbook.settings.currencySymbol),
+      ...resolveNumericSeparators(workbook.settings)},
     sourceSettings: readWorkbookPivotSourceSettings(snapshot, data, enabled),
     duplicateTarget: enabled ? {...target, kind: "session.duplicatePivotReport" as const} : null, duplicateName, duplicateAnchor: duplicateAnchor ? coordToLabel(duplicateAnchor) : "",
     placement: {sheetId: report.sheetId, anchor: coordToLabel(report.anchor),
@@ -175,6 +182,10 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
       destinations: workbook.sheets.filter(sheet => sheet.visibility === "visible").map(sheet => ({id: sheet.id, name: sheet.name,
         enabled: !workbook.sheet(sheet.id).protection || workbook.sheet(sheet.id).protection!.permissions.pivotTables}))},
     refreshCommand: refreshAllowed ? {...target, kind: "session.refreshPivot" as const} : null,
+    refreshAllCommand: enabled && reports.every(report => {
+      const protection = workbook.sheet(report.sheetId).protection;
+      return !protection || protection.permissions.pivotTables;
+    }) ? {...target, kind: "session.refreshAllPivots" as const} : null,
     deleteCommand: enabled ? {...target, kind: "session.deletePivot" as const} : null});
 }
 const cache = new WeakMap<WorkbookSessionSnapshot, Map<string | undefined, ReturnType<typeof derive>>>();
@@ -271,11 +282,23 @@ export function prepareWorkbookPivotEditor(snapshot: WorkbookSessionSnapshot, co
     return {status: "prepared" as const, command: {kind: "pivot.setDefinitions" as const,
       updates: [{pivotId: command.pivotId, definition: prepared.definition}]}};
   }
+  if (command.kind === "session.refreshAllPivots") {
+    if (!model.refreshAllCommand) return {status: "rejected" as const, code: "unavailable", message: "A report does not permit refreshing its source."};
+    return {status: "prepared" as const, command: {kind: "pivot.refresh" as const, pivotIds: snapshot.workbook.pivotReports().map(report => report.id)}};
+  }
+  if (command.kind === "session.deletePivot") {
+    const deletion = {kind: "pivot.delete" as const, pivotIds: [command.pivotId]};
+    // The UI owns the report/source lifecycle. The lower-level delete command
+    // deliberately keeps reusable sources; deleting the last UI report cleans
+    // up its source in the same transaction after dependent objects are removed.
+    const shared = snapshot.workbook.pivotReports().some(report => report.id !== command.pivotId && report.sourceId === model.source.id);
+    return {status: "prepared" as const, command: shared ? deletion : {kind: "workbook.batch" as const,
+      commands: [deletion, {kind: "pivot.deleteSources" as const, sourceIds: [model.source.id]}]}};
+  }
   if (command.kind === "session.refreshPivot" && !model.refreshCommand)
     return {status: "rejected" as const, code: "unavailable", message: "A linked report does not permit refreshing this source."};
   const next: WorkbookCommand = command.kind === "session.refreshPivot" ? {kind: "pivot.refresh",
     pivotIds: snapshot.workbook.pivotReports().filter(report => report.sourceId === model.source.id).map(report => report.id)}
-    : command.kind === "session.deletePivot" ? {kind: "pivot.delete", pivotIds: [command.pivotId]}
     : {kind: "pivot.rename", pivotId: command.pivotId, name: command.name};
   return {status: "prepared" as const, command: next};
 }

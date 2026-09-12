@@ -71,7 +71,7 @@ test("replacement Save a Copy produces a readable native workbook download", asy
       HTMLAnchorElement.prototype.click = function() {window.__xlsxName = this.download;};
       Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Download as XLSX').click();
     })()`);
-    await waitForExpression(view, `window.__xlsxName === 'Workbook.xlsx' && !!window.__xlsxBlob && document.querySelector('[data-testid="workbook-file-warnings"]')?.textContent.includes('Downloaded')`, "true");
+    await waitForExpression(view, `window.__xlsxName === 'Legacy.xlsx' && !!window.__xlsxBlob && document.querySelector('[data-testid="workbook-file-warnings"]')?.textContent.includes('Downloaded Legacy.xlsx')`, "true");
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Changed');

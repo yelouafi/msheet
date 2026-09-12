@@ -15,7 +15,7 @@ export function preparePivotDetailsCells(details: Immutable<StoredDomain<Extract
     if (value === null) return;
     const input = typeof value === "string" ? value : typeof value === "boolean" ? value ? "TRUE" : "FALSE"
       : value.kind === "number" ? String(value.value) : value.type;
-    editor.set(row, col, {content: {kind: "literal", input, value}});
+    editor.set(row, col, {content: {kind: "literal", input, value}, ...(row === 0 ? {format: {bold: true}} : {})});
   }
   details.fields.forEach((field, col) => set(0, col, field.name));
   details.records.forEach((record, row) => record.values.forEach((value, col) => set(row + 1, col, value)));

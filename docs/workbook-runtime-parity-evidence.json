@@ -14639,8 +14639,8 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/workbook-snapshot.test.ts",
           "title": "returns immutable plain errors and nested metadata without exposing storage",
-          "sourceSha256": "c4f3d091fed801c537f448b4efd57417ec707a119176d8a23bc8df29ef60132d",
-          "bodySha256": "c0d2be2880c39bad1c5dd060efcfd6acc4751683cd2bc792a12d21904070b48f"
+          "sourceSha256": "ce9e95d027d908930a4cf43deb685a50a9b6136e4c851d825d524a896028c354",
+          "bodySha256": "994fdb33b80ec59e610bc37cba96f0e671043463be682681c8e790faa189acfc"
         },
         {
           "file": "packages/workbook-runtime/src/__tests__/adjacent-numeric-ranges.test.ts",
@@ -17732,7 +17732,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
           "title": "reads exact detail and grand-total lineage through the public snapshot",
-          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "sourceSha256": "3c59374c6b297729526b7b16646d2e030dbefdfd17bfa85a8bd5225b70e2f77d",
           "bodySha256": "00f67f0ca6069b38edda6e92cdf9dff769a5f208832db7bc6fb0985a646a0dd4"
         }
       ],
@@ -17751,7 +17751,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
           "title": "filters total lineage to visible members",
-          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "sourceSha256": "3c59374c6b297729526b7b16646d2e030dbefdfd17bfa85a8bd5225b70e2f77d",
           "bodySha256": "1a45fe75260cd559b27d4392f17c41c3d09e2f8e9821c322546ff1c56cf3a43e"
         }
       ],
@@ -17770,7 +17770,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
           "title": "returns original values for grouped detail members",
-          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "sourceSha256": "3c59374c6b297729526b7b16646d2e030dbefdfd17bfa85a8bd5225b70e2f77d",
           "bodySha256": "f91a4498033ab0b2a756f931b880456e12e7100d65ea4464dd63f3c335baa8d1"
         }
       ],
@@ -17789,7 +17789,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
           "title": "preserves manual refresh lineage across live edits, persistence, and history",
-          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "sourceSha256": "3c59374c6b297729526b7b16646d2e030dbefdfd17bfa85a8bd5225b70e2f77d",
           "bodySha256": "93814865d863594762a114e92332b336d6b0f2aafcf053e3acdcb4db02157b88"
         }
       ],
@@ -17808,7 +17808,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
           "title": "rejects non-value cells without changing the workbook",
-          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "sourceSha256": "3c59374c6b297729526b7b16646d2e030dbefdfd17bfa85a8bd5225b70e2f77d",
           "bodySha256": "3a06731b9fdccf32432a5729ec766218073d4e44434e9edcf6f8f897bc762420"
         }
       ],
@@ -17827,7 +17827,7 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/pivot-details.test.ts",
           "title": "extracts table-backed reports on another sheet using original table fields",
-          "sourceSha256": "ca3e2398615f04a0dd4fed605d049842efbfd2ff214bf784506280fcf034a328",
+          "sourceSha256": "3c59374c6b297729526b7b16646d2e030dbefdfd17bfa85a8bd5225b70e2f77d",
           "bodySha256": "dbf479717f805b1cfe1189a434ea75b7793a0a24446581125ff4146d6b662b49"
         }
       ],

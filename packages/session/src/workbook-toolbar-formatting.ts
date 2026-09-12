@@ -3,6 +3,7 @@ import { resolveMergeAnchor } from "@msheet/core/merges";
 import { coordToLabel } from "@msheet/core/cell-address";
 import { DEFAULT_CELL_FONT_SIZE, MIN_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE } from "@msheet/core/cell-format";
 import { resolveCurrencySymbol } from "@msheet/core/locale-settings";
+import { resolveNumericSeparators } from "@msheet/core/numeric";
 import { buildCurrencyDisplayFormat, DISPLAY_FORMAT_PERCENT } from "@msheet/formula/display-format";
 import type { CellFormattingPatch } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
@@ -23,6 +24,9 @@ export function getWorkbookToolbarFormattingReadModel(snapshot: WorkbookSessionS
     activeCellFormat, activeCellLabel: coordToLabel(selection.activeCell), enabled,
     currencySymbol: settings.currencySymbol, resolvedCurrencySymbol,
     currentDisplayFormat,
+    numberFormatSettings: {locale: settings.locale, functionLanguage: settings.functionLanguage,
+      currencySymbol: resolvedCurrencySymbol, dateOrderPreference: settings.dateOrderPreference,
+      ...resolveNumericSeparators(settings)},
     currentFontSize,
     fontSizeSteps: ([-1, 1] as const).map(delta => ({delta, enabled: enabled && (delta < 0 ? currentFontSize > MIN_CELL_FONT_SIZE : currentFontSize < MAX_CELL_FONT_SIZE),
       command: {kind: "session.stepFontSize" as const, delta}})),

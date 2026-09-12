@@ -144,6 +144,7 @@ test("replacement context menus preserve selected rows, group and undo from the 
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); const rect = grid.getBoundingClientRect();
       grid.dispatchEvent(new MouseEvent('contextmenu', {clientX: rect.left + 20, clientY: rect.top + 60, bubbles: true, cancelable: true}));})()`);
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-context-menu"]')`, "true");
+    await view.evaluate(`document.querySelector('[data-testid="workbook-context-row.group"]').scrollIntoView({block:'nearest'})`);
     await view.click('[data-testid="workbook-context-row.group"]');
     await waitForExpression(view, `!!document.querySelector('[data-testid^="workbook-outline-control-row-"]')`, "true");
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
@@ -153,6 +154,7 @@ test("replacement context menus preserve selected rows, group and undo from the 
     expect(await view.evaluate(`(() => {const menu = document.querySelector('[data-testid="workbook-context-menu"]').getBoundingClientRect();
       const grid = document.querySelector('[data-testid="workbook-grid"]').getBoundingClientRect();
       return menu.left >= grid.left && menu.top >= grid.top && menu.right <= grid.right && menu.bottom <= grid.bottom;})()`)).toBe(true);
+    await view.evaluate(`document.querySelector('[data-testid="workbook-context-row.ungroup"]').scrollIntoView({block:'nearest'})`);
     await view.click('[data-testid="workbook-context-row.ungroup"]');
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-control-row-"]') === null`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true, cancelable: true}))`);

@@ -1,3 +1,4 @@
+import {useWorkbookPivotFieldPointer} from "./use-workbook-pivot-field-pointer";
 import {WorkbookInsertChartButton} from "./WorkbookInsertChartButton";
 import {WorkbookInsertSlicerControls} from "./WorkbookInsertSlicerControls";
 import {WorkbookPivotSourceControls} from "./WorkbookPivotSourceControls";
@@ -36,7 +37,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
   const run = async (command: WorkbookPivotEditorCommand | null) => {
     if (!command || busy.current === owner || active.current !== owner) return false;
     busy.current = owner; setPending(owner); setFailure(undefined);
-    const errorKey = command.kind === "session.refreshPivot" ? "pivotTable.error.refreshFailed"
+    const errorKey = (command.kind === "session.refreshPivot" || command.kind === "session.refreshAllPivots") ? "pivotTable.error.refreshFailed"
       : command.kind === "session.editPivotSource" ? "pivotTable.error.changeSourceFailed"
       : command.kind === "session.deletePivot" ? "pivotTable.error.deleteFailed" : "pivotTable.error.fieldUpdateFailed";
     try {
@@ -48,8 +49,9 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
     } catch {if (active.current === owner) setFailure({owner, key: errorKey}); return false;}
     finally {if (active.current === owner) {busy.current = null; setPending(null);}}
   };
+  const drag = useWorkbookPivotFieldPointer(session, pivotId, !!model?.enabled && pending !== owner && !readFailed, run);
   if (unavailable) return null;
-  return <section className="flex h-full min-h-0 flex-col bg-white" data-testid="workbook-pivot-panel">
+  return <section ref={drag.panel} className="flex h-full min-h-0 flex-col bg-white" data-testid="workbook-pivot-panel">
     <InspectorPanelHeaderView title={t("pivotTable.fieldListTitle")} subtitle={model?.report.name}
       displayLanguage={displayLanguage} onClose={onClose} onCollapse={onCollapse} />
     {readFailed ? <p role="alert" className="p-3 text-sm text-red-700">{t("pivotTable.error.fieldUpdateFailed")}</p> : model ? <>
@@ -64,6 +66,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
         </form>
         <div className="flex gap-2">
           <button className={buttonClass} type="button" disabled={!model.refreshCommand} onClick={() => void run(model!.refreshCommand)}>{t("pivotTable.refresh")}</button>
+          <button className={buttonClass} type="button" disabled={!model.refreshAllCommand} onClick={() => void run(model!.refreshAllCommand)}>{t("pivotTable.refreshAll")}</button>
           <button className={buttonClass} type="button" disabled={!model.deleteCommand} onClick={() => void run(model!.deleteCommand)}>{t("pivotTable.delete")}</button>
         </div>
         {model.retained?.sourceChanged ? <p role="status" className="text-xs text-amber-800">{t("pivotTable.sourceChanged")}</p> : null}
@@ -81,6 +84,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
         <div className="flex flex-col gap-1">
           <h3 className="font-semibold">{t("pivotTable.availableFields")}</h3>
           {model.fields.filter(field => field.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(field => <div key={field.id} className="flex items-center gap-2" data-testid={`workbook-pivot-field-${field.id}`}>
+            <button type="button" className="min-h-6 min-w-6 cursor-grab touch-none rounded px-1" aria-label={`${t("pivotTable.addTo")} ${field.name}`} data-testid={`pivot-drag-field-${field.id}`} onPointerDown={event => drag.begin(event, {kind: "field", fieldId: field.id})}>⠿</button>
             <span className="min-w-0 flex-1 truncate">{field.name}</span>
             <select className="max-w-36 rounded border border-gray-300 px-1 py-1 text-xs" value="" aria-label={`${t("pivotTable.addTo")} ${field.name}`}
               onChange={event => void run(field.addCommands.find(option => option.area === event.target.value)?.command ?? null)}>
@@ -89,10 +93,10 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
             </select>
           </div>)}
         </div>
-        {model.areas.map(area => <section key={area.area} className="flex flex-col gap-2 rounded border border-gray-200 p-2" data-testid={`workbook-pivot-area-${area.area}`}>
+        {model.areas.map(area => <section key={area.area} className="flex flex-col gap-2 rounded border border-gray-200 p-2" data-testid={`workbook-pivot-area-${area.area}`} data-pivot-drop-area={area.area} data-pivot-drop-active={drag.dropTarget?.startsWith(`${area.area}:`) || undefined} style={drag.dropTarget?.startsWith(`${area.area}:`) ? {outline: "2px solid #16a34a"} : undefined}>
           <h3 className="font-semibold">{t(labels[area.area])}</h3>
-          {area.items.length ? area.items.map(item => <div key={item.id} className="flex flex-wrap items-center gap-1 rounded bg-gray-50 p-1" data-testid={`workbook-pivot-item-${item.id}`}>
-            <span className="w-full truncate">{item.name}</span>
+          {area.items.length ? area.items.map(item => <div key={item.id} className="flex flex-wrap items-center gap-1 rounded bg-gray-50 p-1" data-testid={`workbook-pivot-item-${item.id}`} data-pivot-drop-item={item.id}>
+            <div className="flex w-full items-center gap-1"><button type="button" className="min-h-6 min-w-6 cursor-grab touch-none rounded px-1" aria-label={`${t("pivotTable.moveTo")} ${item.name}`} data-testid={`pivot-drag-item-${item.id}`} onPointerDown={event => drag.begin(event, {kind: "item", area: area.area, itemId: item.id})}>⠿</button><span className="min-w-0 truncate">{item.name}</span></div>
             <select value="" className="min-w-0 flex-1 rounded border border-gray-300 px-1 py-1 text-xs" aria-label={`${t("pivotTable.moveTo")} ${item.name}`}
               onChange={event => void run(item.moveCommands.find(option => option.area === event.target.value)?.command ?? null)}>
               <option value="">{t("pivotTable.moveTo")}</option>
@@ -113,7 +117,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
             {area.area === "rows" || area.area === "columns" ? model.axisFields.filter(field => field.sourceFieldId === item.fieldId).map(field => <WorkbookPivotAxisFilterControls key={field.id} session={session} pivotId={pivotId} fieldId={field.id} label={field.label} owner={owner} onCommand={run} displayLanguage={displayLanguage} />) : null}
             {area.area === "filters" ? <WorkbookPivotItemFilterControls session={session} pivotId={pivotId} filterId={item.id} onCommand={run} displayLanguage={displayLanguage} /> : null}
             {area.area === "values" ? <WorkbookPivotMeasureControls key={`${model.pivotId}:${item.id}`} measure={model.measures.find(measure => measure.id === item.id)!}
-              session={session} pivotId={pivotId} owner={owner} onCommand={run} displayLanguage={displayLanguage} /> : null}
+              numberFormatSettings={model.numberFormatSettings} session={session} pivotId={pivotId} owner={owner} onCommand={run} displayLanguage={displayLanguage} /> : null}
           </div>) : <p className="text-xs text-gray-500">{t("pivotTable.noFields")}</p>}
         </section>)}
       </fieldset>

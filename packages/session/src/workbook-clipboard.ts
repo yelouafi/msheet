@@ -9,7 +9,8 @@ import {
   type WorkbookSnapshot,
 } from "@msheet/workbook-runtime";
 import {coalesceSelectionRanges} from "@msheet/core/selection";
-import {numericToCanonicalString} from "@msheet/core/numeric";
+import {SpreadsheetError} from "@msheet/core/errors";
+import {formatCellDisplay} from "./cell-display";
 import {stringifyTSV} from "./clipboard-text";
 import {WORKBOOK_TEXT_PASTE_MAX_FIELDS, WORKBOOK_TEXT_PASTE_MAX_LENGTH} from "./workbook-text-paste";
 export interface WorkbookClipboardReadModel {
@@ -34,10 +35,16 @@ export interface WorkbookClipboardSource {
 function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardReadModel) {
   if (source.rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / source.cols) throw new RangeError("Clipboard text contains too many cells.");
   const rows = Array.from({length: source.rows}, () => Array<string>(source.cols).fill(""));
-  for (const range of source.ranges) for (const {row, col, cell} of workbook.cells(source.sheetId, range)) {
-    const value = cell.value;
-    rows[row - source.range.start.row][col - source.range.start.col] = value === null ? "" : typeof value === "string" ? value
-      : typeof value === "boolean" ? value ? "TRUE" : "FALSE" : value.kind === "number" ? numericToCanonicalString(value) : value.type;
+  const settings = workbook.settings;
+  for (const range of source.ranges) {
+    const formats = new Map(workbook.formats(source.sheetId, range).map(entry => [`${entry.row}:${entry.col}`, entry]));
+    for (const {row, col, cell} of workbook.cells(source.sheetId, range)) {
+      const presentation = formats.get(`${row}:${col}`), value = cell.value;
+      rows[row - source.range.start.row][col - source.range.start.col] = presentation?.hidden ? "" : formatCellDisplay({
+        input: cell.input, format: presentation?.format,
+        value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
+      }, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage).text;
+    }
   }
   let length = source.rows * source.cols - 1;
   for (const row of rows) for (const value of row) {

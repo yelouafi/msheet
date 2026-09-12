@@ -8,6 +8,7 @@ import {getWorkbookPivotEditorReadModel, type WorkbookPivotEditorCommand} from "
 import {getWorkbookPivotAxisFields} from "./workbook-pivot-axis-fields";
 export type WorkbookPivotAxisFilterEdit =
   | {readonly kind: "toggle"; readonly memberIndex: number}
+  | {readonly kind: "members"; readonly memberIndices: readonly number[]}
   | {readonly kind: "all" | "none"}
   | {readonly kind: "clear"; readonly filterKind: "axisItems" | "label" | "value" | "rank" | "all"}
   | {readonly kind: "label"; readonly operator: PivotLabelFilterOperator; readonly value: string}
@@ -61,18 +62,24 @@ export function prepareWorkbookPivotAxisFilter(snapshot: WorkbookSessionSnapshot
   if (!model || !read?.target || !edit) return rejected();
   const definition = model.report.definition, filters = [...definition.filters];
   const ids = new Set(read.filters.filter(filter => edit.kind === "clear" ? edit.filterKind === "all" || filter.kind === edit.filterKind
-    : filter.kind === (["toggle", "all", "none"].includes(edit.kind) ? "axisItems" : edit.kind)).map(filter => filter.id));
+    : filter.kind === (["toggle", "members", "all", "none"].includes(edit.kind) ? "axisItems" : edit.kind)).map(filter => filter.id));
   if (edit.kind === "clear") {
     if (!["axisItems", "label", "value", "rank", "all"].includes(edit.filterKind)) return rejected();
     return {status: "prepared" as const, definition: ownData({...definition, filters: filters.filter(filter => !ids.has(filter.id))})};
   }
-  let id = [...ids][0] ?? `${pivotId}:axis-filter:${fieldId}:${edit.kind === "toggle" || edit.kind === "all" || edit.kind === "none" ? "items" : edit.kind}`;
+  let id = [...ids][0] ?? `${pivotId}:axis-filter:${fieldId}:${edit.kind === "toggle" || edit.kind === "members" || edit.kind === "all" || edit.kind === "none" ? "items" : edit.kind}`;
   if (!ids.size) {const base = id; let index = 1; while (filters.some(filter => filter.id === id)) id = `${base}:${index++}`;}
   let next: typeof filters[number];
-  if (edit.kind === "toggle" || edit.kind === "all" || edit.kind === "none") {
+  if (edit.kind === "toggle" || edit.kind === "members" || edit.kind === "all" || edit.kind === "none") {
     const current = read.filters.find(filter => filter.kind === "axisItems");
     let mode = current?.mode ?? "exclude", items = [...current?.items ?? []];
-    if (edit.kind === "toggle") {
+    if (edit.kind === "members") {
+      if (!Array.isArray(edit.memberIndices) || edit.memberIndices.length > read.members.length
+        || edit.memberIndices.some(index => !Number.isSafeInteger(index) || index < 0 || index >= read.members.length)) return rejected();
+      const selected = new Set(edit.memberIndices);
+      if (selected.size === read.members.length) return {status: "prepared" as const, definition: ownData({...definition, filters: filters.filter(filter => !ids.has(filter.id))})};
+      mode = "include"; items = read.members.filter((_, index) => selected.has(index)).map(member => member.value);
+    } else if (edit.kind === "toggle") {
       if (!Number.isSafeInteger(edit.memberIndex) || edit.memberIndex < 0 || edit.memberIndex >= read.members.length) return rejected();
       const member = read.members[edit.memberIndex]!;
       const key = (value: typeof member.value) => createPivotCellValueKey(value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value, numberBackend);

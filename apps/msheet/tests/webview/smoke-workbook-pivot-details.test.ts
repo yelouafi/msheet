@@ -40,6 +40,8 @@ test("Show Details creates retained source rows with undo, redo and saved reload
       grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'ContextMenu', bubbles: true, cancelable: true}));})()`);
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-context-pivot.showDetails"]')`, "true");
     expect(await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.showDetails"]').textContent`)).toBe("Show Details");
+    await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.showDetails"]').scrollIntoView({block:'nearest'})`);
+    expect(await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.showDetails"]').disabled`)).toBe(false);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-details-menu.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.click('[data-testid="workbook-context-pivot.showDetails"]');
     await waitForExpression(view, formula, "Region");

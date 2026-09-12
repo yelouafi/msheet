@@ -1,4 +1,5 @@
-import {test} from "bun:test";
+import {expect, test} from "bun:test";
+import {openWorkbookBrowser} from "./workbook-browser";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, trackWorkbookWorkers, ROOT_DIR} from "./harness";
 test("replacement PivotTable panel edits fields and persists its report", async () => {
@@ -55,7 +56,7 @@ test("replacement PivotTable panel edits fields and persists its report", async 
     await view.evaluate(`(() => {const inputs = document.querySelectorAll('[data-testid="workbook-pivot-measure-sales"] input');
       ['Net sales', '0.00'].forEach((value, index) => {Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inputs[index], value); inputs[index].dispatchEvent(new Event('input', {bubbles: true}));});})()`);
     await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-measure-sales"] form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-item-sales"] > span')?.textContent === 'Net sales'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-item-sales"] > div > span')?.textContent === 'Net sales'`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-calculation-sales"] select')`, "true");
     await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-pivot-calculation-sales"] select'); select.value = 'differenceFrom'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
@@ -202,7 +203,7 @@ test("groups numeric intervals through the panel and restores them after reload"
     await waitForExpression(view, `document.querySelectorAll('${selector} input')[2]?.value === '20'`, "true");
     await view.evaluate(`document.querySelector('${selector}').open = true`);
     await view.evaluate(`Array.from(document.querySelectorAll('${selector} button')).find(button => button.textContent === 'Clear grouping').click()`);
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-axis-presentation-age"]') && document.querySelectorAll('${selector} input')[2]?.value === ''`, "true");
+    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-axis-presentation-age"]') && JSON.stringify(Array.from(document.querySelectorAll('${selector} input')).map(input=>input.value)) === '["5","15","1"]'`, "true");
   } catch (error) {await captureFailure(view, "workbook-pivot-numeric-grouping"); throw error;}
 }, 30_000);
 
@@ -326,7 +327,12 @@ test("duplicates a report through the panel and persists both reports", async ()
     await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'F2'); input.dispatchEvent(new Event('input', {bubbles: true}));
       input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
-    await waitForExpression(view, `document.querySelectorAll('${selector} input')[1]?.value === 'F2' && document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'PivotTable 1'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-placement"] input')?.value === 'F2' && document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'PivotTable 1'`, "true");
+    const ui = await openWorkbookBrowser(view,origin), saved = await ui.document();
+    expect(Object.values(saved.pivotTables).map(report=>({name:report.name,anchor:report.anchor}))).toEqual([
+      {name:'Report',anchor:{row:0,col:0}},{name:'PivotTable 1',anchor:{row:1,col:5}},
+    ]);
+    expect(Object.keys(saved.pivotSources)).toHaveLength(1);
   } catch (error) {await captureFailure(view, "workbook-pivot-duplicate"); throw error;}
 }, 30_000);
 

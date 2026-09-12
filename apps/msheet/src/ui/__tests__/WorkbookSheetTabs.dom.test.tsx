@@ -40,6 +40,8 @@ it("drags an inactive tab without activation, supports undo, and cancels gesture
   const onOutcome = vi.fn(), onError = vi.fn();
   const view = render(<WorkbookSheetTabs session={session} displayLanguage="en" onOutcome={onOutcome} onError={onError} />);
   const buttons = view.getAllByRole("tab");
+  const captureAttempt = vi.fn(() => {throw new DOMException("Pointer is not active", "NotFoundError");});
+  buttons[0].setPointerCapture = captureAttempt;
   buttons.forEach((button, index) => vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(index * 100, 0, 100, 30)));
   const pointer = (target: HTMLElement | Window, type: string, x: number, id = 1) => {
     const event = new Event(type, {bubbles: true, cancelable: true});
@@ -47,6 +49,7 @@ it("drags an inactive tab without activation, supports undo, and cancels gesture
     fireEvent(target, event);
   };
   pointer(buttons[0], "pointerdown", 20); pointer(window, "pointermove", 320);
+  expect(captureAttempt).toHaveBeenCalledOnce();
   expect(view.getByTestId("sheet-tab-drop-indicator")).toBeTruthy();
   expect(buttons[0].dataset.dragging).toBe("true");
   pointer(window, "pointerup", 320); fireEvent.click(buttons[0], {detail: 1});

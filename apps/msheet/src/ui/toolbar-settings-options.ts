@@ -21,6 +21,7 @@ interface SettingsSelectOption<T extends string = string> {
 const DATE_ORDER_OPTIONS: Array<SettingsSelectOption<SpreadsheetSettings["dateOrderPreference"]>> = [
   { value: "dmy", label: "DMY" },
   { value: "mdy", label: "MDY" },
+  { value: "ymd", label: "YMD" },
 ];
 
 const LOCALE_OPTIONS: readonly SpreadsheetSettings["locale"][] = ["en-US", "fr-FR"];

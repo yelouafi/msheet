@@ -28,6 +28,8 @@ it("derives owned formatting controls and dispatches relative commands in queue 
   const before = getWorkbookToolbarFormattingReadModel(session.snapshot());
   expect(before).toMatchObject({activeCellLabel: "A1", resolvedCurrencySymbol: "€", currentWrapStyle: "overflow", enabled: true});
   expect(Object.isFrozen(before.textStyles[0].command)).toBe(true);
+  expect(before.numberFormatSettings).toMatchObject({locale: "fr-FR", currencySymbol: "€", decimalSeparator: ","});
+  expect(Object.isFrozen(before.numberFormatSettings)).toBe(true);
   const bold = before.textStyles[0].command;
   const first = session.execute(bold), second = session.execute(bold);
   expect((await first).status).toBe("committed");

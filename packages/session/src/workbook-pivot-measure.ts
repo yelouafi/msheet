@@ -18,9 +18,23 @@ export function prepareWorkbookPivotMeasure(data: WorkbookPivotEditorData, measu
     || data.report.definition.measures.some(item => item.id !== measureId && item.caption.trim().toLowerCase() === patch.caption!.trim().toLowerCase()))
     || patch.summarizeBy !== undefined && !WORKBOOK_PIVOT_AGGREGATIONS.includes(patch.summarizeBy)
     || patch.displayFormat !== undefined && patch.displayFormat !== null && typeof patch.displayFormat !== "string") return rejected();
+  let caption = patch.caption?.trim() ?? measure.caption;
+  const field = data.retained?.fields.find(field => field.id === measure.sourceFieldId)
+    ?? data.retained?.sourceFields.find(field => field.id === measure.sourceFieldId);
+  if (patch.caption === undefined && patch.summarizeBy !== undefined && patch.summarizeBy !== measure.summarizeBy && field) {
+    const prefixes: Record<PivotAggregation, string> = {sum: "Sum", count: "Count", countNumbers: "Count Numbers", average: "Average", min: "Min", max: "Max"};
+    const previous = `${prefixes[measure.summarizeBy]} of ${field.name}`, suffix = caption.slice(previous.length);
+    const automatic = caption === previous || caption.startsWith(previous) && /^\d+$/.test(suffix)
+      && Number.isSafeInteger(Number(suffix)) && Number(suffix) >= 2 && String(Number(suffix)) === suffix;
+    if (automatic) {
+      const base = `${prefixes[patch.summarizeBy]} of ${field.name}`;
+      const used = new Set(data.report.definition.measures.filter(item => item.id !== measureId).map(item => item.caption.trim().toLowerCase()));
+      caption = base; let index = 2; while (used.has(caption.toLowerCase())) caption = `${base}${index++}`;
+    }
+  }
   const next = {...measure,
     ...(patch.valueCalculation === undefined ? {} : {valueCalculation: patch.valueCalculation ?? {kind: "normal" as const}}),
-    ...(patch.caption === undefined ? {} : {caption: patch.caption.trim()}),
+    caption,
     ...(patch.summarizeBy === undefined ? {} : {summarizeBy: patch.summarizeBy}),
     ...(patch.displayFormat === undefined ? {} : {displayFormat: patch.displayFormat ?? undefined}),
   };

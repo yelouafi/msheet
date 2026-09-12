@@ -87,3 +87,32 @@ it("starts a menu-selected formula preview without publishing workbook changes",
   expect(view.queryByRole("menu")).toBeNull();
   view.unmount(); session.dispose();
 });
+it("applies custom number formats across a selection, cancels drafts and restores through history", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("45296\n45332"); session.goTo("A1:A2");
+  const before = session.snapshot().workbook.document();
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  const custom = view.getByTestId("workbook-custom-number-format");
+  fireEvent.click(custom.querySelector("summary")!);
+  fireEvent.change(view.getByTestId("workbook-number-format-pattern"), {target: {value: "yyyy-mm-dd"}});
+  fireEvent.submit(custom.querySelector("form")!);
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.format?.displayFormat).toBe("yyyy-mm-dd"));
+  const formatted = session.snapshot().workbook.document();
+  fireEvent.click(custom.querySelector("summary")!);
+  fireEvent.change(view.getByTestId("workbook-number-format-pattern"), {target: {value: "0.00%"}});
+  fireEvent.click(view.getByRole("button", {name: "Cancel"}));
+  expect(session.snapshot().workbook.document()).toEqual(formatted);
+  await act(async () => {await session.undo();}); expect(session.snapshot().workbook.document()).toEqual(before);
+  await act(async () => {await session.redo();}); expect(session.snapshot().workbook.document()).toEqual(formatted);
+  view.unmount(); session.dispose();
+});
+it("applies number-format presets and clears them with Automatic", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("10");
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  fireEvent.click(view.getByTestId("workbook-number-format"));
+  fireEvent.click(Array.from(view.getByRole("menu", {name: "Number format options"}).querySelectorAll("button")).find(button => button.querySelector("span.min-w-0")?.textContent === "Currency")!);
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.displayFormat).toBe("$#,##0.00"));
+  fireEvent.click(view.getByTestId("workbook-number-format"));
+  fireEvent.click(Array.from(view.getByRole("menu", {name: "Number format options"}).querySelectorAll("button")).find(button => button.querySelector("span.min-w-0")?.textContent === "Automatic")!);
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.displayFormat).toBeUndefined());
+  view.unmount(); session.dispose();
+});

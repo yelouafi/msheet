@@ -936,7 +936,7 @@ describe("pivot tabular layout", () => {
 
   it("carries temporal field semantics into generated member cells", () => {
     const datedFields: readonly PivotSourceField[] = [
-      { id: "date", kind: "date", name: "Date" },
+      { id: "date", kind: "date", name: "Date", displayFormat: "yyyy-mm-dd" },
       { id: "sales", kind: "number", name: "Sales" },
     ];
     const datedRecords: readonly PivotRecord[] = [{
@@ -968,10 +968,17 @@ describe("pivot tabular layout", () => {
     expect(cell(layout, 1, 0)).toMatchObject({
       fieldId: "date",
       role: "rowMember",
+      displayFormat: "yyyy-mm-dd",
       source: {
         kind: "temporal",
         temporalKind: "date",
       },
+    });
+    const columnDefinition = {...definition, rowFieldIds: [], columnFieldIds: ["date"]};
+    const columnResult = computePivotResult({fields: datedFields, records: datedRecords, definition: columnDefinition});
+    const columnLayout = computePivotTabularLayout({fields: datedFields, definition: columnDefinition, result: columnResult});
+    expect(columnLayout.cells.find(cell => cell.role === "columnMember")).toMatchObject({
+      fieldId: "date", displayFormat: "yyyy-mm-dd", source: {kind: "temporal", temporalKind: "date"},
     });
   });
 

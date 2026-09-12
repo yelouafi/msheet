@@ -476,3 +476,6 @@ export {getWorkbookContextMenuTarget, getWorkbookContextMenuPlacement} from "./w
 export {createWorkbookGridView, type WorkbookGridView, type WorkbookGridViewSettings} from "./workbook-grid-view";
 
 export {createWorkbookPivotMemberOverlays, type WorkbookPivotMemberOverlayViewModel} from "./workbook-pivot-member-overlay";
+export {createWorkbookPivotFieldOverlays, type WorkbookPivotFieldOverlayViewModel} from "./workbook-pivot-field-overlay";
+
+export type {WorkbookPivotReportFilterOverlayViewModel} from "./workbook-pivot-report-filter-overlay";

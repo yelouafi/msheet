@@ -24,7 +24,15 @@ const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_650_000,
   largestJavaScriptGzipBytes: 400_000,
   totalJavaScriptBytes: 4_300_000,
-  totalJavaScriptGzipBytes: 1_087_000,
+  // Field-header controls and sort/filter dialogs add 3,511 gzip bytes over
+  // the preceding 1,087,047-byte total. Measured total: 1,090,558 bytes.
+  // Pointer field dragging, insertion commands and edge scrolling add 1,663
+  // gzip bytes. Measured total: 1,092,221 bytes. Other ceilings are unchanged.
+  // Report-filter popups, report outlines, refresh-all and lifecycle/input fixes
+  // add 1,406 gzip bytes; measured total 1,093,627 bytes.
+  // Selection summaries, general number-format controls and retained Pivot
+  // member formats add 514 gzip bytes; measured total 1,094,141 bytes.
+  totalJavaScriptGzipBytes: 1_094_500,
   largestCssBytes: 75_000,
 });
 

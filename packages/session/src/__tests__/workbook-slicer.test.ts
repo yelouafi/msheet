@@ -24,9 +24,11 @@ function model(session: ReturnType<typeof createWorkbookSession>) {
 it("selects shared reports through owned semantic commands with exact undo and redo", async () => {
   const session = await fixture(), before = session.snapshot().workbook.document(), initial = model(session);
   expect(initial.members.map(member => member.selected)).toEqual([true, true]);
+  expect(initial).toMatchObject({selectedCount: 2, memberCount: 2});
   const command = initial.members[0].selectCommand!;
   expect((await session.execute(command)).status).toBe("committed");
   expect(model(session).members.map(member => member.selected)).toEqual([true, false]);
+  expect(model(session)).toMatchObject({selectedCount: 1, memberCount: 2});
   for (const row of [0, 8]) expect(session.snapshot().workbook.cells("sheet-2", {start: {row, col: 0}, end: {row: row + 3, col: 3}}).map(entry => entry.cell.value)).toContainEqual({kind: "number", value: 3});
   const after = session.snapshot().workbook.document();
   expect(await session.execute(command)).toMatchObject({status: "rejected", code: "staleRevision"});
@@ -42,6 +44,7 @@ it("distinguishes toggle, empty selection, and clearing and rejects invalid owne
   await session.execute(model(session).noneCommand!);
   expect(model(session).selectionActive).toBe(true);
   expect(model(session).members.every(member => !member.selected)).toBe(true);
+  expect(model(session)).toMatchObject({selectedCount: 0, memberCount: 2});
   await session.execute(model(session).clearCommand!);
   expect(model(session).selectionActive).toBe(false);
   const before = session.snapshot().workbook.document(), command = model(session).members[0].selectCommand!;

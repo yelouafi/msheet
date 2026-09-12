@@ -494,15 +494,18 @@ export function clonePivotTabularLayoutCell(
 
 function getPivotMemberCellSource(
   field: PivotSourceField | undefined,
-): Pick<PivotTabularLayoutCell, "source"> | Record<string, never> {
+): Pick<PivotTabularLayoutCell, "source" | "displayFormat"> {
+  const format = field?.displayFormat && !field.dateGrouping && !field.manualGrouping
+    ? {displayFormat: field.displayFormat} : {};
   if (
     field?.kind !== "date"
     && field?.kind !== "date-time"
     && field?.kind !== "time"
   ) {
-    return {};
+    return format;
   }
   return {
+    ...format,
     source: {
       kind: "temporal",
       temporalKind: field.kind,

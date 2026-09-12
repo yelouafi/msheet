@@ -13,10 +13,12 @@ it("commits workbook settings separately from the browser language and supports 
   const view = render(<WorkbookSettingsDialog session={session} displayLanguage="en" onDisplayLanguageChange={language} onClose={close} returnFocusToGrid={focus} onError={() => {}} />);
   fireEvent.change(view.getByLabelText(t("settings.locale")), {target: {value: "fr-FR"}});
   fireEvent.change(view.getByLabelText(t("settings.functionLanguage")), {target: {value: "fr"}});
+  fireEvent.change(view.getByLabelText(t("settings.dateOrder")), {target: {value: "ymd"}});
   fireEvent.click(view.getByRole("button", {name: t("settings.apply")}));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   expect(session.snapshot().workbook.settings.locale).toBe("fr-FR");
   expect(session.snapshot().workbook.settings.functionLanguage).toBe("fr");
+  expect(session.snapshot().workbook.settings.dateOrderPreference).toBe("ymd");
   expect(session.snapshot().workbook.settings).not.toHaveProperty("displayLanguage");
   expect(language).toHaveBeenCalledWith("en"); expect(focus).toHaveBeenCalledTimes(1);
   await act(async () => {await session.undo();});

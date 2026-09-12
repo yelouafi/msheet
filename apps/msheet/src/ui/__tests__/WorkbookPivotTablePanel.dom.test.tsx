@@ -87,6 +87,10 @@ it("edits value aggregation, caption and format and retains rejected drafts", as
   fireEvent.change(controls.getByRole("combobox", {name: "Summarize Sales by"}), {target: {value: "average"}});
   const measure = () => session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition.measures[0]!;
   await waitFor(() => expect(measure().summarizeBy).toBe("average"));
+  fireEvent.click(controls.getByTestId("workbook-pivot-measure-format-sales"));
+  fireEvent.click(within(view.getByRole("menu", {name: "Number format options"})).getByText("Currency", {exact: true}));
+  expect((controls.getByRole("textbox", {name: "Number format"}) as HTMLInputElement).value).toBe("$#,##0.00");
+  expect(measure().displayFormat).toBeUndefined();
   fireEvent.change(controls.getByRole("textbox", {name: "Custom name"}), {target: {value: "Revenue"}});
   fireEvent.change(controls.getByRole("textbox", {name: "Number format"}), {target: {value: "0.00"}});
   fireEvent.click(controls.getByRole("button", {name: "Apply"}));
@@ -359,4 +363,45 @@ it("applies a percentage calculation after renaming an added measure", async () 
   expect(outcomes.map(outcome=>outcome.status==='rejected'?outcome:outcome.status)).not.toContainEqual(expect.objectContaining({status:'rejected'}));
   expect(measure().valueCalculation).toEqual({kind:'percentOfGrandTotal'});
   view.unmount();session.dispose();
+});
+
+it("drags fields with pointer capture, exact undo and cancellation across edits and owners", async () => {
+  const session = await fixture(), second = await fixture("Second");
+  const execute = vi.fn(session.execute), host = {...session, execute};
+  const view = render(<WorkbookPivotTablePanel session={host} pivotId="pivot-1" onClose={() => {}} />);
+  const panel = view.getByTestId("workbook-pivot-panel");
+  vi.spyOn(panel.querySelector("fieldset")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, 500));
+  vi.spyOn(view.getByTestId("workbook-pivot-area-columns"), "getBoundingClientRect").mockReturnValue(new DOMRect(100, 100, 200, 100));
+  const pointer = (target: HTMLElement | Window, type: string, x: number, y: number, id = 1) => {
+    const event = new Event(type, {bubbles: true, cancelable: true});
+    Object.assign(event, {pointerId: id, clientX: x, clientY: y, button: 0, isPrimary: true}); fireEvent(target, event);
+  };
+  const before = session.snapshot().workbook.document();
+  const start = () => pointer(view.getByTestId("pivot-drag-item-month"), "pointerdown", 10, 10);
+  start(); pointer(window, "pointermove", 150, 120);
+  expect(view.getByTestId("workbook-pivot-area-columns").dataset.pivotDropActive).toBe("true");
+  pointer(window, "pointerup", 150, 120);
+  await waitFor(() => expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition.columnFieldIds).toEqual(["month"]));
+  expect(execute).toHaveBeenCalledTimes(1);
+  await act(async () => {await session.undo();}); expect(session.snapshot().workbook.document()).toEqual(before);
+  for (const reason of ["Escape", "blur", "pointercancel", "lostpointercapture"]) {
+    start(); pointer(window, "pointermove", 150, 120);
+    if (reason === "Escape") fireEvent.keyDown(window, {key: "Escape"});
+    else if (reason === "blur") fireEvent.blur(window);
+    else pointer(window, reason, 150, 120);
+    pointer(window, "pointerup", 150, 120); expect(execute).toHaveBeenCalledTimes(1);
+  }
+  start(); pointer(window, "pointermove", 150, 120);
+  await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 20, col: 10, input: "changed"}]});});
+  pointer(window, "pointerup", 150, 120); expect(execute).toHaveBeenCalledTimes(1);
+  start(); pointer(window, "pointermove", 150, 120);
+  await act(async () => {session.beginEdit("draft");});
+  expect(view.getByTestId("workbook-pivot-area-columns").dataset.pivotDropActive).toBeUndefined();
+  pointer(window, "pointerup", 150, 120); expect(execute).toHaveBeenCalledTimes(1);
+  await act(async () => {session.cancelEdit();});
+  start(); pointer(window, "pointermove", 150, 120);
+  view.rerender(<WorkbookPivotTablePanel session={second} pivotId="pivot-1" onClose={() => {}} />);
+  pointer(window, "pointerup", 150, 120); expect(execute).toHaveBeenCalledTimes(1);
+  expect(second.snapshot().workbook.pivotEditor("pivot-1")!.report.definition.rowFieldIds).toEqual(["month"]);
+  view.unmount(); session.dispose(); second.dispose();
 });

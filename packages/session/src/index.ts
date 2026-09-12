@@ -902,3 +902,8 @@ export {getWorkbookFormatPainterReadModel} from "./workbook-format-painter";
 export type {WorkbookSheetCommandFeedbackReadModel} from "./workbook-sheet-command-feedback";
 
 export {getWorkbookPivotNumericGroupingReadModel} from "./workbook-pivot-numeric-grouping";
+export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadModel} from "./workbook-pivot-field-menu";
+
+export {getWorkbookPivotFieldDragReadModel, type WorkbookPivotFieldDragSource} from "./workbook-pivot-field-drag";
+
+export {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu} from "./workbook-pivot-report-filter";

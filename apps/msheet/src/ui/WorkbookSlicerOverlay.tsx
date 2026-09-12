@@ -91,6 +91,10 @@ function SlicerObject({object, frame, applyAnchor, displayLanguage, dispatchComm
             {member.label ?? getUiMessage(language, "filterMenu.blanks")}
           </button>)}
       </div>}
+      {object.readModel ? <p aria-live="polite" className="shrink-0 border-t px-2 py-1 text-xs text-gray-600" data-testid={`workbook-slicer-summary-${object.id}`}>
+        {object.readModel.selectionActive ? getUiMessage(language, "slicer.filteredSummary", {selected: object.readModel.selectedCount, total: object.readModel.memberCount})
+          : getUiMessage(language, "slicer.allItems")}
+      </p> : null}
       {object.selected && object.interactive && object.anchorTarget ? (preview?.handles ?? object.handles).map(handle => <span key={handle.handle}
         data-testid={`workbook-slicer-resize-${object.id}-${handle.handle}`} aria-hidden="true"
         className="absolute border border-green-700 bg-white" style={{...handle.rect, cursor: handle.cursor}}

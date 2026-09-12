@@ -1,4 +1,7 @@
+import {createWorkbookPivotOutline} from "./workbook-pivot-outline";
+import {createWorkbookPivotReportFilterOverlays} from "./workbook-pivot-report-filter-overlay";
 import {createWorkbookPivotMemberOverlays} from "./workbook-pivot-member-overlay";
+import {createWorkbookPivotFieldOverlays} from "./workbook-pivot-field-overlay";
 import {getWorkbookPageLayoutReadModel} from "@msheet/session/runtime";
 import {createGridPageLayoutViewModel, NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL, type GridPageViewMode, type GridPageLayoutViewModel} from "./page-layout-view-model";
 const pageLayouts = new WeakMap<WorkbookSessionSnapshot["workbook"], Map<string, {layout: object; modes: Partial<Record<GridPageViewMode, GridPageLayoutViewModel>>}>>();
@@ -69,7 +72,10 @@ export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewp
     selectionCursor: snapshot.formatPainter ? "crosshair" as const : undefined,
     sheetIds: Object.freeze(snapshot.workbook.sheets.map(sheet => sheet.id)), selectionFocus: snapshot.selectionFocus,
     selectionFocusRect: getBoundsLayoutRect(input.layout, focusedCell.bounds), frame, scrollbarModel: window.scrollbarModel,
+    pivotOutline: createWorkbookPivotOutline(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
     pivotMembers: createWorkbookPivotMemberOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
+    pivotFields: createWorkbookPivotFieldOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
+    pivotReportFilters: createWorkbookPivotReportFilterOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel),
     outlines: createWorkbookOutlineOverlay(snapshot, input.layout, window.renderTransaction),
     editor: createWorkbookEditorOverlay(snapshot, input.layout, window.renderTransaction, options.zoom, window.scrollbarModel),
     slicers: createWorkbookSlicerOverlays(snapshot, input.layout, window.renderTransaction, window.scrollbarModel, options.zoom),

@@ -24,3 +24,24 @@ it("localizes literals and preserves empty and quoted text inputs", async () => 
   expect(runtime.snapshot().cellEditorInput(sheetId, {row: 2, col: 0})).toBe("'=SUM(1,2)");
   expect(runtime.snapshot().cellEditorInput(sheetId, {row: 3, col: 0})).toBe("");
 });
+
+it("presents generated numeric PivotTable values in the formula bar without authoring input", async () => {
+  const runtime = createWorkbookRuntime({rows: 30, cols: 15}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId, writes: [
+    {row: 0, col: 0, input: "Region"}, {row: 0, col: 1, input: "Sales"},
+    {row: 1, col: 0, input: "East"}, {row: 1, col: 1, input: "12.5"},
+  ]});
+  expect((await runtime.execute({kind: "pivot.create", name: "Report", sheetId, anchor: {row: 5, col: 5},
+    source: {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, fieldIds: ["region", "sales"], refreshPolicy: "manual"},
+    definition: {rowFieldIds: ["region"], columnFieldIds: [], filters: [], measures: [{id: "sales", sourceFieldId: "sales", caption: "Sales", summarizeBy: "sum"}]}})).status).toBe("committed");
+  const english = runtime.snapshot();
+  expect(english.cellEditorInput(sheetId, {row: 6, col: 6})).toBe("12.5");
+  expect(english.cell(sheetId, {row: 6, col: 6})?.input).toBe("");
+  expect(english.cellEditorInput(sheetId, {row: 6, col: 5})).toBe("'East");
+  await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ",", thousandsSeparator: " "}});
+  const french = runtime.snapshot(), beforeRead = french.document();
+  expect(french.cellEditorInput(sheetId, {row: 6, col: 6})).toBe("12,5");
+  expect(english.cellEditorInput(sheetId, {row: 6, col: 6})).toBe("12.5");
+  expect(french.document()).toEqual(beforeRead);
+  runtime.dispose();
+});

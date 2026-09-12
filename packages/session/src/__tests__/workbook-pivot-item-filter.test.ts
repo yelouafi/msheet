@@ -56,3 +56,20 @@ it("rejects invalid member positions and protected filter edits without publicat
   expect((await session.execute({...command, expectedRevision: session.snapshot().workbook.revision})).status).toBe("rejected");
   session.dispose();
 });
+
+it("applies staged members once, normalizes all and rejects forged or stale selections", async () => {
+  const {session, read} = await fixture(), before = session.snapshot().workbook.document(), target = read().target!;
+  for (const memberIndices of [[-1], [0.5], [99], [0, 0, 0], [NaN]]) {
+    expect((await session.execute({...target, edit: {kind: "members", memberIndices}})).status).toBe("rejected");
+    expect(session.snapshot().workbook.document()).toEqual(before);
+  }
+  expect((await session.execute({...target, edit: {kind: "members", memberIndices: [0]}})).status).toBe("committed");
+  expect(read().filter).toMatchObject({mode: "include", items: ["East"]});
+  const after = session.snapshot().workbook.document();
+  expect(await session.execute({...target, edit: {kind: "members", memberIndices: [1]}})).toMatchObject({status: "rejected", code: "staleRevision"});
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  await session.execute({...read().target!, edit: {kind: "members", memberIndices: [1, 0]}});
+  expect(read().filter).toMatchObject({mode: "exclude", items: []});
+  session.dispose();
+});

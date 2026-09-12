@@ -13,6 +13,8 @@ test("replacement table row controls append body rows through deletion undo and 
   };
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, value);};
   const editRow = async (id: string) => {
+    await view.evaluate(`(() => {const details = document.querySelector('[data-testid="workbook-table-controls"]');
+      if (details.closest('[hidden]')) details.closest('[role="toolbar"]').querySelector('button[aria-label="More tools"]').click();})()`);
     await view.evaluate(`(() => {const details = document.querySelector('[data-testid="workbook-table-controls"]'); if (!details.open) details.querySelector('summary').click();})()`);
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)}).click()`);
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)})?.disabled`, "true");

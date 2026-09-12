@@ -29,12 +29,15 @@ it("filters by clicking, supports modifier toggles, clears and restores grid foc
       selectObject={id => session.selectSheetObject(id)} returnFocusToGrid={focus} />;
   }
   const view = render(<Host />);
+  expect(view.getByText("All items")).toBeTruthy();
   fireEvent.click(view.getByRole("button", {name: "3"}));
   await waitFor(() => expect(view.getByRole("button", {name: "7"}).getAttribute("aria-pressed")).toBe("false"));
+  expect(view.getByText("1 of 2 selected")).toBeTruthy();
   fireEvent.click(view.getByRole("button", {name: "7"}), {ctrlKey: true});
   await waitFor(() => expect(view.getByRole("button", {name: "7"}).getAttribute("aria-pressed")).toBe("true"));
   fireEvent.click(view.getByRole("button", {name: "Clear slicer filter"}));
   await waitFor(() => expect((view.getByRole("button", {name: "Clear slicer filter"}) as HTMLButtonElement).disabled).toBe(true));
+  expect(view.getByText("All items")).toBeTruthy();
   fireEvent.keyDown(view.getByRole("button", {name: "3"}), {key: "Escape"});
   expect(focus).toHaveBeenCalledOnce();
   session.dispose();

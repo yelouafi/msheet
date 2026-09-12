@@ -1424,3 +1424,12 @@ formatting and integration. Broader adapter/catalog audits, large-workbook
 responsiveness and retained memory, and legacy source/API retirement also
 remain open. This completes the ordinary-chart smoke migration, not the
 end-to-end retirement goal.
+
+
+### Pivot integration migration (increment 444)
+
+All six original Pivot integration scenarios now run through the replacement UI in the canonical smoke file, sharing behavior with the compiled suite. The last two cover full acceptance across reload and named-range/chart result binding. Temporary duplicate integration/formatting wrappers and canonical legacy setup are removed, preserving the original scenarios.
+
+Final compiled release verification passes **171 tests / 2,780 assertions across 12 groups**. All **41 current source smoke files** are verified (**124 tests / 1,997 assertions**) across successful unchanged prefixes, repaired cases and resumed suffixes; the per-file manifest in `.tmp/pivot-m2-smoke-summary.json` checks exact current-file coverage. The audit records stale test assumptions, the pointer-capture guard and the initially unexplained source-only blank reload; this is not presented as one uninterrupted green source run.
+
+A fresh `audit-legacy-workbook-imports.mjs` run exactly matches `workbook-legacy-import-inventory.json`: app consumers remain 1 file (1 type-only declaration, 1 declaration with value syntax); session consumers 56 files (54 type-only, 8 with value syntax); tests/oracles/fixtures 107 files (7 type-only, 100 with value syntax). Manifest dependencies are unchanged. Browser migration has not by itself retired those dependencies. Remaining UI/catalog details, adapter comparison, responsiveness, retained memory, source reload investigation and legacy source/API retirement still require work.

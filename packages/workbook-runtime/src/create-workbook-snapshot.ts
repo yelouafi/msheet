@@ -1,6 +1,7 @@
 import {readPivotSelectedMembers} from "./read-pivot-selected-members";
 import {readPivotSelectionRanges, type WorkbookPivotSelectionTarget} from "./read-pivot-selection";
 import {readPivotMemberControls} from "./read-pivot-member-controls";
+import {readPivotFieldHeaders} from "./read-pivot-field-headers";
 import {localizeFormulaInput} from "@msheet/formula-language";
 import {readPivotDetails, type WorkbookPivotDetails} from "./read-pivot-details";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
@@ -101,6 +102,7 @@ export interface WorkbookSnapshot {
   cellEditorInput(sheetId: string, cell: Readonly<CellCoord>): string;
   pivotFormulaReference(sheetId: string, cell: Readonly<CellCoord>, editingSheetId: string): string | null;
   pivotMemberControls(sheetId: string, range: Immutable<CellRange>): ReturnType<typeof readPivotMemberControls>;
+  pivotFieldHeaders(sheetId: string, range: Immutable<CellRange>): ReturnType<typeof readPivotFieldHeaders>;
   pivotCellStyles(sheetId: string, range: Immutable<CellRange>): ReturnType<typeof readPivotCellStyles>;
   formulaAssist(sheetId: string, cell: Readonly<CellCoord>, input: string, cursor: number): WorkbookFormulaAssist;
   findReplacements(options: WorkbookReplacementOptions): readonly WorkbookFindReplacement[];
@@ -256,6 +258,11 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
       validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
       return readPivotMemberControls(state, sheetId, range, createCalculationBudget(limits));
+    },
+    pivotFieldHeaders(sheetId: string, range: Immutable<CellRange>) {
+      if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
+      validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
+      return readPivotFieldHeaders(state, sheetId, range, createCalculationBudget(limits));
     },
     pivotCellStyles(sheetId: string, range: Immutable<CellRange>) {
       if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");

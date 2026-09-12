@@ -1,4 +1,6 @@
+import {WorkbookPivotReportFilterOverlay} from "./WorkbookPivotReportFilterOverlay";
 import {WorkbookPivotMemberOverlay} from "./WorkbookPivotMemberOverlay";
+import {WorkbookPivotFieldOverlay} from "./WorkbookPivotFieldOverlay";
 import {getUiStrings} from "./ui-messages";
 import type {WorkbookGridView} from "./spreadsheet-ui-renderer";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
@@ -321,8 +323,13 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       <WorkbookChartOverlay frame={model} applyAnchor={command => session.execute(command).then(onOutcome).catch(onError)} model={model.charts} displayLanguage={displayLanguage} selectObject={objectId => session.selectSheetObject(objectId)}
         openPivotReport={command => {observe(session.execute(command)); focusGrid();}} deleteObject={command => observe(session.execute(command))} returnFocusToGrid={focusGrid} />
       </div>
+      {model.pivotOutline.map(outline => <div key={outline.id} style={{position: "absolute", ...outline.paneRect, overflow: "hidden", pointerEvents: "none", zIndex: 2}}>
+        <div data-testid="pivot-table-outline-frame" style={{position: "absolute", ...outline.rect, boxSizing: "border-box", border: "1px solid #16a34a"}} />
+      </div>)}
       <WorkbookPivotMemberOverlay models={model.pivotMembers} displayLanguage={displayLanguage} dispatchCommand={command => session.execute(command).then(result => {onOutcome(result); return result;})}
         onError={onError} returnFocusToGrid={focusGrid} />
+      <WorkbookPivotFieldOverlay models={model.pivotFields} snapshot={snapshot} session={session} displayLanguage={displayLanguage} onError={onError} />
+      <WorkbookPivotReportFilterOverlay models={model.pivotReportFilters} snapshot={snapshot} session={session} displayLanguage={displayLanguage} onError={onError} />
       <WorkbookCheckboxOverlay models={model.checkboxes} displayLanguage={displayLanguage} dispatchCommand={command => observe(session.execute(command))} />
       <WorkbookValidationControlOverlay model={model.validationControl} displayLanguage={displayLanguage} dispatchCommand={command => session.execute(command)} onError={onError} returnFocusToGrid={focusGrid} />
       <WorkbookTableTotalOverlay model={model.tableTotal} displayLanguage={displayLanguage} dispatchCommand={command => observe(session.execute(command))} />

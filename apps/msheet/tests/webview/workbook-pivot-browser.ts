@@ -1,3 +1,4 @@
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {expect} from "bun:test";
 import {loadWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
@@ -34,7 +35,7 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
     await ui.saved();
   };
   const read = async <T>(project: (snapshot: WorkbookSnapshot) => T) => {
-    const document = await ui.document(), loaded = loadWorkbookRuntime(document, {}, error => {throw error;});
+    const document = await ui.document(), loaded = loadWorkbookRuntime(document, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});
     expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
     try {return project(loaded.runtime.snapshot());} finally {loaded.runtime.dispose();}
   };
@@ -53,3 +54,24 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
   return {...ui, button, input, select, create, read, history, reload, move};
 }
 export const plainPivotValue = (value: unknown) => value && typeof value === "object" && "value" in value ? Number(value.value) : value ?? null;
+
+export async function dragPivotField(view: Bun.WebView, ui: Awaited<ReturnType<typeof openPivotBrowser>>, sourceId: string, area: string, cancel = false, placement: "start" | "end" = "start") {
+    await view.evaluate(`(() => {
+      const source = document.querySelector('[data-testid="' + ${JSON.stringify(sourceId)} + '"]');
+      source.scrollIntoView({block: 'center'});
+      const rect = source.getBoundingClientRect();
+      source.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 84, isPrimary: true, button: 0, buttons: 1, clientX: rect.left + 8, clientY: rect.top + 8}));
+    })()`);
+    await view.evaluate(`(() => {
+      const area = document.querySelector('[data-pivot-drop-area="' + ${JSON.stringify(area)} + '"]');
+      area.scrollIntoView({block: 'center'});
+      const rect = area.getBoundingClientRect();
+      const options = {bubbles: true, cancelable: true, pointerId: 84, isPrimary: true, button: 0, buttons: 1, clientX: rect.left + 16, clientY: ${placement === "end" ? "rect.bottom - 8" : "rect.top + 16"}};
+      area.dispatchEvent(new PointerEvent('pointermove', options));
+    })()`);
+    await ui.wait(`document.querySelector('[data-pivot-drop-area="${area}"]').dataset.pivotDropActive === 'true'`);
+    if (cancel) await view.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
+    await view.evaluate(`(() => {const area = document.querySelector('[data-pivot-drop-area="${area}"]'), rect = area.getBoundingClientRect();
+      area.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, cancelable: true, pointerId: 84, isPrimary: true, button: 0, buttons: 0, clientX: rect.left + 16, clientY: ${placement === "end" ? "rect.bottom - 8" : "rect.top + 16"}}));})()`);
+    await ui.wait(`!document.querySelector('[data-pivot-drop-active="true"]')`); await ui.saved();
+}

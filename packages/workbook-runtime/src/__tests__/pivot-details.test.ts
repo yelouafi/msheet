@@ -93,11 +93,16 @@ it("creates a literal extract in one atomic history step", async () => {
   const after = runtime.snapshot(), sheet = after.sheets.find(sheet => sheet.name === "Details")!;
   expect(sheet.id).toBe("sheet-2");
   expect(after.cell(sheet.id, {row: 0, col: 0})?.value).toBe("Region");
+  for (let col = 0; col < 3; col++) {
+    expect(after.format(sheet.id, {row: 0, col}).format?.bold).toBe(true);
+    expect(after.format(sheet.id, {row: 1, col}).format?.bold).not.toBe(true);
+  }
   expect(after.cell(sheet.id, {row: 1, col: 0})?.value).toBe("=1+2");
   expect(after.cell(sheet.id, {row: 1, col: 2})?.value).toEqual({kind: "number", value: 10});
   if (result.status === "committed") {
     await runtime.restore(result.commit.history, "undo"); expect(runtime.snapshot().sheets).toEqual(before.sheets);
     await runtime.restore(result.commit.history, "redo"); expect(runtime.snapshot().sheets).toEqual(after.sheets);
+    expect(runtime.snapshot().document()).toEqual(after.document());
   }
 });
 it("extracts table-backed reports on another sheet using original table fields", async () => {

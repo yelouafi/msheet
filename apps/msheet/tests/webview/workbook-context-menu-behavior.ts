@@ -10,6 +10,7 @@ async function pointer(view: Bun.WebView, x: number, y: number, context = false)
     else {grid.dispatchEvent(new PointerEvent('pointerdown', {...init, buttons: 1})); grid.dispatchEvent(new PointerEvent('pointerup', {...init, buttons: 0}));}})()`);
 }
 export const cellMenu = (view: Bun.WebView, row: number, col: number) => pointer(view, 50 + (col + 0.5) * DEFAULT_COL_WIDTH, 24 + (row + 0.5) * DEFAULT_ROW_HEIGHT, true);
+export const clickWorkbookCell = (view: Bun.WebView, row: number, col: number) => pointer(view, 50 + (col + 0.5) * DEFAULT_COL_WIDTH, 24 + (row + 0.5) * DEFAULT_ROW_HEIGHT);
 async function copy(view: Bun.WebView, ui: Browser) {
   const text = await view.evaluate(`(() => {const data = new DataTransfer(); document.querySelector('${ui.grid}').dispatchEvent(new ClipboardEvent('copy', {bubbles: true, cancelable: true, clipboardData: data})); return data.getData('text/plain');})()`);
   return text;

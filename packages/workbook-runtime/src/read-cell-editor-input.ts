@@ -4,12 +4,25 @@ import {createCellDataFromInput, getLocalizedCellEditorInput, isFormulaInput, ty
 import type {Immutable} from "./internal/owned-data";
 import type {WorkbookSettings} from "./model/workbook";
 import type {CalculationBudget} from "./model/calculation-limits";
+import {isNumericValue, resolveNumericSeparators} from "@msheet/core/numeric";
+import {isError} from "@msheet/core/errors";
 
 /** Native/imported literal records can predate quoted editor syntax. Preserve
  * their stored value when presenting input that will pass through auto parsing. */
 export function readCellEditorInput(cell: CellData | undefined, settings: Immutable<WorkbookSettings>,
   registry: FormulaFunctionRegistryReadView, budget: CalculationBudget) {
   budget.charge("maxExpressionSteps", cell?.input.length ?? 0);
+  // Generated report cells have values without authored input/source records.
+  // Present their values without inventing durable input or losing precision.
+  if (cell && !cell.source && cell.input === "") {
+    if (isNumericValue(cell.value)) {
+      const input = readEnvironmentNumeric(registry).toCanonicalString(cell.value)
+        .replace(".", resolveNumericSeparators(settings).decimalSeparator);
+      budget.charge("maxExpressionSteps", input.length); return input;
+    }
+    if (isError(cell.value)) return cell.value.toString();
+    if (typeof cell.value === "boolean") cell = {...cell, source: {kind: "boolean"}};
+  }
   if (cell && cell.source?.kind !== "formula" && typeof cell.value === "string") {
     budget.charge("maxExpressionSteps", cell.value.length);
     if (cell.input.startsWith("'")) return cell.input.slice(1) === cell.value ? cell.input : `'${cell.value}`;

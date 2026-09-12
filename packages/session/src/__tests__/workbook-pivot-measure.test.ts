@@ -106,3 +106,17 @@ it("disables base-dependent calculations without axes and resolves grouped base 
   expect((await session.execute(grouped.items[2]!.command!)).status).toBe("committed");
   session.dispose();
 });
+it("renames automatic aggregation captions uniquely while preserving custom captions and exact history", async () => {
+  const {session, read, patch} = await fixture();
+  await patch({caption: "Average of Sales"}, "count"); await patch({caption: "Sum of Sales2"});
+  const before = session.snapshot().workbook.document();
+  expect((await patch({summarizeBy: "average"})).status).toBe("committed");
+  expect(read().measures[0]).toMatchObject({caption: "Average of Sales2", summarizeBy: "average"});
+  const after = session.snapshot().workbook.document();
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  await patch({caption: "Revenue", summarizeBy: "max"});
+  await patch({summarizeBy: "sum"}); expect(read().measures[0].caption).toBe("Revenue");
+  await patch({caption: "Sum of Sales02"}); await patch({summarizeBy: "average"});
+  expect(read().measures[0].caption).toBe("Sum of Sales02"); session.dispose();
+});

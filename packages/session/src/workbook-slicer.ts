@@ -28,7 +28,7 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
   const command = (selection: WorkbookSlicerSelectionCommand["selection"]): WorkbookSlicerSelectionCommand | null => enabled ? {...target, selection} : null;
   const settings = workbook.settings;
   return ownData({object, fieldName: data.fieldName, fieldKind: data.fieldKind, displayFormat: data.displayFormat,
-    selectionActive: data.selectionActive, enabled,
+    selectionActive: data.selectionActive, selectedCount: data.members.filter(member => member.selected).length, memberCount: data.members.length, enabled,
     anchorTarget: canEditObject ? {kind: "session.setSlicerAnchor" as const, objectId, sheetId: object.sheetId, expectedRevision: workbook.revision} : null, target: enabled ? target : null,
     members: data.members.map(member => ({...member, label: member.value === null ? null : formatCellValue(
       {input: "", value: member.value, format: data.displayFormat ? {displayFormat: data.displayFormat} : undefined},

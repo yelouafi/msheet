@@ -84,7 +84,10 @@ export function useWorkbookSheetTabPointer(session: WorkbookSession, tabs: RefOb
       if (!pointer.current.begin({pointerId: event.pointerId, x: event.clientX, y: event.clientY}, sheetId,
         getWorkbookSheetTabsReadModel(snapshot).sheetTabs.map(sheet => sheet.id), !busy.current && !snapshot.editing)) return;
       capture.current = {element: event.currentTarget, pointerId: event.pointerId};
-      event.currentTarget.setPointerCapture?.(event.pointerId);
+      try {event.currentTarget.setPointerCapture?.(event.pointerId);} catch {
+        // Window listeners still handle movement and cancellation when the
+        // browser cannot capture this pointer (including synthetic input).
+      }
     },
     suppressClick: (sheetId: string, detail: number) => {
       const value = suppressed.current; suppressed.current = null;

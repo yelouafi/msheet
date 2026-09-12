@@ -80,3 +80,6 @@ export {getWorkbookContextMenuTarget, getWorkbookContextMenuPlacement} from "@ms
 export {createWorkbookGridView, type WorkbookGridView} from "@msheet/renderer";
 
 export type {WorkbookPivotMemberOverlayViewModel} from "@msheet/renderer";
+export type {WorkbookPivotFieldOverlayViewModel} from "@msheet/renderer";
+
+export type {WorkbookPivotReportFilterOverlayViewModel} from "@msheet/renderer";
