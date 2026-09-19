@@ -2,8 +2,9 @@ import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {normalizeChartSeriesCombination, getChartSeriesCapabilities} from "@msheet/charts";
 import type {ChartSeriesSpec} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
+import type {ChartSeriesStyle} from "@msheet/core/types";
 type Fields = Pick<ChartSeriesSpec, "name" | "color" | "style" | "axisGroup" | "chartType">;
-export type WorkbookChartSeriesPresentationPatch = {[Key in keyof Fields]?: Fields[Key] | null};
+export type WorkbookChartSeriesPresentationPatch = {[Key in keyof Fields]?: Fields[Key] | null} & {readonly stylePatch?: ChartSeriesStyle};
 export interface WorkbookChartSeriesPresentationCommand {
   readonly kind: "session.patchChartSeriesPresentation";
   readonly objectId: string;
@@ -39,6 +40,21 @@ export function prepareWorkbookChartSeriesPresentation(workbook: WorkbookSession
   }
   let next: Immutable<ChartSeriesSpec> = series[index];
   for (const [key, value] of Object.entries(command.patch)) {
+    if (key === "stylePatch") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return rejected("Expected a chart style patch.");
+      const merge = (base: unknown, patch: unknown): unknown => {
+        if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
+        return Object.fromEntries(Object.entries({...base as object, ...patch}).filter(([, item]) => item !== undefined));
+      };
+      const patch = value as ChartSeriesStyle, style = {...next.style, ...patch};
+      for (const field of ["fill", "line", "marker"] as const) if (Object.hasOwn(patch, field))
+        Object.assign(style, {[field]: merge(next.style?.[field], patch[field])});
+      if (patch.marker && typeof patch.marker === "object" && !Array.isArray(patch.marker))
+        for (const field of ["fill", "line"] as const) if (Object.hasOwn(patch.marker, field))
+          Object.assign(style.marker!, {[field]: merge(next.style?.marker?.[field], patch.marker[field])});
+      next = {...next, style};
+      continue;
+    }
     if (!fields.has(key)) return rejected(`Unsupported chart series field: ${key}.`);
     if (value === null || value === undefined) next = Object.fromEntries(Object.entries(next).filter(([name]) => name !== key));
     else next = {...next, [key]: value};

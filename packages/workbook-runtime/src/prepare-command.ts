@@ -1,3 +1,4 @@
+import {mapAutomaticRows} from "./automatic-row-heights";
 import {readEnvironmentNumeric} from "./formula-environment";
 import {readPivotDetails} from "./read-pivot-details";
 import {preparePivotDetailsCells} from "./features/pivot-details-cells";
@@ -839,8 +840,13 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const sheet = document.sheets[command.sheetId], key = command.axis === "row" ? "rowHeights" : "columnWidths";
       try {
         const dimensions = prepareSheetDimensions(sheet[key], command.axis === "row" ? sheet.gridRows : sheet.gridCols, command.axis, command.writes, budget);
-        if (dimensions === sheet[key]) return {status: "unchanged"};
-        return {status: "prepared", state: {...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, [key]: dimensions}}}}};
+        let state = dimensions === sheet[key] ? base.state
+          : ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, [key]: dimensions}}}});
+        if (command.axis === "row") {
+          const manualRows = new Set(command.writes.map(write => write.index));
+          state = mapAutomaticRows(state, budget, row => row.sheetId === sheet.id && manualRows.has(row.row) ? null : row);
+        }
+        return state === base.state ? {status: "unchanged"} : {status: "prepared", state};
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidSheetDimensions", message: error.message};
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

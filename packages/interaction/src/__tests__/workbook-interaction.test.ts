@@ -590,3 +590,90 @@ it("toggles the selected checkbox with Space while preserving history and ignori
     expect(controller.handleGridKey({key: " "})).toBeNull(); expect(session.snapshot()).toBe(invalid);
   } finally {dispose();}
 });
+
+it("keeps dragging through synchronous conditional-reference overlay publications", async () => {
+  const {session, controller, dispose} = setup();
+  let selection = session.snapshot().selection;
+  const unsubscribe = session.subscribe(() => {
+    const snapshot = session.snapshot();
+    if (snapshot.selection === selection) return;
+    selection = snapshot.selection;
+    session.setConditionalFormatReference({sheetId: snapshot.activeSheetId, cell: selection.activeCell, target: "applyRange", ranges: selection.ranges});
+  });
+  await controller.beginCellPointer(1, "sheet-1", {row: 0, col: 1});
+  expect(controller.getState().cellSelectionPointerId).toBe(1);
+  await controller.moveCellPointer(1, "sheet-1", {row: 0, col: 1});
+  const stable = session.snapshot().selection;
+  session.setConditionalFormatReference({sheetId: "sheet-1", cell: {row: 0, col: 1}, target: "formulaInput", input: "=B1"});
+  expect(session.snapshot().selection).toBe(stable);
+  expect(controller.getState().cellSelectionPointerId).toBe(1);
+  await controller.moveCellPointer(1, "sheet-1", {row: 1, col: 2});
+  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 1}, end: {row: 1, col: 2}}]);
+  session.select("sheet-1", createSelection({row: 5, col: 5}));
+  expect(controller.getState().cellSelectionPointerId).toBeNull();
+  unsubscribe(); dispose();
+});
+
+it("still cancels a drag redirected by synchronous external selection", async () => {
+  const {session, controller, dispose} = setup();
+  let redirected = false;
+  const unsubscribe = session.subscribe(() => {
+    if (redirected) return;
+    redirected = true;
+    session.select("sheet-1", createSelection({row: 5, col: 5}));
+  });
+  await controller.beginCellPointer(1, "sheet-1", {row: 0, col: 1});
+  expect(controller.getState().cellSelectionPointerId).toBeNull();
+  await controller.moveCellPointer(1, "sheet-1", {row: 1, col: 2});
+  expect(session.snapshot().selection.activeCell).toEqual({row: 5, col: 5});
+  unsubscribe(); dispose();
+});
+
+it("drags an added range while preserving earlier ranges and pending edit history", async () => {
+  const {session, controller, dispose} = setup();
+  session.beginEdit("9");
+  const begin = controller.beginCellPointer(4, "sheet-1", {row: 2, col: 2}, false, true);
+  void controller.moveCellPointer(4, "sheet-1", {row: 4, col: 4});
+  controller.endCellPointer(4);
+  expect((await begin)?.status).toBe("committed");
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 2, col: 2}, ranges: [
+    {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, {start: {row: 2, col: 2}, end: {row: 4, col: 4}}]});
+  expect(session.snapshot().history.undoDepth).toBe(1);
+  await session.undo(); expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined();
+  await session.redo(); expect(session.snapshot().selection.ranges).toHaveLength(2);
+  await controller.beginHeaderPointer(5, "sheet-1", {kind: "row", index: 6}, false, true);
+  await controller.moveHeaderPointer(5, "sheet-1", {kind: "row", index: 7});
+  expect(session.snapshot().selection.ranges).toHaveLength(3);
+  expect(session.snapshot().selection.ranges[2]).toEqual({start: {row: 6, col: 0}, end: {row: 7, col: 9}});
+  session.select("sheet-1", createSelection({row: 9, col: 9}));
+  await controller.moveHeaderPointer(5, "sheet-1", {kind: "row", index: 8});
+  expect(session.snapshot().selection.activeCell).toEqual({row: 9, col: 9}); dispose();
+});
+
+it("keeps additive modifiers from changing formula-reference and format-painter modes", async () => {
+  const {session, controller, dispose} = setup();
+  session.beginEdit("=");
+  await controller.beginCellPointer(1, "sheet-1", {row: 2, col: 2}, false, true);
+  await controller.moveCellPointer(1, "sheet-1", {row: 3, col: 3});
+  expect(session.snapshot().editing?.input).toBe("=C3:D4");
+  expect(session.snapshot().selection.ranges).toHaveLength(1);
+  controller.endCellPointer(1); session.cancelEdit();
+  await session.formatSelection({bold: true}); controller.startFormatPainting();
+  await controller.beginCellPointer(2, "sheet-1", {row: 5, col: 5}, false, true);
+  await controller.finishCellPointer(2);
+  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 5, col: 5}, end: {row: 5, col: 5}}]);
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 5, col: 5})?.format?.bold).toBe(true); dispose();
+});
+
+it("exposes pending pointer semantics for host movement without enabling animation scrolling", async () => {
+  const {session, controller, dispose} = setup();
+  await controller.dispatch({kind: "beginEdit", input: "draft"});
+  const begin = controller.beginHeaderPointer(7, "sheet-1", {kind: "column", index: 1});
+  expect(controller.getSelectionPointer(7)).toBeNull();
+  expect(controller.getSelectionPointer(7, true)).toEqual({sheetId: "sheet-1", axis: "column"});
+  await controller.moveCellPointer(7, "sheet-1", {row: 0, col: 4});
+  controller.endCellPointer(7);
+  expect(controller.getSelectionPointer(7, true)).toBeNull();
+  await begin;
+  expect(session.snapshot().selection.ranges[0].end.col).toBe(4); dispose();
+});

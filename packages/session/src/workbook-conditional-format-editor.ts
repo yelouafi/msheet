@@ -48,6 +48,10 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
   return {
     sheetId,
     read,
+    readPanel: () => {const model = read(); return model ? {
+      enabled: model.enabled, allRules: model.rules.map(row => row.rule), customColors: model.customColors,
+      formatSettings: model.formatSettings, pivotScopeOption: model.pivotScopeOption, rangeSeparator: model.rangeSeparator,
+    } : null;},
     snapshot: captured,
     dispose: () => {if (disposed) return; disposed = true; unsubscribe(); try {session.setConditionalFormatReference(null);} catch {/* The host may already have disposed its session. */}},
     getActiveSheetId: () => session.snapshot().activeSheetId,

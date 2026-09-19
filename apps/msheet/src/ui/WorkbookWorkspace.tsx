@@ -214,7 +214,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("view-headings", "view", "view.headings", editable, () => {view.setShowHeadings(!view.snapshot().showHeadings);});
     for (const axis of ["horizontal", "vertical"] as const) add(axis === "horizontal" ? "split-horizontally" : "split-vertically", "view",
       axis === "horizontal" ? "view.splitHorizontally" : "view.splitVertically", getWorkbookToolbarSheetViewReadModel(snapshot).split.enabled,
-      async () => {if (await toggleWorkbookSplit(session, view, axis, () => root.current !== null && workspaceSession.current === session, outcome)) focusGrid();});
+      async () => {if (await toggleWorkbookSplit(session, view, axis, () => root.current !== null && workspaceSession.current === session, outcome)) focusSheet();});
     add("remove-split-panes", "view", "view.removeSplit", viewModel.splitPreference.horizontalRatio !== null || viewModel.splitPreference.verticalRatio !== null,
       () => {view.removeSplit(session.snapshot().activeSheetId);});
   }
@@ -280,7 +280,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
           else {session.select(destination.sheetId, destination.selection); focusGrid();}
         }}>{t("hyperlink.open")}</button>
       {onDisplayLanguageChange ? <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => {setGoToOpen(false); setFindMode(undefined); setSeriesOpen(false); setSettingsOpen(true);}}>{t("settings.title")}</button> : null}
-      <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => setConditionalFormatOpen(true)}>{t("conditionalFormat.title")}</button>
       <button type="button" disabled={!getWorkbookDataValidationReadModel(snapshot).enabled} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
         onClick={() => {setGoToOpen(false); setFindMode(undefined); setSeriesOpen(false); setSettingsOpen(false); setValidationOpen(true);}}>{t("dataValidation.title")}</button>
       <button type="button" disabled={!selectedPivotId} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
@@ -305,7 +304,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {legacyMigrated ? <p role="note" className="px-3 py-1 text-sm text-blue-800">{t("file.legacyMigrated")}</p> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
     <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
-    <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} />
+    <WorkbookFormattingToolbar onOpenConditionalFormat={() => setConditionalFormatOpen(true)} session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} />
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
     {message ? <div role="alert" className="px-3 py-1 text-sm text-red-700">{message}</div> : null}

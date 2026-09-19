@@ -25,6 +25,8 @@ export async function serializeRuntimeXlsxWorkbook(input: ReturnType<WorkbookSna
   const loaded = loadWorkbookRuntime(input, options, () => {});
   if (loaded.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", loaded.message);
   const snapshot = loaded.runtime.snapshot(), document = snapshot.document(), warnings = new WarningBag();
+  if (document.results.automaticRows?.length) warnings.add("dimensions-approximated",
+    "Automatically expanded rows retain their current height in XLSX, but their original minimum height is not preserved.");
   const names: Record<string, NamedRange> = {};
   for (const [id, source] of Object.entries(document.namedRanges)) {
     const {formulaBindings, ...name} = source;

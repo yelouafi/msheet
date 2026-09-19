@@ -179,7 +179,21 @@ export async function exerciseDateFilter(view: Bun.WebView, origin: string) {
   await ui.key("Escape"); await view.navigate(origin); await ui.saved(); expect((await state(ui)).filteredRows).toEqual({1: true, 2: true});
 }
 
+async function exerciseContextValueFilter(view: Bun.WebView, origin: string) {
+  const ui = await openWorkbookBrowser(view, origin); await ui.goTo("C6"); await ui.paste("Status\nOpen\nClosed\nOpen");
+  await ui.goTo("C8");
+  await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
+    grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 260, clientY: rect.top + 202}));})()`);
+  await ui.wait(`!!document.querySelector('[data-testid="workbook-context-filterByCellValue"]')`);
+  await view.evaluate(`document.querySelector('[data-testid="workbook-context-filterByCellValue"]').scrollIntoView({block: "nearest"})`);
+  await view.click('[data-testid="workbook-context-filterByCellValue"]');
+  const filtered = await state(ui);
+  expect(filtered.filters.default).toMatchObject({range: {start: {row: 5, col: 2}, end: {row: 8, col: 2}}, criteria: {2: {type: "equals", value: "Closed"}}});
+  expect(filtered.filteredRows).toEqual({6: true, 8: true});
+}
+
 export const filterApplyScenarios = [
+  ["filters the current region by the selected context-menu value", exerciseContextValueFilter],
   ["applies explicit-range value choices in manual and automatic modes", exerciseFilterValues],
   ["automatically filters by fill color and sorts the chosen color first", exerciseFilterColors],
   ["automatically applies numeric conditions with decimal-comma input", exerciseNumericFilter],

@@ -1,57 +1,72 @@
 // @vitest-environment jsdom
-
-import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Profiler } from "react";
-import { Spreadsheet } from "../Spreadsheet";
-import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
-import { getSpreadsheetSessionRuntimeBinding } from "../../store/spreadsheet-session-runtime-binding";
-import { getSpreadsheetStoreDebugSnapshot } from "../../../tests/spreadsheet-store-debug";
-import { addConditionalFormatRule, addGreaterThanConditionalFormatRule, addSelectionRange, getActiveSheet, setActiveCell, setCellInput, setSettings, setSelection } from "../../test-utils/spreadsheet-test-commands";
-import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
-import { DISPLAY_FORMAT_PERCENT_VALUE } from "@msheet/session";
-import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
-import {
-  chooseConditionalFormatDisplayFormat,
-  chooseConditionalFormatFontFamily,
-  chooseConditionalFormatRule,
-  chooseConditionalFormatTextWrapping,
-  clickCell,
-  defineNamedRange,
-  dragCells,
-  expectFormulaReferenceCanvas,
-  findLastCanvasFillIndex,
-  findLastCanvasFillRectIndex,
-  findLastCanvasTextOperation,
-  getGridCanvas,
-  installSpreadsheetDomTestSetup,
-  resetConditionalFormatColor,
-  setConditionalFormatColor,
-} from "./spreadsheet-dom-test-harness";
-
-describe("Spreadsheet DOM interactions: conditional formatting", () => {
-  installSpreadsheetDomTestSetup();
+import {createWorkbookSession, createWorkbookPivotInsertion, type WorkbookSession} from "@msheet/session/runtime";
+import {WorkbookInteractionController} from "@msheet/interaction";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import type {WorkbookCommand} from "@msheet/workbook-runtime";
+import type {CellCoord, CellFormat, ConditionalFormatCondition, SelectionRange} from "@msheet/core";
+import {WorkbookWorkspace} from "../WorkbookWorkspace";
+import {mockGridLayout, getGridCanvas, findLastCanvasFillRectIndex, findLastCanvasTextOperation, findLastCanvasFillIndex, expectFormulaReferenceCanvas} from "./grid-canvas-dom-test-harness";
+vi.mock("@msheet/workbook", () => {throw Error("Current conditional-format tests must not load the legacy engine.");});
+vi.mock("../../store/spreadsheet-store", () => {throw Error("Current conditional-format tests must not load the legacy store.");});
+import {Profiler} from "react";
+import {WorkbookConditionalFormatPanel} from "../WorkbookConditionalFormatPanel";
+import {DISPLAY_FORMAT_PERCENT_VALUE} from "@msheet/session/runtime";
+import {buildDateSerial, buildDateSerialFromDate} from "@msheet/core/temporal";
+import {chooseConditionalFormatDisplayFormat, chooseConditionalFormatFontFamily, chooseConditionalFormatRule, chooseConditionalFormatTextWrapping, resetConditionalFormatColor, setConditionalFormatColor} from "./conditional-format-dom-test-harness";
+describe("current workspace conditional formatting interactions", () => {
+  let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: "en" | "fr";
+  const onError = vi.fn();
+  beforeEach(() => {
+    mockGridLayout(); displayLanguage = "en";
+    session = createWorkbookSession({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError);
+    controller = new WorkbookInteractionController(session, onError);
+  });
+  afterEach(() => {cleanup(); controller.dispose(); session.dispose(); expect(onError).not.toHaveBeenCalled(); onError.mockClear(); vi.restoreAllMocks(); localStorage.clear();});
+  const mount = () => render(<WorkbookWorkspace session={session} controller={controller} displayLanguage={displayLanguage} onError={onError}
+    viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
+  const execute = async (command: WorkbookCommand) => expect((await session.execute(command)).status).toBe("committed");
+  const setCellInput = (row: number, col: number, input: string) => execute({kind: "cells.write", sheetId: session.snapshot().activeSheetId, writes: [{row, col, input}]});
+  const setSelection = (start: CellCoord, end: CellCoord) => session.select(session.snapshot().activeSheetId, {activeCell: start, ranges: [{start, end}]});
+  const setActiveCell = (cell: CellCoord) => setSelection(cell, cell);
+  const addSelectionRange = (start: CellCoord, end: CellCoord) => session.select(session.snapshot().activeSheetId, {activeCell: start, ranges: [...session.snapshot().selection.ranges, {start, end}]});
+  const setSettings = (settings: Extract<WorkbookCommand, {kind: "workbook.setSettings"}>["settings"]) => execute({kind: "workbook.setSettings", settings});
+  const getActiveSheet = () => {const snapshot = session.snapshot(), sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
+    return {...sheet, cells: Object.fromEntries(snapshot.workbook.document().sheets[snapshot.activeSheetId].cells.map(entry => [`${entry.row},${entry.col}`, entry.data]))};};
+  const getEffectiveCellFormat = (_sheet: unknown, coord: CellCoord, _base?: unknown) => session.snapshot().workbook.format(session.snapshot().activeSheetId, coord).format;
+  const defineNamedRange = async (name: string) => {const range = session.snapshot().selection.ranges[0]!;
+    await execute({kind: "name.setRange", sheetId: session.snapshot().activeSheetId, name, start: range.start, end: range.end}); return true;};
+  const addConditionalFormatRule = (condition: ConditionalFormatCondition, format: Partial<CellFormat>, ranges?: SelectionRange[], stopIfTrue?: boolean) => execute({kind: "conditionalFormat.create", position: "first", sheetId: session.snapshot().activeSheetId,
+    definition: {condition, format, ranges: ranges ?? session.snapshot().selection.ranges, stopIfTrue}});
+  const addGreaterThanConditionalFormatRule = (value: number, format: Partial<CellFormat>, ranges?: SelectionRange[], stopIfTrue?: boolean) => addConditionalFormatRule({type: "cellValue", operator: "greaterThan", value}, format, ranges, stopIfTrue);
+  const dragCells = async (container: HTMLElement, startRow: number, startCol: number, endRow: number, endCol: number) => {
+    const grid = within(container).getByTestId("workbook-grid"), event = {pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1};
+    await act(async () => {fireEvent.pointerDown(grid, {...event, clientX: 60 + startCol * 100, clientY: 34 + startRow * 24});});
+    await act(async () => {fireEvent.pointerMove(grid, {...event, clientX: 60 + endCol * 100, clientY: 34 + endRow * 24});});
+    await act(async () => {fireEvent.pointerUp(grid, {...event, buttons: 0, clientX: 60 + endCol * 100, clientY: 34 + endRow * 24});});
+  };
+  const clickCell = (container: HTMLElement, row: number, col: number) => dragCells(container, row, col, row, col);
 it("keeps color and border controls next to font styling", () => {
-    const { container } = render(<Spreadsheet />);
-    const buttons = within(container).getAllByRole("button");
-    const labels = buttons.map((button) => button.getAttribute("aria-label") ?? "");
-
-    expect(labels.indexOf("Text color")).toBe(labels.indexOf("Strikethrough") + 1);
-    expect(labels.indexOf("Background color")).toBe(labels.indexOf("Text color") + 1);
-    expect(labels.indexOf("Conditional formatting")).toBe(labels.indexOf("Background color") + 1);
-    expect(labels.indexOf("Borders")).toBe(labels.indexOf("Conditional formatting") + 1);
-    expect(labels.indexOf("Align Left")).toBe(labels.indexOf("Borders") + 1);
+    const { container } = mount();
+    const toolbar = within(container).getByTestId("workbook-formatting-toolbar");
+    const controls = ["Strikethrough", "Text color", "Background color", "Conditional formatting", "Borders", "Align Left"];
+    // The responsive toolbar can separate primary controls from overflow, but
+    // the styling controls retain their group and logical order.
+    const labels = Array.from(toolbar.querySelectorAll("button,select")).map(element => element.getAttribute("aria-label") ?? element.textContent ?? "")
+      .filter(label => controls.includes(label));
+    expect(labels).toEqual(controls);
   });
 
   it("creates a greater-than conditional format from the toolbar", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
     const canvas = getGridCanvas(container);
 
-    act(() => {
-      setCellInput(0, 0, "4");
-      setCellInput(1, 0, "8");
+    await act(async () => {
+      await setCellInput(0, 0, "4");
+      await setCellInput(1, 0, "8");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -110,26 +125,16 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a semantic conditional format for all values of a Pivot measure", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
     let pivotTableId = "";
 
-    act(() => {
-      [
-        ["Region", "Units", "Sales"],
-        ["East", "2", "20"],
-        ["West", "3", "30"],
-      ].forEach((row, rowIndex) => {
-        row.forEach((value, colIndex) => setCellInput(rowIndex, colIndex, value));
-      });
-      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.dispatchCreateCommand({
-          kind: "createPivotTableFromSelection",
-          destination: { kind: "newSheet" },
-          initialFieldPlacement: "automatic",
-        });
-      if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
-      pivotTableId = created.pivotTable.id;
+    await act(async () => {
+      await session.pasteText("Region\tUnits\tSales\nEast\t2\t20\nWest\t3\t30");
+      setSelection({row: 0, col: 0}, {row: 2, col: 2});
+      const insertion = createWorkbookPivotInsertion(session), model = insertion.read();
+      if (!model.enabled) throw Error("Expected valid Pivot source");
+      expect((await insertion.submit({name: model.name, destination: {kind: "newSheet", name: model.newSheetName}, initialFieldPlacement: "automatic"})).status).toBe("committed");
+      insertion.dispose(); pivotTableId = session.snapshot().workbook.pivotReports()[0].id;
       setActiveCell({ row: 1, col: 2 });
     });
 
@@ -147,7 +152,7 @@ it("keeps color and border controls next to font styling", () => {
       expect(rule?.scope).toEqual({
         kind: "pivotTableValues",
         pivotTableId,
-        measureId: "pivot-source-1:measure:2",
+        measureId: "measure-2",
       });
       expect(rule?.ranges.length).toBeGreaterThan(0);
       expect(within(panel).getByText(/all Sum of Sales values/)).toBeTruthy();
@@ -156,10 +161,10 @@ it("keeps color and border controls next to font styling", () => {
 
   it("uses the active argument separator for conditional format multi-ranges", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setSettings({ locale: "fr-FR", decimalSeparator: "," });
+    await act(async () => {
+      await setSettings({ locale: "fr-FR", decimalSeparator: "," });
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addSelectionRange({ row: 0, col: 2 }, { row: 0, col: 2 });
     });
@@ -188,11 +193,11 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a bold-only conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "4");
-      setCellInput(1, 0, "8");
+    await act(async () => {
+      await setCellInput(0, 0, "4");
+      await setCellInput(1, 0, "8");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -227,11 +232,11 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates conditional format number format and alignment output from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "4");
-      setCellInput(1, 0, "8");
+    await act(async () => {
+      await setCellInput(0, 0, "4");
+      await setCellInput(1, 0, "8");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -269,11 +274,11 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates conditional format font and wrapping output from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "4");
-      setCellInput(1, 0, "8");
+    await act(async () => {
+      await setCellInput(0, 0, "4");
+      await setCellInput(1, 0, "8");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -313,13 +318,13 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a comparison conditional format with a formula operand", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "3");
-      setCellInput(1, 0, "7");
-      setCellInput(0, 1, "4");
-      setCellInput(1, 1, "6");
+    await act(async () => {
+      await setCellInput(0, 0, "3");
+      await setCellInput(1, 0, "7");
+      await setCellInput(0, 1, "4");
+      await setCellInput(1, 1, "6");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -347,11 +352,11 @@ it("keeps color and border controls next to font styling", () => {
 
   it("validates formula operands before adding a conditional format rule", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "7");
-      setCellInput(0, 1, "5");
+    await act(async () => {
+      await setCellInput(0, 0, "7");
+      await setCellInput(0, 1, "5");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
@@ -392,10 +397,10 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates and edits a between conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "7");
+    await act(async () => {
+      await setCellInput(0, 0, "7");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
@@ -445,9 +450,9 @@ it("keeps color and border controls next to font styling", () => {
 
   it("shows conditional format rule families inline and scopes visible variants to the selected family", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
+    await act(async () => {
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
@@ -503,10 +508,10 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates text and blank conditional formats from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Project Alpha");
+    await act(async () => {
+      await setCellInput(0, 0, "Project Alpha");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -548,11 +553,11 @@ it("keeps color and border controls next to font styling", () => {
 
   it("uses grid-picked references for text conditional format operands", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Project Alpha");
-      setCellInput(0, 1, "Alpha");
+    await act(async () => {
+      await setCellInput(0, 0, "Project Alpha");
+      await setCellInput(0, 1, "Alpha");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
@@ -564,7 +569,7 @@ it("keeps color and border controls next to font styling", () => {
     const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
     const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
     await user.click(textValue);
-    clickCell(container, 0, 1);
+    await clickCell(container, 0, 1);
 
     await waitFor(() => {
       expect(textValue.value).toBe("=B1");
@@ -588,14 +593,14 @@ it("keeps color and border controls next to font styling", () => {
 
   it("uses named ranges when grid-picking conditional format operands", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
     const canvas = getGridCanvas(container);
 
-    act(() => {
-      setCellInput(0, 0, "Project Alpha");
-      setCellInput(0, 1, "Alpha");
+    await act(async () => {
+      await setCellInput(0, 0, "Project Alpha");
+      await setCellInput(0, 1, "Alpha");
       setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
-      expect(defineNamedRange("Needle")).toBe(true);
+      expect(await defineNamedRange("Needle")).toBe(true);
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
@@ -607,7 +612,7 @@ it("keeps color and border controls next to font styling", () => {
     const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
     const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
     await user.click(textValue);
-    clickCell(container, 0, 1);
+    await clickCell(container, 0, 1);
 
     await waitFor(() => {
       expect(textValue.value).toBe("=Needle");
@@ -630,15 +635,15 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a between conditional format with formula operands", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "5");
-      setCellInput(1, 0, "9");
-      setCellInput(0, 1, "4");
-      setCellInput(1, 1, "6");
-      setCellInput(0, 2, "10");
-      setCellInput(1, 2, "8");
+    await act(async () => {
+      await setCellInput(0, 0, "5");
+      await setCellInput(1, 0, "9");
+      await setCellInput(0, 1, "4");
+      await setCellInput(1, 1, "6");
+      await setCellInput(0, 2, "10");
+      await setCellInput(1, 2, "8");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -670,12 +675,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates duplicate and unique value conditional formats from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Alpha");
-      setCellInput(1, 0, "alpha");
-      setCellInput(2, 0, "Beta");
+    await act(async () => {
+      await setCellInput(0, 0, "Alpha");
+      await setCellInput(1, 0, "alpha");
+      await setCellInput(2, 0, "Beta");
       setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
@@ -733,12 +738,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates error and no-error conditional formats from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "=1/0");
-      setCellInput(1, 0, "Done");
-      setCellInput(2, 0, "=2+2");
+    await act(async () => {
+      await setCellInput(0, 0, "=1/0");
+      await setCellInput(1, 0, "Done");
+      await setCellInput(2, 0, "=2+2");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
@@ -796,13 +801,13 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a two-color scale conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "0");
-      setCellInput(1, 0, "50");
-      setCellInput(2, 0, "100");
-      setCellInput(3, 0, "Text");
+    await act(async () => {
+      await setCellInput(0, 0, "0");
+      await setCellInput(1, 0, "50");
+      await setCellInput(2, 0, "100");
+      await setCellInput(3, 0, "Text");
       setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
@@ -836,14 +841,14 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a two-color scale conditional format with formula stop values from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "0");
-      setCellInput(1, 0, "50");
-      setCellInput(2, 0, "100");
-      setCellInput(0, 1, "25");
-      setCellInput(0, 2, "75");
+    await act(async () => {
+      await setCellInput(0, 0, "0");
+      await setCellInput(1, 0, "50");
+      await setCellInput(2, 0, "100");
+      await setCellInput(0, 1, "25");
+      await setCellInput(0, 2, "75");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
@@ -888,14 +893,14 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a two-color scale conditional format with percent stop values from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "0");
-      setCellInput(1, 0, "25");
-      setCellInput(2, 0, "50");
-      setCellInput(3, 0, "75");
-      setCellInput(4, 0, "100");
+    await act(async () => {
+      await setCellInput(0, 0, "0");
+      await setCellInput(1, 0, "25");
+      await setCellInput(2, 0, "50");
+      await setCellInput(3, 0, "75");
+      await setCellInput(4, 0, "100");
       setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
@@ -940,14 +945,14 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a three-color scale conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "0");
-      setCellInput(1, 0, "25");
-      setCellInput(2, 0, "50");
-      setCellInput(3, 0, "75");
-      setCellInput(4, 0, "100");
+    await act(async () => {
+      await setCellInput(0, 0, "0");
+      await setCellInput(1, 0, "25");
+      await setCellInput(2, 0, "50");
+      await setCellInput(3, 0, "75");
+      await setCellInput(4, 0, "100");
       setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
@@ -989,15 +994,15 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a three-color scale conditional format with a formula midpoint from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "0");
-      setCellInput(1, 0, "25");
-      setCellInput(2, 0, "50");
-      setCellInput(3, 0, "75");
-      setCellInput(4, 0, "100");
-      setCellInput(0, 1, "25");
+    await act(async () => {
+      await setCellInput(0, 0, "0");
+      await setCellInput(1, 0, "25");
+      await setCellInput(2, 0, "50");
+      await setCellInput(3, 0, "75");
+      await setCellInput(4, 0, "100");
+      await setCellInput(0, 1, "25");
       setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
@@ -1040,12 +1045,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a data bar conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "0");
-      setCellInput(1, 0, "50");
-      setCellInput(2, 0, "100");
+    await act(async () => {
+      await setCellInput(0, 0, "0");
+      await setCellInput(1, 0, "50");
+      await setCellInput(2, 0, "100");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
@@ -1104,12 +1109,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates, evaluates, and paints an icon-set conditional format", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "0");
-      setCellInput(1, 0, "50");
-      setCellInput(2, 0, "100");
+    await act(async () => {
+      await setCellInput(0, 0, "0");
+      await setCellInput(1, 0, "50");
+      await setCellInput(2, 0, "100");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
@@ -1158,7 +1163,7 @@ it("keeps color and border controls next to font styling", () => {
 
   it("supports roving focus and typeahead in the icon-set picker", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
@@ -1215,13 +1220,13 @@ it("keeps color and border controls next to font styling", () => {
 
   it("keeps an icon-set threshold type when its value comes from a formula reference", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "0");
-      setCellInput(1, 0, "50");
-      setCellInput(2, 0, "100");
-      setCellInput(0, 1, "67");
+    await act(async () => {
+      await setCellInput(0, 0, "0");
+      await setCellInput(1, 0, "50");
+      await setCellInput(2, 0, "100");
+      await setCellInput(0, 1, "67");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
@@ -1240,7 +1245,7 @@ it("keeps color and border controls next to font styling", () => {
     await user.click(within(highCondition).getByRole("button", {
       name: "Select a formula reference from the sheet",
     }));
-    clickCell(container, 0, 1);
+    await clickCell(container, 0, 1);
 
     await waitFor(() => {
       expect(highValue.value).toBe("=B1");
@@ -1265,14 +1270,14 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a mixed-sign data bar conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "-100");
-      setCellInput(1, 0, "-50");
-      setCellInput(2, 0, "0");
-      setCellInput(3, 0, "50");
-      setCellInput(4, 0, "100");
+    await act(async () => {
+      await setCellInput(0, 0, "-100");
+      await setCellInput(1, 0, "-50");
+      await setCellInput(2, 0, "0");
+      await setCellInput(3, 0, "50");
+      await setCellInput(4, 0, "100");
       setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
@@ -1324,15 +1329,15 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates ranked value conditional formats from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "1");
-      setCellInput(1, 0, "2");
-      setCellInput(2, 0, "2");
-      setCellInput(3, 0, "3");
-      setCellInput(4, 0, "4");
-      setCellInput(5, 0, "Text");
+    await act(async () => {
+      await setCellInput(0, 0, "1");
+      await setCellInput(1, 0, "2");
+      await setCellInput(2, 0, "2");
+      await setCellInput(3, 0, "3");
+      await setCellInput(4, 0, "4");
+      await setCellInput(5, 0, "Text");
       setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
     });
 
@@ -1379,14 +1384,14 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates average value conditional formats from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "1");
-      setCellInput(1, 0, "2");
-      setCellInput(2, 0, "3");
-      setCellInput(3, 0, "4");
-      setCellInput(4, 0, "Text");
+    await act(async () => {
+      await setCellInput(0, 0, "1");
+      await setCellInput(1, 0, "2");
+      await setCellInput(2, 0, "3");
+      await setCellInput(3, 0, "4");
+      await setCellInput(4, 0, "Text");
       setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
@@ -1421,11 +1426,11 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a custom formula conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "4");
-      setCellInput(1, 0, "8");
+    await act(async () => {
+      await setCellInput(0, 0, "4");
+      await setCellInput(1, 0, "8");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -1460,12 +1465,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("localizes stored conditional format formula operands in the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
+    await act(async () => {
+      await setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addConditionalFormatRule(
+      await addConditionalFormatRule(
         {
           type: "cellValue",
           operator: "greaterThan",
@@ -1496,12 +1501,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("localizes stored custom conditional formulas in the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
+    await act(async () => {
+      await setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-      addConditionalFormatRule(
+      await addConditionalFormatRule(
         {
           type: "formula",
           formula: "=SUM(A1,B1)>1.5",
@@ -1530,9 +1535,9 @@ it("keeps color and border controls next to font styling", () => {
 
   it("replaces the active custom formula reference while grid-picking ranges", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
+    await act(async () => {
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
@@ -1547,14 +1552,14 @@ it("keeps color and border controls next to font styling", () => {
     formula.setSelectionRange(0, 0);
     fireEvent.select(formula);
 
-    dragCells(container, 0, 1, 1, 2);
+    await dragCells(container, 0, 1, 1, 2);
     await waitFor(() => {
       expect(formula.value).toBe("=B1:C2");
       expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
 
-    dragCells(container, 0, 0, 1, 0);
+    await dragCells(container, 0, 0, 1, 0);
     await waitFor(() => {
       expect(formula.value).toBe("=A1:A2");
     });
@@ -1563,11 +1568,11 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a date conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "2026-04-28");
-      setCellInput(1, 0, "2026-04-29");
+    await act(async () => {
+      await setCellInput(0, 0, "2026-04-28");
+      await setCellInput(1, 0, "2026-04-29");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
@@ -1595,15 +1600,15 @@ it("keeps color and border controls next to font styling", () => {
 
   it("creates a relative date preset conditional format from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
     const today = new Date();
     const eightDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 8);
     const sixDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
 
-    act(() => {
-      setCellInput(0, 0, String(buildDateSerialFromDate(eightDaysAgo)));
-      setCellInput(1, 0, String(buildDateSerialFromDate(sixDaysAgo)));
-      setCellInput(2, 0, String(buildDateSerialFromDate(today)));
+    await act(async () => {
+      await setCellInput(0, 0, String(buildDateSerialFromDate(eightDaysAgo)));
+      await setCellInput(1, 0, String(buildDateSerialFromDate(sixDaysAgo)));
+      await setCellInput(2, 0, String(buildDateSerialFromDate(today)));
       setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
@@ -1629,11 +1634,11 @@ it("keeps color and border controls next to font styling", () => {
 
   it("uses grid-picked references for date conditional format operands", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "2026-04-28");
-      setCellInput(0, 1, "2026-04-28");
+    await act(async () => {
+      await setCellInput(0, 0, "2026-04-28");
+      await setCellInput(0, 1, "2026-04-28");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
@@ -1645,7 +1650,7 @@ it("keeps color and border controls next to font styling", () => {
     const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
     const dateValue = within(panel).getByRole("textbox", { name: "Date" }) as HTMLInputElement;
     await user.click(dateValue);
-    clickCell(container, 0, 1);
+    await clickCell(container, 0, 1);
 
     await waitFor(() => {
       expect(dateValue.value).toBe("=B1");
@@ -1667,7 +1672,7 @@ it("keeps color and border controls next to font styling", () => {
     });
   });
 
-  it("keeps the conditional format panel passive during unrelated selection changes", () => {
+  it("keeps the conditional format panel passive during unrelated selection changes", async () => {
     let renderCount = 0;
     render(
       <Profiler
@@ -1676,12 +1681,12 @@ it("keeps color and border controls next to font styling", () => {
           renderCount += 1;
         }}
       >
-        <ConditionalFormatPanel onClose={() => {}} />
+        <WorkbookConditionalFormatPanel session={session} displayLanguage="en" onClose={() => {}} onError={onError} />
       </Profiler>,
     );
 
     const renderCountAfterMount = renderCount;
-    act(() => {
+    await act(async () => {
       setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
     });
 
@@ -1690,17 +1695,17 @@ it("keeps color and border controls next to font styling", () => {
 
   it("filters conditional format rules by current selection or worksheet", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "9");
-      setCellInput(0, 1, "9");
-      addGreaterThanConditionalFormatRule(
+    await act(async () => {
+      await setCellInput(0, 0, "9");
+      await setCellInput(0, 1, "9");
+      await addGreaterThanConditionalFormatRule(
         5,
         { bgColor: "#fce8e6" },
         [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
       );
-      addGreaterThanConditionalFormatRule(
+      await addGreaterThanConditionalFormatRule(
         7,
         { bgColor: "#d7f4df" },
         [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
@@ -1719,7 +1724,7 @@ it("keeps color and border controls next to font styling", () => {
     expect(within(panel).getByText("Greater than 5")).toBeTruthy();
     expect(within(panel).queryByText("Greater than 7")).toBeNull();
 
-    act(() => {
+    await act(async () => {
       setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
     });
 
@@ -1735,13 +1740,13 @@ it("keeps color and border controls next to font styling", () => {
 
   it("routes grid selection to the focused conditional format field", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "9");
-      setCellInput(0, 1, "4");
+    await act(async () => {
+      await setCellInput(0, 0, "9");
+      await setCellInput(0, 1, "4");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addGreaterThanConditionalFormatRule(5, {
+      await addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
       });
@@ -1756,15 +1761,15 @@ it("keeps color and border controls next to font styling", () => {
     expect(applyRange.value).toBe("A1");
     expect(threshold.value).toBe("5");
 
-    clickCell(container, 0, 1);
+    await clickCell(container, 0, 1);
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 0, col: 1 });
+      expect(session.snapshot().selection.activeCell).toEqual({ row: 0, col: 1 });
     });
     expect(applyRange.value).toBe("A1");
     expect(threshold.value).toBe("5");
 
     await user.click(threshold);
-    clickCell(container, 0, 0);
+    await clickCell(container, 0, 0);
 
     await waitFor(() => {
       expect(threshold.value).toBe("=A1");
@@ -1772,7 +1777,7 @@ it("keeps color and border controls next to font styling", () => {
     });
     expect(applyRange.value).toBe("A1");
 
-    clickCell(container, 0, 1);
+    await clickCell(container, 0, 1);
     await waitFor(() => {
       expect(threshold.value).toBe("=B1");
     });
@@ -1781,13 +1786,13 @@ it("keeps color and border controls next to font styling", () => {
 
   it("edits the apply range for a conditional format rule", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "9");
-      setCellInput(0, 1, "9");
+    await act(async () => {
+      await setCellInput(0, 0, "9");
+      await setCellInput(0, 1, "9");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addGreaterThanConditionalFormatRule(5, {
+      await addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
       });
@@ -1800,11 +1805,11 @@ it("keeps color and border controls next to font styling", () => {
     const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
     expect(applyRange.value).toBe("A1");
     await user.click(applyRange);
-    clickCell(container, 0, 1);
+    await clickCell(container, 0, 1);
     await waitFor(() => {
       expect(applyRange.value).toBe("B1");
     });
-    clickCell(container, 0, 0);
+    await clickCell(container, 0, 0);
     await waitFor(() => {
       expect(applyRange.value).toBe("A1");
     });
@@ -1832,13 +1837,13 @@ it("keeps color and border controls next to font styling", () => {
 
   it("edits, deletes, and reorders conditional format rules from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
     const canvas = getGridCanvas(container);
 
-    act(() => {
-      setCellInput(0, 0, "9");
+    await act(async () => {
+      await setCellInput(0, 0, "9");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addGreaterThanConditionalFormatRule(5, {
+      await addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
         italic: true,
@@ -1846,7 +1851,7 @@ it("keeps color and border controls next to font styling", () => {
         fontSize: 18,
         wrapStyle: "wrap",
       });
-      addGreaterThanConditionalFormatRule(3, {
+      await addGreaterThanConditionalFormatRule(3, {
         bgColor: "#d7f4df",
         textColor: "#0b8043",
       });
@@ -1915,13 +1920,13 @@ it("keeps color and border controls next to font styling", () => {
 
   it("clears conditional format rules from the selected range in the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "9");
-      setCellInput(0, 1, "9");
+    await act(async () => {
+      await setCellInput(0, 0, "9");
+      await setCellInput(0, 1, "9");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addGreaterThanConditionalFormatRule(5, {
+      await addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
       });
       setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
@@ -1937,7 +1942,7 @@ it("keeps color and border controls next to font styling", () => {
     }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(document, { key: "Escape" });
 
-    act(() => {
+    await act(async () => {
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
     await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
@@ -1956,15 +1961,15 @@ it("keeps color and border controls next to font styling", () => {
     const confirm = vi.spyOn(window, "confirm")
       .mockReturnValueOnce(false)
       .mockReturnValueOnce(true);
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "9");
+    await act(async () => {
+      await setCellInput(0, 0, "9");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addGreaterThanConditionalFormatRule(5, {
+      await addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
       });
-      addGreaterThanConditionalFormatRule(3, {
+      await addGreaterThanConditionalFormatRule(3, {
         textColor: "#0b8043",
       });
     });
@@ -1990,12 +1995,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("preserves regular conditional format fields that the side panel does not edit", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "9");
+    await act(async () => {
+      await setCellInput(0, 0, "9");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addGreaterThanConditionalFormatRule(5, {
+      await addGreaterThanConditionalFormatRule(5, {
         bold: true,
         fontFamily: "Georgia, serif",
         fontSize: 18,
@@ -2039,12 +2044,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("clears conditional format fill and text colors from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "9");
+    await act(async () => {
+      await setCellInput(0, 0, "9");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addGreaterThanConditionalFormatRule(5, {
+      await addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
         bold: true,
@@ -2071,12 +2076,12 @@ it("keeps color and border controls next to font styling", () => {
 
   it("duplicates conditional format rules and edits stop-if-true from the side panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "9");
+    await act(async () => {
+      await setCellInput(0, 0, "9");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      addGreaterThanConditionalFormatRule(5, {
+      await addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
       }, undefined, true);

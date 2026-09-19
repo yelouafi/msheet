@@ -1,3 +1,4 @@
+import {getWorkbookFilterValue} from "./workbook-cell-value-filter";
 import { ownData } from "@msheet/core/owned-data";
 import { SpreadsheetError } from "@msheet/core/errors";
 
@@ -50,10 +51,10 @@ export function getWorkbookFilterMenuReadModel(snapshot: WorkbookSessionSnapshot
         blankCount--;
         valueTypes.add(typeof value === "boolean" ? "boolean" : typeof value === "object" && value.kind === "number"
           ? entry.cell.source?.kind === "temporal" && entry.cell.source.temporalKind !== "time" ? "date" : "number" : "text");
-        const criterion: ValueCriterion = {type: "equals", value: typeof value === "object" ? value.kind === "number" ? value.value : value.type : value};
+        const criterion: ValueCriterion = {type: "equals", value: getWorkbookFilterValue(value)};
         const key = getWorksheetFilterCriterionKey(criterion), existing = options.get(key);
         if (existing) {existing.count++; continue;}
-        const displayCell = {input: entry.cell.input, value: typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
+        const displayCell = {input: entry.cell.input, source: entry.cell.source, value: typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
           format: workbook.format(sheetId, {row: entry.row, col: entry.col}).format};
         const label = formatCellDisplay(displayCell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator,
           settings.thousandsSeparator, settings.functionLanguage).text || String(criterion.value);

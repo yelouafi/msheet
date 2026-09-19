@@ -98,6 +98,7 @@ export function ChartSeriesRow({
   onRemove,
   onResetName,
   onStyleChange,
+  onStylePatch,
   onToggleExpanded,
 }: {
   cancelLabel: string;
@@ -132,6 +133,7 @@ export function ChartSeriesRow({
   onRememberCustomColor: (color: string) => boolean | Promise<boolean>;
   onRemove: () => void;
   onResetName: () => void;
+  onStylePatch?: (objectId: string, seriesIndex: number, patch: ChartSeriesStyle) => boolean | Promise<boolean>;
   onStyleChange: (
     objectId: string,
     seriesIndex: number,
@@ -160,13 +162,13 @@ export function ChartSeriesRow({
     return onStyleChange(viewModel.objectId, series.index, style);
   };
   const updateFill = (fill: NonNullable<ChartSeriesStyle["fill"]>) => {
-    return updateStyle({ ...series.style, fill });
+    return onStylePatch ? onStylePatch(viewModel.objectId, series.index, {fill}) : updateStyle({ ...series.style, fill: {...series.style?.fill, ...fill} });
   };
   const updateLine = (line: NonNullable<ChartSeriesStyle["line"]>) => {
-    return updateStyle({ ...series.style, line });
+    return onStylePatch ? onStylePatch(viewModel.objectId, series.index, {line}) : updateStyle({ ...series.style, line: {...series.style?.line, ...line} });
   };
   const updateMarker = (marker: NonNullable<ChartSeriesStyle["marker"]>) => {
-    return updateStyle({ ...series.style, marker });
+    return onStylePatch ? onStylePatch(viewModel.objectId, series.index, {marker}) : updateStyle({ ...series.style, marker: {...series.style?.marker, ...marker, ...(marker.fill ? {fill: {...series.style?.marker?.fill, ...marker.fill}} : {}), ...(marker.line ? {line: {...series.style?.marker?.line, ...marker.line}} : {})} });
   };
   const fillColor = series.style?.fill?.color ?? series.color;
   const lineColor = series.style?.line?.color ?? series.color;
@@ -392,7 +394,7 @@ export function ChartSeriesRow({
                 label={t("chartEditor.fillColor")}
                 moreColorsInputTestId={`chart-series-fill-color-more-input-${series.index}`}
                 title={t("chartEditor.seriesFillColor", { series: series.name })}
-                onChange={(color) => updateFill({ ...series.style?.fill, color })}
+                onChange={(color) => updateFill({ color })}
                 onRememberCustomColor={onRememberCustomColor}
               />
               <ChartSeriesStyleSliderField
@@ -402,7 +404,6 @@ export function ChartSeriesRow({
                 testId={`chart-editor-series-fill-transparency-${index}`}
                 value={Math.round((series.style?.fill?.transparency ?? 0) * 100)}
                 onChange={(value) => updateFill({
-                  ...series.style?.fill,
                   transparency: value / 100,
                 })}
               />
@@ -414,7 +415,7 @@ export function ChartSeriesRow({
                 label={t("chartEditor.lineColor")}
                 moreColorsInputTestId={`chart-series-line-color-more-input-${series.index}`}
                 title={t("chartEditor.seriesLineColor", { series: series.name })}
-                onChange={(color) => updateLine({ ...series.style?.line, color })}
+                onChange={(color) => updateLine({ color })}
                 onRememberCustomColor={onRememberCustomColor}
               />
               <ChartSeriesStyleNumberField
@@ -424,7 +425,7 @@ export function ChartSeriesRow({
                 step={0.5}
                 testId={`chart-editor-series-line-width-${index}`}
                 value={series.style?.line?.width ?? 1.5}
-                onChange={(width) => updateLine({ ...series.style?.line, width })}
+                onChange={(width) => updateLine({ width })}
               />
               <label className="flex min-w-0 flex-col gap-1">
                 <span className="text-[10px] font-medium text-gray-600">
@@ -435,7 +436,6 @@ export function ChartSeriesRow({
                   data-testid={`chart-editor-series-line-dash-${index}`}
                   value={series.style?.line?.dash ?? "solid"}
                   onChange={(event) => updateLine({
-                    ...series.style?.line,
                     dash: event.target.value as ChartLineDashStyle,
                   })}
                 >
@@ -453,7 +453,6 @@ export function ChartSeriesRow({
                 testId={`chart-editor-series-line-transparency-${index}`}
                 value={Math.round((series.style?.line?.transparency ?? 0) * 100)}
                 onChange={(value) => updateLine({
-                  ...series.style?.line,
                   transparency: value / 100,
                 })}
               />
@@ -466,7 +465,6 @@ export function ChartSeriesRow({
                   data-testid={`chart-editor-series-marker-shape-${index}`}
                   value={series.style?.marker?.shape ?? "automatic"}
                   onChange={(event) => updateMarker({
-                    ...series.style?.marker,
                     shape: event.target.value as ChartMarkerShape,
                   })}
                 >
@@ -483,7 +481,7 @@ export function ChartSeriesRow({
                 min={2}
                 testId={`chart-editor-series-marker-size-${index}`}
                 value={series.style?.marker?.size ?? 8}
-                onChange={(size) => updateMarker({ ...series.style?.marker, size })}
+                onChange={(size) => updateMarker({ size })}
               />
               <ChartSeriesStyleColorField
                 color={series.style?.marker?.fill?.color}
@@ -494,8 +492,7 @@ export function ChartSeriesRow({
                 moreColorsInputTestId={`chart-series-marker-fill-color-more-input-${series.index}`}
                 title={t("chartEditor.seriesMarkerFillColor", { series: series.name })}
                 onChange={(color) => updateMarker({
-                  ...series.style?.marker,
-                  fill: { ...series.style?.marker?.fill, color },
+                  fill: { color },
                 })}
                 onRememberCustomColor={onRememberCustomColor}
               />
@@ -508,8 +505,7 @@ export function ChartSeriesRow({
                 moreColorsInputTestId={`chart-series-marker-line-color-more-input-${series.index}`}
                 title={t("chartEditor.seriesMarkerLineColor", { series: series.name })}
                 onChange={(color) => updateMarker({
-                  ...series.style?.marker,
-                  line: { ...series.style?.marker?.line, color },
+                  line: { color },
                 })}
                 onRememberCustomColor={onRememberCustomColor}
               />

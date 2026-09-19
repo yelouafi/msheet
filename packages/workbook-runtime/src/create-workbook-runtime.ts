@@ -13,6 +13,9 @@ import type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell
 export interface WorkbookRuntime {
   snapshot(): WorkbookSnapshot;
   attachRowHeightResolver(resolver: WorkbookRowHeightResolver): () => void;
+  refreshRowHeights(): WorkbookCommandSubmission;
+  /** Combine existing exact capabilities; no workbook state is published. */
+  composeHistory(steps: readonly {readonly change: ReversibleChange; readonly direction: "undo" | "redo"}[]): ReversibleChange | null;
   /** Read-only semantic preparation, shared per current version and query.
    * A successful check grants no publication authority; commands prepare afresh. */
   checkCellShift(query: WorkbookCellShiftQuery): Promise<WorkbookCellShiftAvailability>;
@@ -21,6 +24,7 @@ export interface WorkbookRuntime {
    * no mutation authority and survives private background re-preparation. */
   submit(command: WorkbookCommand): WorkbookCommandSubmission;
   restore(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome>;
+  restoreWithRowHeightRefresh(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome>;
   subscribe(listener: (commit: WorkbookCommit) => void): () => void;
   pendingCommandCount(): number;
   subscribePendingCommands(listener: (count: number) => void): () => void;
@@ -65,6 +69,8 @@ export function importWorkbookRuntime(document: unknown, options: WorkbookLoadOp
 function facade(runtime: RuntimeImplementation): WorkbookRuntime {
   return Object.freeze({
     snapshot: () => runtime.snapshot(),
+    refreshRowHeights: () => runtime.refreshRowHeights(),
+    composeHistory: (steps: Parameters<WorkbookRuntime["composeHistory"]>[0]) => runtime.composeHistory(steps),
     attachRowHeightResolver: (resolver: WorkbookRowHeightResolver) => runtime.attachRowHeightResolver(resolver),
     checkCellShift: (query: WorkbookCellShiftQuery) => runtime.checkCellShift(query),
     dispose: () => runtime.dispose(),
@@ -78,6 +84,7 @@ function facade(runtime: RuntimeImplementation): WorkbookRuntime {
     execute: (command: WorkbookCommand) => runtime.execute(command),
     submit: (command: WorkbookCommand) => runtime.submit(command),
     restore: (change: ReversibleChange, direction: "undo" | "redo") => runtime.restore(change, direction),
+    restoreWithRowHeightRefresh: (change: ReversibleChange, direction: "undo" | "redo") => runtime.restoreWithRowHeightRefresh(change, direction),
     subscribe: (listener: (commit: WorkbookCommit) => void) => {
       if (typeof listener !== "function") throw new TypeError("Expected a workbook commit listener.");
       return runtime.subscribe(listener);

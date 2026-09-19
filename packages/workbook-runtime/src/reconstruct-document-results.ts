@@ -1,3 +1,4 @@
+import {decodeAutomaticRows} from "./automatic-row-heights";
 import {readEnvironmentNumeric} from "./formula-environment";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { CellRange } from "@msheet/core/types";
@@ -24,7 +25,7 @@ import { restoreDocumentIdentities } from "./restore-document-identities";
 export function reconstructDocumentResults(authored: Immutable<Pick<WorkbookState, "document"> &
   (Pick<WorkbookState, "identities"> | {nextBorderOrder: number})>, input: unknown,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget) {
-  const data = readDocumentRecord(input, ["evaluation", "formulaEvaluations", "cells", "pivots", "filteredRows"]);
+  const data = readDocumentRecord(input, ["evaluation", "formulaEvaluations", "cells", "pivots", "filteredRows", "automaticRows"]);
   const evaluation = decodeDocumentEvaluation(data.evaluation), document = authored.document, ids = Object.keys(document.sheets);
   function catalog(input: unknown) {
     if (!input || typeof input !== "object" || Array.isArray(input)
@@ -59,7 +60,8 @@ export function reconstructDocumentResults(authored: Immutable<Pick<WorkbookStat
   for (const id of ids) validateDocumentCellOwnership({authored: document.sheets[id].cells, calculated: cells[id], blockedSpillRanges: blockers[id]}, budget);
   const identities = "identities" in authored ? authored.identities
     : restoreDocumentIdentities(document, pivots, authored.nextBorderOrder, budget);
-  const candidate = ownData({document, identities, evaluation, calculation: {tableDefinitions: document.tables, cells, formulaEvaluations,
+  const automaticRows = decodeAutomaticRows(data.automaticRows, document.sheets, budget);
+  const candidate = ownData({document, identities, evaluation, ...(automaticRows.length ? {automaticRows} : {}), calculation: {tableDefinitions: document.tables, cells, formulaEvaluations,
     programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, filteredRows, pivots, generated}});
   const replay = reconstructDocumentFormulas(candidate, registry, limits, budget);
   if (replay.status !== "prepared") return replay;

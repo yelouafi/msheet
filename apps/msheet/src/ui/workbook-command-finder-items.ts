@@ -40,6 +40,7 @@ const labels: Record<string, UiMessageKey> = {
   "clear-repeat-titles": "print.titles.clear", "clear-headers-footers": "print.headerFooter.clear",
 };
 const shortcuts: Record<string, string> = {"formula-suggestion-sum": "Alt+=",undo: "Ctrl+Z", redo: "Ctrl+Shift+Z", cut: "Ctrl+X", copy: "Ctrl+C", paste: "Ctrl+V",
+  "fill-down": "Ctrl+D", "fill-right": "Ctrl+R",
   "format-bold": "Ctrl+B", "format-italic": "Ctrl+I", "format-underline": "Ctrl+U"};
 
 const searchKeywords: Record<string, string> = {

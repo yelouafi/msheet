@@ -355,3 +355,12 @@ and disposing the runtime implementation. The 2026-09-12 artifact observes that
 the implementation WeakRef is gone after 20 full Bun GC requests separated by
 task boundaries. This validates that cancellation path only; it does not resolve
 the separate whole-application memory-attribution gate.
+
+The probe also accepts `restore` to suspend a measured history restoration:
+`bun packages/workbook-runtime/benchmarks/row-height-cancellation.ts restore`.
+The default `edit` mode remains available. Both modes pass in separate processes
+on 2026-09-19, retaining the unresolved host result and cancellation probe while
+the canceled/disposed implementation becomes unreachable after 20 full GC
+requests. Raw observations and source hashes are in
+[row-height-cancellation-2026-09-19.json](row-height-cancellation-2026-09-19.json).
+This is a scoped reachability check, not a bound on application memory use.

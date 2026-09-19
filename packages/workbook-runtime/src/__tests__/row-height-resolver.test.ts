@@ -89,3 +89,64 @@ describe("atomic host row measurement", () => {
     runtime.dispose();
   });
 });
+
+it("refreshes current dimensions with no authored command and rejects forged refresh requests", async () => {
+  const runtime = createWorkbookRuntime({}, () => {});
+  await runtime.execute(write("loaded"));
+  const before = runtime.snapshot();
+  const resolver: WorkbookRowHeightResolver = input => {expect(input.command).toBeNull(); expect(input.before.document()).toEqual(input.candidate.document()); return measured();};
+  runtime.attachRowHeightResolver(resolver);
+  const refresh = runtime.refreshRowHeights();
+  expect((await refresh.result)).toMatchObject({status: "committed", commit: {rowHeightRefresh: true}});
+  expect(before.sheet("sheet-1").rowHeights[0]).toBeUndefined();
+  expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.input).toBe("loaded");
+  expect((await runtime.refreshRowHeights().result).status).toBe("unchanged");
+  const current = runtime.snapshot();
+  // @ts-expect-error A serialized command cannot manufacture trusted host identity.
+  expect(await runtime.execute({kind: "runtime.refreshRowHeights", request: {}})).toMatchObject({status: "rejected", code: "invalidRowHeightRefresh"});
+  expect(runtime.snapshot()).toBe(current); runtime.dispose();
+});
+
+it("cancels one refresh without canceling an independently submitted edit", async () => {
+  const runtime = createWorkbookRuntime({}, () => {}), started = deferred<void>(), gate = deferred<WorkbookResolvedRowHeights>();
+  runtime.attachRowHeightResolver(input => {if (!input.command) {started.resolve(); return gate.promise;} return measured(72);});
+  const before = runtime.snapshot(), refresh = runtime.refreshRowHeights(); await started.promise;
+  expect(runtime.pendingCommandCount()).toBe(0);
+  expect(refresh.cancel()).toBe(true);
+  expect(await refresh.result).toMatchObject({status: "rejected", code: "canceled"});
+  expect(runtime.snapshot()).toBe(before);
+  expect((await runtime.execute(write("edit"))).status).toBe("committed");
+  gate.resolve(measured(52)); await Promise.resolve();
+  expect(runtime.snapshot().sheet("sheet-1").rowHeights[0]).toBe(72); runtime.dispose();
+});
+
+it("rebases captured cell revision guards only across uninterrupted geometry refreshes", async () => {
+  const runtime = createWorkbookRuntime({}, () => {});
+  const initial = runtime.snapshot();
+  let height = 52; runtime.attachRowHeightResolver(() => measured(height));
+  await runtime.refreshRowHeights().result; height = 72; await runtime.refreshRowHeights().result;
+  const edited = await runtime.execute({...write("edit"), expectedRevision: initial.revision});
+  expect(edited.status).toBe("committed"); if (edited.status !== "committed") throw Error("Expected edit");
+  expect(await runtime.execute({...write("stale"), expectedRevision: initial.revision})).toMatchObject({status: "rejected"});
+  await runtime.restore(edited.commit.history, "undo");
+  expect(await runtime.execute({...write("still stale"), expectedRevision: initial.revision})).toMatchObject({status: "rejected"});
+  runtime.dispose();
+});
+
+it("reprepares a pending guarded edit after a refresh and ignores its obsolete measurement", async () => {
+  const runtime = createWorkbookRuntime({}, () => {}), started = deferred<void>(), gate = deferred<WorkbookResolvedRowHeights>();
+  const revision = runtime.snapshot().revision;
+  let edits = 0;
+  runtime.attachRowHeightResolver(input => {
+    if (!input.command) return measured(60);
+    if (++edits === 1) {started.resolve(); return gate.promise;}
+    return measured(72);
+  });
+  const edit = runtime.execute({...write("guarded"), expectedRevision: revision}); await started.promise;
+  expect((await runtime.refreshRowHeights().result).status).toBe("committed");
+  expect((await edit).status).toBe("committed");
+  gate.resolve(measured(52)); await Promise.resolve();
+  expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.input).toBe("guarded");
+  expect(runtime.snapshot().sheet("sheet-1").rowHeights[0]).toBe(72);
+  expect(edits).toBe(2); runtime.dispose();
+});

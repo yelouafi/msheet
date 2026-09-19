@@ -148,7 +148,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "conditionalFormat.duplicate"; readonly sheetId: string; readonly ruleId: string }
   | { readonly kind: "conditionalFormat.remove"; readonly sheetId: string; readonly ruleIds: readonly string[] }
   | { readonly kind: "conditionalFormat.clearRanges"; readonly sheetId: string; readonly ranges: readonly CellRange[] }
-  | { readonly kind: "conditionalFormat.create"; readonly sheetId: string; readonly definition: ConditionalFormatDefinition }
+  | { readonly kind: "conditionalFormat.create"; readonly position?: "first" | "last"; readonly sheetId: string; readonly definition: ConditionalFormatDefinition }
   | { readonly kind: "conditionalFormat.update"; readonly sheetId: string; readonly ruleId: string; readonly definition: ConditionalFormatDefinition }
   | { readonly kind: "conditionalFormat.reorder"; readonly sheetId: string; readonly ruleIds: readonly string[] }
   | { readonly kind: "cells.write"; readonly expectedRevision?: number; readonly sheetId: string; readonly writes: readonly { readonly row: number; readonly col: number; readonly input: string; readonly interpretation?: "auto" | "text"; readonly formulaMode?: "user" | "canonical" }[] }

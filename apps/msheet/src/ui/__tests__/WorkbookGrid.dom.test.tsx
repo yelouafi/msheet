@@ -188,7 +188,10 @@ it("toggles a rendered checkbox and restores its value through undo", async () =
   act(() => {f.view.getByRole("checkbox").focus();});
   await userEvent.setup().keyboard("[Space]");
   await waitFor(() => expect(f.view.getByRole("checkbox").getAttribute("aria-checked")).toBe("true"));
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 1, col: 1});
   act(() => {f.session.beginEdit("unsaved");});
+  expect(f.view.queryByRole("checkbox")).toBeNull();
+  act(() => {f.session.cancelEdit(); f.session.goTo("A1"); f.session.beginEdit("unsaved");});
   expect((f.view.getByRole("checkbox") as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(f.view.getByRole("checkbox"));
   expect(f.session.snapshot().editing?.input).toBe("unsaved");

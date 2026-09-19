@@ -238,3 +238,5 @@ export {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu} f
 export type {WorkbookRowHeightResolver, WorkbookAutomaticRowHeight, WorkbookResolvedRowHeights} from "@msheet/workbook-runtime";
 
 export {getWorkbookCellTextReadModel} from "./workbook-cell-read-model";
+
+export {type WorkbookHeaderAutoFitResolver, getWorkbookHeaderResizeReadModel} from "./workbook-header-resize";

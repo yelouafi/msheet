@@ -1,10 +1,13 @@
 export interface HistoryTimelineCommit<Change> {
   readonly history: Change;
+  readonly rowHeightRefresh?: true;
+  readonly historyRefresh?: Change;
   readonly origin: {readonly kind: "command"}
     | {readonly kind: "restore"; readonly change: Change; readonly direction: "undo" | "redo"};
 }
 export interface HistoryTimelineWorkbook<Change, Outcome> {
   subscribe(listener: (commit: HistoryTimelineCommit<Change>) => void): () => void;
+  composeHistory?(steps: readonly {readonly change: Change; readonly direction: "undo" | "redo"}[]): Change | null;
   restore(change: Change, direction: "undo" | "redo"): Promise<Outcome>;
 }
 export interface WorkbookHistoryReadModel {
@@ -79,6 +82,10 @@ export class WorkbookHistoryTimeline<Change, Outcome> {
 
   #accept(commit: HistoryTimelineCommit<Change>): void {
     if (this.#disposed) return;
+    if (commit.rowHeightRefresh) {
+      if (this.#refreshBoundary(commit.history)) this.#notify();
+      return;
+    }
     if (commit.origin.kind === "command") {
       this.#undo.push(commit.history);
       if (this.#undo.length > this.#limit) this.#undo.shift();
@@ -94,7 +101,32 @@ export class WorkbookHistoryTimeline<Change, Outcome> {
         this.#undo = []; this.#redo = [];
       }
     }
+    if (commit.historyRefresh) this.#refreshBoundary(commit.historyRefresh);
     this.#notify();
+  }
+  #refreshBoundary(refresh: Change): boolean {
+    // Preserve both adjacent branches. A refresh after undo must compensate
+    // its own transition before replaying the previously available redo.
+    try {
+      const compose = this.#workbook.composeHistory;
+      if ((this.#undo.length || this.#redo.length) && !compose) throw new Error("History refresh requires composition support.");
+      const undo = this.#undo.length ? compose!.call(this.#workbook, [
+        {change: this.#undo[this.#undo.length - 1], direction: "redo"}, {change: refresh, direction: "redo"},
+      ]) : undefined;
+      const redo = this.#redo.length ? compose!.call(this.#workbook, [
+        {change: refresh, direction: "undo"}, {change: this.#redo[this.#redo.length - 1], direction: "redo"},
+      ]) : undefined;
+      if (undo === null || redo === null) throw new Error("History refresh does not connect to the current timeline.");
+      if (undo !== undefined) this.#undo[this.#undo.length - 1] = undo;
+      if (redo !== undefined) this.#redo[this.#redo.length - 1] = redo;
+    } catch (error) {
+      // Never continue offering capabilities known to be stale after a host
+      // refresh, including for custom ports that cannot compose history.
+      this.#undo = []; this.#redo = [];
+      try {this.#onListenerError(error);} catch { /* Reporting cannot undo publication. */ }
+      return true;
+    }
+    return false;
   }
   #notify(): void {
     const snapshot = Object.freeze({undoDepth: this.#undo.length, redoDepth: this.#redo.length});

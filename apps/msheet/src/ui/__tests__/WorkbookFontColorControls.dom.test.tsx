@@ -32,3 +32,17 @@ it("retains invalid drafts without changing the workbook", async () => {
   await waitFor(() => expect(view.getByRole("alert")).toBeDefined()); expect((input as HTMLInputElement).value).toBe("invalid-color");
   expect(session.snapshot().workbook).toBe(before); view.unmount(); session.dispose();
 });
+
+it("keeps a rejected custom color visible without remembering or applying it", async () => {
+  const session = createWorkbookSession({}, () => {}), before = session.snapshot().workbook;
+  let submitted = 0;
+  const rejected = {...session, execute: async () => {submitted++; return {status: "rejected" as const, code: "stale", message: "The selection changed."};}};
+  const view = render(<WorkbookFontColorControls session={rejected} displayLanguage="en" onOutcome={() => {}} onError={() => {throw Error("Expected rejection is handled by the picker");}} />);
+  fireEvent.click(view.getByRole("button", {name: "Text color"}));
+  const input = await view.findByTestId("text-color-more-input");
+  fireEvent.change(input, {target: {value: "#123456"}});
+  await waitFor(() => expect(view.getAllByRole("alert").some(alert => alert.textContent === "The selection changed.")).toBe(true));
+  expect(view.getByRole("menu", {name: "Text color options"})).toBeTruthy();
+  expect(submitted).toBe(1); expect(session.snapshot().workbook).toBe(before);
+  expect(session.snapshot().workbook.customColors).toEqual([]); view.unmount(); session.dispose();
+});

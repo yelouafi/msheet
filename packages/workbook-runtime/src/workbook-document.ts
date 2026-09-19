@@ -25,6 +25,7 @@ export interface WorkbookDocumentSheet extends Omit<AuthoredSheet, "cells"> {
 export interface WorkbookDocument extends Omit<AuthoredWorkbook, "sheets"> {
   sheets: Record<string, WorkbookDocumentSheet>;
   results: {
+    automaticRows?: readonly import("./row-height-resolver").WorkbookAutomaticRowHeight[];
     evaluation: Immutable<WorkbookState["evaluation"]>;
     formulaEvaluations: Record<string, readonly {readonly row: number; readonly col: number; readonly data: Immutable<WorkbookState["evaluation"]>}[]>;
     cells: Record<string, readonly WorkbookDocumentResultCell[]>;

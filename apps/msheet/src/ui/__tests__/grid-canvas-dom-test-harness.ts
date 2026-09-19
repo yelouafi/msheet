@@ -1,7 +1,7 @@
 import {expect, vi} from "vitest";
 import {within} from "@testing-library/react";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
-import {CELL_EDITOR_BORDER_WIDTH, CELL_LINE_HEIGHT, CELL_PADDING_X, CELL_TEXT_SIZE} from "../cell-text-layout";
+import {CELL_EDITOR_BORDER_WIDTH, CELL_LINE_HEIGHT, CELL_TEXT_SIZE} from "../cell-text-layout";
 export const GRID_TEST_EDGE_FUZZ = 4;
 export const HEADER_TEST_STROKE_FUZZ = 1;
 export const COL_HEADER_HEIGHT = 24;
@@ -146,10 +146,12 @@ export function mockGridLayout() {
             return total + Math.max(1, Math.ceil(width / availableWidth));
           }, 0)
         : Math.max(1, lines.length);
+      const paddingX = (Number.parseFloat(this.style.paddingLeft) || 0) + (Number.parseFloat(this.style.paddingRight) || 0);
       const width = wrapStyle === "wrap" && availableWidth > 0
-        ? Math.max(30, availableWidth + (CELL_PADDING_X * 2))
-        : Math.max(30, contentWidth + 12);
-      const height = text === "" ? DEFAULT_ROW_HEIGHT : 12 + (lineCount * lineHeight);
+        ? Math.max(30, availableWidth + paddingX)
+        : Math.max(30, contentWidth + paddingX);
+      const paddingY = (Number.parseFloat(this.style.paddingTop) || 0) + (Number.parseFloat(this.style.paddingBottom) || 0);
+      const height = text === "" ? DEFAULT_ROW_HEIGHT : paddingY + (lineCount * lineHeight);
       return {
         ...baseRect,
         right: width,

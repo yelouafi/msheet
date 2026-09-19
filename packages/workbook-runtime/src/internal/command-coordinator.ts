@@ -2,7 +2,7 @@ import { ownData, type Immutable } from "./owned-data";
 import {ownCommandRejection, type CommandRejection} from "../command-rejection";
 export type { CommandRejection } from "../command-rejection";
 import {
-  VersionStore, type Commit, type ReversibleChange, type Version, type CommandIdentity,
+  VersionStore, type PreparedRestoration, type Commit, type ReversibleChange, type Version, type CommandIdentity,
 } from "./version-store";
 
 export type CommandOutcome<State, Feedback = unknown, Effects = unknown> = {readonly feedback?: Immutable<Feedback>} & (
@@ -10,7 +10,7 @@ export type CommandOutcome<State, Feedback = unknown, Effects = unknown> = {read
   | { readonly status: "unchanged"; readonly version: Version<State> }
   | CommandRejection);
 
-export type Preparation<State, Feedback = unknown, Effects = unknown> = {readonly feedback?: Feedback; readonly effects?: Effects} & (
+export type Preparation<State, Feedback = unknown, Effects = unknown> = {readonly restoration?: PreparedRestoration; readonly feedback?: Feedback; readonly effects?: Effects} & (
   | { readonly status: "prepared"; readonly state: State | Immutable<State> }
   | { readonly status: "unchanged" }
   | CommandRejection);
@@ -19,6 +19,8 @@ export type Preparation<State, Feedback = unknown, Effects = unknown> = {readonl
  * is document data or part of the public workbook command surface. */
 export interface BackgroundPreparation<State, Feedback = unknown, Effects = unknown> {
   readonly status: "pending";
+  /** Host maintenance remains cancellable but is not a pending user command. */
+  readonly maintenance?: true;
   readonly result: Promise<Preparation<State, Feedback, Effects>>;
   cancel(): void;
   /** Trusted dispatcher continuation. It must validate command owners and
@@ -30,6 +32,7 @@ export interface BackgroundPreparation<State, Feedback = unknown, Effects = unkn
 }
 
 interface PendingPreparation<State, Feedback, Effects> {
+  readonly maintenance?: true;
   readonly base: Version<State>;
   readonly identity?: CommandIdentity;
   readonly cancel: () => void;
@@ -96,7 +99,16 @@ export class CommandCoordinator<State, Command, Feedback = unknown, Effects = un
   }
 
   read(): Version<State> { return this.#store.read(); }
-  pendingCommandCount(): number { return this.#pending.size; }
+  composeHistory(steps: Parameters<VersionStore<State, Effects>["composeHistory"]>[0]): ReversibleChange | null {
+    if (this.#disposed) throw new Error("Workbook runtime is disposed.");
+    const result = this.#store.composeHistory(steps);
+    return result.ok ? result.history : null;
+  }
+
+  prepareRestoration(base: Version<State>, change: ReversibleChange, direction: "undo" | "redo") {
+    return this.#store.prepareRestoration(base, change, direction);
+  }
+  pendingCommandCount(): number { return [...this.#pending].filter(pending => !pending.maintenance).length; }
   subscribePendingCommands(listener: (count: number) => void): () => void {
     if (this.#disposed) throw new Error("Workbook runtime is disposed.");
     this.#pendingListeners.add(listener);
@@ -205,10 +217,11 @@ export class CommandCoordinator<State, Command, Feedback = unknown, Effects = un
     if (result.status === "rejected") return Object.freeze({...ownCommandRejection(result), ...feedback});
     if (result.status === "unchanged") return {status: "unchanged", version: base, ...feedback};
     if (result.status !== "prepared") throw new TypeError("Invalid command preparation result.");
-    const plan = this.#store.prepare(base, result.state, result.effects, identity);
-    const publication = this.#store.publish(plan);
+    const publication = result.restoration ? this.#store.publishRestoration(result.restoration, result.state)
+      : this.#store.publish(this.#store.prepare(base, result.state, result.effects, identity));
     if (!publication.ok) throw new Error(`Unexpected publication conflict: ${publication.reason}`);
-    this.#restartInvalidated(publication.commit.effects);
+    if (result.restoration) this.#cancelBackground();
+    else this.#restartInvalidated(publication.commit.effects);
     return {status: "committed", commit: publication.commit, ...feedback};
   }
 
@@ -217,7 +230,7 @@ export class CommandCoordinator<State, Command, Feedback = unknown, Effects = un
     const cancel = task.cancel, result = task.result, reprepare = task.reprepare, restart = task.restartOnPublication;
     if (typeof cancel !== "function") throw new TypeError("Background preparation requires cancellation.");
     const delivery: BackgroundDelivery<Preparation<State, Feedback, Effects>> = {};
-    const pending: PendingPreparation<State, Feedback, Effects> = {base, identity, cancel: () => cancel.call(task), resolve, reject, delivery,
+    const pending: PendingPreparation<State, Feedback, Effects> = {base, identity, maintenance: task.maintenance, cancel: () => cancel.call(task), resolve, reject, delivery,
       reprepare: reprepare ? latest => reprepare.call(task, latest) : undefined,
       restartOnPublication: restart && reprepare ? (latest, effects) => restart.call(task, latest, effects) : undefined};
     this.#pending.add(pending);
@@ -308,7 +321,7 @@ export class CommandCoordinator<State, Command, Feedback = unknown, Effects = un
     for (const listener of [...this.#pendingListeners]) {
       // Cancellation by an earlier observer can change the live count.
       if (!this.#pendingListeners.has(listener)) continue;
-      try {listener(this.#pending.size);}
+      try {listener(this.pendingCommandCount());}
       catch (error) {try {this.#onHostError(error);} catch { /* Observers cannot prevent settlement. */ }}
     }
   }

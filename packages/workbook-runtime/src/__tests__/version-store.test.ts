@@ -193,3 +193,136 @@ describe("exact reversible commits", () => {
     expect(store.restore({} as ReversibleChange, "undo")).toEqual({ ok: false, reason: "foreign" });
   });
 });
+
+describe("exact history composition", () => {
+  it("restores a composed transition atomically without changing original capabilities", () => {
+    const {store, commit} = setup();
+    const initial = store.read(), first = commit(2), second = commit(3);
+    const listener = vi.fn(); store.subscribe(listener);
+    const combined = store.composeHistory([{change: first.history, direction: "redo"}, {change: second.history, direction: "redo"}]);
+    expect(combined.ok).toBe(true); if (!combined.ok) throw Error(combined.reason);
+    expect(listener).not.toHaveBeenCalled(); expect(store.read()).toBe(second.after);
+    const restored = store.restore(combined.history, "undo");
+    expect(restored.ok).toBe(true);
+    expect(store.read().state).toBe(initial.state); expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.read().revision).toBe(3);
+    // The original single-step capabilities remain usable with their original
+    // endpoints; composing did not rewrite their history or retained snapshots.
+    expect(store.restore(first.history, "redo").ok).toBe(true);
+    expect(store.read().state).toBe(first.after.state);
+    expect(store.restore(second.history, "redo").ok).toBe(true);
+    expect(store.read().state).toBe(second.after.state);
+    expect(store.restore(combined.history, "undo").ok).toBe(true);
+    expect(store.restore(combined.history, "redo").ok).toBe(true);
+    expect(initial.state.document.cells.A1).toBe(1);
+    expect(first.after.state.document.cells.A1).toBe(2);
+  });
+
+  it("compensates a refresh at the redo boundary without losing the undone command", () => {
+    const {store, commit} = setup();
+    const authored = commit(2);
+    expect(store.restore(authored.history, "undo").ok).toBe(true);
+    const refreshed = commit(3);
+    const redo = store.composeHistory([{change: refreshed.history, direction: "undo"}, {change: authored.history, direction: "redo"}]);
+    expect(redo.ok).toBe(true); if (!redo.ok) throw Error(redo.reason);
+    const listener = vi.fn(); store.subscribe(listener);
+    expect(store.restore(redo.history, "redo").ok).toBe(true);
+    expect(store.read().state).toBe(authored.after.state);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.restore(redo.history, "undo").ok).toBe(true);
+    expect(store.read().state).toBe(refreshed.after.state);
+  });
+
+  it("rejects empty, foreign, forged and disconnected chains without publication", () => {
+    const {store, commit} = setup();
+    const first = commit(2), second = commit(3), other = setup().commit(4);
+    const current = store.read(), listener = vi.fn(); store.subscribe(listener);
+    expect(store.composeHistory([])).toEqual({ok: false, reason: "empty"});
+    for (const change of [other.history, {} as ReversibleChange])
+      expect(store.composeHistory([{change, direction: "redo"}])).toEqual({ok: false, reason: "foreign"});
+    expect(store.composeHistory([{change: second.history, direction: "redo"}, {change: first.history, direction: "redo"}]))
+      .toEqual({ok: false, reason: "disconnected"});
+    expect(store.composeHistory([{change: first.history, direction: "redo"}, {change: second.history, direction: "undo"}]))
+      .toEqual({ok: false, reason: "disconnected"});
+    expect(store.read()).toBe(current); expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("owns composed endpoints independently of the input array and still rejects stale restoration", () => {
+    const {store, next, commit} = setup();
+    const first = commit(2), second = commit(3);
+    const steps = [{change: first.history, direction: "redo" as const}, {change: second.history, direction: "redo" as const}];
+    const combined = store.composeHistory(steps);
+    if (!combined.ok) throw Error(combined.reason);
+    steps.reverse(); steps.length = 0;
+    const stalePlan = store.prepare(store.read(), next(4));
+    expect(store.restore(combined.history, "undo").ok).toBe(true);
+    expect(store.publish(stalePlan)).toEqual({ok: false, reason: "stale"});
+    expect(store.restore(combined.history, "undo")).toEqual({ok: false, reason: "stale"});
+    const branch = commit(5);
+    expect(store.restore(combined.history, "redo")).toEqual({ok: false, reason: "stale"});
+    expect(store.read()).toBe(branch.after);
+    expect(setup().store.restore(combined.history, "undo")).toEqual({ok: false, reason: "foreign"});
+  });
+
+  it("composes already composed transitions using only exact endpoint identity", () => {
+    const {store, commit} = setup();
+    const first = commit(2), second = commit(3), third = commit(4);
+    const pair = store.composeHistory([{change: first.history, direction: "redo"}, {change: second.history, direction: "redo"}]);
+    if (!pair.ok) throw Error(pair.reason);
+    const all = store.composeHistory([{change: pair.history, direction: "redo"}, {change: third.history, direction: "redo"}]);
+    if (!all.ok) throw Error(all.reason);
+    expect(store.restore(all.history, "undo").ok).toBe(true);
+    expect(store.read().state).toBe(first.before.state);
+    expect(store.restore(all.history, "redo").ok).toBe(true);
+    expect(store.read().state).toBe(third.after.state);
+  });
+});
+
+describe("prepared exact restoration", () => {
+  it("publishes a refreshed restoration target once and exposes only its connecting transition", () => {
+    const {store, commit} = setup(), first = commit(2), second = commit(3);
+    const before = store.read(), prepared = store.prepareRestoration(before, second.history, "undo");
+    if (!prepared.ok) throw Error(prepared.reason);
+    expect(prepared.target).toBe(first.after.state); expect(store.read()).toBe(before);
+    const listener = vi.fn(); store.subscribe(listener);
+    const candidate = {...prepared.target, derived: {double: 99}};
+    const result = store.publishRestoration(prepared.handle, candidate);
+    if (!result.ok) throw Error(result.reason);
+    candidate.derived.double = 0;
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(result.commit.origin).toEqual({kind: "restore", change: second.history, direction: "undo"});
+    expect(result.commit.after.state.derived.double).toBe(99);
+    expect(first.after.state.derived.double).toBe(4);
+    expect(result.commit.historyRefresh).toBeDefined();
+    const connected = store.composeHistory([{change: first.history, direction: "redo"}, {change: result.commit.historyRefresh!, direction: "redo"}]);
+    if (!connected.ok) throw Error(connected.reason);
+    expect(store.restore(connected.history, "undo").ok).toBe(true);
+    expect(store.read().state).toBe(first.before.state);
+    expect(store.restore(first.history, "redo").ok).toBe(true);
+    expect(store.read().state).toBe(first.after.state);
+    expect(store.publishRestoration(prepared.handle, prepared.target)).toEqual({ok: false, reason: "foreign"});
+  });
+
+  it("retains ownership and version guards across refresh preparation", () => {
+    const {store, commit} = setup(), foreign = setup(), first = commit(2);
+    expect(store.prepareRestoration(store.read(), foreign.commit(2).history, "undo")).toEqual({ok: false, reason: "foreign"});
+    const prepared = store.prepareRestoration(store.read(), first.history, "undo");
+    if (!prepared.ok) throw Error(prepared.reason);
+    expect(foreign.store.publishRestoration(prepared.handle, prepared.target)).toEqual({ok: false, reason: "foreign"});
+    commit(3); const current = store.read();
+    expect(store.publishRestoration(prepared.handle, prepared.target)).toEqual({ok: false, reason: "stale"});
+    expect(store.prepareRestoration(current, first.history, "undo")).toEqual({ok: false, reason: "stale"});
+    expect(store.read()).toBe(current);
+  });
+
+  it("preserves exact target identity when measurement makes no change", () => {
+    const {store, commit} = setup(), first = commit(2);
+    const prepared = store.prepareRestoration(store.read(), first.history, "undo");
+    if (!prepared.ok) throw Error(prepared.reason);
+    const result = store.publishRestoration(prepared.handle, prepared.target);
+    if (!result.ok) throw Error(result.reason);
+    expect(result.commit.after.state).toBe(first.before.state);
+    expect(result.commit.historyRefresh).toBeUndefined();
+    expect(store.restore(first.history, "redo").ok).toBe(true);
+  });
+});

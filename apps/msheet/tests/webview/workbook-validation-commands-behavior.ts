@@ -136,7 +136,9 @@ export async function exerciseCheckboxValidation(view: Bun.WebView, origin: stri
   expect(await rules(ui)).toEqual([expect.objectContaining({condition: {kind: "boolean"}, presentation: {kind: "checkbox"}})]);
   const selector = '[data-testid="data-validation-checkbox-0-0"]';
   await ui.wait(`document.querySelector('${selector}')?.getAttribute('aria-label')`, "Checkbox: Unchecked (blank value)");
+  await ui.goTo("C3");
   await view.click(selector); await ui.wait(`document.querySelector('${selector}')?.getAttribute('aria-checked')`, "true"); expect(await ui.cell(0, 0)).toMatchObject({input: "TRUE", value: true});
+  await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "A1");
   const checked = await ui.document(); await view.evaluate(`document.querySelector('${ui.grid}').focus()`); await ui.key(" ");
   await ui.wait(`document.querySelector('${selector}')?.getAttribute('aria-checked')`, "false"); expect(await ui.cell(0, 0)).toMatchObject({input: "FALSE", value: false});
   const unchecked = await ui.document(); await historyKey(view, ui, false); expect(await ui.document()).toEqual(checked); await historyKey(view, ui, true); expect(await ui.document()).toEqual(unchecked); await reload(view, ui, origin, unchecked);

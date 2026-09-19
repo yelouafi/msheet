@@ -32,7 +32,10 @@ export function prepareConditionalFormatEdit(state: Immutable<WorkbookState>,
         if (owner.conditionalFormats?.some(rule => rule.id === id)) throw new TypeError("Conditional-format identity already exists.");
       }
     }
-    const priority = existing?.priority ?? current.reduce((max, rule) => Math.max(max, rule.priority + 1), 0);
+    if (command.kind === "conditionalFormat.create" && command.position !== undefined && command.position !== "first" && command.position !== "last")
+      throw new TypeError("Invalid conditional-format insertion position.");
+    const prepend = command.kind === "conditionalFormat.create" && command.position === "first";
+    const priority = prepend ? 0 : existing?.priority ?? current.reduce((max, rule) => Math.max(max, rule.priority + 1), 0);
     // Coverage and relative-formula basis have independent lifetimes. Replacing
     // styling/conditions must not implicitly rebase a rule after range clearing.
     const input = existing?.formulaAnchor && command.definition && command.definition.formulaAnchor === undefined
@@ -62,7 +65,7 @@ export function prepareConditionalFormatEdit(state: Immutable<WorkbookState>,
     // Derived scope coverage may already be present in the current version.
     const comparable = updated.scope && existing ? {...updated, ranges: existing.ranges} : updated;
     if (existing && equalData(existing, comparable)) return {status: "unchanged"};
-    const conditionalFormats = existing ? current.map(rule => rule.id === id ? updated : rule) : [...current, updated];
+    const conditionalFormats = existing ? current.map(rule => rule.id === id ? updated : rule) : prepend ? [updated, ...[...current].sort((left, right) => left.priority - right.priority).map((rule, index) => ({...rule, priority: index + 1}))] : [...current, updated];
     return {status: "prepared", state: ownData({...state,
       identities: existing ? state.identities : {...state.identities, nextRule: nextRule + 1},
       document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, conditionalFormats}}},

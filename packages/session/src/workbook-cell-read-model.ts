@@ -103,7 +103,7 @@ function deriveWorkbookCellText(workbook: WorkbookSnapshot, stored: WorkbookCell
   // Existing format algorithms take domain error instances. This temporary
   // input never escapes; published cell values remain immutable plain data.
   const value = cell?.value;
-  const displayInput = cell && {input: cell.input, format: cell.format,
+  const displayInput = cell && {input: cell.input, source: cell.source, format: cell.format,
     value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value ?? null};
   const settings = workbook.settings;
   const display = presentation.hidden ? {text: ""} : formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,

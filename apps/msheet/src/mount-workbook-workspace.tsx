@@ -1,3 +1,4 @@
+import {getUiStrings} from "./ui/ui-messages";
 import {loadPersistedDisplayLanguage, savePersistedDisplayLanguage} from "./store/display-language-persistence";
 import type {WorkbookFileFormat} from "./workbook-file-formats";
 import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
@@ -82,7 +83,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   };
   const download = async (format: WorkbookFileFormat) => {
     const before = generation;
-    const name = workbookName ?? "Workbook";
+    const name = workbookName ?? getUiStrings(displayLanguage).t("workbook.untitled");
     const diagnostics = await createWorkbookFileDownload(session, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, undefined, name)(format);
     if (disposed || before !== generation) return;
     fileNotice = {fileName: `${name}.${format}`, operation: "save", diagnostics};

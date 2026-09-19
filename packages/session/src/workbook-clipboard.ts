@@ -41,7 +41,7 @@ function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardRead
     for (const {row, col, cell} of workbook.cells(source.sheetId, range)) {
       const presentation = formats.get(`${row}:${col}`), value = cell.value;
       rows[row - source.range.start.row][col - source.range.start.col] = presentation?.hidden ? "" : formatCellDisplay({
-        input: cell.input, format: presentation?.format,
+        input: cell.input, source: cell.source, format: presentation?.format,
         value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
       }, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage).text;
     }

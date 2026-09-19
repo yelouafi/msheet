@@ -88,3 +88,28 @@ it("retains the independent formula anchor when an update omits it after clearin
   await runtime.execute({kind: "conditionalFormat.update", sheetId: "sheet-1", ruleId: "rule-1", definition: {...update, formulaAnchor: {row: 1, col: 0}}});
   expect(runtime.read().state.calculation.filteredRows["sheet-1"]).toEqual({0: true, 1: true});
 });
+
+it("inserts a highest-priority rule atomically while preserving append defaults and history", async () => {
+  const runtime = new WorkbookRuntime({}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "9"}]});
+  await runtime.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: definition()});
+  const before = runtime.read().state;
+  let publications = 0; const unsubscribe = runtime.subscribe(() => publications++);
+  const result = await runtime.execute({kind: "conditionalFormat.create", position: "first", sheetId: "sheet-1", definition: {...definition(), format: {bgColor: "#ff0000"}, stopIfTrue: true}});
+  expect(result.status).toBe("committed"); if (result.status !== "committed") throw Error("Expected insertion");
+  const after = runtime.read().state;
+  expect(after.document.sheets["sheet-1"].conditionalFormats!.map(rule => [rule.id, rule.priority])).toEqual([["rule-2", 0], ["rule-1", 1]]);
+  expect(publications).toBe(1);
+  await runtime.restore(result.commit.history, "undo"); expect(runtime.read().state).toBe(before);
+  await runtime.restore(result.commit.history, "redo"); expect(runtime.read().state).toBe(after);
+  await runtime.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: definition()});
+  expect(runtime.read().state.document.sheets["sheet-1"].conditionalFormats!.map(rule => rule.id)).toEqual(["rule-2", "rule-1", "rule-3"]);
+  const stable = runtime.read().state;
+  expect((await runtime.execute({kind: "conditionalFormat.create", position: "invalid" as "first", sheetId: "sheet-1", definition: definition()})).status).toBe("rejected");
+  expect(runtime.read().state).toBe(stable);
+  expect((await runtime.execute({kind: "workbook.batch", commands: [
+    {kind: "conditionalFormat.create", position: "first", sheetId: "sheet-1", definition: definition()},
+    {kind: "conditionalFormat.update", sheetId: "sheet-1", ruleId: "missing", definition: definition()},
+  ]})).status).toBe("rejected");
+  expect(runtime.read().state).toBe(stable); unsubscribe(); runtime.dispose();
+});

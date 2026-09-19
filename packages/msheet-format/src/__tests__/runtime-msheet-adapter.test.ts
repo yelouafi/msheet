@@ -154,3 +154,24 @@ it("round-trips retained Bubble source layout while the chart is displayed as Pi
   if (loaded.status !== "loaded") throw new Error(loaded.message);
   expect(loaded.runtime.snapshot().chartData("object-1")!.series[0].points.map(point => point.y.numericValue)).toEqual([10, 20]);
 });
+
+it.each([null, 40])("round-trips automatic row minimum %j through native bytes", async baseSize => {
+  const runtime = createWorkbookRuntime({}, () => {}), adapter = new RuntimeMsheetFormatAdapter({});
+  const row = {sheetId: "sheet-1", row: 0, baseSize, size: 72};
+  runtime.attachRowHeightResolver(() => ({updates: [{sheetId: "sheet-1", writes: [{index: 0, size: 72}]}], automaticRows: [row]}));
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "wrapped"}]});
+  const document = runtime.snapshot().document();
+  const encoded = await adapter.export(document), decoded = await adapter.import(encoded.bytes);
+  expect(decoded.document).toEqual(document); expect(decoded.diagnostics).toEqual([]);
+  runtime.dispose();
+  const loaded = loadWorkbookRuntime(decoded.document, {}, () => {});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  loaded.runtime.attachRowHeightResolver(input => {
+    expect(input.automaticRows).toEqual([row]);
+    return {updates: [{sheetId: "sheet-1", writes: [{index: 0, size: baseSize}]}], automaticRows: []};
+  });
+  expect((await loaded.runtime.refreshRowHeights().result).status).toBe("committed");
+  expect(loaded.runtime.snapshot().sheet("sheet-1").rowHeights[0]).toBe(baseSize ?? undefined);
+  const shrunk = await adapter.import((await adapter.export(loaded.runtime.snapshot().document())).bytes);
+  expect(shrunk.document.results.automaticRows).toBeUndefined(); loaded.runtime.dispose();
+});

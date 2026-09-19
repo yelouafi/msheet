@@ -58,3 +58,51 @@ it("preserves active-cell selection through reference picking and ignores dispos
   expect(editor.commands.close()).toBe(false); editor.restoreSelection(capture);
   expect(session.snapshot()).toBe(before); session.dispose();
 });
+
+it("serializes rapid independent style controls without losing fields and preserves exact history", async () => {
+  const session = await fixture(), editor = createWorkbookChartEditor(session, objectId);
+  editor.read(); const before = session.snapshot().workbook.document();
+  const changes = [
+    editor.commands.patchSeriesStyle(objectId, 0, {fill: {color: "#ff8800"}}),
+    editor.commands.patchSeriesStyle(objectId, 0, {fill: {transparency: 0.35}}),
+    editor.commands.patchSeriesStyle(objectId, 0, {line: {width: 4}}),
+    editor.commands.patchSeriesStyle(objectId, 0, {line: {color: "#123456"}}),
+  ];
+  expect(await Promise.all(changes)).toEqual([true, true, true, true]);
+  expect(session.snapshot().workbook.object(objectId)?.chart?.series?.[0]?.style).toEqual({fill: {color: "#ff8800", transparency: 0.35}, line: {width: 4, color: "#123456"}});
+  const after = session.snapshot().workbook.document();
+  for (let i = 0; i < 4; i++) await session.undo();
+  expect(session.snapshot().workbook.document()).toEqual(before);
+  for (let i = 0; i < 4; i++) await session.redo();
+  expect(session.snapshot().workbook.document()).toEqual(after); editor.dispose(); session.dispose();
+});
+
+it("does not rebase queued editor changes across an external edit", async () => {
+  const session = await fixture(), editor = createWorkbookChartEditor(session, objectId);
+  let release!: () => void, measured!: () => void;
+  const started = new Promise<void>(resolve => {measured = resolve;}), held = new Promise<void>(resolve => {release = resolve;});
+  let firstMeasurement = true;
+  session.attachRowHeightResolver(async () => {
+    if (firstMeasurement) {firstMeasurement = false; measured(); await held;}
+    return {updates: [], automaticRows: []};
+  });
+  editor.read();
+  const first = editor.commands.patchSeriesStyle(objectId, 0, {fill: {color: "#ff8800"}});
+  await started;
+  const external = session.execute({kind: "cells.write", sheetId, writes: [{row: 10, col: 0, input: "external"}]});
+  const next = editor.commands.patchSeriesStyle(objectId, 0, {line: {width: 4}});
+  const rejected = expect(next).rejects.toThrow("workbook changed"); release();
+  expect(await first).toBe(true); expect((await external).status).toBe("committed"); await rejected;
+  expect(session.snapshot().workbook.object(objectId)?.chart?.series?.[0]?.style).toEqual({fill: {color: "#ff8800"}});
+  editor.dispose(); session.dispose();
+});
+
+it("does not redirect a captured series style after an earlier queued series reorder", async () => {
+  const session = await fixture(), editor = createWorkbookChartEditor(session, objectId); editor.read();
+  const moved = editor.commands.moveSeries(objectId, 0, 1);
+  const styled = editor.commands.patchSeriesStyle(objectId, 0, {fill: {color: "#abcdef"}});
+  const rejected = expect(styled).rejects.toThrow("workbook changed");
+  expect(await moved).toBe(true); await rejected;
+  expect(session.snapshot().workbook.object(objectId)?.chart?.series).toEqual([{sourceIndex: 1, color: "#34a853"}, {sourceIndex: 0, color: "#4285f4"}]);
+  editor.dispose(); session.dispose();
+});

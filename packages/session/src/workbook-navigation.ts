@@ -52,7 +52,7 @@ export function selectWorkbookCell(sheet: WorkbookSheetDetails, cell: CellCoord,
   const focus = resolveMergeAnchor(sheet, cell);
   const anchor = resolveMergeAnchor(sheet, previous?.activeCell ?? focus);
   const expanded = expandBoundsToMergedRegions(sheet, normalizeBounds({start: anchor, end: focus}));
-  return {activeCell: anchor, ranges: [{
+  return {activeCell: anchor, ranges: [...(previous?.ranges.slice(0, -1) ?? []), {
     start: {row: focus.row >= anchor.row ? expanded.topLeft.row : expanded.bottomRight.row,
       col: focus.col >= anchor.col ? expanded.topLeft.col : expanded.bottomRight.col},
     end: {row: focus.row >= anchor.row ? expanded.bottomRight.row : expanded.topLeft.row,

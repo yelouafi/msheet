@@ -158,3 +158,16 @@ it("round trips an explicit current-workbook name past a local shadow", async ()
   expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 0})).toMatchObject({
     input: "=[0]!Tax+Tax", value: {kind: "number", value: 9}});
 });
+
+it("warns when XLSX preserves measured height but loses the automatic minimum", async () => {
+  const runtime = createWorkbookRuntime({}, () => {}), adapter = new RuntimeWorkbookXlsxAdapter({});
+  runtime.attachRowHeightResolver(() => ({updates: [{sheetId: "sheet-1", writes: [{index: 0, size: 72}]}],
+    automaticRows: [{sheetId: "sheet-1", row: 0, size: 72, baseSize: null}]}));
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "text"}]});
+  const before = runtime.snapshot().document(), exported = await adapter.export(before);
+  expect(exported.diagnostics).toContainEqual(expect.objectContaining({code: "dimensions-approximated", message: expect.stringContaining("original minimum height")}));
+  const imported = await adapter.import(exported.bytes);
+  expect(imported.document.sheets["sheet-1"].rowHeights[0]).toBe(72);
+  expect(imported.document.results.automaticRows).toBeUndefined();
+  expect(runtime.snapshot().document()).toEqual(before); runtime.dispose();
+});

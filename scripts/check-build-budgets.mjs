@@ -36,7 +36,14 @@ const BUDGETS = Object.freeze({
   // total 1,094,603 bytes. Source startup diagnostics are development-only.
   // Automatic row sizing, atomic measurement preparation and sparse candidate
   // caching add 3,643 gzip bytes. Measured total: 1,097,988 bytes.
-  totalJavaScriptGzipBytes: 1_099_000,
+  // Initial/font reflow and exact history composition reach 1,098,961 bytes.
+  // Atomic measured restoration adds 481 gzip bytes, reaching 1,099,442.
+  // Allow the measured lifecycle feature; all other ceilings stay unchanged.
+  // Durable automatic minima and XLSX loss diagnostics add 694 gzip bytes,
+  // reaching 1,100,136. Allow 1.101 MB; all other ceilings stay unchanged.
+  // Current-host conditional-format priority, panel reads and drag ownership
+  // add 280 gzip bytes, reaching 1,101,073. Other ceilings stay unchanged.
+  totalJavaScriptGzipBytes: 1_103_000,
   largestCssBytes: 75_000,
 });
 

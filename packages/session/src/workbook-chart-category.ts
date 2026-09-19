@@ -55,6 +55,8 @@ export function prepareWorkbookChartCategoryColor(workbook: WorkbookSessionSnaps
   const categoryStyles = Array.from({length: Math.max(chart.categoryStyles?.length ?? 0, command.categoryIndex + 1)}, (_, index) => ({...chart.categoryStyles?.[index]}));
   const {color: _color, ...rest} = categoryStyles[command.categoryIndex];
   categoryStyles[command.categoryIndex] = {...rest, ...(color ? {color} : {})};
+  while (categoryStyles.length && Object.keys(categoryStyles[categoryStyles.length - 1]).length === 0) categoryStyles.pop();
+  const {categoryStyles: _old, ...spec} = chart;
   return ownData({status: "prepared" as const, command: {kind: "chart.update" as const, objectId: object.id,
-    definition: {sheetId: object.sheetId, name: object.name, zIndex: object.zIndex, anchor: object.anchor, chart: {...chart, categoryStyles}}}});
+    definition: {sheetId: object.sheetId, name: object.name, zIndex: object.zIndex, anchor: object.anchor, chart: {...spec, ...(categoryStyles.length ? {categoryStyles} : {})}}}});
 }

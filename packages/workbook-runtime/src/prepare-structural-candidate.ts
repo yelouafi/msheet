@@ -1,3 +1,4 @@
+import {mapAutomaticRows} from "./automatic-row-heights";
 import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import type { ValidationStep } from "./model/validation-step";
 import { checkStructuralCommandProtection } from "./features/structural-command-protection";
@@ -70,7 +71,12 @@ export function* planStructuralCandidate(base: Immutable<WorkbookState>, sheetId
     validateDocumentPivotPlacements({owners: final.document.pivotTables, calculations: final.calculation.pivots,
       sources: final.document.pivotSources, sheets: final.document.sheets, calculatedCells: final.calculation.cells,
       tables: final.document.tables}, budget);
-    return {...settled, validationSteps: ownData([{structuralSplice: {
+    const state = axis !== "row" ? settled.state : mapAutomaticRows(ownData(settled.state), budget, row => {
+      if (row.sheetId !== sheetId) return row;
+      const mapped = splice.mapIndex(row.row);
+      return mapped === null ? null : {...row, row: mapped};
+    });
+    return {...settled, state, validationSteps: ownData([{structuralSplice: {
       sheetId, axis, kind, size: splice.size, index, count,
     }}])};
   } catch (error) {

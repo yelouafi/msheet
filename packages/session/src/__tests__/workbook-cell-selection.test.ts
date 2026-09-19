@@ -67,3 +67,48 @@ it("expands header selection across intersecting merged cells", async () => {
   expect(session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 3, col: 7}}]);
   session.dispose();
 });
+
+it("retains no-op selection identity when a later overlay publication occurs", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.selectCell(sheetId, {row: 0, col: 1});
+  const before = session.snapshot(), selection = before.selection;
+  await session.selectCell(sheetId, {row: 0, col: 1}, true);
+  expect(session.snapshot()).toBe(before);
+  session.setConditionalFormatReference({sheetId, cell: {row: 0, col: 1}, target: "formulaInput", input: "=B1"});
+  expect(session.snapshot().selection).toBe(selection);
+  expect(session.snapshot().selectionFocus).toEqual({row: 0, col: 1});
+  session.dispose();
+});
+
+it("adds merged cell ranges and extends only the last range without workbook history", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "cells.merge", sheetId, range: {start: {row: 2, col: 2}, end: {row: 3, col: 3}}, mode: "all", coveredContent: "reject"});
+  const before = session.snapshot();
+  await session.selectCell(sheetId, {row: 3, col: 3}, false, true);
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 2, col: 2}, ranges: [
+    {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, {start: {row: 2, col: 2}, end: {row: 3, col: 3}}]});
+  await session.selectCell(sheetId, {row: 4, col: 4}, true);
+  expect(session.snapshot().selection.ranges).toEqual([
+    {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, {start: {row: 2, col: 2}, end: {row: 4, col: 4}}]);
+  expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toBe(before.history);
+  await session.createSheet("Other");
+  await session.selectCell(sheetId, {row: 7, col: 7}, false, true);
+  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 7, col: 7}, end: {row: 7, col: 7}}]);
+  session.dispose();
+});
+
+it("adds and extends whole-axis ranges and replaces them from the corner", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.selectHeader(sheetId, {kind: "column", index: 1});
+  await session.selectHeader(sheetId, {kind: "column", index: 3}, false, true);
+  await session.selectHeader(sheetId, {kind: "column", index: 4}, true);
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 0, col: 3}, ranges: [
+    {start: {row: 0, col: 1}, end: {row: 9, col: 1}}, {start: {row: 0, col: 3}, end: {row: 9, col: 4}}]});
+  await session.selectHeader(sheetId, {kind: "row", index: 6}, false, true);
+  await session.selectHeader(sheetId, {kind: "row", index: 5}, true);
+  expect(session.snapshot().selection.ranges).toHaveLength(3);
+  expect(session.snapshot().selection.ranges[2]).toEqual({start: {row: 6, col: 0}, end: {row: 5, col: 9}});
+  await session.selectHeader(sheetId, {kind: "all"}, true, true);
+  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 9, col: 9}}]);
+  session.dispose();
+});

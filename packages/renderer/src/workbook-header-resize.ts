@@ -7,9 +7,10 @@ import type { GridHitTestPoint } from "./grid-hit-testing";
 
 type Frame = ReturnType<typeof createWorkbookGridFrame>;
 type Preview = Readonly<{cursor: "col-resize" | "row-resize"; size: number;
+  badge: Readonly<{text: string; left: number; top: number; width: number; height: number}>;
   line: Readonly<{left: number; top: number; width: number; height: number}>}>;
 
-function getResizeHit(frame: Frame, point: GridHitTestPoint) {
+export function getWorkbookHeaderResizeTarget(frame: Frame, point: GridHitTestPoint) {
   if (!frame.canResize || !Number.isFinite(point.x) || !Number.isFinite(point.y)
     || hitTestGridRootScrollbar({point, scrollbarModel: frame.scrollbarModel})) return null;
   const hit = hitTestGridHeader({layout: frame.frame.layout, renderTransaction: frame.frame.renderTransaction, point});
@@ -18,7 +19,7 @@ function getResizeHit(frame: Frame, point: GridHitTestPoint) {
 }
 
 export function getWorkbookHeaderResizeCursor(frame: Frame, point: GridHitTestPoint | null) {
-  const hit = point && getResizeHit(frame, point);
+  const hit = point && getWorkbookHeaderResizeTarget(frame, point);
   return !hit ? undefined : hit.kind === "column" ? "col-resize" as const : "row-resize" as const;
 }
 
@@ -41,6 +42,7 @@ export function createWorkbookHeaderResize(onListenerError: (error: unknown) => 
     if (!drag) return;
     const before = drag.frame.frame.renderTransaction.viewport, next = frame.frame.renderTransaction.viewport;
     if (!frame.canResize || drag.frame.sheetId !== frame.sheetId || drag.frame.frame.layout !== frame.frame.layout
+      || drag.frame.resizeSelection !== frame.resizeSelection || drag.frame.revision !== frame.revision
       || before.scrollLeft !== next.scrollLeft || before.scrollTop !== next.scrollTop
       || before.width !== next.width || before.height !== next.height) cancel();
   };
@@ -56,7 +58,11 @@ export function createWorkbookHeaderResize(onListenerError: (error: unknown) => 
       width: boundary >= 0 && boundary < viewport.width ? 1 : 0, height: viewport.height}
       : {left: 0, top: Math.max(0, Math.min(viewport.height, boundary)), width: viewport.width,
         height: boundary >= 0 && boundary < viewport.height ? 1 : 0};
-    publish(Object.freeze({cursor: horizontal ? "col-resize" : "row-resize", size, line: Object.freeze(line)}));
+    const text = `${size}px`, width = Math.min(viewport.width, Math.ceil(text.length * 8 + 12)), height = Math.min(viewport.height, 24);
+    const badge = Object.freeze({text, width, height,
+      left: Math.max(0, Math.min(viewport.width - width, horizontal ? boundary + 8 : 56)),
+      top: Math.max(0, Math.min(viewport.height - height, horizontal ? 28 : boundary + 8))});
+    publish(Object.freeze({badge, cursor: horizontal ? "col-resize" : "row-resize", size, line: Object.freeze(line)}));
   };
   return {
     snapshot: () => preview,
@@ -65,7 +71,7 @@ export function createWorkbookHeaderResize(onListenerError: (error: unknown) => 
     cancel,
     begin: (frame: Frame, id: number, point: GridHitTestPoint) => {
       if (!Number.isSafeInteger(id) || id < 0) return false;
-      const hit = getResizeHit(frame, point);
+      const hit = getWorkbookHeaderResizeTarget(frame, point);
       if (!hit) return false;
       const axis = hit.kind, index = hit.kind === "column" ? hit.resizeCol : hit.resizeRow;
       if (index === null) return false;
@@ -87,8 +93,14 @@ export function createWorkbookHeaderResize(onListenerError: (error: unknown) => 
     end: (frame: Frame, id: number): WorkbookSessionCommand | null => {
       reconcile(frame);
       if (!drag || drag.id !== id) return null;
+      const bands = drag.frame.headerResize[drag.axis], draggedIndex = drag.index;
+      const targets = bands.some(band => draggedIndex >= band.start && draggedIndex <= band.end)
+        ? bands : [{start: drag.index, end: drag.index}];
+      const writes: {index: number; size: number}[] = [];
+      if (preview && preview.size !== drag.original) for (const band of targets)
+        for (let index = band.start; index <= band.end; index++) writes.push({index, size: preview.size});
       const command: WorkbookSessionCommand | null = preview && preview.size !== drag.original
-        ? {kind: "sheet.setDimensions", sheetId: drag.frame.sheetId, axis: drag.axis, writes: [{index: drag.index, size: preview.size}]} : null;
+        ? {kind: "sheet.setDimensions", sheetId: drag.frame.sheetId, axis: drag.axis, writes} : null;
       cancel(); return command;
     },
     cancelPointer: (id: number) => {if (drag?.id === id) cancel();},

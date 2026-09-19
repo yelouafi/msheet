@@ -1,3 +1,5 @@
+import {ColorPickerButton} from "./ColorPickerButton";
+import {TextColorIcon, FillColorIcon} from "./icons";
 import {useDetailsPopup} from "./use-details-popup";
 import {useMountedRef} from "./use-mounted-ref";
 import {useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode} from "react";
@@ -29,16 +31,32 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
   const pending = useRef(false), mounted = useMountedRef(), fontListId = useId();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const {root, left, measure, onKeyDown} = useDetailsPopup(256);
-  const submit = async (command: Parameters<WorkbookSession["execute"]>[0]) => {
-    if (pending.current || !model.enabled) return;
+  const submit = async (command: Parameters<WorkbookSession["execute"]>[0], propagateRejection = false) => {
+    if (pending.current || !model.enabled) return false;
     pending.current = true; setBusy(true); setError(undefined);
     try {
       const result = await session.execute(command);
       if (mounted.current) {onOutcome(result); if (result.status === "rejected") setError(result.message);}
-    } catch (error) {if (mounted.current) {setError(String(error)); onError(error);}}
+      if (propagateRejection && result.status === "rejected") throw new Error(result.message);
+      return result.status !== "rejected";
+    } catch (error) {if (mounted.current) {setError(String(error)); if (!propagateRejection) onError(error);} if (propagateRejection) throw error; return false;}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
-  return <details data-testid="workbook-font-color-controls" ref={root} className="relative" onToggle={measure} onKeyDown={onKeyDown}>
+  return <><fieldset className="flex gap-1" disabled={!model.enabled || busy}>
+    {(["textColor", "bgColor"] as const).map(field => {
+      const text = field === "textColor", format = model.activeCellFormat;
+      return <ColorPickerButton key={field} title={t(text ? "toolbar.textColor" : "toolbar.backgroundColor")}
+        menuLabel={t(text ? "toolbar.textColorOptions" : "toolbar.backgroundColorOptions")}
+        getSwatchAriaLabel={color => t(text ? "toolbar.useTextColor" : "toolbar.useBackgroundColor", {color})}
+        moreColorsInputLabel={t(text ? "toolbar.textColorMoreColors" : "toolbar.backgroundColorMoreColors")}
+        moreColorsLabel={t("toolbar.moreColors")} customColorsLabel={t("toolbar.customColors")} resetLabel={t("toolbar.reset")}
+        moreColorsInputTestId={text ? "text-color-more-input" : "background-color-more-input"}
+        color={format?.[field]} defaultColor={text ? "#000000" : "#ffffff"} customColors={[...snapshot.workbook.customColors]}
+        icon={text ? <TextColorIcon color={format?.textColor} /> : <FillColorIcon color={format?.bgColor} />}
+        onChange={color => submit({kind: "session.formatSelection", format: {[field]: color ?? null}}, true)}
+        onRememberCustomColor={color => submit({kind: "workbook.rememberColor", color}, true)} />;
+    })}
+  </fieldset><details data-testid="workbook-font-color-controls" ref={root} className="relative" onToggle={measure} onKeyDown={onKeyDown}>
     <summary className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-gray-100">{t("toolbar.group.textStyle")}</summary>
     <div style={{left}} className="absolute top-full z-50 mt-1 flex max-h-[65vh] w-64 max-w-[85vw] flex-col gap-3 overflow-auto rounded border border-gray-200 bg-white p-3 shadow-lg">
       <datalist id={fontListId}>{FONT_FAMILY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</datalist>
@@ -50,7 +68,6 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
           className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" aria-label={t(option.delta < 0 ? "toolbar.fontSize.decrease" : "toolbar.fontSize.increase")}
           onClick={() => {void submit(option.command);}}>{option.delta < 0 ? "−" : "+"}</button>)}
       </FieldForm>)}
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
     </div>
-  </details>;
+  </details>{error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}</>;
 }

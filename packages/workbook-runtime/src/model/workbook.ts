@@ -140,6 +140,7 @@ export interface WorkbookCalculation {
 }
 
 export interface WorkbookState {
+  automaticRows?: readonly import("../row-height-resolver").WorkbookAutomaticRowHeight[];
   /** Captured command inputs for repeatable derived reads and exact history. */
   evaluation: {time: number; randomSeed: number};
   document: AuthoredWorkbook;

@@ -25,8 +25,8 @@ const verticalLabels = {top: "toolbar.alignTop", middle: "toolbar.alignMiddle", 
 const formatLabels = {currency: "toolbar.currencyFormat", percent: "toolbar.percentFormat", decreaseDecimalPlaces: "toolbar.decreaseDecimalPlaces", increaseDecimalPlaces: "toolbar.increaseDecimalPlaces"} as const;
 
 /** Presentation over semantic formatting descriptors; session owns the selection. */
-export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid}: {
-  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting;
+export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat}: {
+  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOpenConditionalFormat?: () => void;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarFormattingReadModel(snapshot);
@@ -49,14 +49,14 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
     {model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
       option.id === "currency" ? model.resolvedCurrencySymbol : option.id === "percent" ? "%" : option.id === "decreaseDecimalPlaces" ? "−.0" : "+.0"))}
   </>}>
-    <WorkbookPasteSpecialControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-    <FormulaSuggestionPicker displayLanguage={displayLanguage}
-      commands={getWorkbookFormulaSuggestionsReadModel(snapshot).options.map(option => ({id: `formula-suggestion-${option.function}`,
-        label: t(option.function === "sum" ? "formulaSuggestions.autoSum" : `formulaSuggestions.${option.function}`), enabled: option.enabled,
-        shortcut: option.function === "sum" ? "Alt+=" : undefined, command: option.function}))}
-      onCommand={command => {session.startFormulaSuggestion(command);}} />
-    <WorkbookStructuralControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
     <WorkbookFontColorControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
+    {onOpenConditionalFormat ? <button data-testid="workbook-conditional-format-open" type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={onOpenConditionalFormat}>{t("conditionalFormat.title")}</button> : null}
+    <select aria-label={t("toolbar.borders.label")} className="mx-1 w-28 rounded border border-gray-200 px-2 py-1 text-sm disabled:opacity-40" value="" disabled={!borders.presets.some(option => option.enabled)}
+      onChange={event => {const option = borders.presets.find(option => option.preset === event.target.value); if (option?.enabled) run(option.command);}}>
+      <option value="" disabled>{t("toolbar.borders.label")}</option>
+      {borders.presets.map(option => <option key={option.preset} value={option.preset} disabled={!option.enabled}>{t(`toolbar.border.${option.preset}`)}</option>)}
+    </select>
+    <WorkbookBorderStyleControls session={session} displayLanguage={displayLanguage} onError={onError} />
     <span className="mx-1 h-5 border-l border-gray-300" />
     {model.horizontalAligns.map(option => commandButton(option.align, horizontalLabels[option.align], option, ({left: "⇤", center: "↔", right: "⇥"})[option.align]))}
     {model.verticalAligns.map(option => commandButton(option.verticalAlign, verticalLabels[option.verticalAlign], option, ({top: "↑", middle: "↕", bottom: "↓"})[option.verticalAlign]))}
@@ -64,12 +64,13 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
       onChange={event => {const option = model.wrapStyles.find(option => option.wrapStyle === event.target.value); if (option) run(option.command);}}>
       {model.wrapStyles.map(option => <option key={option.wrapStyle} value={option.wrapStyle}>{t(`toolbar.textWrapping.${option.wrapStyle}`)}</option>)}
     </select>
-    <select aria-label={t("toolbar.borders.label")} className="mx-1 w-28 rounded border border-gray-200 px-2 py-1 text-sm disabled:opacity-40" value="" disabled={!borders.presets.some(option => option.enabled)}
-      onChange={event => {const option = borders.presets.find(option => option.preset === event.target.value); if (option?.enabled) run(option.command);}}>
-      <option value="" disabled>{t("toolbar.borders.label")}</option>
-      {borders.presets.map(option => <option key={option.preset} value={option.preset} disabled={!option.enabled}>{t(`toolbar.border.${option.preset}`)}</option>)}
-    </select>
-    <WorkbookBorderStyleControls session={session} displayLanguage={displayLanguage} onError={onError} />
+    <WorkbookPasteSpecialControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
+    <FormulaSuggestionPicker displayLanguage={displayLanguage}
+      commands={getWorkbookFormulaSuggestionsReadModel(snapshot).options.map(option => ({id: `formula-suggestion-${option.function}`,
+        label: t(option.function === "sum" ? "formulaSuggestions.autoSum" : `formulaSuggestions.${option.function}`), enabled: option.enabled,
+        shortcut: option.function === "sum" ? "Alt+=" : undefined, command: option.function}))}
+      onCommand={command => {session.startFormulaSuggestion(command);}} />
+    <WorkbookStructuralControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
     <WorkbookMergeControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
     <select aria-label={t("toolbar.clearOptions")} className="w-32 rounded border border-gray-200 p-1 text-sm disabled:opacity-40" value="" disabled={!clear.enabled}
       onChange={event => {const option = clear.options.find(option => option.id === event.target.value); if (option?.enabled) run(option.command);}}>

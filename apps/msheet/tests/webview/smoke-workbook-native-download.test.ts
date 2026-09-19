@@ -16,7 +16,7 @@ test("replacement Save a Copy produces a readable native workbook download", asy
     })()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '42'`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Save a Copy').click()`);
-    await waitForExpression(view, `window.__downloadName === 'Workbook.msheet' && !!window.__downloadBlob`, "true");
+    await waitForExpression(view, `window.__downloadName === 'Untitled spreadsheet.msheet' && !!window.__downloadBlob`, "true");
     await view.evaluate(`(async () => {
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
       const {loadWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');

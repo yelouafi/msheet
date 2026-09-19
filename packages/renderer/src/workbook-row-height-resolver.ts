@@ -1,3 +1,4 @@
+import {splitCanvasTextLines} from "./sheet-canvas-text";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
 import type {CellFormat} from "@msheet/core/types";
 import {getWorkbookCellTextReadModel, type WorkbookRowHeightResolver, type WorkbookAutomaticRowHeight} from "@msheet/session/runtime";
@@ -10,7 +11,7 @@ import {SHEET_CELL_PADDING_X, SHEET_CELL_PADDING_Y, SHEET_CELL_INDENT_WIDTH} fro
 export interface WorkbookTextMeasurementViewModel {
   readonly text: string;
   readonly availableTextWidth: number;
-  readonly wrapStyle: "wrap";
+  readonly wrapStyle: "wrap" | "overflow";
   readonly style: Readonly<Record<string, string>>;
   readonly contentStyle: Readonly<Record<string, string>>;
 }
@@ -23,33 +24,8 @@ export interface WorkbookRowHeightMeasurementHost {
  * Provenance supplied by runtime follows exact undo/redo, rather than a mutable
  * renderer map whose row numbers drift across history and structural edits. */
 export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasurementHost): WorkbookRowHeightResolver {
-  return async ({candidate, command, automaticRows, structure, isCanceled}) => {
-    const previous = new Map<string, WorkbookAutomaticRowHeight>();
-    for (const row of automaticRows) {
-      let index = row.row, removed = false;
-      for (const change of structure) {
-        if (change.sheetId !== row.sheetId || change.axis !== "row" || change.lane) continue;
-        if (change.operation === "insert") {if (index >= change.index) index += change.count;}
-        else if (index >= change.index && index < change.index + change.count) {removed = true; break;}
-        else if (index >= change.index + change.count) index -= change.count;
-      }
-      if (!removed) previous.set(`${row.sheetId}:${index}`, {...row, row: index});
-    }
-    const commands = command?.kind === "workbook.batch" ? command.commands : command ? [command] : [];
-    // Explicit manual dimensions establish a new minimum, even when a user
-    // enters the same size as the previously measured automatic height.
-    for (const [offset, next] of commands.entries()) if (next.kind === "sheet.setDimensions" && next.axis === "row") {
-      for (const write of next.writes) {
-        let row: number | null = write.index;
-        for (const later of commands.slice(offset + 1)) {
-          if (row === null || later.kind !== "sheet.spliceAxis" || later.sheetId !== next.sheetId || later.axis !== "row") continue;
-          if (later.operation === "insert") {if (row >= later.index) row += later.count;}
-          else if (row >= later.index && row < later.index + later.count) row = null;
-          else if (row >= later.index + later.count) row -= later.count;
-        }
-        if (row !== null) previous.delete(`${next.sheetId}:${row}`);
-      }
-    }
+  return async ({candidate, automaticRows, isCanceled}) => {
+    const previous = new Map(automaticRows.map(row => [`${row.sheetId}:${row.row}`, row]));
     const updates: Array<{sheetId: string; writes: Array<{index: number; size: number | null}>}> = [];
     const retained: WorkbookAutomaticRowHeight[] = [];
     let work = 0, traversed = 0;
@@ -101,8 +77,8 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
             required = Math.max(base, Math.ceil(measured.height));
           }
         } else {
-          const lines = Math.max(1, text.split(/\r?\n/).length);
-          required = Math.max(base + (lines - 1) * lineHeight, lineHeight + SHEET_CELL_PADDING_Y * 2);
+          const lines = Math.max(1, splitCanvasTextLines(text).length);
+          required = Math.max(base, lines * lineHeight + SHEET_CELL_PADDING_Y * 2);
         }
         if (required > base || bases.has(row)) {
           bases.set(row, baseSize); heights.set(row, Math.max(heights.get(row) ?? base, required));

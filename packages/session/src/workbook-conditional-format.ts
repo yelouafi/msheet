@@ -58,7 +58,7 @@ export function createWorkbookConditionalFormatCommand(snapshot: WorkbookSession
   ruleId?: string) {
   const ranges = definition.ranges ?? getWorkbookConditionalFormatReadModel(snapshot).ranges;
   return ownData(ruleId === undefined
-    ? {kind: "conditionalFormat.create" as const, sheetId: snapshot.activeSheetId, definition: {...definition, ranges}}
+    ? {kind: "conditionalFormat.create" as const, position: "first" as const, sheetId: snapshot.activeSheetId, definition: {...definition, ranges}}
     : {kind: "conditionalFormat.update" as const, sheetId: snapshot.activeSheetId, ruleId, definition: {...definition, ranges}});
 }
 

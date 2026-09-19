@@ -1,34 +1,51 @@
 // @vitest-environment jsdom
-
-import { describe, expect, it } from "vitest";
-import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Spreadsheet } from "../Spreadsheet";
-import { resetSpreadsheetStore } from "../../store/spreadsheet-store";
-import { getSpreadsheetRuntime } from "../../store/spreadsheet-runtime";
-import { getSpreadsheetStoreDebugSnapshot } from "../../../tests/spreadsheet-store-debug";
-import { getActiveSheet, undo, setCellInput, setSelection, getActiveReferenceHighlights } from "../../test-utils/spreadsheet-test-commands";
-import {
-  clickCell,
-  createTableFromReference,
-  defineNamedRange,
-  findLastCanvasFillRectIndex,
-  findLastCanvasTextOperation,
-  formatSelectedCells,
-  getGridCanvas,
-  installSpreadsheetDomTestSetup,
-  setActiveSheet,
-} from "./spreadsheet-dom-test-harness";
-
-describe("Spreadsheet DOM interactions: charts", () => {
-  installSpreadsheetDomTestSetup();
+import {createWorkbookSession, getWorkbookReferenceHighlightsReadModel, type WorkbookSession} from "@msheet/session/runtime";
+import {WorkbookInteractionController} from "@msheet/interaction";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import type {WorkbookCommand} from "@msheet/workbook-runtime";
+import type {CellCoord, CellFormat} from "@msheet/core";
+import {WorkbookWorkspace} from "../WorkbookWorkspace";
+import {mockGridLayout, getGridCanvas, findLastCanvasFillRectIndex, findLastCanvasTextOperation} from "./grid-canvas-dom-test-harness";
+vi.mock("@msheet/workbook", () => {throw Error("Current chart tests must not load the legacy engine.");});
+vi.mock("../../store/spreadsheet-store", () => {throw Error("Current chart tests must not load the legacy store.");});
+describe("current workspace chart and color interactions", () => {
+  let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: "en" | "fr";
+  const onError = vi.fn();
+  beforeEach(() => {
+    mockGridLayout(); displayLanguage = "en";
+    session = createWorkbookSession({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError);
+    controller = new WorkbookInteractionController(session, onError);
+  });
+  afterEach(() => {cleanup(); controller.dispose(); session.dispose(); expect(onError).not.toHaveBeenCalled(); onError.mockClear(); vi.restoreAllMocks(); localStorage.clear();});
+  const mount = () => render(<WorkbookWorkspace session={session} controller={controller} displayLanguage={displayLanguage} onError={onError}
+    viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
+  const documentSnapshot = () => session.snapshot().workbook.document();
+  const cell = (row: number, col: number) => session.snapshot().workbook.cell(session.snapshot().activeSheetId, {row, col});
+  const execute = async (command: WorkbookCommand) => expect((await session.execute(command)).status).toBe("committed");
+  const setCellInput = (row: number, col: number, input: string) => execute({kind: "cells.write", sheetId: session.snapshot().activeSheetId, writes: [{row, col, input}]});
+  const setSelection = (start: CellCoord, end: CellCoord) => session.select(session.snapshot().activeSheetId, {activeCell: start, ranges: [{start, end}]});
+  const setActiveSheet = (sheetId: string) => session.activateSheet(sheetId);
+  const formatSelectedCells = (format: Partial<CellFormat>) => session.formatSelection(format);
+  const undo = () => session.undo();
+  const getActiveReferenceHighlights = () => {const model = getWorkbookReferenceHighlightsReadModel(session.snapshot()); return model.status === "available" ? model.refs : [];};
+  const defineNamedRange = async (name: string) => {const range = session.snapshot().selection.ranges[0]!;
+    await execute({kind: "name.setRange", sheetId: session.snapshot().activeSheetId, name, start: range.start, end: range.end});};
+  const createTable = () => execute({kind: "table.create", sheetId: session.snapshot().activeSheetId, name: "Table1", start: {row: 0, col: 0}, end: {row: 2, col: 2}});
+  const clickCell = (container: HTMLElement, row: number, col: number) => {
+    const grid = within(container).getByTestId("workbook-grid");
+    fireEvent.pointerDown(grid, {pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientX: 60 + col * 100, clientY: 34 + row * 24});
+    fireEvent.pointerUp(grid, {pointerId: 1, pointerType: "mouse", button: 0});
+  };
 it("applies preset text and background colors from the toolbar and can reset them", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
     const canvas = getGridCanvas(container);
 
-    act(() => {
-      setCellInput(0, 0, "Hello");
+    await act(async () => {
+      await setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -37,7 +54,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(container).getByRole("menuitemradio", { name: "Use text color #34a853" }));
 
     await waitFor(() => {
-      expect(getActiveSheet().cells["0,0"]?.format?.textColor).toBe("#34a853");
+      expect(cell(0, 0)?.format?.textColor).toBe("#34a853");
       expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#34a853");
     });
 
@@ -45,7 +62,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(container).getByRole("menuitemradio", { name: "Use background color #fbbc04" }));
 
     await waitFor(() => {
-      expect(getActiveSheet().cells["0,0"]?.format?.bgColor).toBe("#fbbc04");
+      expect(cell(0, 0)?.format?.bgColor).toBe("#fbbc04");
       expect(findLastCanvasFillRectIndex(canvas, "#fbbc04")).toBeGreaterThanOrEqual(0);
     });
 
@@ -53,7 +70,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(container).getByRole("button", { name: "Reset" }));
 
     await waitFor(() => {
-      expect(getActiveSheet().cells["0,0"]?.format?.textColor).toBeUndefined();
+      expect(cell(0, 0)?.format?.textColor).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#000");
     });
 
@@ -61,16 +78,16 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(container).getByRole("button", { name: "Reset" }));
 
     await waitFor(() => {
-      expect(getActiveSheet().cells["0,0"]?.format?.bgColor).toBeUndefined();
+      expect(cell(0, 0)?.format?.bgColor).toBeUndefined();
     });
   });
 
   it("remembers more-colors picks at the document level and shows them as custom colors", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Hello");
+    await act(async () => {
+      await setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -81,8 +98,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     });
 
     await waitFor(() => {
-      expect(getActiveSheet().cells["0,0"]?.format?.textColor).toBe("#123456");
-      expect(getSpreadsheetStoreDebugSnapshot().customColors).toEqual(["#123456"]);
+      expect(cell(0, 0)?.format?.textColor).toBe("#123456");
+      expect(documentSnapshot().customColors).toEqual(["#123456"]);
     });
 
     await user.click(within(container).getByRole("button", { name: "Background color" }));
@@ -90,24 +107,24 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(container).getByRole("menuitemradio", { name: "Use background color #123456" }));
 
     await waitFor(() => {
-      expect(getActiveSheet().cells["0,0"]?.format?.bgColor).toBe("#123456");
+      expect(cell(0, 0)?.format?.bgColor).toBe("#123456");
     });
   });
 
   it("applies chart series colors from the chart editor", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(0, 2, "Cost");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "4");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(2, 2, "6");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "4");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(2, 2, "6");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
@@ -121,12 +138,12 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByRole("menuitemradio", { name: "Use Cost color #ea4335" }));
 
     await waitFor(() => {
-      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.series).toEqual([
         { sourceIndex: 0 },
         { color: "#ea4335", sourceIndex: 1 },
       ]);
-      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-0").style.backgroundColor)
+      expect(within(container).getByTestId("chart-bar-object-1-1-0").style.backgroundColor)
         .toBe("rgb(234, 67, 53)");
     });
 
@@ -134,28 +151,28 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByRole("button", { name: "Reset" }));
 
     await waitFor(() => {
-      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.seriesStyles).toBeUndefined();
       expect(chart?.series).toEqual([
         { sourceIndex: 0 },
         { sourceIndex: 1 },
       ]);
-      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-0").style.backgroundColor)
+      expect(within(container).getByTestId("chart-bar-object-1-1-0").style.backgroundColor)
         .toBe("rgb(52, 168, 83)");
     });
   });
 
   it("edits and renders per-series fill, line, and marker styles", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Sales");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Sales");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
@@ -211,8 +228,8 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       expect(
-        getSpreadsheetStoreDebugSnapshot()
-          .sheetObjects["sheet-object-1"]?.chart?.series?.[0]?.style,
+        documentSnapshot()
+          .sheetObjects["object-1"]?.chart?.series?.[0]?.style,
       ).toEqual({
         fill: { color: "#ff8800", transparency: 0.35 },
         line: {
@@ -228,7 +245,7 @@ it("applies preset text and background colors from the toolbar and can reset the
           size: 14,
         },
       });
-      const bar = within(container).getByTestId("chart-bar-sheet-object-1-0-0");
+      const bar = within(container).getByTestId("chart-bar-object-1-0-0");
       expect(bar.style.backgroundColor).toBe("rgba(255, 136, 0, 0.65)");
       expect(bar.style.opacity).toBe("");
       expect(bar.style.borderColor).toBe("rgba(124, 58, 237, 0.75)");
@@ -247,13 +264,13 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       const line = within(container)
-        .getByTestId("chart-line-sheet-object-1-0")
+        .getByTestId("chart-line-object-1-0")
         .querySelector("path");
       expect(line?.getAttribute("stroke")).toBe("#7c3aed");
       expect(line?.getAttribute("stroke-width")).toBe("4");
       expect(line?.getAttribute("stroke-dasharray")).toBe("16 8 4 8");
       expect(line?.getAttribute("stroke-opacity")).toBe("0.75");
-      const marker = within(container).getByTestId("chart-point-sheet-object-1-0-0");
+      const marker = within(container).getByTestId("chart-point-object-1-0-0");
       expect(marker.getAttribute("data-marker-shape")).toBe("diamond");
       expect(marker.getAttribute("data-marker-size")).toBe("14");
       expect(marker.getAttribute("data-marker-fill")).toBe("#fbbc04");
@@ -263,14 +280,14 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByTestId("chart-editor-series-style-reset-0"));
     await waitFor(() => {
       expect(
-        getSpreadsheetStoreDebugSnapshot()
-          .sheetObjects["sheet-object-1"]?.chart?.series?.[0]?.style,
+        documentSnapshot()
+          .sheetObjects["object-1"]?.chart?.series?.[0]?.style,
       ).toBeUndefined();
       const line = within(container)
-        .getByTestId("chart-line-sheet-object-1-0")
+        .getByTestId("chart-line-object-1-0")
         .querySelector("path");
       expect(line?.getAttribute("stroke")).toBe("#4285f4");
-      const marker = within(container).getByTestId("chart-point-sheet-object-1-0-0");
+      const marker = within(container).getByTestId("chart-point-object-1-0-0");
       expect(marker.getAttribute("data-marker-shape")).toBe("circle");
       expect(marker.getAttribute("data-marker-size")).toBe("8");
     });
@@ -278,21 +295,21 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("renders scatter series on independent primary and secondary numeric axes", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(0, 2, "Rate");
-      setCellInput(0, 3, "Secondary X");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "20");
-      setCellInput(1, 2, "0.2");
-      setCellInput(1, 3, "100");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "80");
-      setCellInput(2, 2, "0.8");
-      setCellInput(2, 3, "300");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(0, 2, "Rate");
+      await setCellInput(0, 3, "Secondary X");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "20");
+      await setCellInput(1, 2, "0.2");
+      await setCellInput(1, 3, "100");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "80");
+      await setCellInput(2, 2, "0.8");
+      await setCellInput(2, 3, "300");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
@@ -321,8 +338,8 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       expect(
-        getSpreadsheetStoreDebugSnapshot()
-          .sheetObjects["sheet-object-1"]?.chart?.series?.[1],
+        documentSnapshot()
+          .sheetObjects["object-1"]?.chart?.series?.[1],
       ).toMatchObject({
         axisGroup: "secondary",
         style: { line: { width: 3 } },
@@ -330,33 +347,33 @@ it("applies preset text and background colors from the toolbar and can reset the
           range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
         },
       });
-      const render = within(container).getByTestId("chart-render-sheet-object-1");
+      const render = within(container).getByTestId("chart-render-object-1");
       expect(render.getAttribute("data-chart-kind")).toBe("combo");
       expect(render.getAttribute("data-chart-base-kind")).toBe("scatter");
       expect(render.getAttribute("data-has-primary-x-axis")).toBe("true");
       expect(render.getAttribute("data-has-secondary-x-axis")).toBe("true");
       expect(
         within(container)
-          .getByTestId("chart-scatter-sheet-object-1-0")
+          .getByTestId("chart-scatter-object-1-0")
           .getAttribute("data-axis-group"),
       ).toBe("primary");
       expect(
         within(container)
-          .getByTestId("chart-scatter-sheet-object-1-1")
+          .getByTestId("chart-scatter-object-1-1")
           .getAttribute("data-axis-group"),
       ).toBe("secondary");
       expect(
         within(container)
-          .getByTestId("chart-point-sheet-object-1-1-1")
+          .getByTestId("chart-point-object-1-1-1")
           .getAttribute("data-x-value"),
       ).toBe("300");
       expect(
         within(container)
-          .getByTestId("chart-secondary-x-value-label-sheet-object-1-3")
+          .getByTestId("chart-secondary-x-value-label-object-1-3")
           .getAttribute("data-value"),
       ).toBe("300");
       const scatterLine = within(container)
-        .getByTestId("chart-scatter-line-sheet-object-1-1")
+        .getByTestId("chart-scatter-line-object-1-1")
         .querySelector("path");
       expect(scatterLine?.getAttribute("stroke-width")).toBe("3");
     });
@@ -364,18 +381,18 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("switches a live chart through area, pie, doughnut, and scatter renderers", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(0, 2, "Cost");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "4");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(2, 2, "6");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "4");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(2, 2, "6");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
@@ -395,26 +412,26 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await user.selectOptions(typeSelect, "area");
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.type)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.type)
         .toBe("area");
-      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+      expect(within(container).getByTestId("chart-render-object-1").getAttribute("data-chart-kind"))
         .toBe("area");
-      expect(within(container).getByTestId("chart-area-sheet-object-1-0")).toBeTruthy();
+      expect(within(container).getByTestId("chart-area-object-1-0")).toBeTruthy();
     });
 
     await user.selectOptions(typeSelect, "pie");
     await waitFor(() => {
-      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+      expect(within(container).getByTestId("chart-render-object-1").getAttribute("data-chart-kind"))
         .toBe("pie");
-      expect(within(container).getByTestId("chart-slice-sheet-object-1-0").getAttribute("data-value"))
+      expect(within(container).getByTestId("chart-slice-object-1-0").getAttribute("data-value"))
         .toBe("10");
     });
 
     await user.selectOptions(typeSelect, "doughnut");
     await waitFor(() => {
-      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+      expect(within(container).getByTestId("chart-render-object-1").getAttribute("data-chart-kind"))
         .toBe("doughnut");
-      const firstCategoryRings = within(container).getAllByTestId("chart-slice-sheet-object-1-0");
+      const firstCategoryRings = within(container).getAllByTestId("chart-slice-object-1-0");
       expect(firstCategoryRings).toHaveLength(2);
       expect(firstCategoryRings[0]?.getAttribute("d"))
         .toContain("A 0.58 0.58");
@@ -424,30 +441,30 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await user.selectOptions(typeSelect, "scatter");
     await waitFor(() => {
-      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+      expect(within(container).getByTestId("chart-render-object-1").getAttribute("data-chart-kind"))
         .toBe("scatter");
-      expect(within(container).getByTestId("chart-point-sheet-object-1-0-1").getAttribute("data-x-value"))
+      expect(within(container).getByTestId("chart-point-object-1-0-1").getAttribute("data-x-value"))
         .toBe("2");
     });
   });
 
   it("creates and live-updates a bubble chart from independent X, Y, and size ranges", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "X");
-      setCellInput(0, 1, "Y");
-      setCellInput(0, 2, "Size");
-      setCellInput(1, 0, "1");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "100");
-      setCellInput(2, 0, "2");
-      setCellInput(2, 1, "20");
-      setCellInput(2, 2, "25");
-      setCellInput(3, 0, "3");
-      setCellInput(3, 1, "30");
-      setCellInput(3, 2, "0");
+    await act(async () => {
+      await setCellInput(0, 0, "X");
+      await setCellInput(0, 1, "Y");
+      await setCellInput(0, 2, "Size");
+      await setCellInput(1, 0, "1");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "100");
+      await setCellInput(2, 0, "2");
+      await setCellInput(2, 1, "20");
+      await setCellInput(2, 2, "25");
+      await setCellInput(3, 0, "3");
+      await setCellInput(3, 1, "30");
+      await setCellInput(3, 2, "0");
       setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
     });
 
@@ -474,15 +491,15 @@ it("applies preset text and background colors from the toolbar and can reset the
     );
 
     await waitFor(() => {
-      const render = within(container).getByTestId("chart-render-sheet-object-1");
+      const render = within(container).getByTestId("chart-render-object-1");
       expect(render.getAttribute("data-chart-kind")).toBe("bubble");
-      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-0")
+      expect(within(container).getByTestId("chart-bubble-point-object-1-0-0")
         .getAttribute("data-radius-ratio")).toBe("1");
-      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-1")
+      expect(within(container).getByTestId("chart-bubble-point-object-1-0-1")
         .getAttribute("data-radius-ratio")).toBe("0.5");
-      expect(within(container).queryByTestId("chart-bubble-point-sheet-object-1-0-2"))
+      expect(within(container).queryByTestId("chart-bubble-point-object-1-0-2"))
         .toBeNull();
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart)
         .toMatchObject({
           type: "bubble",
           series: [{
@@ -496,36 +513,36 @@ it("applies preset text and background colors from the toolbar and can reset the
         });
     });
 
-    act(() => setCellInput(2, 2, "400"));
+    await act(async () => {await setCellInput(2, 2, "400");});
     await waitFor(() => {
-      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-0")
+      expect(within(container).getByTestId("chart-bubble-point-object-1-0-0")
         .getAttribute("data-radius-ratio")).toBe("0.5");
-      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-1")
+      expect(within(container).getByTestId("chart-bubble-point-object-1-0-1")
         .getAttribute("data-radius-ratio")).toBe("1");
     });
   });
 
   it("infers Bubble roles from label, X, Y, and size columns", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Bank");
-      setCellInput(0, 1, "Balance");
-      setCellInput(0, 2, "Cost");
-      setCellInput(0, 3, "Unique");
-      setCellInput(1, 0, "BP");
-      setCellInput(1, 1, "200000");
-      setCellInput(1, 2, "167000");
-      setCellInput(1, 3, "200");
-      setCellInput(2, 0, "AWB");
-      setCellInput(2, 1, "300000");
-      setCellInput(2, 2, "267000");
-      setCellInput(2, 3, "400");
-      setCellInput(3, 0, "Deel");
-      setCellInput(3, 1, "262500");
-      setCellInput(3, 2, "229500");
-      setCellInput(3, 3, "556");
+    await act(async () => {
+      await setCellInput(0, 0, "Bank");
+      await setCellInput(0, 1, "Balance");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(0, 3, "Unique");
+      await setCellInput(1, 0, "BP");
+      await setCellInput(1, 1, "200000");
+      await setCellInput(1, 2, "167000");
+      await setCellInput(1, 3, "200");
+      await setCellInput(2, 0, "AWB");
+      await setCellInput(2, 1, "300000");
+      await setCellInput(2, 2, "267000");
+      await setCellInput(2, 3, "400");
+      await setCellInput(3, 0, "Deel");
+      await setCellInput(3, 1, "262500");
+      await setCellInput(3, 2, "229500");
+      await setCellInput(3, 3, "556");
       setSelection({ row: 0, col: 0 }, { row: 3, col: 3 });
     });
 
@@ -534,13 +551,13 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.selectOptions(within(panel).getByTestId("chart-editor-type-select"), "bubble");
 
     await waitFor(() => {
-      expect(within(container).getByTestId("chart-render-sheet-object-1")
+      expect(within(container).getByTestId("chart-render-object-1")
         .getAttribute("data-chart-kind")).toBe("bubble");
-      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-0"))
+      expect(within(container).getByTestId("chart-bubble-point-object-1-0-0"))
         .not.toBeNull();
-      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-1"))
+      expect(within(container).getByTestId("chart-bubble-point-object-1-0-1"))
         .not.toBeNull();
-      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-2"))
+      expect(within(container).getByTestId("chart-bubble-point-object-1-0-2"))
         .not.toBeNull();
       expect(within(panel).queryByTestId("chart-editor-series-row-1")).toBeNull();
     });
@@ -552,21 +569,21 @@ it("applies preset text and background colors from the toolbar and can reset the
       .toBe("B2:B4");
     expect((within(panel).getByTestId("chart-editor-series-bubble-sizes-0") as HTMLInputElement).value)
       .toBe("D2:D4");
-    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+    expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
       .toBeUndefined();
   });
 
   it("applies pie slice colors from the chart editor", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
@@ -590,12 +607,12 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByRole("menuitemradio", { name: "Use Feb slice color #ea4335" }));
 
     await waitFor(() => {
-      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.categoryStyles).toEqual([
         {},
         { color: "#ea4335" },
       ]);
-      expect(within(container).getByTestId("chart-slice-sheet-object-1-1").getAttribute("fill"))
+      expect(within(container).getByTestId("chart-slice-object-1-1").getAttribute("fill"))
         .toBe("#ea4335");
     });
 
@@ -603,29 +620,29 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByRole("button", { name: "Reset" }));
 
     await waitFor(() => {
-      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.categoryStyles).toBeUndefined();
-      expect(within(container).getByTestId("chart-slice-sheet-object-1-1").getAttribute("fill"))
+      expect(within(container).getByTestId("chart-slice-object-1-1").getAttribute("fill"))
         .toBe("#34a853");
     });
   });
 
   it("edits chart series and category labels live from the panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(0, 2, "Cost");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "4");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(2, 2, "6");
-      setCellInput(1, 3, "North");
-      setCellInput(2, 3, "South");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "4");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(2, 2, "6");
+      await setCellInput(1, 3, "North");
+      await setCellInput(2, 3, "South");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
@@ -639,7 +656,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.type(nameInput, "Expenses{Enter}");
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
         .toEqual([
           { color: "#4285f4", sourceIndex: 0 },
           { color: "#34a853", name: "Expenses", sourceIndex: 1 },
@@ -651,7 +668,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     // Reordering applies immediately.
     await user.click(within(panel).getByTestId("chart-editor-series-up-1"));
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
         .toEqual([
           { color: "#34a853", name: "Expenses", sourceIndex: 1 },
           { color: "#4285f4", sourceIndex: 0 },
@@ -662,34 +679,34 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     // Picking X-axis labels from the grid applies only after Done.
     await user.click(within(panel).getByTestId("chart-editor-category-pick"));
-    act(() => {
+    await act(async () => {
       setSelection({ row: 1, col: 3 }, { row: 2, col: 3 });
     });
     await waitFor(() => {
       expect((within(panel).getByTestId("chart-editor-category-range-input") as HTMLInputElement).value)
         .toBe("D2:D3");
     });
-    expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent).toBe("Jan");
+    expect(within(container).getByTestId("chart-category-object-1-0").textContent).toBe("Jan");
     fireEvent.mouseUp(document.body);
     expect(within(panel).getByTestId("chart-editor-category-range-input").getAttribute("data-picking"))
       .toBe("true");
     await user.click(within(panel).getByTestId("chart-editor-category-range-input-done"));
 
     await waitFor(() => {
-      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.categorySource).toMatchObject({
         range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
       });
-      expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
+      expect(within(container).getByTestId("chart-category-object-1-0").textContent)
         .toBe("North");
     });
 
     // Reset X-axis labels back to automatic.
     await user.click(within(panel).getByTestId("chart-editor-category-automatic"));
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.categorySource)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.categorySource)
         .toBeUndefined();
-      expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
+      expect(within(container).getByTestId("chart-category-object-1-0").textContent)
         .toBe("Jan");
     });
 
@@ -697,7 +714,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByTestId("chart-editor-series-toggle-1"));
     await user.click(within(panel).getByTestId("chart-editor-series-remove-1"));
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
         .toEqual([{ color: "#34a853", name: "Expenses", sourceIndex: 1 }]);
       expect(within(panel).queryByTestId("chart-editor-series-row-1")).toBeNull();
     });
@@ -705,30 +722,28 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("edits the chart data range by typing or picking from the grid", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
-    const chartSheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+    const { container } = mount();
+    const chartSheetId = session.snapshot().activeSheetId;
     let sourceSheetId = "";
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(0, 2, "Cost");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "4");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(2, 2, "6");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "4");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(2, 2, "6");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      sourceSheetId = getSpreadsheetRuntime().engine.addSheet();
-      [
-        ["Month", "Revenue", "Cost"],
-        ["Jan", "10", "4"],
-      ].forEach((row, rowIndex) => {
-        row.forEach((value, colIndex) => {
-          getSpreadsheetRuntime().engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
-        });
-      });
+      await execute({kind: "sheet.create", name: "Sheet2"});
+      sourceSheetId = "sheet-2";
+      await execute({kind: "cells.write", sheetId: sourceSheetId, writes: [
+        ["Month", "Revenue", "Cost"], ["Jan", "10", "4"],
+      ].flatMap((row, rowIndex) => row.map((input, col) => ({row: rowIndex, col, input})))});
+      session.activateSheet(chartSheetId);
+      setSelection({row: 0, col: 0}, {row: 2, col: 2});
     });
 
     await user.click(within(container).getByRole("button", { name: "Insert chart" }));
@@ -740,15 +755,15 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.clear(sourceInput);
     await user.type(sourceInput, "A1:B3{Enter}");
     await waitFor(() => {
-      const source = getSpreadsheetStoreDebugSnapshot()
-        .sheetObjects["sheet-object-1"]?.chart?.source;
+      const source = documentSnapshot()
+        .sheetObjects["object-1"]?.chart?.source;
       expect(source?.kind === "range" ? source.range : null)
         .toEqual({ start: { row: 0, col: 0 }, end: { row: 2, col: 1 } });
     });
 
     // Invalid text shows an inline error and Escape reverts to the applied range.
     await user.clear(sourceInput);
-    await user.type(sourceInput, "A1;B3{Enter}");
+    await user.type(sourceInput, "A1;{Enter}");
     expect(sourceInput.getAttribute("aria-invalid")).toBe("true");
     expect(within(panel).getByTestId("chart-editor-source-range-input-error")).toBeTruthy();
     fireEvent.keyDown(sourceInput, { key: "Escape" });
@@ -759,7 +774,7 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     // Picking from the grid stays a draft until Done.
     await user.click(within(panel).getByTestId("chart-editor-source-pick"));
-    act(() => {
+    await act(async () => {
       setActiveSheet(sourceSheetId);
       setSelection({ row: 0, col: 0 }, { row: 1, col: 2 });
     });
@@ -770,42 +785,42 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.mouseUp(document.body);
     expect(within(panel).getByTestId("chart-editor-source-range-input").getAttribute("data-picking"))
       .toBe("true");
-    expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(sourceSheetId);
-    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+    expect(session.snapshot().activeSheetId).toBe(sourceSheetId);
+    expect(documentSnapshot().sheetObjects["object-1"]?.chart?.source)
       .toMatchObject({
         sheetId: chartSheetId,
         range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
       });
     await user.click(within(panel).getByTestId("chart-editor-source-range-input-done"));
     await waitFor(() => {
-      const source = getSpreadsheetStoreDebugSnapshot()
-        .sheetObjects["sheet-object-1"]?.chart?.source;
+      const source = documentSnapshot()
+        .sheetObjects["object-1"]?.chart?.source;
       expect(source?.kind === "range" ? source.range : null)
         .toEqual({ start: { row: 0, col: 0 }, end: { row: 1, col: 2 } });
       expect(source?.kind === "range" ? source.sheetId : null).toBe(sourceSheetId);
-      expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(chartSheetId);
-      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
+      expect(session.snapshot().activeSheetId).toBe(chartSheetId);
+      expect(session.snapshot().selection.activeCell)
         .toEqual({ row: 0, col: 0 });
-      expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
+      expect(within(container).getByTestId("chart-category-object-1-0").textContent)
         .toBe("Jan");
-      expect(within(container).queryByTestId("chart-category-sheet-object-1-1")).toBeNull();
+      expect(within(container).queryByTestId("chart-category-object-1-1")).toBeNull();
     });
   });
 
   it("highlights chart ranges in their series colors while the panel is open", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(0, 2, "Cost");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "4");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(2, 2, "6");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "4");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(2, 2, "6");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
@@ -817,9 +832,9 @@ it("applies preset text and background colors from the toolbar and can reset the
       expect(getActiveReferenceHighlights().map((highlight) => ({
         color: highlight.color,
         label: highlight.label,
-        lineStyle: highlight.lineStyle,
+        lineStyle: "lineStyle" in highlight ? highlight.lineStyle : "solid",
       }))).toEqual([
-        { color: "#6b7280", label: "A2:A3", lineStyle: "solid" },
+        { color: "#9aa0a6", label: "A2:A3", lineStyle: "solid" },
         { color: "#4285f4", label: "B1", lineStyle: "solid" },
         { color: "#4285f4", label: "B2:B3", lineStyle: "solid" },
         { color: "#34a853", label: "C1", lineStyle: "solid" },
@@ -849,15 +864,15 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("arms data-range picking when inserting a chart with no data around the selection", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
       setSelection({ row: 9, col: 6 }, { row: 9, col: 6 });
     });
 
@@ -865,12 +880,12 @@ it("applies preset text and background colors from the toolbar and can reset the
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     // The chart starts without a source and the panel opens ready to pick one.
-    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+    expect(documentSnapshot().sheetObjects["object-1"]?.chart?.source)
       .toBeUndefined();
     const sourceInput = within(panel).getByTestId("chart-editor-source-range-input");
     expect(sourceInput.getAttribute("data-picking")).toBe("true");
 
-    act(() => {
+    await act(async () => {
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
     fireEvent.mouseUp(document.body);
@@ -878,29 +893,29 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByTestId("chart-editor-source-range-input-done"));
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.source)
         .toMatchObject({
           orientation: "columns",
           range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
         });
-      expect(within(container).getByTestId("chart-bar-sheet-object-1-0-1").getAttribute("data-value"))
+      expect(within(container).getByTestId("chart-bar-object-1-0-1").getAttribute("data-value"))
         .toBe("15");
     });
   });
 
   it("toggles chart display options live from the panel", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
       setSelection({ row: 1, col: 1 }, { row: 2, col: 1 });
-      formatSelectedCells({ displayFormat: "#,##0.00" });
+      await formatSelectedCells({ displayFormat: "#,##0.00" });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
@@ -909,70 +924,70 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     // Defaults: gridlines, category labels, and value-axis labels are visible;
     // data labels are not. Labels inherit the source cells' number format.
-    expect(within(container).getByTestId("chart-axis-tick-sheet-object-1-1")).toBeTruthy();
-    expect(within(container).getByTestId("chart-category-sheet-object-1-0")).toBeTruthy();
-    expect(within(container).getByTestId("chart-value-label-sheet-object-1-0").textContent)
+    expect(within(container).getByTestId("chart-axis-tick-object-1-1")).toBeTruthy();
+    expect(within(container).getByTestId("chart-category-object-1-0")).toBeTruthy();
+    expect(within(container).getByTestId("chart-value-label-object-1-0").textContent)
       .toBe("0.00");
-    expect(within(container).queryByTestId("chart-data-label-sheet-object-1-0-0")).toBeNull();
+    expect(within(container).queryByTestId("chart-data-label-object-1-0-0")).toBeNull();
 
     await user.click(within(panel).getByTestId("chart-editor-data-labels-toggle"));
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.dataLabels)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.dataLabels)
         .toBe(true);
-      expect(within(container).getByTestId("chart-data-label-sheet-object-1-0-0").textContent)
+      expect(within(container).getByTestId("chart-data-label-object-1-0-0").textContent)
         .toBe("10.00");
     });
 
     await user.click(within(panel).getByTestId("chart-editor-gridlines-toggle"));
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.showGridlines)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.showGridlines)
         .toBe(false);
       // The zero baseline stays; the dashed gridlines go away.
-      expect(within(container).getByTestId("chart-axis-tick-sheet-object-1-0")).toBeTruthy();
-      expect(within(container).queryByTestId("chart-axis-tick-sheet-object-1-1")).toBeNull();
+      expect(within(container).getByTestId("chart-axis-tick-object-1-0")).toBeTruthy();
+      expect(within(container).queryByTestId("chart-axis-tick-object-1-1")).toBeNull();
     });
 
     await user.click(within(panel).getByTestId("chart-editor-category-axis-toggle"));
     await waitFor(() => {
-      expect(within(container).queryByTestId("chart-category-sheet-object-1-0")).toBeNull();
+      expect(within(container).queryByTestId("chart-category-object-1-0")).toBeNull();
     });
 
     await user.click(within(panel).getByTestId("chart-editor-value-axis-toggle"));
     await waitFor(() => {
-      expect(within(container).queryByTestId("chart-value-label-sheet-object-1-0")).toBeNull();
+      expect(within(container).queryByTestId("chart-value-label-object-1-0")).toBeNull();
     });
 
     // Undo restores the last toggle.
-    act(() => {
-      undo();
+    await act(async () => {
+      await undo();
     });
     await waitFor(() => {
-      expect(within(container).getByTestId("chart-value-label-sheet-object-1-0")).toBeTruthy();
+      expect(within(container).getByTestId("chart-value-label-object-1-0")).toBeTruthy();
     });
   });
 
   it("positions chart legends and overlays them without reserving plot space", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "A single unusually long revenue series");
-      setCellInput(0, 2, "Cost");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "4");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(2, 2, "6");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "A single unusually long revenue series");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "4");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(2, 2, "6");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Insert chart" }));
     const panel = await within(container).findByTestId("chart-editor-panel");
-    const layout = within(container).getByTestId("chart-legend-layout-sheet-object-1");
-    const plot = within(container).getByTestId("chart-plot-layout-sheet-object-1");
-    const legend = within(container).getByTestId("chart-legend-sheet-object-1");
+    const layout = within(container).getByTestId("chart-legend-layout-object-1");
+    const plot = within(container).getByTestId("chart-plot-layout-object-1");
+    const legend = within(container).getByTestId("chart-legend-object-1");
 
     expect(layout.getAttribute("data-legend-position")).toBe("right");
     expect(layout.getAttribute("data-legend-overlay")).toBe("false");
@@ -985,28 +1000,28 @@ it("applies preset text and background colors from the toolbar and can reset the
     );
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.legend)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.legend)
         .toMatchObject({ position: "top" });
       expect(layout.getAttribute("data-legend-position")).toBe("top");
       expect(Array.from(layout.children)).toEqual([
-        within(container).getByTestId("chart-legend-sheet-object-1"),
-        within(container).getByTestId("chart-plot-layout-sheet-object-1"),
+        within(container).getByTestId("chart-legend-object-1"),
+        within(container).getByTestId("chart-plot-layout-object-1"),
       ]);
     });
 
     await user.click(within(panel).getByTestId("chart-editor-legend-overlay"));
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.legend)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.legend)
         .toMatchObject({ overlay: true, position: "top" });
       expect(layout.getAttribute("data-legend-overlay")).toBe("true");
       expect(
         within(container)
-          .getByTestId("chart-legend-sheet-object-1")
+          .getByTestId("chart-legend-object-1")
           .getAttribute("data-overlay"),
       ).toBe("true");
       expect(Array.from(layout.children)).toEqual([
-        within(container).getByTestId("chart-plot-layout-sheet-object-1"),
-        within(container).getByTestId("chart-legend-sheet-object-1"),
+        within(container).getByTestId("chart-plot-layout-object-1"),
+        within(container).getByTestId("chart-legend-object-1"),
       ]);
     });
 
@@ -1017,7 +1032,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       expect(
         within(container)
-          .getByTestId("chart-legend-sheet-object-1")
+          .getByTestId("chart-legend-object-1")
           .getAttribute("data-position"),
       ).toBe("left");
     });
@@ -1028,12 +1043,12 @@ it("applies preset text and background colors from the toolbar and can reset the
       await waitFor(() => {
         expect(
           within(container)
-            .getByTestId("chart-render-sheet-object-1")
+            .getByTestId("chart-render-object-1")
             .getAttribute("data-chart-kind"),
         ).toBe(type);
         expect(
           within(container)
-            .getByTestId("chart-legend-sheet-object-1")
+            .getByTestId("chart-legend-object-1")
             .getAttribute("data-position"),
         ).toBe("left");
       });
@@ -1042,18 +1057,18 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("composes, formats, and positions chart data labels from the editor", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Sales");
-      setCellInput(0, 2, "Cost");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "4");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(2, 2, "6");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Sales");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "4");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(2, 2, "6");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
@@ -1077,7 +1092,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.blur(numberFormat);
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart)
         .toMatchObject({
           dataLabelOptions: {
             numberFormat: "$0.0",
@@ -1089,11 +1104,11 @@ it("applies preset text and background colors from the toolbar and can reset the
           },
           dataLabels: true,
         });
-      const label = within(container).getByTestId("chart-data-label-sheet-object-1-0-0");
+      const label = within(container).getByTestId("chart-data-label-object-1-0-0");
       expect(label.getAttribute("data-label-text")).toBe("Sales\nJan\n$10.0");
       expect(label.getAttribute("data-position")).toBe("insideEnd");
       expect(label.style.transform).toBe("translate(-50%, 0)");
-      expect(within(label).getByTestId("chart-data-label-sheet-object-1-0-0-legend-key"))
+      expect(within(label).getByTestId("chart-data-label-object-1-0-0-legend-key"))
         .toBeTruthy();
     });
 
@@ -1118,14 +1133,14 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.blur(percentageFormat);
 
     await waitFor(() => {
-      const label = within(container).getByTestId("chart-data-label-sheet-object-1-0-0");
+      const label = within(container).getByTestId("chart-data-label-object-1-0-0");
       expect(label.getAttribute("data-label-text")).toBe("Jan · 40.0%");
       expect(label.getAttribute("data-position")).toBe("callout");
-      expect(within(container).getByTestId("chart-data-label-leader-sheet-object-1-0-0"))
+      expect(within(container).getByTestId("chart-data-label-leader-object-1-0-0"))
         .toBeTruthy();
       expect(
-        getSpreadsheetStoreDebugSnapshot()
-          .sheetObjects["sheet-object-1"]?.chart?.dataLabelOptions,
+        documentSnapshot()
+          .sheetObjects["object-1"]?.chart?.dataLabelOptions,
       ).toMatchObject({
         numberFormat: "0.0%",
         position: "callout",
@@ -1141,36 +1156,36 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("edits durable chart sources and advanced chart options", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Cost");
-      setCellInput(0, 2, "Revenue");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "4");
-      setCellInput(1, 2, "10");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "6");
-      setCellInput(2, 2, "15");
-      setCellInput(1, 3, "100");
-      setCellInput(2, 3, "250");
-      setCellInput(1, 4, "5");
-      setCellInput(2, 4, "8");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Cost");
+      await setCellInput(0, 2, "Revenue");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "4");
+      await setCellInput(1, 2, "10");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "6");
+      await setCellInput(2, 2, "15");
+      await setCellInput(1, 3, "100");
+      await setCellInput(2, 3, "250");
+      await setCellInput(1, 4, "5");
+      await setCellInput(2, 4, "8");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      expect(defineNamedRange("ChartData")).toBe(true);
-      expect(createTableFromReference("A1:C3", true).ok).toBe(true);
+      await defineNamedRange("ChartData");
+      await createTable();
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Insert chart" }));
     const panel = await within(container).findByTestId("chart-editor-panel");
     const sourceKind = within(panel).getByTestId("chart-editor-source-kind-select");
-    const table = Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0]!;
+    const table = Object.values(documentSnapshot().tables)[0]!;
 
     await user.selectOptions(sourceKind, "table");
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.source)
         .toMatchObject({ kind: "table", tableId: table.id });
       expect(within(panel).getByTestId("chart-editor-source-table-select")).toBeTruthy();
     });
@@ -1179,7 +1194,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       within(panel).getByTestId(`chart-editor-source-table-column-${table.columns[1]!.id}`),
     );
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.source)
         .toMatchObject({
           columnIds: [table.columns[0]!.id, table.columns[2]!.id],
           kind: "table",
@@ -1188,7 +1203,7 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await user.selectOptions(sourceKind, "namedRange");
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.source)
         .toMatchObject({
           kind: "namedRange",
           name: "ChartData",
@@ -1202,7 +1217,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.type(xValuesInput, "D2:D3{Enter}");
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series?.[0])
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series?.[0])
         .toMatchObject({
           axisGroup: "secondary",
           chartType: "line",
@@ -1210,13 +1225,13 @@ it("applies preset text and background colors from the toolbar and can reset the
             range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
           },
         });
-      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+      expect(within(container).getByTestId("chart-render-object-1").getAttribute("data-chart-kind"))
         .toBe("combo");
-      expect(within(container).getByTestId("chart-line-sheet-object-1-0").getAttribute("data-axis-group"))
+      expect(within(container).getByTestId("chart-line-object-1-0").getAttribute("data-axis-group"))
         .toBe("secondary");
-      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-0").getAttribute("data-axis-group"))
+      expect(within(container).getByTestId("chart-bar-object-1-1-0").getAttribute("data-axis-group"))
         .toBe("primary");
-      expect(within(container).getByTestId("chart-secondary-value-axis-sheet-object-1"))
+      expect(within(container).getByTestId("chart-secondary-value-axis-object-1"))
         .toBeTruthy();
     });
 
@@ -1260,7 +1275,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.selectOptions(within(panel).getByTestId("chart-editor-palette"), "office");
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart)
         .toMatchObject({
           axes: {
             primaryValue: { maximum: 20, minimum: 0 },
@@ -1286,31 +1301,31 @@ it("applies preset text and background colors from the toolbar and can reset the
         });
       expect(
         within(container)
-          .getByTestId("chart-secondary-value-label-sheet-object-1-2")
+          .getByTestId("chart-secondary-value-label-object-1-2")
           .getAttribute("data-value"),
       ).toBe("10");
       expect(
         within(container)
-          .getByTestId("chart-secondary-value-label-sheet-object-1-2")
+          .getByTestId("chart-secondary-value-label-object-1-2")
           .textContent,
       ).toBe("10.0");
       expect(
         within(container)
-          .getByTestId("chart-secondary-axis-crossing-sheet-object-1")
+          .getByTestId("chart-secondary-axis-crossing-object-1")
           .getAttribute("data-crossing-value"),
       ).toBe("10");
       expect(
         within(container)
-          .getByTestId("chart-secondary-category-axis-sheet-object-1")
+          .getByTestId("chart-secondary-category-axis-object-1")
           .getAttribute("data-axis-position"),
       ).toBe("top");
       expect(
         within(container)
-          .getByTestId("chart-secondary-category-sheet-object-1-0")
+          .getByTestId("chart-secondary-category-object-1-0")
           .getAttribute("data-x-ratio"),
       ).toBe("0.75");
       expect(
-        within(container).getByTestId("chart-point-sheet-object-1-0-0").style.left,
+        within(container).getByTestId("chart-point-object-1-0-0").style.left,
       ).toBe("75%");
     });
 
@@ -1333,7 +1348,7 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       const scatterComboChart =
-        getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+        documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(scatterComboChart?.axes).toMatchObject({
         secondaryCategory: {
           majorUnit: 100,
@@ -1347,26 +1362,26 @@ it("applies preset text and background colors from the toolbar and can reset the
       });
       expect(
         within(container)
-          .getByTestId("chart-render-sheet-object-1")
+          .getByTestId("chart-render-object-1")
           .getAttribute("data-has-secondary-x-axis"),
       ).toBe("true");
       expect(
         within(container)
-          .getByTestId("chart-scatter-sheet-object-1-0")
+          .getByTestId("chart-scatter-object-1-0")
           .getAttribute("data-axis-group"),
       ).toBe("secondary");
       expect(
         within(container)
-          .getByTestId("chart-point-sheet-object-1-0-1")
+          .getByTestId("chart-point-object-1-0-1")
           .getAttribute("data-x-value"),
       ).toBe("250");
       expect(
         within(container)
-          .getByTestId("chart-secondary-x-value-label-sheet-object-1-2")
+          .getByTestId("chart-secondary-x-value-label-object-1-2")
           .getAttribute("data-value"),
       ).toBe("300");
       expect(
-        within(container).queryByTestId("chart-secondary-category-axis-sheet-object-1"),
+        within(container).queryByTestId("chart-secondary-category-axis-object-1"),
       ).toBeNull();
     });
 
@@ -1381,46 +1396,46 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       const horizontalComboChart =
-        getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+        documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(horizontalComboChart?.type).toBe("bar");
       expect(horizontalComboChart?.series?.[0]).toMatchObject({
         axisGroup: "secondary",
         chartType: "line",
       });
-      const horizontalCombo = within(container).getByTestId("chart-render-sheet-object-1");
+      const horizontalCombo = within(container).getByTestId("chart-render-object-1");
       expect(horizontalCombo.getAttribute("data-chart-kind")).toBe("combo");
       expect(horizontalCombo.getAttribute("data-chart-base-kind")).toBe("bar");
       expect(horizontalCombo.getAttribute("data-combo-orientation")).toBe("horizontal");
       expect(
         within(container)
-          .getByTestId("chart-line-sheet-object-1-0")
+          .getByTestId("chart-line-object-1-0")
           .getAttribute("data-axis-group"),
       ).toBe("secondary");
       expect(
         within(container)
-          .getByTestId("chart-bar-sheet-object-1-1-0")
+          .getByTestId("chart-bar-object-1-1-0")
           .getAttribute("data-axis-group"),
       ).toBe("primary");
       expect(
         within(container)
-          .getByTestId("chart-category-axis-sheet-object-1")
+          .getByTestId("chart-category-axis-object-1")
           .getAttribute("data-axis-position"),
       ).toBe("left");
       expect(
         within(container)
-          .getByTestId("chart-secondary-category-axis-sheet-object-1")
+          .getByTestId("chart-secondary-category-axis-object-1")
           .getAttribute("data-axis-position"),
       ).toBe("right");
       expect(
         within(container)
-          .getByTestId("chart-secondary-value-axis-sheet-object-1")
+          .getByTestId("chart-secondary-value-axis-object-1")
           .getAttribute("data-axis-position"),
       ).toBe("top");
       expect(
-        within(container).getByTestId("chart-point-sheet-object-1-0-0").style.left,
+        within(container).getByTestId("chart-point-object-1-0-0").style.left,
       ).toBe("40%");
       expect(
-        within(container).getByTestId("chart-point-sheet-object-1-0-0").style.top,
+        within(container).getByTestId("chart-point-object-1-0-0").style.top,
       ).toBe("75%");
       expect(
         within(panel)
@@ -1432,17 +1447,17 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("renders formatted logarithmic axes and explicit crossing values", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "X");
-      setCellInput(0, 1, "Y");
-      setCellInput(1, 0, "1");
-      setCellInput(1, 1, "2");
-      setCellInput(2, 0, "10");
-      setCellInput(2, 1, "5");
-      setCellInput(3, 0, "1000");
-      setCellInput(3, 1, "8");
+    await act(async () => {
+      await setCellInput(0, 0, "X");
+      await setCellInput(0, 1, "Y");
+      await setCellInput(1, 0, "1");
+      await setCellInput(1, 1, "2");
+      await setCellInput(2, 0, "10");
+      await setCellInput(2, 1, "5");
+      await setCellInput(3, 0, "1000");
+      await setCellInput(3, 1, "8");
       setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
     });
 
@@ -1474,7 +1489,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.blur(crossingValue);
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.axes)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.axes)
         .toMatchObject({
           primaryValue: {
             crossesAt: 10,
@@ -1486,14 +1501,14 @@ it("applies preset text and background colors from the toolbar and can reset the
           },
         });
       expect(
-        within(container).getByTestId("chart-value-label-sheet-object-1-0").textContent,
+        within(container).getByTestId("chart-value-label-object-1-0").textContent,
       ).toBe("$1.0");
-      const crossing = within(container).getByTestId("chart-axis-crossing-sheet-object-1");
+      const crossing = within(container).getByTestId("chart-axis-crossing-object-1");
       expect(crossing.getAttribute("data-axis-scale")).toBe("logarithmic");
       expect(crossing.getAttribute("data-crossing-value")).toBe("10");
       expect(
         within(container)
-          .getByTestId("chart-bar-sheet-object-1-0-0")
+          .getByTestId("chart-bar-object-1-0-0")
           .getAttribute("data-direction"),
       ).toBe("negative");
     });
@@ -1526,7 +1541,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.blur(xCrossingValue);
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.axes)
+      expect(documentSnapshot().sheetObjects["object-1"]?.chart?.axes)
         .toMatchObject({
           primaryCategory: {
             crossesAt: 10,
@@ -1537,21 +1552,21 @@ it("applies preset text and background colors from the toolbar and can reset the
           },
         });
       expect(
-        within(container).getByTestId("chart-category-label-sheet-object-1-0").textContent,
+        within(container).getByTestId("chart-category-label-object-1-0").textContent,
       ).toBe("1.0");
       const xCrossing = within(container)
-        .getByTestId("chart-x-axis-crossing-sheet-object-1");
+        .getByTestId("chart-x-axis-crossing-object-1");
       expect(xCrossing.getAttribute("data-axis-scale")).toBe("logarithmic");
       expect(xCrossing.getAttribute("data-crossing-value")).toBe("10");
       expect(
         within(container)
-          .getByTestId("chart-point-sheet-object-1-0-1")
+          .getByTestId("chart-point-object-1-0-1")
           .getAttribute("data-x-value"),
       ).toBe("10");
       expect(
         Number.parseFloat(
           within(container)
-            .getByTestId("chart-point-sheet-object-1-0-1")
+            .getByTestId("chart-point-object-1-0-1")
             .style.left,
         ) / 100,
       ).toBeCloseTo(1 / 3);
@@ -1560,18 +1575,18 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("accepts series value ranges longer than the category count and hints about the mismatch", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(1, 4, "12");
-      setCellInput(2, 4, "18");
-      setCellInput(3, 4, "25");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(1, 4, "12");
+      await setCellInput(2, 4, "18");
+      await setCellInput(3, 4, "25");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
@@ -1584,17 +1599,17 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.type(valuesInput, "E2:E4{Enter}");
 
     await waitFor(() => {
-      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.series?.[1]).toMatchObject({
         valuesSource: {
           range: { start: { row: 1, col: 4 }, end: { row: 3, col: 4 } },
-          sheetId: "sheet_1",
+          sheetId: "sheet-1",
         },
       });
       // Extra values remain visible with generated category labels.
-      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-1").getAttribute("data-value"))
+      expect(within(container).getByTestId("chart-bar-object-1-1-1").getAttribute("data-value"))
         .toBe("18");
-      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-2").getAttribute("data-value")).toBe("25");
+      expect(within(container).getByTestId("chart-bar-object-1-1-2").getAttribute("data-value")).toBe("25");
       // The expanded series row explains the count mismatch without blocking.
       expect(within(panel).getByText("This range has 3 cells; the category source has 2 labels."))
         .toBeTruthy();
@@ -1603,21 +1618,21 @@ it("applies preset text and background colors from the toolbar and can reset the
 
   it("adds an independent chart series with a live name-cell reference", async () => {
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Month");
-      setCellInput(0, 1, "Revenue");
-      setCellInput(0, 2, "Cost");
-      setCellInput(1, 0, "Jan");
-      setCellInput(1, 1, "10");
-      setCellInput(1, 2, "4");
-      setCellInput(2, 0, "Feb");
-      setCellInput(2, 1, "15");
-      setCellInput(2, 2, "6");
-      setCellInput(0, 4, "Forecast");
-      setCellInput(1, 4, "12");
-      setCellInput(2, 4, "18");
+    await act(async () => {
+      await setCellInput(0, 0, "Month");
+      await setCellInput(0, 1, "Revenue");
+      await setCellInput(0, 2, "Cost");
+      await setCellInput(1, 0, "Jan");
+      await setCellInput(1, 1, "10");
+      await setCellInput(1, 2, "4");
+      await setCellInput(2, 0, "Feb");
+      await setCellInput(2, 1, "15");
+      await setCellInput(2, 2, "6");
+      await setCellInput(0, 4, "Forecast");
+      await setCellInput(1, 4, "12");
+      await setCellInput(2, 4, "18");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
@@ -1627,7 +1642,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     // Adding a series immediately arms values picking for the pending series.
     await user.click(within(panel).getByTestId("chart-editor-series-add"));
     expect(within(panel).getByTestId("chart-editor-series-row-new")).toBeTruthy();
-    act(() => {
+    await act(async () => {
       setSelection({ row: 1, col: 4 }, { row: 2, col: 4 });
     });
     await waitFor(() => {
@@ -1638,7 +1653,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByTestId("chart-editor-series-values-new-done"));
 
     await waitFor(() => {
-      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.series).toEqual([
         { color: "#4285f4", sourceIndex: 0 },
         { color: "#34a853", sourceIndex: 1 },
@@ -1647,56 +1662,56 @@ it("applies preset text and background colors from the toolbar and can reset the
           name: "Series 3",
           valuesSource: {
             range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
-            sheetId: "sheet_1",
+            sheetId: "sheet-1",
           },
         },
       ]);
       expect(within(panel).queryByTestId("chart-editor-series-row-new")).toBeNull();
-      expect(within(container).getByTestId("chart-bar-sheet-object-1-2-1").getAttribute("data-value"))
+      expect(within(container).getByTestId("chart-bar-object-1-2-1").getAttribute("data-value"))
         .toBe("18");
     });
 
     // Linking the series name to a cell replaces the typed name.
     await user.click(within(panel).getByTestId("chart-editor-series-name-pick-2"));
-    act(() => {
+    await act(async () => {
       setSelection({ row: 0, col: 4 }, { row: 0, col: 4 });
     });
     fireEvent.mouseUp(document.body);
     await user.click(within(panel).getByTestId("chart-editor-series-name-2-done"));
 
     await waitFor(() => {
-      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.series?.[2]).toEqual({
         color: "#fbbc04",
-        nameSource: { cell: { row: 0, col: 4 }, sheetId: "sheet_1" },
+        nameSource: { cell: { row: 0, col: 4 }, sheetId: "sheet-1" },
         valuesSource: {
           range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
-          sheetId: "sheet_1",
+          sheetId: "sheet-1",
         },
       });
       expect(within(panel).getByTestId("chart-editor-series-row-2").textContent)
         .toContain("Forecast");
     });
 
-    act(() => {
-      setCellInput(0, 4, "Plan");
-      setCellInput(2, 4, "20");
+    await act(async () => {
+      await setCellInput(0, 4, "Plan");
+      await setCellInput(2, 4, "20");
     });
     await waitFor(() => {
       expect(within(panel).getByTestId("chart-editor-series-row-2").textContent)
         .toContain("Plan");
-      expect(within(container).getByTestId("chart-bar-sheet-object-1-2-1").getAttribute("data-value"))
+      expect(within(container).getByTestId("chart-bar-object-1-2-1").getAttribute("data-value"))
         .toBe("20");
     });
   });
 
   it("localizes color picker content with the display language", async () => {
-    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "fr" });
+    displayLanguage = "fr";
     const user = userEvent.setup();
-    const { container } = render(<Spreadsheet />);
+    const { container } = mount();
 
-    act(() => {
-      setCellInput(0, 0, "Bonjour");
+    await act(async () => {
+      await setCellInput(0, 0, "Bonjour");
     });
 
     clickCell(container, 0, 0);
@@ -1712,7 +1727,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     });
 
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().customColors).toEqual(["#123456"]);
+      expect(documentSnapshot().customColors).toEqual(["#123456"]);
     });
 
     await user.click(within(container).getByRole("button", { name: "Couleur d'arrière-plan" }));

@@ -26,3 +26,19 @@ it("closes semantic access to removed owners and safely releases an already disp
   expect(await editor.dispatchRuleCommand({kind: "clearAllConditionalFormatRules"})).toBe(false);
   session.dispose(); expect(() => editor.dispose()).not.toThrow();
 });
+
+it("authors new rules at highest priority and exposes only panel-relevant selection changes", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), editor = createWorkbookConditionalFormatEditor(session);
+  await session.pasteText("9");
+  await editor.dispatchRuleCommand({kind: "addConditionalFormatRule", condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bgColor: "#0000ff"}});
+  const before = session.snapshot().workbook.document();
+  await editor.dispatchRuleCommand({kind: "addConditionalFormatRule", condition: {type: "cellValue", operator: "greaterThan", value: 3}, format: {bgColor: "#ff0000"}, stopIfTrue: true});
+  const after = session.snapshot().workbook.document(), panel = editor.readPanel();
+  expect(panel?.allRules.map(rule => rule.id)).toEqual(["rule-2", "rule-1"]);
+  expect(session.snapshot().workbook.format("sheet-1", {row: 0, col: 0}).format?.bgColor).toBe("#ff0000");
+  session.goTo("B1"); expect(editor.readPanel()).toEqual(panel);
+  expect(editor.read()?.selectionRangeText).toBe("B1");
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  editor.dispose(); session.dispose();
+});

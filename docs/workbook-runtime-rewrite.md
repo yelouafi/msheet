@@ -12377,3 +12377,327 @@ An initial performance probe exposed excessive full-cell presentation reads. Opt
 Validation passes **3,813 runtime tests / 781 files**, a final **11-test** resolver/filter run after cancellation-lifetime changes, **516 renderer tests / 111 files**, **1,674 session tests / 230 files**, and **927 app tests / 132 files**. Runtime (including parity typing), session, renderer and app builds pass. The compiled browser release group passes **63 cases / 513 assertions**, including real wrapped-row measurement, one save, editor geometry and exact undo/redo/reload. A separate **one-case / 13-assertion** run captured `.tmp/workbook-automatic-row-height-browser.png`; visual inspection confirms all four text lines fit the expanded row. Repository checks retain **871/871** reviewed baseline mappings. The strictly enumerated public facade tests were reviewed for the new host lease; existing privacy, detached-call and ownership assertions remain. Production JavaScript gzip is **1,097,988 bytes**, an intentional **3,643-byte** increase; the total ceiling is **1,099,000**, with all other ceilings unchanged.
 
 Scope remains explicit: attaching the resolver affects subsequent prepared commands. Initial/imported content without measured dimensions and later browser font-loading reflow still need lifecycle coverage and implementation; no initial-load normalization is claimed here. Saved actual row heights are durable, while the automatic minimum provenance is process-local (as the former renderer map was), so reflow below a previously saved automatic height after reopen is also not proven. These follow-ups, remaining legacy UI retirement, broad responsiveness and memory attribution keep the end-product goal open. No whole-root or all-browser-group rerun is claimed for this increment.
+
+### Increment 458 — multiline height respects manual minima
+
+A renderer regression reproduced two sizing defects: two lines in a manually sized 60px row incorrectly grew to 80px, and lone carriage returns were identified as multiline candidates but not counted as line breaks. Automatic sizing now compares the full text height (line count × line height + vertical padding) with the manual minimum. Three default-font lines require 64px; clearing back to one line restores the 60px minimum. Canvas drawing and row sizing share hard-line splitting, preserving LF, CRLF, lone CR and empty lines in wrap, clip and overflow modes.
+
+The three sizing regressions failed before the fix. Final validation passes 523 renderer tests across 112 files, renderer and app builds, repository checks with 871/871 reviewed mappings, and the unchanged bundle limits (1,097,968 JavaScript gzip bytes). The complete app suite also passes; detailed output is retained in `.tmp/multiline-minimum-app-tests.log`. No new browser run or memory/performance measurement is claimed. Initial/imported-content measurement, font-loading reflow, durable automatic-size provenance, remaining legacy retirement and broader performance/memory acceptance remain open.
+
+### Increment 459 — preserve exact history while composing refresh transitions
+
+Lifecycle inspection confirmed that an ordinary row-height refresh would become an extra user undo step, while silently replacing current state would stale existing exact history capabilities. Added private `VersionStore.composeHistory` infrastructure to combine a connected sequence of existing forward/reverse capabilities into a single exact transition. It publishes nothing during composition, preserves all original handles and retained snapshots, rejects empty/foreign/disconnected chains, and retains only endpoint states. Restoring the composed capability uses the existing atomic publication path. This permits a later session integration to fold a refresh into adjacent undo/redo transitions without rewriting original history or publishing intermediate states.
+
+Five new tests cover atomic restoration, original-handle reuse, reverse refresh compensation at the redo boundary, invalid/stale/foreign chains, caller-array independence and nested composition. The complete runtime suite passes 3,818 tests across 781 files (`.tmp/history-composition-tests.log`); runtime and app builds, repository checks (871/871 reviewed mappings), diff checks and unchanged bundle limits pass. JavaScript gzip is 1,098,135 bytes. No app test or browser rerun is claimed for this private infrastructure change; app tests last passed in increment 458.
+
+This is a prerequisite only: no public runtime API or session/browser lifecycle invokes composition yet. Next integrate a trusted, cancellable measurement refresh with session history composition, preserving selection history and both undo/redo branches, then connect initial mount and document-font changes and verify real-browser save/history behavior. Automatic sizing after reopening, remaining legacy retirement and broader performance/memory gates remain open. Existing native-format compatibility exclusions remain in force.
+
+### Increment 460 — initial and font-triggered row measurement lifecycle
+
+The current grid now requests a cancellable, trusted dimension refresh on mount and document-font changes. Existing/imported wrapped content is measured without waiting for an edit. Runtime validates dimensions against a retained candidate, re-prepares stale work, preserves formula/copy/provenance ownership, and suppresses publication when dimensions are unchanged. Serialized commands cannot forge refresh authority. Individual tickets cancel only their own refresh; grid cleanup cancels its outstanding request. Maintenance is excluded from the pending-user-command count: the first full app run exposed three menus being dismissed by a no-op initial measurement, and all three unchanged cases pass after that separation.
+
+Session history composes the refresh with adjacent undo and redo capabilities, retaining selection checkpoints and both branches. Original capabilities and previously returned snapshots retain their exact meanings. Initial normalization creates no user undo entry. Refresh-only revision sequences preserve captured cell-edit guards; authored changes and restoration end those sequences. An active editor draft remains valid through reflow. Tests also hold an edit's old measurement across a refresh and verify that the re-prepared edit wins over late obsolete output.
+
+The real browser exposed a font-event difference: loading began and `document.fonts.ready` resolved without a `loadingdone` notification. The existing font observer now awaits the fresh readiness promise on every `loading` event as well as observing completion/error events. A 75ms-delayed CSS webfont fixture exercises actual browser loading and changed glyph widths; the tiny original font and its FontTools generator are retained under `apps/msheet/tests/webview/fixtures/`. No system font or third-party glyph data is required. Cleanup of a pending readiness callback is covered by the DOM test.
+
+Validation: 3,822 runtime tests / 781 files, 1,677 session tests / 231 files, and 928 app tests / 133 files pass. After the final readiness fallback, the affected grid/lifecycle run passes 46 tests / two files. Runtime (including parity types), session and app builds pass. The complete compiled release group passes 64 cases / 523 assertions (`.tmp/reflow-browser-all.log`): initial normalization and real font reflow each save dimensions with no undo entry; the font change adds exactly one save; a subsequent edit retains exact saved undo/redo. Existing wrap edits still publish/save once. `.tmp/workbook-font-reflow-browser.png` was inspected and shows all eight lines inside the expanded row. Repository checks retain 871/871 reviewed mappings; the explicit facade additions were reviewed without removing privacy or ownership assertions. JavaScript gzip is 1,098,961 bytes, within the unchanged 1,099,000-byte ceiling. No whole-root or all-browser-group pass is claimed.
+
+Remaining lifecycle limitations are explicit. History restoration is still exact: undoing to a state measured with an earlier font restores those earlier dimensions; an atomic current-font remeasurement of restoration targets is not implemented. Saved actual heights remain durable but their automatic minimum provenance is process-local, so shrinking below a previously saved automatic height after reopen is still unresolved. Address these without extra user undo steps or intermediate durable publications. Remaining legacy retirement and broad performance/memory acceptance also remain open; this increment does not complete the end-product goal.
+
+### Increment 461 — atomic current-font geometry during undo and redo
+
+Session undo/redo now measures the historical target before one publication. The version store seals an exact restoration target and validates the preparation's owner and base at publication. A refreshed target produces a connecting history capability without ever publishing the unmeasured intermediate state; the session uses that capability to reconnect both adjacent timeline branches and their selection checkpoints. Original handles and retained snapshots are unchanged. The public runtime's plain `restore` remains exact; the distinct `restoreWithRowHeightRefresh` operation supplies the session's measurement-aware behavior. Target formula environments, worksheet-copy origins and automatic-height minima are taken from the historical target rather than the departing state.
+
+Held-measurement regressions prove that current content remains visible until restoration is complete, and that cancellation, invalid measurement and a competing authored edit cannot publish the target. Store tests cover owner/version guards, consumed preparations, unchanged-target identity and connected history composition. The existing session and DOM font tests now compare all restored data while explicitly expecting dimensions measured with the current font. This closes the earlier-font history limitation recorded in increment 460.
+
+Validation passes 3,829 runtime tests / 782 files, 1,677 session tests / 231 files, 928 app tests / 133 files, and the complete compiled release group with 65 cases / 530 assertions. Runtime (including parity typing), session and app builds, repository checks with 871/871 reviewed mappings, and diff checks pass. The added browser case makes an edit before a real CSS font finishes loading, then verifies that undo restores the longer text at its larger current-font height in exactly one save, with no further undo entry. Redo restores the complete edited document in one save. `.tmp/workbook-undo-font-reflow-browser.png` was inspected: all eight text lines fit, Undo is disabled, and Redo remains enabled.
+
+The reproducible cancellation probe now accepts both `edit` and `restore`. In separate Bun 1.3.12 processes, each retains an unresolved host promise and cancellation probe while the canceled/disposed implementation WeakRef clears after 20 full collections across task boundaries. Raw observations and source hashes are in `packages/workbook-runtime/benchmarks/row-height-cancellation-2026-09-19.json`. This scoped reachability evidence does not close the broader application-memory gate.
+
+Atomic measured restoration adds 481 gzip bytes over increment 460, for 1,099,442 total JavaScript gzip bytes. The total ceiling is deliberately raised from 1,099,000 to 1,100,000 for this lifecycle feature; every other ceiling remains unchanged. No whole-root or all-browser-group rerun is claimed. Automatic-height minimum provenance remains process-local, so shrinking below a saved automatic height after reopening still requires implementation. Legacy retirement and broader responsiveness/memory acceptance remain open.
+
+### Increment 462 — save/reopen automatic row minima
+
+Automatic-height minima are now immutable retained workbook results, validated and persisted in native v2 documents. Runtime-owned manual-intent handling and whole-row rebasing work without a measurement host; same-size manual adoption is durable and undoable. The renderer receives records in candidate coordinates. Native files preserve the minimum; XLSX keeps the current height and reports the minimum loss explicitly.
+
+The new compiled browser case proves save/reload followed by shrink back to a 40-pixel manual minimum, then exact saved undo/redo with one publication/save each. All 66 release cases / 540 assertions pass, alongside full runtime (3,837), session (1,677), renderer (523), native (91), bridge (127) and app (928) tests; two additional headless batch regressions pass in the focused ten-case suite. Relevant builds and repository checks pass with 871/871 reviewed mappings. JavaScript gzip is 1,100,136 bytes; the documented ceiling is now 1,101,000. See increment 462 in the cutover audit for evidence and scope.
+
+Next: audit minimum ownership through sheet duplication and dimension-copy/row-transfer commands, including ordered batches. Native reload is closed; legacy retirement and broader responsiveness/memory acceptance remain open. The overall rewrite goal remains active.
+
+### Increment 463 — ordered row-minimum ownership and sheet copies
+
+Automatic row minima now update inside dimension, whole-row splice, sheet-delete and sheet-copy operations. This replaces the end-of-command metadata scan, so ordered batches copy the current minimum and a subsequent edit affects only its intended sheet. New headless cases cover native load and exact undo/redo; renderer/session tests cover shrinking a copied sheet independently. Range-copy/move tests verify that row minima remain attached to destination dimensions, matching the explicit exclusion of row heights from selected-data captures.
+
+Session (1,677), renderer (526), repository checks (871/871 reviewed mappings), runtime/app builds and all 66 compiled release cases / 540 assertions pass. JavaScript gzip is 1,099,920 bytes, 216 bytes below increment 462, within the unchanged ceiling. The cutover audit records the complete runtime verification and initial timeout reruns. The next retirement work is the seven remaining file/hyperlink cases on the legacy host; broader acceptance/performance/memory gates remain open.
+
+### Increment 464 — retire legacy file/print/layout suite
+
+The final seven file and hyperlink scenarios now use the real current app mount, native/XLSX adapters and current autosave, with guards against legacy engine/store imports. Original scenario names and semantic assertions remain. The old `Spreadsheet.files-print-layout.dom.test.tsx` is deleted and the legacy import inventory regenerated. Download names now match the header's localized untitled name, covered in English and French.
+
+Validation passes 928 app tests / 133 files, the final focused seven-case suite, build/type checks, repository checks with 871/871 mappings, and both affected compiled groups (71 cases / 634 assertions). JavaScript gzip is 1,099,930 bytes within unchanged budgets. Six other legacy-host DOM suites remain: charts, conditional formatting, grid/data, formula/formatting, Pivot and shell/validation. Their migration and the broader acceptance/performance/memory gates remain open.
+
+
+### Increment 465 — retire legacy chart suite
+
+All 21 former chart/color scenarios now exercise the current workspace with legacy-import guards; the old chart suite is deleted. Migration restored toolbar color pickers, fixed independent chart style edits losing fields under asynchronous publication, and cleaned empty pie-category style records on reset. The editor queue preserves external stale checks and invalidates captured series indexes after source/series mutations.
+
+Session tests pass 1,681 / 231 files and app tests pass 929 / 133 files; migrated chart and color regressions, app build/type checks, repository checks (871/871 mappings), and compiled release/chart groups (71 cases / 706 assertions) pass. Visible browser color-menu geometry was verified and its screenshot inspected. JavaScript gzip is 1,100,793 bytes within unchanged limits. See increment 465 in the cutover audit for contracts and validation scope. Five legacy-host DOM suites plus legacy package removal and broader acceptance/performance/memory work remain; the overall goal stays active.
+
+
+### Increment 466 — retire legacy conditional-format suite
+
+All 46 conditional-format scenarios now exercise the current workspace and current format readers, retaining actual canvas, rule management, localization, Pivot scope and grid-reference assertions. Legacy import guards are active and the old suite is deleted. Rule creation now inserts at highest priority atomically, passive panels avoid unrelated selection renders, and same-value selection identity plus drag publication handling preserve reference dragging through overlay updates. The formatting toolbar groups color, conditional-format, border and alignment controls.
+
+Full runtime (3,842), session (1,683), interaction (87) and app (929) suites pass, along with runtime/app builds and repository checks (871/871 mappings). The compiled release/grid groups pass 79 cases / 600 assertions, covering one-save rule priority, exact saved history, native reopen and repeated formula-range dragging; its screenshot was inspected. JavaScript gzip is 1,101,073 bytes, a 280-byte increase; the documented total ceiling is now 1,102,000 with other limits unchanged. The cutover audit records detailed evidence. Four legacy-host DOM suites and the broader removal/acceptance/performance/memory gates remain; the goal stays active.
+
+
+### Increment 467 — migrate formula editing and Go To Special acceptance
+
+The first 28 formula/formatting scenarios now exercise the current workspace with legacy-import guards. They cover special navigation, multiline edits and focus, formula assistance and localization, names/structured references, row sizing and cross-sheet formula editing. Original scenario names remain; the 28 migrated and 70 remaining cases match the original 98-case ordered list. Current layout/minimum-height contracts are documented in the cutover audit. The old copies are removed and the import inventory refreshed; production code and bundle limits are unchanged.
+
+The focused 28-case suite and all 929 app tests / 134 files pass, together with final TypeScript checking and repository checks (871/871 reviewed mappings). Four legacy-host suites remain, including 70 cases in formula/formatting; legacy removal and broader acceptance/performance/memory work continue. This does not close the overall goal.
+
+
+### Increment 468 — restore disjoint pointer selection
+
+Ctrl/Command cell and header clicks now add ranges, and dragging extends only the final range. Session owns range semantics and merged-cell handling; interaction preserves formula picking/format-painter modes and pending-edit ownership. Eight original pointer-selection scenarios move to a current-host suite with legacy-import guards, plus a new Command-click case. All 98 original mixed-suite scenarios remain represented exactly once; 62 remain on the legacy host.
+
+Full session (1,685), interaction (89) and app (930) tests, package/app builds, repository checks (871/871 mappings) and unchanged bundle budgets pass. The compiled release/grid groups pass 80 cases / 604 assertions, including the exact combined formatting union and saved undo/redo; the screenshot shows A1, C3:D4, column E and row 7 selected together. JavaScript gzip is 1,101,176 bytes. Detailed scope is recorded under cutover audit increment 468. Four legacy suites and broader retirement/performance/memory acceptance remain open.
+
+### Increment 469 — shared dimensions for whole-axis selections
+
+Header resizing now uses session-derived whole-axis bands, preserving disjoint selection and emitting one undoable dimensions command. Unselected handles remain independent, and competing selection/workbook changes cancel stale drags. Two legacy resize cases move to the current workspace with preview and saved-history coverage; 60 mixed-suite scenarios remain. Full session (1,686), renderer (529) and app (930) tests, scoped builds, repository checks and unchanged bundle budgets pass. JavaScript gzip is 1,101,520 bytes. Auto-fit and remaining preview work are still open; this increment does not complete retirement or the overall goal. See cutover audit increment 469.
+
+Compiled release/grid verification also passes 81 cases / 610 assertions, including preview-before-commit, exact saved dimensions, undo/redo and native reload. The selected-resize screenshot was inspected.
+
+### Increment 470 — size badge and drag cancellation feedback
+
+Resize previews now show the current dimension in a renderer-positioned badge constrained to the viewport. Window blur cancels resizing without a write. Three original preview/minimum-height cases move to the current host, with additional cancellation and off-viewport placement coverage; 57 cases remain in the mixed legacy suite. The final app suite passes 931 tests / 136 files, renderer 530 / 112, and compiled release/grid groups 81 cases / 611 assertions. Scoped builds, repository checks and unchanged bundle budgets pass (1,101,682 bytes JavaScript gzip). The updated badge screenshot was inspected. Auto-fit and broader retirement/acceptance remain open; see cutover audit increment 470.
+
+### Increment 471 — restore header double-click auto-fit
+
+The current grid now fits selected/disjoint header bands through session-owned capture, cancellation and one-step history. Renderer measures sparse formatted text with actual canvas font/padding and wrap width; app owns temporary DOM measurement. Five legacy scenarios migrate to the current resize suite, leaving 52 mixed-suite cases. Correcting hard-coded DOM mock padding also corrects four wrapping expectations; layout differences and cancellation/ownership guarantees are documented in the cutover audit.
+
+Validation passes full session (1,691), renderer (534), app (931), scoped builds and repository checks. Compiled release/grid groups pass 82 cases / 618 assertions; the final focused browser case passes nine assertions including exact saved row and column undo/redo plus reload. The screenshot confirms text fits the resized cells. Final JavaScript gzip is 1,102,507 bytes, with an explicit 1 KB total-budget increase to 1,103,000; other limits stay unchanged. Four legacy host suites, broader legacy removal, responsiveness/memory and acceptance gates remain open.
+
+### Increment 472 — border and merge acceptance on the current host
+
+Fifteen original scenarios (11 borders, four merging) now run in current-workspace suites with legacy-import guards. They retain toolbar behavior, canvas geometry, hidden-edge ownership, merge anchors and selection semantics, with stronger absolute-coordinate seam checks and border undo/redo. The original names are verified exactly once, and the old copies are removed. No production changes are needed.
+
+Focused acceptance and all 931 app tests / 138 files pass, along with final TypeScript checking, repository checks (871/871 mappings) and diff checks. The import inventory is refreshed. Thirty-seven mixed-suite cases and three other legacy host suites remain, along with broader retirement/acceptance/performance work. See cutover audit increment 472.
+
+### Increment 473 — rapid off-grid selection and validation autofill
+
+Grid movement now resolves off-grid targets without waiting for an animation frame and buffers pending-edit movement using interaction-owned pointer metadata. Autofill projects validation formula labels at destination coverage while retaining historical programs. The two original cases migrate to current selection acceptance, with a third pending-edit regression and exact formula/validation/history checks; 35 mixed-suite cases remain.
+
+Full runtime (3,843), session (1,691), interaction (90), and app (932) suites pass, together with scoped builds, repository checks and unchanged bundle limits (1,102,587 bytes JavaScript gzip). Compiled release/grid groups pass 83 cases / 629 assertions, including the exact 200-cell off-grid selection and saved autofill undo/redo. The screenshot was inspected. Four legacy host suites and broader retirement/performance/memory acceptance remain open; see cutover audit increment 473.
+
+### Increment 474 — current canvas acceptance and spill-child input presentation
+
+Ten original canvas scenarios now run against the current workspace, leaving 25 cases in the mixed legacy suite. The spill-selection case exposed an empty formula bar for derived spill children; the runtime input reader now presents their localized values while preserving the anchor formula and leaving child inputs unauthored. Regression coverage includes booleans, formula-looking text, unchanged documents and retained snapshots.
+
+Full runtime (3,844), session (1,691), app (932), and compiled browser (84 cases / 633 assertions) checks pass. Builds, repository checks with 871 reviewed mappings, and unchanged bundle limits pass; JavaScript gzip is 1,102,619 bytes. The localized spill-cell screenshot was inspected. The initial app run's bubble-chart timeout passed both an isolated rerun and the complete rerun. Two stale parity references from increment 473 were reviewed and refreshed. Four legacy host suites and broader retirement, responsiveness, memory and acceptance gates remain open; see cutover audit increment 474.
+
+### Increment 475 — current text and font acceptance
+
+Seven original formatting/layout cases now run on the current workspace, including font presets and loading, size controls, horizontal/vertical alignment, decorations and selection-independent overflow. Current form behavior is covered along with explicit size/reset semantics, undo/redo and unchanged document/history during selection. Eighteen mixed-suite cases remain.
+
+All 30 current layout cases and the full app suite (932 tests / 138 files) pass, together with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. No production changes are required. Four legacy host suites and broader retirement, responsiveness, memory and acceptance work remain open; see cutover audit increment 475.
+
+### Increment 476 — temporal presentation and current settings acceptance
+
+Eleven number-format/settings scenarios now run against the current workspace, leaving seven mixed-suite cases. They exposed lost temporal provenance in grid, clipboard and filter text, plus a display-cache collision between date/time and scalar values. Session presentation now preserves those distinctions. Number-format menus also dismiss on grid pointer input, including touch. Display-language changes preserve workbook state and history.
+
+Full session (1,693), app (932) and compiled browser (85 cases / 635 assertions) suites pass, together with scoped builds, repository checks (871/871 reviewed mappings) and unchanged bundle budgets (1,102,625 bytes JavaScript gzip). The localized-date screenshot was inspected. Four legacy host suites and broader retirement, responsiveness, memory and acceptance work remain open; see cutover audit increment 476.
+
+### Increment 477 — mixed legacy host suite retired
+
+The final seven clipboard, format-painter and filter scenarios now run against the current workspace with legacy-import guards and exact undo/redo checks. All 98 original scenarios are traced to current replacements, including four generated resize cases, and `Spreadsheet.formula-formatting.dom.test.tsx` is removed.
+
+Focused acceptance and all 932 app tests / 139 files pass, along with TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No production changes are required. Three legacy host suites remain (grid-data, pivot and shell-validation), alongside broader package removal and responsiveness/memory/acceptance gates. See cutover audit increment 477.
+
+### Increment 478 — current shell and status acceptance
+
+Ten shell/status/menu scenarios now run against the current workspace with legacy-import guards. They cover renderer viewport ownership, status summaries and persistence, locale/number formats, zoom geometry and hit testing, responsive toolbars, keyboard focus and nested formatting commands. Browser-only preferences leave workbook data and history unchanged. Forty-eight shell-validation declarations remain.
+
+All 932 app tests / 140 files pass, together with TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No production changes are required. Three legacy host suites and broader package retirement, responsiveness, memory and acceptance gates remain open; see cutover audit increment 478.
+
+### Increment 479 — current named-range manager acceptance
+
+Six named-range cases now run against the current workspace: shared entry points/history, auditing and table renaming, batch deletion, cross-sheet drafts and cancellation, unmount restoration, localized errors and generated-name inspection. Additional checks preserve the exact workbook/history during picking and verify one-step batch deletion with exact undo/redo. Forty-two shell-validation declarations remain.
+
+All 932 app tests / 141 files pass, together with TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No production changes are required. Three legacy host suites and broader package retirement, responsiveness, memory and acceptance gates remain open; see cutover audit increment 479.
+
+### Increment 480 — current command-entry acceptance and fill shortcut labels
+
+Three compound formula-suggestion, fill and insert/delete scenarios now run on the current workspace. They preserve preview/editing/focus behavior, shortcut/menu/finder/dialog/context entry points, and reference relocation, with exact formula/fill undo/redo. Missing Ctrl+D/Ctrl+R labels are restored in command presentation.
+
+All 932 app tests / 142 files, the focused compiled command-finder case (12 assertions), app build, repository checks (871/871 mappings), diff checks and unchanged bundle budgets pass. JavaScript gzip is 1,102,637 bytes. Shell-validation retains 41 cases (39 literal declarations plus two parameterized cases); three legacy host suites and broader retirement, responsiveness, memory and acceptance gates remain open. See cutover audit increment 480.
+
+### Increment 481 — current rich deletion and clipboard completion
+
+Three Delete Cells cases migrate to current-workspace acceptance, retaining rich cell contents, exact history, copied data, selection and blocked-command invariants. A session fix hides the old clipboard outline after successful shifts while preserving the payload and protecting a newer copy made during queued work. Both axes, rejected commands and the clipboard race have headless regression coverage.
+
+All 1,696 session tests / 233 files, six focused command cases, session/app builds, repository checks (871/871 mappings), the focused compiled command-finder case (12 assertions), and unchanged bundle budgets pass. Total JavaScript gzip is 1,102,647 bytes. All 932 app tests / 142 files and diff checks also pass; see cutover audit increment 481. Shell-validation retains 38 cases; three legacy host suites and broader retirement, responsiveness, memory and acceptance gates remain open.
+
+### Increment 482 — current table/PivotTable structural guard acceptance
+
+Two original guard cases move to the current workspace, preserving whole-axis choices around tables while disabling directional shifts and every structural option inside protected PivotTable output. Additional assertions exercise disabled finder/context commands and verify exact document, history and selection preservation through cancellation and blocked clicks. Eight focused command cases and repository checks (871/871 mappings) pass with no production changes; all 932 app tests / 142 files, app TypeScript and diff checks also pass. See cutover audit 482.
+
+Shell-validation retains 36 cases. Three legacy host suites and broader retirement, responsiveness, memory and acceptance gates remain open.
+
+### Increment 483 — full Paste Special from the current context menu
+
+The remaining compound Paste Special acceptance case migrates to the current workspace and exposes a missing full-dialog context entry. The current context menu now offers More paste options using session availability and an app-owned opening effect, reusing the existing dialog and localization. Arithmetic, transpose, skipped blanks, exact history, copied payload retention, cancellation and focus restoration are covered.
+
+Nine focused command cases, all 1,697 session tests / 233 files, session/app builds, repository checks (871/871 mappings), and a new focused compiled-browser regression pass. Bundle limits remain unchanged and pass at 1,102,717 JavaScript gzip bytes. All 932 app tests / 142 files and diff checks also pass; see cutover audit 483. Shell-validation retains 35 cases; three legacy host suites and broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 484 — current Text to Columns acceptance
+
+The original compound Text to Columns scenario now exercises the current workspace: toolbar/menu/finder entry points, quoted preview, destination validation, overwrite consent, source preservation, output selection and cancel focus. Additional checks prove drafts are read-only, invalid destinations disable Apply, and commits have one-step exact undo/redo. All ten focused command cases pass without production changes; all 932 app tests / 142 files, app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 484. Shell-validation retains 34 cases, and broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 485 — current validation basics and checkbox selection
+
+Three original list/checkbox/localized-message cases move to current-workspace acceptance. The migration exposes inactive checkbox clicks retaining the old selection. Session-owned completion now selects the toggled anchor with exact history while preserving later navigation during queued work. New headless coverage verifies that race and document/selection undo/redo; the compiled checkbox case now exercises an inactive cell.
+
+All three focused validation cases, all 1,699 session tests / 233 files, session/app builds, repository checks (871/871 mappings), and the focused compiled checkbox case (16 assertions) pass. Unchanged bundle limits pass at 1,102,761 JavaScript gzip bytes. All 932 app tests / 143 files, app TypeScript and diff checks also pass; see cutover audit 485. Shell-validation retains 31 cases; broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 486 — current formula-backed validation acceptance
+
+Two original cases move to current-workspace coverage for numeric formula operands and custom-formula validation across editor, formula-bar, paste and clear paths. Picking, source-selection restoration, anchors, reopening, French feedback and accepted/rejected writes remain covered. Additional assertions preserve the exact workbook/history during drafts and rejection and verify one-step numeric-rule undo/redo. Five current validation cases pass without production changes; the 29 remaining legacy shell cases, app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 486. Shell-validation retains 29 cases; broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 487 — current text-length/date/time validation acceptance
+
+Three original validation scenarios move to the current workspace, preserving calculated-text rejection/localization, temporal authoring/reopening and missing second-operand defaults. Additional checks inspect exact bounds, reopen both time operands, retain the document/history during drafts and cancellation, and verify exact two-rule undo/redo. All 34 cases across both affected DOM suites pass without production changes; app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 487. Shell-validation retains 26 cases; broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 488 — current range/named-range validation sources
+
+Three original cases move to current-workspace coverage for cross-sheet source picking, named-range sources, and deleted-source localization in dialogs and rejected write feedback. Fixtures use actual source-sheet row deletion. Additional checks preserve draft/rejection data and history and verify one-step exact undo/redo when replacing the source. All 34 cases across both affected DOM suites pass without production changes; app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 488. Shell-validation retains 23 cases; broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 489 — current localized decimal validation acceptance
+
+The final validation case from the legacy shell suite now exercises current-workspace numeric parsing, operand reopening, keyboard editing, formula-bar expressions, values-only paste and localized errors. Rejected writes preserve exact document/history and clipboard data. All 34 cases across both affected DOM suites pass without production changes; app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 489. The current validation suite contains 12 migrated scenarios, while legacy shell-validation retains 22 non-validation cases. Broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 490 — current command entry-point consistency
+
+Three original cases migrate to current command acceptance for menu/finder zoom identity, toolbar/finder clear-formatting equivalence and Alt+/ search/focus. Zoom preserves workbook/history, while clearing preserves cell input and has exact undo/redo; independent command results compare excluding only captured clock/random inputs. No production changes are required. All 32 affected DOM cases, app TypeScript, repository checks (871/871 mappings) and diff checks pass; see cutover audit 490. Shell-validation retains 19 cases; broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 491 — current workbook rename acceptance
+
+Two original header-rename cases move to current shell acceptance, preserving workbook-qualified named-range formulas and rejecting worksheet-name collisions with conflicting local/global names. Successful rename has one-step exact document/header undo/redo; rejection preserves document/history and exposes the current editable error state. All 29 cases across both affected suites pass without production changes; app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 491. Legacy shell-validation retains 17 cases, including its separate identity/persistence case. Broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 492 — current worksheet-tab accessibility acceptance
+
+Three original sheet-tab scenarios move to the current workspace, retaining feedback, affordances, keyboard navigation, hide focus, and destructive-confirmation focus trapping. Added cancellation checks preserve document/history, and confirmed deletion has one-step exact undo/redo with restored active sheet. All 17 affected DOM cases pass without production changes; app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 492. Legacy shell-validation retains 14 cases. Broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 493 — current worksheet visibility and color acceptance
+
+Two original hide/unhide and tab-color cases now exercise the current workspace. Accessible focus/navigation, last-visible-sheet protection, tab order, white-color contrast and feedback remain covered. Additional assertions preserve draft state and verify exact history for visibility, applied color and cleared color. All 17 affected DOM cases pass without production changes; app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 493. Legacy shell-validation retains 12 cases; broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 494 — current sheet move/copy/drag acceptance
+
+Three original scenarios now exercise current-workspace reordering, duplication, Move or Copy and inactive-sheet dragging. Copied contents, order, focus trapping and feedback remain covered. Added assertions preserve active-sheet identity and drag-preview state and verify exact document history. All 17 affected DOM cases pass without production changes; app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 494. Legacy shell-validation retains nine cases; broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 495 — current formula-bar and inspector controls
+
+Three original shell scenarios now exercise current formula-bar expansion, explicit Accept/Cancel controls, inspector collapse and chart Setup/Customize tabs. Added checks preserve presentation-only state and verify canceled drafts plus exact accepted-edit undo/redo. All 21 affected DOM cases pass without production changes; app TypeScript, repository checks (871/871 mappings) and diff checks also pass. See cutover audit 495. Legacy shell-validation retains six cases; broader retirement/acceptance/responsiveness/memory gates remain open.
+
+### Increment 496 — current localized gridlines and page-view modes
+
+Two original shell cases move into guarded current shell acceptance. Gridlines are exercised through the View menu and the current toolbar checkbox, including editing guards, French labels, two committed history steps and exact document restoration through undo. The round-trip document comparison excludes only the fresh evaluation time/seed on this formula-free fixture; undo compares the complete document.
+
+Page-view coverage retains all three menu modes, toolbar radio synchronization, saved UI preferences, French checked states, renderer canvas page labels and editor focus restoration. An unsaved draft survives switching modes, and document, history and selection remain unchanged. The legacy shell now has four cases; broader legacy retirement and acceptance/responsiveness/memory gates remain open. Validation logs are `.tmp/current-shell-views-*`.
+
+Validation passes all 21 affected DOM cases (17 current shell and four remaining legacy shell), app TypeScript, repository checks (871/871 reviewed mappings) and diff checks. The legacy import inventory is refreshed. No production changes or full-app/build/browser reruns are claimed for this test-only increment.
+
+### Increment 497 — current visibility preferences and canvas hit testing
+
+Three original legacy shell cases move to guarded current shell acceptance: formula-bar visibility, worksheet headings and Show Formulas. They retain saved UI preferences, grid focus restoration, disabled controls while editing, localized French menu states and canvas output checks. Each presentation round trip now verifies the complete workbook document, history and selection remain unchanged.
+
+The headings case starts from B2 before clicking A1 with headings hidden, so unchanged selection cannot mask a hit-testing failure. Header disappearance/reappearance is checked against canvas text, and Show Formulas verifies the canvas switches between formula and calculated value while the stored input/value remain intact. No production changes are required. One legacy shell identity/persistence case remains, alongside the broader retirement and acceptance/responsiveness/memory gates. Logs are `.tmp/current-shell-visibility-*`.
+
+Validation passes all 21 affected DOM cases (20 current shell and one remaining legacy shell), app TypeScript, repository checks (871/871 reviewed mappings) and diff checks. The legacy import inventory is refreshed. No full-app, production-build or browser rerun is claimed for this test-only increment.
+
+### Increment 498 — current host identity persistence and shell-suite retirement
+
+The last legacy shell case moves to the guarded current file/host suite. It now exercises the real mounted host, verifies the initial saved state, renames through the identity header, checks the one-step history and unchanged selection, decodes the native autosave and compares the entire document, then disposes and reopens a fresh host. A deliberately stale display-name cache must be repaired from the durable document. The reopened session has the saved name/document and fresh history.
+
+All eight focused current file/host cases pass. The exhausted `Spreadsheet.shell-validation.dom.test.tsx` is deleted and the legacy import inventory refreshed. The two remaining legacy Spreadsheet DOM suites are grid-data and pivot; legacy implementation retirement and broad acceptance/responsiveness/memory gates remain open. This increment changes tests only. Logs are `.tmp/current-identity-persistence-*`; full-app, TypeScript and repository results are recorded below when complete.
+
+Final validation passes the full app suite (932 tests across 143 files), app TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No production-build or browser rerun is claimed for this test-only increment.
+
+### Increment 499 — current formula and table restoration
+
+The two persistence cases at the start of legacy grid-data acceptance move to the guarded current file/host suite. They now use the supported native autosave and a fresh mounted host rather than legacy store initialization and legacy persistence DTOs. Both decode the saved bytes and compare the entire document, reopen with fresh history, mutate a dependency and verify recalculation, then undo to the exact restored document. The table case also verifies table identity, range, headers and a structured-reference formula after reload.
+
+All 91 affected DOM tests pass (10 current file/host and 81 remaining legacy grid-data cases). This test-only increment makes no new legacy-format migration claim: coverage exercises the current native persistence path. The remaining legacy host suites are grid-data and pivot; broad retirement and acceptance/responsiveness/memory gates remain open. The import inventory is refreshed. Logs are `.tmp/current-grid-restoration-*`.
+
+Final validation passes app TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No full-app, production-build or browser rerun is claimed for this test-only increment.
+
+### Increment 500 — current freeze/split controls and editor-focus regression
+
+Four legacy grid-data cases move into current layout acceptance: freezing/unfreezing through the toolbar, horizontal/vertical/combined split menus, freeze/split exclusivity and editor focus after enabling a split. Current native toolbar selection replaces legacy menu markup. Tests retain canvas freeze dividers, split positions, four-pane count, saved view preferences and active-cell identity, and add exact freeze undo and split document/history checks.
+
+The editor-focus case exposed a production regression: the asynchronous split host command called `focusGrid` after the shared command UI had restored the active editor. It now calls the existing `focusSheet`, preserving the editing target and draft. A compiled browser case covers menu and finder split commands during editing. All 111 focused DOM cases pass (34 current layout and 77 remaining legacy grid-data). Legacy inventory is refreshed. Remaining grid-data/pivot retirement and broad acceptance/responsiveness/memory gates stay open. Logs are `.tmp/current-pane-controls-*`; build, browser, full-app and repository validation are recorded below after completion.
+
+Final validation passes the full app suite (932 tests/143 files), production build including TypeScript, repository checks (871/871 reviewed mappings), diff checks and unchanged production budget (1,102,762 gzip bytes against 1,103,000). Both compiled split browser cases pass with six assertions, covering independent pane scrolling, divider dragging, preference restoration, freeze exclusivity and the new editor-focus regression. The first browser launch could not bind localhost inside the sandbox; the authorized elevated retry passed. No session/renderer logic changed.
+
+### Increment 501 — current scrolling, split dragging and new-workbook reset
+
+Three more legacy grid-data cases move to guarded current suites: wheel-scroll hit testing and split-divider dragging in layout, and new-workbook split reset in the mounted file/host suite. The drag begins at the actual renderer-positioned divider and sends move/up to the grid host, preserving selection/document/history and verifying the saved ratio agrees with the accessible separator value. Scrolling verifies C4 hit testing and unchanged durable document/history.
+
+New-workbook acceptance verifies a distinct session, disappearance of both split bars, cleared split preferences, blank cells, fresh history and A1 selection, and exact blank-document native autosave. All 121 affected DOM tests pass (36 current layout, 11 current file/host, 74 remaining legacy grid-data). No production changes are required. Inventory is refreshed; logs are `.tmp/current-pane-lifecycle-*`. Grid-data/pivot retirement and broad acceptance/responsiveness/memory gates remain open.
+
+Final validation passes app TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No full-app, production-build or browser rerun is claimed for this test-only increment.
+
+### Increment 502 — formula-reference focus and clipboard destination navigation
+
+Three legacy grid-data cases move into guarded current formula-editing/clipboard acceptance. Both editor surfaces retain focus while picking references and typing the next operator; tests then commit `=A1+B1`, verify 30, enforce one history step and undo to the exact original document. Clipboard navigation checks the outline through keyboard and pointer destination changes, unchanged payload/document/history, successful destination paste and exact undo.
+
+The formula-bar case exposed a focus regression in the grid pointer completion handler: it always focused the in-cell textarea whenever an edit existed. It now respects the existing host-owned `editorFocus` setting, leaving formula-bar focus intact. A compiled browser scenario covers both editor surfaces through two reference picks and committed results. All 113 focused cases pass (34 formula-editing, eight clipboard, 71 remaining legacy grid-data). Inventory is refreshed; logs are `.tmp/current-grid-focus-*`. Legacy grid-data/pivot retirement and broad acceptance/responsiveness/memory gates remain open.
+
+Final validation passes the full app suite (932 tests/143 files), production build including TypeScript, repository checks (871/871 reviewed mappings), diff checks and unchanged bundle limits (1,102,764 gzip bytes against 1,103,000). All eight compiled formula-editing browser cases pass with 23 assertions. No session/interaction/renderer logic changed.
+
+### Increment 503 — current cell and header context commands
+
+Four legacy grid-data cases move into guarded current clipboard acceptance: cell clear/paste-special controls, copied-cell insertion, row insertion and column insertion. Tests wait for asynchronous context-menu preparation, use the current grouped Paste Special controls and explicit “Insert copied cells, shift down” option, and exercise the existing native clipboard-event fixture. Legacy icon/test-ID expectations are replaced by current accessible controls.
+
+Coverage retains contextual command availability, value-only paste and source-formula preservation, clear-content dismissal, shifted data and whole-row/column selections. All three insertion cases additionally verify one history step and exact document undo. No production changes are required. Inventory is refreshed; logs are `.tmp/current-context-insertion-*`. Legacy grid-data/pivot retirement and broad acceptance/responsiveness/memory gates remain open.
+
+Final validation passes all 79 affected DOM tests (12 current clipboard and 67 remaining legacy grid-data), app TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No full-app, production-build or browser rerun is claimed for this test-only increment.
+
+### Increment 504 — current outline grouping and depth controls
+
+Three legacy grid-data cases move into guarded current command acceptance: grouping a row and collapsing its gutter control, independently expanding adjacent collapsed groups, and applying numbered depths to nested outlines. Current tests use renderer gutter controls and accessible labels, scoped separately from similarly named toolbar controls. They preserve collapse-induced whole-row selection movement, adjacent-group independence, decorative bracket presence and selected-depth state.
+
+All three cases add exact document restoration through undo; adjacent expansion also verifies one history step. All 80 affected DOM tests pass (16 current command and 64 remaining legacy grid-data). No production changes are required. Legacy import inventory is refreshed; logs are `.tmp/current-outline-controls-*`. Grid-data/pivot retirement and broad acceptance/responsiveness/memory gates remain open.
+
+Final validation passes app TypeScript after removing the obsolete legacy session-binding import, repository checks (871/871 reviewed mappings) and diff checks. No full-app, production-build or browser rerun is claimed for this test-only increment.
+
+### Increment 505 — current whole-axis clipboard and row paste controls
+
+Four legacy grid-data cases move into guarded current clipboard acceptance: copying a selected row, cutting a selected column, row-anchor paste and row-specific Paste Special options. Clipboard checks use the current semantic mode/range/dimensions plus the native event transport text, replacing legacy payload internals. Copy/cut cases now complete a paste through the destination header menu, verify copied sources remain or cut sources move, enforce one history step and undo to the exact prior document.
+
+All 76 affected DOM cases pass (16 current clipboard and 60 remaining legacy grid-data). Row-anchor selection behavior and omission of column-width paste from row menus remain covered. No production changes are required. Inventory is refreshed; logs are `.tmp/current-header-clipboard-*`. Legacy grid-data/pivot retirement and broad acceptance/responsiveness/memory gates remain open.
+
+Final validation passes app TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No full-app, production-build or browser rerun is claimed for this test-only increment.
+
+### Increment 506 — current header paste anchors and scoped menus
+
+Five legacy grid-data cases move into guarded current clipboard acceptance: row-anchor value-only paste, column-anchor native paste, column Paste Special options including widths, and row/column menu scoping when right-clicking inside an existing whole-axis selection. Current tests target asynchronous context menus and grouped paste options.
+
+Both paste cases add one-step history and exact document undo. The two scoped-menu cases prove opening the menu preserves the complete selection, document and history. All 76 affected DOM tests pass (21 current clipboard and 55 remaining legacy grid-data). No production changes are required. Inventory is refreshed; logs are `.tmp/current-header-paste-*`. Legacy grid-data/pivot retirement and broad acceptance/responsiveness/memory gates remain open.
+
+Final validation passes app TypeScript, repository checks (871/871 reviewed mappings) and diff checks. No full-app, production-build or browser rerun is claimed for this test-only increment.
+
+### Increment 507 — selected-value context filtering and header filter acceptance
+
+Three legacy grid-data cases move into guarded current clipboard/filter acceptance: filter by selected value and clear, local-current-region discovery, and selected-range header filtering with search/manual apply/clear. Current tests use the searchbox role, grouped commands, and reopen the header dialog after explicit Apply. Each case verifies exact document restoration through history.
+
+The migration exposed a missing current context-menu command. A session-owned helper now resolves the selected value and filterable selection, existing region, current region or used-range fallback, and exposes `filterByCellValue` as a plain command. It rejects editing/protected-sheet availability and catches calculation-limit failures. The app only supplies the existing localized label. Shared scalar conversion covers calculated numbers, booleans, error tokens and blanks. Five new session cases cover value types, existing-region blank selection, editing/header guards and exact undo. All 1,704 session tests across 234 files pass.
+
+The new compiled browser scenario enters offset data through the real grid paste path and verifies local-region filtering. Initial runs stalled clicking an offscreen command; explicit scrolling inside the menu makes the real click deterministic, and the case passes. A small consolidation of duplicate context clipboard stale-selection messages preserves their meaning and helps retain the unchanged bundle ceiling. Legacy inventory is refreshed; logs are `.tmp/current-context-filter-*`. There are 52 remaining legacy grid-data cases plus the pivot suite; broad retirement and acceptance/responsiveness/memory gates remain open.
+
+Final validation: production build/TypeScript, repository checks (871/871 reviewed mappings), diff checks and unchanged bundle limit pass; final total gzip is exactly 1,103,000 bytes. All nine compiled filter-browser cases pass (98 assertions), and the new selected-value case passes again on the final build (four assertions). The final helper omits the redundant explicit default filter ID. The 24 current clipboard/filter DOM cases pass.
+
+A full app run before the final small refactors passed 932/932. The later full run passed 930/932 with two unrelated five-second chart timeouts; the entire chart suite then passed 21/21 in isolation without test changes. The session suite passed 1,704/1,704 after region-resolution refactoring; its final rerun passed 1,703 with one unrelated large-fill timeout, and that unchanged case passed alone in 1.56 seconds. These timeout failures remain recorded rather than representing the last full runs as clean. Logs include `*-charts-rerun.log`, `*-fill-rerun.log` and `*-browser-final.log`. Broader final acceptance, retirement and responsiveness/memory gates remain open.

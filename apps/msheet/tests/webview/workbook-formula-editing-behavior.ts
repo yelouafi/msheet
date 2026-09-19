@@ -77,7 +77,26 @@ async function namedReferenceArrows(view: Bun.WebView, origin: string) {
   await ui.key("ArrowDown"); await ui.key("ArrowDown"); await ui.active("B4"); await ui.edit();
   for (const value of ["=B3", "=Revenue", "=B1"]) {await ui.key("ArrowUp"); await ui.editValue(value);}
 }
+async function referenceFocus(view: Bun.WebView, origin: string) {
+  const ui = await setup(view, origin); await ui.paste("10\t20");
+  for (const [target, address, col] of [["Formula bar", "C1", 2], ["Cell editor", "D1", 3]] as const) {
+    await ui.goTo(address);
+    if (target === "Formula bar") {await view.click(ui.formula); await view.type("=");}
+    else await ui.edit();
+    for (const [column, input] of [[0, "=A1"], [1, "=A1+B1"]] as const) {
+      if (column === 1) await view.type("+");
+      await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
+        for (const type of ['pointerdown', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 1,
+          button: 0, isPrimary: true, clientX: rect.left + 60 + ${column} * 100, clientY: rect.top + 34}));})()`);
+      await ui.wait(`document.activeElement?.getAttribute('aria-label')`, target);
+      await ui.wait(`document.activeElement?.value`, input);
+    }
+    await ui.key("Enter");
+    expect(await ui.cell(0, col)).toMatchObject({input: "=A1+B1", value: {kind: "number", value: 30}});
+  }
+}
 export const formulaEditingScenarios = [
+  ["preserves the originating editor focus while picking formula references", referenceFocus],
   ["commits formula-bar edits using exponentiation and postfix percent in a real browser", powers],
   ["shows in-cell autocomplete near the edited cell instead of the formula bar", autocompletePlacement],
   ["supports arrow navigation and escape dismissal in the autocomplete menu", autocompleteKeys],

@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 import { createWorkbookSession } from "../workbook-session";
 import { getWorkbookCheckboxReadModel } from "../workbook-checkbox";
 const sheetId = "sheet-1", coord = {row: 0, col: 0};
-async function fixture() {
-  const session = createWorkbookSession({rows: 8, cols: 8}, () => {});
+async function fixture(onError: (error: unknown) => void = () => {}) {
+  const session = createWorkbookSession({rows: 8, cols: 8}, onError);
   expect((await session.execute({kind: "dataValidation.create", sheetId, definition: {
     ranges: [{start: coord, end: {row: 3, col: 0}}], condition: {kind: "boolean"}, invalidBehavior: "reject", allowBlank: true,
   }})).status).toBe("committed");
@@ -62,4 +62,42 @@ it("preserves protected cells and history when a toggle is rejected", async () =
   expect(session.snapshot().workbook).toBe(before.workbook);
   expect(session.snapshot().history).toBe(before.history);
   session.dispose();
+});
+it("selects the toggled checkbox with history but preserves navigation after queued toggles", async () => {
+  const session = await fixture();
+  try {
+    session.goTo("D4");
+    const before = session.snapshot();
+    const command = getWorkbookCheckboxReadModel(before.workbook, sheetId, {row: 2, col: 0})!.toggleCommand;
+    expect((await session.execute(command)).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.selection.activeCell).toEqual({row: 2, col: 0});
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await session.undo();
+    expect(session.snapshot().selection).toEqual(before.selection);
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo();
+    expect(session.snapshot().selection).toEqual(after.selection);
+    expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+    const pending = session.execute(command);
+    session.goTo("F6");
+    expect((await pending).status).toBe("committed");
+    expect(session.snapshot().selection.activeCell).toEqual({row: 5, col: 5});
+    expect(session.snapshot().workbook.cell(sheetId, command.coord)?.input).toBe("FALSE");
+  } finally {session.dispose();}
+});
+it("toggles a hidden-sheet checkbox without attempting to activate its sheet", async () => {
+  const errors: unknown[] = [];
+  const session = await fixture(error => errors.push(error));
+  try {
+    const command = getWorkbookCheckboxReadModel(session.snapshot().workbook, sheetId, coord)!.toggleCommand;
+    expect((await session.execute({kind: "sheet.create", name: "Visible"})).status).toBe("committed");
+    expect((await session.execute({kind: "sheet.setVisibility", sheetId, visibility: "hidden"})).status).toBe("committed");
+    const before = session.snapshot();
+    expect((await session.execute(command)).status).toBe("committed");
+    expect(session.snapshot().activeSheetId).toBe(before.activeSheetId);
+    expect(session.snapshot().selection).toEqual(before.selection);
+    expect(session.snapshot().workbook.cell(sheetId, coord)?.input).toBe("TRUE");
+    expect(errors).toEqual([]);
+  } finally {session.dispose();}
 });

@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import {chartEditorCommandNames, type ChartEditorPanelCommands} from "./chart-editor-panel-model";
 
-const commandNames = new Set<PropertyKey>(chartEditorCommandNames);
+const commandNames = new Set<PropertyKey>([...chartEditorCommandNames, "patchSeriesStyle"]);
 /** Observe command failures and ignore settlements from an obsolete panel owner. */
 export function useChartEditorCommands(source: ChartEditorPanelCommands, objectId: string | undefined) {
   const [state, setState] = useState({pending: 0, failed: false});
@@ -14,7 +14,7 @@ export function useChartEditorCommands(source: ChartEditorPanelCommands, objectI
   const commands = useMemo(() => {
     const wrappers = new Map<PropertyKey, unknown>();
     return new Proxy(source, {get(target, key, receiver) {
-      if (!commandNames.has(key)) return Reflect.get(target, key, receiver);
+      if (!commandNames.has(key) || typeof Reflect.get(target, key, receiver) !== "function") return Reflect.get(target, key, receiver);
       if (!wrappers.has(key)) wrappers.set(key, (...args: unknown[]) => {
         if (!owner.alive) return false;
         const structural = key === "moveSeries" || key === "removeSeries";

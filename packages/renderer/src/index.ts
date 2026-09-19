@@ -481,3 +481,7 @@ export {createWorkbookPivotFieldOverlays, type WorkbookPivotFieldOverlayViewMode
 export type {WorkbookPivotReportFilterOverlayViewModel} from "./workbook-pivot-report-filter-overlay";
 
 export {createWorkbookRowHeightResolver, type WorkbookRowHeightMeasurementHost, type WorkbookTextMeasurementViewModel} from "./workbook-row-height-resolver";
+
+export {createWorkbookHeaderAutoFitResolver} from "./workbook-header-auto-fit";
+
+export {getWorkbookHeaderResizeTarget} from "./workbook-header-resize";

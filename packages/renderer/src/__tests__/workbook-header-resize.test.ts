@@ -79,3 +79,64 @@ it("cancels stale geometry and editing, ignores invalid hits, and preserves frac
   expect(resize.snapshot()).toBeNull(); expect(resize.begin(editing, 3, {x: 150, y: 10})).toBe(false);
   expect(errors).toHaveBeenCalled(); unsubscribe(); session.dispose();
 });
+
+it("resizes disjoint selected columns once and restores all dimensions in one undo", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), resize = createWorkbookHeaderResize(() => {});
+  session.select(sheetId, {activeCell: {row: 0, col: 1}, ranges: [
+    {start: {row: 0, col: 1}, end: {row: 19, col: 1}},
+    {start: {row: 19, col: 3}, end: {row: 0, col: 3}},
+  ]});
+  const frame = createWorkbookGridFrame(session.snapshot(), viewport);
+  resize.begin(frame, 1, {x: 450, y: 10}); resize.move(frame, 1, {x: 470, y: 10});
+  const command = resize.end(frame, 1)!;
+  expect(command).toMatchObject({writes: [{index: 1, size: 120}, {index: 3, size: 120}]});
+  await session.execute(command);
+  expect(session.snapshot().workbook.sheet(sheetId).columnWidths).toEqual({1: 120, 3: 120});
+  await session.undo();
+  expect(session.snapshot().workbook.sheet(sheetId).columnWidths).toEqual({});
+  await session.redo();
+  expect(session.snapshot().workbook.sheet(sheetId).columnWidths).toEqual({1: 120, 3: 120});
+  session.dispose();
+});
+
+it("resizes selected rows together but an unselected handle independently", () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), resize = createWorkbookHeaderResize(() => {});
+  session.select(sheetId, {activeCell: {row: 1, col: 0}, ranges: [{start: {row: 3, col: 9}, end: {row: 1, col: 0}}]});
+  const frame = createWorkbookGridFrame(session.snapshot(), viewport);
+  resize.begin(frame, 1, {x: 20, y: 120}); resize.move(frame, 1, {x: 20, y: 138});
+  expect(resize.end(frame, 1)).toMatchObject({writes: [{index: 1, size: 42}, {index: 2, size: 42}, {index: 3, size: 42}]});
+  resize.begin(frame, 2, {x: 20, y: 48}); resize.move(frame, 2, {x: 20, y: 66});
+  expect(resize.end(frame, 2)).toMatchObject({writes: [{index: 0, size: 42}]});
+  session.dispose();
+});
+
+it("cancels captured resize targets when selection or workbook changes", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), resize = createWorkbookHeaderResize(() => {});
+  let frame = createWorkbookGridFrame(session.snapshot(), viewport);
+  resize.begin(frame, 1, {x: 150, y: 10}); resize.move(frame, 1, {x: 180, y: 10});
+  session.selectCell(sheetId, {row: 2, col: 2});
+  frame = createWorkbookGridFrame(session.snapshot(), viewport);
+  expect(resize.end(frame, 1)).toBeNull(); expect(resize.snapshot()).toBeNull();
+  resize.begin(frame, 2, {x: 150, y: 10}); resize.move(frame, 2, {x: 180, y: 10});
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "changed"}]});
+  expect(resize.end(createWorkbookGridFrame(session.snapshot(), viewport), 2)).toBeNull();
+  session.dispose();
+});
+
+it("keeps the size badge inside the viewport while a resize leaves its bounds", () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), resize = createWorkbookHeaderResize(() => {});
+  const frame = createWorkbookGridFrame(session.snapshot(), viewport);
+  for (const [start, end, size] of [
+    [{x: 150, y: 10}, {x: 2000, y: 10}, 1950],
+    [{x: 20, y: 48}, {x: 20, y: 2000}, 1976],
+  ] as const) {
+    expect(resize.begin(frame, 1, start)).toBe(true); resize.move(frame, 1, end);
+    const badge = resize.snapshot()!.badge;
+    expect(badge.text).toBe(`${size}px`);
+    expect(badge.left).toBeGreaterThanOrEqual(0); expect(badge.top).toBeGreaterThanOrEqual(0);
+    expect(badge.left + badge.width).toBeLessThanOrEqual(viewport.width);
+    expect(badge.top + badge.height).toBeLessThanOrEqual(viewport.height);
+    resize.cancel(); expect(resize.snapshot()).toBeNull();
+  }
+  session.dispose();
+});

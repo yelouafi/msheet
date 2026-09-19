@@ -1,3 +1,4 @@
+import {projectCopiedValidationRule} from "./project-copied-validation-rule";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {groupFilledFormulaRule} from "./fill-formula-rule-groups";
 import {restrictRuleFormulaBindings} from "./restrict-rule-formula-bindings";
@@ -64,7 +65,7 @@ export function fillRangeRules(sheet: Sheet, geometry: Immutable<FillRangeGeomet
     }
     const formulaBindings = slots && fillRuleFormulaBindings(slots, geometry, targets, budget);
     budget.charge("maxMaterializedCells", 1);
-    dataValidationRules.push(ownData({...rule, id, ranges, condition, ...(formulaBindings ? {formulaBindings} : {})}));
+    dataValidationRules.push(projectCopiedValidationRule(ownData({...rule, id, ranges, condition, ...(formulaBindings ? {formulaBindings} : {})}), budget, registry));
   }
   for (const rule of sheet.conditionalFormats ?? []) {
     if (rule.scope) continue;

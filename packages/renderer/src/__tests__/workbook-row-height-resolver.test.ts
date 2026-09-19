@@ -52,6 +52,18 @@ describe("current automatic row geometry", () => {
     await session.undo(); await session.undo(); await width(200);
     expect(height()).toBe(60); session.dispose();
   });
+  it.each(["\n", "\r\n", "\r"])("sizes multiline text with %j against the manual minimum", async separator => {
+    const {session, execute, write, height, measureText} = setup();
+    await execute({kind: "sheet.setDimensions", sheetId: "sheet-1", axis: "row", writes: [{index: 0, size: 60}]});
+    await write(["first", "second"].join(separator));
+    expect(height()).toBe(60);
+    await write(["first", "second", "third"].join(separator));
+    expect(height()).toBe(64);
+    await write("single line");
+    expect(height()).toBe(60);
+    expect(measureText).not.toHaveBeenCalled();
+    session.dispose();
+  });
   it("uses display text, effective conditional formatting and font size", async () => {
     const {session, write, execute, height} = setup();
     await write("=1+2");
@@ -96,4 +108,31 @@ describe("current automatic row geometry", () => {
     await execute({kind: "cells.clearAll", sheetId: "sheet-1", ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}]});
     expect(height(1)).toBeUndefined(); session.dispose();
   });
+});
+
+it("shrinks a duplicated sheet to its own copied minimum and restores it through history", async () => {
+  const {session, execute, write, width, format} = setup();
+  await execute({kind: "sheet.setDimensions", sheetId: "sheet-1", axis: "row", writes: [{index: 0, size: 40}]});
+  await write("hello world"); await width(48); await format({wrapStyle: "wrap"});
+  await execute({kind: "sheet.duplicate", sheetId: "sheet-1", beforeSheetId: null});
+  const copied = session.snapshot().workbook.document();
+  expect(copied.results.automaticRows).toContainEqual({sheetId: "sheet-2", row: 0, baseSize: 40, size: 72});
+  await execute({kind: "sheet.setDimensions", sheetId: "sheet-2", axis: "column", writes: [{index: 0, size: 200}]});
+  expect(session.snapshot().workbook.sheet("sheet-2").rowHeights[0]).toBe(40);
+  expect(session.snapshot().workbook.sheet("sheet-1").rowHeights[0]).toBe(72);
+  const shrunk = session.snapshot().workbook.document();
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(copied);
+  await session.redo(); expect(session.snapshot().workbook.document()).toEqual(shrunk); session.dispose();
+});
+
+it.each(["range.copy", "range.move"] as const)("%s keeps minimums with row dimensions, not transferred cell content", async kind => {
+  const {session, execute, write, width, format} = setup();
+  await execute({kind: "sheet.setDimensions", sheetId: "sheet-1", axis: "row", writes: [{index: 0, size: 40}, {index: 1, size: 60}]});
+  await write("hello world"); await width(48); await format({wrapStyle: "wrap"});
+  await execute({kind, sourceSheetId: "sheet-1", sourceRange: range, targetSheetId: "sheet-1", targetStart: {row: 1, col: 0}});
+  expect(session.snapshot().workbook.sheet("sheet-1").rowHeights[1]).toBe(72);
+  expect(session.snapshot().workbook.document().results.automaticRows).toContainEqual({sheetId: "sheet-1", row: 1, baseSize: 60, size: 72});
+  await width(200);
+  expect(session.snapshot().workbook.sheet("sheet-1").rowHeights[0]).toBe(40);
+  expect(session.snapshot().workbook.sheet("sheet-1").rowHeights[1]).toBe(60); session.dispose();
 });

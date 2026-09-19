@@ -84,3 +84,25 @@ it("binds PivotChart presentation to semantic series identity through report mov
   expect((await session.execute({...input, expectedRevision: version.revision, target: {kind: "pivot", semanticKey: "missing"}})).status).toBe("rejected");
   expect(session.snapshot().workbook).toBe(version); session.dispose();
 });
+
+it("merges independent style patches against current fields and clears only explicit resets", async () => {
+  const session = await fixture();
+  await session.execute(command(session, 0, {style: {fill: {color: "#ff8800", transparency: 0.35}, line: {width: 4}, marker: {fill: {color: "#abcdef"}, size: 12}}}));
+  const before = session.snapshot().workbook.document();
+  await session.execute(command(session, 0, {stylePatch: {line: {color: "#123456"}, marker: {line: {color: "#111111"}}}}));
+  expect(session.snapshot().workbook.object(objectId)?.chart?.series?.[0]?.style).toEqual({
+    fill: {color: "#ff8800", transparency: 0.35}, line: {width: 4, color: "#123456"},
+    marker: {fill: {color: "#abcdef"}, size: 12, line: {color: "#111111"}},
+  });
+  const patched = session.snapshot().workbook.document();
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  await session.redo(); expect(session.snapshot().workbook.document()).toEqual(patched);
+  await session.execute(command(session, 0, {stylePatch: {fill: {color: undefined}}}));
+  expect(session.snapshot().workbook.object(objectId)?.chart?.series?.[0]?.style?.fill).toEqual({transparency: 0.35});
+  for (const stylePatch of [{unknown: 1}, {marker: {size: -1}}, {line: []}, null]) {
+    const current = session.snapshot().workbook;
+    expect((await session.execute(command(session, 0, {stylePatch} as unknown as WorkbookChartSeriesPresentationPatch))).status).toBe("rejected");
+    expect(session.snapshot().workbook).toBe(current);
+  }
+  session.dispose();
+});

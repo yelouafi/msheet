@@ -45,7 +45,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     } return click.call(this);};
   })()`);
   await paste("Region\tAmount"); await inputAt("B1", "Amount"); await saved();
-  await saveCopy(1); expect(await view.evaluate(`window.__lifecycleDownloads[0].name`)).toBe("Workbook.msheet");
+  await saveCopy(1); expect(await view.evaluate(`window.__lifecycleDownloads[0].name`)).toBe("Untitled spreadsheet.msheet");
   await newWorkbook();
   // The browser shortcut reaches the actual hidden file input.
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-open-file"]'); input.click = () => {window.__lifecyclePicker = true;};})()`);
@@ -85,7 +85,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     .toBe(JSON.stringify({orientation: "landscape", validation: ["North", "South"]}));
   expect(await view.evaluate(`window.__lifecycleDownloads[2].name`)).toBe("Lifecycle-roundtrip.msheet");
   await newWorkbook(); await saveCopy(4);
-  expect(await view.evaluate(`window.__lifecycleDownloads[3].name`)).toBe("Workbook.msheet");
+  expect(await view.evaluate(`window.__lifecycleDownloads[3].name`)).toBe("Untitled spreadsheet.msheet");
   // An already selected file can finish reading after the user starts over.
   await view.evaluate(`(() => {
     const read = File.prototype.arrayBuffer;
@@ -101,7 +101,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await newWorkbook(); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
   await view.evaluate(`(async () => {await window.__releaseLifecycleOpen(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));})()`);
   await inputAt("A1", "New workbook edit"); await saved(); await saveCopy(5);
-  expect(await view.evaluate(`window.__lifecycleDownloads[4].name`)).toBe("Workbook.msheet");
+  expect(await view.evaluate(`window.__lifecycleDownloads[4].name`)).toBe("Untitled spreadsheet.msheet");
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
   await newWorkbook();
   await view.navigate(origin); await wait(`!!document.querySelector('[data-testid="workbook-grid"]')`);

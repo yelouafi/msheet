@@ -1,3 +1,4 @@
+import {mapAutomaticRows} from "./automatic-row-heights";
 import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import { invalidateSheetRefsInFormula, invalidateTableColumnRefsInFormula, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { prepareSheetRemoval } from "./features/sheet-removal";
@@ -21,6 +22,7 @@ export function prepareSheetDeletion(...args: Parameters<typeof planSheetDeletio
 
 export function* planSheetDeletion(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>, sheetId: string,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
+  candidate = mapAutomaticRows(candidate, budget, row => row.sheetId === sheetId ? null : row);
   const document = candidate.document;
   const removed = prepareSheetRemoval({sheetId, sheets: document.sheets, order: document.sheetOrder, names: document.namedRanges,
     tables: Object.values(document.tables), pivotSources: Object.values(document.pivotSources), pivots: Object.values(document.pivotTables)});

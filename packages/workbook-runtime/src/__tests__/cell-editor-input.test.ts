@@ -45,3 +45,21 @@ it("presents generated numeric PivotTable values in the formula bar without auth
   expect(french.document()).toEqual(beforeRead);
   runtime.dispose();
 });
+
+it("presents spill-child values without replacing their anchor formula or authoring input", async () => {
+  const runtime = createWorkbookRuntime({rows: 20, cols: 10}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: '={1.5,2.5;TRUE,"=text"}'}]});
+  const english = runtime.snapshot(), before = english.document();
+  expect(english.cellEditorInput(sheetId, {row: 0, col: 0})).toBe('={1.5,2.5;TRUE,"=text"}');
+  expect(english.cellEditorInput(sheetId, {row: 0, col: 1})).toBe("2.5");
+  expect(english.cellEditorInput(sheetId, {row: 1, col: 0})).toBe("TRUE");
+  expect(english.cellEditorInput(sheetId, {row: 1, col: 1})).toBe("'=text");
+  expect(english.cell(sheetId, {row: 0, col: 1})?.input).toBe("");
+  expect(english.document()).toEqual(before);
+  await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ",", thousandsSeparator: " "}});
+  const french = runtime.snapshot();
+  expect(french.cellEditorInput(sheetId, {row: 0, col: 1})).toBe("2,5");
+  expect(french.cellEditorInput(sheetId, {row: 1, col: 0})).toBe("VRAI");
+  expect(english.cellEditorInput(sheetId, {row: 0, col: 1})).toBe("2.5");
+  runtime.dispose();
+});

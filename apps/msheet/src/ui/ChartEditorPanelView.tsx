@@ -1112,6 +1112,7 @@ export function ChartEditorPanelView({
                   onRemove={() => removeSeries(index)}
                   onResetName={() => resetSeriesName(index)}
                   onStyleChange={actions.setSeriesStyle}
+                  onStylePatch={actions.patchSeriesStyle}
                   onToggleExpanded={() => setExpandedSeries(
                     expandedSeries === index ? null : index,
                   )}

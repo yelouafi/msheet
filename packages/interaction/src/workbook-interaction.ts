@@ -11,8 +11,8 @@ export type WorkbookInteractionIntent =
   | { readonly kind: "tab"; readonly backwards?: boolean }
   | { readonly kind: "keyboardTarget"; readonly target: KeyboardTarget }
   | { readonly kind: "select"; readonly sheetId: string; readonly selection: Immutable<SelectionState> }
-  | { readonly kind: "selectHeader"; readonly sheetId: string; readonly header: Parameters<WorkbookSession["selectHeader"]>[1]; readonly extend?: boolean }
-  | { readonly kind: "selectCell"; readonly sheetId: string; readonly cell: {readonly row: number; readonly col: number}; readonly extend?: boolean }
+  | { readonly kind: "selectHeader"; readonly sheetId: string; readonly header: Parameters<WorkbookSession["selectHeader"]>[1]; readonly extend?: boolean; readonly add?: boolean }
+  | { readonly kind: "selectCell"; readonly sheetId: string; readonly cell: {readonly row: number; readonly col: number}; readonly extend?: boolean; readonly add?: boolean }
   | { readonly kind: "beginEdit"; readonly input?: string }
   | { readonly kind: "editInput"; readonly input: string; readonly selectionStart?: number; readonly selectionEnd?: number }
   | { readonly kind: "editSelection"; readonly start: number; readonly end: number }
@@ -62,10 +62,16 @@ export class WorkbookInteractionController {
     private readonly onListenerError: (error: unknown) => void,
   ) {
     this.state = Object.freeze({ keyboardTarget: session.snapshot().editing ? "editor" : "grid", formulaReferencePointerId: null, cellSelectionPointerId: null });
+    let previous = session.snapshot();
     this.unsubscribe = session.subscribe(() => {
       const snapshot = session.snapshot(), pointer = this.cellPointer;
-      if (this.updatingCellPointer) this.cellPointerPublications++;
-      else if (pointer) {
+      const selectionChanged = snapshot.selection !== previous.selection || snapshot.workbook !== previous.workbook
+        || snapshot.editing !== previous.editing || snapshot.activeSheetId !== previous.activeSheetId || snapshot.formatPainter !== previous.formatPainter;
+      previous = snapshot;
+      // Reference overlays may publish synchronously in response to selection.
+      // Only changes that can redirect the drag count as competing publications.
+      if (this.updatingCellPointer && selectionChanged) this.cellPointerPublications++;
+      else if (!this.updatingCellPointer && pointer) {
         if (!pointer.ready && !snapshot.editing && snapshot.activeSheetId === pointer.sheetId) {
           pointer.ready = true; pointer.snapshot = snapshot;
         } else if (snapshot.selection !== pointer.snapshot.selection || snapshot.workbook !== pointer.snapshot.workbook
@@ -81,20 +87,20 @@ export class WorkbookInteractionController {
 
   getState(): WorkbookInteractionState { return this.state; }
 
-  getSelectionPointer(pointerId: number): {sheetId: string; axis: "row" | "column" | "both"} | null {
+  getSelectionPointer(pointerId: number, includePending = false): {sheetId: string; axis: "row" | "column" | "both"} | null {
     if (this.disposed) return null;
     if (this.state.formulaReferencePointerId === pointerId && this.pointerReference?.sheetId)
       return {sheetId: this.pointerReference.sheetId, axis: this.pointerReference.axis ?? "both"};
     const pointer = this.cellPointer;
-    return pointer?.id === pointerId && pointer.ready && !pointer.released
+    return pointer?.id === pointerId && (pointer.ready || includePending) && !pointer.released
       ? {sheetId: pointer.sheetId, axis: pointer.axis ?? "both"} : null;
   }
 
-  async beginCellPointer(pointerId: number, sheetId: string, cell: {readonly row: number; readonly col: number}, extend = false): Promise<WorkbookInteractionResult> {
-    return this.beginSelectionPointer(pointerId, sheetId, cell, extend, null);
+  async beginCellPointer(pointerId: number, sheetId: string, cell: {readonly row: number; readonly col: number}, extend = false, add = false): Promise<WorkbookInteractionResult> {
+    return this.beginSelectionPointer(pointerId, sheetId, cell, extend, null, add);
   }
 
-  async beginHeaderPointer(pointerId: number, sheetId: string, header: HeaderSelection, extend = false): Promise<WorkbookInteractionResult> {
+  async beginHeaderPointer(pointerId: number, sheetId: string, header: HeaderSelection, extend = false, add = false): Promise<WorkbookInteractionResult> {
     this.assertLive();
     if (this.updatingPointer || this.updatingCellPointer || !Number.isSafeInteger(pointerId) || pointerId < 0) return null;
     if (header.kind === "all") return this.dispatch({kind: "selectHeader", sheetId, header});
@@ -103,7 +109,7 @@ export class WorkbookInteractionController {
       this.clearCellSelectionPointer(); this.clearFormulaReferencePointer();
       this.updateFormulaReferencePointer(pointerId, sheetId, cell, extend, header.kind); return null;
     }
-    return this.beginSelectionPointer(pointerId, sheetId, cell, extend, header.kind);
+    return this.beginSelectionPointer(pointerId, sheetId, cell, extend, header.kind, add);
   }
 
   async moveHeaderPointer(pointerId: number, sheetId: string, header: HeaderSelection): Promise<WorkbookInteractionResult> {
@@ -117,18 +123,18 @@ export class WorkbookInteractionController {
       col: header.kind === "column" ? header.index : 0});
   }
 
-  private async beginSelectionPointer(pointerId: number, sheetId: string, cell: {readonly row: number; readonly col: number}, extend: boolean, axis: "row" | "column" | null): Promise<WorkbookInteractionResult> {
+  private async beginSelectionPointer(pointerId: number, sheetId: string, cell: {readonly row: number; readonly col: number}, extend: boolean, axis: "row" | "column" | null, add = false): Promise<WorkbookInteractionResult> {
     this.assertLive();
     if (this.updatingCellPointer || !Number.isSafeInteger(pointerId) || pointerId < 0) return null;
     if (!axis && this.beginFormulaReferencePointer(pointerId, sheetId, cell, extend)) return null;
     const epoch = ++this.epoch;
     const painting = this.session.snapshot().formatPainter;
-    if (painting) extend = false;
+    if (painting) {extend = false; add = false;}
     this.clearCellSelectionPointer(); this.clearFormulaReferencePointer();
     this.updatingCellPointer = true; this.cellPointerPublications = 0;
     let operation: Promise<WorkbookInteractionResult>;
-    try {operation = axis ? this.session.selectHeader(sheetId, {kind: axis, index: axis === "row" ? cell.row : cell.col}, extend)
-      : this.session.selectCell(sheetId, cell, extend);}
+    try {operation = axis ? this.session.selectHeader(sheetId, {kind: axis, index: axis === "row" ? cell.row : cell.col}, extend, add)
+      : this.session.selectCell(sheetId, cell, extend, add);}
     finally {this.updatingCellPointer = false;}
     const snapshot = this.session.snapshot();
     let settle!: () => void;
@@ -421,10 +427,10 @@ export class WorkbookInteractionController {
         this.setKeyboardTarget(intent.target);
         return null;
       case "selectHeader":
-        return this.finishEdit(this.session.selectHeader(intent.sheetId, intent.header, intent.extend), epoch);
+        return this.finishEdit(this.session.selectHeader(intent.sheetId, intent.header, intent.extend, intent.add), epoch);
       case "selectCell": {
         const previousReference = this.session.snapshot().editing?.reference;
-        const operation = this.session.selectCell(intent.sheetId, intent.cell, intent.extend);
+        const operation = this.session.selectCell(intent.sheetId, intent.cell, intent.extend, intent.add);
         const reference = this.session.snapshot().editing?.reference;
         if (this.epoch === epoch && reference && reference !== previousReference) this.setKeyboardTarget("editor");
         return this.finishEdit(operation, epoch);

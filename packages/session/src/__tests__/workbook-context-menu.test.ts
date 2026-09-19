@@ -162,3 +162,21 @@ it.each(["navigation", "editing", "disposal"] as const)("rejects menu preparatio
     expect(await menu).toMatchObject({status: "rejected", code: "selectionChanged"});
   } finally {session.dispose();}
 });
+
+it("exposes the full paste dialog only when session paste-special data is available", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    const dialogItem = async () => {
+      const menu = await session.prepareContextMenu(id, {kind: "cell", row: 4, col: 4});
+      if (menu.status !== "ready") throw Error("Expected a context menu");
+      return menu.readModel.sections.flatMap(section => section.items).find(item => item.id === "pasteSpecial.dialog");
+    };
+    expect(await dialogItem()).toMatchObject({enabled: false, command: null, effect: {kind: "openPasteSpecialDialog"}});
+    session.goTo("A1"); await session.pasteText("2"); session.copySelection();
+    const before = session.snapshot();
+    expect(await dialogItem()).toMatchObject({enabled: true, command: null, effect: {kind: "openPasteSpecialDialog"}});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+    expect(session.snapshot().clipboard).toEqual(before.clipboard);
+  } finally {session.dispose();}
+});

@@ -10,7 +10,7 @@ export async function runWorkbookContextClipboard(mode: "copy" | "cut" | "paste"
   if (!isCurrent()) throw new Error("The clipboard selection changed.");
   if (mode !== "paste") {
     focusGrid();
-    if (!isCurrent()) throw new Error("The clipboard selection changed while focusing the grid.");
+    if (!isCurrent()) throw new Error("The clipboard selection changed.");
     // Canvas grids are not native editors, so WebKit rejects execCommand("cut").
     // Use the native copy transport while the session captures cut semantics.
     let handled = mode === "copy", message = "Clipboard access is unavailable. Use the keyboard shortcut.";
@@ -26,7 +26,7 @@ export async function runWorkbookContextClipboard(mode: "copy" | "cut" | "paste"
     return null;
   }
   focusGrid();
-  if (!isCurrent()) throw new Error("The paste destination changed while focusing the grid.");
+  if (!isCurrent()) throw new Error("The clipboard selection changed.");
   try {
     if (typeof document.execCommand === "function" && document.execCommand("paste")) return null;
   } catch {
@@ -44,7 +44,7 @@ export async function runWorkbookContextClipboard(mode: "copy" | "cut" | "paste"
     }
   } else if (navigator.clipboard?.readText) values.set("text/plain", await navigator.clipboard.readText());
   else throw new Error("Clipboard access is unavailable. Use the keyboard shortcut.");
-  if (!isCurrent()) throw new Error("The paste destination changed while reading the clipboard.");
+  if (!isCurrent()) throw new Error("The clipboard selection changed.");
   const operation = handleWorkbookTextPasteEvent({defaultPrevented: false, preventDefault() {},
     clipboardData: {types: [...values.keys()], getData: type => values.get(type) ?? ""}}, controller, "grid");
   if (!operation) throw new Error("The clipboard does not contain spreadsheet text.");

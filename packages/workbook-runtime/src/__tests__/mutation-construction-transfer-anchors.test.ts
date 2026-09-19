@@ -37,7 +37,8 @@ it("prevents invalid formula-anchor injection before semantic fill and preserves
       range: {start: range.start, end: {row: 2, col: 1}}, options: {kind: "copy", direction: "down"}});
     if (result.status !== "committed") throw new Error(`Expected fill: ${JSON.stringify(result)}`);
     expect(runtime.snapshot().sheet(sheetId).dataValidationRules?.find(rule => rule.id === "rule-2")).toMatchObject({
-      ranges: [{start: {row: 2, col: 1}, end: {row: 2, col: 1}}], condition: {kind: "customFormula", formula: "=A1>0", formulaAnchor: {row: 3, col: 3}}});
+      ranges: [{start: {row: 2, col: 1}, end: {row: 2, col: 1}}], condition: {kind: "customFormula", formula: "=#REF!>0", formulaAnchor: {row: 2, col: 1}}});
+    // At source B2, the D4-based A1 reference is already out of bounds; projection retains that error.
     const after = runtime.snapshot().document();
     await runtime.restore(result.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(source);
     await runtime.restore(result.commit.history, "redo"); expect(runtime.snapshot().document()).toEqual(after); reload(runtime);

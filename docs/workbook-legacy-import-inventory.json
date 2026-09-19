@@ -209,36 +209,6 @@
       ]
     },
     {
-      "file": "apps/msheet/src/ui/__tests__/Spreadsheet.files-print-layout.dom.test.tsx",
-      "line": 11,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "PersistedState",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/ui/__tests__/Spreadsheet.grid-data.dom.test.tsx",
-      "line": 12,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "PersistenceAdapter",
-          "kind": "type"
-        },
-        {
-          "name": "PersistedState",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "apps/msheet/src/workers/__tests__/text-paste-worker-executor.test.ts",
       "line": 6,
       "specifier": "@msheet/workbook",

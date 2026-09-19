@@ -1,3 +1,4 @@
+import {withAutomaticRows} from "./automatic-row-heights";
 import {prepareCopyRangeComments} from "./features/copy-range-comments";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { copyAuthoredSheet } from "./features/sheet-copy-sheet";
@@ -65,13 +66,19 @@ export function* planSheetCopy(state: Immutable<WorkbookState>, sheetId: string,
   budget.charge("maxMaterializedCells", state.document.sheetOrder.length + 1);
   const sheetOrder = [...state.document.sheetOrder];
   sheetOrder.splice(beforeSheetId === null ? sheetOrder.length : sheetOrder.indexOf(beforeSheetId), 0, sheet.id);
-  const candidate = ownData({...state, identities: plan.identities, document: {...state.document,
+  let candidate = ownData({...state, identities: plan.identities, document: {...state.document,
     sheets: {...state.document.sheets, [sheet.id]: sheet}, sheetOrder, namedRanges: names,
     tables: {...state.document.tables, ...tables}, pivotTables: {...state.document.pivotTables, ...externalReports.reports, ...pivots.reports},
     pivotSources: {...state.document.pivotSources, ...pivots.sources}, sheetObjects: {...state.document.sheetObjects, ...externalSlicers, ...objects},
   }, calculation: {...state.calculation, pivots: {...state.calculation.pivots, ...retainedPivots},
     programs: {...state.calculation.programs, [sheet.id]: null}, filteredRows: {...state.calculation.filteredRows, [sheet.id]: {}},
   }});
+  const copiedRows = [];
+  for (const row of state.automaticRows ?? []) {
+    budget.charge("maxMaterializedCells", 1);
+    if (row.sheetId === sheetId) copiedRows.push({...row, sheetId: sheet.id});
+  }
+  if (copiedRows.length) candidate = withAutomaticRows(candidate, [...state.automaticRows!, ...copiedRows]);
   const changes: CellChange<AuthoredCell>[] = [];
   for (const [row, col, value] of storedCells<AuthoredCell>(sheet.cells)) {
     budget.charge("maxCellReads", 1);

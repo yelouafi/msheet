@@ -115,7 +115,6 @@ export function useFixedDropdownDismissal<
 ) {
   useDismissibleLayer({
     open,
-    pointerEventName: "mousedown",
     restoreFocusRef: buttonRef,
     rootRef,
     setOpen,

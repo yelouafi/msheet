@@ -26,6 +26,7 @@ export function exportWorkbookDocument(state: Immutable<WorkbookState>, budget: 
     formulaEvaluations[id] = records(state.calculation.formulaEvaluations[id] ?? null);
     cells[id] = records(state.calculation.cells[id] ?? null);
   }
-  return ownData({...state.document, sheets, results: {evaluation: state.evaluation,
+  budget.charge("maxMaterializedCells", state.automaticRows?.length ?? 0);
+  return ownData({...state.document, sheets, results: {...(state.automaticRows?.length ? {automaticRows: state.automaticRows} : {}), evaluation: state.evaluation,
     formulaEvaluations, cells, pivots: state.calculation.pivots, filteredRows: state.calculation.filteredRows}});
 }

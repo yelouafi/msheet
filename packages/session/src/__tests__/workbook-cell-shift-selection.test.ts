@@ -70,3 +70,43 @@ it("bounds partial selections and composes fixed-grid and whole-axis changes wit
   expect(result[sheetId]).toEqual({activeCell: {row: 8, col: 1}, ranges: [{start: {row: 7, col: 0}, end: {row: 8, col: 2}}]});
   expect(memory[sheetId].activeCell).toEqual({row: 8, col: 1});
 });
+
+it.each(["row", "column"] as const)("hides the copied outline only after a successful %s shift, retaining data through history", async axis => {
+  const session = createWorkbookSession({rows: 8, cols: 8}, () => {});
+  try {
+    await session.pasteText("sentinel");
+    expect(session.copySelection().status).toBe("copied");
+    const clipboard = session.exportClipboardDocuments();
+    session.goTo("C3"); await session.pasteText("deleted");
+    // Copy again because paste may consume or replace the visible clipboard state.
+    session.goTo("A1"); session.copySelection(); session.goTo("C3");
+    expect(session.snapshot().clipboardOverlayVisible).toBe(true);
+    const before = session.snapshot().workbook.document();
+    expect((await session.execute({kind: "session.shiftSelectionCells", axis, operation: "delete"})).status).toBe("committed");
+    const after = session.snapshot().workbook.document();
+    expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+    expect(session.exportClipboardDocuments()).toEqual(clipboard);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    expect(session.exportClipboardDocuments()).toEqual(clipboard);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+    expect(session.exportClipboardDocuments()).toEqual(clipboard);
+    session.goTo("A1"); session.copySelection(); session.goTo("C3");
+    const pending = session.execute({kind: "session.shiftSelectionCells", axis, operation: "insert"});
+    session.goTo("A1"); session.copySelection();
+    expect((await pending).status).toBe("committed");
+    expect(session.snapshot().clipboardOverlayVisible).toBe(true);
+    expect(session.exportClipboardDocuments()).toEqual(clipboard);
+  } finally {session.dispose();}
+});
+
+it("retains the copied outline and payload when a shift is rejected", async () => {
+  const session = createWorkbookSession({rows: 3, cols: 3}, () => {});
+  try {
+    session.goTo("B3"); await session.pasteText("keep"); session.copySelection(); session.goTo("B2");
+    const before = session.snapshot(), clipboard = session.exportClipboardDocuments();
+    expect(before.clipboardOverlayVisible).toBe(true);
+    expect((await session.execute({kind: "session.shiftSelectionCells", axis: "row", operation: "insert"})).status).toBe("rejected");
+    expect(session.snapshot()).toBe(before);
+    expect(session.exportClipboardDocuments()).toEqual(clipboard);
+  } finally {session.dispose();}
+});

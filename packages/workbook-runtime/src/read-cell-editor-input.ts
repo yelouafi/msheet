@@ -12,6 +12,8 @@ import {isError} from "@msheet/core/errors";
 export function readCellEditorInput(cell: CellData | undefined, settings: Immutable<WorkbookSettings>,
   registry: FormulaFunctionRegistryReadView, budget: CalculationBudget) {
   budget.charge("maxExpressionSteps", cell?.input.length ?? 0);
+  // Spill children have formula provenance, but no authored formula input of their own.
+  if (cell?.spill?.kind === "child") {const {source: _source, ...derived} = cell; cell = derived;}
   // Generated report cells have values without authored input/source records.
   // Present their values without inventing durable input or losing precision.
   if (cell && !cell.source && cell.input === "") {

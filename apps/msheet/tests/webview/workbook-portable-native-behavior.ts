@@ -16,7 +16,7 @@ export async function exercisePortableNativeWorkbook(view: Bun.WebView, origin: 
     files.items.add(new File([window.__portableDownloads[${index}].blob], ${JSON.stringify(fileName)})); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);};
   const fresh = async () => {await shortcut("n"); await ui.wait(`['Untitled spreadsheet', 'Feuille de calcul sans titre'].includes(document.querySelector('[data-testid="workbook-name"]')?.textContent)`); await ui.value(""); await ui.saved(); expect(await ui.cell(0, 0)).toBeUndefined();};
   await ui.paste("Portable original\t=1+2"); await ui.value("Portable original");
-  const original = await ui.document(); await save(1, "Workbook.msheet");
+  const original = await ui.document(); await save(1, "Untitled spreadsheet.msheet");
   const raw = String(await view.evaluate(`window.__portableDownloads[0].blob.text()`));
   expect(JSON.parse(raw)).toMatchObject({format: "msheet", version: 2});
   expect((await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document).toEqual(original);

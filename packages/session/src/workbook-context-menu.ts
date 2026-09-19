@@ -1,3 +1,4 @@
+import {getWorkbookCellValueFilterCommand} from "./workbook-cell-value-filter";
 import {getWorkbookPivotSelectedGroupingReadModel} from "./workbook-pivot-manual-grouping";
 import type {WorkbookPivotEditorCommand} from "./workbook-pivot-editor";
 import {getWorkbookPivotSelectionReadModel, type WorkbookPivotSelectionCommand} from "./workbook-pivot-selection";
@@ -19,14 +20,14 @@ import {getWorkbookPasteSpecialReadModel} from "./workbook-paste-special";
 export type WorkbookContextMenuTarget = {readonly kind: "cell"; readonly row: number; readonly col: number}
   | {readonly kind: "row" | "column"; readonly index: number} | {readonly kind: "all" | "selection"};
 export type WorkbookContextMenuKind = "cell" | "row" | "column" | "all";
-type ContextCommand = WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
+type ContextCommand = ReturnType<typeof getWorkbookCellValueFilterCommand> | WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarClearReadModel>["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFillReadModel>["directions"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]
   | ReturnType<typeof getWorkbookPasteSpecialReadModel>["pasteTypeOptions"][number]["command"];
 export type WorkbookContextMenuItem = {readonly id: string; readonly enabled: boolean;
   readonly command: ContextCommand; readonly clipboard?: "copy" | "cut" | "paste";
-  readonly effect?: {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
+  readonly effect?: {readonly kind: "openPasteSpecialDialog"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
 
 /** The menu target changes selection only when it lies outside the corresponding
  * selected cell area or whole-axis band. Right-click never picks a formula reference. */
@@ -71,8 +72,10 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     ({id: `insertCut.${option.shift}`, enabled: option.enabled, command: option.command}))});
   if (snapshot.clipboard?.mode === "copy") sections.push({id: "insertCopied", items: getWorkbookInsertCopiedReadModel(snapshot).options.map(option =>
     ({id: `insertCopied.${option.shift}`, enabled: option.enabled, command: option.command}))});
-  sections.push({id: "pasteSpecial", items: getWorkbookPasteSpecialReadModel(snapshot).pasteTypeOptions.filter(option => kind !== "row" || option.mode !== "column-width").map(option =>
-    ({id: `pasteSpecial.${option.mode}`, enabled: option.enabled, command: option.command}))});
+  const pasteSpecial = getWorkbookPasteSpecialReadModel(snapshot);
+  sections.push({id: "pasteSpecial", items: [...pasteSpecial.pasteTypeOptions.filter(option => kind !== "row" || option.mode !== "column-width").map(option =>
+    ({id: `pasteSpecial.${option.mode}`, enabled: option.enabled, command: option.command})),
+    {id: "pasteSpecial.dialog", enabled: pasteSpecial.enabled, command: null, effect: {kind: "openPasteSpecialDialog"}}]});
   if (kind !== "all") {
     const items = getWorkbookStructuralReadModel(snapshot).axes.filter(axis => kind === "cell" || axis.axis === kind)
       .flatMap(axis => axis.options.filter(option => kind !== "cell" || option.command.kind === "session.spliceSelection")
@@ -106,7 +109,8 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     sections.push({id: "fill", items: getWorkbookToolbarFillReadModel(snapshot).directions.map(option =>
       ({id: `fill.${option.direction}`, enabled: option.enabled, command: option.command}))});
     const filter = getWorkbookToolbarFilterReadModel(snapshot).primary;
-    sections.push({id: "filter", items: [{id: filter.active ? "clearFilter" : "createFilter", enabled: filter.enabled, command: filter.command}]});
+    const byCell = getWorkbookCellValueFilterCommand(snapshot);
+    sections.push({id: "filter", items: [{id: "filterByCellValue", enabled: !!byCell, command: byCell}, {id: filter.active ? "clearFilter" : "createFilter", enabled: filter.enabled, command: filter.command}]});
   }
   return ownData({kind, sheetId: snapshot.activeSheetId, revision: snapshot.workbook.revision, sections});
 }

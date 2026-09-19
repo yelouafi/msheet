@@ -4,8 +4,7 @@ import type {WorkbookStructuralChange} from "./model/structural-change";
 import type {Immutable} from "./internal/owned-data";
 import type {DimensionWrite} from "./features/sheet-dimensions";
 
-/** Transient measurement provenance follows exact in-process history. The
- * resulting row heights are ordinary durable worksheet dimensions. */
+/** Durable automatic-height minima follow document round trips and history. */
 export interface WorkbookAutomaticRowHeight {
   readonly sheetId: string;
   readonly row: number;
@@ -26,6 +25,7 @@ export type WorkbookRowHeightResolver = (input: {
   readonly candidate: WorkbookSnapshot;
   readonly command: Immutable<WorkbookCommand> | null;
   readonly structure: readonly WorkbookStructuralChange[];
+  /** Already rebased to candidate coordinates by the workbook runtime. */
   readonly automaticRows: readonly WorkbookAutomaticRowHeight[];
   readonly isCanceled: () => boolean;
 }) => WorkbookResolvedRowHeights | Promise<WorkbookResolvedRowHeights>;

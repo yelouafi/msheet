@@ -1,3 +1,4 @@
+import type {ChartSeriesStyle} from "./spreadsheet-ui-session";
 import type {ChartEditorActions} from "./use-chart-editor-model";
 import type {WorkbookChartPanelReadModel, WorkbookChartReferenceDraft, WorkbookChartReferenceHighlightSource} from "./spreadsheet-ui-session";
 
@@ -9,7 +10,7 @@ export const chartEditorCommandNames = [
   "updateDisplayOptions", "updateLegend", "updateSource", "updateStyle",
 ] as const satisfies readonly (keyof ChartEditorActions)[];
 type CommandName = typeof chartEditorCommandNames[number];
-export type ChartEditorPanelCommands = Omit<ChartEditorActions, CommandName> & {
+export type ChartEditorPanelCommands = {patchSeriesStyle?: (id: string, position: number, patch: ChartSeriesStyle) => boolean | Promise<boolean>} & Omit<ChartEditorActions, CommandName> & {
   [K in CommandName]: (...args: Parameters<ChartEditorActions[K]>) => boolean | Promise<boolean>;
 };
 export type ChartEditorPanelModel = {viewModel: WorkbookChartPanelReadModel | null; actions: ChartEditorPanelCommands;

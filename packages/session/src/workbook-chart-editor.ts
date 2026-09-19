@@ -40,11 +40,35 @@ export function createWorkbookChartEditor(session: WorkbookSession, objectId: st
     const object = displayed.workbook.object(objectId);
     return object?.kind === "chart" ? {objectId, sheetId: object.sheetId, expectedRevision: displayed.workbook.revision} : null;
   };
-  const execute = async (command: WorkbookSessionCommand | null): Promise<boolean> => {
-    if (disposed || !command) return false;
-    const outcome = await session.execute(command);
-    if (outcome.status === "rejected") throw new Error(outcome.message);
-    return !disposed && outcome.status === "committed";
+  let queue: Promise<unknown> = Promise.resolve(), queued = 0, lastOwnedRevision = -1;
+  const ownedRevisions = new Set<number>();
+  const execute = (input: Extract<WorkbookSessionCommand, {kind: `session.${string}` | "workbook.rememberColor"}> | null): Promise<boolean> => {
+    if (disposed || !input) return Promise.resolve(false);
+    const command = ownData(input) as typeof input;
+    if (queued++ === 0) {
+      lastOwnedRevision = session.snapshot().workbook.revision;
+      ownedRevisions.clear(); ownedRevisions.add(lastOwnedRevision);
+    }
+    const run = queue.then(async () => {
+      if (disposed) return false;
+      const revision = session.snapshot().workbook.revision;
+      // Rebase only across this editor's uninterrupted, owned publications.
+      // External edits and old panel snapshots retain the normal stale guard.
+      const next = "expectedRevision" in command && typeof command.expectedRevision === "number"
+        && revision === lastOwnedRevision && ownedRevisions.has(command.expectedRevision)
+        ? {...command, expectedRevision: revision} : command;
+      const outcome = await session.execute(next);
+      if (outcome.status === "rejected") throw new Error(outcome.message);
+      if (outcome.status === "committed" && outcome.commit.before.revision === lastOwnedRevision) {
+        lastOwnedRevision = outcome.commit.after.revision;
+        if (!["session.patchChartSeriesPresentation", "session.patchChartPresentation", "session.setChartCategoryColor", "workbook.rememberColor"].includes(next.kind))
+          ownedRevisions.clear(); // Source/series edits can change the meaning of captured indexes.
+        ownedRevisions.add(lastOwnedRevision);
+      }
+      return !disposed && outcome.status === "committed";
+    });
+    queue = run.catch(() => {}).finally(() => {if (--queued === 0) ownedRevisions.clear();});
+    return run;
   };
   const patch = (id: string, patch: WorkbookChartPresentationPatch) => {
     const owner = target(id); return execute(owner ? {...owner, kind: "session.patchChartPresentation", patch} : null);
@@ -106,6 +130,7 @@ export function createWorkbookChartEditor(session: WorkbookSession, objectId: st
     setCategoryColor: (id: string, categoryIndex: number, color: string | undefined) => {const owner = target(id);
       return execute(owner ? {...owner, kind: "session.setChartCategoryColor", categoryIndex, color: color ?? null} : null);},
     setSeriesColor: (id: string, position: number, color: string | undefined) => patchSeries(id, position, {color: color ?? null}),
+    patchSeriesStyle: (id: string, position: number, stylePatch: ChartSeriesStyle) => patchSeries(id, position, {stylePatch}),
     setSeriesStyle: (id: string, position: number, style: ChartSeriesStyle | undefined) => patchSeries(id, position, {style: style ?? null}),
     setSeriesType: (id: string, position: number, chartType: ChartType | undefined) => patchSeries(id, position, {chartType: chartType ?? null}),
     setSeriesAxisGroup: (id: string, position: number, axisGroup: ChartAxisGroup) => patchSeries(id, position, {axisGroup}),
