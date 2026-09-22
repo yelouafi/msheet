@@ -1,4 +1,5 @@
-import { CellEditor, type CellStore } from "../internal/cell-store";
+import type { CellStore } from "../internal/cell-store";
+import { CellStoreBuilder } from "../internal/cell-store-builder";
 import type { Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 
@@ -10,7 +11,7 @@ export function* planDocumentCellRecords<T>(input: unknown, grid: {readonly rows
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid document grid.");
   if (!Array.isArray(input)) throw new TypeError("Expected document cell records.");
   budget.charge("maxMaterializedCells", input.length);
-  const editor = new CellEditor<T>(null);
+  const builder = new CellStoreBuilder<T>();
   for (let index = 0; index < input.length; index++) {
     budget.charge("maxCellReads", 1);
     const item = Object.getOwnPropertyDescriptor(input, String(index));
@@ -27,11 +28,11 @@ export function* planDocumentCellRecords<T>(input: unknown, grid: {readonly rows
     const row = fields.row.value, col = fields.col.value;
     if (![row, col].every(value => Number.isSafeInteger(value) && value >= 0)
       || row >= grid.rows || col >= grid.cols) throw new TypeError("Document cell lies outside its worksheet.");
-    if (editor.read(row, col).present) throw new TypeError("Duplicate document cell coordinate.");
+    if (builder.has(row, col)) throw new TypeError("Duplicate document cell coordinate.");
     yield;
-    editor.set(row, col, decode(fields.data.value));
+    builder.add(row, col, decode(fields.data.value));
   }
-  return (yield* editor.planFinish()).cells;
+  return yield* builder.planFinish();
 }
 
 export function prepareDocumentCellRecords<T>(input: unknown, grid: {readonly rows: number; readonly cols: number},

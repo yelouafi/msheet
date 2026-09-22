@@ -1,5 +1,5 @@
 import type {ChartSeriesStyle} from "./spreadsheet-ui-session";
-import type {ChartEditorActions} from "./use-chart-editor-model";
+import type {ChartEditorActions} from "./chart-editor-contract";
 import type {WorkbookChartPanelReadModel, WorkbookChartReferenceDraft, WorkbookChartReferenceHighlightSource} from "./spreadsheet-ui-session";
 
 export const chartEditorCommandNames = [

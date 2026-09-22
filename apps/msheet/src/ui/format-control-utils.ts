@@ -4,7 +4,7 @@ import {
   normalizeCellFontSize,
   type CellWrapStyle,
 } from "./spreadsheet-ui-session";
-import type { UiMessageKey } from "./ui-i18n";
+import type { UiMessageKey } from "./ui-messages";
 
 export const DEFAULT_FORMAT_FONT_SIZE = CELL_TEXT_SIZE;
 

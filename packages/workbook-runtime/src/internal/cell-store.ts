@@ -81,6 +81,16 @@ export class CellEditor<Value> {
   /** Revoke writes immediately, before the returned plan is started. The plan
    * retains only this editor's captured changes and never exposes partial trees. */
   planFinish(): Generator<void, { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] }, unknown> {
+    return this.#planFinish(true);
+  }
+
+  /** Calculated projections need the immutable store without a retained effect log. */
+  planFinishCells(): Generator<void, CellStore<Value>, unknown> {
+    const plan = this.#planFinish(false);
+    return (function* () {return (yield* plan).cells;})();
+  }
+
+  #planFinish(captureChanges: boolean): Generator<void, { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] }, unknown> {
     if (this.#finished) throw new Error("Cell editor is closed.");
     this.#finished = true;
     const base = this.#base, changes = this.#changes;
@@ -90,8 +100,8 @@ export class CellEditor<Value> {
       const captured: CellChange<Value>[] = [];
       for (const pending of changes.values()) {
         if (++work % 128 === 0) yield;
-        const change = ownData(pending) as CellChange<Value>;
-        captured.push(change);
+        const change = captureChanges ? ownData(pending) as CellChange<Value> : pending;
+        if (captureChanges) captured.push(change);
         let row = byRow.get(change.row);
         if (!row) { row = []; byRow.set(change.row, row); }
         row.push(change.after.present

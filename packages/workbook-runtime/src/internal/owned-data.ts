@@ -1,1 +1,1 @@
-export { ownData, type Immutable } from "@msheet/core/owned-data";
+export { ownData, createOwnedArrayBuilder, type Immutable } from "@msheet/core/owned-data";

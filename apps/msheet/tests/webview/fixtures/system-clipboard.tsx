@@ -1,6 +1,6 @@
 import {useState, useSyncExternalStore} from "react";
 import {createRoot} from "react-dom/client";
-import {createWorkbookSession} from "@msheet/session";
+import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookGrid} from "../../../src/ui/WorkbookGrid";
 import {runWorkbookContextClipboard} from "../../../src/ui/workbook-context-clipboard";

@@ -61,3 +61,23 @@ export function ownData<T>(input: T): Immutable<T> {
   }
   return visit(input) as Immutable<T>;
 }
+
+/** Incrementally own array entries without a second whole-array capture. The
+ * draft never escapes; finish seals it and revokes the builder's write access. */
+export function createOwnedArrayBuilder<T>() {
+  let draft: Immutable<T>[] | null = [];
+  return {
+    append(value: T | Immutable<T>): void {
+      if (!draft) throw new Error("Owned array builder is closed.");
+      const captured = ownData(value) as Immutable<T>;
+      // Define an own element without invoking inherited numeric setters.
+      Object.defineProperty(draft, draft.length, {value: captured, enumerable: true, writable: true, configurable: true});
+    },
+    finish(): readonly Immutable<T>[] {
+      if (!draft) throw new Error("Owned array builder is closed.");
+      const result = draft;
+      Object.freeze(result); owned.add(result); draft = null;
+      return result;
+    },
+  };
+}

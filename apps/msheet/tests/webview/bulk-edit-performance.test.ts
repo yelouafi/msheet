@@ -1,51 +1,6 @@
-import { expect, test } from "bun:test";
-import {
-  captureFailure,
-  ensureWebviewTmpDir,
-  navigateEnglishSpreadsheet,
-} from "./harness";
-
-interface BulkEditPerformanceResult {
-  baselineInteractionP95Ms: number;
-  clearMs: number;
-  interactionProbeCount: number;
-  keyboardInteractionChanges: number;
-  maxInteractionHandlerMs: number;
-  maxInteractionLatencyMs: number;
-  maxInteractionPaintMs: number;
-  maxPostWorkerPaintMs: number;
-  maxWorkerPreparationPaintMs: number;
-  maxPasteMainThreadGapMs: number;
-  pasteMs: number;
-  pasteResponsivenessSamples: number;
-  pointerInteractionsHandled: number;
-  preparedInputCount: number;
-  preparedInputDictionarySize: number;
-  redoClearMs: number;
-  storedCellsAfterClear: number;
-  storedCellsAfterPaste: number;
-  undoClearMs: number;
-  workerPrepareMs: number;
-  pasteStages: Record<string, {
-    calls: number;
-    maxMs: number;
-    totalMs: number;
-  }>;
-}
-
-interface InteractionProbePageResult {
-  changed: boolean;
-  handled: boolean;
-  handlerMs: number;
-  kind: "keyboard" | "pointer";
-  paintMs: number;
-  pendingAtDispatch: boolean;
-  phase: "postWorker" | "workerPreparation";
-}
-
-interface InteractionProbeSample extends InteractionProbePageResult {
-  latencyMs: number;
-}
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { resolve } from "node:path";
+import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
 
 const VLRP_ROW_COUNT = 9_989;
 const VLRP_FIELD_COUNT = 13;
@@ -56,377 +11,215 @@ const MAIN_THREAD_GAP_BUDGET_MS = 200;
 const INTERACTION_LATENCY_BUDGET_MS = 200;
 const INTERACTION_HANDLER_BUDGET_MS = 16;
 const INTERACTION_PAINT_BUDGET_MS = 100;
+const dist = resolve(import.meta.dir, "../../dist");
+const grid = '[data-testid="workbook-grid"]';
+const nameBox = '[data-testid="active-cell-label"]';
+const formula = 'textarea[aria-label="Formula bar"]';
+const saved = `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`;
+let server: ReturnType<typeof Bun.serve>, origin: string;
 
-function percentile(values: number[], percentileValue: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((left, right) => left - right);
-  const index = Math.min(
-    sorted.length - 1,
-    Math.max(0, Math.ceil(sorted.length * percentileValue) - 1),
-  );
-  return sorted[index]!;
+beforeAll(async () => {
+  if (!await Bun.file(resolve(dist, "index.html")).exists()) throw Error("Build @msheet/app before this benchmark.");
+  server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path !== "/" && !/^\/assets\/[^/]+$/.test(path)) return new Response("Not found", { status: 404 });
+    return new Response(Bun.file(resolve(dist, path === "/" ? "index.html" : path.slice(1))));
+  } });
+  origin = `http://127.0.0.1:${server.port}`;
+});
+afterAll(() => server?.stop(true));
+
+async function wait(view: Bun.WebView, expression: string) {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    const state = JSON.parse(String(await view.evaluate(`JSON.stringify({done: !!(${expression}), error: document.querySelector('[role="alert"]')?.textContent, textLength: window.__bulk?.textLength})`)));
+    if (state.error) throw Error(`Bulk-edit command rejected${state.textLength ? ` (${state.textLength} clipboard characters)` : ""}: ${state.error}`);
+    if (state.done) return;
+    await Bun.sleep(25);
+  }
+  throw Error(`Timed out: ${expression}; page: ${await view.evaluate("document.body.innerText")}`);
 }
 
-async function runInteractionProbe(
-  view: Bun.WebView,
-  kind: "keyboard" | "pointer",
-): Promise<InteractionProbeSample> {
-  const startedAt = performance.now();
-  const serialized = await view.evaluate(`(() => (
-    globalThis.__msheetBulkEditInteractionProbe(${JSON.stringify(kind)})
-  ))()`);
-  const latencyMs = performance.now() - startedAt;
-  return {
-    ...(JSON.parse(String(serialized)) as InteractionProbePageResult),
-    latencyMs,
-  };
+async function select(view: Bun.WebView, address: string) {
+  await view.evaluate(`(() => {
+    const input = document.querySelector('${nameBox}'); input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(address)});
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+  })()`);
+  await view.evaluate(`document.querySelector('${nameBox}').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
+  await wait(view, `document.activeElement !== document.querySelector('${nameBox}')`);
 }
 
-test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
-  await ensureWebviewTmpDir();
-  await using view = new Bun.WebView({
-    width: 1_000,
-    height: 700,
-    dataStore: "ephemeral",
-  });
+async function storedCells(view: Bun.WebView) {
+  await wait(view, saved);
+  const raw = await view.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open('msheet-persistence', 1); open.onerror = () => reject(open.error);
+    open.onsuccess = () => {const db = open.result, transaction = db.transaction('workbooks', 'readonly');
+      const request = transaction.objectStore('workbooks').get('workbook-runtime-v2-autosave');
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+      transaction.oncomplete = () => db.close();};
+  })`) as string;
+  const document = (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document;
+  return document.sheets[document.sheetOrder[0]!]!.cells;
+}
 
+interface InteractionSample {
+  kind: "keyboard" | "pointer";
+  pendingAtDispatch: boolean;
+  changed: boolean;
+  handled: boolean;
+  handlerMs: number;
+  paintMs: number;
+  latencyMs: number;
+}
+async function probe(view: Bun.WebView, kind: InteractionSample["kind"], index: number): Promise<InteractionSample> {
+  const start = performance.now();
+  const sample = JSON.parse(String(await view.evaluate(`(async () => {
+    const root = document.querySelector('${grid}'); root.focus();
+    const before = document.querySelector('${nameBox}').value;
+    const pendingAtDispatch = window.__bulk.pending, started = performance.now();
+    let event;
+    if (${JSON.stringify(kind)} === 'keyboard') {
+      event = new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}); root.dispatchEvent(event);
+    } else {
+      const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]'), rect = canvas.getBoundingClientRect();
+      const target = ${index % 4 === 1 ? 2 : 4};
+      const options = {bubbles: true, cancelable: true, pointerId: 17, pointerType: 'mouse', button: 0,
+        clientX: rect.left + 50 + target * 100 + 50, clientY: rect.top + 24 + target * 24 + 12};
+      event = new PointerEvent('pointerdown', {...options, buttons: 1}); canvas.dispatchEvent(event);
+      root.dispatchEvent(new PointerEvent('pointerup', {...options, buttons: 0}));
+    }
+    const handlerMs = performance.now() - started;
+    // Navigation can prepare asynchronously. Measure the frame displaying its
+    // result, not merely the first frame after dispatch. A stalled intent stays
+    // observable as changed=false and exceeds the original latency budgets.
+    await new Promise(resolve => {
+      const frame = () => {
+        if (before !== document.querySelector('${nameBox}').value || performance.now() - started >= 1000) resolve();
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    return JSON.stringify({kind: ${JSON.stringify(kind)}, pendingAtDispatch, handled: event.defaultPrevented,
+      changed: before !== document.querySelector('${nameBox}').value, handlerMs, paintMs: performance.now() - started});
+  })()`)));
+  return { ...sample, latencyMs: performance.now() - start };
+}
+
+async function measureEdit(view: Bun.WebView, dispatch: string, expected: string) {
+  return Number(await view.evaluate(`new Promise((resolve, reject) => {
+    const started = performance.now();
+    const cleanup = () => {observer.disconnect(); clearInterval(poll); clearTimeout(timeout);};
+    const check = () => {
+      const error = document.querySelector('[role="alert"]')?.textContent;
+      if (error) {cleanup(); reject(Error(error));}
+      else if (document.querySelector('${formula}')?.value === ${JSON.stringify(expected)}) {cleanup(); resolve(performance.now() - started);}
+    };
+    const observer = new MutationObserver(check); observer.observe(document.body, {subtree: true, childList: true, attributes: true, characterData: true});
+    const poll = setInterval(check, 8), timeout = setTimeout(() => {cleanup(); reject(Error('Edit did not finish'));}, 20000);
+    ${dispatch}; check();
+  })`));
+}
+
+// These are the original single-paste workload and user-visible timing gates.
+// Private legacy worker phases and dictionary compression are intentionally not
+// asserted: this benchmark exercises the shipped app without runtime imports.
+test("benchmarks compiled VLRP-scale paste, clear, undo, and redo", async () => {
+  await using view = new Bun.WebView({ width: 1_000, height: 700, dataStore: "ephemeral" });
   try {
-    await navigateEnglishSpreadsheet(view);
-    await view.evaluate(`(async () => {
-      const runtime = await import('/src/store/spreadsheet-runtime.ts');
-      const { engine, session } = runtime.getSpreadsheetRuntime();
-      const pasteStages = {};
-      const recordStage = (name, duration) => {
-        const current = pasteStages[name] ?? { calls: 0, maxMs: 0, totalMs: 0 };
-        current.calls += 1;
-        current.maxMs = Math.max(current.maxMs, duration);
-        current.totalMs += duration;
-        pasteStages[name] = current;
-      };
-      let preparedInputCount = 0;
-      let preparedInputDictionarySize = 0;
-      const wrapMethod = (target, key, name = key) => {
-        const original = target[key];
-        target[key] = function (...args) {
-          const startedAt = performance.now();
-          try {
-            return original.apply(this, args);
-          } finally {
-            recordStage(name, performance.now() - startedAt);
-          }
-        };
-      };
-      wrapMethod(engine, 'createCellRangeSnapshot', 'historySnapshot');
-      wrapMethod(engine, 'ensureSheetGridSize', 'ensureGridSize');
-      wrapMethod(
-        session,
-        'withCellRangeHistoryResult',
-        'session.withCellRangeHistoryResult',
-      );
-      for (const key of [
-        'createCellDisplayResolver',
-        'createCellReadContext',
-        'getActiveReferenceHighlights',
-        'getCellReadModels',
-        'getDocumentRevision',
-        'getDocumentState',
-        'getGridSize',
-      ]) {
-        wrapMethod(session.grid, key, 'grid.' + key);
-      }
-      const originalCreateTask = engine.createPreparedCellInputBatchTask;
-      engine.createPreparedCellInputBatchTask = function (...args) {
-        const batch = args[2];
-        preparedInputCount = batch.inputIndexes.length;
-        preparedInputDictionarySize = batch.inputDictionary.length;
-        const createTaskStartedAt = performance.now();
-        const task = originalCreateTask.apply(this, args);
-        recordStage('createTask', performance.now() - createTaskStartedAt);
-        const originalPrepareNext = task.prepareNext;
-        task.prepareNext = function (...prepareArgs) {
-          const startedAt = performance.now();
-          try {
-            return originalPrepareNext.apply(this, prepareArgs);
-          } finally {
-            recordStage('prepareChunk', performance.now() - startedAt);
-          }
-        };
-        const originalCommit = task.commit;
-        task.commit = function () {
-          const startedAt = performance.now();
-          try {
-            return originalCommit.apply(this);
-          } finally {
-            recordStage('atomicCommit', performance.now() - startedAt);
-          }
-        };
-        return task;
-      };
-      const description = (row) => (
-        'Legal act description ' + (row % 2500) + ' '
-        + 'regulatory provision and publication metadata '.repeat(18)
-      );
-      const rows = Array.from({ length: ${VLRP_ROW_COUNT} }, (_, row) => (
-        Array.from({ length: ${VLRP_FIELD_COUNT} }, (_, col) => {
-          if (row === 0) return 'Field ' + col;
-          if (col === 0) return 'Act-' + row;
-          if (col === 1) return ['MA', 'FR', 'EU'][row % 3];
-          if (col === 2) return ['Order', 'Decree', 'Law', 'Circular'][row % 4];
-          if (col === 12) return description(row);
-          return (row + col) % 4 === 0 ? '' : 'Category-' + col + '-' + (row % 20);
-        })
-      ));
-      const clipboardText = rows.map((row) => row.map((value) => (
-        '"' + value.replaceAll('"', '""') + '"'
-      )).join('\\t')).join('\\n');
-      const benchmark = {
-        engine,
-        maxPasteMainThreadGapMs: 0,
-        pasteMs: 0,
-        pasteResponsivenessSamples: 0,
-        pasteStageSnapshot: {},
-        pending: true,
-        pointerProbeIndex: 0,
-        session,
-        workerPrepareMs: 0,
-        workerPrepared: false,
-      };
-      globalThis.__msheetBulkEditBenchmark = benchmark;
-      globalThis.__msheetBulkEditInteractionProbe = async (kind) => {
-        const before = session.getState().selection.activeCell;
-        const pendingAtDispatch = benchmark.pending;
-        const phase = benchmark.workerPrepared
-          ? 'postWorker'
-          : 'workerPreparation';
-        const startedAt = performance.now();
-        let handled = false;
-        if (kind === 'keyboard') {
-          const gridRoot = document.querySelector('[data-testid="grid-root"]');
-          if (!(gridRoot instanceof HTMLElement)) {
-            throw new Error('Missing grid root for interaction probe.');
-          }
-          gridRoot.focus();
-          const keyboardEvent = new KeyboardEvent('keydown', {
-            bubbles: true,
-            cancelable: true,
-            code: 'ArrowDown',
-            key: 'ArrowDown',
-          });
-          gridRoot.dispatchEvent(keyboardEvent);
-          handled = keyboardEvent.defaultPrevented;
-        } else {
-          const canvas = document.querySelector(
-            '[data-testid="grid-viewport-canvas"]',
-          );
-          if (!(canvas instanceof HTMLCanvasElement)) {
-            throw new Error('Missing grid canvas for interaction probe.');
-          }
-          const rect = canvas.getBoundingClientRect();
-          const pointerProbeIndex = benchmark.pointerProbeIndex++;
-          const targetCol = pointerProbeIndex % 2 === 0 ? 2 : 4;
-          const targetRow = pointerProbeIndex % 2 === 0 ? 2 : 4;
-          const pointerInit = {
-            bubbles: true,
-            button: 0,
-            buttons: 1,
-            cancelable: true,
-            clientX: Math.round(rect.left + 50 + (targetCol * 100) + 50),
-            clientY: Math.round(rect.top + 24 + (targetRow * 24) + 12),
-            isPrimary: true,
-            pointerId: 17,
-            pointerType: 'mouse',
-          };
-          const pointerEvent = new PointerEvent('pointerdown', pointerInit);
-          canvas.dispatchEvent(pointerEvent);
-          handled = pointerEvent.defaultPrevented;
-          document.dispatchEvent(new PointerEvent('pointerup', {
-            ...pointerInit,
-            buttons: 0,
-          }));
+    await view.navigate(origin);
+    await wait(view, `!!document.querySelector('${grid}')`);
+    await view.evaluate(`(() => {
+      const rows = Array.from({length: ${VLRP_ROW_COUNT}}, (_, row) => Array.from({length: ${VLRP_FIELD_COUNT}}, (_, col) => {
+        if (row === 0) return 'Field ' + col;
+        if (col === 0) return 'Act-' + row;
+        if (col === 1) return ['MA', 'FR', 'EU'][row % 3];
+        if (col === 2) return ['Order', 'Decree', 'Law', 'Circular'][row % 4];
+        if (col === 12) return 'Legal act description ' + (row % 2500) + ' ' + 'regulatory provision and publication metadata '.repeat(18);
+        return (row + col) % 4 === 0 ? '' : 'Category-' + col + '-' + (row % 20);
+      }));
+      const text = rows.map(row => row.map(value => '"' + value.replaceAll('"', '""') + '"').join('\\t')).join('\\n');
+      const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', text);
+      const root = document.querySelector('${grid}'); root.focus();
+      const benchmark = window.__bulk = {pending: true, textLength: text.length, pasteResponsivenessSamples: 0, maxPasteMainThreadGapMs: 0};
+      let last = performance.now(); const started = last;
+      const sample = () => {const now = performance.now(); benchmark.maxPasteMainThreadGapMs = Math.max(benchmark.maxPasteMainThreadGapMs, now - last); last = now; benchmark.pasteResponsivenessSamples++;};
+      const cleanup = () => {clearInterval(sampler); clearTimeout(timeout); observer.disconnect();};
+      const check = () => {
+        const error = document.querySelector('[role="alert"]')?.textContent;
+        if (error || document.querySelector('[aria-label="Undo"]')?.disabled === false) {
+          sample(); benchmark.pasteMs = performance.now() - started; benchmark.error = error; benchmark.pending = false; cleanup();
         }
-        const handlerMs = performance.now() - startedAt;
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        const after = session.getState().selection.activeCell;
-        return JSON.stringify({
-          changed: before.row !== after.row || before.col !== after.col,
-          handled,
-          handlerMs,
-          kind,
-          paintMs: performance.now() - startedAt,
-          pendingAtDispatch,
-          phase,
-        });
       };
-      const workerModule = await import(
-        '/src/workers/text-paste-worker-executor.ts'
-      );
-      const workerExecutor = workerModule.textPasteWorkerExecutor;
-      const originalWorkerPrepare = workerExecutor.prepare;
-      workerExecutor.prepare = function (...args) {
-        const startedAt = performance.now();
-        return originalWorkerPrepare.apply(this, args).then((prepared) => {
-          benchmark.workerPrepareMs = performance.now() - startedAt;
-          benchmark.workerPrepared = true;
-          return prepared;
-        });
-      };
-      let lastPasteSample = performance.now();
-      const pasteSampler = setInterval(() => {
-        const now = performance.now();
-        benchmark.maxPasteMainThreadGapMs = Math.max(
-          benchmark.maxPasteMainThreadGapMs,
-          now - lastPasteSample,
-        );
-        lastPasteSample = now;
-        benchmark.pasteResponsivenessSamples += 1;
-      }, 8);
-      const pasteStartedAt = performance.now();
-      benchmark.pastePromise = (async () => {
-        await session.clipboard.pasteTextAsync(clipboardText);
-        benchmark.pasteMs = performance.now() - pasteStartedAt;
-        benchmark.pasteSelection = JSON.parse(JSON.stringify(
-          session.getState().selection,
-        ));
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        clearInterval(pasteSampler);
-        benchmark.pasteStageSnapshot = JSON.parse(JSON.stringify(pasteStages));
-        benchmark.preparedInputCount = preparedInputCount;
-        benchmark.preparedInputDictionarySize = preparedInputDictionarySize;
-        benchmark.pending = false;
-      })();
-      return 'started';
+      const observer = new MutationObserver(check); observer.observe(document.body, {subtree: true, childList: true, attributes: true, characterData: true});
+      const sampler = setInterval(() => {sample(); check();}, 8);
+      const timeout = setTimeout(() => {benchmark.error = 'Paste did not finish'; benchmark.pending = false; cleanup();}, 20000);
+      root.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));
+      check();
     })()`);
-
-    const interactionSamples: InteractionProbeSample[] = [];
+    const interactions: InteractionSample[] = [];
     for (let index = 0; index < 200; index++) {
-      const sample = await runInteractionProbe(
-        view,
-        index % 2 === 0 ? "keyboard" : "pointer",
-      );
-      interactionSamples.push(sample);
+      const sample = await probe(view, index % 2 === 0 ? "keyboard" : "pointer", index);
+      interactions.push(sample);
       if (!sample.pendingAtDispatch) break;
       await Bun.sleep(2);
     }
-
-    const baselineSamples: InteractionProbeSample[] = [];
-    for (let index = 0; index < 10; index++) {
-      baselineSamples.push(await runInteractionProbe(
-        view,
-        index % 2 === 0 ? "keyboard" : "pointer",
-      ));
+    await wait(view, "!window.__bulk.pending");
+    const paste = JSON.parse(String(await view.evaluate("JSON.stringify(window.__bulk)")));
+    if (paste.error) throw Error(`Single paste (${paste.textLength} characters) failed: ${paste.error}`);
+    expect(paste.textLength).toBe(9_936_616);
+    const baseline: InteractionSample[] = [];
+    for (let index = 0; index < 10; index++) baseline.push(await probe(view, index % 2 === 0 ? "keyboard" : "pointer", index));
+    console.log("Compiled bulk paste and baseline probes", {paste, baseline});
+    const afterPaste = await storedCells(view);
+    expect(afterPaste.length).toBeGreaterThan(90_000);
+    // Verify every field, including blanks, before evaluating speed.
+    const actual = new Map(afterPaste.map(cell => [`${cell.row}:${cell.col}`, cell.data.content?.input ?? ""]));
+    for (let row = 0; row < VLRP_ROW_COUNT; row++) for (let col = 0; col < VLRP_FIELD_COUNT; col++) {
+      const expected = row === 0 ? `Field ${col}` : col === 0 ? `Act-${row}` : col === 1 ? ["MA", "FR", "EU"][row % 3]
+        : col === 2 ? ["Order", "Decree", "Law", "Circular"][row % 4]
+        : col === 12 ? `Legal act description ${row % 2500} ` + "regulatory provision and publication metadata ".repeat(18)
+        : (row + col) % 4 === 0 ? "" : `Category-${col}-${row % 20}`;
+      expect(actual.get(`${row}:${col}`) ?? "").toBe(expected);
     }
-
-    const serialized = await view.evaluate(`(async () => {
-      const benchmark = globalThis.__msheetBulkEditBenchmark;
-      await benchmark.pastePromise;
-      const { engine, session } = benchmark;
-      const measure = (run) => {
-        const startedAt = performance.now();
-        run();
-        return performance.now() - startedAt;
-      };
-      const sheetId = session.getState().activeSheetId;
-      const storedCellsAfterPaste = Object.keys(
-        engine.getState().sheets[sheetId].cells,
-      ).length;
-      const pastedRange = benchmark.pasteSelection.ranges[0];
-      session.selection.setRange(pastedRange.start, pastedRange.end);
-      const clearMs = measure(() => session.toolbar.clearSelection());
-      const storedCellsAfterClear = Object.keys(
-        engine.getState().sheets[sheetId].cells,
-      ).length;
-      const undoClearMs = measure(() => session.undo());
-      const redoClearMs = measure(() => session.redo());
-      return JSON.stringify({
-        clearMs,
-        maxPasteMainThreadGapMs: benchmark.maxPasteMainThreadGapMs,
-        pasteMs: benchmark.pasteMs,
-        pasteResponsivenessSamples: benchmark.pasteResponsivenessSamples,
-        pasteStages: benchmark.pasteStageSnapshot,
-        preparedInputCount: benchmark.preparedInputCount,
-        preparedInputDictionarySize: benchmark.preparedInputDictionarySize,
-        redoClearMs,
-        storedCellsAfterClear,
-        storedCellsAfterPaste,
-        undoClearMs,
-        workerPrepareMs: benchmark.workerPrepareMs,
-      });
-    })()`);
-    const result = JSON.parse(
-      String(serialized),
-    ) as BulkEditPerformanceResult;
-    const activeInteractionSamples = interactionSamples.filter(
-      (sample) => sample.pendingAtDispatch,
-    );
-    result.baselineInteractionP95Ms = percentile(
-      baselineSamples.map((sample) => sample.latencyMs),
-      0.95,
-    );
-    result.interactionProbeCount = activeInteractionSamples.length;
-    result.keyboardInteractionChanges = activeInteractionSamples.filter(
-      (sample) => sample.kind === "keyboard" && sample.changed,
-    ).length;
-    result.pointerInteractionsHandled = activeInteractionSamples.filter(
-      (sample) => sample.kind === "pointer" && sample.handled,
-    ).length;
-    result.maxInteractionHandlerMs = Math.max(
-      0,
-      ...activeInteractionSamples.map((sample) => sample.handlerMs),
-    );
-    result.maxInteractionLatencyMs = Math.max(
-      0,
-      ...activeInteractionSamples.map((sample) => sample.latencyMs),
-    );
-    result.maxInteractionPaintMs = Math.max(
-      0,
-      ...activeInteractionSamples.map((sample) => sample.paintMs),
-    );
-    result.maxPostWorkerPaintMs = Math.max(
-      0,
-      ...activeInteractionSamples
-        .filter((sample) => sample.phase === "postWorker")
-        .map((sample) => sample.paintMs),
-    );
-    result.maxWorkerPreparationPaintMs = Math.max(
-      0,
-      ...activeInteractionSamples
-        .filter((sample) => sample.phase === "workerPreparation")
-        .map((sample) => sample.paintMs),
-    );
-
-    console.log("VLRP-scale bulk edit benchmark", result);
-    expect(result.storedCellsAfterPaste).toBeGreaterThan(90_000);
-    expect(result.storedCellsAfterClear).toBe(0);
-    expect(result.preparedInputDictionarySize).toBeLessThan(
-      result.preparedInputCount / 4,
-    );
+    await select(view, `A1:M${VLRP_ROW_COUNT}`);
+    await wait(view, `document.querySelector('${formula}')?.value === 'Field 0'`);
+    const clearMs = await measureEdit(view, `document.querySelector('${grid}').dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true, cancelable: true}))`, "");
+    const afterClear = await storedCells(view);
+    expect(afterClear.length).toBe(0);
+    const undoClearMs = await measureEdit(view, `document.querySelector('[aria-label="Undo"]').click()`, "Field 0");
+    expect(await storedCells(view)).toEqual(afterPaste);
+    const redoClearMs = await measureEdit(view, `document.querySelector('[aria-label="Redo"]').click()`, "");
+    expect(await storedCells(view)).toEqual(afterClear);
+    expect(await view.evaluate(`performance.getEntriesByType('resource').some(entry => entry.name.includes('/src/'))`)).toBe(false);
+    const active = interactions.filter(sample => sample.pendingAtDispatch);
+    const baselineLatencies = baseline.map(sample => sample.latencyMs).sort((a, b) => a - b);
+    const result = { ...paste, clearMs, undoClearMs, redoClearMs, storedCellsAfterPaste: afterPaste.length, storedCellsAfterClear: afterClear.length,
+      baselineInteractionP95Ms: baselineLatencies[Math.ceil(baselineLatencies.length * 0.95) - 1], interactionProbeCount: active.length,
+      keyboardInteractionChanges: active.filter(sample => sample.kind === "keyboard" && sample.changed).length,
+      pointerInteractionsHandled: active.filter(sample => sample.kind === "pointer" && sample.handled).length,
+      maxInteractionLatencyMs: Math.max(0, ...active.map(sample => sample.latencyMs)),
+      maxInteractionHandlerMs: Math.max(0, ...active.map(sample => sample.handlerMs)),
+      maxInteractionPaintMs: Math.max(0, ...active.map(sample => sample.paintMs)) };
+    console.log("Compiled VLRP-scale bulk edit benchmark", result);
+    expect(baseline.some(sample => sample.kind === "keyboard" && sample.changed)).toBe(true);
+    expect(baseline.some(sample => sample.kind === "pointer" && sample.handled && sample.changed)).toBe(true);
     expect(result.pasteMs).toBeLessThan(PASTE_BUDGET_MS);
     expect(result.pasteResponsivenessSamples).toBeGreaterThan(2);
     expect(result.maxPasteMainThreadGapMs).toBeLessThan(MAIN_THREAD_GAP_BUDGET_MS);
     expect(result.interactionProbeCount).toBeGreaterThan(2);
     expect(result.keyboardInteractionChanges).toBeGreaterThan(0);
     expect(result.pointerInteractionsHandled).toBeGreaterThan(0);
-    expect(result.maxInteractionLatencyMs).toBeLessThan(
-      INTERACTION_LATENCY_BUDGET_MS,
-    );
-    expect(result.maxInteractionHandlerMs).toBeLessThan(
-      INTERACTION_HANDLER_BUDGET_MS,
-    );
-    expect(result.maxInteractionPaintMs).toBeLessThan(
-      INTERACTION_PAINT_BUDGET_MS,
-    );
+    expect(result.maxInteractionLatencyMs).toBeLessThan(INTERACTION_LATENCY_BUDGET_MS);
+    expect(result.maxInteractionHandlerMs).toBeLessThan(INTERACTION_HANDLER_BUDGET_MS);
+    expect(result.maxInteractionPaintMs).toBeLessThan(INTERACTION_PAINT_BUDGET_MS);
     expect(result.clearMs).toBeLessThan(CLEAR_BUDGET_MS);
     expect(result.undoClearMs).toBeLessThan(UNDO_BUDGET_MS);
     expect(result.redoClearMs).toBeLessThan(CLEAR_BUDGET_MS);
   } catch (error) {
-    const screenshotPath = await captureFailure(
-      view,
-      "bulk-edit-performance-failure",
-    );
-    throw new Error(
-      `Bun WebView bulk-edit performance benchmark failed. Screenshot: ${screenshotPath}\n${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    await Bun.write(resolve(import.meta.dir, '../../../../.tmp/bulk-edit-performance-failure.png'), await view.screenshot({ format: 'png' }));
+    throw error;
   }
-}, 30_000);
+  // Allow correctness and persistence diagnostics to finish even when an
+  // operation exceeds its unchanged performance limit above.
+}, 120_000);

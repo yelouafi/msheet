@@ -157,7 +157,9 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
   const closeContextMenu = useCallback((restoreFocus: boolean) => {contextRequest.current++; setContextMenu(null); if (restoreFocus) root.current?.focus({preventScroll: true});}, []);
   useEffect(() => () => {contextRequest.current++;}, [session]);
   useEffect(() => {if (contextMenu && contextMenu.prepared.snapshot !== snapshot) closeContextMenu(false);}, [snapshot, contextMenu, closeContextMenu]);
-  useEffect(() => {closeContextMenu(false);}, [currentViewport.scrollLeft, currentViewport.scrollTop, currentViewport.width, currentViewport.height, closeContextMenu]);
+  // Size-only layout changes reflow menu placement without invalidating its target.
+  // Dismiss on scroll during layout, before a new request can use that viewport.
+  useLayoutEffect(() => {closeContextMenu(false);}, [currentViewport.scrollLeft, currentViewport.scrollTop, closeContextMenu]);
   const openContextMenu = async (point: {x: number; y: number} | null) => {
     const target = getWorkbookContextMenuTarget(model, point); if (!target) return;
     const request = ++contextRequest.current; setContextMenu(null); controller.cancelPointers();

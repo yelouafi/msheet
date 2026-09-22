@@ -4,7 +4,7 @@ import {expect, test} from "bun:test";
 import {mkdtemp, rm, readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {captureFailure, ensureWebviewTmpDir, navigateEnglishSpreadsheet, origin, setSelection, waitForExpression, waitForGridLayoutReady} from "./harness";
+import {captureFailure, ensureWebviewTmpDir, origin, waitForExpression} from "./harness";
 
 // Explicitly opt in: these tests use the macOS pasteboard and restore every
 // original pasteboard flavor, rather than simulating ClipboardEvent data.
@@ -60,11 +60,37 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
     await native("save"); snapshotSaved = true;
     await using source = createView("source");
     await using target = createView("target");
-    await using legacy = createView(scenario === "external" ? "application" : "legacy");
+    await using application = createView("application");
     try {
-    await source.navigate(`${origin}/tests/webview/fixtures/system-clipboard.html?role=source&marker=${marker}`);
-    await target.navigate(`${origin}/tests/webview/fixtures/system-clipboard.html?role=target&marker=${marker}`);
+    const dist = join(import.meta.dir, "../../dist");
+    if (!await Bun.file(join(dist, "index.html")).exists()) throw new Error("Build the app before running compiled clipboard checks.");
+    releaseServer = Bun.serve({hostname: "127.0.0.1", port: 0, async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path !== "/" && !/^\/assets\/[^/]+$/.test(path)) {
+        // Keep rich native clipboard pages on one origin; only fixture/module
+        // requests use Vite. The application itself uses compiled assets.
+        return scenario === "rich" ? fetch(`${origin}${path}${new URL(request.url).search}`) : new Response("Not found", {status: 404});
+      }
+      const file = Bun.file(join(dist, path === "/" ? "index.html" : path.slice(1)));
+      return await file.exists() ? new Response(file) : new Response("Not found", {status: 404});
+    }});
+    const applicationOrigin = `http://127.0.0.1:${releaseServer.port}`;
+    const fixtureOrigin = scenario === "rich" ? applicationOrigin : origin;
+    await source.navigate(`${fixtureOrigin}/tests/webview/fixtures/system-clipboard.html?role=source&marker=${marker}`);
+    await target.navigate(`${fixtureOrigin}/tests/webview/fixtures/system-clipboard.html?role=target&marker=${marker}`);
     for (const view of [source, target]) await waitForExpression(view, `document.querySelector('[data-testid="status"]')?.textContent`, "ready");
+    const savedDocument = async () => {
+      const raw = await application.evaluate(`new Promise((resolve, reject) => {
+        const open = indexedDB.open('msheet-persistence', 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {const db = open.result, transaction = db.transaction('workbooks', 'readonly');
+          const request = transaction.objectStore('workbooks').get('workbook-runtime-v2-autosave');
+          request.onsuccess = () => resolve(request.result ?? null); request.onerror = () => reject(request.error);
+          transaction.oncomplete = () => db.close();};
+      })`);
+      if (typeof raw !== "string") throw new Error("Expected a persisted native workbook after paste.");
+      return (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document;
+    };
     if (scenario === "external") {
       await native("assert-owned");
       await native("write-external");
@@ -90,37 +116,16 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
       expect(await target.evaluate(`JSON.parse(document.querySelector('[data-testid="values"]').textContent)[1].value.value`)).toBe(9);
       expect(await target.evaluate(`window.__clipboardProbe.matches`)).toBe(true);
       await captureFailure(target, "system-clipboard-external-verified");
-      const dist = join(import.meta.dir, "../../dist");
-      if (!await Bun.file(join(dist, "index.html")).exists()) throw new Error("Build the app before running compiled clipboard checks.");
-      releaseServer = Bun.serve({hostname: "127.0.0.1", port: 0, async fetch(request) {
-        const path = new URL(request.url).pathname;
-        if (path !== "/" && !/^\/assets\/[^/]+$/.test(path)) return new Response("Not found", {status: 404});
-        const file = Bun.file(join(dist, path === "/" ? "index.html" : path.slice(1)));
-        return await file.exists() ? new Response(file) : new Response("Not found", {status: 404});
-      }});
-      const applicationOrigin = `http://127.0.0.1:${releaseServer.port}`;
-      await legacy.navigate(applicationOrigin);
-      await waitForExpression(legacy, `String(!!document.querySelector('[data-testid="workbook-grid"]'))`, "true");
-      await legacy.click('[data-testid="active-cell-label"]');
-      await legacy.evaluate(`document.querySelector('[data-testid="active-cell-label"]').select()`);
-      await legacy.type("A9"); await legacy.press("Enter");
-      await waitForExpression(legacy, `document.querySelector('[data-testid="active-cell-label"]').value`, "A9");
-      await legacy.evaluate(`document.querySelector('[data-testid="workbook-grid"]').focus()`);
-      await native("assert-owned"); await paste(legacy);
-      await waitForExpression(legacy, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, marker);
-      await waitForExpression(legacy, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
-      const savedDocument = async () => {
-        const raw = await legacy.evaluate(`new Promise((resolve, reject) => {
-          const open = indexedDB.open('msheet-persistence', 1);
-          open.onerror = () => reject(open.error);
-          open.onsuccess = () => {const db = open.result, transaction = db.transaction('workbooks', 'readonly');
-            const request = transaction.objectStore('workbooks').get('workbook-runtime-v2-autosave');
-            request.onsuccess = () => resolve(request.result ?? null); request.onerror = () => reject(request.error);
-            transaction.oncomplete = () => db.close();};
-        })`);
-        if (typeof raw !== "string") throw new Error("Expected a persisted native workbook after paste.");
-        return (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document;
-      };
+      await application.navigate(applicationOrigin);
+      await waitForExpression(application, `String(!!document.querySelector('[data-testid="workbook-grid"]'))`, "true");
+      await application.click('[data-testid="active-cell-label"]');
+      await application.evaluate(`document.querySelector('[data-testid="active-cell-label"]').select()`);
+      await application.type("A9"); await application.press("Enter");
+      await waitForExpression(application, `document.querySelector('[data-testid="active-cell-label"]').value`, "A9");
+      await application.evaluate(`document.querySelector('[data-testid="workbook-grid"]').focus()`);
+      await native("assert-owned"); await paste(application);
+      await waitForExpression(application, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, marker);
+      await waitForExpression(application, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
       const waitForSavedCells = async (count: number) => {
         const deadline = Date.now() + 5_000;
         let document = await savedDocument();
@@ -137,17 +142,17 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
         expect(loaded.runtime.snapshot().cell("sheet-1", {row: 8, col: 0})?.input).toBe(marker);
         expect(loaded.runtime.snapshot().cell("sheet-1", {row: 8, col: 2})).toMatchObject({input: "=B9+4", value: {kind: "number", value: 9}});
       } finally {loaded.runtime.dispose();}
-      expect(await legacy.evaluate(`document.querySelector('button[aria-label="Undo"]').disabled`)).toBe(false);
-      await legacy.click('button[aria-label="Undo"]');
-      await waitForExpression(legacy, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+      expect(await application.evaluate(`document.querySelector('button[aria-label="Undo"]').disabled`)).toBe(false);
+      await application.click('button[aria-label="Undo"]');
+      await waitForExpression(application, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
       expect((await waitForSavedCells(0)).sheets["sheet-1"].cells).toEqual([]);
-      await legacy.click('button[aria-label="Redo"]');
-      await waitForExpression(legacy, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+      await application.click('button[aria-label="Redo"]');
+      await waitForExpression(application, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
       expect(await waitForSavedCells(3)).toEqual(afterPaste);
-      await legacy.navigate(applicationOrigin);
-      await waitForExpression(legacy, `String(!!document.querySelector('[data-testid="workbook-grid"]'))`, "true");
+      await application.navigate(applicationOrigin);
+      await waitForExpression(application, `String(!!document.querySelector('[data-testid="workbook-grid"]'))`, "true");
       expect(await savedDocument()).toEqual(afterPaste);
-      await captureFailure(legacy, "system-clipboard-compiled-verified");
+      await captureFailure(application, "system-clipboard-compiled-verified");
       return;
     }
     await native("assert-owned");
@@ -158,26 +163,40 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
     await waitForExpression(target, `JSON.parse(document.querySelector('[data-testid="values"]').textContent)[0]?.input`, "=E6*2");
     expect(await target.evaluate(`JSON.parse(document.querySelector('[data-testid="values"]').textContent)[0].value.value`)).toBe(6);
     expect(await target.evaluate(`JSON.parse(document.querySelector('[data-testid="cells"]').textContent).find(cell => cell.row === 5 && cell.col === 4)?.data.format.bold`)).toBe(true);
+    console.info('System clipboard: paste into external text');
     await target.click('[data-testid="text-paste"]');
     await waitForExpression(target, `String(document.querySelector('[data-testid="external-text"]').value === ${JSON.stringify([marker, "3", "6"].join("\t"))})`, "true");
 
-    await navigateEnglishSpreadsheet(legacy, `${origin}/tests/webview/fixtures/legacy-spreadsheet.html`); await waitForGridLayoutReady(legacy);
-    await setSelection(legacy, 5, 3, 5, 3);
-    await legacy.evaluate(`(() => {
+    console.info('System clipboard: open compiled application');
+    await application.navigate(applicationOrigin);
+    await waitForExpression(application, `String(!!document.querySelector('[data-testid="workbook-grid"]'))`, "true");
+    const selectRange = async (range: string) => {
+      await application.click('[data-testid="active-cell-label"]');
+      await application.evaluate(`document.querySelector('[data-testid="active-cell-label"]').select()`);
+      await application.type(range); await application.press("Enter");
+    };
+    await selectRange("D6");
+    await application.evaluate(`(() => {
       for (const operation of ['paste', 'copy']) {
         const button = document.createElement('button'); button.dataset.testid = 'native-' + operation; button.textContent = operation;
         button.style.cssText = 'position:fixed;top:0;left:' + (operation === 'paste' ? 0 : 100) + 'px;z-index:999999';
-        button.onclick = () => {document.querySelector('[data-testid="grid-root"]').focus(); button.dataset.result = String(document.execCommand(operation));};
+        button.onclick = () => {document.querySelector('[data-testid="workbook-grid"]').focus(); button.dataset.result = String(document.execCommand(operation));};
         document.body.append(button);
       }
     })()`);
-    await legacy.click('[data-testid="native-paste"]');
-    const legacyCell = `(async () => {const {getCellData, getActiveSheet} = await import('/src/test-utils/spreadsheet-test-commands.ts'); return getCellData(getActiveSheet().id, 5, 5);})()`;
-    await waitForExpression(legacy, `(async () => (await ${legacyCell})?.input)()`, "=E6*2");
-    expect(await legacy.evaluate(`(async () => (await ${legacyCell}).value.value)()`)).toBe(6);
-    await setSelection(legacy, 5, 3, 5, 5);
+    await application.click('[data-testid="native-paste"]');
+    await waitForExpression(application, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, marker);
+    await waitForExpression(application, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+    const richDocument = await savedDocument(), loaded = loadWorkbookRuntime(richDocument, {}, error => {throw error;});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status !== "loaded") throw new Error(loaded.message);
+    try {
+      expect(loaded.runtime.snapshot().cell("sheet-1", {row: 5, col: 5})).toMatchObject({input: "=E6*2", value: {kind: "number", value: 6}});
+      expect(loaded.runtime.snapshot().cell("sheet-1", {row: 5, col: 4})?.format?.bold).toBe(true);
+    } finally {loaded.runtime.dispose();}
+    await selectRange("D6:F6");
     await native("assert-owned");
-    await legacy.click('[data-testid="native-copy"]');
+    await application.click('[data-testid="native-copy"]');
     await target.click('[data-testid="next-target"]');
     await target.click('[data-testid="paste"]');
     await waitForExpression(target, `JSON.parse(document.querySelector('[data-testid="values"]').textContent)[1]?.input`, "=B9*2");
@@ -191,7 +210,7 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
     } catch (error) {
       await bounded("Source failure capture", captureFailure(source, "system-clipboard-source-failure")).catch(() => {});
       await bounded("Target failure capture", captureFailure(target, "system-clipboard-target-failure")).catch(() => {});
-      await bounded("Application failure capture", captureFailure(legacy, "system-clipboard-application-failure")).catch(() => {});
+      await bounded("Application failure capture", captureFailure(application, "system-clipboard-application-failure")).catch(() => {});
       throw error;
     }
   } finally {
@@ -212,7 +231,7 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
 }
 
 test.skipIf(process.env.MSHEET_SYSTEM_CLIPBOARD_TESTS !== "1")(
-  "transfers rich cells through the system clipboard between replacement and legacy pages",
+  "transfers rich cells through the system clipboard and the compiled application",
   () => runSystemClipboardScenario("rich"), 90_000,
 );
 // Exercise the ordinary keyboard path with plain text written by a native host,

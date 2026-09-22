@@ -6,7 +6,7 @@ import {SpreadsheetEngine} from "@msheet/workbook";
 import {SpreadsheetSession, createWorkbookSession, prepareWorkbookChartReferenceCommand, getWorkbookChartPanelReadModel,
   formatWorkbookChartReference, resolveWorkbookChartReferenceInput, type WorkbookChartReferenceDraft} from "@msheet/session";
 import {ChartEditorPanelView} from "../ChartEditorPanelView";
-import type {ChartEditorActions, ChartEditorSelectionSnapshot} from "../use-chart-editor-model";
+import type {ChartEditorActions, ChartEditorSelectionSnapshot} from "../chart-editor-contract";
 import {getUiStrings} from "../ui-messages";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
 afterEach(cleanup);

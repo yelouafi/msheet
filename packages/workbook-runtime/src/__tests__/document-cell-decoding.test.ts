@@ -60,3 +60,11 @@ it("discards partial reconstruction after a late payload failure and permits an 
   input[1].data.value = 8;
   expect([...storedCells(prepareDocumentCellRecords(input, grid, decodeDocumentValue, budget()))]).toHaveLength(2);
 });
+
+it("rejects a duplicate coordinate before decoding its second payload", () => {
+  const decode = vi.fn(value => value);
+  expect(() => prepareDocumentCellRecords([
+    {row: 0, col: 0, data: null}, {row: 0, col: 0, data: true},
+  ], grid, decode, budget())).toThrow("Duplicate");
+  expect(decode).toHaveBeenCalledTimes(1);
+});

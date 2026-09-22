@@ -71,3 +71,22 @@ it("settles unavailable and disposed serializers without leaving timers", async 
   const pending = run(), rejected = expect(pending).rejects.toThrow("disposed"); exporter.dispose(); await rejected;
   await expect(run()).rejects.toThrow("disposed"); expect(vi.getTimerCount()).toBe(0);
 });
+
+it("captures caller input before yielding and stops posting after disposal", async () => {
+  vi.useFakeTimers();
+  const {exporter, workers, document} = fixture();
+  const source = structuredClone(document);
+  const cells = Array.from({length: 600}, (_, row) => ({row, col: 0, data: {content: {input: "retained"}}}));
+  Object.defineProperty(source.sheets["sheet-1"], "cells", {value: cells});
+  const pending = exporter.exportDocument(source), rejected = expect(pending).rejects.toThrow("disposed");
+  cells[400].data.content.input = "changed";
+  await Promise.resolve();
+  const posted = vi.mocked(workers[0].postMessage).mock.calls.map(([request]) => request);
+  const input = posted.flatMap(request => request.kind === "append" ? request.records : []).find(record => record.row === 400);
+  expect(input?.data.content.input).toBe("retained");
+  exporter.dispose();
+  const count = vi.mocked(workers[0].postMessage).mock.calls.length;
+  await vi.runAllTimersAsync(); await rejected;
+  expect(workers[0].postMessage).toHaveBeenCalledTimes(count);
+  expect(vi.getTimerCount()).toBe(0);
+});

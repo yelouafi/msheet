@@ -47,9 +47,9 @@ import {
   AddIcon,
   DeleteIcon,
 } from "./icons";
-import type {ChartEditorSelectionSnapshot} from "./use-chart-editor-model";
+import type {ChartEditorSelectionSnapshot} from "./chart-editor-contract";
 import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
-import type {SpreadsheetSelectionSnapshot} from "./spreadsheet-selection-bridge";
+import type {SpreadsheetSelectionSnapshot} from "./chart-editor-contract";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import {

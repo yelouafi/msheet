@@ -1,3 +1,4 @@
+import type {WorkbookPreparationScheduler} from "./preparation-scheduler";
 import {createNonBlankCellFilter, type WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";
 import {readPivotSelectedMembers} from "./read-pivot-selected-members";
 import {readPivotSelectionRanges, type WorkbookPivotSelectionTarget} from "./read-pivot-selection";
@@ -28,6 +29,7 @@ import { readNonBlankCells } from "./read-nonblank-cells";
 import { readVisibleRanges } from "./read-visible-ranges";
 import { readUsedRange } from "./read-used-range";
 import { readCurrentRegion, CurrentRegionCellLimitError } from "./read-current-region";
+import {validateCellMergeRange} from "./features/cell-merge-plan";
 import { readWorkbookMergeOptions, type WorkbookMergeOptions } from "./read-workbook-merge";
 import { readWorkbookChartData } from "./read-workbook-chart-data";
 import type { WorkbookChartData, WorkbookChartProjection } from "./model/chart-read";
@@ -41,7 +43,7 @@ import type { AuthoredTable as SpreadsheetTable } from "./model/workbook";
 import { readFormulaReferences, type WorkbookFormulaReferences } from "./read-formula-references";
 import { readCandidateCell, readCandidateDomainCell } from "./features/candidate-cell";
 import { createCandidateFormatReader } from "./create-candidate-format-reader";
-import { exportWorkbookDocument } from "./export-workbook-document";
+import { exportWorkbookDocument, planExportWorkbookDocument } from "./export-workbook-document";
 import type { WorkbookDocument } from "./workbook-document";
 import { type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -110,6 +112,8 @@ export interface WorkbookSnapshot {
   findCells(options: WorkbookFindOptions): readonly WorkbookFindMatch[];
   /** Owned format-neutral data for host persistence and adapters. */
   document(): Immutable<WorkbookDocument>;
+  /** Materialize this retained version, allowing the host to yield between batches. */
+  documentAsync(schedule: WorkbookPreparationScheduler): Promise<Immutable<WorkbookDocument>>;
   readonly revision: number;
   readonly sheets: readonly WorkbookSheetSnapshot[];
   readonly settings: Immutable<WorkbookSettings>;
@@ -182,6 +186,9 @@ export interface WorkbookSnapshot {
 export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView, copyOrigins?: WorksheetCopyOrigins): WorkbookSnapshot {
   const {state, revision} = version;
   const sheetViews = new Map<string, WorkbookSheetDetails>();
+  // Share repeated toolbar queries without retaining unbounded navigation history.
+  const mergeInspections = new Map<string, Immutable<WorkbookMergeOptions>>();
+  const currentRegions = new Map<string, Readonly<CellRange> | null>();
   const cellViews = new Map<string, ReturnType<typeof createWeakValueCache<string, WorkbookCellSnapshot>>>();
   function requireSheet(sheetId: string) {
     if (!Object.hasOwn(state.document.sheets, sheetId)) throw new RangeError("Snapshot worksheet does not exist.");
@@ -327,8 +334,13 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     },
     currentRegion(sheetId: string, coord: Readonly<CellCoord>) {
       const sheet = validateCoordinate(sheetId, coord);
-      return readCurrentRegion({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
+      const key = JSON.stringify([sheetId, coord.row, coord.col]);
+      if (currentRegions.has(key)) return currentRegions.get(key)!;
+      const range = readCurrentRegion({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
         generated: state.calculation.generated[sheetId]}, coord, {rows: sheet.gridRows, cols: sheet.gridCols}, createCalculationBudget(limits));
+      if (currentRegions.size >= 64) currentRegions.delete(currentRegions.keys().next().value!);
+      currentRegions.set(key, range);
+      return range;
     },
     currentRegionWithinCellLimit(sheetId: string, coord: Readonly<CellCoord>, maxCells: number) {
       const sheet = validateCoordinate(sheetId, coord);
@@ -343,8 +355,26 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         throw error;
       }
     },
-    mergeOptions: (sheetId: string, range: Immutable<CellRange>) => readWorkbookMergeOptions(state, sheetId, range, createCalculationBudget(limits)),
+    mergeOptions(sheetId: string, range: Immutable<CellRange>) {
+      const sheet = requireSheet(sheetId);
+      const bounds = validateCellMergeRange(range, {rows: sheet.gridRows, cols: sheet.gridCols});
+      const key = JSON.stringify([sheetId, bounds.topLeft.row, bounds.topLeft.col, bounds.bottomRight.row, bounds.bottomRight.col]);
+      const cached = mergeInspections.get(key);
+      if (cached) return cached;
+      const result = readWorkbookMergeOptions(state, sheetId, range, createCalculationBudget(limits));
+      if (mergeInspections.size >= 64) mergeInspections.delete(mergeInspections.keys().next().value!);
+      mergeInspections.set(key, result);
+      return result;
+    },
     document: () => exportWorkbookDocument(state, createCalculationBudget(limits)),
+    async documentAsync(schedule: WorkbookPreparationScheduler) {
+      const plan = planExportWorkbookDocument(state, createCalculationBudget(limits));
+      try {
+        let step = plan.next();
+        while (!step.done) {await schedule(); step = plan.next();}
+        return step.value;
+      } finally {plan.return(undefined as never);}
+    },
     settings: state.document.settings, customColors: state.document.customColors,
     tables: state.document.tables, namedRanges: state.document.namedRanges,
     canShowPivotDetails(sheetId: string, cell: Readonly<CellCoord>) {

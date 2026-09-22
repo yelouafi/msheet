@@ -3,7 +3,7 @@ import type {
   DataValidationSourceError,
   DataValidationSourceErrorCode,
 } from "./spreadsheet-ui-session";
-import type { UiMessageKey } from "./ui-i18n";
+import type { UiMessageKey } from "./ui-messages";
 
 type Translate = (key: UiMessageKey) => string;
 

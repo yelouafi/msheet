@@ -16,9 +16,9 @@ import {
   type RulePickerGroupId,
 } from "./conditional-format-rule-options";
 import type { ConditionalFormatRuleFormRuleOptions } from "./conditional-format-rule-form-contract";
-import type { useUiStrings } from "./ui-i18n";
+import type { getUiStrings } from "./ui-messages";
 
-type UiTranslator = ReturnType<typeof useUiStrings>["t"];
+type UiTranslator = ReturnType<typeof getUiStrings>["t"];
 
 interface BuildConditionalFormatRulePickerOptionsArgs {
   operator: ConditionalFormatConditionOption;

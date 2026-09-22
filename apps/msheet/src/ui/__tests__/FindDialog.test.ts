@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorCodeToMessageKey } from "../FindDialog";
+import { errorCodeToMessageKey } from "../FindDialogView";
 
 describe("FindDialog mutation errors", () => {
   it("uses the localized write-rejected fallback for spill-child replacements", () => {

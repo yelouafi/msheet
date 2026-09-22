@@ -2,9 +2,11 @@
 import {cleanup, fireEvent, render, waitFor, act} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {useSyncExternalStore} from "react";
-import {createWorkbookSession} from "@msheet/session";
+import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridFrame} from "@msheet/renderer";
 import {WorkbookImageOverlay} from "../WorkbookImageOverlay";
+vi.mock("@msheet/workbook", () => {throw Error("Image overlays must not load the legacy engine.");});
+vi.mock("../../store/spreadsheet-store", () => {throw Error("Image overlays must not load the legacy store.");});
 afterEach(() => {cleanup(); vi.unstubAllGlobals();});
 it("renders image metadata, commits movement and resizing, deletes and restores through undo", async () => {
   vi.stubGlobal("PointerEvent", class extends MouseEvent {
@@ -14,7 +16,7 @@ it("renders image metadata, commits movement and resizing, deletes and restores 
   const session = createWorkbookSession({rows: 30, cols: 20}, () => {}), focus = vi.fn();
   await session.execute({kind: "image.create", definition: {sheetId: "sheet-1", name: "Logo", zIndex: 1,
     anchor: {cell: {row: 0, col: 3}, offsetX: 0, offsetY: 0, width: 200, height: 100},
-    image: {contentType: "image/png", data: "AQ==", title: "Company", description: "Company logo"}}});
+    image: {contentType: "image/png", data: "iVBORw0KGgo=", title: "Company", description: "Company logo"}}});
   function Host() {
     const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
     const frame = createWorkbookGridFrame(snapshot, {width: 800, height: 450, scrollLeft: 0, scrollTop: 0});
@@ -22,7 +24,8 @@ it("renders image metadata, commits movement and resizing, deletes and restores 
       deleteObject={command => {void session.execute(command);}} selectObject={id => session.selectSheetObject(id)} returnFocusToGrid={focus} />;
   }
   const view = render(<Host />), root = view.getByTestId("workbook-image-object-1");
-  expect(view.getByRole("img", {name: "Company logo"}).getAttribute("src")).toBe("data:image/png;base64,AQ==");
+  expect(view.getByRole("img", {name: "Company logo"}).getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+  expect(view.queryByTestId("chart-render-object-1")).toBeNull();
   fireEvent.pointerDown(root, {button: 0, pointerId: 1, clientX: 320, clientY: 15});
   fireEvent.pointerMove(root, {pointerId: 1, clientX: 370, clientY: 39});
   expect(root.style.left).toBe("350px");

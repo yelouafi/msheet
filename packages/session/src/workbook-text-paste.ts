@@ -6,7 +6,9 @@ import type { CellCoord } from "@msheet/core/types";
 
 // Bound transport parsing before allocating a command. Runtime calculation
 // budgets independently constrain command preparation and formula evaluation.
-export const WORKBOOK_TEXT_PASTE_MAX_LENGTH = 8_000_000;
+export const WORKBOOK_TEXT_PASTE_MAX_LENGTH = 16_000_000;
+// Copy is a synchronous read/serialization operation with its own bound.
+export const WORKBOOK_TEXT_COPY_MAX_LENGTH = 8_000_000;
 export const WORKBOOK_TEXT_PASTE_MAX_FIELDS = 250_000;
 
 export function prepareWorkbookTextPaste(workbook: WorkbookSnapshot, sheetId: string, start: Readonly<CellCoord>, text: string) {

@@ -1,6 +1,8 @@
+import {captureWorkbookDocument} from "@msheet/workbook-runtime";
 import type {RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 
-export interface NativeExportRequest {id: number; document: RuntimeWorkbookDocument}
+import {planNativeExportTransfer} from "./native-export-transfer";
+import {createWorkbookPreparationScheduler} from "../browser-persistence/preparation-scheduler";
 
 /** The replacement app's full-preset/default-limit serializer reuses its module
  * graph across saves. The host drains persistence before disposal, so already
@@ -40,13 +42,24 @@ export function createNativeWorkbookExporter(
       if (disposed) return Promise.reject(new Error("Native export worker is disposed."));
       return new Promise((resolve, reject) => {
         try {
+          const captured = captureWorkbookDocument(document);
           const current = worker ?? start(), id = ++sequence;
           const timer = setTimeout(() => reset(new Error("Native export worker timed out.")), 60_000);
           pending.set(id, (bytes, error) => {
             clearTimeout(timer); pending.delete(id);
             if (bytes) resolve(bytes); else reject(error);
           });
-          current.postMessage({id, document} satisfies NativeExportRequest);
+          const schedule = createWorkbookPreparationScheduler();
+          const send = async () => {
+            try {
+              for (const request of planNativeExportTransfer(id, captured)) {
+                if (worker !== current || disposed || !pending.has(id)) return;
+                current.postMessage(request);
+                if (request.kind === "append") await schedule();
+              }
+            } catch (error) {if (worker === current && pending.has(id)) reset(error);}
+          };
+          void send();
         } catch (error) {reset(error); reject(error);}
       });
     },

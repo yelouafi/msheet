@@ -5,7 +5,7 @@ import type {Root} from "react-dom/client";
 import type {WorkbookSession} from "@msheet/session/runtime";
 import {exportRuntimeMsheet} from "@msheet/msheet-format/runtime-export";
 import {mountWorkbookWorkspace} from "../mount-workbook-workspace";
-import type {NativeExportRequest} from "../workers/native-export-worker";
+import type {NativeExportRequest} from "../workers/native-export-transfer";
 
 let unmount: (() => void) | undefined;
 afterEach(() => {unmount?.(); unmount = undefined; localStorage.clear(); vi.unstubAllGlobals();});
@@ -19,6 +19,7 @@ it("drains captured saves before disposing the workspace's reused export worker"
     constructor(_url: URL, options: WorkerOptions) {if (options.name === "msheet-native-export") workers.push(this);}
     finish(index: number) {
       const request = this.postMessage.mock.calls[index][0];
+      if (request.kind !== undefined) throw Error("Expected a small document transfer.");
       const {bytes} = exportRuntimeMsheet(request.document);
       // A real worker transfer creates the typed array in the receiving realm.
       this.onmessage!({data: {id: request.id, status: "exported", bytes: new Uint8Array(bytes)}} as MessageEvent);

@@ -11,13 +11,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench:display-format": "vitest bench src/engine/__benchmarks__/display-format.bench.ts",
-    "bench:bulk-edit": "bun test ./tests/webview/bulk-edit-performance.test.ts",
+    "bench:bulk-edit": "npm run build && bun test ./tests/webview/bulk-edit-performance.test.ts",
     "bench:formula": "vitest bench src/engine/__benchmarks__/formula-recalc.bench.ts",
     "bench:formula:large": "vitest bench src/engine/__benchmarks__/formula-recalc-large.bench.ts",
     "bench:formula:hotspots": "vitest bench src/engine/__benchmarks__/function-hotspots.bench.ts",
     "bench:formula:sweeps": "vitest bench src/engine/__benchmarks__/function-hotspots-sweep.bench.ts",
     "bench:pivot:worker": "bun test ./tests/webview/pivot-performance.test.ts",
-    "bench:persistence": "bun test ./tests/webview/persistence-performance.test.ts",
+    "bench:persistence": "npm run build && bun test ./tests/webview/persistence-performance.test.ts",
     "test:webview:release": "npm run build && for test_file in tests/webview/runtime-release*.test.ts; do bun test \"$test_file\" || exit 1; done",
     "test:webview:runtime-release": "npm run test:webview:release",
     "test:webview:clipboard": "npm run build && MSHEET_SYSTEM_CLIPBOARD_TESTS=1 MSHEET_SYSTEM_CLIPBOARD_EXTERNAL=1 bun test ./tests/webview/system-clipboard.test.ts",
@@ -36,8 +36,7 @@
     "@msheet/workbook-xlsx": "1.0.0",
     "@tabler/icons-react": "^3.41.1",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "zustand": "^5.0.12"
+    "react-dom": "^19.2.4"
   },
   "devDependencies": {
     "@msheet/conditional-formatting": "1.0.0",

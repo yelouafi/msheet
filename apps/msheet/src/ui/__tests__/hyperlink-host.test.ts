@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   isSafeHyperlinkUrl,
   openSafeHyperlinkUrl,
-} from "../hyperlink-host";
+} from "../hyperlink-browser";
 
 describe("hyperlink host safety", () => {
   it("allows only explicit supported protocols", () => {

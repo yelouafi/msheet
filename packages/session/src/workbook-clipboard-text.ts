@@ -3,7 +3,7 @@ import { ownData } from "@msheet/core/owned-data";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getWorkbookCellReadModels } from "./workbook-cell-read-model";
 import { stringifyTSV } from "./clipboard-text";
-import { WORKBOOK_TEXT_PASTE_MAX_FIELDS, WORKBOOK_TEXT_PASTE_MAX_LENGTH } from "./workbook-text-paste";
+import { WORKBOOK_TEXT_PASTE_MAX_FIELDS, WORKBOOK_TEXT_COPY_MAX_LENGTH } from "./workbook-text-paste";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 
 /** Formatted text projection only. Rich transfers retain their own metadata and
@@ -22,7 +22,7 @@ export function getWorkbookClipboardTextReadModel(snapshot: WorkbookSessionSnaps
   }
   const width = right - left + 1, height = bottom - top + 1, count = width * height;
   if (!Number.isSafeInteger(count) || count > WORKBOOK_TEXT_PASTE_MAX_FIELDS
-    || count * ranges.length > WORKBOOK_TEXT_PASTE_MAX_LENGTH) return unavailable("clipboardLimit");
+    || count * ranges.length > WORKBOOK_TEXT_COPY_MAX_LENGTH) return unavailable("clipboardLimit");
   const sheetId = snapshot.activeSheetId, bounds = {topLeft: {row: top, col: left}, bottomRight: {row: bottom, col: right}};
   for (const merge of Object.values(snapshot.workbook.sheet(sheetId).merges ?? {})) {
     const merged = normalizeBounds(merge);
@@ -36,11 +36,11 @@ export function getWorkbookClipboardTextReadModel(snapshot: WorkbookSessionSnaps
       if (!model.isSelected) continue;
       const text = model.display.text;
       length += text.length;
-      if (length > WORKBOOK_TEXT_PASTE_MAX_LENGTH) return unavailable("clipboardLimit");
+      if (length > WORKBOOK_TEXT_COPY_MAX_LENGTH) return unavailable("clipboardLimit");
       rows[model.coord.row - top][model.coord.col - left] = text;
     }
     const text = stringifyTSV(rows);
-    if (text.length > WORKBOOK_TEXT_PASTE_MAX_LENGTH) return unavailable("clipboardLimit");
+    if (text.length > WORKBOOK_TEXT_COPY_MAX_LENGTH) return unavailable("clipboardLimit");
     return ownData({status: "available" as const, sheetId, bounds, text});
   } catch (error) {
     if (error instanceof CalculationLimitError) return unavailable("calculationLimit");

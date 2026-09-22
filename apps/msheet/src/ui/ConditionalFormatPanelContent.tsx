@@ -4,14 +4,14 @@ import type {DisplayLanguageSetting} from "./display-language";
 import type {ConditionalFormatSessionBridge} from "./conditional-format-session-bridge";
 import { ConditionalFormatRuleFormFields } from "./conditional-format-rule-form-fields";
 import { ConditionalFormatRulesList } from "./conditional-format-rules-list";
-import type { ConditionalFormatPanelModel } from "./use-conditional-format-panel-model";
+import type { ConditionalFormatPanelModel } from "./conditional-format-panel-contract";
 import { useConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
-import type { ConditionalFormatRuleCommandModel, ConditionalFormatRuleCommandActions } from "./use-conditional-format-rule-command-model";
+import type { ConditionalFormatRuleCommandModel, ConditionalFormatRuleCommandActions } from "./conditional-format-panel-contract";
 import { useConditionalFormatRuleEditor } from "./use-conditional-format-rule-editor";
 import { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-options";
 import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
-import type { ConditionalFormatSelectionModel } from "./use-conditional-format-selection-model";
+import type { ConditionalFormatSelectionModel } from "./conditional-format-panel-contract";
 import { InspectorPanelHeaderView } from "./InspectorPrimitivesView";
 
 export interface ConditionalFormatPanelProps {

@@ -1,3 +1,4 @@
+export {captureWorkbookDocument} from "./capture-workbook-document";
 // Development replacement surface. Storage, preparation and implementation
 // classes deliberately remain package-private; consumer migration is ongoing.
 export {captureWorkbookFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";

@@ -37,3 +37,39 @@ it("disables fill for source-only, editing, fragmented and merged selections", a
   expect(getWorkbookToolbarFillReadModel(session.snapshot())).toMatchObject({enabled: false, hasMerge: true});
   session.dispose();
 });
+it("does not let unrelated merge-planning budgets disable structurally valid fill", () => {
+  const session = createWorkbookSession({rows: 10_000, cols: 13, calculationLimits: {maxMaterializedCells: 1}}, () => {});
+  try {
+    session.select(id, {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 9_988, col: 12}, end: {row: 0, col: 0}}]});
+    const model = getWorkbookToolbarFillReadModel(session.snapshot());
+    expect(model).toMatchObject({enabled: true, hasMerge: false, limitReached: false});
+    expect(model.directions.every(direction => direction.enabled)).toBe(true);
+  } finally {session.dispose();}
+});
+it("ignores disjoint merges but disables fill for a partial merge intersection", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+  try {
+    expect((await session.execute({kind: "cells.merge", sheetId: id,
+      range: {start: {row: 3, col: 3}, end: {row: 4, col: 4}}, mode: "all", coveredContent: "reject"})).status).toBe("committed");
+    session.select(id, {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 2}}]});
+    expect(getWorkbookToolbarFillReadModel(session.snapshot())).toMatchObject({enabled: true, hasMerge: false});
+    session.select(id, {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 2, col: 2}, end: {row: 3, col: 3}}]});
+    expect(getWorkbookToolbarFillReadModel(session.snapshot())).toMatchObject({enabled: false, hasMerge: true});
+  } finally {session.dispose();}
+});
+it("bounds merge metadata inspection and fails closed after the scan limit", () => {
+  const session = createWorkbookSession({rows: 20_010, cols: 4}, () => {});
+  try {
+    session.select(id, {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 0}}]});
+    const snapshot = session.snapshot(), sheet = snapshot.workbook.sheet(id);
+    const merges = Object.fromEntries(Array.from({length: 10_000}, (_, index) => [String(index),
+      {start: {row: index + 3, col: 1}, end: {row: index + 3, col: 2}}]));
+    const read = () => getWorkbookToolbarFillReadModel({...snapshot, workbook: {...snapshot.workbook,
+      sheet: () => ({...sheet, merges})}});
+    expect(read()).toMatchObject({enabled: true, hasMerge: false, limitReached: false});
+    merges.extra = {start: {row: 20_001, col: 1}, end: {row: 20_001, col: 2}};
+    expect(read()).toMatchObject({enabled: false, limitReached: true});
+    merges[0] = {start: {row: 0, col: 0}, end: {row: 1, col: 0}};
+    expect(read()).toMatchObject({enabled: false, hasMerge: true, limitReached: false});
+  } finally {session.dispose();}
+});

@@ -528,14 +528,6 @@ const reexportSurfaceRules = [
       "./merge-model",
     ],
   },
-  {
-    file: "apps/msheet/src/store/spreadsheet-store.ts",
-    packageName: "app store runtime boundary",
-    reason: "spreadsheet-store should not re-export live runtime handles; import them from spreadsheet-runtime directly.",
-    forbiddenSpecifiers: [
-      "./spreadsheet-runtime",
-    ],
-  },
 ];
 
 function collectAppUiComponentFiles() {
@@ -610,18 +602,6 @@ const appUiFacadeRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/workbook",
-    ],
-  },
-  {
-    name: "app store runtime composition boundary",
-    reason: "should compose engine/session/interaction through apps/msheet/src/store/spreadsheet-runtime.ts.",
-    files: [
-      "apps/msheet/src/store/spreadsheet-store.ts",
-    ],
-    forbiddenImports: [
-      "@msheet/formula-packs-full-preset",
-      "@msheet/interaction",
       "@msheet/workbook",
     ],
   },
@@ -750,15 +730,9 @@ const appUiFacadeRules = [
 ];
 
 const appStoreAllowedFiles = [
-  "apps/msheet/src/store/display-language-model.ts",
   "apps/msheet/src/store/display-language-persistence.ts",
-  "apps/msheet/src/store/grid-focus-model.ts",
-  "apps/msheet/src/store/grid-renderer-runtime-binding.ts",
   "apps/msheet/src/store/persistence.ts",
   "apps/msheet/src/store/spreadsheet-runtime.ts",
-  "apps/msheet/src/store/spreadsheet-session-runtime-binding.ts",
-  "apps/msheet/src/store/spreadsheet-store-types.ts",
-  "apps/msheet/src/store/spreadsheet-store.ts",
 ];
 
 function repoPath(...parts) {

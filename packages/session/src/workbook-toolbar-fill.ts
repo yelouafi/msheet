@@ -1,7 +1,6 @@
-import {normalizeBounds} from "@msheet/core/bounds";
+import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
 import {coordToLabel} from "@msheet/core/cell-address";
 import {ownData} from "@msheet/core/owned-data";
-import {CalculationLimitError} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
 /** Structural availability and series defaults. Workbook execution remains the
@@ -11,12 +10,14 @@ export function getWorkbookToolbarFillReadModel(snapshot: WorkbookSessionSnapsho
   const bounds = normalizeBounds(range);
   let hasMerge = false, limitReached = false;
   if (single && !snapshot.editing) {
-    try {
-      const inspection = snapshot.workbook.mergeOptions(snapshot.activeSheetId, range);
-      hasMerge = inspection.hasMerge;
-      limitReached = Object.values(inspection.modes).some(mode => mode.code === "calculationLimit");
+    // Fill needs existing merge intersections, not plans for three unrelated
+    // merge commands (which materialize covered cells across the selection).
+    let inspected = 0;
+    const merges = snapshot.workbook.sheet(snapshot.activeSheetId).merges;
+    for (const key in merges) {
+      if (++inspected > 10_000) {limitReached = true; break;}
+      if (doBoundsIntersect(bounds, normalizeBounds(merges[key]))) {hasMerge = true; break;}
     }
-    catch (error) {if (error instanceof CalculationLimitError) limitReached = true; else throw error;}
   }
   const available = single && !snapshot.editing && !hasMerge && !limitReached;
   const directions = (["down", "up", "left", "right"] as const).map(direction => ({direction,

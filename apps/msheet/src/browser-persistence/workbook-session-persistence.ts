@@ -17,6 +17,8 @@ export async function openPersistedWorkbookSession(options: {
   scheduleSave?: (save: () => void) => (() => void) | void;
   createPivotExecutor?: () => PivotComputationExecutor & {dispose(): void};
   createPreparationScheduler?: () => WorkbookPreparationScheduler;
+  /** Host task boundaries for retained-document materialization during saves. */
+  scheduleDocumentPreparation?: WorkbookPreparationScheduler;
   onError: (error: unknown) => void;
   onState: (state: WorkbookPersistenceState) => void;
 }) {
@@ -67,7 +69,9 @@ export async function openPersistedWorkbookSession(options: {
         const snapshot = pending;
         pending = null;
         try {
-          const document = snapshot.document();
+          const schedule = options.scheduleDocumentPreparation;
+          const document = schedule ? await snapshot.documentAsync(schedule) : snapshot.document();
+          if (pending) continue;
           const bytes = options.exportDocument ? await options.exportDocument(document) : (await adapter.export(document)).bytes;
           // A newer commit can supersede serialization, but writes already in
           // progress must settle before the next write starts.

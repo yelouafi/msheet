@@ -1,6 +1,5 @@
 import {useMountedRef} from "./use-mounted-ref";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { DataValidationDialogActions } from "./use-data-validation-dialog-model";
 import type { WorkbookDataValidationDialogReadModel, SpreadsheetDataValidationCommand, SpreadsheetDataValidationCommandResult } from "./spreadsheet-ui-session";
 import type { DisplayLanguageSetting } from "./display-language";
 import { DataValidationFormulaEntry } from "./DataValidationFormulaEntry";
@@ -13,6 +12,8 @@ import type {
   DataValidationComparisonOperator,
   DataValidationNumericMode,
   FormulaReferenceEditState,
+  FormulaReferenceEditInput,
+  FormulaReferenceEditOutput,
   SelectionRange,
 } from "./spreadsheet-ui-session";
 
@@ -22,7 +23,12 @@ export interface DataValidationDialogViewProps {
   displayLanguage: DisplayLanguageSetting;
   viewModel: WorkbookDataValidationDialogReadModel;
   readError?: string;
-  actions: Omit<DataValidationDialogActions, "dispatchCommand"> & {
+  actions: {
+    formatFormulaReferenceRanges: (ranges: readonly SelectionRange[], refSheetId: string, editingSheetId: string) => string;
+    isFormulaOperandInput: (value: string) => boolean;
+    parseRangeText: (sheetId: string, text: string) => SelectionRange | null;
+    restoreSelection: (sheetId: string, ranges: readonly SelectionRange[]) => void;
+    startFormulaReferenceEdit: (input: FormulaReferenceEditInput) => FormulaReferenceEditOutput;
     dispatchCommand: (command: SpreadsheetDataValidationCommand) => SpreadsheetDataValidationCommandResult | Promise<SpreadsheetDataValidationCommandResult>;
   };
 }

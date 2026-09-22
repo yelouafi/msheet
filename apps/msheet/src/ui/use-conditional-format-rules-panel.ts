@@ -4,7 +4,7 @@ import type {
   SelectionRange,
 } from "./spreadsheet-ui-session";
 import type { ConditionalFormatRuleScope } from "./conditional-format-rules-list";
-import type { ConditionalFormatSelectionModel } from "./use-conditional-format-selection-model";
+import type { ConditionalFormatSelectionModel } from "./conditional-format-panel-contract";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 

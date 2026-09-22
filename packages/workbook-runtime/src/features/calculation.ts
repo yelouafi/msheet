@@ -116,7 +116,7 @@ export function* planCalculation(input: {
       }
       editor.set(change.row, change.col, program);
     }
-    programs[sheetId] = (yield* editor.planFinish()).cells;
+    programs[sheetId] = (yield* editor.planFinishCells());
   }
 
   const nameFormulas = createNameFormulaReader(input.budget, input.registry);
@@ -193,7 +193,7 @@ export function* planCalculation(input: {
       }
     }
     const cells: Record<string, CellStore<CalculatedCell>> = {};
-    for (const [id, editor] of clean) cells[id] = (yield* editor.planFinish()).cells;
+    for (const [id, editor] of clean) cells[id] = (yield* editor.planFinishCells());
     return cells;
   }
   let aliases = previousAliases;
@@ -564,7 +564,7 @@ export function* planCalculation(input: {
       return next !== undefined && locationKey(anchor) === locationKey(next);
     });
     const cells: Record<string, CellStore<CalculatedCell>> = {};
-    for (const [id, editor] of editors) cells[id] = (yield* editor.planFinish()).cells;
+    for (const [id, editor] of editors) cells[id] = (yield* editor.planFinishCells());
     if (stable) {
       let readIndex = input.previousReadIndex;
       const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null)]));
@@ -614,11 +614,11 @@ export function* planCalculation(input: {
         dependencies[sheetId] = finished.cells;
       }
       const volatileFormulas: Record<string, CellStore<true>> = {};
-      for (const [id, editor] of volatileEditors) volatileFormulas[id] = (yield* editor.planFinish()).cells;
+      for (const [id, editor] of volatileEditors) volatileFormulas[id] = (yield* editor.planFinishCells());
       const spillAnchors: Record<string, CellStore<{ readonly height: number; readonly width: number }>> = {};
-      for (const [id, editor] of spillEditors) spillAnchors[id] = (yield* editor.planFinish()).cells;
+      for (const [id, editor] of spillEditors) spillAnchors[id] = (yield* editor.planFinishCells());
       const formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>> = {};
-      for (const [id, editor] of evaluationEditors) formulaEvaluations[id] = (yield* editor.planFinish()).cells;
+      for (const [id, editor] of evaluationEditors) formulaEvaluations[id] = (yield* editor.planFinishCells());
       return Object.freeze({ formulaEvaluations, cells, programs, dependencies, readIndex, volatileFormulas, spillAnchors, requiredGrid });
     }
     aliases = projectedAliases;

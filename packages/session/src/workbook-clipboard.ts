@@ -12,7 +12,7 @@ import {coalesceSelectionRanges} from "@msheet/core/selection";
 import {SpreadsheetError} from "@msheet/core/errors";
 import {formatCellDisplay} from "./cell-display";
 import {stringifyTSV} from "./clipboard-text";
-import {WORKBOOK_TEXT_PASTE_MAX_FIELDS, WORKBOOK_TEXT_PASTE_MAX_LENGTH} from "./workbook-text-paste";
+import {WORKBOOK_TEXT_PASTE_MAX_FIELDS, WORKBOOK_TEXT_COPY_MAX_LENGTH} from "./workbook-text-paste";
 export interface WorkbookClipboardReadModel {
   readonly mode: "copy" | "cut";
   readonly sheetId: string;
@@ -49,14 +49,14 @@ function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardRead
   let length = source.rows * source.cols - 1;
   for (const row of rows) for (const value of row) {
     let quotes = 0, escaped = false;
-    if (value.length + length > WORKBOOK_TEXT_PASTE_MAX_LENGTH) throw new RangeError("Clipboard text exceeds the copy limit.");
+    if (value.length + length > WORKBOOK_TEXT_COPY_MAX_LENGTH) throw new RangeError("Clipboard text exceeds the copy limit.");
     for (let i = 0; i < value.length; i++) {
       const char = value[i];
       if (char === '"') quotes++;
       if (char === '"' || char === "\t" || char === "\r" || char === "\n") escaped = true;
     }
     length += value.length + (escaped ? quotes + 2 : source.cols === 1 && value === "" ? 2 : 0);
-    if (length > WORKBOOK_TEXT_PASTE_MAX_LENGTH) throw new RangeError("Clipboard text exceeds the copy limit.");
+    if (length > WORKBOOK_TEXT_COPY_MAX_LENGTH) throw new RangeError("Clipboard text exceeds the copy limit.");
   }
   return stringifyTSV(rows);
 }

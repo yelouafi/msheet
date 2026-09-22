@@ -4,7 +4,7 @@ import type {
   FilterMenuConditionOperator,
   WorksheetColorTarget,
 } from "./spreadsheet-ui-session";
-import type { UiMessageKey } from "./ui-i18n";
+import type { UiMessageKey } from "./ui-messages";
 
 type UiTranslator = (
   key: UiMessageKey,

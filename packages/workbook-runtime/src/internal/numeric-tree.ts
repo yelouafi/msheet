@@ -128,8 +128,17 @@ export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable
 /** Storage order is deliberately unspecified; callers order only when needed. */
 export function* numericEntries<Value>(tree: NumericTree<Value>): Generator<readonly [number, Immutable<Value>]> {
   if (!tree) return;
-  if (tree.kind === "leaf") yield [tree.key, tree.value];
-  else for (const child of tree.children) if (child) yield* numericEntries(child);
+  // One iterator keeps full-store scans from allocating a generator per node.
+  // Reverse pushes retain the existing depth-first storage order.
+  const pending: NonNullable<NumericTree<Value>>[] = [tree];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node.kind === "leaf") yield [node.key, node.value];
+    else for (let index = node.children.length - 1; index >= 0; index--) {
+      const child = node.children[index];
+      if (child) pending.push(child);
+    }
+  }
 }
 
 

@@ -35,6 +35,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
     exportDocument: exporter?.exportDocument,
     createPivotExecutor: () => createPivotComputationWorkerExecutor(),
     createPreparationScheduler: createWorkbookPreparationScheduler,
+    scheduleDocumentPreparation: createWorkbookPreparationScheduler(),
     runtime: {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError: report,
     onState: next => {state = next; queueMicrotask(() => {if (!disposed && !opening) render();});}})
     .catch(error => {exporter?.dispose(); throw error;});

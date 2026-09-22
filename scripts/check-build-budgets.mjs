@@ -57,7 +57,17 @@ const BUDGETS = Object.freeze({
   // reaching 1,104,801. Allow 50 bytes; other ceilings are unchanged.
   // Specific invalid measure-caption feedback adds 25 gzip bytes; measured
   // total 1,104,870. Add a 50-byte allowance; all other limits are unchanged.
-  totalJavaScriptGzipBytes: 1_104_900,
+  // Dedicated document loading avoids mutation effect records; allow 400 gzip
+  // bytes for the measured loading speedup. Other ceilings are unchanged.
+  // Bounded native export transfer adds 1,662 gzip bytes and limits individual
+  // cell-vector handoffs to 256 records. Allow 1,700 bytes; other limits stand.
+  // Yielding document preparation and incremental array ownership add 405 gzip
+  // bytes. Allow 400 bytes beyond the previous ceiling; other limits stand.
+  // Projection finalization avoids unused effect capture for an 88-byte gzip
+  // addition. Allow 100 bytes; autosave timing limits remain unchanged.
+  // Direct literal reconstruction adds 93 gzip bytes while reducing native
+  // validation time. Allow 100 bytes; timing limits remain unchanged.
+  totalJavaScriptGzipBytes: 1_107_700,
   largestCssBytes: 75_000,
 });
 
