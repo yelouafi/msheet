@@ -10,6 +10,7 @@ import { getDropdownOverlayMenuPosition } from "./overlay-menu-position";
 import { getConditionOperatorLabel } from "./filter-header-menu-utils";
 import { getFilterHeaderStatusIcon } from "./filter-header-status-icon";
 import { handleFilterMenuNavigation } from "./filter-menu-keyboard";
+import { containTabFocus, getFocusableMenuElements } from "./menu-keyboard";
 
 interface Props {
   models: readonly WorkbookTableFilterOverlayViewModel[];
@@ -91,16 +92,18 @@ function FilterMenu({open, anchor, language, close, dispatchCommand, autoApply}:
     const update = () => setPosition(getDropdownOverlayMenuPosition({triggerRect: open.trigger.getBoundingClientRect(),
       menuRect: menu.current?.getBoundingClientRect(), fallbackSize: {width: 260, height: 360}, gap: 3,
       viewportSize: {width: window.innerWidth, height: window.innerHeight}}));
-    update(); window.addEventListener("resize", update); window.addEventListener("scroll", update, true);
-    return () => {window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true);};
+    update(); window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
   }, [open, anchor, mode, conditions]);
   useEffect(() => {
-    const outside = (event: PointerEvent) => {if (event.target instanceof Node && !menu.current?.contains(event.target) && !open.trigger.contains(event.target)) close(false);};
-    document.addEventListener("pointerdown", outside);
+    const outside = (event: Event) => {if (event.target instanceof Node && !menu.current?.contains(event.target)
+      && (event.type !== "pointerdown" || !open.trigger.contains(event.target))) close(false);};
+    const events = ["pointerdown", "scroll", "wheel"];
+    events.forEach(type => document.addEventListener(type, outside, true));
     if (model.status !== "available") menu.current?.focus();
     else if (mode === "color") menu.current?.querySelector<HTMLElement>("input")?.focus();
     else if (mode === "conditions") menu.current?.querySelector<HTMLElement>("select")?.focus();
-    return () => document.removeEventListener("pointerdown", outside);
+    return () => events.forEach(type => document.removeEventListener(type, outside, true));
   }, [open.id, model.status]);
   const dispatch = (command: WorkbookFilterCommand | null) => {if (command) {close(true); dispatchCommand(command);}};
   const options = model.status === "available" ? model.options.map(option => ({...option,
@@ -113,15 +116,11 @@ function FilterMenu({open, anchor, language, close, dispatchCommand, autoApply}:
     onPointerDown={event => event.stopPropagation()}
     onKeyDown={event => {
       if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); close(true);}
-      if (event.key === "Tab") {
-        const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
-        const edge = event.shiftKey ? items[0] : items.at(-1), target = event.shiftKey ? items.at(-1) : items[0];
-        if (document.activeElement === edge && target) {event.preventDefault(); target.focus();}
-      }
+      if (event.key === "Tab") containTabFocus(event.nativeEvent, getFocusableMenuElements(event.currentTarget));
       handleFilterMenuNavigation(event);
     }}>
     <div className="mb-2 flex gap-2">{anchor.readModel.sortOptions.map(option => <button key={option.order} type="button"
-      disabled={busy} className="rounded border px-2 py-1" data-testid={`workbook-table-sort-${option.order}`}
+      disabled={busy} aria-pressed={anchor.readModel.sort?.kind === "value" && anchor.readModel.sort.order === option.order} className="rounded border px-2 py-1" data-testid={`workbook-table-sort-${option.order}`}
       onClick={() => dispatch(option.command)}>{t(option.order === "asc" ? "filterMenu.sortAscending" : "filterMenu.sortDescending")}</button>)}</div>
     <button type="button" className="mb-2 underline" data-testid="workbook-table-filter-clear" disabled={busy} onClick={() => dispatch(anchor.readModel.clearCommand)}>{t("filterMenu.clearFilter")}</button>
     <div className="mb-2 flex gap-2">{(["values", "conditions", "color"] as const).map(value =>

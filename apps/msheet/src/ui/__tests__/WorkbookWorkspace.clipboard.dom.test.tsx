@@ -53,6 +53,547 @@ describe("current workspace clipboard, painting and filter commands", () => {
   const rightClickCell = (container: HTMLElement, row: number, col: number) => fireEvent.contextMenu(getGrid(container), point(row, col));
   const rightClickRowHeader = (container: HTMLElement, row: number) => fireEvent.contextMenu(getGrid(container), {clientX: 10, clientY: 34 + row * 24});
   const rightClickColumnHeader = (container: HTMLElement, col: number) => fireEvent.contextMenu(getGrid(container), {clientX: 60 + col * 100, clientY: 10});
+  it("returns focus to the grid after applying a toolbar dropdown command", async () => {
+    const user = userEvent.setup();
+    const {container} = mount();
+    const grid = within(document.body).getByTestId("workbook-grid");
+
+    const before = session.snapshot();
+    await user.clear(within(container).getByRole("combobox", {name: "Font family"}));
+    await user.type(within(container).getByRole("combobox", {name: "Font family"}), "Georgia, serif");
+    await user.click(within(container).getByRole("button", {name: "Apply: Font family"}));
+
+    await waitFor(() => {
+      expect(grid).toBe(document.activeElement);
+    });
+
+    expect(cell(0, 0)?.format?.fontFamily).toBe("Georgia, serif");
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await user.click(within(document.body).getByRole("button", { name: "Undo" }));
+    await waitFor(() => {
+      expect(grid).toBe(document.activeElement);
+    });
+
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await clipboardCommand(container, user, "Copy");
+    await waitFor(() => {
+      expect(grid).toBe(document.activeElement);
+    });
+  });
+
+  it("hides rows from the row context menu and can show adjacent hidden rows", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+
+    rightClickRowHeader(container, 2);
+    let menu = await within(document.body).findByRole("menu", { name: "Row actions" });
+    const before = session.snapshot();
+    await user.click(within(menu).getByRole("menuitem", { name: "Hide rows" }));
+
+    await waitFor(() => {
+      const state = session.snapshot();
+      expect(getActiveSheet().hiddenRows?.[2]).toBe(true);
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 3, col: 0 },
+        end: { row: 3, col: 9 },
+      });
+    });
+
+    rightClickRowHeader(container, 2);
+    menu = await within(document.body).findByRole("menu", { name: "Row actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Show hidden rows" })).toBeTruthy();
+    await user.click(within(menu).getByRole("menuitem", { name: "Show hidden rows" }));
+
+    await waitFor(() => {
+      const state = session.snapshot();
+      expect(getActiveSheet().hiddenRows?.[2]).toBeUndefined();
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 3, col: 0 },
+        end: { row: 3, col: 9 },
+      });
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 2);
+    await act(async () => {await session.undo(); await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("hides columns from the column context menu and can show adjacent hidden columns", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+
+    rightClickColumnHeader(container, 2);
+    let menu = await within(document.body).findByRole("menu", { name: "Column actions" });
+    const before = session.snapshot();
+    await user.click(within(menu).getByRole("menuitem", { name: "Hide columns" }));
+
+    await waitFor(() => {
+      const state = session.snapshot();
+      expect(getActiveSheet().hiddenColumns?.[2]).toBe(true);
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 0, col: 3 },
+        end: { row: 19, col: 3 },
+      });
+    });
+
+    rightClickColumnHeader(container, 2);
+    menu = await within(document.body).findByRole("menu", { name: "Column actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Show hidden columns" })).toBeTruthy();
+    await user.click(within(menu).getByRole("menuitem", { name: "Show hidden columns" }));
+
+    await waitFor(() => {
+      const state = session.snapshot();
+      expect(getActiveSheet().hiddenColumns?.[2]).toBeUndefined();
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 0, col: 3 },
+        end: { row: 19, col: 3 },
+      });
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 2);
+    await act(async () => {await session.undo(); await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("adapts filter condition operators to the column value type", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+
+    await act(async () => {
+      await execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ",", thousandsSeparator: "."}});
+      await setCellInput(0, 0, "Product");
+      await setCellInput(0, 1, "Amount");
+      await setCellInput(1, 0, "P1");
+      await setCellInput(1, 1, "1,5");
+      await setCellInput(2, 0, "P2");
+      await setCellInput(2, 1, "3");
+      await setCellInput(3, 0, "P3");
+      await setCellInput(3, 1, "12,5");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
+      expect(within(container).getByTestId("workbook-table-filter-1")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("workbook-table-filter-0"));
+    const productDialog = within(document.body).getByRole("dialog", { name: "Filter Product" });
+    await user.click(within(productDialog).getByTestId("workbook-table-filter-mode-conditions"));
+    const productOperator = within(productDialog).getByTestId(
+      "workbook-table-filter-condition-0-operator",
+    ) as HTMLSelectElement;
+    const productOperatorLabels = [...productOperator.options].map((option) => option.textContent);
+    expect(productOperatorLabels).toContain("Begins With");
+    expect(productOperatorLabels).not.toContain("Greater Than");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Filter Product" })).toBeNull();
+    });
+
+    await user.click(within(container).getByTestId("workbook-table-filter-1"));
+    const amountDialog = within(document.body).getByRole("dialog", { name: "Filter Amount" });
+    const before = session.snapshot();
+    await user.click(within(amountDialog).getByTestId("workbook-table-filter-mode-conditions"));
+    const amountOperator = within(amountDialog).getByTestId(
+      "workbook-table-filter-condition-0-operator",
+    ) as HTMLSelectElement;
+    const amountOperatorLabels = [...amountOperator.options].map((option) => option.textContent);
+    expect(amountOperatorLabels).toContain("Greater Than");
+    expect(amountOperatorLabels).toContain("Blanks");
+    expect(amountOperatorLabels).not.toContain("Begins With");
+
+    await user.selectOptions(amountOperator, "greaterThan");
+    const amountValueInput = within(amountDialog).getByTestId("workbook-table-filter-condition-0-value") as HTMLInputElement;
+    expect(amountValueInput.type).toBe("text");
+    expect(amountValueInput.value).toBe("");
+    fireEvent.change(amountValueInput, { target: { value: "2,5" } });
+    expect(amountValueInput.value).toBe("2,5");
+    expect(session.snapshot().workbook.settings.decimalSeparator).toBe(",");
+    expect(session.snapshot().workbook.settings.thousandsSeparator).toBe(".");
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.filters.default?.criteria[1]).toEqual({ type: "greaterThan", value: 2.5 });
+      expect(sheet.filteredRows).toEqual({ 1: true });
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("filters an explicit filter range by fill color from the header button menu", async () => {
+    const user = userEvent.setup();
+
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "Status");
+      await setCellInput(1, 0, "P1");
+      await setCellInput(2, 0, "P2");
+      await setCellInput(3, 0, "P3");
+
+      setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+      await formatSelectedCells({ bgColor: "#34A853" });
+      setSelection({ row: 3, col: 0 }, { row: 3, col: 0 });
+      await formatSelectedCells({ bgColor: "#34A853" });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("workbook-table-filter-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const before = session.snapshot();
+    await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-color"));
+    expect(within(filterDialog).getByTestId("workbook-table-filter-color-bgColor-1")).toBeTruthy();
+    await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-values"));
+    expect(within(filterDialog).queryByTestId("workbook-table-filter-color-bgColor-1")).toBeNull();
+    await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-color"));
+    const textColors = within(filterDialog).getByRole("group", {name: "Text Color"});
+    expect(within(textColors).getAllByRole("radio")).toHaveLength(1);
+    expect(within(textColors).getByRole("radio", {name: "No color"})).toBeTruthy();
+    await user.click(within(filterDialog).getByRole("radio", {name: "#34a853"}));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.filters.default?.criteria[0]).toEqual({
+        type: "color",
+        target: "bgColor",
+        color: "#34a853",
+      });
+      expect(sheet.filteredRows).toEqual({ 2: true });
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("opens and applies filter colors with the keyboard", async () => {
+    const user = userEvent.setup();
+
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "Status");
+      await setCellInput(1, 0, "P1");
+      await setCellInput(2, 0, "P2");
+      await setCellInput(3, 0, "P3");
+
+      setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+      await formatSelectedCells({ bgColor: "#34A853" });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("workbook-table-filter-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const before = session.snapshot();
+    await user.keyboard("{ArrowDown}{Home}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    const filterColorTrigger = within(filterDialog).getByTestId("workbook-table-filter-mode-color");
+    expect(document.activeElement).toBe(filterColorTrigger);
+    await user.keyboard("{Enter}");
+    expect(filterColorTrigger.getAttribute("aria-pressed")).toBe("true");
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    const colorOption = within(filterDialog).getByRole("radio", {name: "#34a853"});
+    expect(document.activeElement).toBe(colorOption);
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(getActiveSheet().filters.default?.criteria[0]).toEqual({type: "color", target: "bgColor", color: "#34a853"});
+      expect(getActiveSheet().filteredRows).toEqual({2: true, 3: true});
+    });
+    await user.keyboard("{Escape}");
+    expect(within(document.body).queryByRole("dialog", {name: "Filter Status"})).toBeNull();
+    expect(document.activeElement).toBe(within(container).getByTestId("workbook-table-filter-0"));
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("sorts an explicit filter range by fill color from the header button menu", async () => {
+    const user = userEvent.setup();
+
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "Status");
+      await setCellInput(1, 0, "Pending");
+      await setCellInput(2, 0, "Open");
+      await setCellInput(3, 0, "Closed");
+
+      setSelection({ row: 2, col: 0 }, { row: 2, col: 0 });
+      await formatSelectedCells({ bgColor: "#34A853" });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("workbook-table-filter-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const before = session.snapshot();
+    await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-color"));
+    await user.click(within(filterDialog).getByTestId("workbook-table-sort-color-bgColor-1"));
+
+    await waitFor(() => {
+      expect(cell(1, 0)?.input).toBe("Open");
+      expect(cell(1, 0)?.format?.bgColor).toBe("#34a853");
+    });
+
+    await user.click(within(container).getByTestId("workbook-table-filter-0"));
+    const reopenedDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    expect(within(container).getByTestId("workbook-table-filter-0").getAttribute("data-sorted")).toBe("true");
+    await user.click(within(reopenedDialog).getByTestId("workbook-table-filter-mode-color"));
+    expect(within(reopenedDialog).getByTestId("workbook-table-sort-color-bgColor-1")).toBeTruthy();
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("sorts an explicit filter range from the header button menu", async () => {
+    const user = userEvent.setup();
+
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "Status");
+      await setCellInput(0, 1, "Amount");
+      await setCellInput(1, 0, "Pending");
+      await setCellInput(1, 1, "30");
+      await setCellInput(2, 0, "Open");
+      await setCellInput(2, 1, "10");
+      await setCellInput(3, 0, "Closed");
+      await setCellInput(3, 1, "20");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+    });
+
+    rightClickCell(container, 2, 0);
+    const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("workbook-table-filter-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const before = session.snapshot();
+    await user.click(within(filterDialog).getByRole("button", { name: "Ascending" }));
+
+    await waitFor(() => {
+      expect(cell(1, 0)?.input).toBe("Closed");
+      expect(cell(2, 0)?.input).toBe("Open");
+      expect(cell(3, 0)?.input).toBe("Pending");
+      expect([1, 2, 3].map(row => cell(row, 1)?.input)).toEqual(["20", "10", "30"]);
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("auto-applies compound text filters from the header button menu", async () => {
+    const user = userEvent.setup();
+
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "Status");
+      await setCellInput(1, 0, "P1");
+      await setCellInput(2, 0, "Q1");
+      await setCellInput(3, 0, "P2");
+      await setCellInput(4, 0, "R3");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
+    });
+
+    await user.click(within(container).getByTestId("workbook-table-filter-0"));
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const before = session.snapshot();
+    expect(within(filterDialog).queryByTestId("workbook-table-filter-condition-0-operator")).toBeNull();
+    await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-conditions"));
+
+    await user.selectOptions(
+      within(filterDialog).getByTestId("workbook-table-filter-condition-0-operator"),
+      "beginsWith",
+    );
+    await user.type(within(filterDialog).getByTestId("workbook-table-filter-condition-0-value"), "P");
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.filters.default?.criteria[0]).toEqual({ type: "beginsWith", value: "P" });
+      expect(sheet.filteredRows).toEqual({ 2: true, 4: true });
+    });
+
+    await user.selectOptions(within(filterDialog).getByTestId("workbook-table-filter-relation"), "or");
+    await user.selectOptions(
+      within(filterDialog).getByTestId("workbook-table-filter-condition-1-operator"),
+      "endsWith",
+    );
+    await user.type(within(filterDialog).getByTestId("workbook-table-filter-condition-1-value"), "3");
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.filters.default?.criteria[0]).toEqual({
+        type: "compound",
+        operator: "or",
+        criteria: [
+          { type: "beginsWith", value: "P" },
+          { type: "endsWith", value: "3" },
+        ],
+      });
+      expect(sheet.filteredRows).toEqual({ 2: true });
+    });
+    const after = session.snapshot();
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 2);
+    await act(async () => {await session.undo(); await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("keeps the filter menu open for checklist scrolling and closes for grid scrolling", async () => {
+    const user = userEvent.setup();
+
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "Status");
+      await setCellInput(1, 0, "Open");
+      await setCellInput(2, 0, "Closed");
+      await setCellInput(3, 0, "Pending");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    await user.click(within(contextMenu).getByRole("menuitem", { name: "Create filter" }));
+    const trigger = await within(container).findByTestId("workbook-table-filter-0");
+    await user.click(trigger);
+
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const selectAll = within(filterDialog).getByTestId("workbook-table-filter-all");
+    const checklistScroller = selectAll.closest("label")?.parentElement;
+    expect(checklistScroller).toBeInstanceOf(HTMLElement);
+
+    const before = session.snapshot();
+    fireEvent.wheel(checklistScroller!, {deltaY: 24});
+    fireEvent.scroll(checklistScroller!);
+    expect(within(document.body).getByRole("dialog", { name: "Filter Status" })).toBe(filterDialog);
+
+    fireEvent.scroll(getGrid(container));
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Filter Status" })).toBeNull();
+    });
+    await user.click(trigger);
+    fireEvent.wheel(getGrid(container), {deltaY: 12});
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", {name: "Filter Status"})).toBeNull());
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+    expect(session.snapshot().selection).toEqual(before.selection);
+  });
+
+  it("supports keyboard navigation inside the filter header menu", async () => {
+    const user = userEvent.setup();
+
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "Status");
+      await setCellInput(1, 0, "Open");
+      await setCellInput(2, 0, "Closed");
+      await setCellInput(3, 0, "Pending");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
+    });
+
+    const trigger = within(container).getByTestId("workbook-table-filter-0");
+    await user.click(trigger);
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const search = within(filterDialog).getByRole("searchbox", { name: "Search values for Status" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(search);
+    });
+
+    await user.keyboard("{ArrowDown}");
+    const selectAll = within(filterDialog).getByTestId("workbook-table-filter-all");
+    expect(document.activeElement).toBe(selectAll);
+
+    await user.keyboard("{ArrowDown}");
+    const closed = within(filterDialog).getByRole("checkbox", { name: "Closed" }) as HTMLInputElement;
+    expect(document.activeElement).toBe(closed);
+
+    const before = session.snapshot();
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(closed.checked).toBe(false);
+      expect(getActiveSheet().filteredRows).toEqual({2: true});
+      expect(getActiveSheet().filters.default?.criteria[0]).toEqual({
+        type: "oneOf",
+        values: ["Open", "Pending"],
+        includeBlank: false,
+      });
+    });
+
+    await waitFor(() => expect(within(filterDialog).getByRole("button", {name: "Apply"}).hasAttribute("disabled")).toBe(false));
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(selectAll);
+
+    await user.keyboard("{Home}");
+    const ascending = within(filterDialog).getByRole("button", { name: "Ascending" });
+    expect(document.activeElement).toBe(ascending);
+
+    await user.keyboard("{End}");
+    const apply = within(filterDialog).getByRole("button", { name: "Apply" });
+    expect(document.activeElement).toBe(apply);
+
+    await user.tab();
+    expect(document.activeElement).toBe(ascending);
+    await user.tab({shift: true});
+    expect(document.activeElement).toBe(apply);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Filter Status" })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
   it("filters by the selected cell value from the cell context menu and clears the filter", async () => {
     const user = userEvent.setup();
 

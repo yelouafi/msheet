@@ -49,7 +49,7 @@ export async function exerciseTrimWhitespace(view: Bun.WebView, origin: string, 
   await view.navigate(origin); await ui.value(compact ? "Compact toolbar" : "Tea house"); expect(await ui.document()).toEqual(after);
 }
 
-export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string, table = false) {
+export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string, table = false, context = false) {
   const ui = await openWorkbookBrowser(view, origin);
   await ui.paste("Product\tQty\tPrice\nTea\t2\t5\nCoffee\t3\t7\ntea\t2\t9\nMint\t4\t11"); await ui.value("Product");
   await ui.goTo(table ? "E4" : "E5"); await ui.paste("outside"); await ui.value("outside");
@@ -62,7 +62,14 @@ export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string
     await ui.goTo("A2");
   }
   const before = await ui.document();
-  await command(view, ui, "remove-duplicates");
+  if (context) {
+    await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
+      grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 60, clientY: rect.top + 58}));})()`);
+    const entry = '[data-testid="workbook-context-removeDuplicates"]';
+    await ui.wait(`!!document.querySelector('${entry}')`);
+    await view.evaluate(`document.querySelector('${entry}').scrollIntoView({block: 'nearest'})`);
+    await view.click(entry);
+  } else await command(view, ui, "remove-duplicates");
   const dialog = '[data-testid="workbook-remove-duplicates-dialog"]';
   await ui.wait(`!!document.querySelector('${dialog}')`);
   if (table) expect(await view.evaluate(`(() => {const checkbox = document.querySelector('${dialog} input[type="checkbox"]'); return checkbox.checked && checkbox.disabled;})()`)).toBe(true);
@@ -82,6 +89,7 @@ export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string
 }
 
 export const cleanupScenarios = [
+  ["removes duplicates from the selected context-menu range", 1440, (view: Bun.WebView, origin: string) => exerciseRemoveDuplicates(view, origin, false, true)],
   ["trims selected literal text from the full toolbar", 3200, (view: Bun.WebView, origin: string) => exerciseTrimWhitespace(view, origin)],
   ["trims selected text from the compact toolbar and restores grid focus", 768, (view: Bun.WebView, origin: string) => exerciseTrimWhitespace(view, origin, true)],
   ["removes duplicates from an ordinary range", 1440, exerciseRemoveDuplicates],

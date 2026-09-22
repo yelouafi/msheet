@@ -1,4 +1,4 @@
-import {getWorkbookHeaderResizeTarget} from "@msheet/renderer";
+import {hitTestWorkbookTableSelection, getWorkbookHeaderResizeTarget} from "@msheet/renderer";
 import {createWorkbookBrowserRowHeightResolver, createWorkbookBrowserHeaderAutoFitResolver} from "./workbook-row-height-measurement";
 import {WorkbookPivotReportFilterOverlay} from "./WorkbookPivotReportFilterOverlay";
 import {WorkbookPivotMemberOverlay} from "./WorkbookPivotMemberOverlay";
@@ -6,6 +6,7 @@ import {WorkbookPivotFieldOverlay} from "./WorkbookPivotFieldOverlay";
 import {getUiStrings} from "./ui-messages";
 import type {WorkbookGridView} from "./spreadsheet-ui-renderer";
 import {WorkbookPasteSpecialDialog} from "./WorkbookPasteSpecialControls";
+import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
 import {openSafeHyperlinkUrl} from "./hyperlink-browser";
 import {WorkbookContextMenu} from "./WorkbookContextMenu";
@@ -149,7 +150,8 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     host.addEventListener("wheel", wheel, {passive: false});
     return () => {host.removeEventListener("wheel", wheel);};
   }, [scroll]);
-  const [hyperlinkOpen, setHyperlinkOpen] = useState(false), [pasteSpecialOpen, setPasteSpecialOpen] = useState(false);
+  const [dialog, setDialog] = useState<"openHyperlinkDialog" | "openPasteSpecialDialog" | "openRemoveDuplicatesDialog">();
+  const Dialog = dialog === "openPasteSpecialDialog" ? WorkbookPasteSpecialDialog : dialog === "openHyperlinkDialog" ? WorkbookHyperlinkDialog : WorkbookRemoveDuplicatesDialog;
   const [contextMenu, setContextMenu] = useState<{id: number; prepared: Extract<Awaited<ReturnType<WorkbookSession["prepareContextMenu"]>>, {status: "ready"}>; anchor: {x: number; y: number}} | null>(null);
   const contextRequest = useRef(0);
   const closeContextMenu = useCallback((restoreFocus: boolean) => {contextRequest.current++; setContextMenu(null); if (restoreFocus) root.current?.focus({preventScroll: true});}, []);
@@ -172,7 +174,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
   const observe = (operation: Promise<WorkbookInteractionResult>) => {void operation.then(onOutcome).catch(onError);};
   return <div ref={root} data-testid="workbook-grid" tabIndex={0} aria-label="Spreadsheet grid"
     style={{position: "relative", width: currentViewport.width, height: currentViewport.height, outline: "none",
-      cursor: tablePreview || hoverPoint && hitTestWorkbookTableResize(model, hoverPoint) ? "nwse-resize" : fillPreview || hoverPoint && hitTestWorkbookAutofill(model, hoverPoint) ? "crosshair" : resizePreview?.cursor ?? getWorkbookHeaderResizeCursor(model, hoverPoint) ?? model.selectionCursor}}
+      cursor: tablePreview || hoverPoint && hitTestWorkbookTableResize(model, hoverPoint) ? "nwse-resize" : fillPreview || hoverPoint && hitTestWorkbookAutofill(model, hoverPoint) ? "crosshair" : resizePreview?.cursor ?? getWorkbookHeaderResizeCursor(model, hoverPoint) ?? hitTestWorkbookTableSelection(model, hoverPoint)?.cursor ?? model.selectionCursor}}
     onContextMenu={event => {
       if (event.target instanceof HTMLElement && event.target.closest("button,input,textarea,select,[role=menu]")) return;
       const rect = event.currentTarget.getBoundingClientRect(); event.preventDefault();
@@ -216,6 +218,12 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
         return;
       }
       resize.cancel();
+      const tableSelection = hitTestWorkbookTableSelection(model, point);
+      if (tableSelection) {
+        stopDrag(); pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); event.preventDefault(); focusGrid();
+        observe(controller.dispatch({kind: "selectTable", ...tableSelection, detail: event.detail, add: event.ctrlKey || event.metaKey}));
+        return;
+      }
       const header = hitTestWorkbookGridHeader(model, point);
       const cell = header ? null : hitTestWorkbookGridCell(model, point);
       if (!header && !cell) return;
@@ -285,6 +293,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
         if (index !== null) {resize.cancel(); event.preventDefault(); observe(session.autoFitHeader(header.kind, index, autoFit));}
         return;
       }
+      if (hitTestWorkbookTableSelection(model, point)) {event.preventDefault(); return;}
       if (!hitTestWorkbookGridCell(model, point)) return;
       if (!session.snapshot().editing) observe(controller.dispatch({kind: "beginEdit"}));
     }}
@@ -329,16 +338,13 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
         if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); view.cancelSplitDrag(); focusGrid();}
         if (event.key === "Delete" || event.key === "Backspace") {event.preventDefault(); event.stopPropagation(); view.setSplitRatio(model.sheetId, bar.axis, null); focusGrid();}
       }} />) : null}
-    {pasteSpecialOpen && <WorkbookPasteSpecialDialog session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError}
-      onClose={() => setPasteSpecialOpen(false)} returnFocusToGrid={focusGrid} />}
-    {hyperlinkOpen && <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage}
-      onClose={() => setHyperlinkOpen(false)} returnFocusToGrid={focusGrid} />}
+    {dialog && <Dialog session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError}
+      onClose={() => setDialog(undefined)} returnFocusToGrid={focusGrid} />}
     {contextMenu && <WorkbookContextMenu key={contextMenu.id} frame={model} model={contextMenu.prepared.readModel} anchor={contextMenu.anchor} displayLanguage={displayLanguage}
       close={closeContextMenu} run={async item => {
         const isCurrent = () => session.snapshot() === contextMenu.prepared.snapshot;
         if (!isCurrent()) throw new Error("The context menu selection changed.");
-        if (item.effect?.kind === "openPasteSpecialDialog") {setPasteSpecialOpen(true); return false;}
-        if (item.effect?.kind === "openHyperlinkDialog") {setHyperlinkOpen(true); return false;}
+        if (item.effect && item.effect.kind !== "openHyperlink") {setDialog(item.effect.kind); return false;}
         if (item.effect?.kind === "openHyperlink") {
           const destination = item.effect.destination;
           if (destination.kind === "external") openSafeHyperlinkUrl(destination.url);

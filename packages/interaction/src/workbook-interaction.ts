@@ -1,10 +1,12 @@
+import {areBoundsEqual, normalizeBounds} from "@msheet/core/bounds";
 import type { Immutable } from "@msheet/core/owned-data";
-import type { SelectionState } from "@msheet/core/types";
+import type { CellRange, SelectionState } from "@msheet/core/types";
 import type { WorkbookSession, WorkbookNavigationDirection, WorkbookClipboardReadModel } from "@msheet/session";
 import { getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel } from "@msheet/session/runtime";
 import type { KeyboardTarget, KeyInput, EditorSurface } from "./InteractionController";
 
 export type WorkbookInteractionIntent =
+  | {readonly kind: "selectTable"; readonly sheetId: string; readonly data: Immutable<CellRange>; readonly full: Immutable<CellRange>; readonly add?: boolean; readonly detail?: number}
   | {readonly kind: "clearClipboard"}
   | { readonly kind: "pasteText"; readonly text: string }
   | { readonly kind: "navigate"; readonly direction: WorkbookNavigationDirection; readonly extend?: boolean }
@@ -461,6 +463,15 @@ export class WorkbookInteractionController {
         this.session.cancelEdit();
         if (this.epoch === epoch) this.setKeyboardTarget("grid");
         return null;
+      case "selectTable": {
+        if (this.session.canPickFormulaReference()) return null;
+        const selection = this.session.snapshot().selection;
+        const full = (intent.detail ?? 1) >= 2 || selection.ranges.length === 1
+          && areBoundsEqual(normalizeBounds(selection.ranges[0]), normalizeBounds(intent.data));
+        const range = full ? intent.full : intent.data;
+        return this.dispatch({kind: "select", sheetId: intent.sheetId, selection: {activeCell: range.start,
+          ranges: intent.add ? [...selection.ranges, range] : [range]}});
+      }
       case "select": {
         const editing = this.session.snapshot().editing;
         if (editing && this.session.canPickFormulaReference()

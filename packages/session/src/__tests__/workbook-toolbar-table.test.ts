@@ -48,3 +48,23 @@ it("uses visible table bounds and disables protected options", async () => {
   expect((await session.execute(total.command)).status).toBe("rejected"); expect(session.snapshot()).toBe(before);
   session.dispose();
 });
+
+it("selects edited table bands without overriding newer navigation", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 1}});
+  session.select(sheetId, createSelection({row: 1, col: 1}));
+  const before = session.snapshot();
+  const insert = getWorkbookToolbarTableReadModel(before).columnEdits.find(option => option.id === "insertBefore")!;
+  expect((await session.execute(insert.command)).status).toBe("committed");
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 0, col: 1}, ranges: [{start: {row: 0, col: 1}, end: {row: 2, col: 1}}]});
+  await session.undo();
+  expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  expect(session.snapshot().selection).toEqual(before.selection);
+  const next = getWorkbookToolbarTableReadModel(session.snapshot()).rowEdits.find(option => option.id === "insertAfter")!;
+  const pending = session.execute(next.command);
+  session.goTo("H8");
+  expect((await pending).status).toBe("committed");
+  // Row insertion moves the newer H8 cell to H9; it must not select the table band.
+  expect(session.snapshot().selection.activeCell).toEqual({row: 8, col: 7});
+  session.dispose();
+});

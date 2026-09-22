@@ -15,7 +15,19 @@ export async function exerciseEmptyPivot(view: Bun.WebView, origin: string) {
 export async function exercisePivotSheetGrowth(view: Bun.WebView, origin: string) {
   const ui = await openPivotBrowser(view, origin); await ui.paste(simple);
   await ui.button("Add sheet"); await ui.button("Sheet1", '[role="tablist"]'); await ui.goTo("A1:C3");
-  const before = await ui.document(); await ui.create(true, "Z100");
+  const before = await ui.document();
+  await ui.button("Create PivotTable");
+  await ui.wait(`!!document.querySelector('[role="dialog"]')`);
+  await ui.select('[role="dialog"] select', 'existingSheet');
+  await ui.input('[role="dialog"] input:not([type="checkbox"])', '');
+  await ui.button('Create', '[role="dialog"]');
+  await ui.wait(`document.querySelector('[role="dialog"] [role="alert"]')?.textContent`, 'Choose a worksheet and enter a valid cell, like E1.');
+  expect(await ui.document()).toEqual(before);
+  await ui.input('[role="dialog"] input:not([type="checkbox"])', 'Z100');
+  await view.click('[role="dialog"] input[type="checkbox"]');
+  await ui.button('Create', '[role="dialog"]');
+  await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[role="dialog"]')`);
+  await ui.saved();
   const after = await ui.document();
   expect(await ui.read(snapshot => {
     const report = snapshot.pivotReports()[0]!, target = snapshot.sheet(report.sheetId), sibling = snapshot.sheet("sheet-2");
@@ -137,17 +149,18 @@ export async function exercisePivotConditionalScope(view: Bun.WebView, origin: s
 }
 export async function exercisePivotRegionSelection(view: Bun.WebView, origin: string) {
   const ui = await nestedPivot(view, origin), before = await ui.document();
-  const selected = async (row:number,col:number,target:string,ranges:string) => {
+  const selected = async (row:number,col:number,target:string,ranges:string, value?: string) => {
     await cellMenu(view,row,col); await ui.wait(`!!document.querySelector('[data-testid="workbook-context-pivot.select.${target}"]')`);
     await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.select.${target}"]').scrollIntoView({block:'nearest'})`);
     await view.click(`[data-testid="workbook-context-pivot.select.${target}"]`);
     await ui.wait(`!document.querySelector('[data-testid="workbook-context-menu"]')`);
     expect(await view.evaluate(`document.activeElement?.getAttribute('data-testid')`)).toBe('workbook-grid');
+    if (value !== undefined) await ui.value(value);
     await ui.button('Conditional formatting'); await ui.button('New rule');
     await ui.wait(`document.querySelector('input[aria-label="Apply to range"]')?.value`,ranges);
     await view.click('[role="complementary"][aria-label="Conditional formatting"] button[aria-label="Close inspector"]');
   };
-  await selected(1,2,'values','C2:C5'); expect(await ui.document()).toEqual(before);
+  await selected(2,2,'values','C2:C5','10'); expect(await ui.document()).toEqual(before);
   await ui.goTo('A1'); await layout(view,ui,'compact'); const compact = await ui.document();
   await selected(2,1,'values','B3:B4, B6:B7'); expect(await ui.document()).toEqual(compact);
   await selected(2,1,'report','A1:B7');

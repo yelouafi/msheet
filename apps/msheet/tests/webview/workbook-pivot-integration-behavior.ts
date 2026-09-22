@@ -34,6 +34,10 @@ export async function exerciseFloatingPivotSlicer(view: Bun.WebView, origin: str
   expect(await view.evaluate(`(() => {const object=document.querySelector('${root}'), rect=object.getBoundingClientRect(), grid=document.querySelector('${ui.grid}').getBoundingClientRect(); return {
     members:object.querySelectorAll('button[aria-pressed]').length, pointerEvents:getComputedStyle(object).pointerEvents, visible:rect.right>grid.left && rect.left<grid.right,
     width:Math.round(rect.width), summary:object.textContent.includes('All items')};})()`)).toEqual({members:2,pointerEvents:'auto',visible:true,width:230,summary:true});
+  await view.evaluate(`Array.from(document.querySelector('${root}').querySelectorAll('button')).find(button=>button.textContent.trim()==='East').focus()`);
+  await ui.key('Delete'); await ui.key('Backspace');
+  expect(await ui.document()).toEqual(before);
+  expect(await view.evaluate(`!!document.querySelector('${root}')`)).toBe(true);
   await view.evaluate(`Array.from(document.querySelector('${root}').querySelectorAll('button')).find(button=>button.textContent.trim()==='East').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true}))`);
   await ui.wait(`document.querySelector('${root}').textContent.includes('1 of 2 selected')`); await ui.saved();
   const filtered = await ui.document();

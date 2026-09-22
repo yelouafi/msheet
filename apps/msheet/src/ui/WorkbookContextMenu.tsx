@@ -15,7 +15,7 @@ const labels: Partial<Record<string, UiMessageKey>> = {
   "pivot.select.report": "contextMenu.selectEntirePivotTable", "pivot.select.labels": "contextMenu.selectPivotTableLabels", "pivot.select.values": "contextMenu.selectPivotTableValues",
   "pivot.group": "contextMenu.groupPivotItems", "pivot.ungroup": "contextMenu.ungroupPivotItems",
   "pivot.showDetails": "contextMenu.showPivotDetails",
-  trimWhitespace: "trimWhitespace.title",
+  trimWhitespace: "trimWhitespace.title", removeDuplicates: "toolbar.removeDuplicates.title",
   "clear.content": "contextMenu.clearContent", "clear.formatting": "contextMenu.clearFormatting", "clear.all": "contextMenu.clearAll",
   "row.insertBefore": "contextMenu.insertRowsAbove", "row.insertAfter": "contextMenu.insertRowsBelow", "row.delete": "contextMenu.deleteRows", "row.hide": "contextMenu.hideRows", "row.show": "contextMenu.showHiddenRows", "row.group": "contextMenu.groupRows", "row.ungroup": "contextMenu.ungroupRows",
   "column.insertBefore": "contextMenu.insertColumnsLeft", "column.insertAfter": "contextMenu.insertColumnsRight", "column.delete": "contextMenu.deleteColumns", "column.hide": "contextMenu.hideColumns", "column.show": "contextMenu.showHiddenColumns", "column.group": "contextMenu.groupColumns", "column.ungroup": "contextMenu.ungroupColumns",
@@ -43,14 +43,15 @@ export function WorkbookContextMenu({frame, anchor, model, displayLanguage, run,
       handleMenuKeyboardNavigation(event);
       if (event.defaultPrevented) event.stopPropagation();
     }}>
-    {model.sections.map((section, index) => <div key={section.id} role="group" aria-label={section.id === "pasteSpecial" ? t("toolbar.pasteSpecial") : section.id === "pivotSelection" ? t("contextMenu.selectPivotTableOptions") : undefined} className={index ? "mt-1 border-t border-gray-200 pt-1" : undefined}>
+    {model.sections.map((section, index) => <div key={section.id} role="group" aria-label={section.id === "table" ? t("contextMenu.table") : section.id === "pasteSpecial" ? t("toolbar.pasteSpecial") : section.id === "pivotSelection" ? t("contextMenu.selectPivotTableOptions") : undefined} className={index ? "mt-1 border-t border-gray-200 pt-1" : undefined}>
+      {section.id === "table" ? <div className="px-2 py-1 font-semibold">{t("contextMenu.table")}</div> : null}
       {section.items.map(item => <button key={item.id} type="button" role="menuitem" data-testid={`workbook-context-${item.id}`} disabled={busy || !item.enabled}
         className="block w-full rounded px-2 py-1 text-left hover:bg-gray-100 focus:bg-blue-50 disabled:text-gray-400"
         onClick={() => {
           if (pending.current || !item.enabled) return; pending.current = true; setBusy(true); setError(undefined);
           void run(item).then(restoreFocus => {if (mounted.current) close(restoreFocus !== false);}).catch(failure => {if (mounted.current) setError(String(failure));})
             .finally(() => {pending.current = false; if (mounted.current) setBusy(false);});
-        }}>{t(item.clipboard ? `toolbar.${item.clipboard}` : labels[item.id] ?? item.id as UiMessageKey)}</button>)}
+        }}>{t(item.clipboard ? `toolbar.${item.clipboard}` : labels[item.id.startsWith("table.") ? item.id.slice(6) : item.id] ?? item.id as UiMessageKey)}</button>)}
     </div>)}
     {error ? <div role="alert" className="p-2 text-red-700">{error}</div> : null}
   </div>;

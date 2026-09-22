@@ -41,6 +41,11 @@ export async function exerciseFilterKeyboard(view: Bun.WebView, origin: string) 
   await ui.key("ArrowDown"); await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-table-filter-all");
   await ui.key("ArrowDown"); await ui.wait(`document.activeElement?.closest('[data-testid^="workbook-table-filter-value-"]')?.textContent?.includes('Closed') ?? false`);
   await ui.key("Enter"); await ui.wait(`document.activeElement instanceof HTMLInputElement && !document.activeElement.checked`);
+  await ui.key("Home"); await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-table-sort-asc");
+  await ui.key("End"); await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-table-filter-apply");
+  await ui.key("Tab"); await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-table-sort-asc");
+  await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}))`);
+  await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-table-filter-apply");
   await ui.key("Escape"); await ui.wait(`!document.querySelector('${menu}') && document.activeElement?.getAttribute('data-testid') === 'workbook-table-filter-0'`);
   expect(await ui.document()).toEqual(before);
 }
@@ -58,6 +63,10 @@ export async function exerciseFilterWheel(view: Bun.WebView, origin: string) {
   await ui.wait(`(${list}).scrollTop > 0 && Math.abs(document.querySelector('[data-testid="workbook-table-filter-1"]').getBoundingClientRect().top - window.__filterWheelTop) <= 1`);
   await view.evaluate(`(${list}).scrollTop = (${list}).scrollHeight`); await view.scroll(0, 160);
   await ui.wait(`Math.abs(document.querySelector('[data-testid="workbook-table-filter-1"]').getBoundingClientRect().top - window.__filterWheelTop) <= 1`);
+  expect(await view.evaluate(`!!document.querySelector('${menu}')`)).toBe(true);
+  await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
+    grid.dispatchEvent(new WheelEvent('wheel', {bubbles: true, cancelable: true, clientX: rect.left + 100, clientY: rect.top + 100, deltaY: 12}));})()`);
+  await ui.wait(`!document.querySelector('${menu}')`);
 }
 
 export async function exerciseFilterScrollAlignment(view: Bun.WebView, origin: string) {
@@ -111,7 +120,10 @@ export async function exerciseFilterValues(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, [["Status", "Amount"], ["Open", "10"], ["Closed", "20"], ["Open", "30"]]);
   await open(view, ui); await view.click('[data-testid="workbook-table-sort-asc"]');
   await ui.wait(`!document.querySelector('${menu}')`); await ui.goTo("A2"); await ui.value("Closed");
-  await open(view, ui); await view.click('[data-testid="workbook-table-filter-auto-apply"]');
+  await open(view, ui);
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-table-sort-asc"]').getAttribute('aria-pressed')`)).toBe("true");
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-table-sort-desc"]').getAttribute('aria-pressed')`)).toBe("false");
+  await view.click('[data-testid="workbook-table-filter-auto-apply"]');
   const before = await ui.document();
   await setControl(view, "workbook-table-filter-search", "clo");
   await ui.wait(`document.querySelectorAll('[data-testid^="workbook-table-filter-value-"]').length`, "1");
@@ -146,6 +158,9 @@ export async function exerciseFilterColors(view: Bun.WebView, origin: string) {
   expect(await view.evaluate(`document.querySelector('${header}').dataset.sorted`)).toBe("true");
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${header}')`); await ui.goTo("A2"); await ui.value("Open");
   expect(await view.evaluate(`document.querySelector('${header}').dataset.sorted`)).toBe("true");
+  await open(view, ui);
+  expect(await view.evaluate(`['asc', 'desc'].map(order => document.querySelector('[data-testid="workbook-table-sort-' + order + '"]').getAttribute('aria-pressed'))`)).toEqual(["false", "false"]);
+  await ui.key("Escape");
 }
 
 export async function exerciseNumericFilter(view: Bun.WebView, origin: string) {

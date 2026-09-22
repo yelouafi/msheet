@@ -1,3 +1,4 @@
+import {canPickWorkbookFormulaReference} from "@msheet/session/runtime";
 import {getWorkbookHeaderResizeReadModel} from "@msheet/session/runtime";
 import {createWorkbookPivotOutline} from "./workbook-pivot-outline";
 import {createWorkbookPivotReportFilterOverlays} from "./workbook-pivot-report-filter-overlay";
@@ -69,7 +70,7 @@ export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewp
       formulaRefs: references.status === "available" ? references.refs.map(ref => ({...ref, cells: ref.cells.map(cell => ({...cell}))})) : []},
   });
   const focusedCell = getWorkbookCellReadModel(snapshot, snapshot.selectionFocus);
-  return {headerResize: getWorkbookHeaderResizeReadModel(snapshot), resizeSelection: snapshot.selection, autofill, tableResize, revision: workbook.revision, sheetId: snapshot.activeSheetId, zoom: options.zoom ?? 1, canResize: snapshot.editing === null && !snapshot.formatPainter,
+  return {tableSelectionTables: snapshot.formatPainter || canPickWorkbookFormulaReference(snapshot) ? [] : tables, headerResize: getWorkbookHeaderResizeReadModel(snapshot), resizeSelection: snapshot.selection, autofill, tableResize, revision: workbook.revision, sheetId: snapshot.activeSheetId, zoom: options.zoom ?? 1, canResize: snapshot.editing === null && !snapshot.formatPainter,
     selectionCursor: snapshot.formatPainter ? "crosshair" as const : undefined,
     sheetIds: Object.freeze(snapshot.workbook.sheets.map(sheet => sheet.id)), selectionFocus: snapshot.selectionFocus,
     selectionFocusRect: getBoundsLayoutRect(input.layout, focusedCell.bounds), frame, scrollbarModel: window.scrollbarModel,

@@ -28,6 +28,7 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
     try {
       const result = await session.execute(command);
       if (mounted.current) {onOutcome(result); if (result.status === "rejected") setError(result.message);}
+      return result.status !== "rejected";
     } catch (error) {if (mounted.current) {setError(String(error)); onError(error);}}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
@@ -43,7 +44,8 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
         {model.styleOptions?.options.map(option => <label key={option.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={option.checked} disabled={busy || !option.enabled}
           onChange={() => {void run(option.command);}} />{t(labels[option.id])}</label>)}
       </div>
-      <form className="mt-3 border-t border-gray-200 pt-3" onSubmit={event => {event.preventDefault(); void run({kind: "session.sortTableColumns", tableId: table.id, keys: sortKeys});}}>
+      <form className="mt-3 border-t border-gray-200 pt-3" onSubmit={event => {event.preventDefault(); void run({kind: "session.sortTableColumns", tableId: table.id, keys: sortKeys}, true)
+        .then(ok => {if (ok && root.current) root.current.open = false;});}}>
         <div className="max-h-40 space-y-2 overflow-y-auto">
           {sortKeys.map((key, index) => <div key={index} className="flex items-center gap-1">
             <select className="min-w-0 flex-1 rounded border border-gray-300 p-1 text-sm" aria-label={`${t(index ? "toolbar.sortTable.thenBy" : "toolbar.sortTable.sortBy")} ${index + 1}`} value={key.columnId} disabled={busy || !model.enabled}

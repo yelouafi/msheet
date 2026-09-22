@@ -24,7 +24,8 @@ function FieldForm({label, value, disabled, applyLabel, onSubmit, children, list
   </form>;
 }
 
-export function WorkbookFontColorControls({session, displayLanguage, onOutcome, onError}: {
+export function WorkbookFontColorControls({session, displayLanguage, onOutcome, onError, returnFocusToGrid}: {
+  returnFocusToGrid?: () => void;
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarFormattingReadModel(snapshot), {t} = getUiStrings(displayLanguage);
@@ -63,7 +64,7 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
       {fields.map(([field, label]) => <FieldForm key={`${snapshot.activeSheetId}:${model.activeCellLabel}:${field}`} label={t(label)}
         value={String(model.activeCellFormat?.[field] ?? (field === "fontSize" ? model.currentFontSize : ""))}
         list={field === "fontFamily" ? fontListId : undefined} disabled={!model.enabled || busy} applyLabel={t("sheet.tabColorApply")}
-        onSubmit={value => {void submit({kind: "session.formatSelection", format: {[field]: value === "" ? null : field === "fontSize" ? Number(value) : value}});}}>
+        onSubmit={value => {void submit({kind: "session.formatSelection", format: {[field]: value === "" ? null : field === "fontSize" ? Number(value) : value}}); returnFocusToGrid?.();}}>
         {field === "fontSize" && model.fontSizeSteps.map(option => <button key={option.delta} type="button" disabled={!option.enabled || busy}
           className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" aria-label={t(option.delta < 0 ? "toolbar.fontSize.decrease" : "toolbar.fontSize.increase")}
           onClick={() => {void submit(option.command);}}>{option.delta < 0 ? "−" : "+"}</button>)}

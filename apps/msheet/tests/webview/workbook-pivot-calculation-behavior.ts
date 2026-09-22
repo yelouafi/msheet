@@ -21,6 +21,11 @@ export async function exercisePivotBaseFieldCalculations(view:Bun.WebView,origin
   const initial=await ui.document(),report=Object.values(initial.pivotTables)[0]!,measure=report.definition.measures[1]!,field=report.definition.rowFieldIds[0]!;
   const editor=`[data-testid="workbook-pivot-measure-${measure.id}"]`,root=`[data-testid="workbook-pivot-calculation-${measure.id}"]`;
   await reveal(view,`${editor} summary`);await ui.wait(`!!document.querySelector('${root}')`);
+  await ui.input(`${editor} form input`,report.definition.measures[0]!.caption);
+  await ui.button('Apply',`${editor} form`);
+  await ui.wait(`document.querySelector('[data-testid="workbook-pivot-panel"] [role="alert"]')?.textContent`,'Use a unique value-field name.');
+  expect(await ui.document()).toEqual(initial);
+  expect(await view.evaluate(`document.querySelector('${editor} form input').value`)).toBe(report.definition.measures[0]!.caption);
   const modes=[
     ['differenceFrom','Difference From Previous',[null,10,-20,null]],
     ['percentDifferenceFrom','% Difference From Previous',[null,0.5,-0.666667,null]],
@@ -100,6 +105,11 @@ export async function exercisePivotNumericGrouping(view:Bun.WebView,origin:strin
   const inputs=()=>view.evaluate(`Array.from(document.querySelectorAll('${root} input')).map(input=>input.value)`);
   expect(await inputs()).toEqual(['-5','35','5']);
   expect(await view.evaluate(`document.activeElement===document.querySelector('${root} input')`)).toBe(true);
+  await ui.input(`${root} label:nth-of-type(3) input`,'0');
+  await ui.button('Apply',root);
+  await ui.wait(`document.querySelector('[data-testid="workbook-pivot-panel"] [role="alert"]')?.textContent?.includes('By greater than zero')`);
+  expect(await ui.document()).toEqual(before);
+  expect(await inputs()).toEqual(['-5','35','0']);
   for(const [index,value] of ['0','30','10'].entries())await ui.input(`${root} label:nth-of-type(${index+1}) input`,value);
   await ui.button('Apply',root);await ui.wait(`!document.querySelector('[data-testid="workbook-pivot-panel"] fieldset').disabled`);await ui.saved();
   const after=await ui.document();

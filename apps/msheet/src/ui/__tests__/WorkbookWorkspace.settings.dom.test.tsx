@@ -37,6 +37,63 @@ describe("current workspace number formats and settings", () => {
     const grid = within(container).getByTestId("workbook-grid"), event = {pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientX: 60 + col * 100, clientY: 34 + row * 24};
     fireEvent.pointerDown(grid, {...event, buttons: 1}); fireEvent.pointerUp(grid, {...event, buttons: 0});
   };
+  it("localizes cleanup labels without changing spreadsheet locale", async () => {
+    await setSettings({locale: "en-US"});
+    setDisplayLanguage("fr");
+    const {container} = mount(), before = session.snapshot();
+    fireEvent.click(within(container).getByRole("menuitem", {name: "Données"}));
+    fireEvent.mouseEnter(within(container).getByRole("menuitem", {name: "Nettoyage des données"}));
+    const menu = within(document.body).getByRole("menu", {name: "Nettoyage des données"});
+    expect(within(menu).getByRole("menuitem", {name: "Supprimer les espaces superflus"}).getAttribute("data-command-id")).toBe("trim-whitespace");
+    expect(session.snapshot().workbook.settings.locale).toBe("en-US");
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+  });
+
+  it("returns focus to the grid after closing modal dialogs", async () => {
+    const user = userEvent.setup();
+    mount();
+    const grid = within(document.body).getByTestId("workbook-grid");
+
+    const before = session.snapshot();
+    fireEvent.keyDown(grid, { key: "t", ctrlKey: true });
+    expect(within(document.body).getByRole("dialog", { name: "Create Table" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Create Table" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
+
+    fireEvent.keyDown(grid, { key: "F5" });
+    expect(within(document.body).getByRole("dialog", { name: "Go To" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
+
+    await user.click(within(document.body).getByRole("button", { name: "Settings" }));
+    expect(within(document.body).getByRole("dialog", { name: "Global settings" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Global settings" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
+
+    await user.click(within(document.body).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(document.body).getByRole("complementary", { name: "Conditional formatting" });
+    await waitFor(() => {
+      expect(grid).toBe(document.activeElement);
+    });
+    await user.click(within(panel).getByRole("button", { name: "Close inspector" }));
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("complementary", { name: "Conditional formatting" })).toBeNull();
+      expect(grid).toBe(document.activeElement);
+    });
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+  });
+
   it("dismisses toolbar dropdowns when clicking outside", async () => {
     const user = userEvent.setup();
     const { container } = mount();

@@ -49,7 +49,7 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
     {model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
       option.id === "currency" ? model.resolvedCurrencySymbol : option.id === "percent" ? "%" : option.id === "decreaseDecimalPlaces" ? "−.0" : "+.0"))}
   </>}>
-    <WorkbookFontColorControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
+    <WorkbookFontColorControls returnFocusToGrid={returnFocusToGrid} session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
     {onOpenConditionalFormat ? <button data-testid="workbook-conditional-format-open" type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={onOpenConditionalFormat}>{t("conditionalFormat.title")}</button> : null}
     <select aria-label={t("toolbar.borders.label")} className="mx-1 w-28 rounded border border-gray-200 px-2 py-1 text-sm disabled:opacity-40" value="" disabled={!borders.presets.some(option => option.enabled)}
       onChange={event => {const option = borders.presets.find(option => option.preset === event.target.value); if (option?.enabled) run(option.command);}}>

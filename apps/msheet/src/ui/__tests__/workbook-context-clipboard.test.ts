@@ -50,7 +50,7 @@ it("falls back after native paste throws and refuses focus-induced destination c
   expect((await runWorkbookContextClipboard("paste", controller, () => true, () => {}))?.status).toBe("committed");
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 5});
   let current = true;
-  await expect(runWorkbookContextClipboard("paste", controller, () => current, () => {current = false;})).rejects.toThrow("destination changed");
+  await expect(runWorkbookContextClipboard("paste", controller, () => current, () => {current = false;})).rejects.toThrow("The clipboard selection changed.");
   expect(exec).toHaveBeenCalledTimes(1); expect(readText).toHaveBeenCalledTimes(1);
   controller.dispose(); session.dispose();
 });
@@ -60,7 +60,7 @@ it("reports unavailable clipboard writes and ignores changed paste destinations"
   await expect(runWorkbookContextClipboard("cut", controller, () => true, () => {})).rejects.toThrow("Clipboard access");
   let current = true;
   vi.stubGlobal("navigator", {clipboard: {readText: async () => {current = false; return "ignored";}}});
-  await expect(runWorkbookContextClipboard("paste", controller, () => current, () => {})).rejects.toThrow("destination changed");
+  await expect(runWorkbookContextClipboard("paste", controller, () => current, () => {})).rejects.toThrow("The clipboard selection changed.");
   expect(session.snapshot().history.undoDepth).toBe(0); controller.dispose(); session.dispose();
 });
 it("cuts a canvas range through native copy transport without converting it into a copy", async () => {

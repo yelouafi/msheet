@@ -31,7 +31,12 @@ it("keeps an initially empty report selectable at its authored anchor", async ()
 });
 it("captures the original source and rejects stale, disposed and invalid destination submissions", async () => {
   const session = await fixture(), insertion = createWorkbookPivotInsertion(session), before = session.snapshot().workbook;
-  expect((await insertion.submit({name: "Bad", initialFieldPlacement: "automatic", destination: {kind: "existingSheet", sheetId: "sheet-1", anchor: "F8:G9"}})).status).toBe("rejected");
+  const history = session.snapshot().history;
+  for (const [sheetId, anchor] of [["sheet-1", ""], ["sheet-1", "F8:G9"], ["missing", "F8"]]) {
+    expect(await insertion.submit({name: "Bad", initialFieldPlacement: "automatic", destination: {kind: "existingSheet", sheetId: sheetId!, anchor: anchor!}}))
+      .toMatchObject({status: "rejected", code: "invalidPivotDestination"});
+    expect(session.snapshot().history).toEqual(history);
+  }
   expect(session.snapshot().workbook).toBe(before);
   await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "99"}]});
   expect(await insertion.submit({name: "Stale", initialFieldPlacement: "automatic", destination: {kind: "newSheet", name: "Report"}})).toMatchObject({status: "rejected", code: "staleRevision"});

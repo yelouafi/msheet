@@ -1,3 +1,4 @@
+import {getWorkbookToolbarTableReadModel} from "./workbook-toolbar-table";
 import {getWorkbookCellValueFilterCommand} from "./workbook-cell-value-filter";
 import {getWorkbookPivotSelectedGroupingReadModel} from "./workbook-pivot-manual-grouping";
 import type {WorkbookPivotEditorCommand} from "./workbook-pivot-editor";
@@ -20,14 +21,14 @@ import {getWorkbookPasteSpecialReadModel} from "./workbook-paste-special";
 export type WorkbookContextMenuTarget = {readonly kind: "cell"; readonly row: number; readonly col: number}
   | {readonly kind: "row" | "column"; readonly index: number} | {readonly kind: "all" | "selection"};
 export type WorkbookContextMenuKind = "cell" | "row" | "column" | "all";
-type ContextCommand = ReturnType<typeof getWorkbookCellValueFilterCommand> | WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
+type ContextCommand = ReturnType<typeof getWorkbookToolbarTableReadModel>["rowEdits"][number]["command"] | ReturnType<typeof getWorkbookToolbarTableReadModel>["columnEdits"][number]["command"] | ReturnType<typeof getWorkbookCellValueFilterCommand> | WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarClearReadModel>["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFillReadModel>["directions"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]
   | ReturnType<typeof getWorkbookPasteSpecialReadModel>["pasteTypeOptions"][number]["command"];
 export type WorkbookContextMenuItem = {readonly id: string; readonly enabled: boolean;
   readonly command: ContextCommand; readonly clipboard?: "copy" | "cut" | "paste";
-  readonly effect?: {readonly kind: "openPasteSpecialDialog"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
+  readonly effect?: {readonly kind: "openPasteSpecialDialog" | "openRemoveDuplicatesDialog"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
 
 /** The menu target changes selection only when it lies outside the corresponding
  * selected cell area or whole-axis band. Right-click never picks a formula reference. */
@@ -87,6 +88,11 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
   if (kind === "cell") {
     sections.push({id: "cellShift", items: getWorkbookCellShiftReadModel(snapshot).options.map(option =>
       ({id: `cellShift.${option.operation}.${option.axis}`, enabled: option.enabled, command: option.command}))});
+    const table = getWorkbookToolbarTableReadModel(snapshot);
+    if (table.activeTable) sections.push({id: "table", items: [
+      ...table.rowEdits.map(option => ({id: `table.row.${option.id}`, enabled: option.enabled, command: option.command})),
+      ...table.columnEdits.map(option => ({id: `table.column.${option.id}`, enabled: option.enabled, command: option.command})),
+    ]});
     const pivotSelection = getWorkbookPivotSelectionReadModel(snapshot);
     if (pivotSelection) sections.push({id: "pivotSelection", items: pivotSelection.options.map(option =>
       ({id: `pivot.select.${option.target}`, enabled: option.enabled, command: option.command}))});
@@ -98,7 +104,8 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     const details = getWorkbookPivotDetailsReadModel(snapshot);
     if (details.enabled) sections.push({id: "pivot", items: [{id: "pivot.showDetails", enabled: true, command: details.command}]});
     const trim = getWorkbookTrimWhitespaceReadModel(snapshot);
-    sections.push({id: "cleanup", items: [{id: "trimWhitespace", enabled: trim.enabled, command: trim.command}]});
+    sections.push({id: "cleanup", items: [{id: "trimWhitespace", enabled: trim.enabled, command: trim.command},
+      {id: "removeDuplicates", enabled, command: null, effect: {kind: "openRemoveDuplicatesDialog"}}]});
     const hyperlink = getWorkbookHyperlinkReadModel(snapshot), destination = getWorkbookHyperlinkDestination(snapshot);
     sections.push({id: "hyperlink", items: [
       {id: hyperlink.existing ? "hyperlink.edit" : "hyperlink.insert", enabled: hyperlink.enabled, command: null, effect: {kind: "openHyperlinkDialog"}},

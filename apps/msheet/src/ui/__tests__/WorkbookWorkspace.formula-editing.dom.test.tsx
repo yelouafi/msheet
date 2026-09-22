@@ -8,6 +8,7 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import type {CellCoord} from "@msheet/core";
 import {DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
+import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getGridCanvas, getCurrentCanvasTextOperations, expectFormulaReferenceCanvas, findFormulaReferenceCanvasFillRect, getSelectionCanvasFillRects, findSelectionCanvasFillRect} from "./grid-canvas-dom-test-harness";
 vi.mock("@msheet/workbook", () => {throw Error("Current formula tests must not load the legacy engine.");});
@@ -54,6 +55,148 @@ describe("current workspace formula editing and navigation", () => {
     controller.dispose(); session.dispose(); initialize(options.rows, options.cols); displayLanguage = options.displayLanguage ?? "en";
     if (options.locale) await setSettings({locale: options.locale, decimalSeparator: options.decimalSeparator});
   };
+  it("keeps localized semicolon formulas intact when clicking refs from the formula bar", async () => {
+    const user = userEvent.setup();
+    await setSettings({locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ","});
+
+    const { container } = mount();
+    const formulaBarInput = getFormulaBarInput(container);
+
+    await act(async () => {
+      setActiveCell({ row: 0, col: 2 });
+      await setCellInput(0, 0, "10");
+      await setCellInput(0, 1, "20");
+    });
+
+    const before = session.snapshot();
+    await user.click(formulaBarInput);
+    await user.keyboard("=SOMME(");
+
+    await clickCell(container, 0, 0);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(formulaBarInput);
+      expect(formulaBarInput.value).toBe("=SOMME(A1");
+    });
+
+    await user.keyboard(";");
+    await clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(formulaBarInput);
+      expect(formulaBarInput.value).toBe("=SOMME(A1;B1");
+    });
+
+    await user.keyboard(")");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      const store = session.snapshot();
+      expect(getCellData(store.activeSheetId, 0, 2)?.input).toBe("=SUM(A1,B1)");
+      expect(formulaBarInput.value).toBe("=SOMME(A1;B1)");
+      expect(unwrapCellValue(getCellData(store.activeSheetId, 0, 2)?.value ?? null)).toBe(30);
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {for (let index = 0; index < 1; index++) await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("commits exponentiation and postfix percent formulas from the formula bar", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    const formulaBarInput = getFormulaBarInput(container);
+
+    const before = session.snapshot();
+    await user.click(formulaBarInput);
+    await user.keyboard("12{Enter}");
+
+    await waitFor(() => {
+      const store = session.snapshot();
+      expect(store.selection.activeCell).toEqual({ row: 0, col: 0 });
+      expect(getCellData(store.activeSheetId, 0, 0)?.input).toBe("12");
+      expect(unwrapCellValue(getCellData(store.activeSheetId, 0, 0)?.value ?? null)).toBe(12);
+      expect(formulaBarInput.value).toBe("12");
+    });
+
+    await clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(session.snapshot().selection.activeCell).toEqual({ row: 0, col: 1 });
+    });
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=A1^2{Enter}");
+
+    await waitFor(() => {
+      const store = session.snapshot();
+      expect(store.selection.activeCell).toEqual({ row: 0, col: 1 });
+      expect(getCellData(store.activeSheetId, 0, 1)?.input).toBe("=A1^2");
+      expect(unwrapCellValue(getCellData(store.activeSheetId, 0, 1)?.value ?? null)).toBe(144);
+      expect(formulaBarInput.value).toBe("=A1^2");
+    });
+
+    await clickCell(container, 0, 2);
+    await waitFor(() => {
+      expect(session.snapshot().selection.activeCell).toEqual({ row: 0, col: 2 });
+    });
+
+    await user.click(formulaBarInput);
+    await user.keyboard("=(A1+5)%{Enter}");
+
+    await waitFor(() => {
+      const store = session.snapshot();
+      expect(store.selection.activeCell).toEqual({ row: 0, col: 2 });
+      expect(getCellData(store.activeSheetId, 0, 2)?.input).toBe("=(A1+5)%");
+      expect(unwrapCellValue(getCellData(store.activeSheetId, 0, 2)?.value ?? null)).toBe(0.17);
+      expect(formulaBarInput.value).toBe("=(A1+5)%");
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 3);
+    await act(async () => {for (let index = 0; index < 3; index++) await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("keeps arrow-based formula ref insertion moving after hitting a named cell", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    const grid = getGrid(container);
+
+    await act(async () => {
+      setActiveCell({ row: 3, col: 1 });
+      setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+      expect(await defineNamedRange("Revenue")).toBe(true);
+      setActiveCell({ row: 3, col: 1 });
+    });
+
+    const before = session.snapshot();
+    grid.focus();
+    await user.keyboard("=");
+
+    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(editor.value).toBe("=");
+      expect(document.activeElement).toBe(editor);
+    });
+
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => {
+      editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+      expect(editor.value).toBe("=B3");
+    });
+
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => {
+      editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+      expect(editor.value).toBe("=Revenue");
+    });
+
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => {
+      editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+      expect(editor.value).toBe("=B1");
+    });
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+    await user.keyboard("{Escape}");
+    expect(session.snapshot().editing).toBeNull();
+  });
+
   it("keeps the in-cell editor focused after clicking a formula reference", async () => {
     const user = userEvent.setup();
     const { container } = mount();

@@ -47,3 +47,17 @@ it.each([{rows:40,cols:20,anchor:{row:10,col:5},expected:'F17'},
   expect(model.placement.anchor).toBe('F11');expect(model.duplicateAnchor).toBe(expected);
   expect(model.duplicateTarget).not.toBeNull();session.dispose();
 });
+
+it("preserves an active cell inside the requested region and falls back when outside", async () => {
+  const session = await fixture();
+  await session.selectCell("sheet-1", {row: 13, col: 7});
+  const model = getWorkbookPivotSelectionReadModel(session.snapshot())!;
+  const before = session.snapshot();
+  await session.execute(model.options.find(option => option.target === "values")!.command);
+  expect(session.snapshot().selection.activeCell).toEqual({row: 13, col: 7});
+  await session.execute(model.options.find(option => option.target === "labels")!.command);
+  expect(session.snapshot().selection.activeCell).toEqual(session.snapshot().selection.ranges[0].start);
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toEqual(before.history);
+  session.dispose();
+});

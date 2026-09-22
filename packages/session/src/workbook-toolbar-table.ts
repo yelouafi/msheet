@@ -59,3 +59,20 @@ export interface WorkbookTableRowCommand {
   readonly count: number;
   readonly expectedRevision: number;
 }
+
+/** Select the edited table band, using post-edit visible bounds. */
+export function completeWorkbookTableStructureEdit(workbook: WorkbookSessionSnapshot["workbook"], command: WorkbookTableColumnCommand | WorkbookTableRowCommand) {
+  const table = workbook.tables[command.tableId];
+  const bounds = table && getSpreadsheetTableVisibleBounds(table);
+  if (!table || !bounds) return null;
+  const start = {...bounds.topLeft}, end = {...bounds.bottomRight};
+  if (command.kind === "session.spliceTableColumns") {
+    start.col = Math.min(end.col, start.col + command.index);
+    end.col = Math.min(end.col, start.col + (command.operation === "insert" ? command.count - 1 : 0));
+  } else {
+    const bodyStart = normalizeBounds(table.range).topLeft.row + (table.hasHeaders ? 1 : 0);
+    start.row = Math.max(start.row, Math.min(end.row - (table.showTotals ? 1 : 0), bodyStart + command.index));
+    end.row = Math.max(start.row, Math.min(end.row - (table.showTotals ? 1 : 0), start.row + (command.operation === "insert" ? command.count - 1 : 0)));
+  }
+  return {activeSheetId: table.sheetId, selection: {activeCell: start, ranges: [{start, end}]}};
+}

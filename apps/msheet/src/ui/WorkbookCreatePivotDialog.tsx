@@ -25,7 +25,7 @@ function Content({insertion, onClose, returnFocusToGrid, displayLanguage}: {inse
         destination: mode === "newSheet" ? {kind: "newSheet", name: model.newSheetName} : {kind: "existingSheet", sheetId, anchor}});
       if (!active.current) return;
       if (result.status === "committed") {onClose(); returnFocusToGrid();}
-      else if (result.status !== "rejected" || result.code !== "canceled") setError(t(result.status === "rejected" && result.code === "staleRevision" ? "pivotTable.error.staleSource" : "pivotTable.error.creationFailed"));
+      else if (result.status !== "rejected" || result.code !== "canceled") setError(t(result.status === "rejected" && result.code === "staleRevision" ? "pivotTable.error.staleSource" : result.status === "rejected" && result.code === "invalidPivotDestination" ? "pivotTable.error.invalidDestination" : "pivotTable.error.creationFailed"));
     } catch {if (active.current) setError(t("pivotTable.error.creationFailed"));}
     finally {if (active.current) {busy.current = false; setPending(false);}}
   };

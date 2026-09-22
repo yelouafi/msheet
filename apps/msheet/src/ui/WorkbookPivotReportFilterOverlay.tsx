@@ -76,6 +76,11 @@ function ReportFilterMenu({open, anchor, displayLanguage, close, apply}: {
     const outside = (event: PointerEvent) => {if (event.target instanceof Node && !menu.current?.contains(event.target) && !open.trigger.contains(event.target)) close(false);};
     document.addEventListener("pointerdown", outside); return () => document.removeEventListener("pointerdown", outside);
   }, [close, open]);
+  const submit = async (indices: number[]) => {
+    if (busy) return;
+    setBusy(true); setError(undefined);
+    try {await apply(indices);} catch {setError(t("pivotTable.error.fieldUpdateFailed"));} finally {setBusy(false);}
+  };
   return createPortal(<div ref={menu} role="dialog" aria-label={t("pivotTable.filterTitle", {label: model.fieldName})}
     data-testid="pivot-table-filter-menu" data-menu-owned-by={ownerId}
     className="fixed z-[70] w-[290px] max-h-[calc(100vh-16px)] overflow-auto rounded border border-gray-300 bg-white p-2 shadow-lg" style={position}>
@@ -96,9 +101,9 @@ function ReportFilterMenu({open, anchor, displayLanguage, close, apply}: {
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
       <div className="flex justify-end gap-2">
         <button type="button" className={controlClass} data-testid="pivot-table-filter-apply" disabled={!dirty || !model.target}
-          onClick={async () => {if (busy) return; setBusy(true); setError(undefined);
-            try {await apply([...selected]);} catch (failure) {setError(failure instanceof Error ? failure.message : String(failure));} finally {setBusy(false);}
-          }}>{t("pivotTable.filterApply")}</button>
+          onClick={() => void submit([...selected])}>{t("pivotTable.filterApply")}</button>
+        <button type="button" className={controlClass} data-testid="pivot-table-filter-clear" disabled={!model.target || model.members.every(member => member.selected)}
+          onClick={() => void submit(model.members.map((_, index) => index))}>{t("pivotTable.filterClear")}</button>
         <button type="button" className={controlClass} data-testid="pivot-table-filter-cancel" onClick={closeAndRestoreFocus}>{t("pivotTable.filterCancel")}</button>
       </div>
     </fieldset>

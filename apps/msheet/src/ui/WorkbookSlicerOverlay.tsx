@@ -66,7 +66,7 @@ function SlicerObject({object, frame, applyAnchor, displayLanguage, dispatchComm
       onPointerUp={event => {event.stopPropagation(); void finish(event);}}
       onPointerCancel={event => cancel(event.pointerId)} onLostPointerCapture={event => cancel(event.pointerId)}
       onFocus={() => {if (object.interactive) selectObject(object.id);}}
-      onKeyDown={event => {event.stopPropagation(); if ((event.key === "Delete" || event.key === "Backspace") && object.deleteCommand) {event.preventDefault(); dispatchCommand(object.deleteCommand); returnFocusToGrid();} if (event.key === "Escape") {cancel(); event.preventDefault(); selectObject(null); returnFocusToGrid();}}}>
+      onKeyDown={event => {event.stopPropagation(); if (event.target === event.currentTarget && (event.key === "Delete" || event.key === "Backspace") && object.deleteCommand) {event.preventDefault(); dispatchCommand(object.deleteCommand); returnFocusToGrid();} if (event.key === "Escape") {cancel(); event.preventDefault(); selectObject(null); returnFocusToGrid();}}}>
       <div data-testid={`workbook-slicer-drag-${object.id}`} onPointerDown={event => begin(event, null)} className="flex cursor-move items-center justify-between gap-2 border-b bg-gray-50 px-3 py-2">
         <strong className="truncate text-xs">{object.readModel?.fieldName ?? object.name}</strong>
         <button type="button" className="rounded px-1 text-sm disabled:opacity-40"

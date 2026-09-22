@@ -33,7 +33,7 @@ export function WorkbookPivotPresentationControls({presentation, onCommand, disp
         </select>
       </label>
       {style.options.map(option => <label key={option.id} className="flex items-center gap-2">
-        <input type="checkbox" checked={option.checked} disabled={!option.command} onChange={() => onCommand(option.command)} />
+        <input type="checkbox" checked={option.checked} disabled={!style.isEffective || !option.command} onChange={() => onCommand(option.command)} />
         {t(`pivotTable.style.${option.id}`)}
       </label>)}
     </div>

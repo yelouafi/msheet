@@ -1238,6 +1238,7 @@ test("compiled conditional formatting retains drag references and persists new-r
     await wait(view, `!!(${lookup})`); await view.evaluate(`(${lookup}).click()`);
   };
   await clickToolbarControl(view, '[data-testid="workbook-conditional-format-open"]');
+  await wait(view, `document.activeElement?.getAttribute("data-testid") === "workbook-grid"`);
   await clickText("New rule");
   await view.evaluate(`(() => {const input = document.querySelector(${JSON.stringify(panel + ' input[aria-label="Threshold"]')}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '3'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
   const beforeSaves = await view.evaluate(`window.__releaseWorkers.saves`);

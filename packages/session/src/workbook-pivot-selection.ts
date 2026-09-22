@@ -1,3 +1,4 @@
+import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
 import {ownData} from "@msheet/core/owned-data";
 import {CalculationLimitError} from "@msheet/workbook-runtime";
 import {getWorkbookActivePivotReport} from "./workbook-pivot-editor";
@@ -21,5 +22,6 @@ export function resolveWorkbookPivotSelection(snapshot: WorkbookSessionSnapshot,
   if (snapshot.editing || snapshot.formatPainter || command.expectedRevision !== snapshot.workbook.revision || command.sheetId !== snapshot.activeSheetId
     || getWorkbookActivePivotReport(snapshot)?.id !== command.pivotId) return null;
   const ranges = snapshot.workbook.pivotSelectionRanges(command.pivotId, command.target);
-  return ranges.length ? ownData({activeCell: ranges[0].start, ranges}) : null;
+  return ranges.length ? ownData({activeCell: ranges.some(range => isCoordInBounds(normalizeBounds(range), snapshot.selection.activeCell))
+    ? snapshot.selection.activeCell : ranges[0].start, ranges}) : null;
 }

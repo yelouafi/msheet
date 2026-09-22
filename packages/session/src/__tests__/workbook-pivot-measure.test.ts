@@ -120,3 +120,22 @@ it("renames automatic aggregation captions uniquely while preserving custom capt
   await patch({caption: "Sum of Sales02"}); await patch({summarizeBy: "average"});
   expect(read().measures[0].caption).toBe("Sum of Sales02"); session.dispose();
 });
+
+it("reports duplicate measure captions without changing document or history", async () => {
+  const {session, patch} = await fixture(), before = session.snapshot();
+  expect(await patch({caption: " COUNT "})).toMatchObject({status: "rejected", code: "duplicatePivotMeasureCaption"});
+  expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  expect(session.snapshot().history).toEqual(before.history);
+  expect(await patch({caption: ""})).toMatchObject({status: "rejected", code: "invalidPivotMeasureCaption"});
+  session.dispose();
+});
+
+it("identifies invalid captions without changing document or history", async () => {
+  const {session, patch} = await fixture(), before = session.snapshot();
+  for (const caption of ["", "   ", "x".repeat(256)]) {
+    expect(await patch({caption})).toMatchObject({status: "rejected", code: "invalidPivotMeasureCaption"});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+  }
+  session.dispose();
+});

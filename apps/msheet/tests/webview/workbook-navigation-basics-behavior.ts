@@ -27,6 +27,7 @@ export async function exerciseBasicWorkbookInteractions(view: Bun.WebView, origi
   expect(await view.evaluate(`Array.from(document.querySelector('input[aria-label="Font family"]').list.options).find(option => option.textContent === 'Georgia')?.value`)).toBe("Georgia, serif");
   await view.click('input[aria-label="Font family"]'); await view.type("Georgia, serif");
   await view.click('button[aria-label="Apply: Font family"]');
+  await ui.wait(`document.activeElement?.getAttribute("data-testid")`, "workbook-grid");
   expect(await ui.cell(0, 0)).toMatchObject({input: "42", value: {kind: "number", value: 42}, format: {underline: true, strikethrough: true, fontFamily: "Georgia, serif", fontSize: 14}});
   await Bun.write(new URL("../../../../.tmp/font-controls-preview.png", import.meta.url), await view.screenshot({format: "png"}));
   await view.click('button[aria-label="Add sheet"]'); await ui.wait(`document.querySelectorAll('[data-testid="workbook-sheet-tabs"] [role="tab"]').length`, "2");

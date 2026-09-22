@@ -53,3 +53,17 @@ it("rejects unsupported settings and edits under protection without publication"
   expect((await patch({reportLayout: "compact"})).status).toBe("rejected");
   session.dispose();
 });
+
+it("disables ineffective style controls without discarding their retained settings", async () => {
+  const {session, read, patch} = await fixture();
+  await patch({style: {styleId: "mediumGreen", bandedColumns: true}});
+  const before = session.snapshot().workbook.document();
+  expect(read().presentation.style.isEffective).toBe(true);
+  await patch({style: {styleId: "none"}});
+  expect(read().presentation.style.isEffective).toBe(false);
+  expect(read().presentation.style.options.find(option => option.id === "bandedColumns")!.checked).toBe(true);
+  await session.undo();
+  expect(read().presentation.style.isEffective).toBe(true);
+  expect(session.snapshot().workbook.document()).toEqual(before);
+  session.dispose();
+});

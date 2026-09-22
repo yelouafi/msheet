@@ -93,7 +93,13 @@ export async function exercisePivotStyles(view: Bun.WebView, origin: string) {
     .toMatchObject([{styleId: "mediumGreen", role: "measureHeader", bodyRowIndex: -1},
       {role: "value", bodyRowIndex: 0, dataColumnIndex: 0, bandedRows: true, bandedColumns: true}]);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-style"]').value`)).toBe("mediumGreen");
-  await ui.history(styled, after); await ui.reload();
+  await ui.history(styled, after);
+  await ui.select('[data-testid="workbook-pivot-style"]', "none");
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-pivot-presentation"] input[type="checkbox"]')).every(input => input.disabled)`)).toBe(true);
+  expect((await ui.document()).pivotTables[report.id]!.definition.style.bandedColumns).toBe(true);
+  await ui.button("Undo"); await ui.saved(); expect(await ui.document()).toEqual(after);
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-pivot-presentation"] label')).find(label => label.textContent.trim() === 'Banded columns').querySelector('input').disabled`)).toBe(false);
+  await ui.reload();
 }
 
 export async function exercisePivotEmptyItems(view: Bun.WebView, origin: string) {
@@ -179,11 +185,17 @@ export async function exercisePivotFieldMenuKeyboard(view: Bun.WebView, origin: 
     await ui.select(`[data-testid="pivot-table-grid-${kind === "label" ? "label" : "value"}-filter"]`, option);
     const dialog = `[data-testid="pivot-table-${kind}-filter-dialog"]`;
     await ui.wait(`!!document.querySelector('${dialog}')`);
+    await ui.wait(`document.activeElement?.getAttribute('data-testid')`, `pivot-table-${kind}-filter-${kind === "rank" ? "count" : "value"}`);
     await ui.input(`[data-testid="pivot-table-${kind}-filter-${kind === "rank" ? "count" : "value"}"]`, value);
     await view.click(`[data-testid="pivot-table-${kind}-filter-apply"]`); await ui.wait(`!document.querySelector('${dialog}')`); await ui.saved();
     const applied = await ui.document();
     expect(applied.results.pivots[report.id]!.result.rowTree.map(node => node.displayValue)).toEqual([expected]);
     expect(applied.pivotTables[report.id]!.definition.filters).toMatchObject([{kind, fieldId: report.definition.rowFieldIds[0]}]);
+    await view.click(trigger);
+    expect(await view.evaluate(`document.querySelector('${menu}').getAttribute('aria-modal')`)).toBe('true');
+    expect(await view.evaluate(`document.querySelector('[data-testid="pivot-table-grid-${kind}-filter-summary"]').textContent.trim()`))
+      .toBe(kind === 'label' ? 'Label: Begins with “W”' : kind === 'value' ? 'Value: Sum of Units · Greater than 2' : 'Rank: Top 1 items · Sum of Units');
+    await ui.key('Escape');
     await ui.history(prior, applied); await clear();
   }
   await ui.reload();

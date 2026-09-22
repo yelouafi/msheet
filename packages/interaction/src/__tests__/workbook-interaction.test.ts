@@ -677,3 +677,25 @@ it("exposes pending pointer semantics for host movement without enabling animati
   await begin;
   expect(session.snapshot().selection.ranges[0].end.col).toBe(4); dispose();
 });
+
+it("promotes repeated table-edge selections, supports additive selection and leaves formula picking intact", async () => {
+  const {session, controller, dispose} = setup();
+  const sheetId = session.snapshot().activeSheetId;
+  const data = {start: {row: 1, col: 1}, end: {row: 3, col: 1}};
+  const full = {start: {row: 0, col: 1}, end: {row: 4, col: 1}};
+  const before = session.snapshot();
+  await controller.dispatch({kind: "selectTable", sheetId, data, full});
+  expect(session.snapshot().selection.ranges).toEqual([data]);
+  await controller.dispatch({kind: "selectTable", sheetId, data, full});
+  expect(session.snapshot().selection.ranges).toEqual([full]);
+  session.select(sheetId, createSelection({row: 8, col: 8}));
+  await controller.dispatch({kind: "selectTable", sheetId, data, full, add: true});
+  expect(session.snapshot().selection.ranges).toEqual([createSelection({row: 8, col: 8}).ranges[0], data]);
+  expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  expect(session.snapshot().history).toEqual(before.history);
+  session.beginEdit("=");
+  const editing = session.snapshot();
+  await controller.dispatch({kind: "selectTable", sheetId, data, full});
+  expect(session.snapshot()).toBe(editing);
+  dispose();
+});

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
-import {afterEach, expect, it} from "vitest";
+import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
 import {WorkbookTableControls} from "../WorkbookTableControls";
 afterEach(cleanup);
@@ -61,6 +61,7 @@ it("sorts by multiple chosen columns and restores the original rows through undo
   fireEvent.click(view.getByRole("button", {name: "Sort"}));
   await waitFor(() => expect([1, 2, 3].map(row => session.snapshot().workbook.cell("sheet-1", {row, col: 1})?.input)).toEqual(["3", "1", "2"]));
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.document()).toEqual(before);
+  fireEvent.click(view.getByText("Table1"));
   fireEvent.click(view.getByRole("button", {name: "Delete Level 2"})); expect(view.queryByRole("combobox", {name: "Order 2"})).toBeNull();
   view.unmount(); session.dispose();
 });
@@ -94,5 +95,19 @@ it("appends and deletes body rows through table controls while keeping headers a
     await act(async () => {await session.undo();});
     expect(session.snapshot().workbook.tables[tableId].range.end.row).toBe(3);
     expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("Name");
+  } finally {view.unmount(); session.dispose();}
+});
+
+it("keeps sort controls and the draft visible when execution fails", async () => {
+  const {session, view} = await setup(), before = session.snapshot();
+  const rejected = {...session, execute: vi.fn(session.execute).mockRejectedValueOnce(Error("Sort failed"))};
+  view.rerender(<WorkbookTableControls session={rejected} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  try {
+    fireEvent.click(view.getByRole("button", {name: "Sort"}));
+    expect(await view.findByRole("alert")).toHaveProperty("textContent", "Error: Sort failed");
+    expect((view.getByTestId("workbook-table-controls") as HTMLDetailsElement).open).toBe(true);
+    expect(view.getByRole("combobox", {name: "Sort by 1"})).toBeTruthy();
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
   } finally {view.unmount(); session.dispose();}
 });

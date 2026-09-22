@@ -4094,3 +4094,425 @@ The new compiled browser scenario enters offset data through the real grid paste
 Final validation: production build/TypeScript, repository checks (871/871 reviewed mappings), diff checks and unchanged bundle limit pass; final total gzip is exactly 1,103,000 bytes. All nine compiled filter-browser cases pass (98 assertions), and the new selected-value case passes again on the final build (four assertions). The final helper omits the redundant explicit default filter ID. The 24 current clipboard/filter DOM cases pass.
 
 A full app run before the final small refactors passed 932/932. The later full run passed 930/932 with two unrelated five-second chart timeouts; the entire chart suite then passed 21/21 in isolation without test changes. The session suite passed 1,704/1,704 after region-resolution refactoring; its final rerun passed 1,703 with one unrelated large-fill timeout, and that unchanged case passed alone in 1.56 seconds. These timeout failures remain recorded rather than representing the last full runs as clean. Logs include `*-charts-rerun.log`, `*-fill-rerun.log` and `*-browser-final.log`. Broader final acceptance, retirement and responsiveness/memory gates remain open.
+
+### Increment 508 — current filter-menu keyboard acceptance
+
+Migrated the legacy filter-header keyboard case into the guarded current clipboard/filter suite. It covers initial search focus, arrow navigation, Enter toggling with automatic filtering, Home/End navigation, Escape restoration, one-step history and exact document undo. The current criterion explicitly records `includeBlank: false`.
+
+The initial Tab assertion exposed jsdom returning grouped `:disabled` selector results in selector-group order rather than document order. No production change was made. Forward/backward Tab wrapping now runs in the existing compiled browser keyboard scenario, alongside Home/End, and passes against the current build. The DOM case retains the remaining keyboard and filtering assertions.
+
+Validation: all 76 affected DOM tests pass (25 current, 51 remaining legacy grid-data); app TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. The focused compiled browser case passes (six assertions). Legacy import inventory was refreshed and is unchanged. Logs are `.tmp/current-filter-keyboard-*`. No new build or full-app run is claimed for this test-only increment. Filter scrolling, remaining grid-data/pivot retirement, and broad acceptance/responsiveness/memory gates remain open.
+
+### Increment 509 — filter scrolling dismissal and compound text acceptance
+
+Migrated two more legacy grid-data cases into guarded current clipboard/filter acceptance. Checklist wheel/scroll events keep the dialog open; grid scroll and wheel events close it without changing document, selection or history. Compound text conditions automatically apply `beginsWith P OR endsWith 3`, verify exact hidden rows, and restore the original document through two undo steps. There are now 27 current clipboard/filter cases and 49 remaining legacy grid-data cases.
+
+The scrolling migration first failed against the existing implementation, exposing missing outside-scroll dismissal. The app overlay now observes pointer, scroll and wheel events with symmetric cleanup, excludes internal menu events, and preserves pointer handling on the trigger. It no longer tries to reposition on outside scroll. Tab wrapping reuses the existing shared focus helper instead of duplicating focus discovery/wrapping; current DOM Tab assertions now also pass. This supersedes increment 508's browser-only Tab coverage limitation without changing jsdom or weakening browser coverage.
+
+All 76 affected DOM cases pass before the focus-helper consolidation; all 27 current cases pass afterward. Production build/TypeScript and unchanged bundle limits pass, with total gzip 1,102,979 bytes. All nine compiled filter scenarios pass (99 assertions), including checklist containment followed by grid-wheel dismissal and bidirectional Tab wrapping. Legacy import inventory is refreshed and unchanged. Logs are `.tmp/current-filter-scroll-*`. Remaining grid-data/pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+The first full app run passed 930/932 and exposed two stale context-clipboard error-message assertions left behind by increment 507's message consolidation. Both expected the old `destination changed` wording; they now expect `The clipboard selection changed.` while retaining the destination-race, no-extra-read and unchanged-history checks. This is an expectation correction, not a clipboard behavior change. The failing run is preserved in `*-full-app.log`.
+
+Final validation passes all 932 app tests across 143 files, repository checks (871/871 reviewed mappings), and diff checks. The final full-app output is `*-full-app-final.log`. No unresolved failures remain in this increment’s checks; the broader retirement and performance/memory gates remain open.
+
+### Increment 510 — current color filtering, sorting and localized conditions
+
+Five legacy grid-data cases move into the guarded current clipboard/filter suite: fill-color filtering, keyboard color selection/application, fill-color sorting, ordinary header sorting, and type-specific conditions with decimal-comma numeric input. The current flat color controls replace legacy nested-menu mechanics. Coverage retains switching between values and colors, available text-color choices, keyboard navigation/application/Escape focus restoration, sorted-header state on reopen, and normalized stored colors. Ordinary sorting additionally verifies that paired Amount values remain with their Status rows.
+
+Each migrated case adds one-step history and exact document undo. The localized case preserves English display labels independently of French workbook locale and comma/dot numeric separators. An initial assertion still expected the legacy uppercase stored color; it now expects the current normalized lowercase color. No production changes are required in this increment. The now-unused legacy formatting helper import is removed.
+
+All 76 affected DOM tests pass (32 current clipboard/filter and 44 remaining legacy grid-data), repository checks pass (871/871 reviewed mappings), and the refreshed legacy import inventory is unchanged. Logs are `.tmp/current-filter-colors-*`. This test-only increment does not claim another full-app/build/browser run. Remaining grid-data/pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+Final app TypeScript and diff checks pass.
+
+### Increment 511 — axis visibility and formula-reference acceptance
+
+Five more legacy grid-data cases move to guarded current-host suites. Row/column context commands verify hiding, selection movement to the next visible axis, showing the adjacent hidden axis, two-step history and exact document restoration. Current pointer helpers target the visible header position after hiding, rather than confusing a logical index with a screen position.
+
+Three formula cases move to current formula-editing acceptance: French `SOMME`/semicolon reference picking with retained formula-bar focus, exponentiation/postfix-percent evaluation, and arrow reference insertion through a named cell. The localized case explicitly configures `functionLanguage` separately from locale and verifies canonical stored input plus evaluated result. Committed formulas add history and exact undo checks; the uncommitted named reference case checks unchanged document/history and Escape cancellation.
+
+All 110 affected DOM tests pass: 34 current clipboard/filter, 37 current formula-editing and 39 remaining legacy grid-data. Repository checks pass (871/871 reviewed mappings); legacy inventory is refreshed and unchanged. Removed now-unused legacy harness imports. No production changes, full-app rerun, build or browser rerun are claimed in this increment. Logs are `.tmp/current-header-formula-*` and the earlier visibility-only run is `.tmp/current-header-visibility-tests.log`. Remaining grid-data/pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+Final app TypeScript and diff checks pass.
+
+### Increment 512 — current name-box definition and navigation
+
+Four legacy grid-data cases move into the guarded current named-range suite: defining a rectangular workbook name, selecting an existing same-sheet name, navigating to a name on another sheet, and navigating to a cell reference without defining a name. The tests use canonical name storage keys, current session snapshots and explicit sheet/name setup commands.
+
+Definition now verifies exactly one history entry and exact document undo. All three navigation cases verify unchanged document and history; the name display, selected range, target sheet and valid-input state remain asserted. Current name-manager coverage stays in the same suite. The unused legacy name/sheet harness imports are removed.
+
+All 45 affected DOM cases pass (10 current named-range and 35 remaining legacy grid-data), and repository checks pass (871/871 reviewed mappings). Legacy inventory is refreshed and unchanged. Logs are `.tmp/current-name-box-*`. This is a test-only increment; no additional full-app/build/browser run is claimed. Remaining grid-data/pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+Final app TypeScript and diff checks pass.
+
+### Increment 513 — current Go To, Find and Replace host acceptance
+
+Six legacy grid-data cases move into the new guarded `WorkbookWorkspace.navigation.dom.test.tsx` suite: keyboard Go To, Find Next/All and formula-text search, Find close/focus restoration, Replace All with undo, highlighted-match replacement with advancement, and compact modeless-panel presentation. Keyboard events originate on the current grid or focused dialog control rather than an unrelated document target.
+
+Navigation and panel-only cases verify unchanged workbook documents and history. Replace All verifies one history entry and exact undo; two single replacements verify two entries and exact restoration. Existing recent-Go-To, result selection, focus, replacement-count and panel label/layout assertions remain covered. No production changes were required.
+
+All 35 affected DOM cases pass (six current navigation, 29 remaining legacy grid-data); repository checks pass (871/871 reviewed mappings), and the refreshed legacy inventory is unchanged. Logs are `.tmp/current-navigation-*`. No full-app/build/browser rerun is claimed for this test-only increment. Remaining grid-data/pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+Final app TypeScript and diff checks pass after removing the unused legacy `cellKey` import.
+
+### Increment 514 — dialog, inspector and formatting focus restoration
+
+Two legacy grid-data focus cases move into guarded current settings and clipboard suites, leaving 27 legacy grid-data cases. Modal Create Table, Go To and Settings cancellation, conditional-format inspector opening/closing, font application, Undo and Copy preserve the original grid-focus expectations. Dialog/inspector opening and closing also preserve document/history; font application verifies the authored family and one history step before exact undo.
+
+The migration exposed two real focus gaps. The current conditional-format toolbar opener now returns focus to the grid, and submitting a font/color text field uses the host's grid-focus callback immediately, matching other toolbar commands without a delayed focus steal. Current native font suggestions use a text input with a datalist, so the test types the font family and applies it instead of selecting a legacy custom menu item. This increment stops at validating these fixes; table-creation migration remains next.
+
+All 74 affected DOM cases pass before the final added font/history assertions. Production build/TypeScript, repository checks (871/871 reviewed mappings), and unchanged bundle ceilings pass; total gzip is 1,102,993 bytes. Both enhanced compiled browser scenarios pass (14 assertions), checking grid focus after actual font Apply and conditional-format toolbar clicks. Legacy import inventory is refreshed and unchanged. Logs are `.tmp/current-dialog-focus-*`. Remaining grid-data/pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 932 tests across 144 files.
+
+The focused formatting-focus case passes again with the final font-value/history assertions; diff checks pass.
+
+### Increment 515 — current table creation, conversion and deduplication
+
+Three legacy grid-data cases move to a new guarded `WorkbookWorkspace.tables.dom.test.tsx` suite. Table creation verifies inferred range, table columns, resulting selection, rendered header and dialog closure. Rename/conversion verifies a valid name, rejection of a cell-reference name without changing the table, preserved cell data, removed controls and no resize handle after conversion. Table duplicate removal verifies the selected comparison columns, compacted table range/rows, preserved unrelated cells, result counts, acknowledgement and restored grid focus.
+
+The current table controls use a details panel and a labeled name input with an error alert. Duplicate removal uses the shared toolbar entry point and now displays a completion summary before closing; the migrated case explicitly verifies and acknowledges it. All three cases add exact history counts and exact document undo. No production changes were needed.
+
+All 27 affected DOM tests pass (three current table-host and 24 remaining legacy grid-data); repository checks pass (871/871 reviewed mappings), the refreshed legacy import inventory is unchanged, and diff checks pass. Logs are `.tmp/current-table-host-*`. This test-only increment does not claim another full-app/build/browser run. Remaining cleanup/table/Pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+Final app TypeScript and diff checks pass.
+
+### Increment 516 — restore context-menu duplicate cleanup
+
+The ordinary-range cleanup migration exposed a missing current context entry: Remove Duplicates. The session now exposes a host-dialog effect alongside Trim Whitespace; the app maps its existing localized label and opens the existing duplicate-cleanup dialog. Grid-host modal ownership is consolidated into one discriminated dialog state/render path for paste-special, hyperlinks and duplicate cleanup. Captured-context revision checks remain in place before opening.
+
+The migrated current command case checks toolbar opening/cancellation, Data-menu and finder identities, context-menu execution over the retained rectangular selection, column choices, case-insensitive duplicates, unrelated cells, compacted selection, result acknowledgement, grid focus and exact one-step undo. A headless case verifies the effect descriptor and unchanged captured selection/document/history. There are 23 remaining legacy grid-data cases.
+
+All 1,705 session tests across 234 files pass. The focused migrated DOM case passes; production build/TypeScript passes. All five compiled data-cleanup scenarios pass (92 assertions), including the new context path with exact undo/redo and reload. An initial browser invocation matched no tests due to an incorrect prefix; the corrected `compiled data cleanup` invocation is the reported run.
+
+The new entry point adds 67 gzip bytes over increment 514, reaching 1,103,060 bytes. Consolidating the modal rendering did not reduce compressed size below the prior limit, so the total-gzip ceiling is explicitly increased by 100 bytes to 1,103,100; all other ceilings remain unchanged. This measured feature allowance is documented in `scripts/check-build-budgets.mjs`, and budget checks pass. Legacy import inventory is refreshed and unchanged. Logs are `.tmp/current-context-cleanup-*`. Remaining cleanup/table/Pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+Final validation passes all 932 app tests across 145 files, the session package build, repository checks (871/871 reviewed mappings), and diff checks. No check failures remain unresolved in this increment; broader retirement and final performance/memory gates remain open.
+
+### Increment 517 — current Trim Whitespace entry points
+
+Four legacy grid-data cases move to current-host coverage: context cleanup with formula preservation, Data-menu execution, command-finder execution, and compact-toolbar execution. The command suite retains menu/finder identities and checks current toolbar/context hooks. Literal text is normalized while formula input, source and calculated text remain unchanged. Each mutation verifies one history step and exact undo; the context case also verifies exact redo.
+
+Compact coverage uses the existing measured responsive-toolbar fixture and now also guards against loading the legacy engine. It verifies the command is initially hidden, becomes available through More tools, executes with restored grid focus, and restores the original document on undo. The current UI expands an inline toolbar section instead of the legacy transient menu; the test explicitly toggles that section closed rather than asserting automatic popup dismissal. No production changes were made.
+
+All 42 affected DOM tests pass (20 current command, three current responsive-toolbar and 19 remaining legacy grid-data). Repository checks pass (871/871 reviewed mappings); the legacy inventory is refreshed and unchanged. Removed unused legacy undo/redo imports. Logs are `.tmp/current-trim-entry-*`. No new full-app/build/browser run is claimed for this test-only increment. Remaining compact-toolbar/table/Pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+Final app TypeScript and diff checks pass.
+
+
+### Increment 518 — compact keyboard navigation, localization and table sorting
+
+Three legacy grid-data cases move to guarded current-host suites, leaving 16 legacy grid-data cases. Compact-toolbar coverage verifies Enter expansion, Home/End and arrow navigation, Escape dismissal and focus restoration without document/history changes. It targets the current inline controls rather than the former nested menu categories. French cleanup labels are verified independently of the unchanged en-US spreadsheet locale. Multi-column table sorting checks row order, unrelated cells, sort metadata, one history step and exact undo.
+
+The sort migration exposed missing grid-focus restoration; compiled browser validation then exposed a popup left open after focus moved to the grid. Sort now restores grid focus and closes the table controls only when execution succeeds. A focused failure case verifies that an execution error keeps the controls, draft and error visible without changing document/history. Initial focus/popup failures and an invalid spy on the frozen session were resolved before the final runs.
+
+Final validation passes all 933 app tests across 145 files, all seven compiled table browser scenarios (100 assertions), app TypeScript, production build, repository checks (871/871 reviewed mappings) and diff checks. The final focused table runs pass 11 tests. Total JavaScript gzip is 1,103,076 bytes under the unchanged 1,103,100-byte ceiling. The legacy import inventory is refreshed and unchanged. Logs are `.tmp/current-toolbar-keyboard-*`; the `*-final` runs supersede intermediate failures. Remaining table/Pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 519 — table cancellation, styles and calculated columns
+
+Three more legacy grid-data cases move to the guarded current table-host suite, leaving 13 legacy grid-data cases. Cancelling an edited sort draft with Escape closes the current inline table popup and restores its summary focus, following the shared details-popup keyboard contract; the former modal sort dialog restored grid focus. Cancelling the shared duplicate-cleanup dialog after changing a column choice still restores grid focus. Both paths now explicitly verify unchanged document/history.
+
+The table-style case retains all six toggle checks, active-filter removal, restored filtered rows, hidden header controls/text and bold first-column canvas text. It adds exact undo across the six style changes. Formula-bar editing retains calculated-column metadata, propagation to both body rows and calculated values (10 and 21), and adds one-step history plus exact undo/redo.
+
+All 20 affected DOM tests pass (seven current table-host and 13 remaining legacy grid-data). Repository checks pass (871/871 reviewed mappings); the refreshed legacy import inventory is unchanged. No production changes or additional full-app/build/browser runs are claimed. Removed unused legacy formula-bar/value helper imports. Logs are `.tmp/current-table-cancel-*`. Remaining table/Pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+Final app TypeScript and diff checks pass after removing all three unused legacy helper imports.
+
+
+### Increment 520 — restore table context commands and edited-band selection
+
+Three legacy table context cases move to the guarded current table-host suite, leaving ten legacy grid-data cases. The migration exposed missing table context commands. The session now exposes its existing row/column command descriptors in a Table section; the current flat context menu renders a visible, localized Table heading and reuses structural labels. This replaces the former nested table submenu rather than retaining its fixed-width presentation assertion.
+
+The cases also exposed missing selection completion after table edits. Session now selects the inserted or remaining table band using post-edit visible bounds and a navigation epoch guard. Headless coverage verifies exact undo of document and selection, plus preservation of newer navigation (reconciled through physical row insertion). Context coverage checks hidden headers, protected commands and stale captured revisions. Current total formulas use qualified Table1 references; migrated DOM cases retain totals, table/column metadata, selection and exact two-step undo assertions. Initial invalid total fixtures, legacy formula spelling, selection failures and unused imports were corrected before final verification.
+
+All 933 app tests across 145 files and all 1,707 session tests across 234 files pass. The final focused DOM run passes all 20 cases. Production/app TypeScript and session builds pass. All eight compiled table browser scenarios pass (116 assertions), including a new hidden-header context insertion with grid focus, shifted values, exact undo/redo and reload. Repository checks and diff checks pass; the legacy import inventory is refreshed and unchanged.
+
+The feature adds 289 gzip bytes over increment 518, reaching 1,103,365. The prior ceiling failed by 265 bytes; the total-gzip ceiling is explicitly increased by 300 bytes to 1,103,400, with other ceilings unchanged. Labels reuse the existing structural mapping rather than duplicating six entries. Final budget checks pass. Logs are `.tmp/current-table-context-*`. Remaining table/Pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 521 — table header filtering and accessible sort state
+
+Two legacy table-header cases move to the guarded current table-host suite, leaving eight legacy grid-data cases. Filtering verifies the table criterion, absence of a sheet range filter, hidden/restored rows and range-toolbar clear availability. Clearing retains the current canonical empty criteria object. Sorting verifies row order, table sort metadata, the header's sorted state and green background, and the selected direction after reopening. Both cases add exact history counts and document undo. Current styling replaces legacy slate/blue class assertions; table-target ownership is verified through the document rather than a removed DOM attribute.
+
+The sort case exposed missing pressed-state accessibility in the current popup. Value sort buttons now expose aria-pressed from the session read model, with neither button pressed for color sorting. Compiled browser checks cover ascending range sorts, persisted descending table sorts and color sorts. Initial missing-state assertions, legacy empty-filter expectations, the color/value union narrowing and an unused legacy import were resolved.
+
+All 933 app tests across 145 files pass. The final focused run passes 55 DOM tests. All 17 compiled table/filter scenarios pass (219 assertions). Production build/app TypeScript, repository checks (871/871 reviewed mappings), bundle and diff checks pass. Total gzip is 1,103,383 bytes under the unchanged 1,103,400-byte ceiling. The legacy import inventory is refreshed and unchanged. Logs are `.tmp/current-table-header-*`. Remaining table totals/gestures, Pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 522 — restore table-edge selection
+
+Four legacy table-edge cases move to the guarded current table-host suite, leaving four legacy grid-data cases (table totals and resize). The migration exposed missing edge selection in the current grid. Renderer now reuses the table-edge hit tester with the current pane transaction and emits data/full ranges and cursors. Interaction owns repeated-click promotion and additive selection through the existing session selection path. App forwards pointer intents, restores grid focus and suppresses cell editing for edge double-clicks. Formula-reference picking and format painting bypass table-edge handling.
+
+The migrated cases retain first/second-click column and whole-table bounds, row-edge selection, double-click editing suppression and table fills rather than the normal range fill. Each verifies unchanged document/history. New renderer tests cover frozen/scroll geometry, ordinary-cell/non-finite rejection, formula picking and hidden headers. Interaction coverage verifies promotion, additive selection and formula-picking preservation. The new compiled browser scenario checks name-box ranges and copied values for column, row and whole-table gestures without document changes.
+
+All 20 affected DOM cases, 536 renderer tests across 114 files and 91 interaction tests across eight files pass. Production/app TypeScript, renderer and interaction builds pass. All nine compiled table scenarios pass (125 assertions). Repository checks (871/871 reviewed mappings) and diff checks pass; the legacy import inventory is refreshed and unchanged. The initial four migrated cases failed until edge handling was implemented; a copied selection-fill constant was corrected before the passing run.
+
+The restored feature adds 1,045 gzip bytes over increment 521, reaching 1,104,428. The prior ceiling failed; the total-gzip ceiling explicitly increases by 1,100 bytes to 1,104,500, with other ceilings unchanged. Final bundle checks pass. Logs are `.tmp/current-table-edges-*`. Remaining table totals/resize, Pivot retirement and broad final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 145 files.
+
+
+### Increment 523 — current table resize cancellation and history
+
+The legacy table-resize case moves to the guarded current table-host suite, leaving three legacy grid-data cases, all concerning totals. The current host receives pointer events on its grid surface rather than the legacy document drag listeners. The case retains canvas-only handle/preview checks, unchanged short-drag bounds, two-axis expansion and inferred column names.
+
+Coverage now additionally verifies unchanged document/history after a short drag and after pointer cancellation, removal of the cancelled preview, exactly one committed resize history step and exact document undo/redo. No production changes were needed. An over-removed column-width import in the remaining legacy total case was restored before the final passing run; an unused fireEvent import was removed.
+
+All 20 affected DOM cases pass (17 current table-host and three remaining legacy grid-data). Repository checks pass (871/871 reviewed mappings), the refreshed legacy import inventory is unchanged, and diff checks pass. Logs are `.tmp/current-table-resize-*`. This test-only increment does not claim another full-app/build/browser run. Remaining table-total and Pivot retirement plus broad final acceptance/responsiveness/memory gates remain open.
+
+Final app TypeScript and diff checks pass.
+
+
+### Increment 524 — retire the legacy grid-data suite
+
+The final three table-total cases move to the guarded current table-host suite, and `Spreadsheet.grid-data.dom.test.tsx` is removed. Current coverage verifies total-row metadata and canvas rendering, positioned native aggregate selection, generated qualified subtotal formulas, calculated results and exact one-step undo/redo. French aggregate labels are checked as full native option strings; the former custom-menu width/nowrap class assertions are replaced by the current platform selector contract. The current fixture accepts displayLanguage without changing workbook locale.
+
+All 20 current table-host DOM cases pass. All ten compiled table scenarios pass (146 assertions), including a new scenario checking a one-line Total row label, native average selection, calculated value 5 and exact document undo/redo for both enabling totals and changing the aggregate. The compiled app is unchanged from increment 522; no new production build is claimed. App TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. The legacy import inventory is refreshed and unchanged. Logs are `.tmp/current-table-totals-*`.
+
+No production changes were needed. Legacy grid-data migration is complete, but the 23-case legacy Pivot UI suite, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 144 files after retiring the legacy grid-data file.
+
+
+### Increment 525 — current Pivot drill-through and region selection
+
+Two legacy Pivot cases move to a new guarded `WorkbookWorkspace.pivot.dom.test.tsx` suite, leaving 21 legacy Pivot cases. Fixtures create automatic reports through the current toolbar/dialog. Drill-through checks source headers and values on a new worksheet, one history step, return to the report on undo and exact document undo/redo. Region selection checks values, discontiguous labels and the entire report while preserving document/history. The current flat labeled context group replaces the former nested Select submenu; the Show Details command identity replaces an icon-only assertion.
+
+The selection migration exposed a semantic mismatch: current region selection always moved the active cell to the first range start. Session now retains an active cell inside any requested range and falls back to the first start only when outside. A headless test covers both branches. The compiled scenario starts from an interior value, verifies its retained displayed value and the selected ranges across report-layout changes.
+
+All 23 affected DOM cases pass, as do all 1,708 session tests across 234 files. Production/app TypeScript and session builds pass. The enhanced compiled Pivot region scenario passes (18 assertions). Repository checks, bundle and diff checks pass; the refreshed legacy import inventory is unchanged. Total gzip is 1,104,439 bytes under the unchanged 1,104,500-byte ceiling. Logs are `.tmp/current-pivot-context-*`. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 145 files.
+
+
+### Increment 526 — Pivot grand totals and effective style controls
+
+Two legacy Pivot cases move to the guarded current host, leaving 19 legacy Pivot cases. Grand totals retain checks for report metadata, generated cells, displayed selection and undo/redo, adding exact document history checks. Style coverage uses the current native preset selector under Layout and style instead of the former radio gallery; it checks presets, banded columns, the None preset and exact restoration across all three changes. The panel is located through its current host hook and visible heading.
+
+The migration exposed style checkboxes left enabled when the preset was None. Session now exposes style.isEffective, and React mechanically disables ineffective controls while retaining authored flags. A headless test verifies retained banding and restoration on undo. The compiled style scenario verifies all style checkboxes are disabled under None, banding remains authored, and undo restores both the document and enabled controls.
+
+All 23 affected DOM tests and all 1,709 session tests across 234 files pass. Production/app TypeScript and session builds pass. The enhanced compiled style scenario passes (26 assertions). Repository checks (871/871 reviewed mappings), bundle and diff checks pass; the refreshed legacy inventory is unchanged. Total gzip is 1,104,466 bytes under the unchanged 1,104,500-byte ceiling. Logs are `.tmp/current-pivot-presentation-*`. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 145 files.
+
+
+### Increment 527 — current Pivot report layouts and repeated labels
+
+Two legacy Pivot cases move to the guarded current host, leaving 17 legacy Pivot cases. Report-layout coverage retains tabular/compact/outline dimensions, generated headers and values, compact indentation and undo/redo. Dimensions come from the current report range. Repeated-label coverage retains blank/repeated labels, unaffected detail values, undo/redo and the disabled-but-retained setting across compact/tabular changes. Current boolean select values replace legacy textual option values, and the current Layout and style disclosure is opened explicitly.
+
+Both cases add exact document restoration after undoing every authored change, plus exact history counts. No production changes were needed. All 23 affected DOM tests pass (six current-host and 17 legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The legacy import inventory is refreshed and unchanged. Logs are `.tmp/current-pivot-layout-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 528 — current Pivot row and column member expansion
+
+Two legacy Pivot member cases move to the guarded current host, leaving 15 legacy Pivot cases. Both retain accessible expanded state and member-axis assertions, exact collapsed-member identities, generated report extents, child labels and aggregate values. Column setup moves Year and Quarter through the current panel controls. Member identities come from the canonical retained result rather than the legacy engine.
+
+The cases add exact document undo/redo for collapse, exact history counts and restoration after undoing both collapse and explicit expansion. No production changes were needed. All 23 affected DOM tests pass (eight current-host and 15 legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-members-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 529 — current Pivot subtotals and empty items
+
+Two legacy Pivot cases move to the guarded current host, leaving 13 legacy Pivot cases. Automatic-subtotal coverage retains field definition checks, generated subtotal labels/values and undo/redo. Empty-item coverage retains the item filter, restored blank item, unaffected grand total and undo/redo. Both add exact document restoration and one-step history checks.
+
+Setup uses current automatic report creation and a canonical definition command for the filtered fixture, with field identities derived from the report. The current Sort and subtotals disclosure replaces the legacy configuration trigger; the no-data checkbox is scoped to that field's settings. No production changes were needed. An initial copied disclosure label was corrected to the actual current label before the passing run.
+
+All 23 affected DOM tests pass (ten current-host and 13 legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-axis-options-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 530 — current Pivot manual grouping
+
+The manual grouping case moves to the guarded current host, leaving 12 legacy Pivot cases. Coverage retains Group/Ungroup commands, grouped aggregate values, authored field/group names and restored source members. It adds exact history counts and document restoration after undoing and redoing all three commands.
+
+The current inline Manual group settings disclosure and Apply button replace the former modal and Save button. Keyboard coverage checks ordinary Tab movement between the field and group names; former modal autofocus/focus-trap assertions do not describe this inline form. The context command identity replaces the former icon assertion. No production changes were needed.
+
+All 23 affected DOM tests pass (11 current-host and 12 legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-manual-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 531 — current Pivot numeric grouping and rejection feedback
+
+The numeric grouping case moves to the guarded current host, leaving 11 legacy Pivot cases. It retains inferred defaults, focus, invalid-step feedback, numeric interval definitions and boundary buckets, active grouping summary and clearing. The current inline disclosure and Apply/Clear buttons replace the former dialog. It adds unchanged document/history assertions for rejection and exact two-command undo/redo restoration.
+
+The migration exposed generic failure feedback for invalid numeric settings. The current panel now maps the session's invalidPivotGrouping rejection for numeric edits to the existing localized, actionable validation message. Other rejection handling is unchanged. The compiled numeric grouping scenario now checks zero-step rejection, retained drafts and unchanged document before exercising grouping, history, reload and clearing.
+
+All 23 affected DOM tests pass (12 current-host and 11 legacy Pivot cases). The production app build, app TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. The compiled numeric scenario passes with 35 assertions. The refreshed legacy import inventory is unchanged. The production change adds 37 gzip bytes, reaching 1,104,503; the total gzip allowance increases explicitly by 100 bytes to 1,104,600, with all other limits unchanged. The bundle check passes. Logs are `.tmp/current-pivot-numeric-*`. Date grouping, remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 145 files.
+
+
+### Increment 532 — current Pivot date grouping
+
+The date grouping case moves to the guarded current host, leaving ten legacy Pivot cases. It retains the grouping selector's initial state and calendar hierarchy option, authored year/quarter/month definition, generated hierarchy headings and undo/redo selector state. It adds exact document restoration, one-step history accounting and the expected year/quarter member tree.
+
+The fixture uses the current paste parser's ISO date input instead of legacy engine serial writes plus formatting. Both describe the same four dates; automatic creation still identifies Date as a row field. The current panel exposes the date selector directly. No production changes were needed.
+
+All 23 affected DOM tests pass (13 current-host and ten legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-dates-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 533 — current Pivot duplication and retained history
+
+The duplication case moves to the guarded current host, leaving nine legacy Pivot cases. It checks the suggested A6 destination, distinct report identity and name, one shared source, unchanged original report, retained value 20 despite source value 25, selected copy and one-step history. Undo restores the exact document and selection and removes generated copy cells; redo restores the exact captured document and selected copy.
+
+The current inline duplication form replaces the former action menu and modal. The generated display name is PivotTable 2. The legacy case expected redo to refresh the value to 25; the current runtime explicitly guarantees retained manual-source results across history restoration, as covered by workbook-runtime's pivot-duplicate test. The migrated host case therefore requires 20 both before undo and after redo, rather than weakening exact history to reproduce that legacy refresh side effect.
+
+All 23 affected DOM tests pass (14 current-host and nine legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. No production changes were needed. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-duplicate-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 534 — current Pivot placement and destination feedback
+
+The existing-worksheet creation and move case moves to the guarded current host, leaving eight legacy Pivot cases. It checks invalid empty destinations without document/history mutation, default destination sheet, initially empty field placement, creation at E1 without adding a sheet, adding all three fields, moving to another worksheet at B2, generated values, cleared old cells and the visible report panel. Exact document/selection undo and document redo plus one-step move history strengthen the former assertions. The current inline Move form replaces the old action menu/modal.
+
+The migration exposed generic creation feedback for malformed destinations. Session now distinguishes invalidPivotDestination when an existing-sheet target cannot resolve to an enabled sheet and single cell; the app maps it to the existing localized worksheet/cell guidance. Headless coverage checks blank anchors, multi-cell ranges and missing sheets without history changes. The compiled worksheet-growth scenario checks blank-destination rejection and unchanged document, then retries successfully.
+
+All 27 affected DOM tests and 1,709 session tests across 234 files pass. Production app and session builds, app TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. An unused legacy binding import discovered by the first build was removed. The compiled scenario passes with 16 assertions. Bundle gzip is 1,104,541 bytes under the unchanged 1,104,600-byte ceiling. The refreshed legacy inventory is unchanged. Logs are `.tmp/current-pivot-placement-*`. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 145 files.
+
+
+### Increment 535 — current Pivot clipboard bridges
+
+The displayed-result clipboard case moves to the guarded current host, leaving seven legacy Pivot cases. It retains formatted TSV checks for headings, detail rows and grand totals through both chrome and context-menu copy. The current Edit-menu Copy entry replaces the former toolbar icon. The test exercises the native clipboard-event bridge through execCommand rather than the former navigator.writeText mock.
+
+Both copies must capture identical portable documents without workbook/history mutation. A paste of that capture checks that the displayed 20.00 remains numeric 20 with its 0.00 display format, replacing the legacy private materialized-value shape assertion with an observable transfer contract. Undoing the paste restores the exact original document. No production changes were needed.
+
+All 23 affected DOM tests pass (16 current-host and seven legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The now-unused legacy clipboard and right-click helper imports were removed. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-clipboard-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 536 — current Pivot named-range and chart consumers
+
+The durable-consumer case moves to the guarded current host, leaving six legacy Pivot cases. It creates the report through the current automatic insertion flow, selects its generated region, defines PivotReport through the name box and inserts a chart through the toolbar. Both consumers must retain a pivotTableResult source referencing the report identity. The chart source selectors must show the matching source kind and report.
+
+The case adds exact two-command history accounting, the intermediate named-range-only document on undo, the original document after both undos and the final document after both redos. Public workbook snapshots replace legacy store debug reads. No production changes were needed; unused legacy named-range and debug-snapshot imports were removed.
+
+All 23 affected DOM tests pass (17 current-host and six legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-consumers-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 537 — current synchronized PivotChart
+
+The synchronized PivotChart case moves to the guarded current host, leaving five legacy Pivot cases. It retains managed-chart UI restrictions, report-backed chart identity, category/series values, axis/value/legend field controls, live series updates and navigation from chart fields to the report. Current panel controls remove Product and then add it to columns; public chartData snapshots replace legacy resolved-chart reads.
+
+Coverage adds exact creation/reshape history counts and document undo/redo. It also exercises the formerly presence-only Convert to regular chart button, verifies editable source controls and removal of managed-data presentation, then undoes conversion to the exact synchronized-chart document. No production changes were needed.
+
+All 23 affected DOM tests pass (18 current-host and five legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-chart-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 538 — current connected slicers and keyboard deletion
+
+The connected-slicer case moves to the guarded current host, leaving four legacy Pivot cases. It creates two reports sharing a source, inserts a Region slicer, checks selected members and group semantics, connects the second report, filters both reports to West and clears both filters. Current pressed buttons and modifier toggles replace legacy option toggles; the inspector's connection checkboxes replace the old inline menu. Populated automatic reports replace the former initially empty fixture.
+
+The migration exposed Delete bubbling from a member button into whole-object deletion. The overlay now dispatches deletion only when the event target is the container itself. Delete and Backspace on member controls preserve the document; container Delete still removes the object. The host case verifies four-step exact document undo/redo and exact restoration after container deletion. The compiled slicer scenario checks both child-control keys preserve the saved document and visible object before normal filtering/history/reload checks.
+
+All 25 affected DOM tests pass, including 19 current-host and four legacy Pivot cases plus two overlay tests. Production app build and TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. The compiled slicer scenario passes with 26 assertions. Bundle gzip is 1,104,549 bytes under the unchanged 1,104,600-byte ceiling. The refreshed legacy inventory is unchanged. Logs are `.tmp/current-pivot-slicer-*`. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 145 files.
+
+
+### Increment 539 — current Pivot timeline intervals
+
+The timeline case moves to the guarded current host, leaving three legacy Pivot cases. It preserves date-only insertion availability, initial month granularity, single-bucket selection, Shift extension to a contiguous interval, switching to years and clearing the report filter. The current shared slicer insertion disclosure replaces the former timeline menu. Current pressed bucket buttons and native granularity options are counted separately, preserving the former combined eight-option check.
+
+The fixture uses ISO dates through the current paste parser. Public slicer snapshots and pressed bucket identities replace legacy private read models. The case adds exact five-command history accounting and document restoration across undo/redo. No production changes were needed. A snapshot helper explicitly narrows the object kind before reading slicer state.
+
+All 23 affected DOM tests pass (20 current-host and three legacy Pivot cases), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-timeline-*`. This test-only increment does not claim another full-app/build/browser run. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 540 — current repeated Pivot value fields
+
+The repeated-value case moves to the guarded current host, leaving two legacy Pivot cases. It retains adding another Sales measure, distinct identities and captions, generated headings/values, duplicate-caption rejection, every calculation option, base-field/item availability and choices, independent original measure values and the final parent-row percentage result. It adds unchanged document/history assertions on rejection and exact eleven-command undo/redo restoration, including the intermediate added-measure document.
+
+Current inline settings replace the former modal. Calculation changes commit individually; Cancel clears the rejected caption draft before those changes. The runtime's automatic percentage format is checked on the retained result while the authored format stays empty. The final named measure explicitly authors 0.00%. This keeps automatic formatting distinct from the old modal's retained percent draft.
+
+The migration exposed generic feedback for duplicate captions. Session now returns duplicatePivotMeasureCaption after validating the patch shape; the panel maps it to existing localized unique-name guidance. Headless coverage checks trimmed case-insensitive duplicates, unchanged history/document and a distinct malformed-caption rejection. The compiled calculation scenario checks retained duplicate drafts and unchanged documents before continuing through its worker calculation modes.
+
+All 23 affected DOM tests and 1,710 session tests across 234 files pass. Production app and session builds, app TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. A test-only unsupported query option and unused legacy imports found by TypeScript were removed. The compiled calculation scenario passes with 104 assertions. Bundle gzip is 1,104,580 bytes under the unchanged 1,104,600-byte ceiling. The refreshed legacy inventory is unchanged. Logs are `.tmp/current-pivot-measures-*`. Remaining Pivot migration, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 145 files.
+
+
+### Increment 541 — current Pivot field-menu focus and active conditions
+
+The isolated legacy field-menu fixture moves to the guarded current host with a real report and applied label, value and rank conditions, leaving one legacy Pivot case. It retains initial focus, forward/backward Tab containment, Escape closure and trigger restoration. The test checks all three localized condition summaries, cancellation of an unsaved condition draft without changing its summary, and unchanged workbook/history.
+
+The current grid menu lacked the old active-condition summaries and aria-modal declaration. It now renders the existing localized summaries from its captured semantic filter read model and declares its already-contained modal interaction. The compiled field-menu scenario checks each applied condition's summary and modal attribute across label/value/rank operations in addition to its existing keyboard, history and reload checks. No session mutation semantics changed.
+
+All 26 affected DOM tests pass (22 current-host and one legacy Pivot case plus three overlay tests). Production app build, app TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. The compiled scenario passes with 59 assertions. Restoring summaries adds 205 gzip bytes, reaching 1,104,785; the total gzip ceiling explicitly increases 200 bytes to 1,104,800, with all other limits unchanged. The bundle check passes. The refreshed legacy inventory is unchanged. Logs are `.tmp/current-pivot-field-menu-*`. The final broad legacy Pivot case, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 933 tests across 145 files.
+
+
+### Increment 542 — extract current Pivot refresh coverage
+
+The final broad legacy Pivot case is being split by behavior. Its manual/automatic/Refresh All segment moves to a guarded current-host case. The new case retains the 20 -> 25 manual refresh, automatic 27 update, return to manual mode retaining 27 after a source edit to 25, and explicit Refresh All to 25. The source disclosure checkbox and direct panel refresh buttons replace the former command menu.
+
+Coverage adds exact seven-command history accounting and complete document undo/redo. The legacy case keeps only direct fixture preparation for its remaining filter/field/source-replacement assertions, preserving their expected values. One broad legacy case therefore still remains. No production changes were needed.
+
+All 24 affected DOM tests pass (23 current-host and one legacy Pivot case), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The initial disclosure label was corrected to the current label. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-refresh-*`. This test-only increment does not claim another full-app/build/browser run. The remaining broad Pivot coverage, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 543 — extract current Pivot header filters and dialog focus
+
+The final broad legacy Pivot case's header sort and filter segment moves to a guarded current-host case. Coverage retains descending sort and active-header state, unchanged active cell when opening the header, label/value/bottom-rank filtering, selected measure and threshold semantics, generated detail/grand-total values, clearing, axis-member filtering and its distinction from report-filter placement. The current rank menu opens Top 10 and selects Bottom inside the dialog. Current hidden parent-menu behavior and form order replace former removal/order assumptions.
+
+Each secondary dialog checks initial input focus and forward/backward Tab wrapping. The migration exposed first-dropdown focus instead of the value/count input; the overlay now supplies that input ref to the existing modal-focus hook. The compiled scenario verifies initial focus for label, value and rank dialogs. The host case adds exact nine-command document undo/redo. The legacy remainder retains only direct descending-sort fixture preparation.
+
+All 25 affected DOM tests pass (24 current-host and one legacy Pivot case), along with production app build, TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The compiled field-menu scenario passes with 59 assertions plus the new focus waits. The focus fix adds 16 gzip bytes, reaching 1,104,801; the total ceiling explicitly increases 50 bytes to 1,104,850, with all other limits unchanged. The bundle check passes. The refreshed legacy inventory is unchanged. Logs are `.tmp/current-pivot-filter-dialogs-*`. Remaining creation/field/report-filter/source coverage, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 935 tests across 145 files.
+
+
+### Increment 544 — restore report-filter Clear command
+
+Inspection of the remaining report-filter segment found its Clear filter command missing from the current grid popup. The popup now provides Clear filter, disabled when no applied member restriction exists, and submits all member indices through the existing semantic operation. Apply and Clear share pending/error handling. Rejections use the existing localized field-update message rather than exposing internal command text.
+
+Focused overlay coverage verifies disabled clear on an unrestricted filter, restoring all results, trigger focus, a single history entry and exact undo/redo. A rejected clear preserves the popup, member draft, document and history and then succeeds on retry. The compiled comprehensive Pivot workflow exercises Clear, focus restoration and exact history before continuing its refresh/source-replacement coverage.
+
+All four focused overlay tests pass. Production app build, TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. The compiled comprehensive scenario passes with 68 assertions. Bundle gzip is 1,104,845 bytes under the unchanged 1,104,850-byte ceiling. The refreshed legacy inventory is unchanged. Logs are `.tmp/current-pivot-clear-*`. This fixes a prerequisite uncovered during migration; the remaining legacy report-filter segment has not yet been removed. Remaining creation/field/report-filter/source coverage, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 937 tests across 145 files.
+
+
+### Increment 545 — migrate report-filter overlap and recovery coverage
+
+The remaining broad legacy Pivot case's report-filter segment moves to a guarded current-workspace test. The current host adds Region to the Filters area through its public field control, searches West without mutating the workbook, applies an East-only restriction, verifies the grid indicator and restored trigger focus, and checks the inline panel's matching member state. Clear restores the full report extent and panel selection; removing Region removes the report-filter anchor.
+
+Unlike the injected overlay rejection test, this case writes a real cell into the space released by filtering. Clear must reject the resulting report expansion with localized feedback while preserving the complete document, history and selected members. Cancel closes the popup; removing the obstruction and reopening allows Clear to succeed. Current inline panel controls replace the legacy field-actions popup, and Cancel precedes the external cell edit because current popups intentionally invalidate when their captured workbook changes. Five committed operations undo and redo to exact document snapshots. The equivalent legacy segment is removed, leaving the broad creation/field/source scenario in place.
+
+All 26 affected DOM tests pass (25 guarded current-host cases and the one remaining legacy case). App TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. The legacy import inventory is refreshed and unchanged. Logs are `.tmp/current-pivot-report-filter-*`. This increment changes tests only; it does not claim a new production build or full-app/browser run. Remaining creation/field/source coverage, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 546 — migrate source replacement and report deletion
+
+The remaining legacy Pivot case's source-change/delete segment moves to a guarded current-workspace case. A reordered replacement range preserves field identities and the full report definition while changing generated Units/Sales values to 7/70 and Sales to 80 for the second member. Blank input uses the current form's native required validation; a nonblank header-only range reaches semantic rejection and displays the localized source-compatibility message. Both failures preserve the complete document and history. Successful retry clears the error and updates the displayed source range.
+
+Deleting the report removes its panel and generated cells. Undo restores the exact rebound document and panel; another undo restores the original source and results; two redos restore the exact deleted document. These are two history entries. The current directly undoable Delete button replaces the legacy browser confirmation flow. The legacy source/delete segment and its now-unused replacement fixture/imports are removed; its remaining creation and field-configuration coverage stays in place.
+
+All 27 affected DOM tests pass (26 current-host and one remaining legacy case). TypeScript required narrowing the source union before reading range-specific field IDs; after that adjustment app TypeScript and the focused source/delete case pass. Repository checks pass with 871/871 reviewed mappings, the refreshed legacy import inventory is unchanged, and diff checks pass. Logs are `.tmp/current-pivot-source-delete-*`. This increment changes tests only and claims no new full-app, production-build or browser run. Remaining creation/field coverage, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 547 — migrate field dragging, reorder and removal
+
+A guarded current-workspace test replaces the legacy Pivot case's field-drag and measure-removal segments. It sends pointer events through the actual panel/controller bridge, checks the Columns drop preview without a document mutation, moves Region from Rows to Columns, then drags Sales before Units in Values. It verifies the resulting definition and panel order, removes Units, and confirms the remaining Sales measure is still removable. All three commands undo and redo to exact document snapshots, including the intermediate reordered report.
+
+The test supplies asynchronous animation frames for the drag autoscroll loop and distinct measured rectangles for each area and item. The shared grid harness otherwise executes animation callbacks synchronously and supplies one full-grid rectangle for every element; using those assumptions caused test-only recursion and ambiguous hit targets. Element-local rectangle methods avoid mutating the inherited shared geometry mock. No production code changes were needed.
+
+All 28 affected DOM tests pass (27 current-host and one remaining legacy case), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-field-drag-*`. The legacy test now retains creation and measure caption/format coverage; obsolete sort/refresh fixture preparation was removed with the migrated drag segment. This test-only increment claims no new full-app, build or browser run. Broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 548 — migrate default new-worksheet creation
+
+A guarded current-workspace case replaces the remaining legacy creation assertions. It checks the source label, default new-worksheet destination, unchecked automatic placement, initial Create focus, empty report definition, new sheet/active cell, and public field controls that populate Region/Units/Sales. It verifies generated values, the report outline, field-panel areas, the Name box at A1 and C2, and header dialog semantics. Three field commands undo to the empty report; the creation command then undoes to the original document and active sheet. Four redos restore the populated document exactly.
+
+The current source label is `'Sheet1'!A1:C3`, rather than the legacy formula-style label. Creation-dialog Tab wrapping is verified in the compiled Bun.WebView comprehensive scenario: forward from Create reaches Destination, and backward returns to Create. The attempted jsdom focus check revealed grouped-selector results in non-document order; real-browser validation passes without a production change. The two new browser assertions bring that scenario to 70 assertions. The legacy remainder now retains only measure caption/format/aggregation checks, with minimal creation fixture preparation.
+
+All 29 affected DOM tests pass (28 current-host and one remaining legacy case), along with app TypeScript, repository checks (871/871 reviewed mappings), and diff checks. The refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-new-sheet-*`. This test-only increment uses the existing compiled production artifact and does not claim a new build or full-app run. Remaining measure settings coverage, broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+
+### Increment 549 — retire the legacy Pivot DOM suite and restore caption feedback
+
+The final legacy Pivot test moves to the guarded current workspace suite, which now has 29 cases. The replacement opens inline measure settings, rejects a blank name without changing document/history, applies the currency preset with a custom Net Sales caption, authors a custom number pattern, and changes Sum to Average while preserving caption and format. Generated East values change from 30 to 15 and carry the chosen format. Three commands undo/redo to exact documents. Inline disclosure/form behavior replaces the legacy modal focus trap; the legacy `Spreadsheet.pivot.dom.test.tsx` file is removed after its last coverage transfers.
+
+Migration exposed generic layout feedback for invalid captions. Session now distinguishes `invalidPivotMeasureCaption`; the panel maps it to the existing localized 1–255 character message. Session coverage rejects blank, whitespace-only and overlong captions without document/history changes. The prior duplicate-caption test now expects the specific code for its blank-name assertion. The compiled comprehensive browser scenario exercises the invalid draft, unchanged document and successful retry.
+
+The focused replacement passes, all 1,711 session tests across 234 files pass, and the compiled comprehensive scenario passes with 73 assertions. App and session builds, app TypeScript, repository checks (871/871 reviewed mappings), and diff checks pass. Bundle gzip increases 25 bytes to 1,104,870; its explicit ceiling increases 50 bytes to 1,104,900, with all other limits unchanged. The bundle check passes and the refreshed legacy import inventory is unchanged. Logs are `.tmp/current-pivot-measure-final-*`. Broader legacy retirement and final acceptance/responsiveness/memory gates remain open.
+
+The full app suite passes all 941 tests across 144 files after removal of the legacy Pivot suite.

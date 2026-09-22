@@ -10,14 +10,15 @@ export interface WorkbookPivotMeasurePatch {
   readonly displayFormat?: string | null;
 }
 export function prepareWorkbookPivotMeasure(data: WorkbookPivotEditorData, measureId: string, patch: WorkbookPivotMeasurePatch) {
-  const rejected = () => ({status: "rejected" as const, code: "invalidPivotMeasure", message: "Expected supported value field settings."});
+  const rejected = (code = "invalidPivotMeasure") => ({status: "rejected" as const, code, message: "Expected supported value field settings."});
   const measure = data.report.definition.measures.find(item => item.id === measureId);
   if (!measure || !patch || typeof patch !== "object" || Array.isArray(patch)
     || Object.keys(patch).some(key => !["caption", "summarizeBy", "displayFormat", "valueCalculation"].includes(key))) return rejected();
-  if (patch.caption !== undefined && (typeof patch.caption !== "string" || !patch.caption.trim() || patch.caption.length > 255
-    || data.report.definition.measures.some(item => item.id !== measureId && item.caption.trim().toLowerCase() === patch.caption!.trim().toLowerCase()))
-    || patch.summarizeBy !== undefined && !WORKBOOK_PIVOT_AGGREGATIONS.includes(patch.summarizeBy)
+  if (patch.caption !== undefined && (typeof patch.caption !== "string" || !patch.caption.trim() || patch.caption.length > 255)) return rejected("invalidPivotMeasureCaption");
+  if (patch.summarizeBy !== undefined && !WORKBOOK_PIVOT_AGGREGATIONS.includes(patch.summarizeBy)
     || patch.displayFormat !== undefined && patch.displayFormat !== null && typeof patch.displayFormat !== "string") return rejected();
+  if (patch.caption !== undefined && data.report.definition.measures.some(item => item.id !== measureId
+    && item.caption.trim().toLowerCase() === patch.caption!.trim().toLowerCase())) return rejected("duplicatePivotMeasureCaption");
   let caption = patch.caption?.trim() ?? measure.caption;
   const field = data.retained?.fields.find(field => field.id === measure.sourceFieldId)
     ?? data.retained?.sourceFields.find(field => field.id === measure.sourceFieldId);

@@ -43,7 +43,21 @@ const BUDGETS = Object.freeze({
   // reaching 1,100,136. Allow 1.101 MB; all other ceilings stay unchanged.
   // Current-host conditional-format priority, panel reads and drag ownership
   // add 280 gzip bytes, reaching 1,101,073. Other ceilings stay unchanged.
-  totalJavaScriptGzipBytes: 1_103_000,
+  // Restored context-menu duplicate cleanup adds 67 gzip bytes, reaching
+  // 1,103,060. Allow 100 bytes for this entry point; other ceilings are unchanged.
+  // Restored table context commands and selection completion add 289 gzip
+  // bytes, reaching 1,103,365. Allow 300 bytes; other ceilings are unchanged.
+  // Restored pane-aware table edge selection adds 1,045 gzip bytes, reaching
+  // 1,104,428. Allow 1,100 bytes; other ceilings are unchanged.
+  // Restored specific numeric-grouping rejection feedback adds 37 gzip bytes,
+  // reaching 1,104,503. Allow 100 bytes; other ceilings are unchanged.
+  // Restored active Pivot condition summaries and modal semantics add 205 gzip
+  // bytes, reaching 1,104,785. Allow 200 bytes; other ceilings are unchanged.
+  // Restored initial value/count focus in Pivot dialogs adds 16 gzip bytes,
+  // reaching 1,104,801. Allow 50 bytes; other ceilings are unchanged.
+  // Specific invalid measure-caption feedback adds 25 gzip bytes; measured
+  // total 1,104,870. Add a 50-byte allowance; all other limits are unchanged.
+  totalJavaScriptGzipBytes: 1_104_900,
   largestCssBytes: 75_000,
 });
 

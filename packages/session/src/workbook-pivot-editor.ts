@@ -159,7 +159,7 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
       .map(layout => ({layout, command: presentationCommand({reportLayout: layout})}))},
     itemLabels: {repeat: definition.repeatItemLabels, isEffective: definition.reportLayout === "tabular", options: [true, false]
       .map(repeat => ({repeat, command: presentationCommand({repeatItemLabels: repeat})}))},
-    style: {styleId: definition.style.styleId, presets: (["none", "lightGreen", "mediumGreen"] as const)
+    style: {styleId: definition.style.styleId, isEffective: definition.style.styleId !== "none", presets: (["none", "lightGreen", "mediumGreen"] as const)
       .map(styleId => ({styleId, command: presentationCommand({style: {styleId}})})),
       options: (["showRowHeaders", "showColumnHeaders", "bandedRows", "bandedColumns"] as const)
         .map(id => ({id, checked: definition.style[id], command: presentationCommand({style: {[id]: !definition.style[id]}})})),

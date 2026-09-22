@@ -82,7 +82,7 @@ function FieldMenu({open, anchor, displayLanguage, close, chooseField, run}: {
     finally {setBusy(false);}
   };
   return createPortal(<>
-    <div ref={menu} role="dialog" aria-label={t("pivotTable.filterTitle", {label: filter.fieldName})} data-testid="pivot-table-grid-field-menu" data-menu-owned-by={ownerId}
+    <div ref={menu} role="dialog" aria-modal="true" aria-label={t("pivotTable.filterTitle", {label: filter.fieldName})} data-testid="pivot-table-grid-field-menu" data-menu-owned-by={ownerId}
       className="fixed z-[70] w-[290px] max-h-[calc(100vh-16px)] overflow-auto rounded border border-gray-300 bg-white p-2 shadow-lg"
       style={{...position, visibility: dialog ? "hidden" : undefined}}>
       <fieldset disabled={busy} className="flex flex-col gap-2">
@@ -105,6 +105,19 @@ function FieldMenu({open, anchor, displayLanguage, close, chooseField, run}: {
         </select>
         <button type="button" className={controlClass} data-testid="pivot-table-grid-clear-filter" disabled={!filter.filters.length}
           onClick={() => void submit(filter.clearCommands.find(option => option.filterKind === "all")!.command)}>{t("pivotTable.filterClear")}</button>
+        {filter.filters.some(condition => condition.kind === "label") ? <p className="text-xs" data-testid="pivot-table-grid-label-filter-summary">
+          {t("pivotTable.labelFilterActiveSummary", {operator: t(`pivotTable.labelFilter.${filter.label.operator}`), value: filter.label.value})}
+        </p> : null}
+        {filter.filters.some(condition => condition.kind === "value") ? <p className="text-xs" data-testid="pivot-table-grid-value-filter-summary">
+          {t(filter.value.operator === "between" || filter.value.operator === "notBetween" ? "pivotTable.valueFilterRangeActiveSummary" : "pivotTable.valueFilterActiveSummary", {
+            measure: filter.measures.find(measure => measure.id === filter.value.measureId)?.label ?? filter.value.measureId,
+            operator: t(`pivotTable.valueFilter.${filter.value.operator}`), value: filter.value.value, secondValue: filter.value.secondValue,
+          })}
+        </p> : null}
+        {filter.filters.some(condition => condition.kind === "rank") ? <p className="text-xs" data-testid="pivot-table-grid-rank-filter-summary">
+          {t("pivotTable.rankFilterActiveSummary", {direction: t(`pivotTable.rankFilter.${filter.rank.direction}`), count: filter.rank.count,
+            measure: filter.measures.find(measure => measure.id === filter.rank.measureId)?.label ?? filter.rank.measureId})}
+        </p> : null}
         <input className={controlClass} data-testid="pivot-table-grid-filter-search" aria-label={t("pivotTable.filterSearch", {label: filter.fieldName})}
           placeholder={t("pivotTable.filterSearchPlaceholder")} value={search} onChange={event => setSearch(event.target.value)} />
         <label className="flex gap-2 text-sm"><input type="checkbox" data-testid="pivot-table-grid-filter-select-all" checked={selected.size === filter.members.length}
@@ -133,8 +146,8 @@ function FieldMenu({open, anchor, displayLanguage, close, chooseField, run}: {
 
 function FilterDialog({initial, model, displayLanguage, cancel, apply, busy, error}: {initial: Edit; model: MenuModel["filter"]; displayLanguage?: DisplayLanguageSetting;
   cancel(): void; apply(edit: Edit): Promise<boolean>; busy: boolean; error?: string}) {
-  const {t} = getUiStrings(displayLanguage), root = useRef<HTMLDivElement>(null), [edit, setEdit] = useState(initial);
-  useModalFocus({containerRef: root, onClose: cancel, onReturnFocus: () => {}});
+  const {t} = getUiStrings(displayLanguage), root = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), [edit, setEdit] = useState(initial);
+  useModalFocus({containerRef: root, initialFocusRef: input, onClose: cancel, onReturnFocus: () => {}});
   const update = (patch: Partial<Edit>) => setEdit(current => ({...current, ...patch}) as Edit);
   const kind = edit.kind, test = `pivot-table-${kind}-filter`;
   return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/20" data-workbook-pivot-filter-dialog="true">
@@ -151,13 +164,13 @@ function FilterDialog({initial, model, displayLanguage, cancel, apply, busy, err
             onChange={event => update({direction: event.target.value as "top" | "bottom"})}>
             {(["top", "bottom"] as const).map(direction => <option key={direction} value={direction}>{t(`pivotTable.rankFilter.${direction}`)}</option>)}
           </select>
-          <input className={controlClass} aria-label={t("pivotTable.rankFilterCount")} data-testid={`${test}-count`} value={edit.count} onChange={event => update({count: event.target.value})} />
+          <input ref={input} className={controlClass} aria-label={t("pivotTable.rankFilterCount")} data-testid={`${test}-count`} value={edit.count} onChange={event => update({count: event.target.value})} />
         </> : <>
           <select className={controlClass} aria-label={t("pivotTable.labelFilterOperator")} data-testid={`${test}-operator`} value={edit.operator}
             onChange={event => update({operator: event.target.value as typeof edit.operator})}>
             {(edit.kind === "label" ? model.labelOperators : model.valueOperators).map(operator => <option key={operator} value={operator}>{t(`pivotTable.${kind}Filter.${operator}` as Parameters<typeof t>[0])}</option>)}
           </select>
-          <input className={controlClass} aria-label={t("pivotTable.labelFilterValue")} data-testid={`${test}-value`} value={edit.value} onChange={event => update({value: event.target.value})} />
+          <input ref={input} className={controlClass} aria-label={t("pivotTable.labelFilterValue")} data-testid={`${test}-value`} value={edit.value} onChange={event => update({value: event.target.value})} />
           {edit.kind === "value" && (edit.operator === "between" || edit.operator === "notBetween") ? <input className={controlClass} aria-label={t("pivotTable.valueFilterMaximum")}
             data-testid={`${test}-second-value`} value={edit.secondValue ?? ""} onChange={event => update({secondValue: event.target.value})} /> : null}
         </>}

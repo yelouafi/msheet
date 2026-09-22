@@ -180,3 +180,46 @@ it("exposes the full paste dialog only when session paste-special data is availa
     expect(session.snapshot().clipboard).toEqual(before.clipboard);
   } finally {session.dispose();}
 });
+
+it("exposes duplicate cleanup as a host dialog effect without mutating the captured range", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    await session.pasteText("Name\nTea\nTea"); session.goTo("A1:A3");
+    const before = session.snapshot();
+    const menu = await session.prepareContextMenu(id, {kind: "cell", row: 1, col: 0});
+    expect(menu.status).toBe("ready"); if (menu.status !== "ready") throw Error("Expected menu");
+    expect(menu.readModel.sections.flatMap(section => section.items).find(item => item.id === "removeDuplicates"))
+      .toEqual({id: "removeDuplicates", enabled: true, command: null, effect: {kind: "openRemoveDuplicatesDialog"}});
+    expect(session.snapshot().selection).toEqual(before.selection);
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+  } finally {session.dispose();}
+});
+it("exposes table context commands only within visible bounds and guards captured revisions", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "cells.write", sheetId: id, writes: [{row: 0, col: 0, input: "Product"}, {row: 0, col: 1, input: "Qty"}, {row: 1, col: 0, input: "Tea"}]});
+  expect((await session.createTableFromReference("A1:B3", true)).ok).toBe(true);
+  const table = Object.values(session.snapshot().workbook.tables)[0]!;
+  await session.execute({kind: "table.setStyle", tableId: table.id, options: {showHeaderRow: false}});
+  const menu = async (row: number) => {
+    const result = await session.prepareContextMenu(id, {kind: "cell", row, col: 1});
+    if (result.status !== "ready") throw Error("Expected menu");
+    return result.readModel.sections.find(section => section.id === "table");
+  };
+  session.select(id, {activeCell: {row: 0, col: 1}, ranges: [{start: {row: 0, col: 1}, end: {row: 0, col: 1}}]});
+  expect(await menu(0)).toBeUndefined();
+  const before = session.snapshot();
+  const section = (await menu(1))!;
+  expect(section.items).toHaveLength(6);
+  expect(section.items.every(item => item.enabled)).toBe(true);
+  const insert = section.items.find(item => item.id === "table.column.insertBefore")!;
+  expect(insert.command).toEqual({kind: "session.spliceTableColumns", tableId: table.id, operation: "insert", index: 1, count: 1, expectedRevision: before.workbook.revision});
+  expect(session.snapshot().history).toEqual(before.history);
+  await session.execute({kind: "cells.write", sheetId: id, writes: [{row: 8, col: 8, input: "outside"}]});
+  const changed = session.snapshot().workbook.document();
+  expect((await session.execute(insert.command!)).status).toBe("rejected");
+  expect(session.snapshot().workbook.document()).toEqual(changed);
+  await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  expect((await menu(1))!.items.every(item => !item.enabled)).toBe(true);
+  session.dispose();
+});

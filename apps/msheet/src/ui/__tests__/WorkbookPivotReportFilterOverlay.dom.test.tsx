@@ -55,3 +55,50 @@ it("keeps a new menu when an older submission settles", async () => {
   expect((view.getByTestId("pivot-table-filter-search") as HTMLInputElement).disabled).toBe(false);
   view.unmount(); session.dispose();
 });
+
+it("clears an applied report filter and restores it exactly on undo", async () => {
+  const {session, view, trigger, onError} = await fixture();
+  fireEvent.click(trigger);
+  expect((view.getByRole("button", {name: "Clear filter"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(view.getByRole("checkbox", {name: "West"}));
+  fireEvent.click(view.getByTestId("pivot-table-filter-apply"));
+  await waitFor(() => expect(view.queryByTestId("pivot-table-filter-menu")).toBeNull());
+  const before = session.snapshot();
+  fireEvent.click(trigger);
+  fireEvent.click(view.getByRole("button", {name: "Clear filter"}));
+  await waitFor(() => expect(view.queryByTestId("pivot-table-filter-menu")).toBeNull());
+  expect(trigger.dataset.filterActive).toBe("false");
+  expect(document.activeElement).toBe(trigger);
+  expect(session.snapshot().workbook.document().results.pivots["pivot-1"]!.result.rowTree.map(node => node.displayValue)).toEqual(["East", "West"]);
+  expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+  const after = session.snapshot().workbook.document();
+  await act(async () => {await session.undo();});
+  expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  await act(async () => {await session.redo();});
+  expect(session.snapshot().workbook.document()).toEqual(after);
+  expect(onError).not.toHaveBeenCalled(); view.unmount(); session.dispose();
+});
+it("keeps a rejected clear open with localized feedback and allows retry", async () => {
+  const existing = await fixture(), session = existing.session;
+  fireEvent.click(existing.trigger); fireEvent.click(existing.view.getByRole("checkbox", {name: "West"}));
+  fireEvent.click(existing.view.getByTestId("pivot-table-filter-apply"));
+  await waitFor(() => expect(existing.view.queryByTestId("pivot-table-filter-menu")).toBeNull());
+  existing.view.unmount();
+  const before = session.snapshot(), frame = createWorkbookGridFrame(before, {width: 900, height: 400, scrollLeft: 0, scrollTop: 0});
+  const execute = vi.fn().mockResolvedValueOnce({status: "rejected", code: "overlap", message: "Internal overlap detail"})
+    .mockImplementation((command: Parameters<typeof session.execute>[0]) => session.execute(command));
+  const view = render(<WorkbookPivotReportFilterOverlay models={frame.pivotReportFilters} snapshot={before}
+    session={{...session, execute}} onError={() => {}} />);
+  fireEvent.click(view.getByTestId("pivot-table-filter-anchor-filter"));
+  fireEvent.click(view.getByRole("button", {name: "Clear filter"}));
+  await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The PivotTable field layout could not be updated."));
+  expect(view.getByTestId("pivot-table-filter-menu")).toBeTruthy();
+  expect((view.getByRole("checkbox", {name: "West"}) as HTMLInputElement).checked).toBe(false);
+  expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  expect(session.snapshot().history).toEqual(before.history);
+  fireEvent.click(view.getByRole("button", {name: "Clear filter"}));
+  await waitFor(() => expect(view.queryByTestId("pivot-table-filter-menu")).toBeNull());
+  expect(execute).toHaveBeenCalledTimes(2);
+  expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+  view.unmount(); session.dispose();
+});

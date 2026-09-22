@@ -33,6 +33,193 @@ describe("current workspace command entry points", () => {
   const clipboardOverlay = () => ({hasClipboard: session.snapshot().clipboard !== null, mode: session.snapshot().clipboard?.mode, visible: session.snapshot().clipboardOverlayVisible});
   const rightClickCell = (container: HTMLElement, row: number, col: number) => fireEvent.contextMenu(getGrid(container), {clientX: 60 + col * 100, clientY: 34 + row * 24});
   const rightClickRowHeader = (container: HTMLElement, row: number) => fireEvent.contextMenu(getGrid(container), {clientX: 10, clientY: 34 + row * 24});
+  it("trims whitespace through one shared cleanup command without changing formulas", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "  Tea   house  ");
+      await setCellInput(0, 1, '=\"  formula   text  \"');
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    });
+
+    const before = session.snapshot();
+    const toolbarCommand = within(container).getByRole("button", {
+      name: "Trim whitespace",
+    });
+    expect(toolbarCommand.getAttribute("data-testid")).toBe("workbook-trim-whitespace");
+
+    const cleanupMenu = openAppSubmenu(container, "Data", "Data cleanup");
+    const dataCommand = within(cleanupMenu).getByRole("menuitem", { name: "Trim whitespace" });
+    expect(dataCommand.getAttribute("data-command-id")).toBe("trim-whitespace");
+    await user.keyboard("{Escape}");
+
+    fireEvent.keyDown(getGrid(container), { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "trim whitespace");
+    expect(within(finder).getByRole("option", { name: /Trim whitespace/ })
+      .getAttribute("data-command-id")).toBe("trim-whitespace");
+    await user.keyboard("{Escape}");
+
+    rightClickCell(container, 0, 0);
+    const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    const contextCommand = within(contextMenu).getByRole("menuitem", {
+      name: "Trim whitespace",
+    });
+    expect(contextCommand.getAttribute("data-testid")).toBe("workbook-context-trimWhitespace");
+    await user.click(contextCommand);
+
+    await waitFor(() => {
+      const state = session.snapshot();
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Tea house");
+      expect(getCellData(state.activeSheetId, 0, 1)).toMatchObject({
+        input: '=\"  formula   text  \"',
+        source: { kind: "formula" },
+        value: "  formula   text  ",
+      });
+      expect(within(document.body).queryByRole("menu", { name: "Cell actions" })).toBeNull();
+      expect(within(document.body).getByTestId("workbook-grid")).toBe(document.activeElement);
+    });
+
+    const after = session.snapshot();
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await act(async () => {await session.redo();});
+    expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+  });
+
+  it("executes Trim Whitespace from Data and restores grid focus", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await act(async () => {
+      await setCellInput(0, 0, "  Data   menu  ");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    const before = session.snapshot();
+    const cleanupMenu = openAppSubmenu(container, "Data", "Data cleanup");
+    await user.click(within(cleanupMenu).getByRole("menuitem", { name: "Trim whitespace" }));
+
+    await waitFor(() => {
+      const state = session.snapshot();
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Data menu");
+      expect(within(document.body).getByTestId("workbook-grid")).toBe(document.activeElement);
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("executes Trim Whitespace from the command finder and restores grid focus", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await act(async () => {
+      await setCellInput(0, 0, "  Command   finder  ");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    const before = session.snapshot();
+    fireEvent.keyDown(getGrid(container), { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "trim whitespace");
+    await user.click(within(finder).getByRole("option", { name: /Trim whitespace/ }));
+
+    await waitFor(() => {
+      const state = session.snapshot();
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Command finder");
+      expect(within(document.body).queryByRole("dialog", { name: "Command finder" }))
+        .toBeNull();
+      expect(within(document.body).getByTestId("workbook-grid")).toBe(document.activeElement);
+    });
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("removes duplicates from an ordinary range through shared cleanup entry points", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+
+    await act(async () => {
+      await setCellInput(0, 0, "Product");
+      await setCellInput(0, 1, "Qty");
+      await setCellInput(0, 2, "Price");
+      await setCellInput(1, 0, "Tea");
+      await setCellInput(1, 1, "2");
+      await setCellInput(1, 2, "5");
+      await setCellInput(2, 0, "Coffee");
+      await setCellInput(2, 1, "3");
+      await setCellInput(2, 2, "7");
+      await setCellInput(3, 0, "tea");
+      await setCellInput(3, 1, "2");
+      await setCellInput(3, 2, "9");
+      await setCellInput(4, 0, "Mint");
+      await setCellInput(4, 1, "4");
+      await setCellInput(4, 2, "11");
+      await setCellInput(4, 4, "outside");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 2 });
+    });
+
+    const toolbarCommand = within(container).getByRole("button", {
+      name: /Remove duplicates/i,
+    });
+    const before = session.snapshot();
+    await user.click(toolbarCommand);
+    expect(within(document.body).getByRole("dialog", {name: "Remove Duplicates"})).toBeTruthy();
+    await user.keyboard("{Escape}");
+
+    const cleanupMenu = openAppSubmenu(container, "Data", "Data cleanup");
+    const dataCommand = within(cleanupMenu).getByRole("menuitem", {
+      name: /Remove duplicates/i,
+    });
+    expect(dataCommand.getAttribute("data-command-id")).toBe("remove-duplicates");
+    await user.keyboard("{Escape}");
+
+    fireEvent.keyDown(getGrid(container), { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "remove duplicates");
+    expect(within(finder).getByRole("option", { name: /Remove duplicates/i })
+      .getAttribute("data-command-id")).toBe("remove-duplicates");
+    await user.keyboard("{Escape}");
+
+    rightClickCell(container, 2, 1);
+    const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
+    const contextCommand = within(contextMenu).getByRole("menuitem", {
+      name: /Remove duplicates/i,
+    });
+    expect(contextCommand.getAttribute("data-testid")).toBe("workbook-context-removeDuplicates");
+    await user.click(contextCommand);
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Remove Duplicates" });
+    expect(within(dialog).getByText(/A1:C5/)).toBeTruthy();
+    expect((within(dialog).getAllByRole("checkbox")[0] as HTMLInputElement)
+      .checked).toBe(true);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Price" }));
+    await user.click(within(dialog).getByRole("button", { name: "OK" }));
+
+    await waitFor(() => {
+      const state = session.snapshot();
+      expect(getCellData(state.activeSheetId, 1, 0)?.input).toBe("Tea");
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("Coffee");
+      expect(getCellData(state.activeSheetId, 3, 0)?.input).toBe("Mint");
+      expect(getCellData(state.activeSheetId, 4, 0)).toBeUndefined();
+      expect(getCellData(state.activeSheetId, 4, 4)?.input).toBe("outside");
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      });
+    });
+    expect(within(dialog).getByRole("status").textContent).toBe("Duplicate rows removed: 1. Unique rows remaining: 3.");
+    await user.click(within(dialog).getByRole("button", {name: "OK"}));
+    expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" }))
+      .toBeNull();
+    expect(document.activeElement).toBe(getGrid(container));
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
   it("groups a row and toggles its renderer-owned outline control", async () => {
     const user = userEvent.setup();
     const { container } = mount();

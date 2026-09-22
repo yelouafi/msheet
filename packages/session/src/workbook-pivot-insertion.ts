@@ -64,7 +64,7 @@ export function createWorkbookPivotInsertion(session: WorkbookSession) {
   const snapshot = session.snapshot(), model = derive(snapshot); let disposed = false;
   return {read: () => model,
     submit: async (draft: WorkbookPivotInsertionDraft) => {
-      const rejected = () => ({status: "rejected" as const, code: "invalidPivotInsertion", message: "Choose a valid PivotTable source and destination."});
+      const rejected = (code = "invalidPivotInsertion") => ({status: "rejected" as const, code, message: "Choose a valid PivotTable source and destination."});
       if (disposed || !model.enabled || !draft || !["empty", "automatic"].includes(draft.initialFieldPlacement)) return rejected();
       const automatic = draft.initialFieldPlacement === "automatic", numeric = model.fields.filter(field => field.kind === "number");
       const values = automatic ? numeric.length ? numeric : model.fields.slice(0, 1) : [];
@@ -77,7 +77,7 @@ export function createWorkbookPivotInsertion(session: WorkbookSession) {
       else if (draft.destination?.kind === "existingSheet") {
         const destination = draft.destination, resolved = resolveWorkbookReferenceInput(snapshot.workbook, destination.sheetId, destination.anchor);
         if (!model.destinations.some(sheet => sheet.id === destination.sheetId && sheet.enabled) || !resolved.ok || resolved.sheetId !== destination.sheetId
-          || resolved.range.start.row !== resolved.range.end.row || resolved.range.start.col !== resolved.range.end.col) return rejected();
+          || resolved.range.start.row !== resolved.range.end.row || resolved.range.start.col !== resolved.range.end.col) return rejected("invalidPivotDestination");
         command = {kind: "pivot.create", name: draft.name, sheetId: destination.sheetId, anchor: resolved.range.start, source: model.source, definition};
       } else return rejected();
       return session.execute({kind: "session.insertPivot", expectedRevision: model.expectedRevision, sourceSheetId: model.sourceSheetId, command});

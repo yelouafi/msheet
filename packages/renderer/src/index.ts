@@ -485,3 +485,5 @@ export {createWorkbookRowHeightResolver, type WorkbookRowHeightMeasurementHost, 
 export {createWorkbookHeaderAutoFitResolver} from "./workbook-header-auto-fit";
 
 export {getWorkbookHeaderResizeTarget} from "./workbook-header-resize";
+
+export {hitTestWorkbookTableSelection} from "./workbook-table-selection";

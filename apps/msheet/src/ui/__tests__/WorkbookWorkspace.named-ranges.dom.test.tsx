@@ -23,6 +23,154 @@ describe("current workspace named range manager", () => {
   const execute = async (command: WorkbookCommand) => expect((await session.execute(command)).status).toBe("committed");
   const setSelection = (start: CellCoord, end: CellCoord) => session.select(session.snapshot().activeSheetId, {activeCell: start, ranges: [{start, end}]});
   const setActiveSheet = (sheetId: string) => session.activateSheet(sheetId);
+  const getNameBoxInput = (container: HTMLElement) => within(container).getByRole("textbox", {name: "Name box"}) as HTMLInputElement;
+  const setActiveCell = (cell: CellCoord) => setSelection(cell, cell);
+  it("assigns a workbook name from the name box for the current rectangular selection", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    const nameBox = getNameBoxInput(container);
+
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+
+    expect(nameBox.value).toBe("A1:B2");
+
+    const before = session.snapshot();
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "Sales");
+    expect(nameBox.value).toBe("Sales");
+    await user.type(nameBox, "{Enter}");
+
+    await waitFor(() => {
+      expect(session.snapshot().workbook.namedRanges[getNamedRangeStorageKey("Sales")]).toMatchObject({
+        name: "Sales",
+        sheetId: session.snapshot().activeSheetId,
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      });
+    });
+    expect(nameBox.value).toBe("Sales");
+
+    act(() => {
+      setActiveCell({ row: 2, col: 2 });
+    });
+    expect(nameBox.value).toBe("C3");
+
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+    expect(nameBox.value).toBe("Sales");
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  });
+
+  it("selects an existing workbook name from the name box on the same sheet", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    const nameBox = getNameBoxInput(container);
+
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "Sales{Enter}");
+
+    await waitFor(() => {
+      expect(session.snapshot().workbook.namedRanges[getNamedRangeStorageKey("Sales")]).toMatchObject({
+        name: "Sales",
+        sheetId: session.snapshot().activeSheetId,
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 0 },
+      });
+    });
+
+    act(() => {
+      setActiveCell({ row: 2, col: 2 });
+    });
+    expect(nameBox.value).toBe("C3");
+    const before = session.snapshot();
+
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "Sales{Enter}");
+
+    await waitFor(() => {
+      expect(session.snapshot().selection).toMatchObject({
+        activeCell: { row: 0, col: 0 },
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      });
+    });
+    expect(session.snapshot().workbook.namedRanges[getNamedRangeStorageKey("Sales")]).toMatchObject({
+      name: "Sales",
+      sheetId: session.snapshot().activeSheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    });
+    expect(nameBox.value).toBe("Sales");
+    expect(nameBox.getAttribute("aria-invalid")).toBeNull();
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+  });
+
+  it("selects an existing workbook name from the name box across sheets", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    const nameBox = getNameBoxInput(container);
+
+    const targetSheetId = "sheet-2";
+    await act(async () => {
+      await execute({kind: "sheet.create", name: "Input"});
+      setActiveSheet(targetSheetId);
+      setSelection({row: 1, col: 1}, {row: 2, col: 2});
+      await execute({kind: "name.setRange", sheetId: targetSheetId, name: "Budget", start: {row: 1, col: 1}, end: {row: 2, col: 2}});
+      setActiveSheet("sheet-1");
+      setActiveCell({row: 4, col: 4});
+    });
+    const before = session.snapshot();
+
+    expect(session.snapshot().activeSheetId).not.toBe(targetSheetId);
+    expect(nameBox.value).toBe("E5");
+
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "Budget{Enter}");
+
+    await waitFor(() => {
+      expect(session.snapshot().activeSheetId).toBe(targetSheetId);
+      expect(session.snapshot().selection).toMatchObject({
+        activeCell: { row: 1, col: 1 },
+        ranges: [{ start: { row: 1, col: 1 }, end: { row: 2, col: 2 } }],
+      });
+    });
+    expect(nameBox.value).toBe("Budget");
+    expect(nameBox.getAttribute("aria-invalid")).toBeNull();
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+  });
+
+  it("goes to a cell reference from the name box without defining a workbook name", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    const nameBox = getNameBoxInput(container);
+
+    const before = session.snapshot();
+    await user.click(nameBox);
+    await user.clear(nameBox);
+    await user.type(nameBox, "C4{Enter}");
+
+    await waitFor(() => {
+      expect(session.snapshot().selection).toMatchObject({
+        activeCell: { row: 3, col: 2 },
+        ranges: [{ start: { row: 3, col: 2 }, end: { row: 3, col: 2 } }],
+      });
+    });
+    expect(session.snapshot().workbook.namedRanges.C4).toBeUndefined();
+    expect(nameBox.value).toBe("C4");
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
+  });
+
   it("shares the named-range manager across Data, command finder, dialog commands, and history", async () => {
     const user = userEvent.setup();
     const { container } = mount();

@@ -8,6 +8,11 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   await ui.button("Create PivotTable");
   await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-insert-source"]')`);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-insert-source"]').textContent`)).toBe("'Sheet1'!A1:C3");
+  await ui.wait(`document.activeElement === document.querySelector('[role="dialog"] button[type="submit"]')`);
+  await ui.key("Tab");
+  expect(await view.evaluate(`document.activeElement === document.querySelector('[role="dialog"] select')`)).toBe(true);
+  await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}))`);
+  expect(await view.evaluate(`document.activeElement === document.querySelector('[role="dialog"] button[type="submit"]')`)).toBe(true);
   await view.click('[role="dialog"] input[type="checkbox"]'); await view.click('[role="dialog"] button[type="submit"]');
   await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[role="dialog"]')`); await ui.saved();
   const initial = await ui.document(), report = Object.values(initial.pivotTables)[0]!, sourceSheetId = initial.sheetOrder[0];
@@ -49,7 +54,12 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   await dragPivotField(view,ui,`pivot-drag-item-${region}`,'columns');
   expect((await current()).pivotTables[report.id].definition).toMatchObject({rowFieldIds:[],columnFieldIds:[region]});
   const measure = `[data-testid="workbook-pivot-measure-${sales.id}"]`;
-  await openDetails(measure); await ui.input(`${measure} form input`, 'Net Sales'); await ui.button('Apply',`${measure} form`); await ui.saved();
+  await openDetails(measure);
+  const beforeInvalidCaption = await current();
+  await ui.input(`${measure} form input`, ''); await ui.button('Apply',`${measure} form`);
+  await ui.wait(`document.querySelector('${panel} [role="alert"]')?.textContent === 'Enter a value-field name between 1 and 255 characters.'`);
+  expect(await current()).toEqual(beforeInvalidCaption);
+  await ui.input(`${measure} form input`, 'Net Sales'); await ui.button('Apply',`${measure} form`); await ui.saved();
   await ui.select(`${measure} select`, 'average');
   expect((await current()).pivotTables[report.id].definition.measures[1]).toMatchObject({caption:'Net Sales',summarizeBy:'average'});
   await dragPivotField(view,ui,`pivot-drag-field-${region}`,'filters');
@@ -64,6 +74,13 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   expect(filtered.pivotTables[report.id].definition.filters).toMatchObject([{kind:'items',fieldId:region,mode:'include',items:['East']}]);
   expect(await view.evaluate(`document.querySelector('${filterAnchor}').dataset.filterActive`)).toBe('true');
   await ui.goTo('C3'); await ui.value('20'); await ui.history(beforeFilter,filtered);
+  await view.click(filterAnchor); await ui.button('Clear filter','[data-testid="pivot-table-filter-menu"]');
+  await ui.wait(`!document.querySelector('[data-testid="pivot-table-filter-menu"]')`); await ui.saved();
+  expect(await view.evaluate(`document.querySelector('${filterAnchor}').dataset.filterActive`)).toBe('false');
+  expect(await view.evaluate(`document.activeElement === document.querySelector('${filterAnchor}')`)).toBe(true);
+  const cleared = await current();
+  await ui.history(filtered,cleared); await ui.button('Undo'); expect(await current()).toEqual(filtered);
+
   const editSource = async (value: string) => {
     await ui.button('Sheet1','[role="tablist"]'); await ui.goTo('C2'); await ui.paste(value);
     await ui.button('Pivot 1','[role="tablist"]'); await ui.goTo('C3');

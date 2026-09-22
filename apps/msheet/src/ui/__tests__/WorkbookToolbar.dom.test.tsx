@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
+import userEvent from "@testing-library/user-event";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
+vi.mock("@msheet/workbook", () => {throw new Error("Responsive toolbars must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Responsive toolbars must not load the legacy store.");});
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 async function mount() {
@@ -68,5 +70,57 @@ it("keeps menu-triggered file errors and open dialogs visible outside collapsed 
     const dialog = await host.view.findByRole("dialog");
     fireEvent.click(formatting.getByRole("button", {name: "More tools"}));
     expect(dialog.closest("[hidden]")).toBeNull(); expect(host.view.getByRole("dialog")).toBe(dialog);
+  } finally {host.dispose();}
+});
+
+it("executes Trim Whitespace from the compact toolbar and restores grid focus", async () => {
+  const host = await mount();
+  try {
+    await act(async () => {await host.session.pasteText("  Compact   toolbar  ");});
+    const before = host.session.snapshot();
+    const toolbar = host.view.getByTestId("workbook-formatting-toolbar"), controls = within(toolbar);
+    host.resize(1400);
+    expect(toolbar.dataset.layoutMode).toBe("compact");
+    expect(controls.queryByRole("button", {name: "Trim whitespace"})).toBeNull();
+    fireEvent.click(controls.getByRole("button", {name: "More tools"}));
+    fireEvent.click(controls.getByRole("button", {name: "Trim whitespace"}));
+    await waitFor(() => {
+      expect(host.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("Compact toolbar");
+      expect(document.activeElement).toBe(host.view.getByTestId("workbook-grid"));
+    });
+    // Current overflow is an expanded toolbar section, not a transient menu.
+    fireEvent.click(controls.getByRole("button", {name: "More tools"}));
+    expect(controls.queryByRole("button", {name: "Trim whitespace"})).toBeNull();
+    expect(host.session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await host.session.undo();});
+    expect(host.session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  } finally {host.dispose();}
+});
+
+it("supports keyboard navigation through expanded compact toolbar controls", async () => {
+  const host = await mount(), user = userEvent.setup();
+  try {
+    const before = host.session.snapshot();
+    host.resize(1400);
+    const controls = within(host.view.getByTestId("workbook-formatting-toolbar"));
+    const trigger = controls.getByRole("button", {name: "More tools"});
+    trigger.focus(); await user.keyboard("{Enter}");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(controls.getByRole("group", {name: "More tools"})).toBeTruthy();
+    await user.keyboard("{End}");
+    expect(document.activeElement).toBe(controls.getByRole("checkbox", {name: "Gridlines"}));
+    controls.getByRole("button", {name: "Create table"}).focus();
+    await user.keyboard("{Home}");
+    expect(document.activeElement).toBe(controls.getByRole("button", {name: "Number format: Automatic"}));
+    const left = controls.getByRole("button", {name: /align left/i});
+    left.focus(); await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(controls.getByRole("button", {name: /align center/i}));
+    await user.keyboard("{ArrowLeft}"); expect(document.activeElement).toBe(left);
+    await user.keyboard("{Escape}");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    expect(controls.queryByRole("button", {name: /align left/i})).toBeNull();
+    expect(host.session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(host.session.snapshot().history).toEqual(before.history);
   } finally {host.dispose();}
 });

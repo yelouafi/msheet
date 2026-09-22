@@ -304,7 +304,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {legacyMigrated ? <p role="note" className="px-3 py-1 text-sm text-blue-800">{t("file.legacyMigrated")}</p> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
     <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
-    <WorkbookFormattingToolbar onOpenConditionalFormat={() => setConditionalFormatOpen(true)} session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} />
+    <WorkbookFormattingToolbar onOpenConditionalFormat={() => {setConditionalFormatOpen(true); focusGrid();}} session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} />
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
     {message ? <div role="alert" className="px-3 py-1 text-sm text-red-700">{message}</div> : null}

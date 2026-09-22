@@ -240,3 +240,5 @@ export type {WorkbookRowHeightResolver, WorkbookAutomaticRowHeight, WorkbookReso
 export {getWorkbookCellTextReadModel} from "./workbook-cell-read-model";
 
 export {type WorkbookHeaderAutoFitResolver, getWorkbookHeaderResizeReadModel} from "./workbook-header-resize";
+
+export {canPickWorkbookFormulaReference} from "./workbook-reference-picking";
