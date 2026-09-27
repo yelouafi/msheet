@@ -10,6 +10,20 @@ function setup() {
   scroll.reconcile(frame());
   return {session, errors, scroll, frame};
 }
+it("publishes to a listener snapshot and honors unsubscribe on subsequent changes", () => {
+  const {session, scroll} = setup();
+  const calls: string[] = [];
+  const unsubscribeFirst = scroll.subscribe(() => { calls.push("first"); unsubscribeSecond(); });
+  const unsubscribeSecond = scroll.subscribe(() => { calls.push("second"); });
+  scroll.wheel({deltaX: 0, deltaY: 10});
+  expect(calls).toEqual(["first", "second"]);
+  scroll.wheel({deltaX: 0, deltaY: 10});
+  expect(calls).toEqual(["first", "second", "first"]);
+  unsubscribeFirst();
+  scroll.wheel({deltaX: 0, deltaY: 10});
+  expect(calls).toEqual(["first", "second", "first"]);
+  session.dispose();
+});
 it("owns immutable scroll snapshots and normalizes pixel, line, page and shift wheel movement", () => {
   const {session, scroll} = setup(), before = scroll.snapshot();
   scroll.wheel({deltaX: 25, deltaY: 40});

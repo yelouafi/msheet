@@ -499,7 +499,7 @@ function createCellViewModel(
     fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
     fontStyle: format.italic ? "italic" : "normal",
     textDecoration: [
-      format.underline || cell.hyperlink ? "underline" : "",
+      (format.underline ?? cell.hyperlink) ? "underline" : "",
       format.strikethrough ? "line-through" : "",
     ].filter(Boolean).join(" ") || "none",
     textAlign: format.align ?? cell.textAlign,

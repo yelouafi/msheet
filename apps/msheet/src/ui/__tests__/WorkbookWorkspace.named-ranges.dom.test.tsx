@@ -32,11 +32,13 @@ describe("current workspace named range manager", () => {
 
     act(() => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      expect(session.copySelection().status).toBe("copied");
     });
 
     expect(nameBox.value).toBe("A1:B2");
 
     const before = session.snapshot();
+    expect(before.clipboardOverlayVisible).toBe(true);
     await user.click(nameBox);
     await user.clear(nameBox);
     await user.type(nameBox, "Sales");
@@ -52,6 +54,8 @@ describe("current workspace named range manager", () => {
       });
     });
     expect(nameBox.value).toBe("Sales");
+    expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+    expect(session.snapshot().clipboard).toBe(before.clipboard);
 
     act(() => {
       setActiveCell({ row: 2, col: 2 });
@@ -219,8 +223,13 @@ describe("current workspace named range manager", () => {
         .toBe("='Sheet1'!$D$4");
     });
 
+    act(() => { session.copySelection(); });
+    const copiedBeforeNavigation = session.snapshot().clipboard;
+    expect(session.snapshot().clipboardOverlayVisible).toBe(true);
     await user.click(within(dialog).getByTestId("named-range-navigate"));
     await waitFor(() => {
+      expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+      expect(session.snapshot().clipboard).toBe(copiedBeforeNavigation);
       expect(session.snapshot().selection.activeCell)
         .toEqual({ row: 3, col: 3 });
       expect(within(document.body).queryByRole("dialog", { name: "Named Range Manager" }))

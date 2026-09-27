@@ -1,5 +1,5 @@
 import { ClipboardTextLimitError, parseTSV } from "./clipboard-text";
-import { ownData } from "@msheet/core/owned-data";
+import { createOwnedArrayBuilder, ownData } from "@msheet/core/owned-data";
 import { normalizeBounds } from "@msheet/core/bounds";
 import {CalculationLimitError, type WorkbookSnapshot, type CommandRejection} from "@msheet/workbook-runtime";
 import type { CellCoord } from "@msheet/core/types";
@@ -37,7 +37,9 @@ export function prepareWorkbookTextPaste(workbook: WorkbookSnapshot, sheetId: st
       && bounds.topLeft.col <= end.col && bounds.bottomRight.col >= start.col)
       return reject("mergedPasteTarget", "Text paste overlaps merged cells.");
   }
-  const writes = rows.flatMap((row, rowOffset) => row.map((input, colOffset) => ({row: start.row + rowOffset, col: start.col + colOffset, input})));
+  const writes = createOwnedArrayBuilder<{row: number; col: number; input: string}>();
+  rows.forEach((row, rowOffset) => row.forEach((input, colOffset) =>
+    writes.append({row: start.row + rowOffset, col: start.col + colOffset, input})));
   const annotations: {row: number; col: number; hyperlink?: null; note?: null; commentThread?: null}[] = [];
   // Text replacement clears only annotations on fields actually present in the
   // transport. Sparse reads avoid extra commands/permissions for plain cells,
@@ -52,7 +54,7 @@ export function prepareWorkbookTextPaste(workbook: WorkbookSnapshot, sheetId: st
     if (error instanceof CalculationLimitError) return reject("clipboardLimit", error.message);
     throw error;
   }
-  const edit = {kind: "cells.editMany" as const, sheetId, writes};
+  const edit = {kind: "cells.editMany" as const, sheetId, writes: writes.finish()};
   return ownData({status: "prepared" as const, command: annotations.length
     ? {kind: "workbook.batch" as const, commands: [edit, {kind: "cells.annotate" as const, sheetId, writes: annotations}]} : edit,
     target: {activeSheetId: sheetId, selection: {activeCell: {...start}, ranges: [{start: {...start}, end}]}}});

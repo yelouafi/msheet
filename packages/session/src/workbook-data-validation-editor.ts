@@ -14,10 +14,14 @@ import {createWorkbookDataValidationDraftCommand} from "./workbook-data-validati
 import {startConditionalFormulaReferenceEdit} from "./conditional-format-formulas";
 import {parseCellRangeText} from "./conditional-format-ranges";
 import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
-import type {SpreadsheetDataValidationCommand, SpreadsheetDataValidationCommandResult, SpreadsheetDataValidationSelectionReadModel} from "./data-validation-session";
+import type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
 import type {WorkbookSession, WorkbookSessionSnapshot} from "./workbook-session";
 
-export type WorkbookDataValidationDialogReadModel = Immutable<SpreadsheetDataValidationSelectionReadModel>;
+export type WorkbookDataValidationEditorResult =
+  | {ok: true; changed: boolean}
+  | {ok: false; code: "invalidRule" | "writeFailed"};
+
+export type WorkbookDataValidationDialogReadModel = Immutable<DataValidationSelectionReadModel>;
 
 /** The dialog's target remains fixed while the grid selection visits source
  * worksheets. Command interpretation belongs here, browser focus stays app-side. */
@@ -73,7 +77,7 @@ export function createWorkbookDataValidationEditor(session: WorkbookSession) {
       const restored = reconcileWorkbookSessionSelection([owner], {activeSheetId: ownerId, selection: {activeCell: ranges[0].start, ranges}});
       session.select(ownerId, restored.selection);
     },
-    dispatchCommand: async (command: SpreadsheetDataValidationCommand): Promise<SpreadsheetDataValidationCommandResult> => {
+    dispatchCommand: async (command: DataValidationCommand): Promise<WorkbookDataValidationEditorResult> => {
       const snapshot = captured();
       if (!snapshot.workbook.sheets.some(sheet => sheet.id === sheetId && sheet.visibility === "visible")) return {ok: false, code: "writeFailed"};
       if (command.kind === "toggleCheckbox" || command.kind === "selectListValue") return {ok: false, code: "writeFailed"};

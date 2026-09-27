@@ -25,6 +25,10 @@ export interface WorkbookRowHeightMeasurementHost {
  * renderer map whose row numbers drift across history and structural edits. */
 export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasurementHost): WorkbookRowHeightResolver {
   return async ({candidate, automaticRows, isCanceled}) => {
+    // Finish the preceding command-preparation task before synchronous candidate
+    // scanning, so measurement and publication do not extend the same long task.
+    await host.yieldExecution();
+    if (isCanceled()) return {updates: [], automaticRows: []};
     const previous = new Map(automaticRows.map(row => [`${row.sheetId}:${row.row}`, row]));
     const updates: Array<{sheetId: string; writes: Array<{index: number; size: number | null}>}> = [];
     const retained: WorkbookAutomaticRowHeight[] = [];

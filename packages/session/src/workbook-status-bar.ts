@@ -1,7 +1,7 @@
 import { CalculationLimitError } from "@msheet/workbook-runtime";
 import { ownData, type Immutable } from "@msheet/core/owned-data";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
-import type { SpreadsheetStatusBarReadModel } from "./status-bar-session";
+import type { SpreadsheetStatusBarReadModel } from "./status-bar-summary";
 import { summarizeStatusBarCells } from "./status-bar-summary";
 
 /** Derive from one captured session version; no live engine or mutable context. */

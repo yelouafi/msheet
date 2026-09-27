@@ -964,13 +964,6 @@ export interface PivotTableSessionStatePatch {
   editorSelectionEnd?: number;
   editorSelectionStart?: number;
   editValue?: string;
-  formulaAutocompleteIndex?: number;
-  formulaRefAnchor?: CellCoord | null;
-  formulaRefCurrent?: CellCoord | null;
-  formulaRefInsertPos?: number;
-  formulaRefLength?: number;
-  formulaRefSheetId?: string | null;
-  formulaSignatureOptionIndex?: number;
   selectedSheetObjectId?: string | null;
   selection?: SelectionState;
 }
@@ -981,7 +974,7 @@ export interface PivotTableSessionContext
   notify(): void;
   pivotCommandQueue: PivotTableCommandQueue;
   resetEditingState(sheetId: string): PivotTableSessionStatePatch;
-  setSelectionFocus(coord: CellCoord, sheetId: string): CellCoord;
+  resolveSelectionCoord(coord: CellCoord, sheetId: string): CellCoord;
   withDocumentHistoryResultAsync<T>(
     action: () => Promise<T>,
     shouldRecord?: (result: T) => boolean,
@@ -1295,7 +1288,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       ))
         ? state.selection.activeCell
         : ranges[0]!.start;
-      const selectionFocus = this.context.setSelectionFocus(
+      const selectionFocus = this.context.resolveSelectionCoord(
         activeCell,
         pivotTable.sheetId,
       );
@@ -1482,8 +1475,6 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         (duplicateResult) => duplicateResult.ok && duplicateResult.changed,
       );
       if (!duplicated.ok) return duplicated;
-
-      this.context.setSelectionFocus(destination.anchor, destination.sheetId);
       this.context.setState({
         activeSheetId: destination.sheetId,
         selection: this.context.buildSelectionState(
@@ -1539,8 +1530,6 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         (moveResult) => moveResult.ok && moveResult.changed,
       );
       if (!moved.ok) return moved;
-
-      this.context.setSelectionFocus(destination.anchor, destination.sheetId);
       this.context.setState({
         activeSheetId: destination.sheetId,
         selection: this.context.buildSelectionState(

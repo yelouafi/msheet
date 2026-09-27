@@ -220,46 +220,6 @@ describe("PivotTableSessionFacet", () => {
     expect(session.pivotTables.getGridOverlayReadModel()).toBeNull();
   });
 
-  it("exposes and dispatches a semantic conditional-format scope for Pivot values", () => {
-    const created = session.pivotTables.dispatchCreateCommand({
-      kind: "createPivotTableFromSelection",
-      destination: { kind: "newSheet" },
-      initialFieldPlacement: "automatic",
-    });
-    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
-    const resultState = engine.getPivotTableResultState(created.pivotTable.id)!;
-    const salesCell = resultState.layout!.cells.find(
-      (cell) => cell.coordinates?.measureId === "pivot-source-1:measure:2",
-    )!;
-    const selectedCell = {
-      row: resultState.region!.range.start.row + salesCell.offset.row,
-      col: resultState.region!.range.start.col + salesCell.offset.col,
-    };
-    session.selection.setRange(selectedCell, selectedCell);
-
-    const option = session.conditionalFormats.getPanelViewModel().pivotScopeOption;
-    expect(option).toMatchObject({
-      measureCaption: "Sum of Sales",
-      pivotTableName: created.pivotTable.name,
-      scope: {
-        kind: "pivotTableValues",
-        pivotTableId: created.pivotTable.id,
-        measureId: "pivot-source-1:measure:2",
-      },
-    });
-    expect(session.conditionalFormats.addGreaterThanRule(
-      25,
-      { bgColor: "#ffcccc" },
-      undefined,
-      false,
-      option!.scope,
-    )).toBe(true);
-
-    const rule = engine.getSheet(created.pivotTable.sheetId)!.conditionalFormats![0]!;
-    expect(rule.scope).toEqual(option!.scope);
-    expect(rule.ranges.length).toBeGreaterThan(0);
-    expect(session.conditionalFormats.getPivotScopeReadModel(rule.scope!)).toEqual(option);
-  });
 
   it("selects PivotTable labels, values, or the entire generated report", () => {
     const created = session.pivotTables.dispatchCreateCommand({
@@ -301,23 +261,11 @@ describe("PivotTableSessionFacet", () => {
       }],
     });
 
-    const pivotSection = session.gridContextMenu.getModel("cell").sections.find(
-      (section) => section.kind === "pivot",
-    );
-    expect(pivotSection?.items).toEqual(expect.arrayContaining([{
-      kind: "pivotSelection",
-      items: [
-        expect.objectContaining({ kind: "selectPivotTableReport" }),
-        expect.objectContaining({ kind: "selectPivotTableLabels" }),
-        expect.objectContaining({ kind: "selectPivotTableValues" }),
-      ],
-    }]));
-
-    expect(session.gridContextMenu.execute({
+    expect(session.pivotTables.dispatchCommand({
       kind: "selectPivotTableRegion",
       pivotTableId: created.pivotTable.id,
       target: "labels",
-    })).toBe(true);
+    })).toMatchObject({ ok: true, changed: true });
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 0 },
       ranges: [
@@ -326,11 +274,11 @@ describe("PivotTableSessionFacet", () => {
       ],
     });
 
-    expect(session.gridContextMenu.execute({
+    expect(session.pivotTables.dispatchCommand({
       kind: "selectPivotTableRegion",
       pivotTableId: created.pivotTable.id,
       target: "report",
-    })).toBe(true);
+    })).toMatchObject({ ok: true, changed: true });
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 0 },
       ranges: [{
@@ -549,46 +497,6 @@ describe("PivotTableSessionFacet", () => {
     });
   });
 
-  it("authors stable named-range and chart consumers from the full Pivot result", () => {
-    const created = createAutomaticPivot(session);
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
-    const resultState = engine.getPivotTableResultState(created.pivotTable.id);
-    const region = resultState?.region;
-    expect(region).toBeDefined();
-    if (!region) return;
-
-    session.selection.setRange(region.range.start, region.range.end);
-    expect(session.goTo.defineNamedRange("PivotReport")).toBe(true);
-    expect(engine.getNamedRange("PivotReport")).toMatchObject({
-      sheetId: created.pivotTable.sheetId,
-      start: region.range.start,
-      end: region.range.end,
-      source: {
-        kind: "pivotTableResult",
-        pivotTableId: created.pivotTable.id,
-      },
-    });
-
-    const chart = session.sheetObjects.createChartFromSelection();
-    expect(chart?.chart?.source).toEqual({
-      kind: "pivotTableResult",
-      pivotTableId: created.pivotTable.id,
-      orientation: "columns",
-    });
-    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
-      sourceKind: "pivotTableResult",
-      sourcePivotTableId: created.pivotTable.id,
-      sourceSheetId: created.pivotTable.sheetId,
-      pivotTableSourceOptions: [{
-        id: created.pivotTable.id,
-        name: created.pivotTable.name,
-        sheetId: created.pivotTable.sheetId,
-        sheetName: "Sheet2",
-      }],
-    });
-  });
-
   it("applies durable PivotTable presets and row/column banding options", () => {
     const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
@@ -618,24 +526,6 @@ describe("PivotTableSessionFacet", () => {
         { id: "bandedRows", checked: true },
         { id: "bandedColumns", checked: false },
       ],
-    });
-    expect(
-      session.grid.getCellReadModel(0, 1).pivotTableStyle,
-    ).toMatchObject({
-      styleId: "lightGreen",
-      role: "measureHeader",
-      bodyRowIndex: -1,
-      dataColumnIndex: 0,
-    });
-    expect(
-      session.grid.getCellReadModel(1, 1).pivotTableStyle,
-    ).toMatchObject({
-      styleId: "lightGreen",
-      role: "value",
-      bodyRowIndex: 0,
-      dataColumnIndex: 0,
-      bandedRows: true,
-      bandedColumns: false,
     });
 
     const mediumGreen = model.style.presets.find(
@@ -2405,144 +2295,6 @@ describe("PivotTableSessionFacet", () => {
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
     ).toBe("rowsOnly");
-  });
-
-  it("rebases in-flight PivotTable history after undoing an unrelated chart", async () => {
-    const deferred = createDeferredPivotExecutor();
-    ({ engine, session } = createHarness(20, 10, deferred.executor));
-    sourceSheetId = session.getState().activeSheetId;
-    setSalesSource(engine, sourceSheetId);
-    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = createAutomaticPivot(session);
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
-
-    const chart = session.sheetObjects.createChartObject();
-    if (!chart) throw new Error("Expected chart creation to succeed");
-    const commandResult = session.pivotTables.dispatchCommandAsync({
-      kind: "setPivotTableGrandTotalMode",
-      pivotTableId: created.pivotTable.id,
-      mode: "off",
-    });
-    expect(deferred.executions).toHaveLength(1);
-
-    session.undo();
-    expect(engine.getSheetObject(chart.id)).toBeUndefined();
-
-    deferred.executions[0]!.resolve(
-      computePivotOutput(deferred.executions[0]!.input),
-    );
-    await expect(commandResult).resolves.toMatchObject({
-      ok: true,
-      changed: true,
-    });
-    expect(engine.getSheetObject(chart.id)).toBeUndefined();
-
-    session.undo();
-    expect(
-      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
-    ).toBe("rowsAndColumns");
-    expect(engine.getSheetObject(chart.id)).toBeUndefined();
-
-    session.redo();
-    expect(
-      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
-    ).toBe("off");
-    expect(engine.getSheetObject(chart.id)).toBeUndefined();
-  });
-
-  it("rebases in-flight PivotTable history after undoing a lightweight cell edit", async () => {
-    const deferred = createDeferredPivotExecutor();
-    ({ engine, session } = createHarness(20, 10, deferred.executor));
-    sourceSheetId = session.getState().activeSheetId;
-    setSalesSource(engine, sourceSheetId);
-    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = createAutomaticPivot(session);
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
-
-    session.sheets.setActiveSheet(sourceSheetId);
-    session.selection.setActiveCell({ row: 10, col: 9 });
-    session.editor.startEditing("temporary");
-    session.editor.commitEdit();
-    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe("cell");
-
-    const commandResult = session.pivotTables.dispatchCommandAsync({
-      kind: "setPivotTableGrandTotalMode",
-      pivotTableId: created.pivotTable.id,
-      mode: "off",
-    });
-    expect(deferred.executions).toHaveLength(1);
-
-    session.undo();
-    expect(cellValue(engine, sourceSheetId, 10, 9)).toBeNull();
-
-    deferred.executions[0]!.resolve(
-      computePivotOutput(deferred.executions[0]!.input),
-    );
-    await expect(commandResult).resolves.toMatchObject({
-      ok: true,
-      changed: true,
-    });
-
-    session.undo();
-    expect(
-      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
-    ).toBe("rowsAndColumns");
-    expect(cellValue(engine, sourceSheetId, 10, 9)).toBeNull();
-
-    session.redo();
-    expect(
-      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
-    ).toBe("off");
-    expect(cellValue(engine, sourceSheetId, 10, 9)).toBeNull();
-  });
-
-  it("rebases in-flight PivotTable history after redoing an unrelated chart", async () => {
-    const deferred = createDeferredPivotExecutor();
-    ({ engine, session } = createHarness(20, 10, deferred.executor));
-    sourceSheetId = session.getState().activeSheetId;
-    setSalesSource(engine, sourceSheetId);
-    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = createAutomaticPivot(session);
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
-
-    const chart = session.sheetObjects.createChartObject();
-    if (!chart) throw new Error("Expected chart creation to succeed");
-    session.undo();
-    expect(engine.getSheetObject(chart.id)).toBeUndefined();
-
-    const commandResult = session.pivotTables.dispatchCommandAsync({
-      kind: "setPivotTableGrandTotalMode",
-      pivotTableId: created.pivotTable.id,
-      mode: "off",
-    });
-    expect(deferred.executions).toHaveLength(1);
-
-    session.redo();
-    expect(engine.getSheetObject(chart.id)).toBeDefined();
-
-    deferred.executions[0]!.resolve(
-      computePivotOutput(deferred.executions[0]!.input),
-    );
-    await expect(commandResult).resolves.toMatchObject({
-      ok: true,
-      changed: true,
-    });
-    expect(engine.getSheetObject(chart.id)).toBeDefined();
-
-    session.undo();
-    expect(
-      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
-    ).toBe("rowsAndColumns");
-    expect(engine.getSheetObject(chart.id)).toBeDefined();
-
-    session.redo();
-    expect(
-      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
-    ).toBe("off");
-    expect(engine.getSheetObject(chart.id)).toBeDefined();
   });
 
   it("cancels an in-flight field computation without publishing or recording it", async () => {
@@ -5052,15 +4804,7 @@ describe("PivotTableSessionFacet", () => {
         items: ["East", "North"],
       },
     });
-    const contextMenu = session.gridContextMenu.getModel("cell");
-    expect(contextMenu.sections.find((section) => section.kind === "pivot")?.items)
-      .toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          kind: "groupPivotTableItems",
-          enabled: true,
-        }),
-      ]));
-    expect(contextMenu.dispatchCommand(grouping!.groupCommand!)).toBe(true);
+    expect((await session.pivotTables.dispatchCommandAsync(grouping!.groupCommand!)).ok).toBe(true);
 
     await vi.waitFor(() => {
       expect(
@@ -5220,21 +4964,7 @@ describe("PivotTableSessionFacet", () => {
         groupIds: [`${created.source.id}:field:1:manual-group:1`],
       },
     });
-    expect(
-      session.gridContextMenu.getModel("cell").sections.find(
-        (section) => section.kind === "pivot",
-      )?.items,
-    ).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        kind: "ungroupPivotTableItems",
-        enabled: true,
-      }),
-    ]));
-    expect(
-      session.gridContextMenu
-        .getModel("cell")
-        .dispatchCommand(ungrouping!.ungroupCommand!),
-    ).toBe(true);
+    expect((await session.pivotTables.dispatchCommandAsync(ungrouping!.ungroupCommand!)).ok).toBe(true);
 
     await vi.waitFor(() => {
       expect(

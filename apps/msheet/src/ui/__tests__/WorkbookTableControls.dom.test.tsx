@@ -57,9 +57,13 @@ it("sorts by multiple chosen columns and restores the original rows through undo
   fireEvent.click(view.getByText("Table1"));
   fireEvent.click(view.getByRole("button", {name: "Add Level"}));
   fireEvent.change(view.getByRole("combobox", {name: "Order 2"}), {target: {value: "desc"}});
+  act(() => {session.copySelection();});
+  const copied = session.snapshot().clipboard;
   const before = session.snapshot().workbook.document();
   fireEvent.click(view.getByRole("button", {name: "Sort"}));
   await waitFor(() => expect([1, 2, 3].map(row => session.snapshot().workbook.cell("sheet-1", {row, col: 1})?.input)).toEqual(["3", "1", "2"]));
+  expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+  expect(session.snapshot().clipboard).toBe(copied);
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.document()).toEqual(before);
   fireEvent.click(view.getByText("Table1"));
   fireEvent.click(view.getByRole("button", {name: "Delete Level 2"})); expect(view.queryByRole("combobox", {name: "Order 2"})).toBeNull();
@@ -109,5 +113,29 @@ it("keeps sort controls and the draft visible when execution fails", async () =>
     expect(view.getByRole("combobox", {name: "Sort by 1"})).toBeTruthy();
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
+  } finally {view.unmount(); session.dispose();}
+});
+
+it.each(["row", "column"] as const)("edits every selected table %s through the controls", async axis => {
+  const {session, view, tableId} = await setup();
+  try {
+    act(() => {session.goTo(axis === "row" ? "A2:B3" : "A1:B3");});
+    const before = session.snapshot();
+    if (axis === "column") expect((view.getByTestId("workbook-table-column-delete") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(view.getByTestId(`workbook-table-${axis}-insertAfter`));
+    await waitFor(() => expect(axis === "row" ? session.snapshot().workbook.tables[tableId].range.end.row : session.snapshot().workbook.tables[tableId].columns.length).toBe(4));
+    expect(session.snapshot().selection.ranges).toEqual([axis === "row"
+      ? {start: {row: 3, col: 0}, end: {row: 4, col: 1}}
+      : {start: {row: 0, col: 2}, end: {row: 2, col: 3}}]);
+    await waitFor(() => expect((view.getByTestId(`workbook-table-${axis}-delete`) as HTMLButtonElement).disabled).toBe(false));
+    const inserted = session.snapshot();
+    fireEvent.click(view.getByTestId(`workbook-table-${axis}-delete`));
+    await waitFor(() => expect(axis === "row" ? session.snapshot().workbook.tables[tableId].range.end.row : session.snapshot().workbook.tables[tableId].columns.length).toBe(2));
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(inserted.workbook.document());
+    expect(session.snapshot().selection).toEqual(inserted.selection);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().selection).toEqual(before.selection);
   } finally {view.unmount(); session.dispose();}
 });

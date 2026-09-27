@@ -1,0 +1,104 @@
+{
+  "increment": 771,
+  "removed": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"navigates the active cell without entering edit mode\", () => {\n    session.selection.navigate(\"right\");\n    session.selection.navigate(\"down\");\n\n    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });\n    expect(session.getState().editingCell).toBeNull();\n  });\n",
+      "sha256": "39ba4525112b69198088da9046707a1d4c29a453159119fac7176a5e1edf32ed"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"extends the selection with shift navigation\", () => {\n    session.selection.navigate(\"right\", true);\n    session.selection.navigate(\"down\", true);\n\n    const s = session.getState();\n    expect(s.selection.activeCell).toEqual({ row: 0, col: 0 });\n    expect(s.selection.ranges[0].start).toEqual({ row: 0, col: 0 });\n    expect(s.selection.ranges[0].end).toEqual({ row: 1, col: 1 });\n    expect(session.selection.getFocusCell()).toEqual({ row: 1, col: 1 });\n  });\n",
+      "sha256": "174c926e855d0a0240ff215193e87eb5e03b076a6d5efcbb1a1944e191bdfbd3"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"skips hidden columns while navigating and keeps whole-row selections anchored to visible cells\", () => {\n    session.selection.setRange({ row: 0, col: 0 }, { row: 19, col: 1 });\n    expect(session.structural.hideColumns()).toBe(true);\n\n    session.selection.setActiveCell({ row: 0, col: 0 });\n    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });\n    session.selection.navigate(\"right\");\n    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 3 });\n\n    session.selection.setRange({ row: 4, col: 0 }, { row: 4, col: 9 });\n    expect(session.getState().selection.activeCell).toEqual({ row: 4, col: 2 });\n  });\n",
+      "sha256": "e96e8379d169124cdbfabacad6de08baf369e38e728135c2fc404433aaaad8e4"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"navigates through spill children without snapping back to the anchor\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"1\");\n    engine.setCellInput(sheetId, 1, 0, \"2\");\n    engine.setCellInput(sheetId, 2, 0, \"3\");\n    engine.setCellInput(sheetId, 0, 3, \"=FILTER(A1:A3,A1:A3>0)\");\n\n    session.selection.setActiveCell({ row: 1, col: 3 });\n    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 3 });\n\n    session.selection.navigate(\"down\");\n    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 3 });\n\n    session.selection.navigate(\"down\");\n    expect(session.getState().selection.activeCell).toEqual({ row: 3, col: 3 });\n  });\n",
+      "sha256": "29d77b310d233de2c5b729c8f3481771a81307b03212493ec8d0fadfc3b1d92c"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"navigates across merged bounds instead of entering covered cells\", () => {\n    const sheetId = activeSheetId(session);\n    engine.mergeRange(sheetId, {\n      topLeft: { row: 0, col: 0 },\n      bottomRight: { row: 1, col: 1 },\n    });\n\n    session.selection.setActiveCell({ row: 0, col: 0 });\n    session.selection.navigate(\"right\");\n    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });\n\n    session.selection.navigate(\"left\");\n    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });\n\n    session.selection.navigate(\"down\");\n    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });\n  });\n",
+      "sha256": "6139d71dd95205521c0a4a99e8ae435aec4d4140905c96de5de1da6f328c2310"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"shrinks a shift selection across merged cells by logical cell units\", () => {\n    const sheetId = activeSheetId(session);\n    engine.mergeRange(sheetId, {\n      topLeft: { row: 0, col: 1 },\n      bottomRight: { row: 0, col: 3 },\n    });\n\n    session.selection.setActiveCell({ row: 0, col: 0 });\n\n    session.selection.navigate(\"right\", true);\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 0, col: 3 },\n    });\n\n    session.selection.navigate(\"left\", true);\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 0, col: 0 },\n    });\n  });\n",
+      "sha256": "00f3d51a800bdba07c6495f89fa9e19b500cc0b5ea58b342988a01797df58ced"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"shrinks a mixed merged selection back to the left merged cell\", () => {\n    const sheetId = activeSheetId(session);\n    engine.mergeRange(sheetId, {\n      topLeft: { row: 0, col: 0 },\n      bottomRight: { row: 1, col: 0 },\n    });\n    engine.mergeRange(sheetId, {\n      topLeft: { row: 0, col: 1 },\n      bottomRight: { row: 0, col: 2 },\n    });\n\n    session.selection.setActiveCell({ row: 0, col: 0 });\n\n    session.selection.navigate(\"right\", true);\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 1, col: 2 },\n    });\n\n    session.selection.navigate(\"left\", true);\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 1, col: 0 },\n    });\n  });\n",
+      "sha256": "05032de16e1d0cca181cf3e94f0a3ca9d9cee33913fde38b82122a0fcf70dc1c"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"navigates and extends selections without entering edit mode\", () => {\n    session.selection.navigate(\"right\");\n    session.selection.navigate(\"down\");\n\n    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });\n    expect(session.getState().editingCell).toBeNull();\n\n    session.selection.navigate(\"left\", true);\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 1, col: 1 },\n      ranges: [\n        {\n          start: { row: 1, col: 1 },\n          end: { row: 1, col: 0 },\n        },\n      ],\n    });\n  });\n",
+      "sha256": "31cd0d1b6374741885ea64160b076d58f530121cf37d32eb9c60be01d44fb657"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  navigate(direction: Direction, shift: boolean = false): void {\n    const [dRow, dCol] = DELTAS[direction];\n    const state = this.context.getState();\n\n    if (state.editingCell && this.context.isFormulaMode() && this.context.isAtRefInsertPoint()) {\n      this.context.moveFormulaRef(dRow, dCol, shift);\n      return;\n    }\n\n    if (state.editingCell) return;\n\n    if (shift) {\n      this.extend(this.getNavigatedCoord(this.getFocusCell(), direction));\n    } else {\n      this.setActiveCell(this.getNavigatedCoord(state.selection.activeCell, direction));\n    }\n  }",
+      "sha256": "c9f63bc6463db52c3ed30e45b594d86274cc87fb9b3705f50584b13eee3a6f92"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  enterFromGrid(shift: boolean = false): void {\n    if (shift) {\n      this.moveActiveCellBy(-1, 0);\n    } else if (!this.context.getState().editingCell) {\n      this.context.startEditing();\n    }\n  }",
+      "sha256": "ae01ec3b8ddcb0c4190716d11d6f6b7b50bbc2d27d50112dfe9a52bb6bbf02ba"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\nconst DELTAS: Record<Direction, [number, number]> = {\n  up: [-1, 0],\n  down: [1, 0],\n  left: [0, -1],\n  right: [0, 1],\n};",
+      "sha256": "a81e7eb7d1f5830904b8e0fd33bae87526047e7b19e5d5f1000074ec898bedb8"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  navigate(direction: Direction, shift?: boolean): void;",
+      "sha256": "cbb0d063c2541999e9af832cf23d174e040b7a413180fcfabad6552ac8501dbe"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  enterFromGrid(shift?: boolean): void;",
+      "sha256": "f2c930774e2f3fc59be7ddcca2f522bab1adb984f9c45fc47c09a00f8ea212ba"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  startEditing(): void;",
+      "sha256": "68f430bb35f7ce715af8f65f0adbedf68f91284379cdbda2bffc6d304e8de0a7"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  moveFormulaRef(dRow: number, dCol: number, extend: boolean): void;",
+      "sha256": "d18a68448fb1c54fc14a6e36bad1adfb52199f0356b3aa99adcfce3f1748d1a7"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  isAtRefInsertPoint(): boolean;",
+      "sha256": "b6a0589bc6c47e983f81d4ef029b02f06ed3e5e7cc0f66c53492b567b1abedd0"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      isAtRefInsertPoint: () => editor.isAtRefInsertPoint(),",
+      "sha256": "db21b2ce3a53440e748a7d5320b91a8f490cbc9c9793bdd87a811d16f118d244"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      moveFormulaRef: (dRow, dCol, extend) => editor.moveFormulaRef(dRow, dCol, extend),",
+      "sha256": "defa254394efbe15e7188e3908cfd9c4cb7b7c5800f14d2b7429f8c3a65958bc"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      startEditing: () => editor.startEditing(),",
+      "sha256": "9b665e3babfe8aeb3b65e594d5dca64c34c784f8967c1b00842a5e819bf2bc9c"
+    }
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-navigation-retirement.test.ts",
+  "migration": "Eight legacy cases replaced by six current cases, plus three header-visibility regressions. Explicit Go To preserves requested hidden addresses; directional navigation skips them. Header selection now chooses a visible active cell on its unconstrained axis without narrowing the selected full-axis range.",
+  "fix": "Header selection previously anchored in hidden row/column zero. It now skips manually hidden, filtered and collapsed axes, preserving merge ownership. All-hidden axes retain their valid original index.",
+  "retired": "Legacy selection navigate and enterFromGrid, DELTAS and associated editor callbacks. Legacy editor reference helpers remain for subsequent cleanup."
+}

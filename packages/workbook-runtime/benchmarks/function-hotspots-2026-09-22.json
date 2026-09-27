@@ -1,0 +1,196 @@
+{
+  "date": "2026-09-22",
+  "environment": {
+    "node": "24.13.1",
+    "vitest": "4.1.3",
+    "platform": "darwin",
+    "architecture": "arm64"
+  },
+  "scope": "Formula hotspot benchmark migration; diagnostic timings, no latency gate",
+  "workloads": {
+    "FORECAST_SERIES_LENGTH": 120,
+    "FORECAST_FORMULA_COUNT": 8,
+    "MAP_ROWS": 200,
+    "MAP_COLS": 20,
+    "SCAN_ROWS": 200,
+    "SCAN_COLS": 20,
+    "SORT_ROWS": 5000,
+    "UNIQUE_ROWS": 5000,
+    "UNIQUE_CARDINALITY": 250,
+    "MMULT_SIZE": 30,
+    "MINVERSE_SIZE": 20,
+    "IRR_PERIODS": 240,
+    "XIRR_POINTS": 120,
+    "RANDARRAY_ROWS": 30,
+    "RANDARRAY_COLS": 20,
+    "RANDARRAY_FORMULA_ROWS": 2,
+    "RANDARRAY_FORMULA_COLS": 3,
+    "RANDARRAY_ROW_GAP": 2,
+    "RANDARRAY_COL_GAP": 2
+  },
+  "legacy": {
+    "validBaseline": false,
+    "reason": "All formula anchors evaluate to #NAME? because function packs are absent. Numeric coercion hides errors/missing spill cells. Strict measured-result checks remove timing results while Vitest exits zero.",
+    "sourceSha256": "2d7a2a1ca8d16139c97e2ee93594cb0baf73640fdd5bd03eea689afde88ccac9",
+    "invalidTimings": [
+      {
+        "name": "FORECAST.ETS family on a 120-point series across 8 formulas",
+        "meanMs": 0.0813,
+        "minMs": 0.0651,
+        "maxMs": 6.8528,
+        "samples": 6152
+      },
+      {
+        "name": "MAP over a 200x20 spill",
+        "meanMs": 0.1247,
+        "minMs": 0.1057,
+        "maxMs": 5.0546,
+        "samples": 4011
+      },
+      {
+        "name": "SCAN over a 200x20 spill",
+        "meanMs": 0.0838,
+        "minMs": 0.0692,
+        "maxMs": 14.5039,
+        "samples": 5966
+      },
+      {
+        "name": "SORTBY over 5k rows with two sort keys",
+        "meanMs": 0.1406,
+        "minMs": 0.124,
+        "maxMs": 1.1561,
+        "samples": 3557
+      },
+      {
+        "name": "UNIQUE over 5k rows with 250 distinct values",
+        "meanMs": 0.0926,
+        "minMs": 0.0792,
+        "maxMs": 1.3057,
+        "samples": 5397
+      },
+      {
+        "name": "MMULT on a 30x30 matrix product",
+        "meanMs": 0.0639,
+        "minMs": 0.0538,
+        "maxMs": 13.7818,
+        "samples": 7829
+      },
+      {
+        "name": "MINVERSE on a 20x20 diagonally dominant matrix",
+        "meanMs": 0.0527,
+        "minMs": 0.0438,
+        "maxMs": 13.1071,
+        "samples": 9490
+      },
+      {
+        "name": "IRR over 240 cashflow periods",
+        "meanMs": 0.0527,
+        "minMs": 0.0428,
+        "maxMs": 14.9391,
+        "samples": 9484
+      },
+      {
+        "name": "XIRR over 120 irregular cashflows",
+        "meanMs": 0.0529,
+        "minMs": 0.0428,
+        "maxMs": 15.7386,
+        "samples": 9455
+      },
+      {
+        "name": "RANDARRAY volatile recalc across 6 spill formulas",
+        "meanMs": 0.0464,
+        "minMs": 0.0379,
+        "maxMs": 21.5518,
+        "samples": 10775
+      }
+    ]
+  },
+  "replacement": {
+    "sourceSha256": "00666256baddd46c6b70be0741ae5204cae1b810ce2a8f6aa3545cb55bfe04ef",
+    "setup": "Full function packs, public cells.write commands, original dimensions and source formulas; both alternating states checked before timing",
+    "changes": "Original IRR guess 0.1 preserved and labeled as non-convergent error-path workload. Additional case retains identical cashflows with guess 0.01 and verifies numeric root.",
+    "checks": "All spill cells, independent MAP/SCAN/sort/unique/dot-product expectations, inverse identity, financial normalized residual <1e-7, finite/range/duplicate ETS checks, all RANDARRAY output values. Committed edit and edited numeric value checked each iteration.",
+    "etsLimitation": "ETS validity/range checks are not an independent forecasting oracle.",
+    "measuredFailureGuardExitCode": 1,
+    "finalRootCommand": [
+      {
+        "name": "FORECAST.ETS family on a 120-point series across 8 formulas",
+        "meanMs": 3.4269,
+        "minMs": 3.0196,
+        "maxMs": 7.2177,
+        "samples": 146
+      },
+      {
+        "name": "MAP over a 200x20 spill",
+        "meanMs": 80.2059,
+        "minMs": 77.6868,
+        "maxMs": 85.4381,
+        "samples": 10
+      },
+      {
+        "name": "SCAN over a 200x20 spill",
+        "meanMs": 63.0786,
+        "minMs": 60.1024,
+        "maxMs": 67.2242,
+        "samples": 10
+      },
+      {
+        "name": "SORTBY over 5k rows with two sort keys",
+        "meanMs": 232.36,
+        "minMs": 220.25,
+        "maxMs": 248.03,
+        "samples": 10
+      },
+      {
+        "name": "UNIQUE over 5k rows with 250 distinct values",
+        "meanMs": 22.855,
+        "minMs": 20.9012,
+        "maxMs": 26.7201,
+        "samples": 22
+      },
+      {
+        "name": "MMULT on a 30x30 matrix product",
+        "meanMs": 13.5474,
+        "minMs": 12.1067,
+        "maxMs": 17.4232,
+        "samples": 37
+      },
+      {
+        "name": "MINVERSE on a 20x20 diagonally dominant matrix",
+        "meanMs": 5.8013,
+        "minMs": 4.791,
+        "maxMs": 11.7392,
+        "samples": 87
+      },
+      {
+        "name": "IRR over 240 cashflow periods (original non-convergent guess)",
+        "meanMs": 0.5842,
+        "minMs": 0.4746,
+        "maxMs": 6.6881,
+        "samples": 856
+      },
+      {
+        "name": "IRR over 240 cashflow periods (numeric result, guess 0.01)",
+        "meanMs": 1.4254,
+        "minMs": 0.4141,
+        "maxMs": 312.93,
+        "samples": 351
+      },
+      {
+        "name": "XIRR over 120 irregular cashflows",
+        "meanMs": 0.4986,
+        "minMs": 0.4032,
+        "maxMs": 5.5237,
+        "samples": 1003
+      },
+      {
+        "name": "RANDARRAY volatile recalc across 6 spill formulas",
+        "meanMs": 36.7046,
+        "minMs": 31.4168,
+        "maxMs": 40.0596,
+        "samples": 14
+      }
+    ]
+  },
+  "assessment": "No valid legacy timing comparison. SORTBY remains ~232ms and numeric IRR has a 313ms outlier; successful benchmark execution is not responsiveness acceptance."
+}

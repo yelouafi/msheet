@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { visualizer } from "rollup-plugin-visualizer";
 
 const codeSplittingGroups = [
-  {name: "grid-renderer", test: /[/\\]packages[/\\]renderer[/\\]/, priority: 10, includeDependenciesRecursively: false},
+  {name: "grid-renderer", test: /[/\\]packages[/\\]renderer[/\\]/, priority: 10},
   // Keep stable UI dictionaries together so they compress and cache independently.
   {
     name: "ui-locales",

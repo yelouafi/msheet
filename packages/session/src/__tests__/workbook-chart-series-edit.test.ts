@@ -66,7 +66,7 @@ it("rejects invalid, stale, editing and protected edits without altering the wor
   const session = await fixture(true);
   for (const command of [
     {kind: "session.removeChartSeries" as const, ...target(session), seriesIndex: 1},
-    {kind: "session.setChartSeriesRange" as const, ...target(session), seriesIndex: 1, role: "values" as const, source: null},
+    {kind: "session.setChartSeriesRange" as const, ...target(session), seriesIndex: 1, role: "values" as const, source: {sheetId, range: range(0, 0, 2, 2)}},
     {kind: "session.addChartSeries" as const, ...target(session), source: {sheetId, range: range(0, 0, 2, 2)}},
     {kind: "session.setChartSeriesName" as const, ...target(session), seriesIndex: 1, input: {kind: "cell" as const, source: {sheetId: "missing", cell: {row: 0, col: 0}}}},
   ]) {

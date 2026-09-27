@@ -62,7 +62,7 @@ export function ColorPickerButton({
   moreColorsInputTestId: string;
   color: string | undefined;
   defaultColor: string;
-  customColors: string[];
+  customColors: readonly string[];
   icon: ReactNode;
   placement?: "bottom" | "top";
   onChange: (color: string | undefined) => ColorPickerChangeResult;

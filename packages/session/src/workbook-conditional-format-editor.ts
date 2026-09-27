@@ -16,8 +16,8 @@ import {
   formatConditionalFormatRanges,
 } from "./conditional-format-ranges";
 import {startConditionalFormulaReferenceEdit} from "./conditional-format-formulas";
-import type {SpreadsheetConditionalFormatRuleCommand} from "./conditional-format-session";
-import type {SpreadsheetReferenceHighlightCommand} from "./reference-highlight-session";
+import type {ConditionalFormatRuleCommand, ConditionalFormatPanelReadModel} from "./conditional-format-types";
+import type {WorkbookConditionalFormatReferenceDraft} from "./workbook-reference-highlights";
 import type {WorkbookSession, WorkbookSessionSnapshot} from "./workbook-session";
 
 /** A panel retains its rule-owning worksheet while selection visits other sheets
@@ -41,14 +41,17 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
   };
   const mutableRanges = (ranges: readonly Readonly<CellRange>[]) => ranges.map(range => ({start: {...range.start}, end: {...range.end}}));
   const execute = async (command: WorkbookCommand) => {
+    const submittedClipboard = session.snapshot().clipboard;
     const result = await session.execute(command);
     if (result.status === "rejected") throw new Error(result.message);
+    if (!disposed && result.status === "committed" && command.kind.startsWith("conditionalFormat.")
+      && session.snapshot().clipboard === submittedClipboard) session.dismissClipboardOverlay();
     return true;
   };
   return {
     sheetId,
     read,
-    readPanel: () => {const model = read(); return model ? {
+    readPanel: (): (ConditionalFormatPanelReadModel & {enabled: boolean}) | null => {const model = read(); return model ? {
       enabled: model.enabled, allRules: model.rules.map(row => row.rule), customColors: model.customColors,
       formatSettings: model.formatSettings, pivotScopeOption: model.pivotScopeOption, rangeSeparator: model.rangeSeparator,
     } : null;},
@@ -83,17 +86,14 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
         ? buildFormulaReferenceLabel(range.start, refSheetId, context)
         : buildFormulaRangeReferenceLabel(range.start, range.end, refSheetId, context)).join(separator + " ");
     },
-    dispatchReferenceHighlightCommand: (command: SpreadsheetReferenceHighlightCommand) => {
-      if (command.kind === "clearReferenceHighlightSource") {session.setConditionalFormatReference(null); return true;}
-      if (command.source.kind !== "conditionalFormat") return false;
-      const origin = {sheetId, cell: selection.activeCell};
-      session.setConditionalFormatReference(command.source.target === "applyRange"
-        ? {...origin, target: "applyRange", ranges: command.source.ranges ?? []}
-        : {...origin, target: "formulaInput", input: command.source.input});
-      return true;
+    setReferenceHighlight: (draft: WorkbookConditionalFormatReferenceDraft | null) => {
+      if (disposed) return;
+      if (draft === null) {session.setConditionalFormatReference(null); return;}
+      const snapshot = captured();
+      session.setConditionalFormatReference({...draft, sheetId, cell: snapshot.selection.activeCell});
     },
     rememberColor: (color: string) => execute({kind: "workbook.rememberColor", color}),
-    dispatchRuleCommand: (command: SpreadsheetConditionalFormatRuleCommand): Promise<boolean> => {
+    dispatchRuleCommand: (command: ConditionalFormatRuleCommand): Promise<boolean> => {
       const snapshot = captured(), model = read();
       if (!model) return Promise.resolve(false);
       switch (command.kind) {
@@ -109,10 +109,12 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
         case "clearSelectedConditionalFormatRules": return execute(model.clearSelected.command);
         default: {
           const ruleId = "ruleId" in command ? command.ruleId : undefined;
+          const existing = ruleId === undefined ? undefined : model.rules.find(row => row.rule.id === ruleId)?.rule;
           const condition = "condition" in command ? command.condition
             : {type: "cellValue" as const, operator: "greaterThan" as const, value: command.value};
           return execute(createWorkbookConditionalFormatCommand(snapshot, {condition, format: command.format,
-            ranges: command.scope ? [] : command.ranges, stopIfTrue: command.stopIfTrue, scope: command.scope}, ruleId));
+            ranges: command.scope ? [] : command.ranges ?? existing?.ranges,
+            stopIfTrue: command.stopIfTrue ?? existing?.stopIfTrue, scope: command.scope}, ruleId));
         }
       }
     },

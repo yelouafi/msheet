@@ -17,7 +17,7 @@ type ReferenceInputTarget = ConditionalFormatReferenceTarget;
 
 export interface ConditionalFormatRuleFormValues {
   colorScaleStops: "2" | "3";
-  customColors: string[];
+  customColors: readonly string[];
   dataBarAxisColor: string;
   dataBarColor: string;
   dataBarNegativeColor: string;

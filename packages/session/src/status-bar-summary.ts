@@ -1,6 +1,13 @@
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
 
+export interface SpreadsheetStatusBarReadModel {
+  /** True when producing exact summaries would exceed the bounded scan budget. */
+  limitReached?: boolean;
+  mode: "edit" | "ready";
+  selection: SpreadsheetStatusBarSelectionReadModel | null;
+}
+
 export interface SpreadsheetStatusBarSelectionReadModel {
   average: number | null;
   countNonBlank: number;

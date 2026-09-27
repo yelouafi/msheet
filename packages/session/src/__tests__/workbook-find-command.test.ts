@@ -17,9 +17,11 @@ it("replaces and advances in one publication, while retaining later observer nav
 it("routes read/list selection commands and does not advance a replacement after newer navigation", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   await session.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 1, input: "old"}, {row: 2, col: 2, input: "old"}]});
+  session.goTo("A1"); const recents = session.snapshot().recentGoToTargets;
   const all = await executeWorkbookFindCommand(session, {kind: "findAll", options: {query: "old"}});
   if (!all.ok) throw new Error("Expected matches");
   expect(await executeWorkbookFindCommand(session, {kind: "selectFindMatch", match: all.matches[0]})).toBe(true);
+  expect(session.snapshot().recentGoToTargets).toBe(recents);
   const pending = executeWorkbookFindCommand(session, {kind: "replaceMatch", match: all.matches[0], options: {query: "old", replacement: "new"}});
   session.goTo("J10"); expect(await pending).toMatchObject({ok: true});
   expect(session.snapshot().selection.activeCell).toEqual({row: 9, col: 9});

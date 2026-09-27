@@ -31,6 +31,13 @@ it("revokes writes when finalization is requested and resumes captured net edits
   for (let row = 0; row < 400; row++) {
     expect(readStoredCell(step.value.cells, row, 0)).toEqual(row % 2 === 0
       ? {present: false} : {present: true, value: {text: "replacement"}});
+    const change = step.value.changes[row]!;
+    expect(change).toEqual({row, col: 0, before: {present: true, value: {text: String(row)}},
+      after: row % 2 === 0 ? {present: false} : {present: true, value: {text: "replacement"}}});
+    expect(Object.isFrozen(change)).toBe(true);
+    expect(Object.isFrozen(change.before)).toBe(true);
+    expect(Object.isFrozen(change.after)).toBe(true);
+    expect(Reflect.set(change.after, "present", false)).toBe(false);
   }
   expect(Object.isFrozen(step.value)).toBe(true);
   expect(Object.isFrozen(step.value.changes)).toBe(true);

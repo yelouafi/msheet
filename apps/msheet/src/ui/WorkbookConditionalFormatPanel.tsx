@@ -1,5 +1,5 @@
 import {useFocusedExternalModel} from "./use-focused-external-model";
-import {useEffect, useMemo, useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {createWorkbookConditionalFormatEditor, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {ConditionalFormatPanelContent, type ConditionalFormatPanelContentProps} from "./ConditionalFormatPanelContent";
@@ -15,15 +15,10 @@ export function WorkbookConditionalFormatPanel({session, displayLanguage, onClos
     const next = createWorkbookConditionalFormatEditor(session); setEditor(next);
     return () => {active.current = false; lifetime.current++; next.dispose();};
   }, [session]);
-  const conditionalFormatSession = useMemo(() => editor ? {
-    ...editor,
-    createSetReferenceHighlightCommand: (source: import("./spreadsheet-ui-session").SpreadsheetReferenceHighlightSource) => ({kind: "setReferenceHighlightSource" as const, source}),
-    clearReferenceHighlightCommand: {kind: "clearReferenceHighlightSource" as const, sourceKind: "conditionalFormat" as const},
-  } : undefined, [editor]);
   const model = useFocusedExternalModel(session.subscribe, () => editor?.readPanel() ?? null);
   const unavailable = editor && !model;
   useEffect(() => {if (unavailable) onClose();}, [unavailable, onClose]);
-  if (!editor || !conditionalFormatSession || unavailable) return null;
+  if (!editor || unavailable) return null;
   if (!model) return null;
   const run = async (operation: () => Promise<boolean>) => {
     if (busy.current) return false;
@@ -48,10 +43,10 @@ export function WorkbookConditionalFormatPanel({session, displayLanguage, onClos
   };
   return <ConditionalFormatPanelContent onClose={onClose} onCollapse={onCollapse} displayLanguage={displayLanguage}
     enabled={model.enabled} pending={pending} error={error}
-    panelModel={{viewModel: {allRules: model.allRules, customColors: [...model.customColors],
+    panelModel={{readModel: {allRules: model.allRules, customColors: [...model.customColors],
       formatSettings: model.formatSettings, pivotScopeOption: model.pivotScopeOption, rangeSeparator: model.rangeSeparator}}}
     selectionStore={editor}
-    conditionalFormatSession={conditionalFormatSession}
+    conditionalFormatSession={editor}
     ruleCommandModel={{actions, customColorCommands:{
       createRememberCustomColorCommand: color => ({kind: "rememberCustomColor", color}),
       dispatchCommand: command => {void run(() => editor.rememberColor(command.color)); return true;},

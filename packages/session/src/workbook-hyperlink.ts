@@ -3,7 +3,7 @@ import {getNamedRangeStorageKey, getVisibleNamedRanges} from "@msheet/core/named
 import {resolveMergeAnchor} from "@msheet/core/merges";
 import {ownData} from "@msheet/core/owned-data";
 import type {CellHyperlink, WorkbookCommand} from "@msheet/workbook-runtime";
-import type {SpreadsheetHyperlinkAuthoringDraft, SpreadsheetHyperlinkErrorCode} from "./hyperlink-session";
+import type {HyperlinkAuthoringDraft, HyperlinkErrorCode} from "./hyperlink-types";
 import {isSupportedExternalHyperlinkUrl, normalizeAuthoredHttpUrl} from "./hyperlink-url";
 import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
@@ -15,7 +15,7 @@ export interface WorkbookHyperlinkCommand {
   readonly col: number;
   readonly expectedRevision: number;
   /** Null removes the annotation without changing cell content. */
-  readonly draft: Readonly<SpreadsheetHyperlinkAuthoringDraft> | null;
+  readonly draft: Readonly<HyperlinkAuthoringDraft> | null;
 }
 const quoteSheet = (name: string) => `'${name.replace(/'/g, "''")}'`;
 const rangeLabel = (link: Extract<CellHyperlink, {kind: "range"}>) => {
@@ -26,9 +26,9 @@ const rangeLabel = (link: Extract<CellHyperlink, {kind: "range"}>) => {
 };
 const externalUrl = (link: Extract<CellHyperlink, {kind: "external"}>) => link.location
   ? `${link.target.replace(/#.*$/, "")}#${link.location.replace(/^#/, "")}` : link.target;
-const fail = (code: SpreadsheetHyperlinkErrorCode) => ({ok: false as const, code});
+const fail = (code: HyperlinkErrorCode) => ({ok: false as const, code});
 
-function resolveDraft(snapshot: WorkbookSessionSnapshot, draft: Readonly<SpreadsheetHyperlinkAuthoringDraft>) {
+function resolveDraft(snapshot: WorkbookSessionSnapshot, draft: Readonly<HyperlinkAuthoringDraft>) {
   const text = draft.targetText.trim(), workbook = snapshot.workbook;
   if (draft.targetKind !== "sheet" && !text) return fail("missingTarget");
   let hyperlink: CellHyperlink, fallback = text;
@@ -81,10 +81,10 @@ function resolveDraft(snapshot: WorkbookSessionSnapshot, draft: Readonly<Spreads
   return {ok: true as const, displayText, hyperlink: {...hyperlink, display: displayText, ...(tooltip ? {tooltip} : {})}};
 }
 
-export function getWorkbookHyperlinkReadModel(snapshot: WorkbookSessionSnapshot, draftInput?: Readonly<SpreadsheetHyperlinkAuthoringDraft>) {
+export function getWorkbookHyperlinkReadModel(snapshot: WorkbookSessionSnapshot, draftInput?: Readonly<HyperlinkAuthoringDraft>) {
   const workbook = snapshot.workbook, sheetId = snapshot.activeSheetId, sheet = workbook.sheet(sheetId);
   const cell = resolveMergeAnchor(sheet, snapshot.selection.activeCell), stored = workbook.cell(sheetId, cell), link = stored?.hyperlink;
-  const draft: SpreadsheetHyperlinkAuthoringDraft = draftInput ? {...draftInput} : {
+  const draft: HyperlinkAuthoringDraft = draftInput ? {...draftInput} : {
     displayText: stored?.input || link?.display || "", sheetId: link?.kind === "range" ? link.sheetId : sheetId,
     targetKind: link?.kind === "range" ? "range" : link?.kind === "namedRange" ? "namedRange"
       : link?.kind === "external" && link.target.toLowerCase().startsWith("mailto:") ? "email" : "url",
@@ -126,10 +126,15 @@ export function prepareWorkbookHyperlink(snapshot: WorkbookSessionSnapshot, comm
 }
 
 /** External destinations are data for a browser effect; internal targets stay semantic. */
-export function getWorkbookHyperlinkDestination(snapshot: WorkbookSessionSnapshot) {
+export function getWorkbookHyperlinkDestination(snapshot: WorkbookSessionSnapshot, sourceTarget?: {readonly sheetId: string; readonly cell: {readonly row: number; readonly col: number}}) {
   if (snapshot.editing) return fail("editing");
-  const workbook = snapshot.workbook, sheetId = snapshot.activeSheetId;
-  const cell = resolveMergeAnchor(workbook.sheet(sheetId), snapshot.selection.activeCell);
+  const workbook = snapshot.workbook, sheetId = sourceTarget?.sheetId ?? snapshot.activeSheetId;
+  const sheetInfo = workbook.sheets.find(sheet => sheet.id === sheetId && sheet.visibility === "visible");
+  if (!sheetInfo) return fail("unknownSheet");
+  const requested = sourceTarget?.cell ?? snapshot.selection.activeCell;
+  if (!Number.isSafeInteger(requested.row) || !Number.isSafeInteger(requested.col)
+    || requested.row < 0 || requested.col < 0 || requested.row >= sheetInfo.rows || requested.col >= sheetInfo.columns) return fail("invalidReference");
+  const cell = resolveMergeAnchor(workbook.sheet(sheetId), requested);
   const link = workbook.cell(sheetId, cell)?.hyperlink;
   if (!link) return fail("noHyperlink");
   if (link.kind === "external") {
@@ -168,3 +173,5 @@ export function getWorkbookHyperlinkDestination(snapshot: WorkbookSessionSnapsho
   if (!workbook.sheets.some(sheet => sheet.id === target.sheetId && sheet.visibility === "visible")) return fail("unknownSheet");
   return ownData({ok: true as const, kind: "internal" as const, sheetId: target.sheetId, selection: {activeCell: target.range.start, ranges: [target.range]}});
 }
+
+export type WorkbookHyperlinkReadModel = ReturnType<typeof getWorkbookHyperlinkReadModel>;

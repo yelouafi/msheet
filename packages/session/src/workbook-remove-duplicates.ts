@@ -4,6 +4,8 @@ import {ownData} from "@msheet/core/owned-data";
 import {CalculationLimitError, type SingleWorkbookCommand} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
+export const MAX_WORKBOOK_DUPLICATE_CLEANUP_CELLS = 100_000;
+
 export interface WorkbookRemoveDuplicatesInput {
   readonly hasHeaders: boolean;
   readonly columnIndexes: readonly number[];
@@ -27,13 +29,13 @@ function readSource(snapshot: WorkbookSessionSnapshot) {
   if (!table && snapshot.selection.ranges.length !== 1) errorCode ??= "invalidSelection";
   try {
     if (!errorCode && !table && range && range.start.row === range.end.row && range.start.col === range.end.col) {
-      const found = workbook.currentRegionWithinCellLimit(sheetId, active, 100_000);
+      const found = workbook.currentRegionWithinCellLimit(sheetId, active, MAX_WORKBOOK_DUPLICATE_CLEANUP_CELLS);
       if (found.exceededCellLimit) errorCode ??= "sourceTooLarge";
       else range = found.range ?? range;
     }
   } catch (error) {if (error instanceof CalculationLimitError) errorCode ??= "sourceTooLarge"; else throw error;}
   const bounds = normalizeBounds(range), width = bounds.bottomRight.col - bounds.topLeft.col + 1;
-  const exceedsAreaLimit = width * (bounds.bottomRight.row - bounds.topLeft.row + 1) > 100_000;
+  const exceedsAreaLimit = width * (bounds.bottomRight.row - bounds.topLeft.row + 1) > MAX_WORKBOOK_DUPLICATE_CLEANUP_CELLS;
   if (exceedsAreaLimit) errorCode ??= "sourceTooLarge";
   const sheet = workbook.sheet(sheetId);
   if (sheet.protection) errorCode ??= "structuredRange";

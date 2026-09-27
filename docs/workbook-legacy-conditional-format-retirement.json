@@ -1,0 +1,82 @@
+{
+  "increment": 698,
+  "source": "packages/session/src/conditional-format-session.ts",
+  "sourceSha256": "264a36e1ad92cd7404ecc3868edbbcbddd6d4e00e0b803386b3d182402b646a9",
+  "sourceLines": 130,
+  "fixtureSetupChanges": [
+    {
+      "file": "packages/session/src/__tests__/paste-special-session.test.ts",
+      "original": "session.conditionalFormats.addRule(\n      { type: \"formula\", formula: \"=B1=\\\"B\\\"\" },\n      { textColor: \"#123456\" },\n    )",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: { type: \"formula\", formula: \"=B1=\\\"B\\\"\" }, format: { textColor: \"#123456\" }, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addRule(\n      { type: \"formula\", formula: \"=B1=\\\"B\\\"\" },\n      { textColor: \"#123456\" },\n    )).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/paste-special-session.test.ts",
+      "original": "session.conditionalFormats.addRule(\n      { type: \"formula\", formula: \"=A1>0\" },\n      { bgColor: \"#ffee88\" },\n    )",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: { type: \"formula\", formula: \"=A1>0\" }, format: { bgColor: \"#ffee88\" }, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addRule(\n      { type: \"formula\", formula: \"=A1>0\" },\n      { bgColor: \"#ffee88\" },\n    )).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "original": "session.conditionalFormats.addGreaterThanRule(500, { textColor: \"#0b8043\" })",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: {type: \"cellValue\", operator: \"greaterThan\", value: 500}, format: { textColor: \"#0b8043\" }, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addGreaterThanRule(500, { textColor: \"#0b8043\" })).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "original": "session.conditionalFormats.addGreaterThanRule(500, { textColor: \"#0b8043\" })",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: {type: \"cellValue\", operator: \"greaterThan\", value: 500}, format: { textColor: \"#0b8043\" }, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addGreaterThanRule(500, { textColor: \"#0b8043\" })).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "original": "session.conditionalFormats.addGreaterThanRule(0, {\n      textColor: \"#0b8043\",\n    })",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: {type: \"cellValue\", operator: \"greaterThan\", value: 0}, format: {\n      textColor: \"#0b8043\",\n    }, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addGreaterThanRule(0, {\n      textColor: \"#0b8043\",\n    })).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "original": "session.conditionalFormats.addRule(\n      { type: \"formula\", formula: \"=A1>1\" },\n      { bgColor: \"#fce8e6\" },\n    )",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: { type: \"formula\", formula: \"=A1>1\" }, format: { bgColor: \"#fce8e6\" }, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addRule(\n      { type: \"formula\", formula: \"=A1>1\" },\n      { bgColor: \"#fce8e6\" },\n    )).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "original": "session.conditionalFormats.addRule(\n      {\n        type: \"cellValue\",\n        operator: \"greaterThan\",\n        value: { kind: \"formula\", formula: \"=A1-1\" },\n      },\n      { textColor: \"#123456\" },\n    )",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: {\n        type: \"cellValue\",\n        operator: \"greaterThan\",\n        value: { kind: \"formula\", formula: \"=A1-1\" },\n      }, format: { textColor: \"#123456\" }, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addRule(\n      {\n        type: \"cellValue\",\n        operator: \"greaterThan\",\n        value: { kind: \"formula\", formula: \"=A1-1\" },\n      },\n      { textColor: \"#123456\" },\n    )).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "original": "session.conditionalFormats.addRule(\n      {\n        type: \"iconSet\",\n        iconSet: \"3Arrows\",\n        thresholds: [\n          { type: \"formula\", value: { kind: \"formula\", formula: \"=A1\" } },\n          { type: \"percent\", value: { kind: \"formula\", formula: \"=A1+1\" }, inclusive: false },\n        ],\n      },\n      {},\n    )",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: {\n        type: \"iconSet\",\n        iconSet: \"3Arrows\",\n        thresholds: [\n          { type: \"formula\", value: { kind: \"formula\", formula: \"=A1\" } },\n          { type: \"percent\", value: { kind: \"formula\", formula: \"=A1+1\" }, inclusive: false },\n        ],\n      }, format: {}, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addRule(\n      {\n        type: \"iconSet\",\n        iconSet: \"3Arrows\",\n        thresholds: [\n          { type: \"formula\", value: { kind: \"formula\", formula: \"=A1\" } },\n          { type: \"percent\", value: { kind: \"formula\", formula: \"=A1+1\" }, inclusive: false },\n        ],\n      },\n      {},\n    )).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "original": "session.conditionalFormats.addGreaterThanRule(\n      0,\n      { textColor: \"#0b8043\" },\n      [{ start: { row: 4, col: 3 }, end: { row: 5, col: 3 } }],\n    )",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: {type: \"cellValue\", operator: \"greaterThan\", value: 0}, format: { textColor: \"#0b8043\" }, ranges: [{ start: { row: 4, col: 3 }, end: { row: 5, col: 3 } }]}) !== null",
+      "context": "expect(session.conditionalFormats.addGreaterThanRule(\n      0,\n      { textColor: \"#0b8043\" },\n      [{ start: { row: 4, col: 3 }, end: { row: 5, col: 3 } }],\n    )).toBe(true);"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "original": "session.conditionalFormats.addGreaterThanRule(5, { bgColor: \"#fce8e6\" })",
+      "replacement": "engine.addConditionalFormatRule(sheetId, {condition: {type: \"cellValue\", operator: \"greaterThan\", value: 5}, format: { bgColor: \"#fce8e6\" }, ranges: session.getState().selection.ranges}) !== null",
+      "context": "expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: \"#fce8e6\" })).toBe(true);"
+    }
+  ],
+  "notes": [
+    "Remaining calls only prepare conditional rules for legacy clipboard/clearing tests; all downstream assertions retained.",
+    "Fixtures use their already-present engine directly, like neighboring validation setup. This removes only the retired session creation wrapper.",
+    "Rule creation/evaluation/history/structure/read models were migrated in increments 688\u2013697; no production replacement shim introduced.",
+    "The legacy workbook and other session facets remain for separately pending retirement.",
+    "Removed orphaned validation/normalization module after moving its unchanged sole remaining predicate beside the legacy clipboard caller."
+  ],
+  "validationModule": {
+    "source": "packages/session/src/conditional-format-validation.ts",
+    "sourceSha256": "9d5966d8ca56c8456d4ee2ae9e204ed59e859fdc1c5b2e44b84d62207f2a3fb7",
+    "sourceLines": 209,
+    "retainedPredicate": "function isConditionalFormatFormulaOperand(\n  operand: unknown,\n): operand is ConditionalFormatFormulaOperand {\n  return (\n    typeof operand === \"object\"\n    && operand !== null\n    && (operand as { kind?: unknown }).kind === \"formula\"\n    && typeof (operand as { formula?: unknown }).formula === \"string\"\n  );\n}\n",
+    "destination": "packages/session/src/conditional-format-clipboard.ts"
+  }
+}

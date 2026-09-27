@@ -24,7 +24,7 @@ describe("display format parser", () => {
       "number",
     ]);
     expect(parsed.sections[1]?.parts).toEqual([
-      { kind: "literal", text: "small " },
+      { kind: "literal", text: "small ", raw: '"small "' },
       { kind: "text", raw: "@" },
     ]);
   });
@@ -33,7 +33,7 @@ describe("display format parser", () => {
     const parsed = parseDisplayFormat("\"due \"yyyy-mm-dd [h]:mm:ss");
 
     expect(parsed.sections[0]?.parts).toEqual([
-      { kind: "literal", text: "due " },
+      { kind: "literal", text: "due ", raw: '"due "' },
       { kind: "date", raw: "yyyy" },
       { kind: "literal", text: "-" },
       { kind: "date", raw: "mm" },

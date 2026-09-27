@@ -17,7 +17,7 @@ it("adapts complete immutable series and split references without a legacy engin
     categoryItems: [{name: "Jan"}, {name: "Mar"}], sourceSheetId: sheetId, activeSheetId: sheetId});
   expect(model.series.map(series => [series.index, series.name, series.valuesRangeText, series.nameRangeText])).toEqual([
     [0, "Sales", "B2,B4", "B1"], [1, "Costs", "C2,C4", "C1"]]);
-  expect(model.dataMapping).toBeNull(); expect(Object.isFrozen(model.customColors)).toBe(true);
+  expect(Object.isFrozen(model.customColors)).toBe(true);
   expect(getWorkbookChartPanelReadModel(snapshot, objectId)).toBe(model); expect(session.snapshot()).toBe(snapshot);
   await session.execute({kind: "session.setChartSeriesName", objectId, sheetId, expectedRevision: snapshot.workbook.revision, seriesIndex: 1,
     input: {kind: "text", text: "Manual"}});

@@ -15,13 +15,13 @@ import type {
 } from "./conditional-format-rule-form-contract";
 import { ConditionalFormatSingleReferenceConditionField } from "./conditional-format-single-reference-condition-field";
 import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
-import type { SpreadsheetConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
+import type { ConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
 
 interface ConditionalFormatRuleConditionFieldsProps {
   actions: ConditionalFormatRuleFormActions;
   derived: ConditionalFormatRuleFormDerived;
   referenceEditing: ConditionalFormatRuleFormReferenceEditing;
-  pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
+  pivotScopeOption: ConditionalFormatPivotScopeReadModel | null;
   ruleOptions: ConditionalFormatRuleFormRuleOptions;
   validation: ConditionalFormatRuleFormValidation;
   values: ConditionalFormatRuleFormValues;

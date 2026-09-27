@@ -10,14 +10,13 @@ import { createGridSheetObjectAnchorFromSheetRect } from "./sheet-object-overlay
 const PLACEMENT_GAP = 16;
 
 const PLACEMENT_SIZE = {
-  pivotChart: { height: 340, width: 520 },
   slicer: { height: 280, width: 220 },
   timeline: { height: 190, width: 420 },
 } as const;
 
 type PivotObjectCreateCommand = Extract<
   SpreadsheetSheetObjectCommand,
-  { kind: "createPivotChart" | "createPivotSlicer" | "createPivotTimeline" }
+  { kind: "createPivotSlicer" | "createPivotTimeline" }
 >;
 
 /** Adds renderer-owned dimensions and a collision-free anchor to insert commands. */
@@ -39,9 +38,7 @@ export function withGridSuggestedSheetObjectPlacement(
   };
   const cellRect = getCellLayoutRect(layout, cell);
   if (!cellRect) return command;
-  const size = command.kind === "createPivotChart"
-    ? PLACEMENT_SIZE.pivotChart
-    : command.kind === "createPivotTimeline"
+  const size = command.kind === "createPivotTimeline"
       ? PLACEMENT_SIZE.timeline
       : PLACEMENT_SIZE.slicer;
   const occupied = objects.flatMap((object): LayoutRect[] => {
@@ -71,8 +68,7 @@ export function withGridSuggestedSheetObjectPlacement(
 function isPivotObjectCreateCommand(
   command: SpreadsheetSheetObjectCommand,
 ): command is PivotObjectCreateCommand {
-  return command.kind === "createPivotChart"
-    || command.kind === "createPivotSlicer"
+  return command.kind === "createPivotSlicer"
     || command.kind === "createPivotTimeline";
 }
 

@@ -1,0 +1,44 @@
+{
+  "increment": 672,
+  "source": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+  "sourceSha256": "7ad993c8f9d6b340f86b2a2bd0d13eb55c65eee3b869d4b319bfe38b7e452b4b",
+  "replacement": "packages/session/src/__tests__/workbook-go-to-special-retirement.test.ts",
+  "cases": [
+    {
+      "title": "goes to special current region and last cell targets",
+      "sourceSha256": "0334cea8d73057757e9d16809086ce14c6aa037690180d1d8f7a74dac699d108",
+      "source": "  it(\"goes to special current region and last cell targets\", () => {\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"Region\");\n    engine.setCellInput(sheetId, 0, 1, \"Value\");\n    engine.setCellInput(sheetId, 1, 0, \"North\");\n    engine.setCellInput(sheetId, 1, 1, \"10\");\n    engine.setCellInput(sheetId, 6, 3, \"Tail\");\n\n    session.selection.setActiveCell({ row: 1, col: 1 });\n    expect(session.goTo.goToSpecial(\"currentRegion\")).toMatchObject({\n      ok: true,\n      target: {\n        label: \"A1:B2\",\n        range: {\n          start: { row: 0, col: 0 },\n          end: { row: 1, col: 1 },\n        },\n      },\n    });\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 0, col: 0 },\n      ranges: [{\n        start: { row: 0, col: 0 },\n        end: { row: 1, col: 1 },\n      }],\n    });\n\n    expect(session.goTo.goToSpecial(\"lastCell\")).toMatchObject({\n      ok: true,\n      target: {\n        label: \"D7\",\n        range: {\n          start: { row: 6, col: 3 },\n          end: { row: 6, col: 3 },\n        },\n      },\n    });\n    expect(session.getState().selection.activeCell).toEqual({ row: 6, col: 3 });\n    expect(session.goTo.getRecentTargets()).toEqual([\"D7\", \"A1:B2\"]);\n  });\n"
+    },
+    {
+      "title": "falls back to the active cell for empty current regions",
+      "sourceSha256": "12f61e6f42416bf1c7392f8ac7b027f928efbe44593ecd96c77a72817000de34",
+      "source": "  it(\"falls back to the active cell for empty current regions\", () => {\n    session.selection.setActiveCell({ row: 2, col: 2 });\n\n    expect(session.goTo.goToSpecial(\"currentRegion\")).toMatchObject({\n      ok: true,\n      target: {\n        label: \"C3\",\n        range: {\n          start: { row: 2, col: 2 },\n          end: { row: 2, col: 2 },\n        },\n      },\n    });\n    expect(session.goTo.goToSpecial(\"lastCell\")).toEqual({ ok: false, code: \"noUsedCell\" });\n    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 2 });\n    expect(session.goTo.getRecentTargets()).toEqual([\"C3\"]);\n  });\n\n\n\n"
+    },
+    {
+      "title": "goes to special visible cells within the Excel search scope",
+      "sourceSha256": "1319de3c977aea2aa2281ec9530f81aeac47c95cd882f86f1dfe8211c6940315",
+      "source": "  it(\"goes to special visible cells within the Excel search scope\", () => {\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"Start\");\n    engine.setCellInput(sheetId, 3, 3, \"End\");\n    expect(engine.hideRows(sheetId, 1)).toBe(true);\n    expect(engine.hideColumns(sheetId, 2)).toBe(true);\n    expect(engine.setFilteredRows(sheetId, [3])).toBe(true);\n    session.selection.setActiveCell({ row: 0, col: 0 });\n\n    expect(session.goTo.goToSpecial(\"visibleCellsOnly\")).toMatchObject({\n      ok: true,\n      target: {\n        kind: \"special\",\n        label: \"Visible cells only\",\n        ranges: [\n          { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } },\n          { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },\n          { start: { row: 2, col: 0 }, end: { row: 2, col: 1 } },\n          { start: { row: 2, col: 3 }, end: { row: 2, col: 3 } },\n        ],\n      },\n    });\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 0, col: 0 },\n      ranges: [\n        { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } },\n        { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },\n        { start: { row: 2, col: 0 }, end: { row: 2, col: 1 } },\n        { start: { row: 2, col: 3 }, end: { row: 2, col: 3 } },\n      ],\n    });\n  });\n"
+    },
+    {
+      "title": "goes to coalesced data-validation ranges within the current search scope",
+      "sourceSha256": "ab90ed067c3ca4bc0f64fbe0ad6df17a73e0dd06b443a08a0aeb21b5ac546636",
+      "source": "  it(\"goes to coalesced data-validation ranges within the current search scope\", () => {\n    const sheetId = activeSheetId(session);\n\n    expect(engine.addListDataValidationRule(sheetId, {\n      ranges: [\n        { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },\n        { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },\n      ],\n      values: [\"North\", \"South\"],\n    })).not.toBeNull();\n    expect(engine.addBooleanDataValidationRule(sheetId, {\n      ranges: [{ start: { row: 1, col: 4 }, end: { row: 2, col: 4 } }],\n    })).not.toBeNull();\n    session.selection.setActiveCell({ row: 0, col: 0 });\n\n    expect(session.goTo.goToSpecial(\"dataValidation\")).toMatchObject({\n      ok: true,\n      target: {\n        kind: \"special\",\n        label: \"Data validation\",\n        ranges: [\n          { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },\n          { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },\n        ],\n      },\n    });\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 1, col: 1 },\n      ranges: [\n        { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },\n        { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },\n      ],\n    });\n  });\n"
+    },
+    {
+      "title": "preserves selection when Go To Special finds no data-validation coverage",
+      "sourceSha256": "0be69beed9821f73d5b0a4d896b2648f67eb683f9951c8dfeceee3ea18c673fa",
+      "source": "  it(\"preserves selection when Go To Special finds no data-validation coverage\", () => {\n    session.selection.setRange({ row: 3, col: 2 }, { row: 5, col: 4 });\n\n    expect(session.goTo.goToSpecial(\"dataValidation\")).toEqual({\n      ok: false,\n      code: \"noMatchingCells\",\n    });\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 3, col: 2 },\n      ranges: [{ start: { row: 3, col: 2 }, end: { row: 5, col: 4 } }],\n    });\n  });\n"
+    },
+    {
+      "title": "leaves the current selection untouched when special predicates find no matches",
+      "sourceSha256": "4d06e2098e4b1cb316f07cb66d7fb862c91f329474488aabd1d38b621eb9d1c2",
+      "source": "  it(\"leaves the current selection untouched when special predicates find no matches\", () => {\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"10\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });\n\n    expect(session.goTo.goToSpecial(\"errors\")).toEqual({ ok: false, code: \"noMatchingCells\" });\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 0, col: 0 },\n      ranges: [\n        { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },\n      ],\n    });\n  });\n"
+    }
+  ],
+  "notes": [
+    "All six fixtures exercise the current Go To command dispatcher and assert authoritative session selection.",
+    "Filtered-row fixture uses a real range filter excluding End; its resulting filteredRows is asserted to equal the original legacy fixture.",
+    "Legacy display-label result payload is replaced by session selection and canonical recent targets.",
+    "Legacy Go To facet remains for navigation/name-box/hyperlink consumers; no production behavior is changed."
+  ]
+}

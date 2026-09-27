@@ -1,4 +1,6 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
+vi.mock("@msheet/workbook", () => {throw Error("Delimited text must not load the legacy engine");});
+vi.mock("../SpreadsheetSession", () => {throw Error("Delimited text must use the current session");});
 import {createWorkbookSession} from "../workbook-session";
 
 it("imports into a new active sheet with one undo restoring both document and selection", async () => {
@@ -67,5 +69,37 @@ it("rejects imports when an edit starts before queued execution", async () => {
     expect(await pending).toMatchObject({status: "rejected", code: "editingUnavailable"});
     expect(session.snapshot().workbook).toBe(before);
     expect(session.snapshot().editing).not.toBeNull();
+  } finally {session.dispose();}
+});
+
+
+it("imports all fields into a named sheet while leaving empty fields unmaterialized", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    expect((await session.importRows("Sales Q1", [["Product", "Qty", ""], ["Tea", "3", ""], ["Coffee", "5", "west"]])).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.activeSheetId).toBe("sheet-2"); expect(after.selection.activeCell).toEqual({row: 0, col: 0});
+    expect(after.workbook.sheet("sheet-2").name).toBe("Sales Q1");
+    expect(after.workbook.cell("sheet-2", {row: 0, col: 0})?.input).toBe("Product");
+    expect(after.workbook.cell("sheet-2", {row: 1, col: 1})?.input).toBe("3");
+    expect(after.workbook.cell("sheet-2", {row: 2, col: 2})?.input).toBe("west");
+    expect(after.workbook.cell("sheet-2", {row: 0, col: 2})).toBeUndefined();
+    expect(after.workbook.cells("sheet-2", {start: {row: 0, col: 0}, end: {row: 2, col: 2}})).toHaveLength(7);
+    expect((await session.importRows("Sheet1", [["A"]])).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-3").name).toBe("Sheet1 2");
+  } finally {session.dispose();}
+});
+it("grows a two-by-two grid to import every cell of a three-by-three source", async () => {
+  const session = createWorkbookSession({rows: 2, cols: 2}, () => {});
+  try {
+    const rows = [["A1", "B1", "C1"], ["A2", "B2", "C2"], ["A3", "B3", "C3"]], before = session.snapshot();
+    expect((await session.importRows("Wide Data", rows)).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.workbook.document().defaultGrid).toEqual({rows: 3, cols: 3});
+    for (const [row, values] of rows.entries()) for (const [col, input] of values.entries())
+      expect(after.workbook.cell("sheet-2", {row, col})?.input).toBe(input);
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
   } finally {session.dispose();}
 });

@@ -33,6 +33,9 @@ it("orders Find results by rows or columns and wraps Find Next", async () => {
         });
         expect(subject.snapshot().activeSheetId).toBe(otherSheetId);
         expect(subject.snapshot().selection.activeCell).toEqual({row: 0, col: 1});
+        const beforeMissing = subject.snapshot();
+        expect(subject.findNext({query: "missing", within: "workbook"})).toEqual({ok: false, code: "noMatch"});
+        expect(subject.snapshot()).toBe(beforeMissing);
         expect(subject.snapshot().history).toBe(history);
         expect(subject.snapshot().workbook.document()).toEqual(document);
       }

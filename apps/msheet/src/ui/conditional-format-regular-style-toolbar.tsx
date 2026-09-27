@@ -30,7 +30,7 @@ import { useConditionalFormatUiStrings } from "./conditional-format-ui-language"
 
 interface ConditionalFormatRegularStyleToolbarProps {
   currencySymbol: string;
-  customColors: string[];
+  customColors: readonly string[];
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: string;
   displayFormat: string | undefined;

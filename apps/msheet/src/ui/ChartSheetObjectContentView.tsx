@@ -91,6 +91,7 @@ function PivotChartFieldButtons({
             label: field.label,
             name: model.pivotTableName,
           })}
+          disabled={!field.command}
           data-field-area={field.area}
           data-testid={`pivot-chart-field-${objectId}-${field.id}`}
           className={`pointer-events-auto flex h-6 shrink-0 items-center gap-1 rounded border px-1.5 text-[9px] font-medium ${
@@ -101,7 +102,7 @@ function PivotChartFieldButtons({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
-            dispatchCommand(field.command);
+            if (field.command) dispatchCommand(field.command);
           }}
           title={`${t(`pivotChart.field.${field.area}`)}: ${field.label}`}
         >

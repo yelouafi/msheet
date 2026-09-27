@@ -1,5 +1,6 @@
 import type { CalculationDependencies, CalculationRangeRead } from "../model/calculation-dependencies";
 import { ownData } from "../internal/owned-data";
+import { equalData } from "../internal/equal-data";
 
 /** One evaluation's read collector, with no state or publication authority. */
 export class CalculationReads {
@@ -28,7 +29,9 @@ export class CalculationReads {
     this.#tables.set(JSON.stringify(read), read);
   }
   function(id: string, volatile: boolean): void { this.#functions.set(id, ownData({ id, volatile })); }
-  finish(): CalculationDependencies {
-    return ownData({ visibility: [...this.#visibility.values()], tables: [...this.#tables.values()], occupancy: [...this.#occupancy.values()], functions: [...this.#functions.values()], values: [...this.#values.values()], inputs: [...this.#inputs.values()], names: [...this.#names.values()] });
+  finish(previous?: CalculationDependencies): CalculationDependencies {
+    const reads = { visibility: [...this.#visibility.values()], tables: [...this.#tables.values()], occupancy: [...this.#occupancy.values()], functions: [...this.#functions.values()], values: [...this.#values.values()], inputs: [...this.#inputs.values()], names: [...this.#names.values()] };
+    const retained = previous && ownData(previous);
+    return retained && equalData(retained, reads) ? retained : ownData(reads);
   }
 }

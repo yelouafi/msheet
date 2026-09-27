@@ -99,7 +99,7 @@ function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, sel
     throw error;
   }
 }
-export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source: WorkbookClipboardSource, sheetId: string, start: Readonly<CellCoord>, insertShift?: "down" | "right") {
+export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source: WorkbookClipboardSource, sheetId: string, start: Readonly<CellCoord>, insertShift?: "down" | "right", selection?: Immutable<SelectionState>) {
   const sheet = workbook.sheets.find(sheet => sheet.id === sheetId && sheet.visibility === "visible");
   const model = source.readModel;
   if (insertShift !== undefined && (insertShift !== "down" && insertShift !== "right" || source.captures.length !== 1))
@@ -110,6 +110,27 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
   if (!sheet || ![start.row, start.col, end.row, end.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER - 1)
     || start.row >= sheet.rows || start.col >= sheet.columns)
     return {status: "rejected" as const, code: "invalidPasteTarget", message: "The paste target is no longer available."};
+  // Repeat a contiguous copy only for an exact rectangular selection. Cut and
+  // insert retain their single-destination semantics.
+  if (model.mode === "copy" && !insertShift && source.captures.length === 1 && selection?.ranges.length === 1) {
+    const bounds = normalizeBounds(selection.ranges[0]);
+    const rows = bounds.bottomRight.row - bounds.topLeft.row + 1;
+    const cols = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    const wholeRows = bounds.topLeft.col === 0 && bounds.bottomRight.col === sheet.columns - 1;
+    const wholeColumns = bounds.topLeft.row === 0 && bounds.bottomRight.row === sheet.rows - 1;
+    if (!wholeRows && !wholeColumns && rows >= model.rows && cols >= model.cols
+      && rows % model.rows === 0 && cols % model.cols === 0 && (rows > model.rows || cols > model.cols)) {
+      if (rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / cols)
+        return {status: "rejected" as const, code: "clipboardLimit", message: "Clipboard selection exceeds the paste limit."};
+      const commands = [];
+      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += model.rows)
+        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += model.cols)
+          commands.push({kind: "range.paste" as const, source: source.captures[0], targetSheetId: sheetId, targetStart: {row, col}});
+      return {status: "prepared" as const, command: {kind: "workbook.batch" as const, commands},
+        target: {activeSheetId: sheetId, selection: {activeCell: bounds.topLeft,
+          ranges: [{start: bounds.topLeft, end: bounds.bottomRight}]}}};
+    }
+  }
   const offset = (cell: Readonly<CellCoord>) => ({row: start.row + cell.row - model.range.start.row,
     col: start.col + cell.col - model.range.start.col});
   const commands = source.captures.map(capture => ({kind: "range.paste" as const, source: capture,

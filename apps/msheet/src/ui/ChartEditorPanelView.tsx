@@ -22,7 +22,6 @@ import type {
   ChartSourceOrientation,
   SelectionRange,
   WorkbookChartPanelReadModel,
-  SpreadsheetChartSourceHighlightRange,
 } from "./spreadsheet-ui-session";
 import { ColorPickerButton } from "./ColorPickerButton";
 import {
@@ -134,8 +133,13 @@ export function ChartEditorPanelView({
   useEffect(() => {
     if (!viewModel) return;
     setLastViewModel(viewModel);
-    setTitleDraft(viewModel.title);
   }, [viewModel]);
+  // Pending commands and unrelated workbook changes publish fresh read models.
+  // They must not reset an in-progress title or submit an old title on blur.
+  const titleObjectId = viewModel?.objectId, savedTitle = viewModel?.title;
+  useEffect(() => {
+    if (titleObjectId !== undefined && savedTitle !== undefined) setTitleDraft(savedTitle);
+  }, [titleObjectId, savedTitle]);
 
   // A chart without a data source starts with range picking armed so the
   // first thing the user does is select their data.
@@ -149,54 +153,15 @@ export function ChartEditorPanelView({
   // Highlight the range being edited (dashed, in the color of what it feeds),
   // or every chart range at once: series values in the series color, labels in
   // grey.
-  useEffect(() => () => {model.referenceCommands?.highlight?.(null);}, [model.referenceCommands]);
+  useEffect(() => () => {model.referenceCommands.highlight(null);}, [model.referenceCommands]);
   useEffect(() => {
-    if (model.referenceCommands?.highlight) {
-      const target = rangeEdit?.target;
-      model.referenceCommands.highlight(activeViewModel ? {objectId: activeViewModel.objectId,
-        ...(rangeEdit && target ? {draft: {text: rangeEdit.text,
-          sheetId: rangeEdit.pickedSheetId ?? getRangeEditTargetSheetId(target, activeViewModel) ?? activeViewModel.activeSheetId,
-          target: target.kind === "values" ? {kind: target.kind, seriesPosition: target.seriesIndex}
-            : "seriesIndex" in target ? {kind: target.kind, seriesPosition: target.seriesIndex} : target}} : {})} : null);
-      return undefined;
-    }
-    if (!activeViewModel) {
-      actions.clearSourceHighlight();
-      return undefined;
-    }
-
-    if (rangeEdit) {
-      const range = actions.parseSourceRangeText(rangeEdit.text);
-      const sheetId = rangeEdit.pickedSheetId
-        ?? getRangeEditTargetSheetId(rangeEdit.target, activeViewModel)
-        ?? activeViewModel.activeSheetId;
-      actions.setSourceHighlight(
-        range
-          ? [{
-              color: getRangeEditTargetColor(rangeEdit.target, activeViewModel, pending),
-              range,
-              sheetId,
-            }]
-          : [],
-        "dashed",
-        true,
-      );
-      return () => {
-        actions.clearSourceHighlight();
-      };
-    }
-
-    const ranges = buildChartHighlightRanges(activeViewModel, actions.parseSourceRangeText);
-    if (ranges.length === 0) {
-      actions.clearSourceHighlight();
-      return undefined;
-    }
-
-    actions.setSourceHighlight(ranges, "solid", false);
-    return () => {
-      actions.clearSourceHighlight();
-    };
-  }, [actions, activeViewModel, model.referenceCommands, pending, rangeEdit]);
+    const target = rangeEdit?.target;
+    model.referenceCommands.highlight(activeViewModel ? {objectId: activeViewModel.objectId,
+      ...(rangeEdit && target ? {draft: {text: rangeEdit.text,
+        sheetId: rangeEdit.pickedSheetId ?? getRangeEditTargetSheetId(target, activeViewModel) ?? activeViewModel.activeSheetId,
+        target: target.kind === "values" ? {kind: target.kind, seriesPosition: target.seriesIndex}
+          : "seriesIndex" in target ? {kind: target.kind, seriesPosition: target.seriesIndex} : target}} : {})} : null);
+  }, [activeViewModel, model.referenceCommands, rangeEdit]);
 
   // While picking, mirror the live grid selection into the edited field.
   useEffect(() => {
@@ -292,117 +257,16 @@ export function ChartEditorPanelView({
 
     const raw = edit.text.trim();
     const target = edit.target;
-    if (model.referenceCommands) {
-      const adding = target.kind === "values" && target.seriesIndex === "new";
-      return settle(() => model.referenceCommands!.submit({objectId: activeViewModel.objectId,
-        sheetId: edit.pickedSheetId ?? getRangeEditTargetSheetId(target, activeViewModel) ?? activeViewModel.activeSheetId,
-        text: raw, target: target.kind === "values" ? {kind: target.kind, seriesPosition: target.seriesIndex}
-          : "seriesIndex" in target ? {kind: target.kind, seriesPosition: target.seriesIndex} : target,
-        ...(adding ? {newSeries: {name: pending?.name.trim() || undefined,
-          color: pending?.color ?? activeViewModel.seriesColorPalette[0] ?? "#4285f4"}} : {})}), () => {
-          if (adding) {setPending(null); setExpandedSeries(activeViewModel.series.length);}
-          return succeed();
-        });
-    }
-    switch (target.kind) {
-      case "source": {
-        const range = actions.parseSourceRangeText(raw);
-        if (!range) return fail();
-        return settle(() => actions.setSourceRange(
-          activeViewModel.objectId,
-          range,
-          edit.pickedSheetId ?? undefined,
-        ));
-      }
-      case "category": {
-        if (!raw) {
-          return settle(() => actions.setCategorySource(activeViewModel.objectId, undefined));
-        }
-        const range = actions.parseSourceRangeText(raw);
-        if (!range || !isOneDimensionalRange(range)) return fail();
-        return settle(() => actions.setCategorySource(activeViewModel.objectId, {
-          range,
-          sheetId: edit.pickedSheetId
-            ?? activeViewModel.sourceSheetId
-            ?? activeViewModel.activeSheetId,
-        }));
-      }
-      case "values": {
-        const range = actions.parseSourceRangeText(raw);
-        if (!range || !isOneDimensionalRange(range)) return fail();
-        if (target.seriesIndex === "new") {
-          return settle(() => actions.addSeries(
-            activeViewModel.objectId,
-            {
-              range,
-              sheetId: edit.pickedSheetId
-                ?? activeViewModel.sourceSheetId
-                ?? activeViewModel.activeSheetId,
-            },
-            {
-              color: pending?.color
-                ?? activeViewModel.seriesColorPalette[0]
-                ?? "#4285f4",
-              name: pending?.name.trim() || undefined,
-            },
-          ), () => {
-            setPending(null);
-            setExpandedSeries(activeViewModel.series.length);
-            return succeed();
-          });
-        }
-        const seriesIndex = target.seriesIndex;
-        const existing = activeViewModel.series[seriesIndex];
-        if (!existing) return fail();
-        return settle(() => actions.setSeriesRange(
-          activeViewModel.objectId,
-          seriesIndex,
-          "values",
-          {
-            range,
-            sheetId: edit.pickedSheetId ?? existing.valuesSheetId,
-          },
-        ));
-      }
-      case "xValues":
-      case "bubbleSizes": {
-        const range = raw ? actions.parseSourceRangeText(raw) : null;
-        if (raw && (!range || !isOneDimensionalRange(range))) return fail();
-        const existing = activeViewModel.series[target.seriesIndex];
-        if (!existing) return fail();
-        const sheetId = target.kind === "xValues"
-          ? existing.xValuesSheetId
-          : existing.bubbleSizeSheetId;
-        return settle(() => actions.setSeriesRange(
-          activeViewModel.objectId,
-          target.seriesIndex,
-          target.kind,
-          range
-            ? {
-                range,
-                sheetId: edit.pickedSheetId ?? sheetId,
-              }
-            : undefined,
-        ));
-      }
-      case "nameCell": {
-        const range = actions.parseSourceRangeText(raw);
-        if (!range) return fail();
-        const existing = activeViewModel.series[target.seriesIndex];
-        if (!existing) return fail();
-        return settle(() => actions.setSeriesName(
-          activeViewModel.objectId,
-          target.seriesIndex,
-          {
-            kind: "cell",
-            source: {
-              cell: { ...range.start },
-              sheetId: edit.pickedSheetId ?? existing.nameSheetId,
-            },
-          },
-        ));
-      }
-    }
+    const adding = target.kind === "values" && target.seriesIndex === "new";
+    return settle(() => model.referenceCommands.submit({objectId: activeViewModel.objectId,
+      sheetId: edit.pickedSheetId ?? getRangeEditTargetSheetId(target, activeViewModel) ?? activeViewModel.activeSheetId,
+      text: raw, target: target.kind === "values" ? {kind: target.kind, seriesPosition: target.seriesIndex}
+        : "seriesIndex" in target ? {kind: target.kind, seriesPosition: target.seriesIndex} : target,
+      ...(adding ? {newSeries: {name: pending?.name.trim() || undefined,
+        color: pending?.color ?? activeViewModel.seriesColorPalette[0] ?? "#4285f4"}} : {})}), () => {
+        if (adding) {setPending(null); setExpandedSeries(activeViewModel.series.length);}
+        return succeed();
+      });
   };
 
   const cancelRangeEdit = () => {
@@ -518,7 +382,7 @@ export function ChartEditorPanelView({
   const closePanel = () => {
     rangeCommitRef.current = null;
     setRangeCommitPending(false);
-    actions.clearSourceHighlight();
+    model.referenceCommands.highlight(null);
     actions.close();
     returnFocusToGrid();
   };
@@ -836,11 +700,7 @@ export function ChartEditorPanelView({
               className="self-start rounded border border-blue-300 bg-white px-2 py-1 text-[11px] font-medium text-blue-800 hover:bg-blue-100"
               data-testid="pivot-chart-convert"
               disabled={activeViewModel.canConvertPivotChart === false}
-              onClick={() => actions.dispatchCommand({
-                kind: "updateChartSpec",
-                objectId: activeViewModel.objectId,
-                spec: { pivotChart: false },
-              })}
+              onClick={() => actions.convertPivotChart(activeViewModel.objectId)}
             >
               {t("chartEditor.convertPivotChart")}
             </button>
@@ -1679,15 +1539,6 @@ function getSelectionSnapshotKey(
   });
 }
 
-function isOneDimensionalRange(range: SelectionRange): boolean {
-  const rowCount = Math.abs(range.end.row - range.start.row) + 1;
-  const colCount = Math.abs(range.end.col - range.start.col) + 1;
-  return !(rowCount > 1 && colCount > 1);
-}
-
-const CHART_PRIMARY_HIGHLIGHT_COLOR = "#1a73e8";
-const CHART_LABEL_HIGHLIGHT_COLOR = "#6b7280";
-
 function getRangeEditTargetSheetId(
   target: RangeEditTarget,
   model: WorkbookChartPanelReadModel,
@@ -1708,86 +1559,6 @@ function getRangeEditTargetSheetId(
     case "nameCell":
       return model.series[target.seriesIndex]?.nameSheetId ?? null;
   }
-}
-
-function getRangeEditTargetColor(
-  target: RangeEditTarget,
-  model: WorkbookChartPanelReadModel,
-  pending: PendingSeries | null,
-): string {
-  switch (target.kind) {
-    case "source":
-      return CHART_PRIMARY_HIGHLIGHT_COLOR;
-    case "category":
-      return CHART_LABEL_HIGHLIGHT_COLOR;
-    case "values":
-      return target.seriesIndex === "new"
-        ? pending?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR
-        : model.series[target.seriesIndex]?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR;
-    case "xValues":
-    case "bubbleSizes":
-    case "nameCell":
-      return model.series[target.seriesIndex]?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR;
-  }
-}
-
-function buildChartHighlightRanges(
-  model: WorkbookChartPanelReadModel,
-  parseRange: (text: string) => SelectionRange | null,
-): SpreadsheetChartSourceHighlightRange[] {
-  const ranges: SpreadsheetChartSourceHighlightRange[] = [];
-  if (model.categoryRange) {
-    ranges.push({
-      color: CHART_LABEL_HIGHLIGHT_COLOR,
-      range: model.categoryRange,
-      sheetId: model.categorySheetId ?? model.sourceSheetId ?? model.activeSheetId,
-    });
-  } else if (model.dataMapping?.hasCategoryLabels && model.sourceSheetId) {
-    const cells = model.dataMapping.categoryLabels.flatMap((label) => (
-      label.cell ? [label.cell] : []
-    ));
-    const first = cells[0];
-    const last = cells[cells.length - 1];
-    if (first && last) {
-      ranges.push({
-        color: CHART_LABEL_HIGHLIGHT_COLOR,
-        range: { start: { ...first }, end: { ...last } },
-        sheetId: model.sourceSheetId,
-      });
-    }
-  }
-  for (const series of model.series) {
-    if (series.nameRangeText) {
-      const nameRange = parseRange(series.nameRangeText);
-      if (nameRange) {
-        ranges.push({ color: series.color, range: nameRange, sheetId: series.nameSheetId });
-      }
-    }
-    const valuesRange = parseRange(series.valuesRangeText);
-    if (valuesRange) {
-      ranges.push({ color: series.color, range: valuesRange, sheetId: series.valuesSheetId });
-    }
-    const xValuesRange = parseRange(series.xValuesRangeText);
-    if (xValuesRange) {
-      ranges.push({ color: series.color, range: xValuesRange, sheetId: series.xValuesSheetId });
-    }
-    const bubbleSizeRange = parseRange(series.bubbleSizeRangeText);
-    if (bubbleSizeRange) {
-      ranges.push({
-        color: series.color,
-        range: bubbleSizeRange,
-        sheetId: series.bubbleSizeSheetId,
-      });
-    }
-  }
-  if (ranges.length === 0 && model.sourceRange && model.sourceSheetId) {
-    ranges.push({
-      color: CHART_PRIMARY_HIGHLIGHT_COLOR,
-      range: model.sourceRange,
-      sheetId: model.sourceSheetId,
-    });
-  }
-  return ranges;
 }
 
 function getChartPalettePresetId(palette: readonly string[] | undefined): string {

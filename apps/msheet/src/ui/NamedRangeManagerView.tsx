@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
-  SpreadsheetNamedRangeErrorCode,
-  SpreadsheetNamedRangeItemReadModel,
+  NamedRangeErrorCode,
+  NamedRangeItemReadModel,
 } from "./spreadsheet-ui-session";
 import { ReferenceSelector } from "./ReferenceSelector";
 import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
 import type {UiMessageKey} from "./ui-messages";
-import type {SpreadsheetNamedRangeCommand} from "./spreadsheet-ui-session";
+import type {NamedRangeCommand} from "./spreadsheet-ui-session";
 
 type CommandResult = {readonly ok: true; readonly id?: string; readonly revision?: number} | {readonly ok: false; readonly code: string};
 export interface NamedRangeManagerViewProps<TSelection> {
@@ -17,12 +17,12 @@ export interface NamedRangeManagerViewProps<TSelection> {
     actions: {
       captureSelection: () => TSelection;
       restoreSelection: (snapshot: TSelection) => void;
-      dispatchCommand: (command: SpreadsheetNamedRangeCommand, expectedRevision?: number) => CommandResult | Promise<CommandResult>;
+      dispatchCommand: (command: NamedRangeCommand, expectedRevision?: number) => CommandResult | Promise<CommandResult>;
     };
     viewModel: {
       enabled?: boolean;
       revision?: number;
-      items: readonly (SpreadsheetNamedRangeItemReadModel & {readonly valueUnavailable?: boolean})[];
+      items: readonly NamedRangeItemReadModel[];
       sheets: readonly {readonly id: string; readonly name: string}[];
       selectionReference: string;
     };
@@ -33,7 +33,7 @@ type ScopeDraft = "workbook" | `worksheet:${string}`;
 type NameFilter = "all" | "errors" | "noErrors" | "worksheet" | "workbook" | "defined" | "tables";
 type NameSort = "name" | "value" | "scope" | "reference" | "comment";
 
-const ERROR_KEYS: Record<SpreadsheetNamedRangeErrorCode, UiMessageKey> = {
+const ERROR_KEYS: Record<NamedRangeErrorCode, UiMessageKey> = {
   commentTooLong: "namedRanges.error.commentTooLong",
   duplicateName: "namedRanges.error.duplicateName",
   emptyName: "namedRanges.error.emptyName",
@@ -47,7 +47,7 @@ const ERROR_KEYS: Record<SpreadsheetNamedRangeErrorCode, UiMessageKey> = {
   unknownSheet: "namedRanges.error.unknownSheet",
 };
 
-function getScopeDraft(item: SpreadsheetNamedRangeItemReadModel): ScopeDraft {
+function getScopeDraft(item: NamedRangeItemReadModel): ScopeDraft {
   return item.scope.kind === "worksheet"
     ? `worksheet:${item.scope.sheetId}`
     : "workbook";
@@ -58,7 +58,7 @@ export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t
   const [draftRevision, setDraftRevision] = useState(viewModel.revision);
   const [busy, setBusy] = useState(false), busyRef = useRef(false), liveRef = useRef(true);
   useEffect(() => {liveRef.current = true; return () => {liveRef.current = false;};}, []);
-  const dispatch = (command: SpreadsheetNamedRangeCommand, complete: (result: Extract<CommandResult, {ok: true}>) => void) => {
+  const dispatch = (command: NamedRangeCommand, complete: (result: Extract<CommandResult, {ok: true}>) => void) => {
     if (busyRef.current) return;
     const finish = (result: CommandResult) => {
       if (!liveRef.current) return;
@@ -236,7 +236,7 @@ export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t
     setError(null);
   }, [rangePicking, viewModel.selectionReference]);
 
-  const loadItem = (item: SpreadsheetNamedRangeItemReadModel) => {
+  const loadItem = (item: NamedRangeItemReadModel) => {
     setDraftRevision(viewModel.revision);
     setSelectedId(item.id);
     setCreating(false);
@@ -564,7 +564,7 @@ export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t
             ) : null}
             {error ? (
               <p role="alert" data-testid="named-range-error" className="text-[12px] text-red-700">
-                {t(Object.hasOwn(ERROR_KEYS, error) ? ERROR_KEYS[error as SpreadsheetNamedRangeErrorCode] : error === "staleRevision" ? "namedRanges.error.staleRevision" : error === "nameCaptureConflict" ? "namedRanges.error.nameCaptureConflict" : "namedRanges.error.operationFailed")}
+                {t(Object.hasOwn(ERROR_KEYS, error) ? ERROR_KEYS[error as NamedRangeErrorCode] : error === "staleRevision" ? "namedRanges.error.staleRevision" : error === "nameCaptureConflict" ? "namedRanges.error.nameCaptureConflict" : "namedRanges.error.operationFailed")}
               </p>
             ) : null}
             <div className="mt-auto flex flex-wrap justify-end gap-2 pt-2">

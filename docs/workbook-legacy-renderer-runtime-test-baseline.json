@@ -1,0 +1,19 @@
+{
+  "source": "packages/renderer/src/__tests__/grid-renderer-runtime.test.ts",
+  "sourceSha256": "2673b78ee8f870072fd6a52c46904425864df390e5b1fa8b2b91dedc74af4d49",
+  "implementation": "packages/renderer/src/grid-renderer-runtime.ts",
+  "implementationSha256": "a5eca96313715f17c432f0bb590a978809b016a1316675b5dba60af5c64d33e0",
+  "capturedBeforeIncrement": 639,
+  "cases": [
+    {
+      "title": "creates the post-input render and interaction model bundle",
+      "line": 51,
+      "bodySha256": "f67680afeb67b24091ba0f2619441e9fc3074242227d164fe79db5fa8d13828e"
+    },
+    {
+      "title": "creates surface interaction and root interaction models",
+      "line": 249,
+      "bodySha256": "48c626b6e1a2cc245612a90274a4c5f04e1715218000972fdfba67ca4518add3"
+    }
+  ]
+}

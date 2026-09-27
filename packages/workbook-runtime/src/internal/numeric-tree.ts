@@ -85,21 +85,28 @@ export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable
   function apply(node: NumericTree<Value>, writes: ReadonlyMap<number, Leaf<Value> | null>, depth: number): NumericTree<Value> {
     if (writes.size === 0) return node;
     if (!node) {
-      const inserted = [...writes.values()].filter((leaf): leaf is Leaf<Value> => leaf !== null);
-      if (inserted.length === 0) return null;
-      if (inserted.length === 1) return inserted[0]!;
+      let single: Leaf<Value> | null = null, multiple = false;
+      for (const leaf of writes.values()) if (leaf) {
+        if (single) {multiple = true; break;}
+        single = leaf;
+      }
+      if (!multiple) return single;
     }
     const children: NumericTree<Value>[] = node?.kind === "branch" ? [...node.children] : [];
-    const pending = new Map(writes);
+    let pending = writes;
     if (node?.kind === "leaf") {
+      // Only leaf reconciliation removes entries. Branch grouping can consume
+      // its private input map directly without copying every affected key.
+      const reconciled = new Map(writes);
+      pending = reconciled;
       let retained: NumericTree<Value> = node;
-      if (pending.has(node.key)) {
-        const replacement = pending.get(node.key)!;
+      if (reconciled.has(node.key)) {
+        const replacement = reconciled.get(node.key)!;
         retained = replacement && Object.is(replacement.value, node.value) ? node : replacement;
-        pending.delete(node.key);
+        reconciled.delete(node.key);
       }
       // Deleting absent keys cannot alter a leaf or require a new branch.
-      for (const [key, replacement] of pending) if (!replacement) pending.delete(key);
+      for (const [key, replacement] of reconciled) if (!replacement) reconciled.delete(key);
       if (pending.size === 0) return retained;
       if (retained) children[digit(node.key, depth)] = retained;
     }
@@ -149,20 +156,22 @@ export function* numericEntries<Value>(tree: NumericTree<Value>): Generator<read
 export function* numericEntriesInRange<Value>(tree: NumericTree<Value>, minimum: number, maximum: number, onVisit?: () => void): Generator<readonly [number, Immutable<Value>]> {
   assertIndex(minimum); assertIndex(maximum);
   if (minimum > maximum) return;
-  function* visit(node: NumericTree<Value>, prefix: number, stride: number): Generator<readonly [number, Immutable<Value>]> {
-    if (!node) return;
+  const pending = [{node: tree, prefix: 0, stride: 1}];
+  while (pending.length) {
+    const {node, prefix, stride} = pending.pop()!;
+    if (!node) continue;
     onVisit?.();
     const first = prefix >= minimum ? prefix : prefix + Math.ceil((minimum - prefix) / stride) * stride;
-    if (first > maximum) return;
+    if (first > maximum) continue;
     if (node.kind === "leaf") {
       if (node.key >= minimum && node.key <= maximum) yield [node.key, node.value];
-      return;
+      continue;
     }
+    // Reverse push preserves the recursive depth-first order and callback count.
     const children = node.children;
-    for (let slot = 0; slot < children.length; slot++) {
+    for (let slot = children.length - 1; slot >= 0; slot--) {
       const child = children[slot];
-      if (child) yield* visit(child, prefix + slot * stride, stride * 16);
+      if (child) pending.push({node: child, prefix: prefix + slot * stride, stride: stride * 16});
     }
   }
-  yield* visit(tree, 0, 1);
 }

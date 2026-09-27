@@ -305,7 +305,7 @@ function createInsertCopyDocument(shift: InsertShift): WorkbookDocument {
   session.sheets.setActiveSheet(reportSheetId);
   session.selection.setActiveCell(TARGET_RANGE.start);
   expect(session.clipboard.insertCells(shift)).toBe(true);
-  expect(session.dataValidation.getFeedbackReadModel()).toEqual({
+  expect(session.getState().dataValidationFeedback).toEqual({
     kind: "warning",
     message: "This value is not in the allowed list: East, West",
     sheetId: reportSheetId,

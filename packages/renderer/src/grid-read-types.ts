@@ -1,11 +1,7 @@
-import type {
-  CellReadModel,
-  SpreadsheetGridReadSessionApi,
-} from "@msheet/session";
+import type {DeepReadonly} from "@msheet/core/readonly";
+import type {CellData, SpreadsheetTable, Worksheet} from "@msheet/core/types";
 
-export type GridReadDocument = ReturnType<
-  SpreadsheetGridReadSessionApi["getDocumentState"]
->;
-export type GridReadCell = NonNullable<CellReadModel["cell"]>;
-export type GridReadTable = GridReadDocument["tables"][string];
-export type GridReadWorksheet = GridReadDocument["sheets"][string];
+/** Format-neutral domain shapes accepted by shared canvas primitives. */
+export type GridReadCell = DeepReadonly<CellData>;
+export type GridReadTable = DeepReadonly<SpreadsheetTable>;
+export type GridReadWorksheet = DeepReadonly<Worksheet>;

@@ -135,8 +135,11 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     if (next?.cell) observe(controller.moveCellPointer(pointer.id, selection.sheetId, next.cell));
     if (next?.scrolling) scheduleDrag();
   };
-  useEffect(() => () => {stopDrag();}, [controller, scroll]);
-  useEffect(() => () => {pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); resize.cancel();}, [controller, scroll, resize]);
+  useEffect(() => {
+    const cancel = () => {pointerEpoch.current++; stopDrag(); controller.cancelPointers(); scroll.cancelPointer(); resize.cancel();};
+    window.addEventListener("blur", cancel);
+    return () => {window.removeEventListener("blur", cancel); cancel();};
+  }, [controller, scroll, resize]);
   useEffect(() => {
     const host = root.current;
     if (!host) return;
@@ -186,7 +189,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     }}
     onFocus={event => {if (event.target === event.currentTarget && controller.getState().keyboardTarget !== "grid") observe(controller.dispatch({kind: "keyboardTarget", target: "grid"}));}}
     onPointerDown={event => {
-      if (event.button !== 0 || event.target instanceof HTMLElement && event.target.closest("button,input,textarea,select")) return;
+      if (event.isPrimary === false || event.button !== 0 || event.target instanceof HTMLElement && event.target.closest("button,input,textarea,select")) return;
       if (autofill.snapshot()) return;
       const rect = event.currentTarget.getBoundingClientRect();
       const point = {x: event.clientX - rect.left, y: event.clientY - rect.top};
@@ -229,6 +232,12 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       const header = hitTestWorkbookGridHeader(model, point);
       const cell = header ? null : hitTestWorkbookGridCell(model, point);
       if (!header && !cell) return;
+      const hyperlink = cell ? controller.handleHyperlinkPointer(snapshot.activeSheetId, cell, event.ctrlKey || event.metaKey, event.shiftKey) : null;
+      if (hyperlink) {
+        stopDrag(); pointerEpoch.current++; event.preventDefault();
+        if (hyperlink.ok && hyperlink.kind === "external") openSafeHyperlinkUrl(hyperlink.url);
+        focusGrid(); return;
+      }
       event.preventDefault();
       const epoch = ++pointerEpoch.current, priorFocus = document.activeElement;
       const operation = header ? controller.beginHeaderPointer(event.pointerId, snapshot.activeSheetId, header, event.shiftKey, event.ctrlKey || event.metaKey)
@@ -246,6 +255,11 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       }).catch(onError);
     }}
     onPointerMove={event => {
+      const pointerState = controller.getState();
+      if (event.pointerType === "mouse" && (event.buttons & 1) === 0
+        && (pointerState.cellSelectionPointerId === event.pointerId || pointerState.formulaReferencePointerId === event.pointerId)) {
+        pointerEpoch.current++; stopDrag(); controller.cancelPointers(); return;
+      }
       const rect = event.currentTarget.getBoundingClientRect();
       if (view?.moveSplitDrag(model, event.pointerId, {x: event.clientX - rect.left, y: event.clientY - rect.top})) {event.preventDefault(); return;}
       setHoverPoint({x: event.clientX - rect.left, y: event.clientY - rect.top});
@@ -268,11 +282,11 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     onPointerLeave={() => setHoverPoint(null)}
     onPointerUp={event => {
       view?.endSplitDrag(event.pointerId);
+      const rect = event.currentTarget.getBoundingClientRect();
       if (dragPoint.current?.id === event.pointerId && !dragPoint.current.kind) {
-        moveSelectionPointer(event.pointerId, dragPoint.current.point);
+        moveSelectionPointer(event.pointerId, {x: event.clientX - rect.left, y: event.clientY - rect.top});
       }
       if (dragPoint.current?.id === event.pointerId) stopDrag();
-      const rect = event.currentTarget.getBoundingClientRect();
       const fillCommand = autofill.end(model, event.pointerId, {x: event.clientX - rect.left, y: event.clientY - rect.top}, scroll.snapshot());
       if (fillCommand) observe(session.execute(fillCommand));
       const tableCommand = tableResize.end(model, event.pointerId, {x: event.clientX - rect.left, y: event.clientY - rect.top}, scroll.snapshot());

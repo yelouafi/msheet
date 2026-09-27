@@ -1,7 +1,7 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
-  SpreadsheetPivotTableCellStyleReadModel,
-  SpreadsheetCheckboxReadModel,
+  PivotTableCellStyleReadModel,
+  WorkbookCheckboxReadModel,
 } from "@msheet/session";
 import {
   getBoundsLayoutRect,
@@ -47,7 +47,7 @@ export interface CanvasCellModelSource {
   isEditing: boolean;
   isSelected: boolean;
   lineHeight: number;
-  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  pivotTableStyle?: PivotTableCellStyleReadModel;
   rect: CanvasCell["rect"];
   strikethrough: boolean;
   textAlign: CanvasCell["textAlign"];
@@ -87,7 +87,7 @@ export interface CreateCanvasCellModelSourceInput {
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
-  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  pivotTableStyle?: PivotTableCellStyleReadModel;
   rect: CanvasCell["rect"];
   scale?: number;
   textAlign: CanvasCell["textAlign"];
@@ -95,14 +95,14 @@ export interface CreateCanvasCellModelSourceInput {
   textColorOverride: string | null;
 }
 
-export interface CanvasCellSourceReadModel<TCell = GridReadCell, TCheckbox = SpreadsheetCheckboxReadModel> {
+export interface CanvasCellSourceReadModel<TCell = GridReadCell, TCheckbox = WorkbookCheckboxReadModel> {
   bounds: RectBounds;
   checkbox?: TCheckbox;
   cell: TCell | undefined;
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
-  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  pivotTableStyle?: PivotTableCellStyleReadModel;
 }
 
 export interface CanvasCellSourceReader<

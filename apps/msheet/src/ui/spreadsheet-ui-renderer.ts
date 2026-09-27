@@ -1,11 +1,5 @@
 export {
-  createGridRuntime,
-  createGridRendererLayoutFromSession,
   getGridOverflowTextClipRectForReader,
-  type GridRuntime,
-  type GridRuntimeGlobalEventTargetName,
-  type GridRuntimeRendererModel,
-  type GridRuntimeSheetOverlayModel,
   resolveGridSplitPaneDragRatio,
   type GridSplitPaneAxis,
   type GridSplitPanePreference,
@@ -14,7 +8,6 @@ export {
 
 export {
   type GridInteractionLayerHostModel,
-  type GridRootElementHostModel,
   type GridViewportCanvasModel,
 } from "@msheet/renderer";
 
@@ -26,8 +19,6 @@ export {
   isGridPointDataLabelInsidePosition,
   type GridCellEditorOverlayViewModel,
   type GridCellEditorTextStyle,
-  type GridDataValidationDropdownOverlayViewModel,
-  type GridCheckboxOverlayViewModel,
   type GridChartDataLabelPlacementViewModel,
   type GridChartDataLabelPosition,
   getGridCellEditorVerticalInsets,

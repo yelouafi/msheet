@@ -1057,16 +1057,18 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           if (isCoordInBounds(normalizeBounds(region.range), target))
             return {status: "rejected", code: "pivotResultCell", message: "Edit the PivotTable definition or source to change generated results."};
         }
-        const writes = prepareClearContent(targets, base.state.calculation.cells[sheet.id] ?? null, budget);
+        const writes = ownData(prepareClearContent(targets, base.state.calculation.cells[sheet.id] ?? null, budget));
         const protection = checkCellCommandProtection(sheet.protection, sheet.cells, {kind: "cells.write", sheetId: sheet.id,
           writes: targets.map(target => {budget.charge("maxMaterializedCells", 1); return {...target, input: ""};})}, budget);
         if (protection) return protection;
-        const changedWrites = writes.filter(write => {
+        // Cell preparation and retained validation both capture this list.
+        // Seal it once so they can share the same immutable selection.
+        const changedWrites = ownData(writes.filter(write => {
           budget.charge("maxCellReads", 1);
           const previous = readStoredCell<AuthoredCell>(sheet.cells, write.row, write.col);
           return previous.present && (previous.value.content.kind === "formula"
             || previous.value.content.input !== "" || previous.value.content.value !== null || previous.value.content.source !== undefined);
-        });
+        }));
         const writeCommand = {kind: "cells.write" as const, sheetId: sheet.id, writes};
         const operation = yield* planCommand(base, {...writeCommand, writes: changedWrites}, registry, limits, now, budget, commandBase, copyOrigins);
         if (operation.status === "rejected") return operation;

@@ -1,7 +1,7 @@
 import { buildGridLayoutMetrics, getCellLayoutRect } from "@msheet/grid-layout";
 import type { SheetObject } from "@msheet/core/types";
 import { describe, expect, it } from "vitest";
-import { withGridSuggestedSheetObjectPlacement } from "../sheet-object-placement-view-model";
+import { createGridSuggestedObjectAnchor, withGridSuggestedSheetObjectPlacement } from "../sheet-object-placement-view-model";
 
 const layout = buildGridLayoutMetrics({
   cols: 20,
@@ -26,13 +26,8 @@ describe("sheet object placement view model", () => {
         width: 220,
       },
     });
-    expect(withGridSuggestedSheetObjectPlacement({
-      kind: "createPivotChart",
-      pivotTableId: "pivot-1",
-      preferredCell: { row: 2, col: 3 },
-    }, layout, [])).toMatchObject({
-      anchor: { height: 340, width: 520 },
-    });
+    expect(createGridSuggestedObjectAnchor(layout, [], {row: 2, col: 3}, {height: 340, width: 520}))
+      .toMatchObject({height: 340, width: 520});
   });
 
   it("cascades new objects below collisions", () => {
@@ -77,15 +72,8 @@ describe("sheet object placement view model", () => {
       defaultRowHeight: 30,
       rows: 5,
     });
-    const placed = withGridSuggestedSheetObjectPlacement({
-      kind: "createPivotChart",
-      pivotTableId: "pivot-1",
-      preferredCell: { row: 4, col: 1 },
-    }, smallLayout, []);
-    if (placed.kind !== "createPivotChart" || !placed.anchor) {
-      throw new Error("Expected placed chart command.");
-    }
-    const anchor = placed.anchor;
+    const anchor = createGridSuggestedObjectAnchor(smallLayout, [], {row: 4, col: 1}, {height: 340, width: 520});
+    if (!anchor) throw new Error("Expected current chart placement.");
     if (
       anchor.height === undefined
       || anchor.offsetX === undefined

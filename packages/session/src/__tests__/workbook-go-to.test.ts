@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+vi.mock("@msheet/workbook", () => {throw Error("Go To contracts must not load the legacy engine");});
+vi.mock("../SpreadsheetSession", () => {throw Error("Go To contracts must use the current session");});
 import { createWorkbookSession } from "../workbook-session";
 const sheetId = "sheet-1";
 
@@ -35,4 +37,46 @@ it("expands merge selections and cancels editing only after successful resolutio
   const beforeHidden = session.snapshot();
   expect(session.goTo("Hidden!A1")).toEqual({ok: false, code: "unknownSheet"}); expect(session.snapshot()).toBe(beforeHidden);
   session.dispose();
+});
+
+
+it("defines and selects the named rectangle from the current selection", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    const range = {start: {row: 1, col: 1}, end: {row: 2, col: 2}};
+    session.select(sheetId, {activeCell: range.start, ranges: [range]});
+    expect(await session.commitNameBoxValue("Block")).toEqual({ok: true, mode: "defineNamedRange"});
+    expect(Object.values(session.snapshot().workbook.namedRanges)).toEqual([expect.objectContaining({name: "Block", sheetId, ...range})]);
+    session.selectCell(sheetId, {row: 0, col: 0});
+    expect(session.goTo("Block")).toEqual({ok: true, sheetId, range});
+    expect(session.snapshot().selection).toEqual({activeCell: range.start, ranges: [range]});
+  } finally {session.dispose();}
+});
+it("retains canonical recents across quoted-sheet navigation and case-insensitive name navigation", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    await session.createSheet("Sales Q1"); const other = session.snapshot().activeSheetId; session.activateSheet(sheetId);
+    expect(session.goTo("'Sales Q1'!B4")).toEqual({ok: true, sheetId: other, range: {start: {row: 3, col: 1}, end: {row: 3, col: 1}}});
+    expect(session.snapshot().activeSheetId).toBe(other);
+    expect(session.snapshot().selection).toEqual({activeCell: {row: 3, col: 1}, ranges: [{start: {row: 3, col: 1}, end: {row: 3, col: 1}}]});
+    expect(session.snapshot().recentGoToTargets).toEqual(["'Sales Q1'!B4"]);
+    const range = {start: {row: 1, col: 1}, end: {row: 2, col: 2}};
+    session.select(sheetId, {activeCell: range.start, ranges: [range]});
+    expect(await session.commitNameBoxValue("Block")).toEqual({ok: true, mode: "defineNamedRange"});
+    session.selectCell(sheetId, {row: 0, col: 0}); const before = session.snapshot();
+    expect(session.goTo("block")).toEqual({ok: true, sheetId, range});
+    expect(session.snapshot().activeSheetId).toBe(sheetId);
+    expect(session.snapshot().selection).toEqual({activeCell: range.start, ranges: [range]});
+    expect(session.snapshot().recentGoToTargets).toEqual(["Block", "'Sales Q1'!B4"]);
+    expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toBe(before.history);
+  } finally {session.dispose();}
+});
+it("preserves a selected rectangle and empty recents when a reference is out of bounds", () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    session.select(sheetId, {activeCell: {row: 1, col: 1}, ranges: [{start: {row: 1, col: 1}, end: {row: 2, col: 2}}]});
+    const before = session.snapshot();
+    expect(session.goTo("A999")).toEqual({ok: false, code: "invalidReference"});
+    expect(session.snapshot()).toBe(before); expect(session.snapshot().recentGoToTargets).toEqual([]);
+  } finally {session.dispose();}
 });

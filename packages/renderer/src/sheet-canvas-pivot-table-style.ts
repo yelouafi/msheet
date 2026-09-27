@@ -1,5 +1,5 @@
 import type {
-  SpreadsheetPivotTableCellStyleReadModel,
+  PivotTableCellStyleReadModel,
 } from "@msheet/session";
 import type { CanvasTableCellStyle } from "./sheet-canvas-types";
 
@@ -30,12 +30,12 @@ const PIVOT_TABLE_PALETTES = {
     totalFill: "#c6e0b4",
   },
 } satisfies Record<
-  Exclude<SpreadsheetPivotTableCellStyleReadModel["styleId"], "none">,
+  Exclude<PivotTableCellStyleReadModel["styleId"], "none">,
   CanvasPivotTablePalette
 >;
 
 const TOTAL_ROLES = new Set<
-  SpreadsheetPivotTableCellStyleReadModel["role"]
+  PivotTableCellStyleReadModel["role"]
 >([
   "subtotalLabel",
   "grandTotalLabel",
@@ -48,7 +48,7 @@ const TOTAL_ROLES = new Set<
 ]);
 
 const COLUMN_HEADER_ROLES = new Set<
-  SpreadsheetPivotTableCellStyleReadModel["role"]
+  PivotTableCellStyleReadModel["role"]
 >([
   "columnFieldHeader",
   "columnMember",
@@ -56,14 +56,14 @@ const COLUMN_HEADER_ROLES = new Set<
 ]);
 
 const ROW_HEADER_ROLES = new Set<
-  SpreadsheetPivotTableCellStyleReadModel["role"]
+  PivotTableCellStyleReadModel["role"]
 >([
   "rowFieldHeader",
   "rowMember",
 ]);
 
 export function getCanvasPivotTableCellStyle(
-  model: SpreadsheetPivotTableCellStyleReadModel | undefined,
+  model: PivotTableCellStyleReadModel | undefined,
 ): CanvasTableCellStyle | null {
   if (!model || model.styleId === "none") return null;
 

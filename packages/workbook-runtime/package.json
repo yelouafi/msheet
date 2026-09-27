@@ -16,7 +16,11 @@
     "bench:workloads": "bun benchmarks/workloads.ts",
     "bench:formula-structure": "bun benchmarks/formula-structure.ts",
     "bench:table-pivot-chart": "bun benchmarks/table-pivot-chart.ts",
-    "bench:chart-read": "bun benchmarks/chart-read.ts"
+    "bench:chart-read": "bun benchmarks/chart-read.ts",
+    "bench:formula": "vitest bench benchmarks/formula-recalc.bench.ts",
+    "bench:formula:large": "vitest bench benchmarks/formula-recalc-large.bench.ts",
+    "bench:formula:hotspots": "vitest bench benchmarks/function-hotspots.bench.ts",
+    "bench:formula:sweeps": "vitest bench benchmarks/function-hotspots-sweep.bench.ts"
   },
   "dependencies": {
     "@msheet/conditional-formatting": "1.0.0",

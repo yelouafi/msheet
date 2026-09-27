@@ -11,14 +11,10 @@ import type {
   ChartType,
   ChartSourceOrientation,
   SelectionRange,
-  SpreadsheetChartEditorReadModel,
-  SpreadsheetChartAxisKey,
-  SpreadsheetChartDisplayOptionsPatch,
-  SpreadsheetChartSeriesNameInput,
-  SpreadsheetChartSeriesRangeTarget,
-  SpreadsheetChartSourceHighlightRange,
-  SpreadsheetReferenceHighlightLineStyle,
-  SpreadsheetSheetObjectCommand,
+  ChartEditorAxisKey,
+  ChartEditorDisplayOptionsPatch,
+  ChartEditorSeriesNameInput,
+  ChartEditorSeriesRangeTarget,
 } from "./spreadsheet-ui-session";
 
 export interface ChartEditorActions {
@@ -28,8 +24,7 @@ export interface ChartEditorActions {
     options?: { color?: string; name?: string },
   ) => boolean;
   close: () => boolean;
-  clearSourceHighlight: () => boolean;
-  dispatchCommand: (command: SpreadsheetSheetObjectCommand) => boolean;
+  convertPivotChart: (objectId: string) => boolean;
   formatSourceRange: (range: Pick<SelectionRange, "start" | "end">) => string;
   getCurrentSelection: () => ChartEditorSelectionSnapshot;
   parseSourceRangeText: (text: string) => SelectionRange | null;
@@ -55,23 +50,18 @@ export interface ChartEditorActions {
   setSeriesName: (
     objectId: string,
     seriesIndex: number,
-    input: SpreadsheetChartSeriesNameInput,
+    input: ChartEditorSeriesNameInput,
   ) => boolean;
   setSeriesRange: (
     objectId: string,
     seriesIndex: number,
-    target: SpreadsheetChartSeriesRangeTarget,
+    target: ChartEditorSeriesRangeTarget,
     source: ChartRangeReference | undefined,
   ) => boolean;
   setSeriesType: (
     objectId: string,
     seriesIndex: number,
     chartType: ChartType | undefined,
-  ) => boolean;
-  setSourceHighlight: (
-    ranges: SpreadsheetChartSourceHighlightRange[],
-    lineStyle: SpreadsheetReferenceHighlightLineStyle,
-    suppressSelectionOverlay?: boolean,
   ) => boolean;
   setSourceOrientation: (objectId: string, orientation: ChartSourceOrientation) => boolean;
   setSourceRange: (objectId: string, range: SelectionRange, sheetId?: string) => boolean;
@@ -81,23 +71,18 @@ export interface ChartEditorActions {
   removeSeries: (objectId: string, seriesIndex: number) => boolean;
   updateAxis: (
     objectId: string,
-    axis: SpreadsheetChartAxisKey,
+    axis: ChartEditorAxisKey,
     patch: Partial<ChartAxisSpec> | null,
   ) => boolean;
   updateDataLabels: (objectId: string, patch: Partial<ChartDataLabelsSpec>) => boolean;
   updateDataOptions: (objectId: string, patch: Partial<ChartDataOptions>) => boolean;
   updateDisplayOptions: (
     objectId: string,
-    patch: SpreadsheetChartDisplayOptionsPatch,
+    patch: ChartEditorDisplayOptionsPatch,
   ) => boolean;
   updateLegend: (objectId: string, patch: Partial<ChartLegendSpec>) => boolean;
   updateSource: (objectId: string, source: ChartDataSource | undefined) => boolean;
   updateStyle: (objectId: string, patch: Partial<ChartStyleSpec>) => boolean;
-}
-
-export interface ChartEditorModel {
-  actions: ChartEditorActions;
-  viewModel: SpreadsheetChartEditorReadModel | null;
 }
 
 export interface ChartEditorSelectionSnapshot {

@@ -1,0 +1,17 @@
+{
+  "capturedBeforeIncrement": 660,
+  "source": "packages/renderer/src/__tests__/grid-resize-drag-controller.test.ts",
+  "sourceSha256": "c5e83f4077c3e1e4b475a5f54b8c8c6ab0c64de5145243cdf204c9f4183e7c95",
+  "implementation": "packages/renderer/src/grid-resize-drag-controller.ts",
+  "implementationSha256": "a1566a1b5871ef3cb4334bfd13d8b52ad2749955d071efabd8fe5799b62d4b8d",
+  "cases": [
+    {
+      "title": "starts, previews, and commits resize drags",
+      "line": 21
+    },
+    {
+      "title": "cancels active resize drags from Escape and blur",
+      "line": 59
+    }
+  ]
+}

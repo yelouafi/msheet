@@ -1,12 +1,4 @@
-export {
-  SpreadsheetInteractionController,
-  type EditorSurface,
-  type InteractionState,
-  type KeyboardTarget,
-  type KeyInput,
-  type PivotTableFilterMenuIntent,
-  type PointerMode,
-} from "./InteractionController";
+export type {EditorSurface, KeyboardTarget, KeyInput} from "./input-types";
 export {
   WorkbookInteractionController,
   type WorkbookInteractionIntent,

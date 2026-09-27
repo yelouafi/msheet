@@ -15,6 +15,7 @@ export function createWorkbookGridViewport(initial: GridViewportState, onListene
   let state = Object.freeze({width: normalize(initial.width), height: normalize(initial.height), scrollLeft: normalize(initial.scrollLeft), scrollTop: normalize(initial.scrollTop)});
   let hostViewport = state;
   let frame: Frame | null = null;
+  let pendingReveal = state.scrollLeft === 0 && state.scrollTop === 0;
   const paneStates = new Map<string, PaneState>();
   const preparedPanes = new WeakMap<Frame, PaneState | null>();
   const activePane = () => {
@@ -125,15 +126,18 @@ export function createWorkbookGridViewport(initial: GridViewportState, onListene
       if (frame && frame.sheetId !== next.sheetId) {
         if (liveSheets.has(frame.sheetId)) sheetScroll.set(frame.sheetId, {scrollLeft: state.scrollLeft, scrollTop: state.scrollTop});
         const restored = sheetScroll.get(next.sheetId) ?? {scrollLeft: 0, scrollTop: 0};
-        frame = next; drag = null;
+        frame = next; drag = null; pendingReveal = false;
         return scrollTo(panePosition?.scrollLeft ?? restored.scrollLeft, panePosition?.scrollTop ?? restored.scrollTop);
       }
       if (drag && (drag.layout !== next.frame.layout || drag.start.width !== state.width || drag.start.height !== state.height)) drag = null;
       const editorStarted = next.editor && next.editor.id !== frame?.editor?.id;
-      const reveal = frame && (editorStarted || frame.selectionFocus.row !== next.selectionFocus.row || frame.selectionFocus.col !== next.selectionFocus.col);
+      pendingReveal ||= !!frame && (editorStarted || frame.selectionFocus.row !== next.selectionFocus.row || frame.selectionFocus.col !== next.selectionFocus.col);
+      const surface = next.frame.renderTransaction.sheetSurfaceRect;
+      const reveal = pendingReveal && state.width > surface.left && state.height > surface.top;
       const targetRect = editorStarted ? next.editor!.anchorRect : next.selectionFocusRect;
       frame = next;
       if (reveal && targetRect && (editorStarted || next.selectionFocus.axis !== "none")) {
+        pendingReveal = false;
         const transaction = next.frame.renderTransaction;
         const pane = activePane();
         const rect = pane?.viewportRect;

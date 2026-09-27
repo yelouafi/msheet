@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createSelection } from "@msheet/core/selection";
-import { createWorkbookSession } from "../workbook-session";
-import { getWorkbookToolbarSheetViewReadModel } from "../workbook-toolbar-sheet-view";
+vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
+vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
+import { createWorkbookSession, getWorkbookToolbarSheetViewReadModel } from "../runtime";
 
 it("dispatches captured pane boundaries to their original sheet and restores them through history", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});

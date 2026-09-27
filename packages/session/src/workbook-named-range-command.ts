@@ -1,7 +1,7 @@
 import {getNamedRangeScope, getNamedRangeStorageKey, isValidNamedRangeName, normalizeNamedRangeKey} from "@msheet/core/named-ranges";
 import type {SingleWorkbookCommand} from "@msheet/workbook-runtime";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
-import type {SpreadsheetNamedRangeCommand} from "./named-range-session";
+import type {NamedRangeCommand} from "./named-range-types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
 import {formatWorkbookNamedRangeReference} from "./workbook-named-range-manager";
@@ -13,7 +13,7 @@ export type WorkbookNamedRangeCommandResult = {readonly ok: true; readonly id?: 
 
 /** Resolve UI drafts against one captured version. The session admits this
  * preparation with that revision, preventing queued edits from overwriting it. */
-export function prepareWorkbookNamedRangeCommand(snapshot: WorkbookSessionSnapshot, command: Immutable<SpreadsheetNamedRangeCommand>) {
+export function prepareWorkbookNamedRangeCommand(snapshot: WorkbookSessionSnapshot, command: Immutable<NamedRangeCommand>) {
   const reject = (code: string) => ({ok: false as const, code});
   const {workbook} = snapshot;
   if (snapshot.editing) return reject("editingUnavailable");
@@ -67,8 +67,12 @@ export function prepareWorkbookNamedRangeCommand(snapshot: WorkbookSessionSnapsh
     if (comment !== (current.comment ?? "")) commands.push({kind: "name.setComment", name, scope, comment});
     return mutation(commands, id);
   }
+  const expression = reference.replace(/^=/, "").trim();
+  const address = expression.slice(expression.lastIndexOf("!") + 1).trim();
+  // A named rectangle must retain explicit endpoints instead of silently
+  // turning whole-axis shorthand into today's finite worksheet extent.
+  if (/^(?:\$?[A-Z]+\s*:\s*\$?[A-Z]+|\$?\d+\s*:\s*\$?\d+)$/i.test(address)) return reject("invalidReference");
   const resolved = resolveWorkbookReferenceInput(workbook, snapshot.activeSheetId, reference);
-  const expression = reference.replace(/^=/, "");
   const absolute = /^\$[A-Z]+\$\d+(?::\$[A-Z]+\$\d+)?$/i.test(expression.slice(expression.lastIndexOf("!") + 1));
   if (!reference.startsWith("=") || absolute) {
     if (!resolved.ok) return reject(resolved.code === "unknownSheet" ? "unknownSheet" : "invalidReference");

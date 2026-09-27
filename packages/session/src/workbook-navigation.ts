@@ -59,3 +59,24 @@ export function selectWorkbookCell(sheet: WorkbookSheetDetails, cell: CellCoord,
       col: focus.col >= anchor.col ? expanded.bottomRight.col : expanded.topLeft.col},
   }]};
 }
+
+/** Header ranges cover hidden cells, but their active cell should remain visible. */
+export function resolveWorkbookHeaderActiveCell(sheet: WorkbookSheetDetails, cell: CellCoord, header: "row" | "column" | "all"): CellCoord {
+  const visibleIndex = (index: number, vertical: boolean): number => {
+    const limit = vertical ? sheet.rows : sheet.columns;
+    const hidden = vertical ? sheet.hiddenRows : sheet.hiddenColumns;
+    const groups = vertical ? sheet.rowGroups : sheet.columnGroups;
+    for (const step of [1, -1]) {
+      let candidate = index;
+      while (candidate >= 0 && candidate < limit) {
+        const group = groups.find(group => group.collapsed && candidate >= group.start && candidate <= group.end);
+        if (group) {candidate = step === 1 ? group.end + 1 : group.start - 1; continue;}
+        if (!hidden[candidate] && !(vertical && sheet.filteredRows[candidate])) return candidate;
+        candidate += step;
+      }
+    }
+    return index;
+  };
+  return resolveMergeAnchor(sheet, {row: header === "row" ? cell.row : visibleIndex(cell.row, true),
+    col: header === "column" ? cell.col : visibleIndex(cell.col, false)});
+}

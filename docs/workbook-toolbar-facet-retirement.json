@@ -1,0 +1,131 @@
+{
+  "increment": 805,
+  "removed": [
+    {
+      "file": "packages/session/src/__tests__/workbook-toolbar-borders.test.ts",
+      "source": "it(\"matches legacy preset edge ownership around a merged cell inside a larger selection\", async () => {\n  const {SpreadsheetEngine} = await import(\"@msheet/workbook\");\n  const {SpreadsheetSession} = await import(\"../SpreadsheetSession\");\n  const presets = [\"all\", \"outer\", \"inner\", \"horizontal\", \"vertical\", \"top\", \"right\", \"bottom\", \"left\", \"none\"] as const;\n  for (const preset of presets) {\n    const engine = new SpreadsheetEngine({persistence: null, rows: 10, cols: 10});\n    const legacy = new SpreadsheetSession(engine), sheetId = legacy.getState().activeSheetId;\n    legacy.selection.setRange({row: 0, col: 0}, {row: 1, col: 1});\n    engine.mergeRange(sheetId, {topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 1}});\n    legacy.selection.setRange({row: 0, col: 0}, {row: 2, col: 2});\n    legacy.toolbar.applyBorderPreset(preset);\n    const session = createWorkbookSession({rows: 10, cols: 10}, () => {});\n    await session.execute({kind: \"cells.merge\", sheetId: \"sheet-1\", range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, mode: \"all\", coveredContent: \"reject\"});\n    session.select(\"sheet-1\", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 2}}]});\n    await session.applyBorderPreset(preset);\n    const styles = (edges: NonNullable<ReturnType<typeof engine.getSheet>>[\"borderEdges\"]) => Object.fromEntries(Object.entries(edges ?? {}).map(([key, edge]) => [key, {\n      start: edge.start?.style, end: edge.end?.style,\n    }]));\n    expect(styles(session.snapshot().workbook.sheet(\"sheet-1\").borderEdges), preset).toEqual(styles(engine.getSheet(sheetId)!.borderEdges));\n    session.dispose();\n  }\n});\n",
+      "sha256": "bf57fedfea5ed5e4b2962dafb9caea34f6e5bd4b4020eba28a48cdc446f1e79a"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      toolbar,",
+      "sha256": "77a141e4c40136daf344bd7ce27a777d7f059ff49318b2f718a8f0caab9ca6a1"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n    toolbar = new ToolbarSessionFacet({\n      engine: this.engine,\n      getState: () => this.state,\n      withDocumentHistory: (action) => this.withDocumentHistory(action),\n    });",
+      "sha256": "ba45b66303824c7a03f9451493669f3b2b838f6b3f60bce9289f38cf50a35996"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n    let toolbar: ToolbarSessionFacet;",
+      "sha256": "0263b3c2f68715e17ea43045cb5c2fa865f0485500cc6c85a3a76f38f24cf9a2"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n    this.toolbar = facets.toolbar;",
+      "sha256": "751b2105a17d0fe7bb425996e098f2eb6a01d1b6dc705f27f128907763b4e103"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      nextBorderLineStyle: DEFAULT_BORDER_LINE_STYLE,",
+      "sha256": "324466e422f3d7bc7ba7864a9944a7f0f401507eda75d3a9de7adfa0afd08006"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      nextBorderWidth: DEFAULT_BORDER_WIDTH,",
+      "sha256": "2d00068766573eec20b21912a27ba97aed7df5afa4b416b0e37af0142d4c73ff"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      nextBorderColor: DEFAULT_BORDER_COLOR,",
+      "sha256": "0269d3aa927496b9ef7fbda35c74d14e6343ded5c9fdc313cb6b276006dbcd7a"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n  readonly toolbar: SpreadsheetToolbarSessionApi;",
+      "sha256": "5bd42e8376f340ec8af8c736108e2f559a0569f2bce9162b348857ff8a9a825c"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n  toolbar: SpreadsheetToolbarSessionApi;",
+      "sha256": "1a2b308caa2c6089f4fc5f898d68b6bc1571370d419121938dfc18f60ca7f649"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n  nextBorderLineStyle: BorderLineStyle;",
+      "sha256": "bd51dc6733bbd76ec3e48fc89cf4f43226a6a7287e9b810068c0d6b672d1aa48"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n  nextBorderWidth: number;",
+      "sha256": "867206a5b76fbee9c4b8093f332cc075ff070ed21e1cbf4a9ecb7d9528fe738f"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n  nextBorderColor: string;",
+      "sha256": "8300e172ebdaba6365889407bf84ca20f58aaf0b862a1aaaf5e84f55ffdda7cb"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\nimport {\n  ToolbarSessionFacet,\n  type SpreadsheetToolbarSessionApi,\n} from \"./toolbar-session\";",
+      "sha256": "f4519be13ed18bd324da57f7da3a6862eb0dc6ee1f49029f5c6af09da560fb9e"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\nimport {\n  DEFAULT_BORDER_COLOR,\n  DEFAULT_BORDER_LINE_STYLE,\n  DEFAULT_BORDER_WIDTH,\n} from \"@msheet/core/borders\";",
+      "sha256": "9d34687670a1257b6ffea9c4946b818e11f6fd150f17154c1993e395c3bc6c22"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  BorderLineStyle,\n",
+      "sha256": "2f89f8ccd29cd9dd802326b92c1553c9344f451b419243f8afc4216218bffa5b"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.nextBorderColor === b.nextBorderColor &&\n",
+      "sha256": "89f944fe03ceda600a3f59429cb1156f125a059b1891e127282eead5d548c3b3"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.nextBorderWidth === b.nextBorderWidth &&\n",
+      "sha256": "deb33cf578d6caedd8e0811e86b1b4e7833e0d92ee7aa32d2b60b60941bd8418"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.nextBorderLineStyle === b.nextBorderLineStyle &&\n",
+      "sha256": "bdc5143c9f69d3a7bb4c19006f91e1e133ac8aa957d59bd590f1b09eeca9d5a5"
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "source": "export type {\n  SpreadsheetCustomColorCommand,\n  SpreadsheetToolbarSessionApi,\n} from \"./toolbar-session\";\n",
+      "sha256": "5743c49c91125b7ebebc556a5acc7e5db0764acb89053b940a6241833b1e1c15"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "import {\n  createBorderEdgeKey,\n  createBorderStyle,\n  getBorderEdgeRefsForSide,\n  getBorderEdgeOwnerForSide,\n  getBorderSidesForPreset,\n  type BorderPreset,\n  type BorderSide,\n} from \"@msheet/core/borders\";\nimport { normalizeBounds, type RectBounds } from \"@msheet/core/bounds\";\nimport { cellKey } from \"@msheet/core/cell-address\";\nimport { getSelectionBounds, iterateSelection } from \"@msheet/core/selection\";\nimport type {\n  BorderLineStyle,\n  BorderStyle,\n  CellCoord,\n  SelectionState,\n} from \"@msheet/core/types\";\nimport type { SessionKernel } from \"./session-kernel\";\nimport { getMergeBounds } from \"@msheet/core/merges\";\n\nexport type SpreadsheetCustomColorCommand = {\n  kind: \"rememberCustomColor\";\n  color: string;\n};\n\nconst ALL_BORDER_SIDES: BorderSide[] = [\"top\", \"right\", \"bottom\", \"left\"];\n\ninterface SelectedCellUnit {\n  anchor: CellCoord;\n  bounds: RectBounds;\n}\n\nexport interface ToolbarSessionState {\n  activeSheetId: string;\n  nextBorderColor: string;\n  nextBorderLineStyle: BorderLineStyle;\n  nextBorderWidth: number;\n  selection: SelectionState;\n}\n\nexport type ToolbarSessionStatePatch = Partial<ToolbarSessionState>;\n\nexport interface ToolbarSessionContext\n  extends Pick<SessionKernel<ToolbarSessionState, ToolbarSessionStatePatch>,\n    \"engine\" | \"getState\" | \"withDocumentHistory\"> {\n}\n\nexport interface SpreadsheetToolbarSessionApi {\n  applyBorderPreset(preset: BorderPreset): void;\n}\n\nexport class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {\n  constructor(private readonly context: ToolbarSessionContext) {}\n\n  private getSelectedCellUnits(): SelectedCellUnit[] {\n    const state = this.context.getState();\n    const sheet = this.context.engine.getSheet(state.activeSheetId);\n    if (!sheet) return [];\n\n    const units = new Map<string, SelectedCellUnit>();\n    for (const coord of iterateSelection(state.selection)) {\n      const anchor = this.context.engine.getResolvedCoord(state.activeSheetId, coord);\n      const key = cellKey(anchor.row, anchor.col);\n      if (units.has(key)) continue;\n      units.set(key, {\n        anchor,\n        bounds: getMergeBounds(sheet, anchor),\n      });\n    }\n\n    return [...units.values()];\n  }\n\n  private getContainingSelectionBounds(bounds: RectBounds): RectBounds {\n    const { selection } = this.context.getState();\n    for (let index = selection.ranges.length - 1; index >= 0; index -= 1) {\n      const rangeBounds = normalizeBounds(selection.ranges[index]);\n      const containsBounds =\n        bounds.topLeft.row >= rangeBounds.topLeft.row &&\n        bounds.bottomRight.row <= rangeBounds.bottomRight.row &&\n        bounds.topLeft.col >= rangeBounds.topLeft.col &&\n        bounds.bottomRight.col <= rangeBounds.bottomRight.col;\n      if (containsBounds) {\n        return rangeBounds;\n      }\n    }\n\n    return normalizeBounds(getSelectionBounds(selection));\n  }\n\n  applyBorderPreset(preset: BorderPreset): void {\n    const units = this.getSelectedCellUnits();\n    if (units.length === 0) return;\n\n    const state = this.context.getState();\n    const edgePatches = new Map<\n      string,\n      {\n        key: string;\n        owner: ReturnType<typeof getBorderEdgeOwnerForSide>;\n        style: BorderStyle | null;\n      }\n    >();\n    const nextStyle = createBorderStyle({\n      color: state.nextBorderColor,\n      width: state.nextBorderWidth,\n      lineStyle: state.nextBorderLineStyle,\n    });\n    const patchSides = (\n      bounds: RectBounds,\n      sides: Iterable<BorderSide>,\n      style: BorderStyle | null,\n    ) => {\n      for (const side of sides) {\n        for (const edge of getBorderEdgeRefsForSide(side, bounds)) {\n          const owner = getBorderEdgeOwnerForSide(side);\n          const key = createBorderEdgeKey(edge.axis, edge.line, edge.offset);\n          edgePatches.set(`${key}:${owner}`, {\n            key,\n            owner,\n            style: style ? { ...style } : null,\n          });\n        }\n      }\n    };\n\n    for (const { bounds } of units) {\n      if (preset === \"none\") {\n        patchSides(bounds, ALL_BORDER_SIDES, null);\n        continue;\n      }\n\n      const sides =\n        preset === \"all\"\n          ? ALL_BORDER_SIDES\n          : getBorderSidesForPreset(\n              preset,\n              bounds,\n              this.getContainingSelectionBounds(bounds),\n            );\n      if (sides.length === 0) continue;\n      patchSides(bounds, sides, nextStyle);\n    }\n\n    if (edgePatches.size === 0) return;\n\n    this.context.withDocumentHistory(() => {\n      this.context.engine.patchBorderEdges(\n        state.activeSheetId,\n        [...edgePatches.values()],\n      );\n    });\n  }\n}\n",
+      "sha256": "140461a37f2d638aea591c7fc558b159ef88cbf2096d2fdbee2329f95d8db6a1"
+    }
+  ],
+  "fixtures": [
+    {
+      "file": "packages/session/src/__tests__/paste-special-session.test.ts",
+      "source": "    session.toolbar.applyBorderPreset(\"top\");",
+      "replacement": "    engine.patchBorderEdges(sheetId, [{key:\"h:0:1\",owner:\"end\",style:{color:\"#111827\",width:1,lineStyle:\"solid\"}}]);"
+    }
+  ],
+  "coverage": [
+    "packages/session/src/__tests__/workbook-toolbar-borders.test.ts",
+    "packages/session/src/__tests__/paste-special-session.test.ts"
+  ],
+  "mergedFixture": {
+    "file": "packages/session/src/__tests__/fixtures/merged-border-presets-legacy.json",
+    "sha256": "3baf8369baa85dd0a965f05d430670efb56f74327efe747f0c5b67c6e63e8098",
+    "provenance": "Captured from the legacy engine in a passing legacy/current comparison of all ten presets before removing the facet (.tmp/borders805-capture.log). The fixture preserves each edge owner and style, excluding allocation order as the original comparison did."
+  },
+  "notes": [
+    "Ten independent guarded current cases retain captured merged-cell edge ownership and add exact undo/redo; none on empty borders stays unchanged.",
+    "Last transpose-test border setup becomes the identical top-edge engine patch; paste/validation/conditional-format assertions remain intact.",
+    "Removed entire legacy toolbar facet, composition, three pending-style state fields and public API export. Remaining app-only custom-color adapter type is defined in the app facade."
+  ]
+}

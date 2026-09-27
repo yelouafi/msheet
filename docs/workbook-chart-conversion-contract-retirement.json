@@ -1,0 +1,21 @@
+{
+  "increment": 737,
+  "removedContract": {
+    "currentEditorImport": "SpreadsheetSheetObjectCommand from ./sheet-object-session",
+    "currentEditorMethod": "dispatchCommand(updateChartSpec with only pivotChart:false)",
+    "panelBehavior": "Constructed a legacy updateChartSpec descriptor"
+  },
+  "replacement": "commands.convertPivotChart(objectId) submits the existing session.convertPivotChart command with captured owner and revision",
+  "verification": [
+    "packages/session/src/__tests__/workbook-pivot-chart-conversion.test.ts",
+    "packages/session/src/__tests__/workbook-chart-editor.test.ts",
+    "apps/msheet/src/ui/__tests__/ChartEditorPanelView.dom.test.tsx"
+  ],
+  "invariants": [
+    "Conversion retains source and presentation, preserves Pivot report data and enables ordinary source edits",
+    "Exact conversion history remains covered",
+    "Wrong-object and disposed-editor requests leave the snapshot unchanged",
+    "Panel submits the exact object id and disabled conversion cannot submit"
+  ],
+  "scope": "Removes current chart editor and panel command-contract dependency on the legacy sheet-object command union. Does not remove legacy sheet-object implementations still used elsewhere."
+}

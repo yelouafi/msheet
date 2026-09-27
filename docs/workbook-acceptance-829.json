@@ -1,0 +1,88 @@
+{
+  "increment": 829,
+  "fullWorkspace": {
+    "command": "PATH=<Node 24.13.1>:$PATH npm test",
+    "log": ".tmp/full-workspace-829.log",
+    "exitCode": 0,
+    "tests": 11637,
+    "files": 1673,
+    "workspaces": 37,
+    "appTests": 974,
+    "appFiles": 145
+  },
+  "compiledBrowser": {
+    "command": "Sequential bun test tests/webview/runtime-release*.test.ts after npm test finished",
+    "log": ".tmp/release829-browser.log",
+    "exitCode": 0,
+    "groups": 12,
+    "tests": 193,
+    "failures": 0,
+    "assertions": 3005,
+    "retries": 0
+  },
+  "deferredBundleGap": {
+    "log": ".tmp/bundle829.log",
+    "exitCode": 1,
+    "rawJavaScriptBytes": 4295201,
+    "gzipJavaScriptBytes": 1108740,
+    "gzipBudgetBytes": 1107950,
+    "overBudgetBytes": 790,
+    "otherLimits": "pass",
+    "policy": "Performance deferred; budgets unchanged."
+  },
+  "remainingLegacy": {
+    "sessionFilesImportingOldWorkbook": [
+      "packages/session/src/SpreadsheetSession.ts",
+      "packages/session/src/chart-editor-command-session.ts",
+      "packages/session/src/clipboard-actions.ts",
+      "packages/session/src/clipboard-session.ts",
+      "packages/session/src/clipboard.ts",
+      "packages/session/src/data-validation-clipboard.ts",
+      "packages/session/src/data-validation-copy.ts",
+      "packages/session/src/editor-session.ts",
+      "packages/session/src/history.ts",
+      "packages/session/src/index.ts",
+      "packages/session/src/legacy-data-validation-read-models.ts",
+      "packages/session/src/pivot-table-axis-field-read-model.ts",
+      "packages/session/src/pivot-table-drill-through-session.ts",
+      "packages/session/src/pivot-table-filter-read-model.ts",
+      "packages/session/src/pivot-table-grid-read-model.ts",
+      "packages/session/src/pivot-table-manual-grouping.ts",
+      "packages/session/src/pivot-table-result-reference.ts",
+      "packages/session/src/pivot-table-selection.ts",
+      "packages/session/src/pivot-table-session.ts",
+      "packages/session/src/pivot-table-source-lifecycle.ts",
+      "packages/session/src/session-kernel.ts",
+      "packages/session/src/sheet-object-session.ts",
+      "packages/session/src/sheet-session.ts",
+      "packages/session/src/structural-actions.ts",
+      "packages/session/src/structural-session.ts",
+      "packages/session/src/text-paste.ts"
+    ],
+    "count": 26,
+    "facetNames": [
+      "clipboard",
+      "editor",
+      "pivotTables",
+      "selection",
+      "sheetObjects",
+      "sheets",
+      "structural"
+    ],
+    "sessionFacets": 7
+  },
+  "scope": [
+    "All configured builds, root checks and 37 workspace suites pass.",
+    "All 12 compiled-browser groups pass against the finished build.",
+    "No product source changed during this checkpoint.",
+    "Performance optimization remains deferred.",
+    "Legacy retirement and final architecture requirements remain incomplete."
+  ],
+  "sourceIdentity": {
+    "head": "25e3125b2e2b58c6011a50643b92dce13729b323",
+    "trackedAndUntrackedSourceDigest": "8d76fa2abee52894221d1e7ecfb814b5a67d2701267519e0352062e056682512",
+    "fileCount": 3547,
+    "algorithm": "SHA256 of sorted path NUL SHA256(content), packages/apps/scripts and root package/lock/tsconfig; excludes dist/node_modules/.tmp",
+    "unchangedDuringVerification": true
+  }
+}

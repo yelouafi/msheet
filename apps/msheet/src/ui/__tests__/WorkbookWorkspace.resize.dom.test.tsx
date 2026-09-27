@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {act, cleanup, fireEvent, render, within} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
@@ -78,7 +78,9 @@ describe("current workspace header resizing", () => {
   });
 
   const fit = async (container: HTMLElement, x: number, y: number) => {
+    const depth = session.snapshot().history.undoDepth;
     await act(async () => {fireEvent.doubleClick(within(container).getByTestId("workbook-grid"), {clientX: x, clientY: y});});
+    await waitFor(() => expect(session.snapshot().history.undoDepth).toBe(depth + 1));
   };
   const write = (row: number, col: number, input: string) => session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row, col, input}]});
   const dimension = (axis: "row" | "column", index: number, size: number) => session.execute({kind: "sheet.setDimensions", sheetId: "sheet-1", axis, writes: [{index, size}]});

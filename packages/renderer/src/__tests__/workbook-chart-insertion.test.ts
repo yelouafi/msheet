@@ -24,6 +24,7 @@ it("creates a managed PivotChart beside its report using semantic samples", asyn
   const model = createWorkbookChartInsertionViewModel(session.snapshot(), "pivot-1");
   expect(model.command?.definition.chart).toMatchObject({pivotChart: true, source: {kind: "pivotTableResult", pivotTableId: "pivot-1"}});
   expect(model.command?.definition.anchor.cell).toEqual({row: 5, col: 7});
+  expect(model.command?.definition.anchor).toMatchObject({width: 520, height: 340});
   await session.execute(model.command!);
   const chart = createWorkbookGridFrame(session.snapshot(), {width: 1600, height: 1200, scrollLeft: 0, scrollTop: 0}).charts.objects[0];
   expect(chart.chartViewModel?.series[0].values).toEqual([10, 20]);

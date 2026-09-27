@@ -74,7 +74,7 @@ export function getCanvasCellTextDecorations(
   cell: CanvasCellPaintData | undefined,
 ): CanvasCellTextDecorations {
   return {
-    underline: !!cell?.format?.underline || !!cell?.hyperlink,
+    underline: cell?.format?.underline ?? !!cell?.hyperlink,
     strikethrough: !!cell?.format?.strikethrough,
   };
 }

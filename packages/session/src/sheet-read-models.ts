@@ -6,64 +6,64 @@ export interface SheetReadMetadata {
   readonly tabColor?: string | null;
 }
 
-export interface SpreadsheetSheetTabViewModel {
+export interface SheetTabReadModel {
   color?: string;
   id: string;
   name: string;
 }
 
-export interface SpreadsheetSheetTabsViewModel {
+export interface SheetTabsReadModel {
   activeSheetId: string;
-  sheetTabs: SpreadsheetSheetTabViewModel[];
+  sheetTabs: SheetTabReadModel[];
 }
 
-export interface SpreadsheetHiddenSheetReadModel {
+export interface HiddenSheetReadModel {
   id: string;
   name: string;
 }
 
-export interface SpreadsheetSheetVisibilityReadModel {
+export interface SheetVisibilityReadModel {
   canHideSheet: boolean;
-  hiddenSheets: SpreadsheetHiddenSheetReadModel[];
+  hiddenSheets: HiddenSheetReadModel[];
 }
 
-export interface SpreadsheetSheetTabColorReadModel {
+export interface SheetTabColorReadModel {
   color?: string;
   sheetId: string;
   sheetName: string;
 }
 
-export interface SpreadsheetSheetPositionReadModel {
+export interface SheetPositionReadModel {
   beforeSheetId?: string;
   beforeSheetName?: string;
   targetIndex: number;
 }
 
-export interface SpreadsheetMoveCopySheetReadModel {
+export interface MoveCopySheetReadModel {
   canMove: boolean;
   defaultTargetIndex: number;
-  positions: SpreadsheetSheetPositionReadModel[];
+  positions: SheetPositionReadModel[];
   sheetId: string;
   sheetName: string;
 }
 
-export function getSheetTabsReadModel(sheets: readonly SheetReadMetadata[], activeSheetId: string): SpreadsheetSheetTabsViewModel {
+export function getSheetTabsReadModel(sheets: readonly SheetReadMetadata[], activeSheetId: string): SheetTabsReadModel {
   return {activeSheetId, sheetTabs: sheets.filter(sheet => sheet.visibility !== "hidden").map(sheet => ({
     id: sheet.id, name: sheet.name, ...(sheet.tabColor ? {color: sheet.tabColor} : {}),
   }))};
 }
 
-export function getSheetTabColorReadModel(sheets: readonly SheetReadMetadata[], sheetId: string): SpreadsheetSheetTabColorReadModel | null {
+export function getSheetTabColorReadModel(sheets: readonly SheetReadMetadata[], sheetId: string): SheetTabColorReadModel | null {
   const sheet = sheets.find(sheet => sheet.id === sheetId);
   return sheet ? {sheetId, sheetName: sheet.name, color: sheet.tabColor ?? undefined} : null;
 }
 
-export function getSheetVisibilityReadModel(sheets: readonly SheetReadMetadata[]): SpreadsheetSheetVisibilityReadModel {
+export function getSheetVisibilityReadModel(sheets: readonly SheetReadMetadata[]): SheetVisibilityReadModel {
   return {canHideSheet: sheets.filter(sheet => sheet.visibility !== "hidden").length > 1,
     hiddenSheets: sheets.filter(sheet => sheet.visibility === "hidden").map(({id, name}) => ({id, name}))};
 }
 
-export function getMoveCopySheetReadModel(sheets: readonly SheetReadMetadata[], sheetId: string): SpreadsheetMoveCopySheetReadModel | null {
+export function getMoveCopySheetReadModel(sheets: readonly SheetReadMetadata[], sheetId: string): MoveCopySheetReadModel | null {
   const sheet = sheets.find(sheet => sheet.id === sheetId);
   if (!sheet || sheet.visibility === "hidden") return null;
   const visible = sheets.flatMap((sheet, targetIndex) => sheet.visibility === "hidden" ? [] : [{sheet, targetIndex}]);

@@ -2,14 +2,35 @@ import {resolveGridOutlineChrome} from "./outline-controls-view-model";
 import type { WorkbookSessionSnapshot } from "@msheet/session";
 import { createGridWindowModel } from "./grid-window-model";
 import type { GridViewportState } from "./grid-viewport-state";
-import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import type { GridLayoutMetrics, LayoutOverscan } from "@msheet/grid-layout";
 import { createGridRendererLayoutMetrics } from "./grid-layout-metrics";
-import { DEFAULT_GRID_RENDER_SURFACE_CHROME, getFreezePaneMetrics } from "./transaction";
-import { DEFAULT_GRID_RENDER_WINDOW_OVERSCAN, type GridRendererWindowStateInput,
-  type CreateGridRendererWindowStateInputFromSessionOptions } from "./grid-renderer-session";
+import { DEFAULT_GRID_RENDER_SURFACE_CHROME, getFreezePaneMetrics,
+  type FreezePaneMetrics, type GridRenderTransactionOptions, type RenderSurfaceChrome } from "./transaction";
 
-export type WorkbookGridWindowOptions = Pick<CreateGridRendererWindowStateInputFromSessionOptions,
-  "chrome" | "onViewportChange" | "overscan" | "splitPane" | "splitPaneSheetId"> & {readonly zoom?: number; readonly showHeadings?: boolean};
+export interface WorkbookGridWindowOptions {
+  readonly chrome?: RenderSurfaceChrome;
+  readonly onViewportChange?: () => void;
+  readonly overscan?: LayoutOverscan;
+  readonly splitPane?: GridRenderTransactionOptions["splitPane"];
+  readonly splitPaneSheetId?: string;
+  readonly zoom?: number;
+  readonly showHeadings?: boolean;
+}
+
+export interface WorkbookGridWindowInput {
+  activeSheetId: string;
+  chrome: RenderSurfaceChrome;
+  cols: number;
+  freeze: FreezePaneMetrics;
+  layout: GridLayoutMetrics;
+  onViewportChange?: () => void;
+  overscan?: LayoutOverscan;
+  rows: number;
+  splitPane?: GridRenderTransactionOptions["splitPane"];
+  splitPaneSheetId?: string;
+}
+
+const DEFAULT_WORKBOOK_GRID_WINDOW_OVERSCAN: LayoutOverscan = {x: 240, y: 96};
 
 const layouts = new WeakMap<WorkbookSessionSnapshot["workbook"], {sheetId: string; zoom: number; layout: GridLayoutMetrics}>();
 
@@ -18,7 +39,7 @@ export function createWorkbookGridWindow(snapshot: WorkbookSessionSnapshot, view
 }
 
 /** All worksheet geometry comes from the same captured semantic version. */
-export function createWorkbookGridWindowInput(snapshot: WorkbookSessionSnapshot, options: WorkbookGridWindowOptions = {}): GridRendererWindowStateInput {
+export function createWorkbookGridWindowInput(snapshot: WorkbookSessionSnapshot, options: WorkbookGridWindowOptions = {}): WorkbookGridWindowInput {
   const zoom = options.zoom ?? 1;
   if (!Number.isFinite(zoom) || zoom <= 0) throw new RangeError("Grid zoom must be positive and finite.");
   const sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
@@ -38,6 +59,6 @@ export function createWorkbookGridWindowInput(snapshot: WorkbookSessionSnapshot,
   return {activeSheetId: sheet.id, rows: sheet.rows, cols: sheet.columns, layout,
     freeze: getFreezePaneMetrics(layout, {frozenRows: sheet.frozenRows, frozenColumns: sheet.frozenColumns}),
     chrome,
-    overscan: options.overscan ?? DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
+    overscan: options.overscan ?? DEFAULT_WORKBOOK_GRID_WINDOW_OVERSCAN,
     onViewportChange: options.onViewportChange, splitPane: options.splitPane, splitPaneSheetId: options.splitPaneSheetId};
 }

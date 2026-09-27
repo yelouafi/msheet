@@ -32,3 +32,20 @@ it("closes normally when the chosen color is already applied", async () => {
   expect(onChange).toHaveBeenCalledExactlyOnceWith("#4285f4"); expect(remember).not.toHaveBeenCalled();
   expect(view.queryByRole("alert")).toBeNull();
 });
+it.each(["apply", "remember"] as const)("ignores completion after unmount during %s", async stage => {
+  let resolve!: () => void;
+  const pending = new Promise<void>(done => {resolve = done;});
+  const onChange = vi.fn(() => stage === "apply" ? pending : undefined);
+  const remember = vi.fn(() => stage === "remember" ? pending : undefined), close = vi.fn();
+  const view = render(<ColorPickerMenu id="colors" menuLabel="Fill colors" getSwatchAriaLabel={color => color}
+    moreColorsInputLabel="Custom fill" moreColorsLabel="More colors" customColorsLabel="Custom colors" resetLabel="Reset"
+    moreColorsInputTestId="custom-fill" normalizedColor={undefined} defaultColor="#ffffff" customColors={[]}
+    placement="bottom" layout={{left: 0, top: 0, width: 300}} onChange={onChange} onClose={close} onRememberCustomColor={remember} />);
+  fireEvent.change(view.getByTestId("custom-fill"), {target: {value: "#ff8800"}});
+  if (stage === "remember") await waitFor(() => expect(remember).toHaveBeenCalledOnce());
+  view.unmount();
+  await act(async () => resolve());
+  expect(onChange).toHaveBeenCalledExactlyOnceWith("#ff8800");
+  expect(remember).toHaveBeenCalledTimes(stage === "remember" ? 1 : 0);
+  expect(close).not.toHaveBeenCalled();
+});

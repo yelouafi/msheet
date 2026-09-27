@@ -106,9 +106,38 @@ export async function exerciseSynchronizedPivotChart(view: Bun.WebView, origin: 
   expect(await data()).toEqual({categories:['East','West'],series:[{name:'Apples',values:[10,5]},{name:'Pears',values:[20,null]}]});
   expect(await view.evaluate(`document.querySelector('${fields} [data-field-area="legend"]').textContent.includes('Product')`)).toBe(true);
   await ui.history(created,reshaped); await ui.reload();
-  await view.click(root); await ui.wait(`!!document.querySelector('[data-testid="workbook-chart-editor-panel"]')`);
-  await view.click(`${fields} [data-field-area="axis"]`); await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[data-testid="workbook-chart-editor-panel"]')`);
-  expect(await view.evaluate(`document.querySelector('${root}').dataset.selected ?? ''`)).toBe('');
+  // Keep native clicks and the strict panel assertion; capture evidence if the
+  // intermittent post-reload failure recurs instead of retrying the interaction.
+  await view.evaluate(`(() => {
+    const names = ['pointerdown','pointerup','click','focusin','gotpointercapture','lostpointercapture'];
+    const target = element => element instanceof Element ? {tag:element.tagName, testId:element.getAttribute('data-testid'), label:element.getAttribute('aria-label')} : null;
+    const state = () => ({
+      buttonRect:document.querySelector('${fields} [data-field-area="axis"]')?.getBoundingClientRect().toJSON(),
+      selected:document.querySelector('${root}')?.getAttribute('data-selected'),
+      editor:!!document.querySelector('[data-testid="workbook-chart-editor-panel"]'),
+      pivot:!!document.querySelector('[data-testid="workbook-pivot-panel"]'),
+      focus:target(document.activeElement),
+      alerts:Array.from(document.querySelectorAll('[role="alert"]')).map(element=>element.textContent)
+    });
+    const events = [];
+    const listener = event => {
+      events.push({name:event.type, target:target(event.target), x:event.clientX, y:event.clientY, ...state()});
+      if (events.length > 40) events.shift();
+    };
+    for (const name of names) document.addEventListener(name, listener, true);
+    window.__pivotChartDiagnostic = {read:() => ({events, final:state()}),
+      dispose:() => {for (const name of names) document.removeEventListener(name, listener, true);}};
+  })()`);
+  try {
+    await view.click(root); await ui.wait(`!!document.querySelector('[data-testid="workbook-chart-editor-panel"]')`);
+    await view.click(`${fields} [data-field-area="axis"]`); await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[data-testid="workbook-chart-editor-panel"]')`);
+    expect(await view.evaluate(`document.querySelector('${root}').dataset.selected ?? ''`)).toBe('');
+  } catch (error) {
+    const diagnostic = await view.evaluate('window.__pivotChartDiagnostic.read()');
+    throw new Error(`PivotChart report opening failed: ${JSON.stringify(diagnostic)}`, {cause:error});
+  } finally {
+    await view.evaluate('(() => {window.__pivotChartDiagnostic.dispose(); delete window.__pivotChartDiagnostic;})()');
+  }
 }
 
 export async function exercisePivotResultConsumers(view: Bun.WebView, origin: string) {

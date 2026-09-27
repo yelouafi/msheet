@@ -23,7 +23,9 @@ describe("current workspace Go To, Find and Replace", () => {
     const {container} = mount();
     const grid = within(container).getByTestId("workbook-grid");
 
+    act(() => { expect(session.copySelection().status).toBe("copied"); });
     const before = session.snapshot();
+    expect(before.clipboardOverlayVisible).toBe(true);
     fireEvent.keyDown(grid, { key: "F5" });
 
     const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
@@ -39,6 +41,8 @@ describe("current workspace Go To, Find and Replace", () => {
     });
     expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
     expect(session.snapshot().recentGoToTargets).toEqual(["D5"]);
+    expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+    expect(session.snapshot().clipboard).toBe(before.clipboard);
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
   });
@@ -53,9 +57,11 @@ describe("current workspace Go To, Find and Replace", () => {
       await setCellInput(0, 2, "needle");
       await setCellInput(1, 0, "=SUM(2,3)");
       setActiveCell({ row: 0, col: 0 });
+      expect(session.copySelection().status).toBe("copied");
     });
 
     const before = session.snapshot();
+    expect(before.clipboardOverlayVisible).toBe(true);
     fireEvent.keyDown(grid, { key: "f", ctrlKey: true });
 
     const dialog = within(document.body).getByRole("dialog", { name: "Find" });
@@ -70,9 +76,13 @@ describe("current workspace Go To, Find and Replace", () => {
       });
     });
     expect(within(document.body).getByRole("dialog", { name: "Find" })).toBeTruthy();
+    expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+    expect(session.snapshot().clipboard).toBe(before.clipboard);
+    act(() => {session.copySelection();}); const copiedForFindAll = session.snapshot().clipboard;
 
     await user.click(within(dialog).getByRole("button", { name: "Find All" }));
     expect(within(dialog).getByText("2 cell(s) found")).toBeTruthy();
+    expect(session.snapshot().clipboardOverlayVisible).toBe(true);
     await user.click(within(dialog).getByText("Sheet1!A1"));
     await waitFor(() => {
       expect(session.snapshot().selection).toMatchObject({
@@ -81,6 +91,8 @@ describe("current workspace Go To, Find and Replace", () => {
       });
     });
     expect(session.snapshot().recentGoToTargets).toEqual([]);
+    expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+    expect(session.snapshot().clipboard).toBe(copiedForFindAll);
 
     await user.clear(input);
     await user.type(input, "SUM");

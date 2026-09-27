@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+vi.mock("@msheet/workbook", () => {throw Error("Name-box submissions must not load the legacy engine");});
+vi.mock("../SpreadsheetSession", () => {throw Error("Name-box submissions must use the current session");});
 import { createSelection } from "@msheet/core/selection";
 import { createWorkbookSession } from "../workbook-session";
 const sheetId = "sheet-1";
@@ -46,4 +48,30 @@ it("binds names to exact Pivot results so they follow report movement", async ()
   expect(session.snapshot().workbook.pivotResultForRange(sheetId, {start: original.start, end: original.end})).toBeNull();
   expect(beforeMove.pivotResultForRange(sheetId, {start: original.start, end: original.end})).not.toBeNull();
   session.dispose();
+});
+
+it("dismisses only the submitted copy outline for name creation or navigation, preserving no-ops and newer copies", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    session.goTo("B2:C3"); session.copySelection();
+    const clipboard = session.snapshot().clipboard;
+    expect(await session.commitNameBoxValue(" Budget ")).toEqual({ok: true, mode: "defineNamedRange"});
+    expect(Object.values(session.snapshot().workbook.namedRanges)).toEqual([expect.objectContaining({name: "Budget", sheetId, start: {row: 1, col: 1}, end: {row: 2, col: 2}})]);
+    expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+    expect(session.snapshot().clipboard).toBe(clipboard);
+    session.copySelection(); const before = session.snapshot();
+    expect(await session.commitNameBoxValue("Budget")).toEqual({ok: true, mode: "noop"});
+    expect(session.snapshot()).toBe(before);
+    expect(await session.commitNameBoxValue("1 invalid")).toEqual({ok: false, code: "unknownName"});
+    expect(await session.commitNameBoxValue(123 as unknown as string)).toEqual({ok: false, code: "invalidReference"});
+    expect(session.snapshot()).toBe(before);
+    expect(await session.commitNameBoxValue("D4")).toEqual({ok: true, mode: "goTo"});
+    expect(session.snapshot().clipboardOverlayVisible).toBe(false);
+    session.copySelection();
+    const pending = session.commitNameBoxValue("Later");
+    session.copySelection(); const newer = session.snapshot().clipboard;
+    expect(await pending).toEqual({ok: true, mode: "defineNamedRange"});
+    expect(session.snapshot().clipboardOverlayVisible).toBe(true);
+    expect(session.snapshot().clipboard).toBe(newer);
+  } finally { session.dispose(); }
 });

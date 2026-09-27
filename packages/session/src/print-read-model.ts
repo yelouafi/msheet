@@ -5,7 +5,7 @@ import type {
   BorderEdge, CellFormat, SelectionRange, SheetObject, SpreadsheetTable,
   WorksheetHeaderFooterField, WorksheetPrintSettings, WorksheetPrintTitleRange,
 } from "@msheet/core/types";
-import type { SpreadsheetPivotTableCellStyleReadModel } from "./pivot-table-grid-read-model";
+import type { PivotTableCellStyleReadModel } from "./pivot-table-style-read-model";
 
 export type SpreadsheetPrintScope = "selection" | "active-sheet" | "workbook";
 
@@ -21,7 +21,7 @@ export interface SpreadsheetPrintCellReadModel {
   textAlign: "left" | "center" | "right";
   hyperlink?: boolean;
   format?: CellFormat;
-  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  pivotTableStyle?: PivotTableCellStyleReadModel;
 }
 
 export interface SpreadsheetPrintMergeReadModel {

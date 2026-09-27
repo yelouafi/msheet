@@ -1,15 +1,34 @@
 // @vitest-environment jsdom
 import {cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("../../store/spreadsheet-store", () => {throw new Error("Shared chart panel must not load the legacy store.");});
-import {SpreadsheetEngine} from "@msheet/workbook";
-import {SpreadsheetSession, createWorkbookSession, prepareWorkbookChartReferenceCommand, getWorkbookChartPanelReadModel,
-  formatWorkbookChartReference, resolveWorkbookChartReferenceInput, type WorkbookChartReferenceDraft} from "@msheet/session";
+vi.mock("@msheet/workbook", () => {throw new Error("Chart panel must not load the legacy workbook.");});
+vi.mock("@msheet/session", () => {throw new Error("Chart panel must use the current session entry point.");});
+import {createWorkbookSession, prepareWorkbookChartReferenceCommand, getWorkbookChartPanelReadModel,
+  formatWorkbookChartReference, resolveWorkbookChartReferenceInput, type WorkbookChartReferenceDraft} from "@msheet/session/runtime";
 import {ChartEditorPanelView} from "../ChartEditorPanelView";
+const idleReferenceCommands = {submit: () => false, highlight: () => {}};
 import type {ChartEditorActions, ChartEditorSelectionSnapshot} from "../chart-editor-contract";
 import {getUiStrings} from "../ui-messages";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
-afterEach(cleanup);
+const fixtureSessions: ReturnType<typeof createWorkbookSession>[] = [];
+afterEach(() => {cleanup(); for (const session of fixtureSessions.splice(0)) session.dispose();});
+async function chartFixture(rows: string[][]) {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), sheetId = "sheet-1", objectId = "object-1";
+  fixtureSessions.push(session);
+  expect((await session.pasteText(rows.map(row => row.join("\t")).join("\n"))).status).toBe("committed");
+  expect((await session.execute({kind: "chart.create", definition: {sheetId, name: "Chart", zIndex: 0,
+    anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200},
+    chart: {source: {kind: "range", sheetId, orientation: "columns",
+      range: {start: {row: 0, col: 0}, end: {row: rows.length - 1, col: rows[0].length - 1}}}}}})).status).toBe("committed");
+  const read = getWorkbookChartPanelReadModel(session.snapshot(), objectId);
+  expect(read).not.toBeNull();
+  return {sheetId, object: {id: objectId}, read: read!,
+    formatSourceRange: (range: Parameters<ChartEditorActions["formatSourceRange"]>[0]) => formatWorkbookChartReference({sheetId, range}),
+    parseSourceRangeText: (text: string) => {
+      const parsed = resolveWorkbookChartReferenceInput(session.snapshot().workbook, sheetId, text);
+      return parsed.ok ? parsed.reference.range ?? null : null;
+    }};
+}
 it("shows localized read failures and disables protected replacement controls", async () => {
   const session = createWorkbookSession({rows: 1000, cols: 10, calculationLimits: {maxCellReads: 50}}, () => {}), sheetId = "sheet-1", objectId = "object-1";
   await session.execute({kind: "chart.create", definition: {sheetId, name: "Large", zIndex: 0,
@@ -20,11 +39,11 @@ it("shows localized read failures and disables protected replacement controls", 
   const actions = new Proxy(methods, {get: (target, key) => key in target ? Reflect.get(target, key) : fallback}) as unknown as ChartEditorActions;
   const props = {actions, selection, selectionService: {capture: () => ({sheetId, ranges: selection.selectionRanges}), restore: vi.fn()},
     onCollapse: vi.fn(), returnFocusToGrid: vi.fn(), displayLanguage: "fr" as const};
-  const view = render(<ChartEditorPanelView {...props} model={{actions, viewModel: getWorkbookChartPanelReadModel(session.snapshot(), objectId)}} />);
+  const view = render(<ChartEditorPanelView {...props} model={{referenceCommands: idleReferenceCommands, actions, viewModel: getWorkbookChartPanelReadModel(session.snapshot(), objectId)}} />);
   expect(view.getByRole("alert").textContent).toBe(getUiStrings("fr").t("chartEditor.dataUnavailable"));
   expect(view.getByTestId("chart-editor-title-input").closest("fieldset")?.disabled).toBe(false);
   await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, editObjects: false}}});
-  view.rerender(<ChartEditorPanelView {...props} model={{actions, viewModel: getWorkbookChartPanelReadModel(session.snapshot(), objectId)}} />);
+  view.rerender(<ChartEditorPanelView {...props} model={{referenceCommands: idleReferenceCommands, actions, viewModel: getWorkbookChartPanelReadModel(session.snapshot(), objectId)}} />);
   expect(view.getByTestId("chart-editor-title-input").closest("fieldset")?.disabled).toBe(true);
   view.unmount(); session.dispose();
 });
@@ -63,30 +82,26 @@ it("submits exact reference text through the replacement session and retains inv
   expect(session.snapshot().chartReference).toBeNull(); session.dispose();
 });
 it("uses explicit commands, language and selection restoration while range picking loses the selected object", async () => {
-  const engine = new SpreadsheetEngine({rows: 20, cols: 10, persistence: null}), session = new SpreadsheetSession(engine);
-  const sheetId = session.getState().activeSheetId;
-  [["Month", "Sales"], ["Jan", "10"], ["Feb", "20"]].forEach((row, r) => row.forEach((input, col) => engine.setCellInput(sheetId, r, col, input)));
-  session.selection.setRange({row: 0, col: 0}, {row: 2, col: 1});
-  const object = session.sheetObjects.createChartFromSelection()!;
-  const read = session.sheetObjects.getChartEditorReadModel()!;
+  const {sheetId, object, read, formatSourceRange, parseSourceRangeText} = await chartFixture(
+    [["Month", "Sales"], ["Jan", "10"], ["Feb", "20"]]);
   let selection: ChartEditorSelectionSnapshot = {activeSheetId: sheetId, selectionRanges: [{start: {row: 0, col: 0}, end: {row: 2, col: 1}}]};
   const calls = new Map<PropertyKey, ReturnType<typeof vi.fn>>();
-  const methods = {getCurrentSelection: () => selection, formatSourceRange: session.sheetObjects.formatChartSourceRange.bind(session.sheetObjects),
-    parseSourceRangeText: session.sheetObjects.parseChartSourceRangeText.bind(session.sheetObjects)};
+  const methods = {getCurrentSelection: () => selection, formatSourceRange,
+    parseSourceRangeText};
   const actions = new Proxy(methods, {get(target, key) {
     if (key in target) return Reflect.get(target, key);
     if (!calls.has(key)) calls.set(key, vi.fn(() => true)); return calls.get(key);
   }}) as ChartEditorActions;
   const captured = {sheetId, ranges: selection.selectionRanges}, capture = vi.fn(() => captured), restore = vi.fn(), focus = vi.fn();
   const props = {selectionService: {capture, restore}, returnFocusToGrid: focus, onCollapse: vi.fn(), displayLanguage: "fr" as const};
-  const view = render(<ChartEditorPanelView model={{actions, viewModel: read}} selection={selection} {...props} />);
+  const view = render(<ChartEditorPanelView model={{actions, viewModel: read, referenceCommands: idleReferenceCommands}} selection={selection} {...props} />);
   expect(view.getByRole("tab", {name: getUiStrings("fr").t("chartEditor.customize")})).toBeTruthy();
   fireEvent.change(view.getByTestId("chart-editor-title-input"), {target: {value: "Forecast"}});
   fireEvent.blur(view.getByTestId("chart-editor-title-input"));
   expect(calls.get("setTitle")).toHaveBeenCalledWith(object.id, "Forecast");
   fireEvent.click(view.getByTestId("chart-editor-source-pick")); expect(capture).toHaveBeenCalledOnce();
   selection = {activeSheetId: "other-sheet", selectionRanges: [{start: {row: 4, col: 0}, end: {row: 6, col: 1}}]};
-  view.rerender(<ChartEditorPanelView model={{actions, viewModel: null}} selection={selection} {...props} />);
+  view.rerender(<ChartEditorPanelView model={{actions, viewModel: null, referenceCommands: idleReferenceCommands}} selection={selection} {...props} />);
   expect(view.getByTestId("chart-editor-panel")).toBeTruthy();
   fireEvent.keyDown(document, {key: "Escape"});
   await waitFor(() => expect(restore).toHaveBeenCalledWith(captured));
@@ -95,28 +110,21 @@ it("uses explicit commands, language and selection restoration while range picki
 });
 
 it.each(["success", "rejected", "false", "revised", "replaced", "referenceReplaced", "cancelled", "unmounted"] as const)("handles a deferred range command: %s", async (outcome) => {
-  const engine = new SpreadsheetEngine({rows: 20, cols: 10, persistence: null});
-  const session = new SpreadsheetSession(engine);
-  const sheetId = session.getState().activeSheetId;
-  engine.setCellInput(sheetId, 0, 0, "Sales");
-  engine.setCellInput(sheetId, 1, 0, "10");
-  session.selection.setRange({row: 0, col: 0}, {row: 1, col: 0});
-  session.sheetObjects.createChartFromSelection();
-  const read = session.sheetObjects.getChartEditorReadModel()!;
+  const {sheetId, read, formatSourceRange, parseSourceRangeText} = await chartFixture([["Sales"], ["10"]]);
   let selection = {activeSheetId: sheetId, selectionRanges: [{start: {row: 0, col: 0}, end: {row: 1, col: 0}}]};
   let resolve!: (value: boolean) => void, reject!: (error: Error) => void;
   const result = new Promise<boolean>((yes, no) => {resolve = yes; reject = no;});
   const submit = vi.fn(() => result), selectObject = vi.fn(() => true);
   const methods = {
     getCurrentSelection: () => selection,
-    formatSourceRange: session.sheetObjects.formatChartSourceRange.bind(session.sheetObjects),
-    parseSourceRangeText: session.sheetObjects.parseChartSourceRangeText.bind(session.sheetObjects),
-    setSourceRange: submit, selectObject,
+    formatSourceRange,
+    parseSourceRangeText,
+    selectObject,
   };
   const fallback = vi.fn(() => true);
   const actions = new Proxy(methods, {get: (target, key) => key in target ? Reflect.get(target, key) : fallback}) as unknown as import("../ChartEditorPanelView").ChartEditorPanelModel["actions"];
   const restore = vi.fn(), captured = {sheetId, ranges: selection.selectionRanges};
-  const props = {model: {actions, viewModel: read, ...(outcome === "referenceReplaced" ? {referenceCommands: {submit}} : {})},
+  const props = {model: {actions, viewModel: read, referenceCommands: {submit, highlight: vi.fn()}},
     selectionService: {capture: () => captured, restore}, returnFocusToGrid: vi.fn(), onCollapse: vi.fn()};
   const view = render(<ChartEditorPanelView {...props} selection={selection} />);
   fireEvent.click(view.getByTestId("chart-editor-source-pick"));
@@ -125,6 +133,7 @@ it.each(["success", "rejected", "false", "revised", "replaced", "referenceReplac
   fireEvent.click(view.getByTestId("chart-editor-source-pick"));
   fireEvent.click(view.getByTestId("chart-editor-source-pick"));
   expect(submit).toHaveBeenCalledOnce();
+  expect(submit).toHaveBeenCalledWith({objectId: read.objectId, sheetId, text: "A1:A4", target: {kind: "source"}});
   expect(restore).not.toHaveBeenCalled();
   expect(view.getByTestId("chart-editor-panel").getAttribute("aria-busy")).toBe("true");
   if (outcome === "cancelled") {
@@ -133,8 +142,8 @@ it.each(["success", "rejected", "false", "revised", "replaced", "referenceReplac
     restore.mockClear(); selectObject.mockClear();
   }
   if (outcome === "revised") fireEvent.change(view.getByTestId("chart-editor-source-range-input"), {target: {value: "A1:A7"}});
-  if (outcome === "replaced") view.rerender(<ChartEditorPanelView {...props} model={{viewModel: read, actions: new Proxy(actions, {})}} selection={selection} />);
-  if (outcome === "referenceReplaced") view.rerender(<ChartEditorPanelView {...props} model={{...props.model, referenceCommands: {submit}}} selection={selection} />);
+  if (outcome === "replaced") view.rerender(<ChartEditorPanelView {...props} model={{...props.model, actions: new Proxy(actions, {})}} selection={selection} />);
+  if (outcome === "referenceReplaced") view.rerender(<ChartEditorPanelView {...props} model={{...props.model, referenceCommands: {submit, highlight: props.model.referenceCommands.highlight}}} selection={selection} />);
   if (outcome === "unmounted") view.unmount();
   if (outcome === "rejected") reject(new Error("Admission failed")); else resolve(outcome !== "false");
   await result.catch(() => {});
@@ -156,12 +165,8 @@ it.each(["success", "rejected", "false", "revised", "replaced", "referenceReplac
 });
 
 it.each(["move", "remove"] as const)("waits before updating expanded series after %s and catches command rejection", async (kind) => {
-  const engine = new SpreadsheetEngine({rows: 20, cols: 10, persistence: null});
-  const session = new SpreadsheetSession(engine), sheetId = session.getState().activeSheetId;
-  [["Month", "Sales", "Costs"], ["Jan", "10", "5"], ["Feb", "20", "8"]].forEach((row, r) => row.forEach((value, col) => engine.setCellInput(sheetId, r, col, value)));
-  session.selection.setRange({row: 0, col: 0}, {row: 2, col: 2});
-  session.sheetObjects.createChartFromSelection();
-  const read = session.sheetObjects.getChartEditorReadModel()!;
+  const {sheetId, read, formatSourceRange, parseSourceRangeText} = await chartFixture(
+    [["Month", "Sales", "Costs"], ["Jan", "10", "5"], ["Feb", "20", "8"]]);
   const selection = {activeSheetId: sheetId, selectionRanges: [{start: {row: 0, col: 0}, end: {row: 2, col: 2}}]};
   let resolve!: (value: boolean) => void, reject!: (reason: Error) => void;
   const deferred = () => new Promise<boolean>((yes, no) => {resolve = yes; reject = no;});
@@ -169,13 +174,13 @@ it.each(["move", "remove"] as const)("waits before updating expanded series afte
   const command = vi.fn(() => result);
   const titleCommand = vi.fn(() => true);
   const methods = {getCurrentSelection: () => selection,
-    formatSourceRange: session.sheetObjects.formatChartSourceRange.bind(session.sheetObjects),
-    parseSourceRangeText: session.sheetObjects.parseChartSourceRangeText.bind(session.sheetObjects),
+    formatSourceRange,
+    parseSourceRangeText,
     setTitle: titleCommand,
     [kind === "move" ? "moveSeries" : "removeSeries"]: command};
   const fallback = vi.fn(() => true);
   const actions = new Proxy(methods, {get: (target, key) => key in target ? Reflect.get(target, key) : fallback}) as unknown as import("../ChartEditorPanelView").ChartEditorPanelModel["actions"];
-  const view = render(<ChartEditorPanelView model={{actions, viewModel: read}} selection={selection}
+  const view = render(<ChartEditorPanelView model={{actions, viewModel: read, referenceCommands: idleReferenceCommands}} selection={selection}
     selectionService={{capture: () => ({sheetId, ranges: selection.selectionRanges}), restore: vi.fn()}}
     returnFocusToGrid={vi.fn()} onCollapse={vi.fn()} />);
   fireEvent.click(view.getByTestId("chart-editor-series-toggle-0"));
@@ -201,4 +206,43 @@ it.each(["move", "remove"] as const)("waits before updating expanded series afte
     expect(view.queryByRole("alert")).toBeNull();
     expect(titleCommand).toHaveBeenCalledTimes(2);
   }
+});
+
+it("retains an edited title across unrelated read-model publications before blur", async () => {
+  const {sheetId, read, formatSourceRange, parseSourceRangeText} = await chartFixture([["Month", "Sales"], ["Jan", "10"]]);
+  const setTitle = vi.fn(() => true);
+  const actions = new Proxy({formatSourceRange, parseSourceRangeText, setTitle}, {get(target, key) {
+    return key in target ? Reflect.get(target, key) : () => true;
+  }}) as unknown as ChartEditorActions;
+  const props = {selection: {activeSheetId: sheetId, selectionRanges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}]},
+    selectionService: {capture: vi.fn(), restore: vi.fn()}, onCollapse: vi.fn(), returnFocusToGrid: vi.fn()};
+  const panel = (viewModel: typeof read) => <ChartEditorPanelView model={{actions, viewModel, referenceCommands: idleReferenceCommands}} {...props} />;
+  const view = render(panel(read));
+  const input = view.getByTestId("chart-editor-title-input") as HTMLInputElement;
+  fireEvent.change(input, {target: {value: "Sales Mix"}});
+  view.rerender(panel({...read}));
+  expect(input.value).toBe("Sales Mix");
+  fireEvent.keyDown(input, {key: "Enter"});
+  view.rerender(panel({...read}));
+  expect(input.value).toBe("Sales Mix");
+  view.rerender(panel({...read, title: "Sales Mix"}));
+  fireEvent.blur(input);
+  expect(setTitle.mock.calls).toEqual([[read.objectId, "Sales Mix"]]);
+  view.rerender(panel({...read, title: "External rename"}));
+  expect(input.value).toBe("External rename");
+});
+
+it("uses the dedicated PivotChart conversion command and honors conversion availability", async () => {
+  const {sheetId, object, read, formatSourceRange, parseSourceRangeText} = await chartFixture([["Month", "Sales"], ["Jan", "10"]]);
+  const convertPivotChart = vi.fn(() => true), selection = {activeSheetId: sheetId, selectionRanges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}]};
+  const methods = {convertPivotChart, getCurrentSelection: () => selection, formatSourceRange, parseSourceRangeText};
+  const actions = new Proxy(methods, {get: (target, key) => key in target ? Reflect.get(target, key) : vi.fn(() => true)}) as unknown as ChartEditorActions;
+  const props = {selection, selectionService: {capture: () => ({sheetId, ranges: selection.selectionRanges}), restore: vi.fn()}, onCollapse: vi.fn(), returnFocusToGrid: vi.fn()};
+  const model = {actions, referenceCommands: idleReferenceCommands, viewModel: {...read, isPivotChart: true, canConvertPivotChart: true}};
+  const view = render(<ChartEditorPanelView {...props} model={model} />);
+  fireEvent.click(view.getByTestId("pivot-chart-convert"));
+  await waitFor(() => expect(convertPivotChart).toHaveBeenCalledExactlyOnceWith(object.id));
+  view.rerender(<ChartEditorPanelView {...props} model={{...model, viewModel: {...model.viewModel, canConvertPivotChart: false}}} />);
+  expect((view.getByTestId("pivot-chart-convert") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(view.getByTestId("pivot-chart-convert")); expect(convertPivotChart).toHaveBeenCalledOnce();
 });

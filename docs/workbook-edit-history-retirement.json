@@ -1,0 +1,63 @@
+{
+  "increment": 773,
+  "removed": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"proxies history operations through the semantic session API\", () => {\n    session.editor.startEditing(\"hello\");\n    session.editor.commitEdit();\n    expect(cellValue(engine, session, 0, 0)).toBe(\"hello\");\n    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe(\"cell\");\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"undo\" });\n    expect(cellValue(engine, session, 0, 0)).toBeNull();\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"redo\" });\n    expect(cellValue(engine, session, 0, 0)).toBe(\"hello\");\n  });\n",
+      "sha256": "b8df1ec19124f7616857a32a1cdd7bc637ea2f7a459ddaa37aa88a8e0ad1db96"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"restores formula dependents through lightweight cell history\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"2\");\n    engine.setCellInput(sheetId, 0, 1, \"=A1*3\");\n\n    session.editor.startEditing(\"5\");\n    session.editor.commitEdit();\n    expect(cellValue(engine, session, 0, 1)).toBe(15);\n    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe(\"cell\");\n\n    session.undo();\n    expect(cellValue(engine, session, 0, 0)).toBe(2);\n    expect(cellValue(engine, session, 0, 1)).toBe(6);\n\n    session.redo();\n    expect(cellValue(engine, session, 0, 0)).toBe(5);\n    expect(cellValue(engine, session, 0, 1)).toBe(15);\n  });\n",
+      "sha256": "c7b47bf97531c18e7f311db2b9021f8ccfd8121928277b2e5e5b4d5bdd13b606"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"selects and edits the merge anchor when a covered cell is activated\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"merge\");\n    engine.mergeRange(sheetId, {\n      topLeft: { row: 0, col: 0 },\n      bottomRight: { row: 1, col: 1 },\n    });\n\n    session.selection.setActiveCell({ row: 0, col: 1 });\n    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });\n    expect(session.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });\n\n    session.editor.startEditing();\n    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });\n    expect(session.getState().editValue).toBe(\"merge\");\n  });\n",
+      "sha256": "4b7bf377e57faf242318596051ce2c98417da627bcab232cbff096a75e250f91"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  setEditValue(value: string): void {\n    const state = this.context.getState();\n    if (!state.editingCell) return;\n\n    const latestState = this.context.getState();\n    const nextEnd = Math.min(latestState.editorSelectionEnd, value.length);\n    const nextStart = Math.min(latestState.editorSelectionStart, nextEnd);\n    this.context.setState({\n      editValue: value,\n      editValidationError: null,\n      editValidationSourceError: null,\n      editorSelectionStart: nextStart,\n      editorSelectionEnd: nextEnd,\n      editCursorPos: nextEnd,\n    });\n  }",
+      "sha256": "b627f156fca767f478544eea753e66abbe302afb4631c754feafe5e07f504f4b"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n  setEditValue(value: string): void;",
+      "sha256": "92b286ced513b7fd2497fcd83932f31c37f64d5cbbd084386b0ac58466ab0372"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n  withDocumentHistoryResult<T>(\n    action: () => T,\n    shouldRecord?: (result: T) => boolean,\n  ): T;",
+      "sha256": "f5d1681f6aee43b7c7ef1be749607f042f73776091472ab12d4bc4e90cc97dcd"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n  withDocumentHistory(action: () => void): void;",
+      "sha256": "fa6a63d5f095eadc9894be7427685d9a38cd6a289d4537ac15e59765b0b45211"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n  dismissClipboardOverlay(): void;",
+      "sha256": "be4335bf0cf110a158709e8f07390a4a4c7db498f897dba9eb967dc69ff31ea2"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),\n",
+      "sha256": "3c48a0b5238880ebc619024a4b9649b238821c82a2e695cdb9d070ee3c5c888d"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      withDocumentHistory: (action) => this.withDocumentHistory(action),\n",
+      "sha256": "30b6bfc0fa28cec44a1c0e4586cc119d95432d6809a2436ecf86ab4871ae15c7"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      withDocumentHistoryResult: (action, shouldRecord) =>\n        this.withDocumentHistoryResult(action, shouldRecord),\n",
+      "sha256": "a51db33f17aeda6c0e05080680cdaf12607ba6a2a09e36cca16b15221d25a3e0"
+    }
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-edit-history-retirement.test.ts",
+  "coverage": "Original hello history, A1 2->5 with dependent A1*3 recalculating 6->15 and undo/redo, and covered B1 selecting/editing merged A1. History compares exact documents and calculated values.",
+  "migration": "Current history is opaque semantic undo/redo; legacy internal cell history tags are not retained. Removed unused setEditValue API and editor context callbacks for clipboard/document history; cell-input history remains required by legacy commits."
+}

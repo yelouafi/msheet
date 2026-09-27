@@ -249,6 +249,7 @@ const sourceRules = [
       "apps/msheet/src/test-utils",
     ],
     forbiddenImports: [
+      "@msheet/workbook",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
@@ -506,6 +507,12 @@ const importSurfaceRules = [
 
 const reexportSurfaceRules = [
   {
+    file: "packages/session/src/runtime.ts",
+    packageName: "@msheet/session/runtime",
+    reason: "the replacement session entry must explicitly expose its own and shared APIs, without forwarding the legacy session root.",
+    forbiddenSpecifiers: ["./index", "./SpreadsheetSession", "@msheet/session", "@msheet/workbook"],
+  },
+  {
     file: "packages/workbook/src/index.ts",
     packageName: "@msheet/workbook",
     reason: "@msheet/workbook root should expose workbook-owned APIs instead of lower-layer passthroughs.",
@@ -666,21 +673,8 @@ const appUiFacadeRules = [
     ],
   },
   {
-    name: "app store runtime direction boundary",
-    reason: "spreadsheet-runtime should stay below the Zustand store and store helper modules.",
-    files: [
-      "apps/msheet/src/store/spreadsheet-runtime.ts",
-    ],
-    forbiddenImports: [
-      "./grid-read-model",
-      "./selectors",
-      "./spreadsheet-store",
-      "./spreadsheet-store-types",
-    ],
-  },
-  {
     name: "app UI selector boundary",
-    reason: "should read live session details through store selector/helper modules.",
+    reason: "must not import the retired legacy app runtime store.",
     files: collectAppUiSourceFiles(),
     forbiddenImports: [
       "../store/spreadsheet-runtime",
@@ -731,8 +725,6 @@ const appUiFacadeRules = [
 
 const appStoreAllowedFiles = [
   "apps/msheet/src/store/display-language-persistence.ts",
-  "apps/msheet/src/store/persistence.ts",
-  "apps/msheet/src/store/spreadsheet-runtime.ts",
 ];
 
 function repoPath(...parts) {

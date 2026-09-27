@@ -1,19 +1,10 @@
+export type { SheetTabReadModel, SheetTabsReadModel, HiddenSheetReadModel, SheetVisibilityReadModel, SheetTabColorReadModel, SheetPositionReadModel, MoveCopySheetReadModel } from "./sheet-read-models";
+export type {PivotTableCellStyleReadModel} from "./pivot-table-style-read-model";
+export type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
 export {
   formatCellRange,
   parseCellRangeText,
 } from "./conditional-format-ranges";
-export {
-  prepareTextPaste,
-  synchronousTextPasteCommitScheduler,
-  synchronousTextPastePreparationExecutor,
-} from "./text-paste";
-export type {
-  PreparedTextPaste,
-  TextPasteCommitScheduler,
-  TextPastePreparationExecutor,
-  TextPastePreparationInput,
-  TextPasteSettings,
-} from "./text-paste";
 export {
   SpreadsheetSession,
   type SessionListener,
@@ -21,17 +12,8 @@ export {
   type SpreadsheetSessionOptions,
 } from "./SpreadsheetSession";
 export type {
-  SpreadsheetDataValidationCommand,
-  SpreadsheetDataValidationCommandResult,
-  SpreadsheetDataValidationDropdownReadModel,
   SpreadsheetDataValidationFeedbackReadModel,
-  SpreadsheetDataValidationOptionReadModel,
-  SpreadsheetCheckboxReadModel,
-  SpreadsheetCheckboxState,
-  SpreadsheetDataValidationSelectionReadModel,
-  SpreadsheetDataValidationSessionApi,
-} from "./data-validation-session";
-export { createSpreadsheetCheckboxReadModel } from "./data-validation-session";
+} from "./legacy-data-validation-read-models";
 export type {
   DataValidationComparisonOperator,
   DataValidationListSource,
@@ -65,7 +47,6 @@ export type {
   SpreadsheetPrintSheetObjectReadModel,
   SpreadsheetPrintSheetReadModel,
 } from "./print-read-model";
-export type { SpreadsheetPrintSessionApi } from "./print-session";
 export type {
   PersistedState,
   WorkbookDocument,
@@ -93,134 +74,18 @@ export type {
   FormulaReferenceEditState,
   FormulaSignatureHelpResult,
 } from "@msheet/formula-language";
-export {
-  inferFormulaSuggestionRange,
-  type SpreadsheetFormulaSuggestionCommand,
-  type SpreadsheetFormulaSuggestionDirection,
-  type SpreadsheetFormulaSuggestionFunction,
-  type SpreadsheetFormulaSuggestionReadModel,
-  type SpreadsheetFormulaSuggestionsReadModel,
-  type SpreadsheetFormulaSuggestionSessionApi,
-} from "./formula-suggestion-session";
-export type {
-  SpreadsheetFillCommand,
-  SpreadsheetFillDirectionReadModel,
-  SpreadsheetFillReadModel,
-  SpreadsheetFillSelectionCommand,
-  SpreadsheetFillSeriesCommand,
-  SpreadsheetFillSeriesDialogReadModel,
-  SpreadsheetFillSessionApi,
-} from "./fill-session";
-export type {
-  SpreadsheetFormatPainterCommand,
-  SpreadsheetFormatPainterReadModel,
-  SpreadsheetFormatPainterSessionApi,
-} from "./format-painter-session";
-export { isSupportedExternalHyperlinkUrl } from "./hyperlink-session";
-export type {
-  SpreadsheetHyperlinkAuthoringDraft,
-  SpreadsheetHyperlinkAuthoringReadModel,
-  SpreadsheetHyperlinkCommand,
-  SpreadsheetHyperlinkCommandResult,
-  SpreadsheetHyperlinkErrorCode,
-  SpreadsheetHyperlinkHostEvent,
-  SpreadsheetHyperlinkSessionApi,
-  SpreadsheetHyperlinkSheetReadModel,
-  SpreadsheetHyperlinkTargetInput,
-  SpreadsheetHyperlinkTargetKind,
-} from "./hyperlink-session";
+
+export { isSupportedExternalHyperlinkUrl } from "./hyperlink-url";
 export type { MergeSelectionMode } from "@msheet/core/merges";
 export type {
-  SpreadsheetClipboardCommand,
   SpreadsheetClipboardOverlayModel,
   SpreadsheetClipboardSessionApi,
-  SpreadsheetPasteSpecialDialogReadModel,
-  SpreadsheetPasteSpecialOperationOptionReadModel,
-  SpreadsheetPasteSpecialTypeOptionReadModel,
 } from "./clipboard-session";
 export type {
   SpreadsheetClipboardPasteResult,
-  SpreadsheetTextPasteResult,
 } from "./clipboard-actions";
-export type {
-  SpreadsheetDelimitedTextExportOptions,
-  SpreadsheetDelimitedTextExportResult,
-  SpreadsheetDelimitedTextImportOptions,
-  SpreadsheetDelimitedTextImportResult,
-  SpreadsheetDelimitedTextSessionApi,
-} from "./delimited-text-session";
-export {
-  parseTextToColumnsRow,
-  SpreadsheetTextToColumnsParseError,
-} from "./text-to-columns-session";
-export type {
-  SpreadsheetTextToColumnsCommand,
-  SpreadsheetTextToColumnsDestinationInput,
-  SpreadsheetTextToColumnsDestinationSheetReadModel,
-  SpreadsheetTextToColumnsDialogInput,
-  SpreadsheetTextToColumnsDialogReadModel,
-  SpreadsheetTextToColumnsErrorCode,
-  SpreadsheetTextToColumnsParseErrorCode,
-  SpreadsheetTextToColumnsParseOptions,
-  SpreadsheetTextToColumnsPreviewReadModel,
-  SpreadsheetTextToColumnsQuote,
-  SpreadsheetTextToColumnsReadModel,
-  SpreadsheetTextToColumnsResult,
-  SpreadsheetTextToColumnsSessionApi,
-} from "./text-to-columns-session";
-export type {
-  SpreadsheetRemoveDuplicatesColumnReadModel,
-  SpreadsheetRemoveDuplicatesCommand,
-  SpreadsheetRemoveDuplicatesDialogInput,
-  SpreadsheetRemoveDuplicatesDialogReadModel,
-  SpreadsheetRemoveDuplicatesErrorCode,
-  SpreadsheetRemoveDuplicatesReadModel,
-  SpreadsheetRemoveDuplicatesResult,
-  SpreadsheetRemoveDuplicatesSessionApi,
-  SpreadsheetRemoveDuplicatesSource,
-} from "./remove-duplicates-session";
-export type {
-  SpreadsheetTrimWhitespaceCommand,
-  SpreadsheetTrimWhitespaceErrorCode,
-  SpreadsheetTrimWhitespaceReadModel,
-  SpreadsheetTrimWhitespaceResult,
-  SpreadsheetTrimWhitespaceSessionApi,
-} from "./trim-whitespace-session";
-export type {
-  FormulaReferenceEditInput,
-  FormulaReferenceEditOutput,
-  SpreadsheetConditionalFormatPanelFormatSettings,
-  SpreadsheetConditionalFormatPanelViewModel,
-  SpreadsheetConditionalFormatPivotScopeReadModel,
-  SpreadsheetConditionalFormatRuleCommand,
-  SpreadsheetConditionalFormatRulesMenuAvailability,
-  SpreadsheetConditionalFormatSelectionViewModel,
-  SpreadsheetConditionalFormatSessionApi,
-} from "./conditional-format-session";
-export type {
-  SpreadsheetFindDialogCommand,
-  SpreadsheetFindDialogCommandResult,
-  SpreadsheetFindMutationErrorCode,
-  SpreadsheetFindSessionApi,
-  SpreadsheetFindSessionOptions,
-  SpreadsheetReplaceAllResult,
-  SpreadsheetReplaceResult,
-  SpreadsheetReplaceSessionOptions,
-} from "./find-session";
-export type {
-  SpreadsheetFilterHeaderMenuSource,
-  SpreadsheetFilterSessionApi,
-  SpreadsheetFilterSessionCommand,
-  SpreadsheetToolbarFilterCommand,
-} from "./filter-session";
-export type {
-  SpreadsheetCreateTableCommand,
-  SpreadsheetCreateTableErrorCode,
-  SpreadsheetCreateTableResult,
-  SpreadsheetTableSessionApi,
-  SpreadsheetTableStructureCommand,
-  SpreadsheetToolbarTableCommand,
-} from "./table-session";
+export {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError} from "@msheet/core/text-to-columns";
+export type {SpreadsheetTextToColumnsQuote, SpreadsheetTextToColumnsParseOptions, SpreadsheetTextToColumnsParseErrorCode} from "@msheet/core/text-to-columns";
 export type {
   SpreadsheetCreatePivotTableCommand,
   SpreadsheetCreatePivotTableResult,
@@ -283,7 +148,6 @@ export type {
   SpreadsheetPivotTableFilterReadModel,
 } from "./pivot-table-filter-read-model";
 export type {
-  SpreadsheetPivotTableCellStyleReadModel,
   SpreadsheetPivotTableGridCellReadModel,
   SpreadsheetPivotTableGridFilterMenuReadModel,
   SpreadsheetPivotTableGridFilterMenuTarget,
@@ -295,21 +159,6 @@ export type {
   SpreadsheetPivotTableGridOverlayReadModel,
 } from "./pivot-table-grid-read-model";
 export type {
-  SpreadsheetChartAxisKey,
-  SpreadsheetChartDisplayOptionsPatch,
-  SpreadsheetChartSeriesNameInput,
-  SpreadsheetChartSeriesRangeTarget,
-  SpreadsheetChartEditorCategoryReadModel,
-  SpreadsheetChartEditorNamedRangeSourceOption,
-  SpreadsheetChartEditorPivotTableSourceOption,
-  SpreadsheetChartEditorReadModel,
-  SpreadsheetChartEditorSeriesReadModel,
-  SpreadsheetChartEditorTableColumnOption,
-  SpreadsheetChartEditorTableSourceOption,
-  SpreadsheetPivotChartFieldArea,
-  SpreadsheetPivotChartFieldButtonReadModel,
-  SpreadsheetPivotChartInsertReadModel,
-  SpreadsheetPivotChartReadModel,
   SpreadsheetPivotSlicerConnectionReadModel,
   SpreadsheetPivotSlicerConnectionOptionReadModel,
   SpreadsheetPivotSlicerInsertFieldReadModel,
@@ -327,178 +176,33 @@ export type {
   SpreadsheetSheetObjectSessionApi,
 } from "./sheet-object-session";
 export type {
-  SpreadsheetCellShiftDialogOptionId,
-  SpreadsheetCellShiftDialogOptionReadModel,
-  SpreadsheetCellShiftDialogReadModel,
   SpreadsheetCellShiftOptionReadModel,
   SpreadsheetCellShiftReadModel,
-  SpreadsheetDeleteCellsDialogCommand,
-  SpreadsheetInsertCellsDialogCommand,
   SpreadsheetStructuralCommand,
   SpreadsheetStructuralSessionApi,
 } from "./structural-session";
 export type {
-  SpreadsheetGridContextMenuSessionApi,
-} from "./grid-context-menu-session";
-export type {
-  CellMergeState,
-  CellReadContext,
-  CellReadModel,
-  CellReadOptions,
-  SpreadsheetGridReadDisplaySettings,
-  SpreadsheetGridReadDisplaySettings as SpreadsheetSessionDisplaySettings,
-  SpreadsheetGridReadSessionApi,
-} from "./grid-read-session";
-export type {
-  SpreadsheetCallableGoToSessionApi,
-  SpreadsheetGoToCommand,
-  SpreadsheetGoToDialogViewModel,
-  SpreadsheetGoToSessionApi,
-  SpreadsheetGoToSpecialKind,
-  SpreadsheetGoToSpecialOptions,
-  SpreadsheetNameBoxCommand,
-  SpreadsheetNameBoxCommitMode,
-  SpreadsheetNameBoxCommitResult,
-} from "./go-to-session";
-export type {
-  SpreadsheetNamedRangeCommand,
-  SpreadsheetNamedRangeCommandResult,
-  SpreadsheetNamedRangeErrorCode,
-  SpreadsheetNamedRangeItemReadModel,
-  SpreadsheetNamedRangeManagerReadModel,
-  SpreadsheetNamedRangeSessionApi,
-  SpreadsheetNamedRangeSheetReadModel,
-} from "./named-range-session";
-export type {
-  SpreadsheetChartSourceHighlightRange,
-  SpreadsheetReferenceHighlightCommand,
-  SpreadsheetReferenceHighlight,
-  SpreadsheetReferenceHighlightLineStyle,
-  SpreadsheetReferenceHighlightSessionApi,
-  SpreadsheetReferenceHighlightSource,
-} from "./reference-highlight-session";
-export type {
-  FormulaAssistKeyInput,
-  FormulaAssistModel,
-  FormulaAssistState,
-  FormulaAutocompleteAssistModel,
-  FormulaRefTextSegment,
-  FormulaSignatureHelpAssistModel,
-  FormulaSignatureOption,
-  FormulaSignatureOptionState,
-  SpreadsheetEditorCommand,
-  SpreadsheetEditorCommandResult,
-  SpreadsheetEditorSessionApi,
-} from "./editor-session";
-export type {
-  Direction,
-  SpreadsheetSelectionReadModel,
   SpreadsheetSelectionSessionApi,
 } from "./selection-session";
 export type {
   SpreadsheetSheetsSessionApi,
-  SpreadsheetHiddenSheetReadModel,
-  SpreadsheetSheetVisibilityReadModel,
-  SpreadsheetMoveCopySheetReadModel,
-  SpreadsheetSheetPositionReadModel,
-  SpreadsheetSheetTabColorReadModel,
-  SpreadsheetSheetTabCommand,
-  SpreadsheetSheetTabsViewModel,
-  SpreadsheetSheetTabViewModel,
 } from "./sheet-session";
 export type {
   SpreadsheetStatusBarReadModel,
   SpreadsheetStatusBarSelectionReadModel,
-  SpreadsheetStatusBarSessionApi,
-} from "./status-bar-session";
+} from "./status-bar-summary";
 export type {
-  SpreadsheetCustomColorCommand,
-  SpreadsheetToolbarActionsViewModel,
-  SpreadsheetToolbarBorderCommand,
-  SpreadsheetToolbarBorderViewModel,
-  SpreadsheetToolbarClearCommand,
-  SpreadsheetToolbarClearCommandResult,
-  SpreadsheetToolbarClearCommandKind,
-  SpreadsheetToolbarClearOption,
-  SpreadsheetToolbarClearOptionId,
-  SpreadsheetToolbarClearViewModel,
-  SpreadsheetToolbarCommand,
-  SpreadsheetToolbarCommandResult,
-  SpreadsheetToolbarDisplayFormatShortcut,
-  SpreadsheetToolbarDisplayFormatShortcutId,
-  SpreadsheetToolbarFilterPrimary,
-  SpreadsheetToolbarFilterPrimaryState,
-  SpreadsheetToolbarFilterViewModel,
-  SpreadsheetToolbarFormattingCommand,
-  SpreadsheetToolbarFormattingModel,
-  SpreadsheetToolbarFormattingViewModel,
-  SpreadsheetToolbarFreezePaneCommand,
-  SpreadsheetToolbarFreezePaneCommandKind,
-  SpreadsheetToolbarFreezePaneOption,
-  SpreadsheetToolbarFreezePaneOptionId,
-  SpreadsheetToolbarFreezePaneViewModel,
-  SpreadsheetToolbarGridlinesCommand,
-  SpreadsheetToolbarGridlinesViewModel,
-  SpreadsheetToolbarHistoryClipboardCommand,
-  SpreadsheetToolbarHistoryClipboardCommandResult,
-  SpreadsheetToolbarHorizontalAlign,
-  SpreadsheetToolbarHorizontalAlignOption,
-  SpreadsheetToolbarMergeCommand,
-  SpreadsheetToolbarMergeMenu,
-  SpreadsheetToolbarMergeMenuState,
-  SpreadsheetToolbarMergeOption,
-  SpreadsheetToolbarMergePrimary,
-  SpreadsheetToolbarMergePrimaryState,
-  SpreadsheetToolbarMergeViewModel,
-  SpreadsheetToolbarSettings,
-  SpreadsheetToolbarSettingsCommand,
-  SpreadsheetToolbarSettingsViewModel,
-  SpreadsheetToolbarSessionApi,
-  SpreadsheetToolbarTableStyleOption,
-  SpreadsheetToolbarTableStyleOptionId,
-  SpreadsheetToolbarTableStyleOptionsViewModel,
-  SpreadsheetToolbarTableViewModel,
-  SpreadsheetToolbarTextStyleKind,
-  SpreadsheetToolbarTextStyleOption,
-  SpreadsheetToolbarVerticalAlign,
-  SpreadsheetToolbarVerticalAlignOption,
-  SpreadsheetToolbarWrapStyleOption,
-} from "./toolbar-session";
-export type {
-  FilterCellDisplayResolver,
   FilterColumnValueType,
   FilterHeaderColorOption,
-  FilterHeaderColumnModel,
-  FilterHeaderMenuCommand,
-  FilterHeaderMenuCommandModel,
-  FilterHeaderMenuDraftModel,
-  FilterHeaderMenuModel,
-  FilterHeaderModel,
   FilterHeaderOption,
   FilterMenuConditionDraft,
   FilterMenuConditionOperator,
   FilterMenuConditionOperatorKey,
-  FilterMenuConditionOperatorModel,
   FilterMenuConditionRelation,
   FilterMenuDraftInput,
   FilterMenuDraftState,
   FilterMenuMode,
 } from "./filter-menu";
-export type {
-  GridContextMenuCommand,
-  GridContextMenuCommandItem,
-  GridContextMenuCommandItemKind,
-  GridContextMenuItem,
-  GridContextMenuKind,
-  GridContextMenuModel,
-  GridContextMenuPasteSpecialItem,
-  GridContextMenuPasteSpecialModeItem,
-  GridContextMenuPivotSelectionItem,
-  GridContextMenuRemoveDuplicatesItem,
-  GridContextMenuSection,
-  GridContextMenuSectionKind,
-  GridContextMenuTableStructuralItem,
-} from "./grid-context-menu-model";
 export {
   createCellDisplayResolver,
   EMPTY_CELL_DISPLAY,
@@ -675,7 +379,6 @@ export type {
   SpreadsheetTable,
   SpreadsheetTableColumnTotal,
   SpreadsheetTableStyleOptions,
-  SpreadsheetTableTotalRowCommand,
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
@@ -915,3 +618,9 @@ export type {WorkbookRowHeightResolver, WorkbookAutomaticRowHeight, WorkbookReso
 export {getWorkbookCellTextReadModel} from "./workbook-cell-read-model";
 
 export {type WorkbookHeaderAutoFitResolver, getWorkbookHeaderResizeReadModel} from "./workbook-header-resize";
+
+export type { ConditionalFormatRuleCommand, ConditionalFormatPanelFormatSettings, ConditionalFormatPanelReadModel, ConditionalFormatPivotScopeReadModel, ConditionalFormatRulesMenuAvailability } from "./conditional-format-types";
+
+export type {ConditionalFormulaReferenceEditInput as FormulaReferenceEditInput, ConditionalFormulaReferenceEditOutput as FormulaReferenceEditOutput} from "./conditional-format-formulas";
+
+export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "./chart-editor-command-types";

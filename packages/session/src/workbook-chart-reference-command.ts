@@ -44,7 +44,8 @@ export function prepareWorkbookChartReferenceCommand(snapshot: WorkbookSessionSn
       seriesIndex = series.items[position].index;
     }
   } else if (kind !== "source" && kind !== "category") return unavailable();
-  if ((kind === "xValues" || kind === "bubbleSizes") && !text)
+  if ((kind === "xValues" || kind === "bubbleSizes"
+    || kind === "values" && seriesIndex !== undefined && snapshot.workbook.object(draft.objectId)?.chart?.type === "bubble") && !text)
     return ready({...target, kind: "session.setChartSeriesRange", seriesIndex: seriesIndex!, role: kind, source: null});
   const parsed = resolveWorkbookChartReferenceInput(snapshot.workbook, draft.sheetId, text,
     kind === "source" ? "source" : kind === "nameCell" ? "cell" : "vector");

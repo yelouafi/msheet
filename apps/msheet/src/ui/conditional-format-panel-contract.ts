@@ -1,12 +1,12 @@
 import type {
   CellFormat, ConditionalFormatCondition, ConditionalFormatPivotScope, SelectionRange,
-  SpreadsheetConditionalFormatPanelViewModel, SpreadsheetConditionalFormatRuleCommand,
+  ConditionalFormatPanelReadModel, ConditionalFormatRuleCommand,
   SpreadsheetCustomColorCommand,
 } from "./spreadsheet-ui-session";
 
 /** Existing host bindings for shared presentation; commands remain session-owned. */
 export interface ConditionalFormatPanelModel {
-  viewModel: SpreadsheetConditionalFormatPanelViewModel;
+  readModel: ConditionalFormatPanelReadModel;
 }
 export interface ConditionalFormatSelectionModel {
   getActiveSheetId: () => string;
@@ -21,7 +21,7 @@ export interface ConditionalFormatRuleCommandActions {
   clearAllConditionalFormatRules: () => boolean;
   clearSelectedConditionalFormatRules: () => boolean;
   deleteConditionalFormatRule: (ruleId: string) => boolean;
-  dispatchCommand: (command: SpreadsheetConditionalFormatRuleCommand) => boolean;
+  dispatchCommand: (command: ConditionalFormatRuleCommand) => boolean;
   duplicateConditionalFormatRule: (ruleId: string) => boolean;
   moveConditionalFormatRule: (ruleId: string, direction: "up" | "down") => boolean;
 }

@@ -238,8 +238,10 @@ export async function exercisePointerAutofill(view: Bun.WebView, origin: string)
     for (const type of ['pointermove', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, buttons: type === 'pointermove' ? 1 : 0, pointerId: 7, pointerType: 'mouse', isPrimary: true, clientX: r.left+149, clientY: r.top+54}));})()`);
   await ui.goTo("A2"); await ui.value("=B2"); expect(await ui.cell(1, 0)).toMatchObject({value: {kind: "number", value: 11}});
   const after = await ui.document(), rule = after.sheets[after.sheetOrder[0]!]!.dataValidationRules?.find(rule => rule.ranges.some(range => range.start.row === 1));
-  // The canonical rule retains its source formula and anchor; evaluation offsets both references for A2.
-  expect(rule?.condition).toEqual({kind: "customFormula", formula: "=A1=B1", formulaAnchor: {row: 0, col: 0}});
+  // Filled rules store the projected formula/anchor at destination coverage.
+  expect(rule?.condition).toEqual({kind: "customFormula", formula: "=A2=B2", formulaAnchor: {row: 1, col: 0}});
+  const sourceRule = after.sheets[after.sheetOrder[0]!]!.dataValidationRules?.find(rule => rule.ranges.some(range => range.start.row === 0));
+  expect(sourceRule?.condition).toEqual({kind: "customFormula", formula: "=A1=B1", formulaAnchor: {row: 0, col: 0}});
   await ui.paste("12"); await ui.wait(`!!document.querySelector('[data-testid="workbook-validation-feedback"] span')`);
   expect(await ui.document()).toEqual(after); await ui.value("=B2");
   await restore(view, ui, before, after); await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); expect(await ui.document()).toEqual(after);

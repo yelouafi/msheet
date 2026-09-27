@@ -2,6 +2,48 @@ import {describe, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookRowHeightResolver, type WorkbookTextMeasurementViewModel} from "../workbook-row-height-resolver";
 const range = {start: {row: 0, col: 0}, end: {row: 0, col: 0}};
+
+it("sizes distant multiline and large-font cells and restores cleared automatic rows through history", async () => {
+  const session = createWorkbookSession({rows: 1000, cols: 26}, error => {throw error;});
+  session.attachRowHeightResolver(createWorkbookRowHeightResolver({
+    measureText: () => {throw Error("Unwrapped content uses renderer line metrics");}, yieldExecution: async () => {},
+  }));
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 999, col: 3, input: "hello\nworld"}, {row: 0, col: 0, input: "large text"}]},
+      {kind: "cells.formatRanges", sheetId: "sheet-1", ranges: [range], format: {fontSize: 24}},
+    ]})).status).toBe("committed");
+    const expanded = session.snapshot().workbook.document();
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: 41, 999: 44});
+    expect(session.snapshot().history.undoDepth).toBe(1);
+    await session.execute({kind: "cells.clearAll", sheetId: "sheet-1", ranges: [
+      range, {start: {row: 999, col: 3}, end: {row: 999, col: 3}},
+    ]});
+    const cleared = session.snapshot().workbook.document();
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({});
+    expect(cleared.results.automaticRows ?? []).toEqual([]);
+    expect(session.snapshot().history.undoDepth).toBe(2);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(expanded);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(cleared);
+  } finally {session.dispose();}
+});
+
+it("leaves blank formatted cells and ordinary single-line content at their default height", async () => {
+  const session = createWorkbookSession({rows: 10000, cols: 26}, error => {throw error;});
+  session.attachRowHeightResolver(createWorkbookRowHeightResolver({
+    measureText: () => {throw Error("No wrapped content requires browser measurement");}, yieldExecution: async () => {},
+  }));
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId: "sheet-1", writes: Array.from({length: 10000}, (_, row) => ({row, col: 3, input: `A long but single-line value in row ${row}`}))},
+      {kind: "cells.formatRanges", sheetId: "sheet-1", ranges: [range], format: {bgColor: "#ffffff"}},
+    ]})).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({});
+    expect(session.snapshot().workbook.document().results.automaticRows ?? []).toEqual([]);
+    expect(session.snapshot().history.undoDepth).toBe(1);
+  } finally {session.dispose();}
+});
+
 function setup() {
   const error = vi.fn(), session = createWorkbookSession({rows: 20, cols: 8}, error);
   const measureText = vi.fn((model: WorkbookTextMeasurementViewModel) => {

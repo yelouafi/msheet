@@ -4,7 +4,6 @@ import {PivotSourceResolutionError} from "@msheet/pivot";
 import type {
   PivotAxisItemFilter,
   PivotItemFilter,
-  PivotStyleId,
 } from "@msheet/core/pivot-definition";
 import type {
   PivotGeneratedCellMatch,
@@ -46,17 +45,6 @@ export interface SpreadsheetPivotTableGridCellReadModel {
   memberExpansion?: SpreadsheetPivotTableGridMemberExpansionReadModel;
   memberId?: string;
   role: PivotTabularCellRole;
-}
-
-export interface SpreadsheetPivotTableCellStyleReadModel {
-  bandedColumns: boolean;
-  bandedRows: boolean;
-  bodyRowIndex: number;
-  dataColumnIndex: number;
-  role: PivotTabularCellRole;
-  showColumnHeaders: boolean;
-  showRowHeaders: boolean;
-  styleId: PivotStyleId;
 }
 
 export interface SpreadsheetPivotTableGridMemberExpansionReadModel {
@@ -109,23 +97,6 @@ export interface SpreadsheetPivotTableGridOverlayReadModel {
 
 export interface SpreadsheetPivotTableGridOverlayQuery {
   windows: readonly RectBounds[];
-}
-
-export function createPivotTableCellStyleReadModel(
-  engine: SpreadsheetEngine,
-  sheetId: string,
-  row: number,
-  col: number,
-): SpreadsheetPivotTableCellStyleReadModel | undefined {
-  const match = engine.getPivotGeneratedCell(sheetId, row, col);
-  if (!match) return undefined;
-
-  return {
-    ...match.style,
-    bodyRowIndex: match.cell.offset.row - match.headerRowCount,
-    dataColumnIndex: match.cell.offset.col - match.rowHeaderColumnCount,
-    role: match.cell.role,
-  };
 }
 
 export function createPivotTableGridFilterMenuReadModel(

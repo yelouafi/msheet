@@ -12,7 +12,7 @@ it("retains rule ownership while formula picking visits another worksheet", asyn
     condition: {type: "formula", formula: "='Other Sheet'!A1>2"}, format: {bold: true}})).toBe(true);
   expect(session.snapshot().workbook.sheet("sheet-1").conditionalFormats).toHaveLength(1);
   expect(session.snapshot().workbook.sheet("sheet-2").conditionalFormats ?? []).toHaveLength(0);
-  editor.dispatchReferenceHighlightCommand({kind: "setReferenceHighlightSource", source: {kind: "conditionalFormat", target: "formulaInput", input: "='Other Sheet'!A1"}});
+  editor.setReferenceHighlight({target: "formulaInput", input: "='Other Sheet'!A1"});
   expect(session.snapshot().conditionalFormatReference?.sheetId).toBe("sheet-1");
   editor.dispose(); expect(session.snapshot().conditionalFormatReference).toBeNull();
   expect(() => editor.read()).toThrow();

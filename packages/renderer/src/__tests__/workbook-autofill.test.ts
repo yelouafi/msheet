@@ -19,10 +19,15 @@ it("hits the painted handle and previews without mutations before committing the
   expect(session.snapshot()).toBe(before);
   const previewFrame = createWorkbookGridFrame(before, viewport, {}, null, drag.snapshot());
   expect(previewFrame.frame.overlayCommandGroups).not.toEqual(frame.frame.overlayCommandGroups);
-  const command = drag.end(previewFrame, 1, {x: 100, y: 130});
-  expect(command?.target).toEqual({row: 4, col: 0}); expect(drag.snapshot()).toBeNull();
+  const preview = drag.snapshot();
+  expect(drag.end(previewFrame, 2, {x: 100, y: 154})).toBeNull();
+  drag.cancelPointer(2); expect(drag.snapshot()).toBe(preview);
+  expect(drag.move(previewFrame, 1, {x: NaN, y: 154})).toBe(false);
+  expect(drag.snapshot()).toBe(preview);
+  const command = drag.end(previewFrame, 1, {x: 100, y: 154});
+  expect(command?.target).toEqual({row: 5, col: 0}); expect(drag.snapshot()).toBeNull();
   expect((await session.execute(command!)).status).toBe("committed");
-  expect(session.snapshot().workbook.cell("sheet-1", {row: 4, col: 0})?.input).toBe("9"); session.dispose();
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 5, col: 0})?.input).toBe("11"); session.dispose();
 });
 it("cancels stale selections, revisions, invalid releases and matching pointers", async () => {
   const {session, frame, drag} = await setup();
@@ -56,6 +61,17 @@ it("rejects revision and zoom changes and hides the handle for an editing source
   drag.reconcile(createWorkbookGridFrame(session.snapshot(), viewport, {zoom: 2})); expect(drag.snapshot()).toBeNull();
   session.beginEdit();
   const editing = createWorkbookGridFrame(session.snapshot(), viewport);
+  expect(drag.begin(editing, 1, {x: 150, y: 72})).toBe(false); expect(drag.snapshot()).toBeNull();
   expect(editing.autofill).toBeNull(); expect(hitTestWorkbookAutofill(editing, {x: 150, y: 72})).toBe(false);
+  session.dispose();
+});
+
+it("does not commit a release inside the source even after a valid extension preview", async () => {
+  const {session, frame, drag} = await setup(), before = session.snapshot();
+  expect(drag.begin(frame, 1, {x: 150, y: 72})).toBe(true);
+  drag.move(frame, 1, {x: 100, y: 130}); expect(drag.snapshot()?.command).not.toBeNull();
+  expect(drag.end(frame, 1, {x: 100, y: 60})).toBeNull();
+  expect(drag.snapshot()).toBeNull(); expect(session.snapshot()).toBe(before);
+  expect(drag.move(frame, 1, {x: 100, y: 130})).toBe(false);
   session.dispose();
 });

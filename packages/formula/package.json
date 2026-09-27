@@ -44,7 +44,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__"
+    "test": "vitest run src/__tests__",
+    "bench:display-format": "vitest bench benchmarks/display-format-compiler.bench.ts"
   },
   "dependencies": {
     "@msheet/core": "1.0.0"

@@ -271,7 +271,8 @@ describe("sheet canvas renderer", () => {
         sheetId: "sheet-1",
         state: "checked",
         toggleCommand: {
-          kind: "toggleCheckbox",
+          kind: "session.toggleCheckbox",
+          ruleId: "dv-1",
           sheetId: "sheet-1",
           coord: { row: 0, col: 0 },
         },

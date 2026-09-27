@@ -63,3 +63,31 @@ it("adds an explicit series while retaining only supported draft options", async
   if (!prepared.ok) throw Error("Expected command");
   expect((await session.execute(prepared.command)).status).toBe("committed"); session.dispose();
 });
+it("clears existing Bubble Y through a blank draft while retaining other roles and exact history", async () => {
+  const session = await fixture(true);
+  try {
+    const before = session.snapshot().workbook.document();
+    const prepared = prepare(session, {kind: "values", seriesPosition: 0}, "  ");
+    expect(prepared).toMatchObject({ok: true, command: {kind: "session.setChartSeriesRange", seriesIndex: 1, role: "values", source: null}});
+    if (!prepared.ok) throw Error("Expected clear command");
+    expect(await session.execute(prepared.command)).toMatchObject({status: "committed"});
+    const series = session.snapshot().workbook.object(objectId)?.chart?.series;
+    expect(series).toHaveLength(1);
+    expect(series?.[0]?.valuesSource).toBeUndefined();
+    expect(series?.[0]?.sourceIndex).toBeUndefined();
+    expect(series?.[0]).toMatchObject({xValuesSource: {sheetId, range: range(0, 0, 2, 0)}, bubbleSizeSource: {sheetId, range: range(0, 2, 2, 2)}});
+    const after = session.snapshot().workbook.document();
+    expect(prepare(session, {kind: "values", seriesPosition: "new"}, "")).toMatchObject({ok: false});
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  } finally {session.dispose();}
+});
+it("rejects blank ordinary Y drafts and direct clears without publishing history", async () => {
+  const session = await fixture();
+  try {
+    const before = session.snapshot();
+    expect(prepare(session, {kind: "values", seriesPosition: 0}, "")).toMatchObject({ok: false});
+    expect(await session.execute({kind: "session.setChartSeriesRange", objectId, sheetId, expectedRevision: before.workbook.revision, seriesIndex: 0, role: "values", source: null})).toMatchObject({status: "rejected"});
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});

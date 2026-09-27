@@ -1,0 +1,33 @@
+{
+  "capturedBeforeIncrement": 669,
+  "source": "packages/session/src/__tests__/format-painter-session.test.ts",
+  "sourceSha256": "94ecd0d2ded3f1781b7211004c15625d018b5a2274bcdb33544f29965198a3e2",
+  "implementation": "packages/session/src/format-painter-session.ts",
+  "implementationSha256": "cf87f249ff3c9d1aebfdb208ec0d77794f1dadff3f8b0a354fa37a2970f1a268",
+  "cases": [
+    {
+      "title": "captures only selection formatting in session-owned state",
+      "line": 18
+    },
+    {
+      "title": "tiles formats, borders, and translated conditional formats as one undoable paint",
+      "line": 55
+    },
+    {
+      "title": "rebases formula-bearing conditional formats when the captured range is clipped",
+      "line": 169
+    },
+    {
+      "title": "paints formatting across merged destinations instead of consuming the painter",
+      "line": 241
+    },
+    {
+      "title": "persists painted cell, border, number, and conditional formatting",
+      "line": 286
+    }
+  ],
+  "replacements": [
+    "packages/session/src/__tests__/workbook-format-painter.test.ts",
+    "packages/session/src/__tests__/workbook-format-painter-retirement.test.ts"
+  ]
+}

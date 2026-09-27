@@ -1382,6 +1382,35 @@ it("keeps color and border controls next to font styling", () => {
     });
   });
 
+  it("waits for custom color persistence before submitting a conditional-format rule", async () => {
+    const execute = session.execute.bind(session);
+    let release!: () => void;
+    const held = new Promise<void>(resolve => {release = resolve;});
+    session = {...session, execute: async command => {
+      if (command.kind === "workbook.rememberColor") await held;
+      return execute(command);
+    }};
+    const user = userEvent.setup(), {container} = mount();
+    await user.click(within(container).getByRole("button", {name: "Conditional formatting"}));
+    const panel = within(container).getByRole("complementary", {name: "Conditional formatting"});
+    await user.click(within(panel).getByRole("button", {name: "New rule"}));
+    await chooseConditionalFormatRule(user, panel, "Above average");
+    let ready = false;
+    const color = setConditionalFormatColor(user, panel, "Fill color", "conditional-format-fill-color-more-input", "#fff4cc")
+      .then(() => {ready = true;});
+    try {
+      await waitFor(() => expect(panel.querySelector("fieldset")?.disabled).toBe(true));
+      expect(ready).toBe(false);
+      expect(getActiveSheet().conditionalFormats).toHaveLength(0);
+    } finally {await act(async () => {release();});}
+    await color;
+    expect(panel.querySelector("fieldset")?.disabled).toBe(false);
+    await user.click(within(panel).getByRole("button", {name: "Add rule"}));
+    await waitFor(() => expect(getActiveSheet().conditionalFormats?.[0]).toMatchObject({
+      condition: {type: "averageValues", operator: "aboveAverage"}, format: {bgColor: "#fff4cc"},
+    }));
+  });
+
   it("creates average value conditional formats from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = mount();

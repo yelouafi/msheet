@@ -1,0 +1,14 @@
+{
+  "note": "Conservative relative static import/export traversal, including types. Not proof of deletion safety; deep consumers/dynamic edges require separate review.",
+  "total": 101,
+  "reachable": 101,
+  "unreachable": [],
+  "checkpoint": 662,
+  "root": "packages/renderer/src/index.ts",
+  "status": "review-candidates-only",
+  "requiresReview": [
+    "External deep imports and dynamic module references",
+    "Public export intent and retained type contracts",
+    "Every dedicated test contract and current product replacement"
+  ]
+}

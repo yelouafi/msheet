@@ -67,7 +67,9 @@ const BUDGETS = Object.freeze({
   // addition. Allow 100 bytes; autosave timing limits remain unchanged.
   // Direct literal reconstruction adds 93 gzip bytes while reducing native
   // validation time. Allow 100 bytes; timing limits remain unchanged.
-  totalJavaScriptGzipBytes: 1_107_700,
+  // Preparation-local formula program lookup reuse adds 27 gzip bytes, reaching
+  // 1,107,923. Allow 50 bytes; responsiveness limits remain unchanged.
+  totalJavaScriptGzipBytes: 1_107_950,
   largestCssBytes: 75_000,
 });
 

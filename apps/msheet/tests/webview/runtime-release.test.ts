@@ -256,11 +256,11 @@ test("compiled command finder dispatches session edits, split controls and host 
   await Bun.write(resolve(artifacts, "workbook-format-painter-browser.png"), await view.screenshot({format: "png"}));
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     for (const [type,x,y] of [['pointerdown',200,60],['pointermove',300,84],['pointerup',300,84]]) grid.dispatchEvent(new PointerEvent(type,
-      {bubbles:true,cancelable:true,pointerId:9,button:0,clientX:rect.left+x,clientY:rect.top+y}));})()`);
+      {bubbles:true,cancelable:true,pointerId:9,pointerType:"mouse",isPrimary:true,button:0,buttons:type === "pointerup" ? 0 : 1,clientX:rect.left+x,clientY:rect.top+y}));})()`);
   await wait(view, `document.querySelector('[data-testid="workbook-format-painter"]')?.getAttribute('aria-pressed') === 'false'`);
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     for (const type of ['pointerdown','pointerup']) grid.dispatchEvent(new PointerEvent(type,
-      {bubbles:true,cancelable:true,pointerId:10,button:0,clientX:rect.left+300,clientY:rect.top+84}));})()`);
+      {bubbles:true,cancelable:true,pointerId:10,pointerType:"mouse",isPrimary:true,button:0,buttons:type === "pointerup" ? 0 : 1,clientX:rect.left+300,clientY:rect.top+84}));})()`);
   await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C3'`);
   expect(await view.evaluate(`document.querySelector('[aria-label^="Bold"]')?.getAttribute('aria-pressed')`)).toBe("true");
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
@@ -288,7 +288,7 @@ test("compiled view controls scale hit testing and restore display preferences",
   const point = async (x: number, y: number) => view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     for (const type of ['pointerdown', 'pointerup']) grid.dispatchEvent(new PointerEvent(type,
-      {bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
+      {bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
   })()`);
   // 200%: headers are 100×48, cells are 200×48. B2's center is (400,120).
   await point(400, 120);
@@ -326,7 +326,7 @@ test("compiled split controls scroll independently, drag dividers and restore pr
     const bar = document.querySelector('[data-testid="grid-vertical-split-bar"]').getBoundingClientRect();
     const clientX = ${right} ? bar.right + 10 : rect.left + 70, clientY = rect.top + 32;
     if (${wheel}) grid.dispatchEvent(new WheelEvent('wheel', {bubbles: true, cancelable: true, clientX, clientY, deltaX: 200, deltaY: 0}));
-    else for (const type of ['pointerdown', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY}));
+    else for (const type of ['pointerdown', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX, clientY}));
   })()`);
   await point(true);
   const label = async () => String(await view.evaluate(`document.querySelector('[data-testid="active-cell-label"]').value`));
@@ -345,8 +345,8 @@ test("compiled split controls scroll independently, drag dividers and restore pr
   await view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     const bar = document.querySelector('[data-testid="grid-vertical-split-bar"]'), bounds = bar.getBoundingClientRect();
-    bar.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 2, button: 0, clientX: bounds.left + 3, clientY: rect.top + 100}));
-    for (const type of ['pointermove', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 2, button: 0, clientX: rect.left + 50 + (rect.width - 50) * 0.65, clientY: rect.top + 100}));
+    bar.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 2, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, clientX: bounds.left + 3, clientY: rect.top + 100}));
+    for (const type of ['pointermove', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 2, pointerType: "mouse", isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: rect.left + 50 + (rect.width - 50) * 0.65, clientY: rect.top + 100}));
   })()`);
   await wait(view, `Number(document.querySelector('[data-testid="grid-vertical-split-bar"]')?.getAttribute('aria-valuenow')) === 65`);
   expect(await label()).toBe(selected);

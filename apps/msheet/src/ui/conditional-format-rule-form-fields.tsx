@@ -9,7 +9,7 @@ import type {
   ConditionalFormatRuleFormValidation,
   ConditionalFormatRuleFormValues,
 } from "./conditional-format-rule-form-contract";
-import type { SpreadsheetConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
+import type { ConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
 import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 interface ConditionalFormatRuleFormFieldsProps {
@@ -17,7 +17,7 @@ interface ConditionalFormatRuleFormFieldsProps {
   derived: ConditionalFormatRuleFormDerived;
   formatSettings: ConditionalFormatRuleFormFormatSettings;
   referenceEditing: ConditionalFormatRuleFormReferenceEditing;
-  pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
+  pivotScopeOption: ConditionalFormatPivotScopeReadModel | null;
   ruleOptions: ConditionalFormatRuleFormRuleOptions;
   validation: ConditionalFormatRuleFormValidation;
   values: ConditionalFormatRuleFormValues;

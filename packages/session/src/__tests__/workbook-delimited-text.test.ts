@@ -1,4 +1,6 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
+vi.mock("@msheet/workbook", () => {throw Error("Delimited text must not load the legacy engine");});
+vi.mock("../SpreadsheetSession", () => {throw Error("Delimited text must use the current session");});
 import {createWorkbookSession} from "../workbook-session";
 import {getWorkbookDelimitedTextExportReadModel as read} from "../workbook-delimited-text";
 
@@ -23,7 +25,8 @@ it("exports displayed values, escaping, and the used region independent of selec
 it("exports empty sheets and merged anchors and bounds sparse extents", async () => {
   const session = createWorkbookSession({}, () => {});
   try {
-    expect(read(session.snapshot(), ",")).toMatchObject({status: "available", text: ""});
+    expect(read(session.snapshot(), ",")).toEqual({status: "available", sheetId: "sheet-1", sheetName: "Sheet1", text: ""});
+    expect(read(session.snapshot(), "\t")).toEqual({status: "available", sheetId: "sheet-1", sheetName: "Sheet1", text: ""});
     await session.pasteText("anchor");
     await session.execute({kind: "cells.merge", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 0, col: 2}}, mode: "all", coveredContent: "reject"});
     expect(read(session.snapshot(), ",")).toMatchObject({text: "anchor,,"});

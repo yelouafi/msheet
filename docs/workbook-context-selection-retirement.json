@@ -1,0 +1,58 @@
+{
+  "increment": 777,
+  "removed": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"prepares header context menu selection without committing edits\", () => {\n    expect(session.selection.prepareColumnHeaderContextMenuSelection(2, 20)).toBe(true);\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 0, col: 2 },\n      ranges: [{\n        start: { row: 0, col: 2 },\n        end: { row: 19, col: 2 },\n      }],\n    });\n\n    session.editor.startEditing(\"draft\");\n    expect(session.selection.prepareRowHeaderContextMenuSelection(3, 10)).toBe(false);\n    expect(session.getState().editingCell).toEqual({ row: 0, col: 2 });\n    expect(session.getState().editValue).toBe(\"draft\");\n  });\n",
+      "sha256": "a8c902a148367d8a59572147f3c00862960dc6beaac86b2f1fde588bdbd89837"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"prepares body context menu selection from renderer targets\", () => {\n    expect(session.selection.prepareBodyContextMenuSelection(\n      { row: 2, col: 3 },\n      false,\n    )).toBe(true);\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 2, col: 3 },\n      ranges: [{\n        start: { row: 2, col: 3 },\n        end: { row: 2, col: 3 },\n      }],\n    });\n\n    expect(session.selection.prepareBodyContextMenuSelection(\n      { row: 4, col: 5 },\n      true,\n    )).toBe(true);\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 2, col: 3 },\n      ranges: [{\n        start: { row: 2, col: 3 },\n        end: { row: 2, col: 3 },\n      }],\n    });\n\n    session.editor.startEditing(\"draft\");\n    expect(session.selection.prepareBodyContextMenuSelection(\n      { row: 4, col: 5 },\n      false,\n    )).toBe(false);\n    expect(session.getState().editingCell).toEqual({ row: 2, col: 3 });\n    expect(session.getState().editValue).toBe(\"draft\");\n  });\n\n\n\n",
+      "sha256": "09a4601d52df49a6fe5d3a019291926f11df4832c2400e22e2ec97be0f2ca55d"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  prepareRowHeaderContextMenuSelection(row: number, cols: number): boolean {\n    const state = this.context.getState();\n    if (state.editingCell || this.context.isFormulaMode()) {\n      return false;\n    }\n\n    if (!isSelectionWholeRow(state.selection, row, cols)) {\n      return this.selectRowHeader(row, cols, false, false);\n    }\n\n    return true;\n  }",
+      "sha256": "0a0cfae820a4d48de2db8be0efd4c03081c324291afc78aa4e824df955a58517"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  prepareColumnHeaderContextMenuSelection(col: number, rows: number): boolean {\n    const state = this.context.getState();\n    if (state.editingCell || this.context.isFormulaMode()) {\n      return false;\n    }\n\n    if (!isSelectionWholeColumn(state.selection, col, rows)) {\n      return this.selectColumnHeader(col, rows, false, false);\n    }\n\n    return true;\n  }",
+      "sha256": "c79da82d8f115980863dfd31ab42763899a222d1b95da2404618d405918e8797"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  prepareBodyContextMenuSelection(coord: CellCoord, selected: boolean): boolean {\n    if (this.context.getState().editingCell || this.context.isFormulaMode()) {\n      return false;\n    }\n\n    if (!selected) {\n      this.setActiveCell(coord);\n    }\n    return true;\n  }",
+      "sha256": "837eeef61a8924023090a42b8a91a6ebd2f01013f4ec434b2cee1210238cdaf6"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  prepareRowHeaderContextMenuSelection(row: number, cols: number): boolean;",
+      "sha256": "86483485b81398af891070387eb5cfe4b2c50d5e5001edc3eeb8b1d68ee24eaa"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  prepareColumnHeaderContextMenuSelection(col: number, rows: number): boolean;",
+      "sha256": "ee41981a503634563a353e86179a065594cffd25d2efda83f55d9ab25136ffb2"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  prepareBodyContextMenuSelection(coord: CellCoord, selected: boolean): boolean;",
+      "sha256": "8f771dabfd7569ffabb2a36ac71c2188aa8756152f42a9c6bbb49c81a344a68b"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\nfunction isSelectionWholeRow(\n  selection: SelectionState,\n  row: number,\n  cols: number,\n): boolean {\n  return selection.ranges.some((range) => {\n    const bounds = normalizeBounds(range);\n    return (\n      bounds.topLeft.col === 0\n      && bounds.bottomRight.col === cols - 1\n      && row >= bounds.topLeft.row\n      && row <= bounds.bottomRight.row\n    );\n  });\n}",
+      "sha256": "70caad7dc9078f585ad7eb276047133c3d3eefcf3953fdba6a80f1899c4e97f2"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\nfunction isSelectionWholeColumn(\n  selection: SelectionState,\n  col: number,\n  rows: number,\n): boolean {\n  return selection.ranges.some((range) => {\n    const bounds = normalizeBounds(range);\n    return (\n      bounds.topLeft.row === 0\n      && bounds.bottomRight.row === rows - 1\n      && col >= bounds.topLeft.col\n      && col <= bounds.bottomRight.col\n    );\n  });\n}",
+      "sha256": "5ee68d204f75ed69efb7bba7c679b72f9c06420fa4211cc94f523899cd7ddc4f"
+    }
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-context-menu-retirement.test.ts",
+  "existingCoverage": "workbook-context-menu.test.ts covers multi-area retention, rejected/stale edits and newer navigation.",
+  "migration": "Current prepareContextMenu derives whether the target lies inside the selection rather than accepting an external selected boolean. It commits valid drafts before opening; the legacy helpers refused all editing. Current tests preserve C-column/D3 target geometry, selection retention, draft commit and exact document undo/redo. Three legacy context selection methods are removed."
+}

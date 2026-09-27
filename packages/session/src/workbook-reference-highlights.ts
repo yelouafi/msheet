@@ -12,11 +12,12 @@ import {
 import {formatConditionalFormatRanges} from "./conditional-format-ranges";
 import {getWorkbookChartReferenceHighlightsReadModel} from "./workbook-chart-reference-highlights";
 
+export type WorkbookConditionalFormatReferenceDraft =
+  {readonly target: "applyRange"; readonly ranges: readonly Immutable<CellRange>[]}
+  | {readonly target: "formulaInput"; readonly input: string};
+
 export type WorkbookConditionalFormatReference =
-  {readonly sheetId: string; readonly cell: Readonly<CellCoord>} & (
-    {readonly target: "applyRange"; readonly ranges: readonly Immutable<CellRange>[]}
-    | {readonly target: "formulaInput"; readonly input: string}
-  );
+  {readonly sheetId: string; readonly cell: Readonly<CellCoord>} & WorkbookConditionalFormatReferenceDraft;
 
 export function captureWorkbookConditionalFormatReference(workbook: WorkbookSnapshot, source: WorkbookConditionalFormatReference) {
   const sheet = workbook.sheets.find(sheet => sheet.id === source.sheetId);

@@ -10,9 +10,9 @@ import type {WorkbookPivotDetailsCommand} from "./workbook-pivot-details";
 import {completeWorkbookTableStructureEdit, type WorkbookTableColumnCommand, type WorkbookTableRowCommand} from "./workbook-toolbar-table";
 import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
 import {captureWorkbookFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
-import type {WorkbookRemoveDuplicatesCommand} from "./workbook-remove-duplicates";
+import {MAX_WORKBOOK_DUPLICATE_CLEANUP_CELLS, type WorkbookRemoveDuplicatesCommand} from "./workbook-remove-duplicates";
 import {prepareWorkbookNamedRangeCommand, type WorkbookNamedRangeCommandResult} from "./workbook-named-range-command";
-import type {SpreadsheetNamedRangeCommand} from "./named-range-session";
+import type {NamedRangeCommand} from "./named-range-types";
 import {formatWorkbookNamedRangeReference} from "./workbook-named-range-manager";
 import {prepareWorkbookCellShiftSelection, getWorkbookCellShiftReadModel, type WorkbookCellShiftSelectionCommand, type WorkbookCellShiftAvailabilityReadModel} from "./workbook-cell-shift-selection";
 import {type WorkbookTrimWhitespaceCommand} from "./workbook-trim-whitespace";
@@ -109,7 +109,7 @@ import {
 } from "./workbook-find";
 import { prepareWorkbookTableCreation, type WorkbookCreateTableResult } from "./workbook-create-table";
 import { normalizeWorkbookEditSelection, type WorkbookEditReadModel } from "./workbook-edit-state";
-import { navigateWorkbookSelection, type WorkbookNavigationDirection } from "./workbook-navigation";
+import { navigateWorkbookSelection, resolveWorkbookHeaderActiveCell, type WorkbookNavigationDirection } from "./workbook-navigation";
 import { prepareWorkbookTabNavigation } from "./workbook-tab-navigation";
 import { canPickWorkbookFormulaReference, prepareWorkbookReferencePick } from "./workbook-reference-picking";
 import { getWorkbookFormulaAssistReadModel } from "./workbook-formula-assist";
@@ -245,6 +245,7 @@ export interface WorkbookSession {
   exportClipboardDocuments(): readonly Immutable<WorkbookRangeDocument>[] | null;
   pasteClipboardDocuments(input: unknown): Promise<WorkbookCommandOutcome>;
   clearClipboard(): void;
+  dismissClipboardOverlay(): void;
   pasteText(text: string): Promise<WorkbookCommandOutcome>;
   snapshot(): WorkbookSessionSnapshot;
   startFormulaSuggestion(functionKind: WorkbookFormulaSuggestionFunction): boolean;
@@ -298,7 +299,7 @@ export interface WorkbookSession {
   findNext(options: WorkbookSessionFindOptions): WorkbookFindNextResult;
   selectFindMatch(match: Pick<WorkbookFindMatch, "sheetId" | "row" | "col">): boolean;
   goTo(input: string): WorkbookReferenceInputResult;
-  dispatchNamedRangeCommand(command: SpreadsheetNamedRangeCommand, expectedRevision?: number): Promise<WorkbookNamedRangeCommandResult>;
+  dispatchNamedRangeCommand(command: NamedRangeCommand, expectedRevision?: number): Promise<WorkbookNamedRangeCommandResult>;
   commitNameBoxValue(value: string): Promise<WorkbookNameBoxCommitResult>;
   execute(command: WorkbookSessionCommand): Promise<WorkbookCommandOutcome>;
   undo(): Promise<WorkbookCommandOutcome | null>;
@@ -334,9 +335,9 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   type RelativeFormat = Extract<WorkbookSessionCommand, {kind: "session.toggleTextStyle" | "session.stepDecimalPlaces" | "session.stepFontSize"}>;
   type ReplacementTarget = Pick<WorkbookFindMatch, "sheetId" | "row" | "col">;
   type ReplaceOne = {options: WorkbookReplacementOptions; target?: ReplacementTarget; start: ReplacementTarget; epoch: number; edit: EditDraft | null; advance?: boolean};
-  type Submission = {command: WorkbookCommand; autoFitEpoch?: number; autoFitRequest?: number; formatPainterEpoch?: number; detailsClipboardEpoch?: number; tableStructureEdit?: {command: WorkbookTableColumnCommand | WorkbookTableRowCommand; epoch: number}; duplicateRemovalEpoch?: number; duplicateRemovalClipboardEpoch?: number; namedRangeCommand?: boolean; outline?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookOutlineCommand; epoch: number}; axisVisibility?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookAxisVisibilityCommand; epoch: number}; structuralSelection?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookSpliceSelectionCommand | WorkbookCellShiftSelectionCommand; epoch: number; clipboardEpoch: number}; pasteSpecial?: {source: WorkbookClipboardSource; sheetId: string; selection: Immutable<SelectionState>; options: WorkbookPasteSpecialOptions; epoch: number}; autofill?: {command: WorkbookAutofillCommand; epoch: number}; printSettings?: {command: WorkbookPrintSettingsCommand; epoch: number}; hyperlink?: {command: WorkbookHyperlinkCommand; epoch: number}; slicerSelection?: WorkbookSlicerSelectionCommand; slicerAnchor?: WorkbookSlicerAnchorCommand; slicerEditor?: WorkbookSlicerEditorCommand; timelineRange?: WorkbookTimelineRangeCommand; pivotChartConversion?: WorkbookPivotChartConversionCommand; pivotEditorEpoch?: number; pivotInsertion?: {sourceSheetId: string; epoch: number}; pivotEditor?: WorkbookPivotEditorCommand; chartCategoryColor?: WorkbookChartCategoryColorCommand; chartType?: WorkbookChartTypeCommand; chartSeriesEdit?: WorkbookChartSeriesEditCommand; chartSeriesPresentation?: WorkbookChartSeriesPresentationCommand; chartSource?: WorkbookChartSourceCommand; chartPresentation?: WorkbookChartPresentationCommand; imageAnchor?: WorkbookImageAnchorCommand; chartAnchor?: WorkbookChartAnchorCommand; pasteClipboard?: {insertShift?: "down" | "right"; source: WorkbookClipboardSource; sheetId: string; start: {row: number; col: number}; epoch: number; retainForSpecialAtClipboardEpoch?: number}; tableFilter?: WorkbookTableFilterCommand; rangeFilter?: WorkbookRangeFilterCommand; tableResize?: WorkbookTableResizeCommand; pasteText?: {text: string; sheetId: string; start: {row: number; col: number}; epoch: number; clipboardEpoch: number}; checkbox?: WorkbookCheckboxCommand; checkboxEpoch?: number; validationList?: WorkbookValidationListCommand; selectionCompletion?: {target: WorkbookSessionSelection; epoch: number}; expectedRevision?: number; relativeFormat?: RelativeFormat & {readonly cell: {readonly row: number; readonly col: number}};
+  type Submission = {command: WorkbookCommand; autoFitEpoch?: number; autoFitRequest?: number; formatPainterEpoch?: number; detailsClipboardEpoch?: number; tableStructureEdit?: {command: WorkbookTableColumnCommand | WorkbookTableRowCommand; epoch: number}; duplicateRemovalEpoch?: number; duplicateRemovalClipboardEpoch?: number; namedRangeCommand?: boolean; outline?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookOutlineCommand; epoch: number}; axisVisibility?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookAxisVisibilityCommand; epoch: number}; structuralSelection?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookSpliceSelectionCommand | WorkbookCellShiftSelectionCommand; epoch: number; clipboardEpoch: number}; pasteSpecial?: {source: WorkbookClipboardSource; sheetId: string; selection: Immutable<SelectionState>; options: WorkbookPasteSpecialOptions; epoch: number}; autofill?: {command: WorkbookAutofillCommand; epoch: number}; printSettings?: {command: WorkbookPrintSettingsCommand; epoch: number}; hyperlink?: {command: WorkbookHyperlinkCommand; epoch: number}; slicerSelection?: WorkbookSlicerSelectionCommand; slicerAnchor?: WorkbookSlicerAnchorCommand; slicerEditor?: WorkbookSlicerEditorCommand; timelineRange?: WorkbookTimelineRangeCommand; pivotChartConversion?: WorkbookPivotChartConversionCommand; pivotEditorEpoch?: number; pivotInsertion?: {sourceSheetId: string; epoch: number}; pivotEditor?: WorkbookPivotEditorCommand; chartCategoryColor?: WorkbookChartCategoryColorCommand; chartType?: WorkbookChartTypeCommand; chartSeriesEdit?: WorkbookChartSeriesEditCommand; chartSeriesPresentation?: WorkbookChartSeriesPresentationCommand; chartSource?: WorkbookChartSourceCommand; chartPresentation?: WorkbookChartPresentationCommand; imageAnchor?: WorkbookImageAnchorCommand; chartAnchor?: WorkbookChartAnchorCommand; pasteClipboard?: {selection?: Immutable<SelectionState>; insertShift?: "down" | "right"; source: WorkbookClipboardSource; sheetId: string; start: {row: number; col: number}; epoch: number; retainForSpecialAtClipboardEpoch?: number}; tableFilter?: WorkbookTableFilterCommand; rangeFilter?: WorkbookRangeFilterCommand; tableResize?: WorkbookTableResizeCommand; tableResizeEpoch?: number; pasteText?: {text: string; sheetId: string; start: {row: number; col: number}; epoch: number; clipboardEpoch: number}; checkbox?: WorkbookCheckboxCommand; checkboxEpoch?: number; validationList?: WorkbookValidationListCommand; selectionCompletion?: {target: WorkbookSessionSelection; epoch: number}; expectedRevision?: number; relativeFormat?: RelativeFormat & {readonly cell: {readonly row: number; readonly col: number}};
     textToColumns?: {command: WorkbookTextToColumnsCommand; epoch: number; clipboardEpoch: number};
-    importedRowsClipboardEpoch?: number; selectCreatedObjectAtEpoch?: number; activateCreatedSheetAtEpoch?: number; editAtSheetCreation?: EditDraft | null; editCompletion?: EditCompletion; defineNewName?: boolean; selectCreatedTableAtEpoch?: number; replaceAll?: WorkbookReplacementOptions; replaceOne?: ReplaceOne; formulaFunctions?: WorkbookFormulaFunctionPacks};
+    clipboardDismissalEpoch?: number; importedRowsClipboardEpoch?: number; selectCreatedObjectAtEpoch?: number; activateCreatedSheetAtEpoch?: number; editAtSheetCreation?: EditDraft | null; editCompletion?: EditCompletion; defineNewName?: boolean; nameBoxClipboardEpoch?: number; selectCreatedTableAtEpoch?: number; replaceAll?: WorkbookReplacementOptions; replaceOne?: ReplaceOne; formulaFunctions?: WorkbookFormulaFunctionPacks};
   type ReplacementCompletion = {match: WorkbookFindMatch; intent: Immutable<ReplaceOne>; nextMatch?: WorkbookFindMatch};
   const inFlight = new Map<WorkbookCommandIdentity, {submission: Immutable<Submission>; replacement: ReplacementCompletion | null}>();
   const owner = new WorkbookCommandOwner<Submission, WorkbookHistoryChange, WorkbookCommandOutcome & {readonly replacementCount?: number; readonly replacementMatch?: WorkbookFindMatch; readonly nextReplacementMatch?: WorkbookFindMatch}>({
@@ -366,6 +367,16 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         if (submission.expectedRevision !== undefined && submission.expectedRevision !== runtime.snapshot().revision)
           return {status: "rejected", code: "staleRevision", message: "The workbook changed before this operation could be applied."};
         const submittedCommand = submission.command;
+        if (submission.duplicateRemovalEpoch !== undefined && submittedCommand.kind === "table.removeDuplicates") {
+          const tables = runtime.snapshot().tables;
+          const table = Object.hasOwn(tables, submittedCommand.tableId) ? tables[submittedCommand.tableId] : undefined;
+          if (table) {
+            const bounds = normalizeBounds(table.range);
+            const cells = (bounds.bottomRight.row - bounds.topLeft.row + 1) * (bounds.bottomRight.col - bounds.topLeft.col + 1);
+            if (cells > MAX_WORKBOOK_DUPLICATE_CLEANUP_CELLS)
+              return {status: "rejected", code: "sourceTooLarge", message: "Duplicate cleanup supports at most 100,000 cells."};
+          }
+        }
         if (submission.pivotInsertion && (editing || !runtime.snapshot().sheets.some(sheet => sheet.id === submission.pivotInsertion!.sourceSheetId && sheet.visibility === "visible")
           || submittedCommand.kind === "pivot.create" && !runtime.snapshot().sheets.some(sheet => sheet.id === submittedCommand.sheetId && sheet.visibility === "visible")))
           return {status: "rejected", code: "unavailable", message: "Finish editing and choose visible worksheets before creating a PivotTable."};
@@ -490,6 +501,12 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
           const prepared = prepareWorkbookTableResizeCommand(runtime.snapshot(), submission.tableResize);
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
+          const table = runtime.snapshot().tables[submission.tableResize.tableId];
+          const start = normalizeBounds(table.range).topLeft;
+          executing = {...submission, selectionCompletion: {epoch: submission.tableResizeEpoch!, target: {
+            activeSheetId: table.sheetId,
+            selection: {activeCell: start, ranges: [{start, end: submission.tableResize.end}]},
+          }}};
         }
         if (submission.rangeFilter) {
           const prepared = prepareWorkbookRangeFilterCommand(runtime.snapshot(), submission.rangeFilter);
@@ -531,7 +548,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         }
         if (submission.pasteClipboard) {
           const intent = submission.pasteClipboard;
-          const prepared = prepareWorkbookClipboardPaste(runtime.snapshot(), intent.source, intent.sheetId, intent.start, intent.insertShift);
+          const prepared = prepareWorkbookClipboardPaste(runtime.snapshot(), intent.source, intent.sheetId, intent.start, intent.insertShift, intent.selection);
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
           executing = {...submission, selectionCompletion: {target: prepared.target, epoch: intent.epoch}};
@@ -786,7 +803,8 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       return changed;
     }
     if (imported?.source.readModel.mode === "copy" && imported.source.readModel === clipboard?.readModel) {
-      const changed = retainedPasteSpecialSource !== undefined;
+      const changed = retainedPasteSpecialSource !== undefined || clipboardOverlayVisible;
+      clipboardOverlayVisible = false;
       retainedPasteSpecialSource = undefined;
       return changed;
     }
@@ -871,6 +889,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         {activeCell: command.start, ranges: [{start: command.start, end: command.end ?? command.start}]});
     }
     if (commit.origin.kind === "command") {
+      if (executing?.nameBoxClipboardEpoch === clipboardEpoch || executing?.clipboardDismissalEpoch === clipboardEpoch) clipboardOverlayVisible = false;
       if (executing?.duplicateRemovalEpoch === navigationEpoch && !editing) {
         const result = commit.duplicateRemovals?.[0];
         if (result && commit.after.sheets.find(sheet => sheet.id === result.sheetId)?.visibility === "visible") {
@@ -976,7 +995,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   const duplicateSheet = (sheetId: string, beforeSheetId: string | null) => {
     if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
     return owner.execute({command: {kind: "sheet.duplicate", sheetId, beforeSheetId},
-      activateCreatedSheetAtEpoch: ++navigationEpoch, editAtSheetCreation: editing});
+      activateCreatedSheetAtEpoch: ++navigationEpoch, editAtSheetCreation: editing, clipboardDismissalEpoch: clipboardEpoch});
   };
   const copySelection = (): WorkbookCopyResult => {
     if (disposed) throw new Error("Workbook session is disposed.");
@@ -1005,7 +1024,13 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (insertMode && clipboard.source.readModel.mode !== insertMode)
       return Promise.resolve({status: "rejected", code: insertMode === "cut" ? "invalidInsertCut" : "invalidInsertCopied", message: `Cell insertion requires a ${insertMode} range.`});
     return owner.execute({command: {kind: "workbook.batch", commands: []}, pasteClipboard: {
-      source: clipboard.source, sheetId: selection.activeSheetId, start: {...selection.selection.activeCell}, epoch: navigationEpoch, ...(insertShift === undefined ? {} : {insertShift})}});
+      source: clipboard.source, selection: selection.selection, sheetId: selection.activeSheetId, start: {...selection.selection.activeCell}, epoch: navigationEpoch, ...(insertShift === undefined ? {} : {insertShift})}});
+  };
+  const moveHistory = async (direction: "undo" | "redo"): Promise<WorkbookCommandOutcome | null> => {
+    const submittedClipboardEpoch = clipboardEpoch;
+    const outcome = await owner[direction]();
+    if (outcome?.status === "committed" && !disposed && clipboardEpoch === submittedClipboardEpoch) dismissClipboardOverlay();
+    return outcome;
   };
   const captureFormatPainter = () => {
     if (disposed) throw new Error("Workbook session is disposed.");
@@ -1057,6 +1082,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     return owner.execute({command: {kind: "workbook.batch", commands: []}, pasteClipboard: {
       source: prepared.source, sheetId: selection.activeSheetId, start: {...selection.selection.activeCell}, epoch: navigationEpoch, retainForSpecialAtClipboardEpoch: clipboardEpoch}});
   };
+  const dismissClipboardOverlay = () => {
+    if (disposed) throw new Error("Workbook session is disposed.");
+    if (clipboardOverlayVisible) {clipboardOverlayVisible = false; publish();}
+  };
   const clearClipboard = () => {
     if (disposed) throw new Error("Workbook session is disposed.");
     clipboardEpoch++;
@@ -1077,21 +1106,28 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   };
   const formatSelection = (format: CellFormattingPatch) => owner.execute({command: {
     kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: selection.selection.ranges, format,
-  }});
+  }, clipboardDismissalEpoch: clipboardEpoch});
   const clearSelection = (mode: "content" | "formatting" | "all"): Promise<WorkbookCommandOutcome> => {
     if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
     if (!["content", "formatting", "all"].includes(mode))
       return Promise.resolve({status: "rejected", code: "invalidRangeClear", message: "Unknown selection clear mode."});
     if (editing) return Promise.resolve({status: "unchanged", snapshot: runtime.snapshot()});
-    return owner.execute({command: {kind: mode === "content" ? "cells.clearContent" : mode === "formatting" ? "cells.clearFormatting" : "cells.clearAll",
+    const overlayEpoch = clipboardEpoch;
+    const pending = owner.execute({command: {kind: mode === "content" ? "cells.clearContent" : mode === "formatting" ? "cells.clearFormatting" : "cells.clearAll",
       sheetId: selection.activeSheetId, ranges: selection.selection.ranges}});
+    return pending.then(outcome => {
+      if (outcome.status !== "rejected" && !disposed && clipboardEpoch === overlayEpoch && clipboardOverlayVisible) {
+        clipboardOverlayVisible = false; publish();
+      }
+      return outcome;
+    });
   };
   const relativeFormatSelection = (intent: RelativeFormat) => owner.execute({command: {
     kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: selection.selection.ranges, format: {},
-  }, relativeFormat: {...intent, cell: selection.selection.activeCell}});
+  }, relativeFormat: {...intent, cell: selection.selection.activeCell}, clipboardDismissalEpoch: clipboardEpoch});
   const applyBorderPreset = (preset: BorderPreset) => owner.execute({command: {
     kind: "cells.borderPreset", sheetId: selection.activeSheetId, ranges: selection.selection.ranges, preset, style: borderStyle,
-  }});
+  }, clipboardDismissalEpoch: clipboardEpoch});
   const selectMatchingCells = (query: (workbook: WorkbookSnapshot, sheetId: string, ranges: readonly Immutable<CellRange>[]) => readonly Immutable<CellRange>[]) => {
     if (disposed) throw new Error("Workbook session is disposed.");
     try {
@@ -1199,7 +1235,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (!WORKBOOK_FORMULA_SUGGESTION_FUNCTIONS.includes(functionKind)) throw new TypeError("Unknown formula suggestion.");
       const suggestion = getWorkbookFormulaSuggestionsReadModel(snapshot).options.find(option => option.function === functionKind)!;
       if (!suggestion.enabled) return false;
-      session.beginEdit(suggestion.formula); clearClipboard(); return true;
+      const submittedClipboardEpoch = clipboardEpoch;
+      session.beginEdit(suggestion.formula);
+      if (clipboardEpoch === submittedClipboardEpoch) clearClipboard();
+      return true;
     },
     beginEdit: (initialInput?: string) => {
       if (disposed) throw new Error("Workbook session is disposed.");
@@ -1209,6 +1248,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       const cell = resolveMergeAnchor(workbook.sheet(sheetId), selection.selection.activeCell);
       const input = initialInput ?? workbook.cellEditorInput(sheetId, cell);
       if (formatPainter) {formatPainter = null; formatPainterEpoch++;}
+      clipboardOverlayVisible = false;
       editing = ownData({baseRevision: workbook.revision, view: {sheetId, cell,
         input, selectionStart: input.length, selectionEnd: input.length, autocompleteIndex: 0, signatureOptionIndex: -1, autocompleteDismissed: initialInput === undefined, reference: null, status: "editing"}});
       publish();
@@ -1379,14 +1419,14 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       const expanded = expandBoundsToMergedRegions(sheet, normalizeBounds(range));
       const retained = header.kind !== "all" && snapshot.activeSheetId === sheetId
         ? add ? snapshot.selection.ranges : extend ? snapshot.selection.ranges.slice(0, -1) : [] : [];
-      const target = {activeCell: resolveMergeAnchor(sheet, active), ranges: [...retained, {
+      const target = {activeCell: resolveWorkbookHeaderActiveCell(sheet, active, header.kind), ranges: [...retained, {
         start: {row: range.start.row <= range.end.row ? expanded.topLeft.row : expanded.bottomRight.row,
           col: range.start.col <= range.end.col ? expanded.topLeft.col : expanded.bottomRight.col},
         end: {row: range.start.row <= range.end.row ? expanded.bottomRight.row : expanded.topLeft.row,
           col: range.start.col <= range.end.col ? expanded.bottomRight.col : expanded.topLeft.col},
       }]};
-      const focus = header.kind === "all" ? {...active, axis: "none" as const} : header.kind === "row"
-        ? {row: header.index, col: active.col, axis: "row" as const} : {row: active.row, col: header.index, axis: "column" as const};
+      const focus = header.kind === "all" ? {...target.activeCell, axis: "none" as const} : header.kind === "row"
+        ? {row: header.index, col: target.activeCell.col, axis: "row" as const} : {row: target.activeCell.row, col: header.index, axis: "column" as const};
       if (editing?.view.status === "editing") return commitEdit(selectWorkbookSessionRange(snapshot.workbook.sheets, sheetId, target), undefined, focus);
       select(sheetId, target, focus); return null;
     },
@@ -1406,7 +1446,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (!editing) {select(sheetId, target.selection); return null;}
       return commitEdit(target);
     },
-    moveSheetBefore: (sheetId: string, beforeSheetId: string | null) => owner.execute({command: {kind: "sheet.moveBefore", sheetId, beforeSheetId}}),
+    moveSheetBefore: (sheetId: string, beforeSheetId: string | null) => owner.execute({command: {kind: "sheet.moveBefore", sheetId, beforeSheetId}, clipboardDismissalEpoch: clipboardEpoch}),
     duplicateSheet,
     fillSelection,
     formatSelection,
@@ -1427,7 +1467,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     createSheet: (name: string, index?: number) => {
       if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
       return owner.execute({command: {kind: "sheet.create", name, ...(index === undefined ? {} : {index})},
-        activateCreatedSheetAtEpoch: ++navigationEpoch, editAtSheetCreation: editing});
+        activateCreatedSheetAtEpoch: ++navigationEpoch, editAtSheetCreation: editing, clipboardDismissalEpoch: clipboardEpoch});
     },
     importRows: (name: string, rows: readonly (readonly string[])[]) => {
       if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
@@ -1462,10 +1502,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (disposed) throw new Error("Workbook session is disposed.");
       const prepared = prepareWorkbookTableCreation(snapshot, {reference, hasHeaders});
       if (!prepared.ok) return prepared;
-      const outcome = await owner.execute({command: prepared.command, selectCreatedTableAtEpoch: navigationEpoch});
+      const outcome = await owner.execute({command: prepared.command, selectCreatedTableAtEpoch: navigationEpoch, clipboardDismissalEpoch: clipboardEpoch});
       return ownData(outcome.status === "rejected" ? {ok: false as const, code: outcome.code} : {ok: true as const});
     },
-    dispatchNamedRangeCommand: async (command: SpreadsheetNamedRangeCommand, expectedRevision?: number): Promise<WorkbookNamedRangeCommandResult> => {
+    dispatchNamedRangeCommand: async (command: NamedRangeCommand, expectedRevision?: number): Promise<WorkbookNamedRangeCommandResult> => {
       if (disposed) throw new Error("Workbook session is disposed.");
       try {
         const captured = snapshot;
@@ -1476,7 +1516,9 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         if (prepared.kind === "navigate") {
           const sheet = captured.workbook.sheets.find(sheet => sheet.id === prepared.sheetId);
           if (!sheet) return ownData({ok: false, code: "unknownSheet"});
+          const overlayEpoch = clipboardEpoch;
           const result = session.goTo(formatWorkbookNamedRangeReference(sheet.name, prepared.range.start, prepared.range.end));
+          if (result.ok && clipboardEpoch === overlayEpoch) session.dismissClipboardOverlay();
           return ownData(result.ok ? {ok: true, id: prepared.id} : {ok: false, code: result.code});
         }
         const outcome = await owner.execute({command: prepared.command, expectedRevision: captured.workbook.revision, namedRangeCommand: true});
@@ -1493,10 +1535,12 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (submission.kind === "noop") return ownData({ok: true, mode: "noop"});
       if (submission.kind === "rejected") return ownData({ok: false, code: submission.code});
       if (submission.kind === "navigate") {
+        const overlayEpoch = clipboardEpoch;
         const result = session.goTo(submission.reference);
+        if (result.ok && overlayEpoch === clipboardEpoch) dismissClipboardOverlay();
         return ownData(result.ok ? {ok: true as const, mode: "goTo" as const} : {ok: false as const, code: result.code});
       }
-      const outcome = await owner.execute({command: submission.command, defineNewName: true});
+      const outcome = await owner.execute({command: submission.command, defineNewName: true, nameBoxClipboardEpoch: clipboardEpoch});
       return ownData(outcome.status === "rejected" ? {ok: false as const, code: outcome.code} : {ok: true as const, mode: "defineNamedRange" as const});
     },
     selectVisibleCells: () => selectMatchingCells((workbook, sheetId, ranges) => workbook.visibleRanges(sheetId, ranges)),
@@ -1576,7 +1620,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       return ownData({ok: true, sheetId: resolved.sheetId, range});
     },
     captureFormatPainter, cancelFormatPainter, paintFormats,
-    copySelection, cutSelection, pasteClipboard, pasteSpecial, pasteSpecialDocuments, exportClipboardDocuments, pasteClipboardDocuments, clearClipboard,
+    copySelection, cutSelection, pasteClipboard, pasteSpecial, pasteSpecialDocuments, exportClipboardDocuments, pasteClipboardDocuments, clearClipboard, dismissClipboardOverlay,
     pasteText,
     execute: (input: WorkbookSessionCommand) => {
       let command: WorkbookSessionCommand;
@@ -1692,7 +1736,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
           ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, chartSource: command})
           : Promise.reject(new TypeError("Expected a valid chart source revision."))
-      : command.kind === "session.addChartSeries" || command.kind === "session.moveChartSeries" || command.kind === "session.removeChartSeries"
+      : command.kind === "session.setChartDataConfiguration" || command.kind === "session.addChartSeries" || command.kind === "session.moveChartSeries" || command.kind === "session.removeChartSeries"
         || command.kind === "session.setChartSeriesRange" || command.kind === "session.setChartSeriesName"
         ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
           ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, chartSeriesEdit: command})
@@ -1743,7 +1787,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
           command: {kind: "chart.create", definition: command.definition}})
         : Promise.reject(new TypeError("Expected a valid chart insertion revision."))
       : command.kind === "session.confirmMerge" ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
-        ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "cells.merge", sheetId: command.sheetId, range: command.range, mode: command.mode, coveredContent: "discard"}})
+        ? owner.execute({expectedRevision: command.expectedRevision, clipboardDismissalEpoch: clipboardEpoch, command: {kind: "cells.merge", sheetId: command.sheetId, range: command.range, mode: command.mode, coveredContent: "discard"}})
         : Promise.reject(new TypeError("Expected a valid merge confirmation revision."))
       : command.kind === "session.autofill" ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
         ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, autofill: {command, epoch: navigationEpoch}})
@@ -1758,14 +1802,16 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       : command.kind === "session.selectValidationListValue" ? owner.execute({command: {kind: "workbook.batch", commands: []}, validationList: command})
       : command.kind === "session.toggleCheckbox" ? owner.execute({command: {kind: "workbook.batch", commands: []}, checkbox: command, checkboxEpoch: navigationEpoch})
       : command.kind === "session.resizeTable"
-        ? owner.execute({command: {kind: "workbook.batch", commands: []}, tableResize: command})
+        ? owner.execute({command: {kind: "workbook.batch", commands: []}, tableResize: command, tableResizeEpoch: navigationEpoch, clipboardDismissalEpoch: clipboardEpoch})
       : command.kind === "session.setRangeColumnFilter" || command.kind === "session.sortRangeColumn"
-        ? owner.execute({command: {kind: "workbook.batch", commands: []}, rangeFilter: command})
+        ? owner.execute({command: {kind: "workbook.batch", commands: []}, rangeFilter: command, clipboardDismissalEpoch: clipboardEpoch})
       : command.kind === "session.sortTableColumns" || command.kind === "session.setTableColumnFilter" || command.kind === "session.sortTableColumn" || command.kind === "session.sortTableColumnByColor"
-        ? owner.execute({command: {kind: "workbook.batch", commands: []}, tableFilter: command})
-      : owner[command.kind === "pivot.refresh" || command.kind === "pivot.setDefinitions" || command.kind === "slicer.setSelection" ? "executeBackground" : "execute"]({command});
+        ? owner.execute({command: {kind: "workbook.batch", commands: []}, tableFilter: command,
+          clipboardDismissalEpoch: clipboardEpoch})
+      : owner[command.kind === "pivot.refresh" || command.kind === "pivot.setDefinitions" || command.kind === "slicer.setSelection" ? "executeBackground" : "execute"]({command,
+        clipboardDismissalEpoch: dismissesSubmittedClipboard(command) ? clipboardEpoch : undefined});
     },
-    undo: () => owner.undo(), redo: () => owner.redo(), clearHistory: () => owner.clearHistory(),
+    undo: () => moveHistory("undo"), redo: () => moveHistory("redo"), clearHistory: () => owner.clearHistory(),
     cancelHeaderAutoFit: () => {autoFitRequest++;},
     autoFitHeader: async (axis: "row" | "column", index: number, measure: WorkbookHeaderAutoFitResolver) => {
       const captured = snapshot, epoch = navigationEpoch, request = ++autoFitRequest;
@@ -1809,4 +1855,21 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     },
   });
   return session;
+}
+
+/** Preserve a newer copy while removing the outline submitted with these commands. */
+function dismissesSubmittedClipboard(command: WorkbookSessionCommand): boolean {
+  switch (command.kind) {
+    case "workbook.rememberColor": case "workbook.setSettings":
+    case "cells.merge": case "cells.unmerge":
+    case "table.rename": case "table.removeDuplicates": case "table.sort":
+    case "table.setStyle": case "table.setTotalsVisible": case "table.setColumnTotal": case "table.delete":
+    case "sheet.create": case "sheet.duplicate": case "sheet.moveBefore": case "sheet.reorder":
+    case "sheet.rename": case "sheet.setTabColor": case "sheet.setVisibility": case "sheet.delete":
+    case "sheet.setFreeze": case "sheet.setGridlines": return true;
+    case "filter.set": case "filter.remove": return command.target?.kind === "range";
+    case "workbook.batch": return Array.isArray(command.commands) && command.commands.length > 0
+      && command.commands.every(item => item?.kind === "filter.remove" && item.target?.kind === "range");
+    default: return false;
+  }
 }

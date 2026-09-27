@@ -23,3 +23,23 @@ export async function exerciseRepeatedAutosave(view: Bun.WebView, origin: string
   expect((await ui.cell(0, 0))?.value).toEqual({kind: "number", value: 150});
   const reloaded = await openWorkbookBrowser(view, origin); await reloaded.goTo("A1"); await reloaded.value("150");
 }
+
+/** An isolated database deletion delivers a real versionchange to the app's connection. */
+export async function exerciseIndexedDbReopen(view: Bun.WebView, origin: string) {
+  const ui = await openWorkbookBrowser(view, origin);
+  await ui.goTo("A1"); await ui.paste("before reconnect\tkeep me");
+  expect((await ui.cell(0, 0))?.input).toBe("before reconnect");
+  await view.evaluate(`new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase('msheet-persistence');
+    request.onsuccess = () => resolve(true);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('App did not close its old IndexedDB connection'));
+  })`);
+  await ui.goTo("A1"); await ui.paste("after reconnect");
+  await ui.value("after reconnect");
+  expect((await ui.cell(0, 0))?.input).toBe("after reconnect");
+  expect((await ui.cell(0, 1))?.input).toBe("keep me");
+  const reopened = await openWorkbookBrowser(view, origin);
+  await reopened.goTo("A1"); await reopened.value("after reconnect");
+  await reopened.goTo("B1"); await reopened.value("keep me");
+}

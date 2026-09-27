@@ -51,6 +51,30 @@ describe("persistent numeric indexing", () => {
 });
 
 describe("scoped cell edits", () => {
+  it("shares sealed absence across missing reads and retained insertion/deletion effects", () => {
+    const missing = readStoredCell<number>(null, 0, 0);
+    expect(Reflect.set(missing, "present", true)).toBe(false);
+    expect(Reflect.set(missing, "value", 99)).toBe(false);
+    const initial = new CellEditor<number>(null);
+    initial.set(0, 0, 1);
+    initial.set(1, 0, 2);
+    const inserted = initial.finish();
+    for (const change of inserted.changes) expect(change.before).toBe(missing);
+    const editor = new CellEditor(inserted.cells);
+    editor.delete(0, 0);
+    editor.delete(1, 0);
+    const deletedRead = editor.read(0, 0);
+    expect(deletedRead).toBe(missing);
+    // A later replacement cannot mutate the previously exposed absence.
+    editor.set(0, 0, 3);
+    const result = editor.finish();
+    expect(deletedRead).toEqual({present: false});
+    expect(result.changes[1]!.after).toBe(missing);
+    expect(readStoredCell(result.cells, 1, 0)).toBe(missing);
+    expect(readStoredCell(result.cells, 0, 0)).toEqual({present: true, value: 3});
+    expect(readStoredCell(inserted.cells, 1, 0)).toEqual({present: true, value: 2});
+  });
+
   it("owns cell data, preserves retained reads, and revokes finished editors", () => {
     const first = new CellEditor<{ input: string }>(null);
     const input = { input: "before" };

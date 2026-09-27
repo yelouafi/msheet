@@ -46,6 +46,13 @@ it("preserves sparse array length and owns custom array keys without changing it
   expect(captured[2].value).toBe(3);
   expect(Object.getOwnPropertyDescriptor(captured, "__proto__")?.value).toEqual({value: 4});
   expect(Object.isFrozen(captured)).toBe(true);
+  for (const key of ["2", "__proto__"]) expect(Object.getOwnPropertyDescriptor(captured, key)).toMatchObject({
+    enumerable: true, configurable: false, writable: false,
+  });
+  expect(Object.getOwnPropertyDescriptor(captured, "length")).toMatchObject({value: 5, writable: false});
+  expect(Reflect.set(captured, "2", {value: 99})).toBe(false);
+  expect(Reflect.deleteProperty(captured, "2")).toBe(false);
+  expect(Reflect.set(captured, "length", 0)).toBe(false);
 });
 
 it("keeps scalar rejection and aliases on the allocation-free root path", () => {

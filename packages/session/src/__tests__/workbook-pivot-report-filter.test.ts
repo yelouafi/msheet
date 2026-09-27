@@ -1,6 +1,6 @@
 import {expect, it, vi} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
-import {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu} from "../workbook-pivot-report-filter";
+import {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu, isWorkbookPivotReportFilterSelectionCurrent} from "../workbook-pivot-report-filter";
 import {getWorkbookPivotFieldHeaderReadModels} from "../workbook-pivot-field-menu";
 it("discovers visible report filters without reading members and opens only an enabled owner", async () => {
   const session = createWorkbookSession({rows: 30, cols: 20}, () => {});
@@ -16,10 +16,18 @@ it("discovers visible report filters without reading members and opens only an e
   expect(members).not.toHaveBeenCalled();
   expect(getWorkbookPivotReportFilterHeaders(snapshot, {start: {row: 6, col: 0}, end: {row: 20, col: 15}})).toEqual([]);
   const menu = getWorkbookPivotReportFilterMenu(snapshot, "pivot-1", "filter")!;
+  const opened = {activeSheetId: initial.activeSheetId, selection: initial.selection};
+  expect(isWorkbookPivotReportFilterSelectionCurrent({...initial, selection: structuredClone(initial.selection)}, opened, "pivot-1")).toBe(true);
+  expect(isWorkbookPivotReportFilterSelectionCurrent({...initial, activeSheetId: "other"}, opened, "pivot-1")).toBe(false);
   expect(menu.members.map(member => member.label)).toEqual(["East", "West"]); expect(members).toHaveBeenCalledTimes(1);
   await session.execute({...menu.target!, edit: {kind: "members", memberIndices: [0]}});
+  expect(isWorkbookPivotReportFilterSelectionCurrent(session.snapshot(), opened, "pivot-1")).toBe(true);
   expect(getWorkbookPivotReportFilterHeaders(session.snapshot(), range)[0].filtered).toBe(true);
   expect(getWorkbookPivotFieldHeaderReadModels(session.snapshot(), range)[0].filtered).toBe(true);
+  await session.selectCell("sheet-1", {row: 5, col: 5});
+  expect(isWorkbookPivotReportFilterSelectionCurrent(session.snapshot(), opened, "pivot-1")).toBe(true);
+  await session.selectCell("sheet-1", {row: 25, col: 12});
+  expect(isWorkbookPivotReportFilterSelectionCurrent(session.snapshot(), opened, "pivot-1")).toBe(false);
   session.beginEdit("x"); expect(getWorkbookPivotReportFilterMenu(session.snapshot(), "pivot-1", "filter")).toBeNull(); session.cancelEdit();
   await session.createSheet("Other");
   expect(getWorkbookPivotReportFilterHeaders(session.snapshot(), range)).toEqual([]);

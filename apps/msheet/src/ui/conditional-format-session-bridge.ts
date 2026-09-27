@@ -4,9 +4,8 @@ import type {
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SelectionRange,
-  SpreadsheetReferenceHighlightCommand,
-  SpreadsheetReferenceHighlightSource,
-  SpreadsheetConditionalFormatPivotScopeReadModel,
+  WorkbookConditionalFormatReferenceDraft,
+  ConditionalFormatPivotScopeReadModel,
 } from "./spreadsheet-ui-session";
 
 export type ConditionalFormatRange = Pick<SelectionRange, "start" | "end">;
@@ -36,14 +35,8 @@ export interface ConditionalFormatSessionBridge extends ConditionalFormatFormula
   ) => boolean;
   getPivotScopeReadModel: (
     scope: ConditionalFormatPivotScope,
-  ) => SpreadsheetConditionalFormatPivotScopeReadModel | null;
-  createSetReferenceHighlightCommand: (
-    source: SpreadsheetReferenceHighlightSource,
-  ) => SpreadsheetReferenceHighlightCommand;
-  clearReferenceHighlightCommand: SpreadsheetReferenceHighlightCommand;
-  dispatchReferenceHighlightCommand: (
-    command: SpreadsheetReferenceHighlightCommand,
-  ) => boolean;
+  ) => ConditionalFormatPivotScopeReadModel | null;
+  setReferenceHighlight: (draft: WorkbookConditionalFormatReferenceDraft | null) => void;
   startFormulaReferenceEdit: (
     input: FormulaReferenceEditInput,
   ) => FormulaReferenceEditOutput;

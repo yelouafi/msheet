@@ -22,7 +22,7 @@ import { tokenize } from "@msheet/formula/tokenizer";
 import { createReferenceValue, isArrayLikeValue, toArrayLikeResult } from "@msheet/formula/reference-value";
 import type { FormulaResult } from "@msheet/formula/reference-value";
 import { resolveStructuredReferenceBounds, getFormulaExpression, parse, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
-import { CellEditor, readStoredCell, storedCells, type CellChange, type CellStore } from "../internal/cell-store";
+import { CellEditor, readStoredCell, storedCells, type CellPresence, type CellChange, type CellStore } from "../internal/cell-store";
 import type { Immutable } from "../internal/owned-data";
 import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
@@ -119,6 +119,17 @@ export function* planCalculation(input: {
     programs[sheetId] = (yield* editor.planFinishCells());
   }
 
+  // Program roots are immutable after compilation; keep lookups local to this preparation.
+  const programCache = new Map<string, CellPresence<FormulaProgram>>();
+  function programAt(location: Location, key = locationKey(location)) {
+    let program = programCache.get(key);
+    if (!program) {
+      program = readStoredCell(programs[location.sheetId] ?? null, location.row, location.col);
+      programCache.set(key, program);
+    }
+    return program;
+  }
+
   const nameFormulas = createNameFormulaReader(input.budget, input.registry);
   const resolvePivotData = createPivotDataResolver(input.pivots ?? {}, input.pivotResults ?? {}, input.budget, input.settings.locale, readEnvironmentNumeric(input.registry));
   const sheetIdsByName = new Map(Object.entries(input.sheets).map(([id, sheet]) => [sheet.name.toUpperCase(), id]));
@@ -154,7 +165,12 @@ export function* planCalculation(input: {
   }
   for (const [sheetId, changes] of Object.entries(input.changes)) for (const change of changes) {
     if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
-    selected.include({ sheetId, row: change.row, col: change.col });
+    // Literal projection updates below do not need formula lifecycle cleanup.
+    // Keep removed formulas dirty so their dependencies, spills and evaluation
+    // records are retired; every authored edit still invalidates its readers.
+    if (change.after.present && change.after.value.content.kind === "formula"
+      || readStoredCell(input.previousPrograms[sheetId] ?? null, change.row, change.col).present)
+      selected.include({sheetId, row: change.row, col: change.col});
     selected.invalidate({ sheet: input.sheets[sheetId].name, top: change.row, bottom: change.row, left: change.col, right: change.col }, true);
   }
   for (const id of new Set([...Object.keys(input.generated ?? {}), ...Object.keys(input.previousGenerated ?? {})])) {
@@ -250,8 +266,9 @@ export function* planCalculation(input: {
       const sheetId = sheetIdsByName.get(sheet.toUpperCase());
       if (!sheetId || !Number.isSafeInteger(row) || row < 0 || !Number.isSafeInteger(col) || col < 0) return new SpreadsheetError(ErrorType.REF);
       const location = { sheetId, row, col };
-      if (readStoredCell(programs[sheetId] ?? null, row, col).present) return calculate(location);
-      const anchor = projectedAliases.get(locationKey(location)) ?? aliases.get(locationKey(location));
+      const key = locationKey(location);
+      if (programAt(location, key).present) return calculate(location);
+      const anchor = projectedAliases.get(key) ?? aliases.get(key);
       if (anchor) {
         calculate(anchor);
         if (cycleKeys.has(locationKey(anchor))) return new SpreadsheetError(ErrorType.CYCLE);
@@ -499,7 +516,7 @@ export function* planCalculation(input: {
         states.set(key, "done");
         return currentValue(location);
       }
-      const program = readStoredCell(programs[location.sheetId] ?? null, location.row, location.col);
+      const program = programAt(location, key);
       if (!program.present) return currentValue(location);
       if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth");
       charge("maxFormulaEvaluations");
@@ -531,10 +548,10 @@ export function* planCalculation(input: {
       locations: [...passDirty].map(key => {
         const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
         return { sheetId, row, col };
-      }).filter(location => readStoredCell(programs[location.sheetId] ?? null, location.row, location.col).present)
+      }).filter(location => programAt(location).present)
         .sort((a, b) => a.sheetId.localeCompare(b.sheetId) || a.row - b.row || a.col - b.col), aliases,
       references: location => {
-        const program = readStoredCell<FormulaProgram>(programs[location.sheetId] ?? null, location.row, location.col);
+        const program = programAt(location);
         if (!program.present || program.value.kind !== "compiled") return [];
         return [...program.value.references, ...structuredDependencies(program.value.structuredReferences, location), ...expandNameDependencies({
           structuredReferences: structuredDependencies, nameFormulas,
@@ -574,20 +591,21 @@ export function* planCalculation(input: {
       for (const key of passDirty) {
         if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
         const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+        const hasProgram = programAt({sheetId, row, col}, key).present;
         const evaluationEditor = evaluationEditors.get(sheetId)!;
-        if (!readStoredCell(programs[sheetId] ?? null, row, col).present) evaluationEditor.delete(row, col);
+        if (!hasProgram) evaluationEditor.delete(row, col);
         else if (observed.has(key)) {
           const evaluation = evaluationAt({sheetId, row, col});
           if (evaluation) evaluationEditor.set(row, col, evaluation);
         }
         const editor = dependencyEditors.get(sheetId)!;
-        if (!readStoredCell(programs[sheetId] ?? null, row, col).present) editor.delete(row, col);
+        if (!hasProgram) editor.delete(row, col);
         else {
           const observation = observed.get(key);
           if (observation) {
-            const reads = observation.finish();
             const previous = editor.read(row, col);
-            editor.set(row, col, previous.present && equalData(previous.value, reads) ? previous.value : reads);
+            const reads = observation.finish(previous.present ? previous.value : undefined);
+            if (!previous.present || reads !== previous.value) editor.set(row, col, reads);
           }
         }
         const cell = readStoredCell<CalculatedCell>(cells[sheetId], row, col);
@@ -597,7 +615,7 @@ export function* planCalculation(input: {
         else {
           const before = spillEditor.read(row, col);
           const dimensions = { height: spill.height, width: spill.width };
-          spillEditor.set(row, col, before.present && equalData(before.value, dimensions) ? before.value : dimensions);
+          if (!before.present || !equalData(before.value, dimensions)) spillEditor.set(row, col, dimensions);
         }
       }
       const dependencies: Record<string, CellStore<CalculationDependencies>> = {};

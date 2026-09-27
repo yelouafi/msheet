@@ -6,7 +6,7 @@ import {ownData} from "@msheet/core/owned-data";
 import type {CellCoord} from "@msheet/core/types";
 import {formatCellDisplayValue} from "@msheet/formula/display-format";
 import {CalculationLimitError} from "@msheet/workbook-runtime";
-import type {SpreadsheetNamedRangeItemReadModel} from "./named-range-session";
+import type {NamedRangeItemReadModel} from "./named-range-types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
 export function formatWorkbookNamedRangeReference(sheet: string, start: Readonly<CellCoord>, end: Readonly<CellCoord>) {
@@ -20,7 +20,7 @@ export function getWorkbookNamedRangeManagerReadModel(snapshot: WorkbookSessionS
   const {workbook, activeSheetId, selection} = snapshot, settings = workbook.settings;
   const sheets = workbook.sheets.map(({id, name}) => ({id, name}));
   const byId = new Map(sheets.map(sheet => [sheet.id, sheet]));
-  const items: (SpreadsheetNamedRangeItemReadModel & {valueUnavailable: boolean})[] = [];
+  const items: NamedRangeItemReadModel[] = [];
   for (const [id, name] of Object.entries(workbook.namedRanges)) {
     const target = byId.get(name.sheetId), scope = getNamedRangeScope(name);
     let value = "", hasError = Boolean(name.referenceError), valueUnavailable = false;

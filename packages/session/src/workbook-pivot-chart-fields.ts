@@ -40,3 +40,5 @@ export function resolveWorkbookPivotChartReport(snapshot: WorkbookSessionSnapsho
   return report && workbook.sheets.some(sheet => sheet.id === report.sheetId && sheet.visibility === "visible")
     ? {sheetId: report.sheetId, anchor: report.anchor} : null;
 }
+
+export type WorkbookPivotChartFieldsReadModel = NonNullable<ReturnType<typeof getWorkbookPivotChartFieldsReadModel>>;

@@ -3,7 +3,29 @@ import { createWorkbookSession } from "@msheet/session";
 import { getBoundsLayoutRect } from "@msheet/grid-layout";
 import { createWorkbookGridWindowInput } from "../workbook-grid-window";
 import { buildWorkbookCanvasCells, createWorkbookCanvasCellSource } from "../workbook-canvas-cell-source";
+import { DEFAULT_HYPERLINK_TEXT_COLOR } from "../hyperlink-style";
 const sheetId = "sheet-1";
+
+it("retains legacy text, formula and hyperlink presentation through real workbook cells", async () => {
+  const session = createWorkbookSession({rows: 4, cols: 4}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Hello"}, {row: 1, col: 0, input: "=1+2"}, {row: 2, col: 0, input: "Docs"}]},
+      {kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {textColor: "#ff0000"}}]},
+      {kind: "cells.annotate", sheetId, writes: [{row: 2, col: 0, hyperlink: {kind: "external", target: "https://example.com"}}]},
+    ]})).status).toBe("committed");
+    const captured = session.snapshot(), {layout} = createWorkbookGridWindowInput(captured);
+    const window = {rowStart: 0, rowEnd: 2, colStart: 0, colEnd: 0};
+    const cells = buildWorkbookCanvasCells(captured, layout, window);
+    expect(cells[0]).toMatchObject({displayValue: "Hello", textAlign: "left", textColor: "#ff0000"});
+    expect(cells[1]).toMatchObject({displayValue: "3", textAlign: "right"});
+    expect(cells[2]).toMatchObject({displayValue: "Docs", textColor: DEFAULT_HYPERLINK_TEXT_COLOR, underline: true, strikethrough: false});
+    expect(buildWorkbookCanvasCells(captured, layout, window, {showFormulas: true})[1].displayValue).toBe("=1+2");
+    await session.execute({kind: "cells.format", sheetId, writes: [{row: 2, col: 0, format: {textColor: "#112233", underline: false}}]});
+    expect(buildWorkbookCanvasCells(session.snapshot(), layout, window)[2]).toMatchObject({textColor: "#112233", underline: false});
+    expect(buildWorkbookCanvasCells(captured, layout, window)).toEqual(cells);
+  } finally {session.dispose();}
+});
 
 it("paints replacement values, errors, formatting and merged bounds through canvas models", async () => {
   const session = createWorkbookSession({rows: 4, cols: 5}, () => {});

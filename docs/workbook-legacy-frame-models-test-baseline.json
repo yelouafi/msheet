@@ -1,0 +1,8 @@
+{
+  "capturedBeforeIncrement": 649,
+  "implementation": "packages/renderer/src/grid-frame-models.ts",
+  "implementationSha256": "f89e04a26f1013b329f2f0a0c98349aad0651775f5b5a1f20904befd559f2f26",
+  "source": "packages/renderer/src/__tests__/grid-frame-snapshot.test.ts",
+  "sourceSha256": "e14b00063eb141d6cbd8686a4ca79cd9f057a4a4be9985edb291641e2ecd56c3",
+  "case": "  it(\"creates visual and interaction frame models from a renderer input\", () => {\n    const layout = createLayout();\n    const renderTransaction = createTransaction(layout);\n    const source = createSource();\n\n    const rendererInput = createGridRendererInput({\n      borderOverlayKeys: source.borderOverlayKeys,\n      cells: {\n        cellSource: emptyRendererCellSource,\n      },\n      clipboard: source.clipboardModel,\n      fill: source.fillModel,\n      fillPreview: null,\n      freeze: renderTransaction.freeze,\n      headers: source.headerSelection,\n      gridWindow: {\n        renderTransaction,\n        visibleWindow: getVisibleWindow(renderTransaction),\n      },\n      layout,\n      referenceHighlights: source.refHighlightModel,\n      tables: source.tableModel,\n      tableResizePreview: null,\n    });\n    const models = createGridFrameModelsFromRendererInput(rendererInput);\n\n    expect(models.frameModel.renderTransaction).toBe(renderTransaction);\n    expect(models.interactionFrameModel.renderTransaction).toBe(renderTransaction);\n    expect(models.frameModel.layout).toBe(models.interactionFrameModel.layout);\n  });"
+}

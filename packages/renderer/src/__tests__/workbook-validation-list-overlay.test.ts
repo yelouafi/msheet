@@ -1,6 +1,26 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
 import {createWorkbookGridFrame} from "../workbook-grid-frame";
+it.each(["range", "namedRange"] as const)("resolves %s validation choices into an executable current overlay", async kind => {
+  const session = createWorkbookSession({rows: 4, cols: 5}, error => {throw error;}), sheetId = "sheet-1";
+  try {
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 4, input: "Open"}, {row: 1, col: 4, input: "Closed"}]});
+    await session.execute({kind: "name.setRange", name: "Statuses", sheetId, start: {row: 0, col: 4}, end: {row: 1, col: 4}});
+    const source = kind === "range" ? {kind, sheetId, range: {start: {row: 0, col: 4}, end: {row: 1, col: 4}}} : {kind, name: "Statuses"};
+    expect((await session.execute({kind: "dataValidation.create", sheetId, definition: {
+      ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], allowBlank: true, invalidBehavior: "reject",
+      condition: {kind: "list", source},
+    }})).status).toBe("committed");
+    const captured = session.snapshot(), viewport = {width: 600, height: 300, scrollLeft: 0, scrollTop: 0};
+    const model = createWorkbookGridFrame(captured, viewport).validationControl!;
+    expect(model.readModel.options.map(option => option.label)).toEqual(["Open", "Closed"]);
+    expect((await session.execute(model.readModel.options[0].command)).status).toBe("committed");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.input).toBe("Open");
+    expect(createWorkbookGridFrame(captured, viewport).validationControl).toEqual(model);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(captured.workbook.document());
+  } finally {session.dispose();}
+});
+
 it("positions validation choices beside merged/frozen cells and clamps the menu away from scrollbars", async () => {
   const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), sheetId = "sheet-1";
   await session.execute({kind: "dataValidation.create", sheetId, definition: {ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 1}}],

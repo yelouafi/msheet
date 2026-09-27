@@ -5,7 +5,7 @@
     {
       "file": "apps/msheet/package.json",
       "package": "@msheet/app",
-      "section": "dependencies",
+      "section": "devDependencies",
       "name": "@msheet/workbook",
       "version": "1.0.0"
     },
@@ -47,142 +47,6 @@
   ],
   "imports": [
     {
-      "file": "apps/msheet/src/engine/__benchmarks__/formula-recalc-large.bench.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/engine/__benchmarks__/formula-recalc.bench.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/engine/__benchmarks__/function-hotspots-sweep.bench.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/engine/__benchmarks__/function-hotspots.bench.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/store/__tests__/persistence.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "PersistedState",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/store/spreadsheet-runtime.ts",
-      "line": 3,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "app-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        },
-        {
-          "name": "synchronousPivotComputationExecutor",
-          "kind": "value"
-        },
-        {
-          "name": "EngineOptions",
-          "kind": "type"
-        },
-        {
-          "name": "PivotComputationExecutor",
-          "kind": "type"
-        },
-        {
-          "name": "PersistenceAdapter",
-          "kind": "type"
-        },
-        {
-          "name": "PersistedState",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetSettings",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/store/spreadsheet-runtime.ts",
-      "line": 32,
-      "specifier": "@msheet/workbook",
-      "syntax": "export",
-      "responsibility": "app-consumer",
-      "bindings": [
-        {
-          "name": "PersistenceAdapter",
-          "kind": "type"
-        },
-        {
-          "name": "PersistedState",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetSettings",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/ui/__tests__/ChartEditorPanelView.dom.test.tsx",
-      "line": 5,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
       "file": "apps/msheet/src/ui/__tests__/legacy-workbook-clipboard.test.ts",
       "line": 2,
       "specifier": "@msheet/workbook",
@@ -197,66 +61,6 @@
     },
     {
       "file": "apps/msheet/src/ui/__tests__/replacement-to-legacy-clipboard.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/src/workers/__tests__/text-paste-worker-executor.test.ts",
-      "line": 6,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "getPreparedCellInput",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "apps/msheet/tests/webview/smoke-workbook-save-migration.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "packages/interaction/src/__tests__/flows.test.ts",
-      "line": 6,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "createPivotRangeSource",
-          "kind": "value"
-        },
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        },
-        {
-          "name": "PivotDefinition",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/interaction/src/__tests__/InteractionController.test.ts",
       "line": 2,
       "specifier": "@msheet/workbook",
       "syntax": "import",
@@ -683,27 +487,6 @@
       ]
     },
     {
-      "file": "packages/session/src/__tests__/conditional-formatting.integration.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        },
-        {
-          "name": "PersistedState",
-          "kind": "type"
-        },
-        {
-          "name": "PersistenceAdapter",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/__tests__/cut-paste-atomic-preconditions.test.ts",
       "line": 3,
       "specifier": "@msheet/workbook",
@@ -781,70 +564,6 @@
         },
         {
           "name": "PersistenceAdapter",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/__tests__/delimited-text-session.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/__tests__/fill-session.test.ts",
-      "line": 3,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/__tests__/format-painter-session.test.ts",
-      "line": 3,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        },
-        {
-          "name": "PersistenceAdapter",
-          "kind": "type"
-        },
-        {
-          "name": "PersistedState",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/__tests__/formula-suggestion-session.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        },
-        {
-          "name": "PersistedState",
           "kind": "type"
         }
       ]
@@ -986,19 +705,6 @@
       ]
     },
     {
-      "file": "packages/session/src/__tests__/hyperlink-session.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/__tests__/insert-copy-cells-invariants.test.ts",
       "line": 4,
       "specifier": "@msheet/workbook",
@@ -1128,34 +834,8 @@
       ]
     },
     {
-      "file": "packages/session/src/__tests__/print-session.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/__tests__/range-mutation-seeded-metamorphic.test.ts",
       "line": 7,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/__tests__/remove-duplicates-session.test.ts",
-      "line": 2,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "test-oracle-or-fixture",
@@ -1266,32 +946,6 @@
       ]
     },
     {
-      "file": "packages/session/src/__tests__/text-to-columns-session.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/__tests__/trim-whitespace-session.test.ts",
-      "line": 2,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "test-oracle-or-fixture",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "value"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/__tests__/workbook-toolbar-borders.test.ts",
       "line": 39,
       "specifier": "@msheet/workbook",
@@ -1306,15 +960,11 @@
     },
     {
       "file": "packages/session/src/cell-data.ts",
-      "line": 8,
+      "line": 3,
       "specifier": "@msheet/workbook",
       "syntax": "import",
       "responsibility": "session-consumer",
       "bindings": [
-        {
-          "name": "areWorkbookCellFormatsEqual",
-          "kind": "value"
-        },
         {
           "name": "areWorkbookCellsEqual",
           "kind": "value"
@@ -1474,23 +1124,6 @@
       ]
     },
     {
-      "file": "packages/session/src/conditional-format-session.ts",
-      "line": 11,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetSettings",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/data-validation-clipboard.ts",
       "line": 11,
       "specifier": "@msheet/workbook",
@@ -1549,31 +1182,6 @@
         },
         {
           "name": "DataValidationWarning",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/delimited-text-session.ts",
-      "line": 10,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "CellWrite",
-          "kind": "type"
-        },
-        {
-          "name": "CellWriteResult",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetDocumentState",
           "kind": "type"
         },
         {
@@ -1650,111 +1258,6 @@
       ]
     },
     {
-      "file": "packages/session/src/find-session.ts",
-      "line": 3,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "CellWrite",
-          "kind": "type"
-        },
-        {
-          "name": "CellWriteResult",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetFindErrorCode",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetFindMatch",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetFindNextResult",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetFindOptions",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/find-session.ts",
-      "line": 11,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "replaceSpreadsheetFindText",
-          "kind": "value"
-        },
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/format-painter-session.ts",
-      "line": 7,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "CellWriteResult",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/formula-suggestion-session.ts",
-      "line": 4,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/go-to-session.ts",
-      "line": 14,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetGoToErrorCode",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetGoToResult",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetGoToTarget",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetSpecialCellKind",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetSpecialCellOptions",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/grid-read-session.ts",
       "line": 22,
       "specifier": "@msheet/workbook",
@@ -1789,23 +1292,6 @@
       ]
     },
     {
-      "file": "packages/session/src/hyperlink-session.ts",
-      "line": 10,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetGoToResult",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/index.ts",
       "line": 40,
       "specifier": "@msheet/workbook",
@@ -1820,7 +1306,7 @@
     },
     {
       "file": "packages/session/src/index.ts",
-      "line": 69,
+      "line": 68,
       "specifier": "@msheet/workbook",
       "syntax": "export",
       "responsibility": "session-consumer",
@@ -1841,7 +1327,7 @@
     },
     {
       "file": "packages/session/src/index.ts",
-      "line": 549,
+      "line": 432,
       "specifier": "@msheet/workbook",
       "syntax": "export",
       "responsibility": "session-consumer",
@@ -2119,36 +1605,6 @@
       ]
     },
     {
-      "file": "packages/session/src/print-session.ts",
-      "line": 21,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/remove-duplicates-session.ts",
-      "line": 14,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetRangeRemoveDuplicatesResult",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/selection-session.ts",
       "line": 27,
       "specifier": "@msheet/workbook",
@@ -2275,19 +1731,6 @@
       ]
     },
     {
-      "file": "packages/session/src/status-bar-session.ts",
-      "line": 11,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/structural-actions.ts",
       "line": 3,
       "specifier": "@msheet/workbook",
@@ -2368,35 +1811,6 @@
       ]
     },
     {
-      "file": "packages/session/src/text-to-columns-session.ts",
-      "line": 10,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "CellWrite",
-          "kind": "type"
-        },
-        {
-          "name": "CellWriteResult",
-          "kind": "type"
-        },
-        {
-          "name": "DataValidationWarning",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetDocumentState",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        }
-      ]
-    },
-    {
       "file": "packages/session/src/toolbar-session.ts",
       "line": 31,
       "specifier": "@msheet/workbook",
@@ -2417,31 +1831,6 @@
         },
         {
           "name": "WorkbookMutationEffect",
-          "kind": "type"
-        }
-      ]
-    },
-    {
-      "file": "packages/session/src/trim-whitespace-session.ts",
-      "line": 8,
-      "specifier": "@msheet/workbook",
-      "syntax": "import",
-      "responsibility": "session-consumer",
-      "bindings": [
-        {
-          "name": "CellWriteResult",
-          "kind": "type"
-        },
-        {
-          "name": "DataValidationWarning",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetEngine",
-          "kind": "type"
-        },
-        {
-          "name": "SpreadsheetTrimWhitespaceResult",
           "kind": "type"
         }
       ]

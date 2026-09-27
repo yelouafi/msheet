@@ -1,4 +1,5 @@
 import {
+  isCoordInBounds,
   isSingleCellBounds,
   normalizeBounds,
   type RectBounds,
@@ -9,7 +10,8 @@ import {
   labelToCoord,
 } from "@msheet/core/cell-address";
 import { getSelectionBounds } from "@msheet/core/selection";
-import type { CellCoord } from "@msheet/core/types";
+import type { CellCoord, SpreadsheetTable } from "@msheet/core/types";
+import { getSpreadsheetTableVisibleBounds } from "@msheet/core/tables";
 import {
   createPivotRangeSource,
   createPivotTableSource,
@@ -35,7 +37,7 @@ import {
   formatCellRange,
   parseCellRangeText,
 } from "./conditional-format-ranges";
-import { findCurrentStructuredReferenceTable } from "./table-session";
+
 import type {
   PivotTableSessionContext,
   SpreadsheetCreatePivotTableResult,
@@ -168,7 +170,6 @@ export function createPivotTableFromSelection(
   );
 
   if (!result.ok) return result;
-  context.setSelectionFocus(result.pivotTable.anchor, result.pivotTable.sheetId);
   context.setState({
     activeSheetId: result.pivotTable.sheetId,
     selection: context.buildSelectionState(
@@ -546,4 +547,18 @@ function formatAbsoluteRangeLabel(bounds: RectBounds): string {
 
 function formatAbsoluteCoordLabel(coord: CellCoord): string {
   return `$${colToLetter(coord.col)}$${coord.row + 1}`;
+}
+
+function findCurrentStructuredReferenceTable(
+  tables: Record<string, SpreadsheetTable>,
+  currentSheetId: string,
+  currentCell: CellCoord | undefined,
+): SpreadsheetTable | undefined {
+  if (!currentCell) return undefined;
+
+  return Object.values(tables).find((table) => {
+    if (table.sheetId !== currentSheetId) return false;
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+    return !!visibleBounds && isCoordInBounds(visibleBounds, currentCell);
+  });
 }

@@ -244,7 +244,35 @@ function parseFractionNumberFormat(
   };
 }
 
+/** Protect quoted literals while transforming numeric placeholders. The marker
+ * is absent from the input; restoration can preserve syntax or decode literals. */
+export function protectNumericFormatLiterals(pattern: string) {
+  let marker = "\u0000";
+  while (pattern.includes(marker)) marker += "\u0000";
+  const literals = new Map<string, string>();
+  const protectedPattern = pattern.replace(/"(?:""|[^"])*"/g, raw => {
+    const key = literals.size.toString(2).replace(/0/g, "a").replace(/1/g, "b");
+    literals.set(key, raw);
+    return marker + key + marker;
+  });
+  return {pattern: protectedPattern, restore(text: string, decode = false) {
+    return text.replace(new RegExp(marker + "([ab]+)" + marker, "g"), (_, key: string) => {
+      const literal = literals.get(key)!;
+      return decode ? literal.slice(1, -1).replace(/""/g, '"') : literal;
+    });
+  }};
+}
+
 function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
+  if (pattern.includes('"')) {
+    const literals = protectNumericFormatLiterals(pattern);
+    const format = parseSimpleNumberFormat(literals.pattern);
+    if (format) {
+      format.prefix = literals.restore(format.prefix, true);
+      format.suffix = literals.restore(format.suffix, true);
+    }
+    return format;
+  }
   return (
     parseScientificNumberFormat(pattern)
     ?? parseFractionNumberFormat(pattern)

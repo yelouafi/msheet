@@ -1,7 +1,7 @@
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import {createCellDataFromInput} from "@msheet/formula-language";
-import {parseSeriesInput, isArithmeticSeries, formatSeriesValue, type ParsedSeriesInput} from "@msheet/core/autofill-series";
+import {isArithmeticSeries, formatSeriesValue, type ParsedSeriesInput} from "@msheet/core/autofill-series";
 import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "../internal/cell-store";
 import {equalData} from "../internal/equal-data";
 import type {Immutable} from "../internal/owned-data";
@@ -29,9 +29,14 @@ export function autofillRangeCells(sheet: {cells: CellStore<AuthoredCell>; sourc
       const stored = readStoredCell(sheet.sourceCells, coord.row, coord.col);
       const content = stored.present ? stored.value.content : undefined;
       if (content?.kind !== "literal") break;
-      budget.charge("maxExpressionSteps", content.input.length);
-      const parsed = parseSeriesInput(content.input, numericBackend, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator);
-      if (!parsed || values.length && parsed.kind !== values[0].kind) break;
+      // Input spelling belongs to the settings used when the cell was authored.
+      // Infer from committed values so later locale changes cannot reinterpret it.
+      if (!content.value || typeof content.value !== "object" || content.value.kind !== "number") break;
+      const parsed: ParsedSeriesInput = {
+        kind: content.source?.kind === "temporal" ? content.source.temporalKind : "number",
+        value: content.value,
+      };
+      if (values.length && parsed.kind !== values[0].kind) break;
       budget.charge("maxMaterializedCells", 1); values.push(parsed);
     }
     const result = values.length === period && isArithmeticSeries(values.map(value => value.value), numericBackend) ? values : null;

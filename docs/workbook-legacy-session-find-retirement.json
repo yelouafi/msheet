@@ -1,0 +1,60 @@
+{
+  "increment": 680,
+  "source": "packages/session/src/find-session.ts",
+  "sourceSha256": "cde82becdb7cf73821b59b5e1e61a003ad3f54989009f3c4321d64d93863622d",
+  "sourceLines": 333,
+  "integrationSourceSha256": "ed04fb58a8082608f97ab98f152d0ad4f123d25f7c65ec3511b1645d03ebeb43",
+  "retiredIntegrationBlockSha256": "8f0ab8b4e29b179c81eca7dee081c58eb2361067f0a42801d292c7d46f28afef",
+  "cases": [
+    {
+      "title": "selects the next Find match from the active cell without updating Go To recents"
+    },
+    {
+      "title": "selects Find All matches without updating Go To recents"
+    },
+    {
+      "title": "replaces the next match in cell contents and records undo"
+    },
+    {
+      "title": "replaces a selected Find match instead of skipping to the following match"
+    },
+    {
+      "title": "replaces all occurrences as one undoable edit"
+    },
+    {
+      "title": "preserves whitespace-only replacements and clears exact-empty replacements"
+    },
+    {
+      "title": "replaces workbook matches across sheets as one undoable edit"
+    },
+    {
+      "title": "honors match case and whole-cell options when replacing"
+    },
+    {
+      "title": "replaces wildcard whole-cell matches without double-counting empty wildcard matches"
+    },
+    {
+      "title": "replaces against formulas rather than displayed formula values"
+    },
+    {
+      "title": "finds displayed formula values only when looking in values"
+    },
+    {
+      "title": "finds across the workbook and leaves selection untouched when there is no match"
+    }
+  ],
+  "validationSourceSha256": "85fa2bcda900548b7b1e94fc8d2e2cb66adfc82fa5cd6ed904d3830038d9ebcc",
+  "retiredValidationAssertion": "    const replaced = session.find.replaceAll({ query: \"old\", replacement: \"new\" });\n    expect(replaced).toMatchObject({\n      ok: false,\n      code: \"dataValidation\",\n      error: { code: \"dataValidation\", coord: { row: 0, col: 0 } },\n    });\n    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe(\"old\");\n\n",
+  "replacement": [
+    "packages/session/src/__tests__/workbook-find-retirement.test.ts",
+    "packages/session/src/__tests__/workbook-find.test.ts",
+    "packages/session/src/__tests__/workbook-find-command.test.ts",
+    "packages/session/src/__tests__/legacy-parity/find-order.test.ts"
+  ],
+  "notes": [
+    "Three navigation/list contracts are covered by existing current find/find-command tests and original/reloaded parity order fixtures; missing cross-sheet matches now assert full snapshot identity.",
+    "Nine current tests cover nine original replacement/value-search fixtures plus validation rejection; formula/value lookup and replacement rejection share one test.",
+    "Legacy validation error coordinates now live in the current session validationFeedback read model; exact rejecting cells are asserted.",
+    "Remaining legacy clipboard/toolbar validation assertions stay in their suite."
+  ]
+}

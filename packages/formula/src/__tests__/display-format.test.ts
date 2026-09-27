@@ -180,8 +180,8 @@ describe("display format helpers", () => {
   });
 
   it("steps decimal places across quoted numeric sections", () => {
-    expect(stepDisplayFormatFractionDigits("\"USD \"0.00\" kg\"", -1)).toBe("USD 0.0 kg");
-    expect(stepDisplayFormatFractionDigits("\"USD \"0.00\" kg\"", 1)).toBe("USD 0.000 kg");
+    expect(stepDisplayFormatFractionDigits("\"USD \"0.00\" kg\"", -1)).toBe('"USD "0.0" kg"');
+    expect(stepDisplayFormatFractionDigits("\"USD \"0.00\" kg\"", 1)).toBe('"USD "0.000" kg"');
   });
 
   it("formats variable and fixed denominator fractions", () => {

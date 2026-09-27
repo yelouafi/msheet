@@ -41,7 +41,7 @@ export function ConditionalFormatPanelContent({
     formatSettings,
     pivotScopeOption,
     rangeSeparator,
-  } = panelModel.viewModel;
+  } = panelModel.readModel;
   const {
     addConditionalFormatRule,
     clearAllConditionalFormatRules,

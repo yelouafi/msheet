@@ -1,9 +1,9 @@
 import {areBoundsEqual, normalizeBounds} from "@msheet/core/bounds";
 import type { Immutable } from "@msheet/core/owned-data";
 import type { CellRange, SelectionState } from "@msheet/core/types";
-import type { WorkbookSession, WorkbookNavigationDirection, WorkbookClipboardReadModel } from "@msheet/session";
-import { getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel } from "@msheet/session/runtime";
-import type { KeyboardTarget, KeyInput, EditorSurface } from "./InteractionController";
+import type { WorkbookSession, WorkbookNavigationDirection, WorkbookClipboardReadModel } from "@msheet/session/runtime";
+import { getWorkbookHyperlinkDestination, getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel } from "@msheet/session/runtime";
+import type { KeyboardTarget, KeyInput, EditorSurface } from "./input-types";
 
 export type WorkbookInteractionIntent =
   | {readonly kind: "selectTable"; readonly sheetId: string; readonly data: Immutable<CellRange>; readonly full: Immutable<CellRange>; readonly add?: boolean; readonly detail?: number}
@@ -96,6 +96,18 @@ export class WorkbookInteractionController {
     const pointer = this.cellPointer;
     return pointer?.id === pointerId && (pointer.ready || includePending) && !pointer.released
       ? {sheetId: pointer.sheetId, axis: pointer.axis ?? "both"} : null;
+  }
+
+  /** Resolve the gesture synchronously so the host can open a URL within user activation. */
+  handleHyperlinkPointer(sheetId: string, cell: {readonly row: number; readonly col: number}, modified: boolean, extend = false) {
+    this.assertLive();
+    const snapshot = this.session.snapshot();
+    if (!modified || extend || snapshot.editing || snapshot.formatPainter || snapshot.activeSheetId !== sheetId) return null;
+    const destination = getWorkbookHyperlinkDestination(snapshot, {sheetId, cell});
+    if (!destination.ok && destination.code !== "unsafeProtocol") return null;
+    this.cancelPointers(); this.setKeyboardTarget("grid");
+    if (destination.ok && destination.kind === "internal") this.session.select(destination.sheetId, destination.selection);
+    return destination;
   }
 
   async beginCellPointer(pointerId: number, sheetId: string, cell: {readonly row: number; readonly col: number}, extend = false, add = false): Promise<WorkbookInteractionResult> {
@@ -309,6 +321,10 @@ export class WorkbookInteractionController {
     if (input.meta || input.ctrl) {
       if (input.key.toLowerCase() === "z") return this.dispatch({ kind: input.shift ? "redo" : "undo" });
       const key = input.key.toLowerCase();
+      if (!input.shift && this.state.keyboardTarget === "grid") {
+        const style = key === "b" ? "bold" : key === "i" ? "italic" : key === "u" ? "underline" : null;
+        if (style) return this.session.execute({kind: "session.toggleTextStyle", style});
+      }
       if (!input.shift && this.state.keyboardTarget === "grid" && (key === "d" || key === "r"))
         return this.session.fillSelection({kind: "copy", direction: key === "d" ? "down" : "right"});
       return null;

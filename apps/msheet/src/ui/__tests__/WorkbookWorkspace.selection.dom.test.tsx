@@ -23,6 +23,23 @@ describe("current workspace pointer selection", () => {
     const event = {...pointer, clientX: ROW_HEADER_WIDTH + col * DEFAULT_COL_WIDTH + 10, clientY: COL_HEADER_HEIGHT + row * DEFAULT_ROW_HEIGHT + 6};
     fireEvent.pointerDown(grid(container), event); fireEvent.pointerUp(grid(container), {...event, buttons: 0});
   };
+  it("keeps ordinary hyperlink clicks selectable and activates only on modifier-click", async () => {
+    const sheetId = session.snapshot().activeSheetId;
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 2, col: 2, input: "Docs"}]});
+    await session.execute({kind: "cells.annotate", sheetId, writes: [{row: 2, col: 2,
+      hyperlink: {kind: "external", target: "https://example.com/docs"}}]});
+    const open = vi.spyOn(window, "open").mockReturnValue(null), before = session.snapshot(), {container} = mount();
+    clickCell(container, 2, 2);
+    await waitFor(() => expect(session.snapshot().selection.activeCell).toEqual({row: 2, col: 2}));
+    expect(open).not.toHaveBeenCalled();
+    const event = {...pointer, ctrlKey: true, clientX: ROW_HEADER_WIDTH + 2 * DEFAULT_COL_WIDTH + 10,
+      clientY: COL_HEADER_HEIGHT + 2 * DEFAULT_ROW_HEIGHT + 6};
+    fireEvent.pointerDown(grid(container), event); fireEvent.pointerUp(grid(container), {...event, buttons: 0});
+    expect(open).toHaveBeenCalledWith("https://example.com/docs", "_blank", "noopener,noreferrer");
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(controller.getState().cellSelectionPointerId).toBeNull();
+    expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
+  });
   it("adds a disjoint range on ctrl-click and hides the fill handle", () => {
     const { container } = mount();
     const surface = getGridCanvas(container);
@@ -130,7 +147,7 @@ describe("current workspace pointer selection", () => {
       clientY: COL_HEADER_HEIGHT / 2,
       buttons: 1,
     });
-    fireEvent.pointerUp(grid(container), {...pointer, buttons: 0});
+    fireEvent.pointerUp(grid(container), {...pointer, buttons: 0, clientX: ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3) + 10, clientY: COL_HEADER_HEIGHT / 2});
 
     expect(session.snapshot().selection.activeCell).toEqual({ row: 0, col: 1 });
     expect(session.snapshot().selection.ranges[0]).toEqual({
@@ -148,7 +165,7 @@ describe("current workspace pointer selection", () => {
       clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6,
       buttons: 1,
     });
-    fireEvent.pointerUp(grid(container), {...pointer, buttons: 0});
+    fireEvent.pointerUp(grid(container), {...pointer, buttons: 0, clientX: ROW_HEADER_WIDTH / 2, clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6});
 
     expect(session.snapshot().selection.activeCell).toEqual({ row: 2, col: 0 });
     expect(session.snapshot().selection.ranges[0]).toEqual({
@@ -192,7 +209,7 @@ describe("current workspace pointer selection", () => {
       clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6,
       buttons: 1,
     });
-    fireEvent.pointerUp(grid(container), {...pointer, buttons: 0});
+    fireEvent.pointerUp(grid(container), {...pointer, buttons: 0, clientX: ROW_HEADER_WIDTH / 2, clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6});
 
     expect(session.snapshot().selection).toEqual({
       activeCell: { row: 3, col: 0 },
@@ -334,6 +351,7 @@ describe("current workspace pointer selection", () => {
       pointerType: "mouse",
     });});
 
+    await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.input).toBe("=B2"));
     const state = session.snapshot(), after = state.workbook.document();
     expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(state.selection.ranges[0].end).toEqual({ row: 1, col: 0 });
@@ -359,6 +377,7 @@ describe("current workspace pointer selection", () => {
       fireEvent.pointerMove(surface, {...pointer, clientX: 1400, clientY: 850});
       fireEvent.pointerUp(surface, {...pointer, buttons: 0, clientX: 1400, clientY: 850});
     });
+    await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("saved draft"));
     expect(session.snapshot().selection).toEqual({activeCell: {row: 1, col: 1}, ranges: [{start: {row: 1, col: 1}, end: {row: 19, col: 9}}]});
     expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("saved draft");
     expect(session.snapshot().history.undoDepth).toBe(1);

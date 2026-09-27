@@ -1,0 +1,38 @@
+{
+  "increment": 786,
+  "removed": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"dispatches toolbar settings command descriptors\", () => {\n    session.clipboard.copy();\n    expect(session.getState().clipboardOverlayVisible).toBe(true);\n\n    expect(session.toolbar.dispatchSettingsCommand({\n      kind: \"setToolbarSettings\",\n      settings: {\n        currencySymbol: \"\u20ac\",\n        dateOrderPreference: \"dmy\",\n        decimalSeparator: \",\",\n        functionLanguage: \"fr\",\n        locale: \"fr-FR\",\n        thousandsSeparator: \" \",\n      },\n    })).toBe(true);\n\n    expect(session.toolbar.getActionsModel().settings.settings).toEqual({\n      currencySymbol: \"\u20ac\",\n      dateOrderPreference: \"dmy\",\n      decimalSeparator: \",\",\n      functionLanguage: \"fr\",\n      locale: \"fr-FR\",\n      thousandsSeparator: \" \",\n    });\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n    expect(session.toolbar.dispatchSettingsCommand({\n      kind: \"setToolbarSettings\",\n      settings: { functionLanguage: \"es\" },\n    })).toBe(false);\n    expect(session.toolbar.dispatchSettingsCommand({\n      kind: \"setToolbarSettings\",\n      settings: {},\n    })).toBe(false);\n  });\n\n",
+      "sha256": "26179786e110a1ade1985fef883adbba87576bad7b4a652e7cb2f4d5f88845f8"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"exposes toolbar read models and command dispatch through the toolbar facet\", () => {\n    session.clipboard.copy();\n    expect(session.getState().clipboardOverlayVisible).toBe(true);\n\n    expect(session.toolbar.getActionsModel().settings.settings).toEqual(\n      session.toolbar.getActionsModel().settings.settings,\n    );\n    expect(session.toolbar.dispatchSettingsCommand({\n      kind: \"setToolbarSettings\",\n      settings: { currencySymbol: \"\u20ac\" },\n    })).toBe(true);\n    expect(session.toolbar.getSettings().currencySymbol).toBe(\"\u20ac\");\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n\n",
+      "sha256": "4b1c2c094961ffa795c30a753293037cecbf2b27230562909d6dec328d83706d"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  getSettings(): SpreadsheetToolbarSettings;\n",
+      "sha256": "4dc6a7db57ceed0227e648f26dbac89e809f16617fde227aeeaf2312e4fb3390"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  executeSettingsCommand(command: SpreadsheetToolbarSettingsCommand): boolean;\n",
+      "sha256": "347c96a15e34e4c5d6183462afcc206a28f7f361785cfa1413c22211d561b259"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  dispatchSettingsCommand(command: unknown): boolean;\n",
+      "sha256": "a79ab148fe0793664d1fdf7cc7d0743bccb53a90d86a6c480a5dcee3cdb769a1"
+    }
+  ],
+  "coverage": [
+    "packages/session/src/__tests__/workbook-settings-retirement.test.ts",
+    "apps/msheet/src/ui/__tests__/WorkbookSettingsDialog.dom.test.tsx"
+  ],
+  "contractDifferences": [
+    "Current settings changes are atomic workbook commands with exact history, unlike the legacy direct engine setter. Empty settings are unchanged, preserving history and outline. displayLanguage is app-only. The old combined facet test retains its formatting/unknown-command assertions."
+  ],
+  "fix": "Unify sheet and merge clipboard epoch handling and apply it to successful workbook.setSettings commits."
+}

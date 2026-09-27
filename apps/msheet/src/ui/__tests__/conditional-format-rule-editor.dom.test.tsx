@@ -10,9 +10,7 @@ const service: ConditionalFormatSessionBridge = {
   parseRangeText: () => [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}],
   rulesIntersectRanges: () => true, isFormulaOperandInput: value => value.startsWith("="),
   isValidFormulaOperandInput: () => true, localizeFormulaForUi: value => value, normalizeFormulaInputForUi: value => value,
-  createSetReferenceHighlightCommand: source => ({kind: "setReferenceHighlightSource", source}),
-  clearReferenceHighlightCommand: {kind: "clearReferenceHighlightSource", sourceKind: "conditionalFormat"},
-  dispatchReferenceHighlightCommand: () => true,
+  setReferenceHighlight: () => {},
   startFormulaReferenceEdit: () => {throw new Error("No reference picking in this test.");},
 };
 afterEach(cleanup);

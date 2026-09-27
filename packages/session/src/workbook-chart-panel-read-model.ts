@@ -1,21 +1,12 @@
-import {ownData, type Immutable} from "@msheet/core/owned-data";
-import type {SpreadsheetChartEditorReadModel} from "./sheet-object-session";
+import {ownData} from "@msheet/core/owned-data";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {getWorkbookChartEditorReadModel} from "./workbook-chart-editor-read-model";
 import {formatWorkbookChartReference} from "./workbook-chart-reference-input";
 import {formatCellRange} from "./conditional-format-ranges";
 
-/** Shared panel contract; existing session models are also valid inputs. */
-export type WorkbookChartPanelReadModel = Omit<Immutable<SpreadsheetChartEditorReadModel>, "categoryCount" | "seriesCount" | "namedRangeSourceOptions"> & {
-  readonly categoryCount: number | null;
-  readonly seriesCount: number | null;
-  readonly categorySheetId?: string;
-  readonly enabled?: boolean;
-  readonly canConvertPivotChart?: boolean;
-  readonly readErrors?: readonly string[];
-  readonly namedRangeSourceOptions: readonly (Immutable<SpreadsheetChartEditorReadModel["namedRangeSourceOptions"][number]> & {readonly sheetNames?: readonly string[]})[];
-};
-function derive(snapshot: WorkbookSessionSnapshot, objectId: string): WorkbookChartPanelReadModel | null {
+/** Immutable panel contract derived from the current session read models. */
+export type WorkbookChartPanelReadModel = NonNullable<ReturnType<typeof derive>>;
+function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
   const model = getWorkbookChartEditorReadModel(snapshot, objectId);
   if (!model) return null;
   const {type: _type, ...presentation} = model.presentation;
@@ -31,7 +22,7 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string): WorkbookCh
     customColors: model.customColors, seriesColorPalette: model.seriesColorPalette,
     categoryCount: model.categoryCount, seriesCount: model.seriesCount, categoryItems: model.categories.items.map(({index, name, color}) => ({index, name, color})),
     categoryRange: category?.range ?? null, categoryRangeText: category ? referenceText(category) : "",
-    categorySheetId: category?.sheetId ?? sourceSheetId, dataMapping: null, isPivotChart: model.isPivotChart,
+    categorySheetId: category?.sheetId ?? sourceSheetId, isPivotChart: model.isPivotChart,
     sourceKind: source?.kind ?? null, sourceRange: source?.kind === "range" ? source.range ?? null : null,
     sourceRangeText: source?.kind === "range" ? referenceText(source) : "", sourceOrientation: source?.orientation ?? null,
     sourceSheetId: source ? sourceSheetId : null, sourceIncludeTotals: source?.kind === "table" ? source.includeTotals ?? false : false,
@@ -56,7 +47,7 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string): WorkbookCh
       nameRangeText: item.nameSource ? formatCellRange({start: item.nameSource.cell, end: item.nameSource.cell}) : "",
       nameSheetId: item.nameSource?.sheetId ?? sourceSheetId, nameSourceOverridden: Boolean(item.authored.nameSource),
       valuesRangeText: referenceText(item.valuesSource), valuesSheetId: item.valuesSource?.sheetId ?? sourceSheetId,
-      valuesSourceOverridden: item.authored.sourceIndex === undefined && Boolean(item.authored.valuesSource),
+      valuesSourceOverridden: (model.presentation.type === "bubble" || item.authored.sourceIndex === undefined) && Boolean(item.authored.valuesSource),
       xValuesRangeText: referenceText(item.xValuesSource), xValuesSheetId: item.xValuesSource?.sheetId ?? sourceSheetId,
       bubbleSizeRangeText: referenceText(item.bubbleSizeSource), bubbleSizeSheetId: item.bubbleSizeSource?.sheetId ?? sourceSheetId,
     }))});

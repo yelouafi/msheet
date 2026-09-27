@@ -43,7 +43,6 @@ import {
   isWorkbookRangeMoveDestinationWrite,
   type CellWrite,
   type CellWriteResult,
-  type PreparedCellInputBatchTask,
   type SpreadsheetEngine,
   type WorkbookRangeFillMetadataPlan,
   type WorkbookRangeBundleDestinationWrite,
@@ -79,16 +78,6 @@ import {
   pasteDataValidationRules,
 } from "./data-validation-clipboard";
 import { coalesceDataValidationRules } from "./data-validation-copy";
-import {
-  PREPARED_TEXT_PASTE_CELL_KIND,
-  prepareTextPaste,
-  type PreparedTextPaste,
-  type TextPasteCommitScheduler,
-} from "./text-paste";
-
-export type SpreadsheetTextPasteResult =
-  | Extract<CellWriteResult, { ok: false }>
-  | (Extract<CellWriteResult, { ok: true }> & { cancelled?: true });
 
 export type SpreadsheetClipboardPasteResult = WorkbookRangeMoveBundleResult;
 
@@ -202,13 +191,6 @@ export interface ClipboardActionContext {
     action: () => T,
     shouldRecord?: (result: T) => boolean,
   ) => T;
-  withCellRangeHistoryResult: <T>(
-    sheetId: string,
-    range: SelectionRange,
-    action: () => T,
-    shouldRecord?: (result: T) => boolean,
-  ) => T;
-  setSelectionFocus: (coord: CellCoord) => CellCoord;
   setState: (partial: ClipboardActionStatePatch) => void;
   buildSelectionState: (anchor: CellCoord, extent: CellCoord) => SelectionState;
 }
@@ -766,21 +748,18 @@ function applyClipboardPaste(
   payload: SpreadsheetClipboardPayload,
   replaceClipboardState: boolean,
   pasteSpecialInput: "all",
-  updateClipboardState?: boolean,
 ): SpreadsheetClipboardPasteResult;
 function applyClipboardPaste(
   context: ClipboardActionContext,
   payload: SpreadsheetClipboardPayload,
   replaceClipboardState: boolean,
   pasteSpecialInput: SpreadsheetPasteSpecialOptions,
-  updateClipboardState?: boolean,
 ): CellWriteResult;
 function applyClipboardPaste(
   context: ClipboardActionContext,
   payload: SpreadsheetClipboardPayload,
   replaceClipboardState: boolean,
   pasteSpecialInput: "all" | SpreadsheetPasteSpecialOptions = "all",
-  updateClipboardState: boolean = true,
 ): SpreadsheetClipboardPasteResult {
   const { clipboard } = payload;
   const pasteOptions = pasteSpecialInput === "all"
@@ -1204,14 +1183,12 @@ function applyClipboardPaste(
   }, (result) => result.ok && !("changed" in result && result.changed === false));
 
   if (!writeResult.ok) return writeResult;
-
-  context.setSelectionFocus(targetBounds.topLeft);
   const shouldClearClipboard = mode === "all" && clipboardMode === "cut";
   const shouldKeepClipboard = replaceClipboardState || mode !== "all" || clipboardMode === "cut";
   context.setState({
     selection: context.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
     clipboardOverlayVisible: false,
-    ...(updateClipboardState && shouldKeepClipboard
+    ...(shouldKeepClipboard
       ? {
           clipboard: shouldClearClipboard ? null : cloneClipboard(clipboard),
           clipboardMode: shouldClearClipboard ? null : "copy" as const,
@@ -1298,8 +1275,6 @@ function insertCopyClipboardCells(
   if (!result.ok || result.changed === false) {
     return { inserted: false, writeResult: result };
   }
-
-  context.setSelectionFocus(plan.targetBounds.topLeft);
   context.setState({
     selection: context.buildSelectionState(
       plan.targetBounds.topLeft,
@@ -1497,8 +1472,6 @@ function insertCutClipboardCells(
     })
   ), (moveResult) => moveResult.ok && moveResult.changed !== false);
   if (!result.ok || result.changed === false) return false;
-
-  context.setSelectionFocus(plan.targetBounds.topLeft);
   context.setState({
     selection: context.buildSelectionState(
       plan.targetBounds.topLeft,
@@ -1664,40 +1637,6 @@ function captureSelectionClipboard(
   };
 }
 
-export function captureSelectionFormatting(
-  context: ClipboardActionContext,
-): SpreadsheetClipboard | null {
-  const clipboard = captureSelectionClipboard(context);
-  if (!clipboard) return null;
-
-  const cells: SpreadsheetClipboard["cells"] = {};
-  for (const [key, cell] of Object.entries(clipboard.cells)) {
-    cells[key] = cell
-      ? {
-          input: "",
-          format: cloneCellFormat(cell.format),
-        }
-      : null;
-  }
-
-  return {
-    cells,
-    borderEdges: clipboard.borderEdges,
-    conditionalFormats: clipboard.conditionalFormats,
-    ranges: clipboard.ranges,
-    bounds: clipboard.bounds,
-    sourceSheetId: clipboard.sourceSheetId,
-    sourceSheetName: clipboard.sourceSheetName,
-    ...(clipboard.copySource
-      ? {
-          copySource: {
-            runtimeIdentity: clipboard.copySource.runtimeIdentity,
-          },
-        }
-      : {}),
-  };
-}
-
 export function copy(context: ClipboardActionContext): void {
   const clipboard = captureSelectionClipboard(context);
   if (!clipboard) return;
@@ -1782,111 +1721,6 @@ export function getClipboardPayload(
   return cloneClipboardPayload({ clipboard, clipboardMode });
 }
 
-interface PreparedTextPastePlan {
-  activeCell: CellCoord;
-  targetBounds: RectBounds;
-}
-
-function getPreparedTextPastePlan(
-  context: ClipboardActionContext,
-  prepared: PreparedTextPaste,
-): PreparedTextPastePlan | null {
-  const rowCount = prepared.rowLengths.length;
-  if (rowCount === 0) return null;
-  if (
-    rowCount === 1
-    && prepared.rowLengths[0] === 1
-    && prepared.kinds[0] === PREPARED_TEXT_PASTE_CELL_KIND.blank
-  ) {
-    return null;
-  }
-
-  const { activeCell } = context.selection;
-  const targetBounds = normalizeBounds({
-    start: activeCell,
-    end: {
-      row: activeCell.row + rowCount - 1,
-      col: activeCell.col + Math.max(prepared.columnCount, 1) - 1,
-    },
-  });
-  if (context.engine.hasMergeInRange(context.activeSheetId, targetBounds)) return null;
-  return { activeCell, targetBounds };
-}
-
-function commitPreparedTextPaste(
-  context: ClipboardActionContext,
-  prepared: PreparedTextPaste,
-  plan: PreparedTextPastePlan,
-  task?: PreparedCellInputBatchTask,
-): CellWriteResult {
-  const { activeCell, targetBounds } = plan;
-  const writeResult = context.withCellRangeHistoryResult(
-    context.activeSheetId,
-    { start: targetBounds.topLeft, end: targetBounds.bottomRight },
-    () => {
-      const result = task?.commit() ?? context.engine.writePreparedCellInputBatch(
-          context.activeSheetId,
-          activeCell,
-          prepared,
-        );
-      if (result.ok) {
-        context.engine.ensureSheetGridSize(
-          context.activeSheetId,
-          targetBounds.bottomRight.row + 1,
-          targetBounds.bottomRight.col + 1,
-        );
-      }
-      return result;
-    },
-    (result) => result.ok,
-  );
-  if (!writeResult.ok) return writeResult;
-
-  context.setSelectionFocus(targetBounds.topLeft);
-  context.setState({
-    selection: context.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
-    clipboardOverlayVisible: false,
-  });
-  return writeResult;
-}
-
-export function pastePreparedText(
-  context: ClipboardActionContext,
-  prepared: PreparedTextPaste,
-): CellWriteResult {
-  const plan = getPreparedTextPastePlan(context, prepared);
-  return plan ? commitPreparedTextPaste(context, prepared, plan) : { ok: true };
-}
-
-export async function pastePreparedTextAsync(
-  context: ClipboardActionContext,
-  prepared: PreparedTextPaste,
-  scheduler: TextPasteCommitScheduler,
-  shouldCommit: () => boolean,
-): Promise<SpreadsheetTextPasteResult> {
-  if (!shouldCommit()) return { cancelled: true, ok: true };
-  const plan = getPreparedTextPastePlan(context, prepared);
-  if (!plan) return { ok: true };
-  const task = context.engine.createPreparedCellInputBatchTask(
-    context.activeSheetId,
-    plan.activeCell,
-    prepared,
-  );
-  while (!task.prepareNext(scheduler.chunkSize)) {
-    await scheduler.yieldToHost();
-    if (!shouldCommit()) return { cancelled: true, ok: true };
-  }
-  if (!shouldCommit()) return { cancelled: true, ok: true };
-  return commitPreparedTextPaste(context, prepared, plan, task);
-}
-
-export function pasteText(context: ClipboardActionContext, text: string): CellWriteResult {
-  return pastePreparedText(context, prepareTextPaste({
-    settings: context.engine.getSettings(),
-    text,
-  }));
-}
-
 export function pasteClipboardPayload(
   context: ClipboardActionContext,
   payload: SpreadsheetClipboardPayload,
@@ -1932,26 +1766,5 @@ export function pasteSpecial(
     payload,
     false,
     normalizeSpreadsheetPasteSpecialOptions(input),
-  );
-}
-
-export function paintClipboardFormats(
-  context: ClipboardActionContext,
-  formatting: SpreadsheetClipboard,
-): CellWriteResult {
-  return applyClipboardPaste(
-    context,
-    {
-      clipboard: cloneClipboard(formatting),
-      clipboardMode: "copy",
-    },
-    false,
-    {
-      mode: "formats",
-      operation: "none",
-      skipBlanks: false,
-      transpose: false,
-    },
-    false,
   );
 }

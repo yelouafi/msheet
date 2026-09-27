@@ -18,8 +18,12 @@ it("hits the painted table corner, previews both axes without mutation, and emit
   expect(session.snapshot()).toBe(before);
   const preview = createWorkbookGridFrame(before, viewport, {}, drag.snapshot());
   expect(preview.frame.overlayCommandGroups[4].length).toBeGreaterThan(0);
-  const command = drag.end(preview, 1, {x: 350, y: 144});
-  expect(command).toMatchObject({kind: "session.resizeTable", end: {row: 4, col: 2}});
+  const captured = drag.snapshot();
+  expect(drag.end(preview, 2, {x: 450, y: 168})).toBeNull();
+  drag.cancelPointer(2);
+  expect(drag.snapshot()).toBe(captured);
+  const command = drag.end(preview, 1, {x: 450, y: 168});
+  expect(command).toMatchObject({kind: "session.resizeTable", end: {row: 5, col: 3}});
   expect(drag.snapshot()).toBeNull();
   expect((await session.execute(command!)).status).toBe("committed"); session.dispose();
 });

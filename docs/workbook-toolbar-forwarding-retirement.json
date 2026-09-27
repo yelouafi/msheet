@@ -1,0 +1,123 @@
+{
+  "increment": 792,
+  "removed": [
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isSpreadsheetCustomColorCommand(\n  command: unknown,\n): command is SpreadsheetCustomColorCommand {\n  if (!command || typeof command !== \"object\" || !(\"kind\" in command)) {\n    return false;\n  }\n\n  return command.kind === \"rememberCustomColor\"\n    && \"color\" in command\n    && typeof command.color === \"string\";\n}",
+      "sha256": "55b2f30bc7bdfbca3da33c4ab47c5d35b01b0019842c65008ad283e2377222fe"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  dispatchTableCommand(command: unknown): boolean {\n    return this.context.dispatchTableCommand(command);\n  }",
+      "sha256": "90936c7e26c67ed592a0d7b82cb75fe921208c9951fdc1be3b35f85a58637d87"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  executeTableCommand(command: SpreadsheetToolbarTableCommand): boolean {\n    return this.context.executeTableCommand(command);\n  }",
+      "sha256": "acfac3b988686921970458d094f6c89d978982f9ccd22c4e1ab7a9e473f59f8b"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  dispatchFilterCommand(command: unknown): boolean {\n    return this.context.dispatchFilterCommand(command);\n  }",
+      "sha256": "a5d0379b3b8fdcd57c4e68bde72e415054573d274d8fb5bd4c4ab1e214ac3308"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  executeFilterCommand(command: SpreadsheetToolbarFilterCommand): boolean {\n    return this.context.executeFilterCommand(command);\n  }",
+      "sha256": "58987100be71bb5aebb6620ec23dfed51b658d924a49db79dc8bbf83de1ea5fa"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  dispatchCustomColorCommand(command: unknown): boolean {\n    if (!isSpreadsheetCustomColorCommand(command)) return false;\n\n    const handled = this.executeCustomColorCommand(command);\n    if (handled) {\n      this.context.dismissClipboardOverlay();\n    }\n    return handled;\n  }",
+      "sha256": "44e8ec08e98758e19ad40fe82fc464b7f2a22c139cc21e4c63b4a4b10976392c"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  executeCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean {\n    switch (command.kind) {\n      case \"rememberCustomColor\":\n        this.context.engine.rememberCustomColor(command.color);\n        return true;\n    }\n  }",
+      "sha256": "b557207d9826b42ccd93b0cdc4a50c6eaec3965082a680bb3896291da57b60f8"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  dispatchTableCommand(command: unknown): boolean;",
+      "sha256": "57c8a9dee0c88772ddc2c4ba03f8bbd51b614faba983b584fe72daaecc34d1e7"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  executeTableCommand(command: SpreadsheetToolbarTableCommand): boolean;",
+      "sha256": "b53b9ff5d04119b7a140477da0193cfc889bc352ab084eed6578f3e2dd73df03"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  dispatchFilterCommand(command: unknown): boolean;",
+      "sha256": "bcad5283f00a33cec7340adde1346b4176b94727788af926bfda1993162ae5e1"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  executeFilterCommand(command: SpreadsheetToolbarFilterCommand): boolean;",
+      "sha256": "49ea4338bb41c00a3ccb22dc66a08e10a77b7f38cfc064e5eb4d710846a9f297"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  dispatchCustomColorCommand(command: unknown): boolean;",
+      "sha256": "53b73e7affa01141b732ecefbd23bb03f7a3767f7570a37813f8d0a8f9c328fd"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  executeCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean;",
+      "sha256": "703b198b44f8ce60cd63cacd2432617d909fa10420d4626492de6a3616ae6bf2"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  executeTableCommand(command: SpreadsheetToolbarTableCommand): boolean;",
+      "sha256": "b53b9ff5d04119b7a140477da0193cfc889bc352ab084eed6578f3e2dd73df03"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  executeFilterCommand(command: SpreadsheetToolbarFilterCommand): boolean;",
+      "sha256": "49ea4338bb41c00a3ccb22dc66a08e10a77b7f38cfc064e5eb4d710846a9f297"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  dispatchTableCommand(command: unknown): boolean;",
+      "sha256": "57c8a9dee0c88772ddc2c4ba03f8bbd51b614faba983b584fe72daaecc34d1e7"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  dispatchFilterCommand(command: unknown): boolean;",
+      "sha256": "bcad5283f00a33cec7340adde1346b4176b94727788af926bfda1993162ae5e1"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      executeTableCommand: (command) => tables.executeToolbarCommand(command),",
+      "sha256": "50999b9afad12b5549b53311b52569ccda86e519bc404ec9928395e17ecbe2a6"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      executeFilterCommand: (command) => filters.executeToolbarCommand(command),",
+      "sha256": "645617920576fcfaade1752f020d756a34bd23bd73070a560d3dac46263a8e7d"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      dispatchTableCommand: (command) => tables.dispatchToolbarCommand(command),",
+      "sha256": "68a7330414793e3e70632459583d271166c723323e8efcbd2c3a93ad027d25e5"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      dispatchFilterCommand: (command) => filters.dispatchToolbarCommand(command),",
+      "sha256": "2a7fce5cea45d932a91130d78ac4b7ae296d747b0abd89d720816536ffde5443"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"dispatches custom color command descriptors\", () => {\n    session.clipboard.copy();\n    expect(session.getState().clipboardOverlayVisible).toBe(true);\n\n    expect(session.toolbar.dispatchCustomColorCommand({\n      kind: \"rememberCustomColor\",\n      color: \"#ABCDEF\",\n    })).toBe(true);\n\n    expect(session.toolbar.getFormattingModel().formatting.customColors).toEqual([\n      \"#abcdef\",\n    ]);\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n    expect(session.toolbar.dispatchCustomColorCommand({\n      kind: \"rememberCustomColor\",\n      color: 123,\n    })).toBe(false);\n  });\n\n",
+      "sha256": "29b6f052926abb09d3be8aa839bbcf9c4c1c01c03368cfd5bc47f6a6973fe1e5"
+    }
+  ],
+  "coverage": [
+    "packages/session/src/__tests__/workbook-custom-color-retirement.test.ts"
+  ],
+  "notes": [
+    "Table/filter forwarding methods had no repository callers after generic dispatcher removal. Specialized facet APIs remain.",
+    "SpreadsheetCustomColorCommand type remains because shared app conditional-format contracts still use it."
+  ],
+  "fix": "Successful workbook.rememberColor commits dismiss only the submitted clipboard epoch before publication. Invalid/unchanged palette operations preserve copies."
+}

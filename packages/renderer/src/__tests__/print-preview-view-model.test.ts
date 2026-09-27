@@ -117,6 +117,18 @@ const baseSettings = {
 } as const;
 
 describe("print preview view model", () => {
+  it.each([false, true])("honors an explicit hyperlink underline override of %s while preserving strikethrough", underline => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.cells[1] = {
+      ...readModel.sheets[0]!.cells[1]!, hyperlink: true,
+      format: {underline, strikethrough: true, textColor: "#112233"},
+    };
+    const cell = createSpreadsheetPrintPreviewViewModel(readModel).pages.flatMap(page => page.cells)
+      .find(candidate => candidate.row === 1 && candidate.col === 1);
+    expect(cell).toMatchObject({text: "100", textColor: "#112233",
+      textDecoration: underline ? "underline line-through" : "line-through"});
+  });
+
   it("prints hyperlink text with conventional visual styling only", () => {
     const readModel = createReadModel(baseSettings);
     readModel.sheets[0]!.cells[1] = {

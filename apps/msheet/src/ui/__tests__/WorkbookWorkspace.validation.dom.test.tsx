@@ -26,6 +26,34 @@ describe("current workspace validation", () => {
   const setActiveCell = (cell: CellCoord) => setSelection(cell, cell);
   const getFormulaBarInput = (container: HTMLElement) => within(container).getByRole("textbox", {name: "Formula bar"}) as HTMLTextAreaElement;
   const setCellInput = (row: number, col: number, input: string) => execute({kind: "cells.write", sheetId: session.snapshot().activeSheetId, writes: [{row, col, input}]});
+  it("toggles checkbox values with Space and pointer intents as separate history entries", async () => {
+    const sheetId = session.snapshot().activeSheetId;
+    await execute({kind: "dataValidation.create", sheetId, definition: {
+      ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "boolean"},
+      presentation: {kind: "checkbox"}, allowBlank: true, invalidBehavior: "reject",
+    }});
+    const blank = session.snapshot(), {container} = mount();
+    fireEvent.keyDown(within(container).getByTestId("workbook-grid"), {key: " "});
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.value).toBe(true));
+    fireEvent.click(within(container).getByTestId("data-validation-checkbox-0-0"));
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.value).toBe(false));
+    expect(session.snapshot().history.undoDepth).toBe(blank.history.undoDepth + 2);
+    expect(controller.getState().cellSelectionPointerId).toBeNull();
+    await act(async () => {await session.undo();}); expect(getCellData(sheetId, 0, 0)?.value).toBe(true);
+    await act(async () => {await session.undo();}); expect(getCellData(sheetId, 0, 0)).toBeUndefined();
+    expect(session.snapshot().workbook.document()).toEqual(blank.workbook.document());
+  });
+  it("selects an inactive checkbox cell before toggling it", async () => {
+    const sheetId = session.snapshot().activeSheetId;
+    await execute({kind: "dataValidation.create", sheetId, definition: {
+      ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 0}}], condition: {kind: "boolean"},
+      presentation: {kind: "checkbox"}, allowBlank: true, invalidBehavior: "reject",
+    }});
+    setSelection({row: 0, col: 0}, {row: 0, col: 0}); const {container} = mount();
+    fireEvent.click(within(container).getByTestId("data-validation-checkbox-1-0"));
+    await waitFor(() => expect(getCellData(sheetId, 1, 0)?.value).toBe(true));
+    expect(session.snapshot().selection.activeCell).toEqual({row: 1, col: 0});
+  });
   it("opens and applies a literal-list data validation rule from the Data menu", async () => {
     const user = userEvent.setup();
     const { container } = mount();

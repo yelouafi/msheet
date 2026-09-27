@@ -1,9 +1,9 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import type { CellFormatDataBar, CellFormatIconSet, CellWrapStyle } from "@msheet/core/types";
 import type { LayoutRect } from "@msheet/grid-layout";
-import type { SpreadsheetCheckboxReadModel, WorkbookCheckboxReadModel } from "@msheet/session";
+import type { WorkbookCheckboxReadModel } from "@msheet/session";
 
-export type CanvasCheckboxReadModel = SpreadsheetCheckboxReadModel | WorkbookCheckboxReadModel;
+export type CanvasCheckboxReadModel = WorkbookCheckboxReadModel;
 
 export const SHEET_CELL_PADDING_X = 4;
 export const SHEET_CELL_PADDING_Y = 2;

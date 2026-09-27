@@ -1,5 +1,4 @@
 import type { WorkbookHistoryCheckpoint } from "@msheet/workbook";
-import type { SelectionRange } from "@msheet/core/types";
 
 const MAX_HISTORY_STACK = 50;
 
@@ -9,24 +8,7 @@ export interface SnapshotHistoryEntry {
   after: WorkbookHistoryCheckpoint;
 }
 
-export interface CellHistoryEntry {
-  kind: "cell";
-  sheetId: string;
-  row: number;
-  col: number;
-  before: WorkbookHistoryCheckpoint;
-  after: WorkbookHistoryCheckpoint;
-}
-
-export interface CellRangeHistoryEntry {
-  kind: "cellRange";
-  sheetId: string;
-  range: SelectionRange;
-  before: WorkbookHistoryCheckpoint;
-  after?: WorkbookHistoryCheckpoint;
-}
-
-export type HistoryEntry = SnapshotHistoryEntry | CellHistoryEntry | CellRangeHistoryEntry;
+export type HistoryEntry = SnapshotHistoryEntry;
 
 export interface HistoryState {
   undoStack: HistoryEntry[];
@@ -92,57 +74,6 @@ export function withHistoryResult<T>(
 }
 
 /**
- * Records a single-cell edit without exposing or cloning the entire workbook.
- */
-export function withCellHistoryResult<T>(
-  location: { sheetId: string; row: number; col: number },
-  getCellSnapshot: () => WorkbookHistoryCheckpoint,
-  getHistory: () => HistoryState,
-  setHistory: (state: Partial<HistoryState>) => void,
-  action: () => T,
-  shouldRecord: (result: T) => boolean = (result) => Boolean(result),
-): T {
-  const before = getCellSnapshot();
-  const result = action();
-  if (!shouldRecord(result)) return result;
-  const after = getCellSnapshot();
-  recordHistoryEntry(getHistory, setHistory, {
-    kind: "cell",
-    ...location,
-    before,
-    after,
-  });
-  return result;
-}
-
-/**
- * Records a sparse cell-range edit. The after checkpoint is captured lazily on
- * undo, when the edited range is still at the history head.
- */
-export function withCellRangeHistoryResult<T>(
-  location: { sheetId: string; range: SelectionRange },
-  getSnapshot: () => WorkbookHistoryCheckpoint,
-  getHistory: () => HistoryState,
-  setHistory: (state: Partial<HistoryState>) => void,
-  action: () => T,
-  shouldRecord: (result: T) => boolean = (result) => Boolean(result),
-): T {
-  const before = getSnapshot();
-  const result = action();
-  if (!shouldRecord(result)) return result;
-  recordHistoryEntry(getHistory, setHistory, {
-    kind: "cellRange",
-    sheetId: location.sheetId,
-    range: {
-      start: { ...location.range.start },
-      end: { ...location.range.end },
-    },
-    before,
-  });
-  return result;
-}
-
-/**
  * Async counterpart of `withHistoryResult`.
  *
  * The before snapshot is captured before work is scheduled and rebased onto
@@ -172,11 +103,8 @@ export async function withHistoryResultAsync<T>(
   const latestUndoEntry = currentUndoStack[currentUndoStack.length - 1];
   const latestRedoEntry = currentHistory.redoStack[currentHistory.redoStack.length - 1];
   const movedHeadSnapshot = getMovedHeadSnapshot?.()
-    ?? (latestUndoEntry?.kind === "snapshot"
-      ? latestUndoEntry.after
-      : latestRedoEntry?.kind === "snapshot"
-        ? latestRedoEntry.before
-        : undefined);
+    ?? latestUndoEntry?.after
+    ?? latestRedoEntry?.before;
   const rebasedBefore = historyHeadMovedWhileInFlight
     ? movedHeadSnapshot ?? before
     : before;

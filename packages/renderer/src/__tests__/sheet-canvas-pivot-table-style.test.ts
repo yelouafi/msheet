@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type {
-  SpreadsheetPivotTableCellStyleReadModel,
+  PivotTableCellStyleReadModel,
 } from "@msheet/session";
 import { createCanvasCellModel } from "../sheet-canvas-cell-model";
 import { getCanvasPivotTableCellStyle } from "../sheet-canvas-pivot-table-style";
 import type { CanvasCellModelSource } from "../sheet-canvas-cell-model";
 
 function makePivotStyle(
-  overrides: Partial<SpreadsheetPivotTableCellStyleReadModel> = {},
-): SpreadsheetPivotTableCellStyleReadModel {
+  overrides: Partial<PivotTableCellStyleReadModel> = {},
+): PivotTableCellStyleReadModel {
   return {
     bandedColumns: false,
     bandedRows: true,

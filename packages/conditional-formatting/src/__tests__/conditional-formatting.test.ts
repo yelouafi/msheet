@@ -168,6 +168,9 @@ describe("conditional formatting evaluator", () => {
     expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format)).toBe(
       storedCell?.format,
     );
+    sheet.conditionalFormats = [createRule({ranges: [columnRange], condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bgColor: "#fce8e6"}})];
+    expect(getEffectiveCellData(sheet, {row: 0, col: 0})).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, {row: 0, col: 0}, storedCell?.format)).toBe(storedCell?.format);
   });
 
   it("applies cell-value formatting without mutating stored cell formatting", () => {

@@ -1,0 +1,14 @@
+{
+  "increment": 734,
+  "source": "packages/session/src/__tests__/object-structural-integrity.test.ts",
+  "originalSha256": "9ef670af0fc36c3732285dde27fbf8b3a19bbd1145e2f30051d1bb9a234597f0",
+  "removedBlock": "  it(\"restores durable table formulas through sheet rename history\", () => {\n    const fixture = createObjectStructuralIntegrityFixture((document, { tableId }) => {\n      document.tables![tableId]!.columns[2]!.total = {\n        customFormula: \"=Archive!$A$1\",\n        function: \"sum\",\n      };\n    });\n    fixture.engine.setCellInput(fixture.archiveSheetId, 0, 0, \"10\");\n    fixture.engine.setCellInput(\n      fixture.sourceSheetId,\n      3,\n      4,\n      \"=Archive!$A$1\",\n    );\n    expect(fixture.engine.getTable(fixture.tableId)?.columns[2]).toMatchObject({\n      calculatedFormula: \"=Archive!$A$1\",\n      total: { customFormula: \"=Archive!$A$1\" },\n    });\n    expect(fixture.engine.getCellData(fixture.sourceSheetId, 5, 4)?.input)\n      .toBe(\"=Archive!$A$1\");\n\n    expect(fixture.session.sheets.renameSheet(fixture.archiveSheetId, \"Vault\"))\n      .toBe(true);\n    expect(fixture.engine.getTable(fixture.tableId)?.columns[2]).toMatchObject({\n      calculatedFormula: \"=Vault!$A$1\",\n      total: { customFormula: \"=Vault!$A$1\" },\n    });\n    expect(fixture.engine.getCellData(fixture.sourceSheetId, 5, 4)?.input)\n      .toBe(\"=Vault!$A$1\");\n\n    fixture.session.undo();\n    expect(fixture.engine.getTable(fixture.tableId)?.columns[2]).toMatchObject({\n      calculatedFormula: \"=Archive!$A$1\",\n      total: { customFormula: \"=Archive!$A$1\" },\n    });\n    expect(fixture.engine.getCellData(fixture.sourceSheetId, 5, 4)?.input)\n      .toBe(\"=Archive!$A$1\");\n\n    fixture.session.redo();\n    expect(fixture.engine.getTable(fixture.tableId)?.columns[2]).toMatchObject({\n      calculatedFormula: \"=Vault!$A$1\",\n      total: { customFormula: \"=Vault!$A$1\" },\n    });\n    fixture.engine.setCellInput(fixture.sourceSheetId, 6, 2, \"North\");\n    expect(fixture.engine.getTable(fixture.tableId)?.range.end).toEqual({\n      row: 6,\n      col: 4,\n    });\n    expect(fixture.engine.getCellData(fixture.sourceSheetId, 6, 4)?.input)\n      .toBe(\"=Vault!$A$1\");\n  });\n",
+  "replacement": "packages/session/src/__tests__/workbook-table-sheet-rename-retirement.test.ts",
+  "mapping": [
+    "Calculated-column and custom-total formulas rename their sheet qualifiers together",
+    "Existing data rows retain computed values; later table expansion uses the renamed calculated formula",
+    "Exact rename/growth document undo/redo and durable table/column identities",
+    "Additional quoted-apostrophe rename and document reload coverage"
+  ],
+  "fixtureScope": "The migrated fixture asserted table metadata and generated rows. Unrelated chart/Pivot/slicer fixture objects remain covered by their retained object structural tests."
+}

@@ -41,7 +41,7 @@ it("uses the active table and locks headers while allowing comparison-column dra
     await session.createTableFromReference("A1:B3", true); session.goTo("B2");
     const model = getWorkbookRemoveDuplicatesReadModel(session.snapshot(), {hasHeaders: false, columnIndexes: [0]});
     expect(model).toMatchObject({hasHeadersLocked: true, input: {hasHeaders: true, columnIndexes: [0]}, command: {operation: {kind: "table.removeDuplicates", tableId: "table-1"}}});
-    expect((await session.execute(model.command!)).status).toBe("committed");
+    expect(await session.execute(model.command!)).toMatchObject({status: "committed", duplicateRemovals: [{removedRowCount: 1, uniqueRowCount: 1}]});
     expect(session.snapshot().workbook.tables["table-1"].range.end.row).toBe(1);
     expect(getWorkbookRemoveDuplicatesReadModel(session.snapshot(), {hasHeaders: true, columnIndexes: []})).toMatchObject({canApply: false, errorCode: "noColumns"});
   } finally {session.dispose();}

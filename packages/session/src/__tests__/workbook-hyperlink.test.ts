@@ -104,3 +104,18 @@ it("authors literal labels, resolves named targets, and rechecks hyperlink prote
   expect(getWorkbookHyperlinkDestination(session.snapshot()).ok).toBe(true);
   session.dispose();
 });
+
+it("resolves a pointer target independently of selection and rejects invalid coordinates", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, error => {throw error;});
+  try {
+    await session.execute({kind: "cells.annotate", sheetId, writes: [{row: 2, col: 2, hyperlink: {kind: "external", target: "https://example.com/docs"}}]});
+    await session.execute({kind: "cells.merge", sheetId, range: {start: {row: 2, col: 2}, end: {row: 2, col: 3}}, mode: "all", coveredContent: "reject"});
+    const before = session.snapshot();
+    expect(getWorkbookHyperlinkDestination(before, {sheetId, cell: {row: 2, col: 3}})).toEqual({ok: true, kind: "external", url: "https://example.com/docs"});
+    expect(getWorkbookHyperlinkDestination(before)).toEqual({ok: false, code: "noHyperlink"});
+    for (const cell of [{row: -1, col: 0}, {row: 20, col: 0}, {row: 0, col: 10}, {row: 0.5, col: 0}, {row: NaN, col: 0}])
+      expect(getWorkbookHyperlinkDestination(before, {sheetId, cell})).toEqual({ok: false, code: "invalidReference"});
+    expect(getWorkbookHyperlinkDestination(before, {sheetId: "missing", cell})).toEqual({ok: false, code: "unknownSheet"});
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});

@@ -19,7 +19,7 @@ it("converts through the editor, retains source and presentation, and enables re
   const session = await fixture(), before = session.snapshot().workbook.document(), editor = createWorkbookChartEditor(session, "object-1");
   expect(editor.read()?.canConvertPivotChart).toBe(true);
   expect(session.snapshot().workbook.chartData("object-1")?.kind).toBe("pivot");
-  expect(await editor.commands.dispatchCommand({kind: "updateChartSpec", objectId: "object-1", spec: {pivotChart: false}})).toBe(true);
+  expect(await editor.commands.convertPivotChart("object-1")).toBe(true);
   const after = session.snapshot().workbook.document();
   expect(after.sheetObjects["object-1"]).toEqual({...before.sheetObjects["object-1"], chart: {...before.sheetObjects["object-1"].chart, pivotChart: false}});
   expect(after.pivotTables).toEqual(before.pivotTables);
@@ -41,4 +41,16 @@ it("rejects stale, wrong-owner, protected and editing conversion", async () => {
   const editor = createWorkbookChartEditor(session, "object-1"); expect(editor.read()?.canConvertPivotChart).toBe(false);
   expect(await session.execute({...command, expectedRevision: session.snapshot().workbook.revision})).toMatchObject({status: "rejected", code: "worksheetProtected"});
   editor.dispose(); session.dispose();
+});
+
+it("rejects editor conversion for another object or a disposed editor without mutation", async () => {
+  const session = await fixture(), editor = createWorkbookChartEditor(session, "object-1");
+  try {
+    const before = session.snapshot();
+    expect(await editor.commands.convertPivotChart("other-object")).toBe(false);
+    expect(session.snapshot()).toBe(before);
+    editor.dispose();
+    expect(await editor.commands.convertPivotChart("object-1")).toBe(false);
+    expect(session.snapshot()).toBe(before);
+  } finally {editor.dispose(); session.dispose();}
 });

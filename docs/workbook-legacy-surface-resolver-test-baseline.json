@@ -1,0 +1,17 @@
+{
+  "capturedBeforeIncrement": 662,
+  "implementation": "packages/renderer/src/grid-surface-interaction-resolver.ts",
+  "implementationSha256": "c2d123222edc3eb6e93f5c0d7870bd78e533a7b39e7331cefd316ff64639285d",
+  "source": "packages/renderer/src/__tests__/grid-surface-interaction-resolver.test.ts",
+  "sourceSha256": "a8291e257f0464f4900d8b3c85e8522d6561a8742fbd355d6c2243ca9ef29889",
+  "cases": [
+    {
+      "title": "centralizes grid point conversion for lightweight and frame hit tests",
+      "line": 28
+    },
+    {
+      "title": "returns null when the grid host is unavailable",
+      "line": 117
+    }
+  ]
+}

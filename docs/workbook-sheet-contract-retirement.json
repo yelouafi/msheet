@@ -1,0 +1,29 @@
+{
+  "increment": 723,
+  "renamedTypes": {
+    "SpreadsheetSheetTabViewModel": "SheetTabReadModel",
+    "SpreadsheetSheetTabsViewModel": "SheetTabsReadModel",
+    "SpreadsheetHiddenSheetReadModel": "HiddenSheetReadModel",
+    "SpreadsheetSheetVisibilityReadModel": "SheetVisibilityReadModel",
+    "SpreadsheetSheetTabColorReadModel": "SheetTabColorReadModel",
+    "SpreadsheetSheetPositionReadModel": "SheetPositionReadModel",
+    "SpreadsheetMoveCopySheetReadModel": "MoveCopySheetReadModel"
+  },
+  "sources": [
+    {
+      "path": "packages/session/src/sheet-read-models.ts",
+      "sha256": "1feb71c75b716989699558166406d5baa68e808f521aa85500facde367880612"
+    },
+    {
+      "path": "packages/session/src/sheet-session.ts",
+      "sha256": "3d344ff05b588f873288e3c8ab5aa2e12699d2958f9cd11c84ff431177398a0a"
+    },
+    {
+      "path": "packages/session/src/index.ts",
+      "sha256": "4a9e4adac88cabaaeaaa2b371bd1cead9b60c6bea32e1d9bed7f12ca0106bc45"
+    }
+  ],
+  "ownership": "Shared semantic types are now exported directly from sheet-read-models via both public entry points. The legacy facade consumes them but no longer re-exports them.",
+  "runtimeBehavior": "Unchanged fields, derivation, command dispatch and serialized data.",
+  "remaining": "Sheet facet behavior and legacy tests remain for later migration."
+}

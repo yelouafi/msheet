@@ -1,0 +1,17 @@
+{
+  "increment": 761,
+  "removedTests": "  it(\"extracts formula refs and text segments from the current edit buffer\", () => {\n    const sheetId = activeSheetId(session);\n    session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 2 });\n    expect(engine.defineNamedRange(\"Sales\", {sheetId, start: {row: 1, col: 1}, end: {row: 2, col: 2}})).toBe(true);\n\n    session.selection.setActiveCell({ row: 0, col: 0 });\n    session.editor.startEditing(\"=SUM(Sales)+A1\");\n\n    const refs = session.editor.getFormulaRefs();\n\n    expect(refs.map((ref) => ref.label)).toEqual([\"Sales\", \"A1\"]);\n    expect(refs[0]).toMatchObject({\n      cells: [\n        { row: 1, col: 1 },\n        { row: 1, col: 2 },\n        { row: 2, col: 1 },\n        { row: 2, col: 2 },\n      ],\n      sheet: engine.getState().sheets[sheetId].name,\n    });\n\n    expect(session.editor.getFormulaRefTextSegments(refs)).toEqual([\n      { text: \"=\" },\n      { text: \"SUM(\" },\n      { text: \"Sales\", color: refs[0]?.color },\n      { text: \")+\" },\n      { text: \"A1\", color: refs[1]?.color },\n    ]);\n  });",
+  "sha256": "7da396531ae15f30525c7325bd2497db677927317ebf07e8862f3289f7cb1f22",
+  "replacement": "packages/session/src/__tests__/workbook-editor-read-model.test.ts",
+  "coverage": [
+    "Original Sales named range and A1 reference labels, worksheet binding and exact colored segments",
+    "Immutable captured segments retain their source draft",
+    "Existing multi-area name and calculation-limit editor tests now guard against legacy imports"
+  ],
+  "migration": "Current range references expose endpoints rather than eagerly enumerating every covered cell. The editor renders the current read-model segment type directly. Exact edit text and reference colors remain covered.",
+  "removedApi": [
+    "getFormulaRefTextSegments",
+    "FormulaRefTextSegment legacy type and exports"
+  ],
+  "scope": "No current product behavior or performance target changed."
+}

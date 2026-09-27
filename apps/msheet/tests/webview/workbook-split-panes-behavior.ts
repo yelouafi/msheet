@@ -24,7 +24,7 @@ export async function exerciseCombinedSplitPanes(view: Bun.WebView, origin: stri
       const v = document.querySelector('${vertical}').getBoundingClientRect(), h = document.querySelector('${horizontal}').getBoundingClientRect();
       const clientX = ${right} ? v.right + 10 : rect.left + 70, clientY = ${bottom} ? h.bottom + 10 : rect.top + 32;
       if (${wheel !== undefined}) grid.dispatchEvent(new WheelEvent('wheel', {bubbles: true, cancelable: true, clientX, clientY, deltaY: ${wheel ?? 0}}));
-      else for (const type of ['pointerdown', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY}));
+      else for (const type of ['pointerdown', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX, clientY}));
       return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));})()`);
     return label();
   };
@@ -39,8 +39,8 @@ export async function exerciseCombinedSplitPanes(view: Bun.WebView, origin: stri
   const selected = await label();
   await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
     const bar = document.querySelector('${vertical}'), bounds = bar.getBoundingClientRect();
-    bar.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 2, button: 0, clientX: bounds.left + 3, clientY: rect.top + 100}));
-    for (const type of ['pointermove', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 2, button: 0, clientX: rect.left + 50 + (rect.width - 50) * 0.65, clientY: rect.top + 100}));})()`);
+    bar.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 2, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, clientX: bounds.left + 3, clientY: rect.top + 100}));
+    for (const type of ['pointermove', 'pointerup']) grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 2, pointerType: "mouse", isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: rect.left + 50 + (rect.width - 50) * 0.65, clientY: rect.top + 100}));})()`);
   await ui.wait(`document.querySelector('${vertical}')?.getAttribute('aria-valuenow')`, "65");
   expect(await label()).toBe(selected);
   expect(row(await point(true, true))).toBe(row(lowerRight));

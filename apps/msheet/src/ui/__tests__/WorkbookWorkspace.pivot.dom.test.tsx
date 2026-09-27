@@ -2,7 +2,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
+import {getWorkbookPivotReportFilterMenu, createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {unwrapCellValue} from "../../test-utils/cell-values";
@@ -31,6 +31,37 @@ describe("current workspace Pivot interactions", () => {
     const range = session.snapshot().workbook.pivotReports().find(report => report.id === pivotId)!.range!;
     return {width: range.end.col - range.start.col + 1, height: range.end.row - range.start.row + 1};
   };
+  const createLegacyFilterFixture = async () => {
+    const user = userEvent.setup(), {container} = mount();
+    await seedAndCreate(container, [["Region", "Sales"], ["East", "20"], ["West", "30"]]);
+    const panel = within(container).getByTestId("workbook-pivot-panel");
+    await user.selectOptions(within(panel).getByRole("combobox", {name: "Add to… Region"}), "filters");
+    const report = session.snapshot().workbook.pivotReports()[0]!;
+    const filter = session.snapshot().workbook.pivotEditor(report.id)!.report.definition.filters[0]!;
+    const anchor = within(container).getByTestId(`pivot-table-filter-anchor-${filter.id}`);
+    return {user, container, report, filter, anchor};
+  };
+  it("routes PivotTable grid filter-menu intents through session targets", async () => {
+    const {user, report, filter, anchor} = await createLegacyFilterFixture();
+    const before = session.snapshot();
+    expect(getWorkbookPivotReportFilterMenu(before, report.id, filter.id)?.fieldName).toBe("Region");
+    await user.click(anchor);
+    expect(await within(document.body).findByRole("dialog", {name: "Filter Region"})).toBeTruthy();
+    expect(anchor.getAttribute("aria-expanded")).toBe("true");
+    await user.click(anchor);
+    expect(within(document.body).queryByRole("dialog", {name: "Filter Region"})).toBeNull();
+    expect(getWorkbookPivotReportFilterMenu(session.snapshot(), report.id, "missing-filter")).toBeNull();
+    expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
+  });
+  it("clears a PivotTable grid filter target when grid context leaves the report", async () => {
+    const {user, anchor, report} = await createLegacyFilterFixture(); await user.click(anchor);
+    expect(await within(document.body).findByRole("dialog", {name: "Filter Region"})).toBeTruthy();
+    await act(async () => {await session.selectCell(report.sheetId, report.range!.end);});
+    expect(within(document.body).getByRole("dialog", {name: "Filter Region"})).toBeTruthy();
+    await act(async () => {await session.selectCell(session.snapshot().activeSheetId, {row: 10, col: 9});});
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", {name: "Filter Region"})).toBeNull());
+    expect(anchor.getAttribute("aria-expanded")).toBe("false");
+  });
   it("validates measure names and preserves custom captions and formats across aggregation changes", async () => {
     const user = userEvent.setup();
     const {container} = mount();

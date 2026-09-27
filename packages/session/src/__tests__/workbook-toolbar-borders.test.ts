@@ -1,4 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
+vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
+import mergedBorderFixtures from "./fixtures/merged-border-presets-legacy.json";
 import { createWorkbookSession } from "../workbook-session";
 import { getWorkbookToolbarBordersReadModel } from "../workbook-toolbar-borders";
 import { createSelection } from "@msheet/core/selection";
@@ -35,27 +38,27 @@ it("keeps border preferences outside workbook history and owns submitted style a
   session.dispose();
 });
 
-it("matches legacy preset edge ownership around a merged cell inside a larger selection", async () => {
-  const {SpreadsheetEngine} = await import("@msheet/workbook");
-  const {SpreadsheetSession} = await import("../SpreadsheetSession");
-  const presets = ["all", "outer", "inner", "horizontal", "vertical", "top", "right", "bottom", "left", "none"] as const;
-  for (const preset of presets) {
-    const engine = new SpreadsheetEngine({persistence: null, rows: 10, cols: 10});
-    const legacy = new SpreadsheetSession(engine), sheetId = legacy.getState().activeSheetId;
-    legacy.selection.setRange({row: 0, col: 0}, {row: 1, col: 1});
-    legacy.toolbar.mergeSelection("all");
-    legacy.selection.setRange({row: 0, col: 0}, {row: 2, col: 2});
-    legacy.toolbar.applyBorderPreset(preset);
-    const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+it.each(["all", "outer", "inner", "horizontal", "vertical", "top", "right", "bottom", "left", "none"] as const)("preserves captured merged-cell border ownership for %s", async preset => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, error => {throw error;});
+  try {
     await session.execute({kind: "cells.merge", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, mode: "all", coveredContent: "reject"});
     session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 2}}]});
-    await session.applyBorderPreset(preset);
-    const styles = (edges: NonNullable<ReturnType<typeof engine.getSheet>>["borderEdges"]) => Object.fromEntries(Object.entries(edges ?? {}).map(([key, edge]) => [key, {
-      start: edge.start?.style, end: edge.end?.style,
+    const before = session.snapshot();
+    const outcome = await session.applyBorderPreset(preset);
+    const after = session.snapshot();
+    const edges = after.workbook.sheet("sheet-1").borderEdges;
+    const styles = Object.fromEntries(Object.entries(edges).map(([key, edge]) => [key, {
+      ...(edge.start ? {start: edge.start.style} : {}), ...(edge.end ? {end: edge.end.style} : {}),
     }]));
-    expect(styles(session.snapshot().workbook.sheet("sheet-1").borderEdges), preset).toEqual(styles(engine.getSheet(sheetId)!.borderEdges));
-    session.dispose();
-  }
+    expect(styles).toEqual(mergedBorderFixtures[preset]);
+    if (preset === "none") {
+      expect(outcome.status).toBe("unchanged");expect(after.history).toEqual(before.history);
+    } else {
+      expect(outcome.status).toBe("committed");expect(after.history.undoDepth).toBe(before.history.undoDepth+1);
+      await session.undo();expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+      await session.redo();expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+    }
+  } finally {session.dispose();}
 });
 it("derives the active stroke from both width and line style", () => {
   const session = createWorkbookSession({}, () => {});

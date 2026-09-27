@@ -1,5 +1,7 @@
-import { extractFormulaRefs, getFormulaExpression, resolveStructuredReferenceBounds,
+import { extractFormulaRefs, getFormulaExpression, resolveStructuredReferenceBounds, resolveStructuredReferenceTable,
   type FormulaFunctionRegistryReadView, type StructuredReferenceContext } from "@msheet/formula-language";
+import {getSpreadsheetTableVisibleBounds} from "@msheet/core/tables";
+import {isCoordInBounds} from "@msheet/core/bounds";
 import { SpreadsheetError } from "@msheet/core/errors";
 import type { CellCoord } from "@msheet/core/types";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -34,11 +36,18 @@ export function readFormulaReferences(state: Immutable<WorkbookState>, registry:
     }),
     resolveStructuredReference: reference => guarded(() => {
       for (const table of Object.values(document.tables)) budget.charge("maxExpressionSteps", table.columns.length + table.name.length + 1);
-      const resolved = resolveStructuredReferenceBounds(reference, {tables: document.tables as StructuredReferenceContext["tables"],
-        currentSheetId: sheetId, currentCell: {...cell}});
+      const context = {tables: document.tables as StructuredReferenceContext["tables"], currentSheetId: sheetId, currentCell: {...cell}};
+      const table = resolveStructuredReferenceTable(reference, context);
+      const visible = table && getSpreadsheetTableVisibleBounds(table);
+      if (!visible || !reference.tableName && !isCoordInBounds(visible, cell)) return null;
+      const resolved = resolveStructuredReferenceBounds(reference, context);
       if (resolved instanceof SpreadsheetError || !Object.hasOwn(document.sheets, resolved.sheetId)) return null;
-      return {sheet: document.sheets[resolved.sheetId].name,
-        cells: [{...resolved.bounds.topLeft}, {...resolved.bounds.bottomRight}]};
+      // Formula evaluation may address hidden headers; grid highlights only cover
+      // the visible table region and must not imply a hidden header is selectable.
+      const topLeft = {...resolved.bounds.topLeft, row: Math.max(resolved.bounds.topLeft.row, visible.topLeft.row)};
+      const bottomRight = {...resolved.bounds.bottomRight, row: Math.min(resolved.bounds.bottomRight.row, visible.bottomRight.row)};
+      if (topLeft.row > bottomRight.row) return null;
+      return {sheet: document.sheets[resolved.sheetId].name, cells: [topLeft, bottomRight]};
     }),
   });
   if (exhausted) throw exhausted;

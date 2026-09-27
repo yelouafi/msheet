@@ -364,3 +364,187 @@ the canceled/disposed implementation becomes unreachable after 20 full GC
 requests. Raw observations and source hashes are in
 [row-height-cancellation-2026-09-19.json](row-height-cancellation-2026-09-19.json).
 This is a scoped reachability check, not a bound on application memory use.
+
+## Small formula recalculation benchmark
+
+Run `npm run bench:formula -- --run` from the repository root, or
+`npm --workspace @msheet/workbook-runtime run bench:formula -- --run`.
+The app workspace command remains an alias to this headless benchmark.
+
+The two original workloads are a source edit across a 512-formula fanout and an
+alternating parenthesized mid-chain edit in a 512-formula dependency chain.
+Setup starts with the original 20-by-10 grid and uses ordinary commands to grow
+it to fit all formulas. Each measured iteration awaits runtime transaction
+completion and reads the last result, with correctness checks. Setup and teardown
+also check all formula values. The first chain iteration is the original no-op;
+subsequent iterations must commit and preserve their requested formula text.
+
+These asynchronous transaction measurements replace the legacy synchronous
+engine benchmark; they are not a before/after comparison or a latency gate.
+
+
+## Large formula recalculation benchmark
+
+Run `npm run bench:formula:large -- --run` from the repository root.
+The app workspace command remains an alias to the runtime package command.
+This preserves the original 10,000-formula fanout and chain, 10,010-by-10 grid,
+source-value cycle from 2 through 997, midpoint row 5,000 and alternating formula
+parentheses. Setup and teardown verify every result; measured commands check
+successful completion and the final value, plus exact midpoint formula text.
+
+The migration sample is recorded in `formula-recalc-large-2026-09-22.json`.
+Legacy synchronous means were 22.24 / 11.93 ms for fanout / midpoint edits;
+replacement asynchronous transaction means were 564.92 / 261.62 ms. Different
+transaction APIs limit direct attribution, but the large observed slowdown is
+unresolved performance evidence. This benchmark has no timing threshold and its
+successful completion must not be presented as meeting a responsiveness gate.
+
+## Formula hotspot benchmarks
+
+Run `npm run bench:formula:hotspots -- --run`; the app alias targets the same
+runtime benchmark. The original ETS, MAP, SCAN, SORTBY, UNIQUE, MMULT, MINVERSE,
+IRR, XIRR and RANDARRAY dimensions, formulas and alternating edits are retained.
+The full function packs are explicitly installed. The former benchmark omitted
+them: every formula returned `#NAME?`, and its numeric coercion concealed errors
+or missing spill outputs. Those timings are not valid baselines.
+
+The original IRR 240-period case with guess 0.1 fails convergence and is labeled
+and checked as an error-path workload. An additional case uses the same cashflows
+with guess 0.01 and checks a numeric root; the original is not silently replaced.
+Both IRR and XIRR numeric results must have normalized residual below 1e-7.
+
+Setup, both alternating source states before timing, and teardown validate every
+spill result. Matrix multiplication uses independent dot products, inversion
+checks the identity product, and sorting/uniqueness use host-side expected data.
+ETS checks finite values, repeated formulas and valid statistic ranges, rather
+than claiming an independent forecast oracle. RANDARRAY checks all six spill
+footprints. Each measured edit awaits a committed transaction, checks the edited
+numeric value and consumes a checked result. Measured errors are retained and
+rethrown at teardown because Vitest benchmark exceptions alone can still exit
+successfully. All runtimes are disposed, including partial setup failures.
+
+These are diagnostic timings, with no latency threshold. Source hashes, the
+invalid legacy baseline and final observations are recorded in
+`function-hotspots-2026-09-22.json`.
+
+## Formula hotspot scale sweeps
+
+Run `npm run bench:formula:sweeps -- --run`; the app command is an alias.
+The original MAP/SCAN sizes (100×10, 200×20, 400×40), SORTBY/UNIQUE row counts
+(1,000, 5,000, 10,000), UNIQUE duplicate factor 20, formulas, source values and
+alternating edits are retained. The full function packs are installed explicitly;
+all twelve legacy formula anchors returned `#NAME?` without them, so their old
+timings are invalid baselines.
+
+Setup and teardown verify every output. Both alternating source states are also
+checked before timing, using independent arithmetic, ordering and uniqueness
+expectations. Each measured command awaits settlement and checks the committed
+edit and a numeric result. The teardown guard makes measured exceptions fail the
+command even when Vitest's benchmark runner swallows the original exception.
+All runtimes are disposed. These are diagnostic growth measurements without a
+latency threshold; see `function-hotspots-sweep-2026-09-22.json` for evidence.
+
+The sweep prints the actual worker's Node version and executable. An initial
+`npx` invocation selected Node 23.11.0 despite the shell's Node 24.13.1 and was
+stopped after sustained V8 WeakSet rehashing (live stack sample, roughly 1.8 GB
+resident memory). The explicit Node 24.13.1 run completed. Preserve that failed
+run as environment/performance evidence; this does not prove memory acceptance
+or identify a confirmed V8 defect.
+
+
+### Repeated retained-memory probe (2026-09-22)
+
+The probe now accepts an explicit cycle count (2–20) and formula mode:
+`bun packages/workbook-runtime/benchmarks/retained-memory.ts 10000 10 distinct`.
+The default `original` mode keeps `=Arow*2`; `fixed-offset` repeats `=Arow*2+1`;
+`distinct` changes the offset with each lifecycle. The latter two control formula
+shape while changing input identity. Object-type and protected-object counts are
+recorded beside heap totals. History is exercised on the first lifecycle only.
+
+The original two-cycle 10,000-formula probe now ends around 11.1 MiB (previously
+32–34 MiB). An initial extended harness ends around 9.6 / 39.6 / 42.7 MiB for
+1,000 / 10,000 / 50,000 distinct-formula populations, respectively; these use ten,
+ten and three cycles. Runtime WeakRefs clear, but the 10,000-formula case retains
+large Object/Array/SparseArrayValueMap populations. This is not ownership proof.
+
+After adding a fixed-offset control to the same harness, the 10,000-formula
+fixed-offset run ends at 10.5 MiB, while two distinct-input runs end at 17.6 and
+18.9 MiB. Neither ten-cycle run grows steadily. The final distinct runs retain
+roughly 132,000 and 162,000 more objects than their module-only baselines, versus
+roughly 33,000 for fixed-offset. The earlier 39–44 MiB distinct result changes
+with the harness refactor, so attributing the residual to one cache, workbook
+state, or the VM would be premature. Inspect retaining paths next.
+
+All measured command/history assertions pass. These runs narrow the investigation;
+they do **not** close retained-memory or full-application acceptance. The artifact
+[retained-memory-2026-09-22.json](retained-memory-2026-09-22.json) includes raw samples,
+object counts, exact harness versions/hashes and methodological limits.
+
+
+### Retaining-path diagnostics (2026-09-22)
+
+Use Bun's exit-time profiler without modifying the memory probe:
+
+```sh
+bun --heap-prof --heap-prof-dir=.tmp --heap-prof-name=memory-exit.heapsnapshot packages/workbook-runtime/benchmarks/retained-memory.ts 10000 10 distinct
+node packages/workbook-runtime/benchmarks/inspect-retained-heap.mjs .tmp/memory-exit.heapsnapshot
+```
+
+The analyzer reads snapshot metadata, groups shallow sizes and finds shortest
+reported non-weak root paths to objects with compiled-program or formula-AST
+properties. It does not compute dominators or exact retained ownership. Converted
+JSC edges may abstract engine internals; matching properties are diagnostic
+markers, not object brands. [Bun documents the V8-format export](https://bun.sh/reference/bun/generateHeapSnapshot)
+and [exit-time profiling](https://bun.sh/docs/project/benchmarking).
+
+The controls are independently reproducible:
+
+```sh
+bun packages/workbook-runtime/benchmarks/retained-heap-control.ts live .tmp/live.heapsnapshot
+bun packages/workbook-runtime/benchmarks/retained-heap-control.ts released .tmp/released.heapsnapshot
+node packages/workbook-runtime/benchmarks/inspect-retained-heap.mjs .tmp/live.heapsnapshot
+node packages/workbook-runtime/benchmarks/inspect-retained-heap.mjs .tmp/released.heapsnapshot
+```
+
+The live control checks all 1,000 calculated results, deliberately roots the
+workbook, and produces 1,000 compiled programs, 1,000 cellRef and 2,000 binaryOp
+markers, all with reported non-weak root paths. The released control produces
+zero of each. A synthetic graph verifies that a weak-only marker is counted as
+present but excluded from non-weak reachability. The exit-time 10,000-formula
+probe also has zero markers and reports a module path through FunctionCodeBlock
+and JSModuleEnvironment. That run ends around 8.6 MiB **before** snapshot creation
+and does not reproduce the earlier 18–44 MiB residual; an initial in-body snapshot
+attempt also failed to reproduce it and was removed. These captures cannot
+attribute a population absent from the captured run. Memory acceptance remains
+open; capture the high-residual state before claiming a cause or fix.
+
+[retained-heap-paths-2026-09-22.json](retained-heap-paths-2026-09-22.json) preserves
+analysis, observations, control fixture and source/snapshot hashes. Large raw
+snapshots remain local under `.tmp`; commands above recreate them.
+
+
+### Elevated residual captured, graph attribution still incomplete (2026-09-22)
+
+A repeated exit-profile run of the unchanged 10,000-formula/ten-cycle/distinct
+probe ends at 16.5 MiB / 162,196 objects before snapshot. Its snapshot has 119,366
+nodes, no compiled/cellRef/binaryOp markers, and 97,311 nodes without a reported
+root path. The largest plain-object shapes are `kind,value` (20,002), `kind`
+(10,002) and `value` (10,000). None has a reported path even when weak edges are
+allowed; the snapshot itself reports **zero weak edges**. Missing paths therefore
+cannot establish unreachability or prove that a specific weak collection retains
+these objects. Shallow groups include Object, WeakSet and compiled/module code.
+
+The analyzer now reports property-shape groups, edge-type counts, all-edge versus
+non-weak reachability and example paths that explicitly include weak edges. The
+synthetic weak control checks both classifications. Existing live/released controls
+still yield exactly 1,000/0 reachable compiled markers. A separate ownData-only
+probe allocates ten batches of 10,000 records, releases all ten array WeakRefs and
+ends at 0.34 MiB versus a 0.26 MiB baseline; it does not reproduce the residual,
+but excludes no interaction unique to the full runtime.
+
+An ordinary unchanged-probe run ends at 8.6 MiB / 42,398 objects. Earlier profiler
+runs were also low; these observations do not establish that profiling increases
+or decreases retention. Root reporting/collection behavior needs further evidence.
+[retained-heap-islands-2026-09-22.json](retained-heap-islands-2026-09-22.json) preserves
+observations, analysis, source/snapshot hashes and the isolation/control evidence.
+No memory gate is closed.

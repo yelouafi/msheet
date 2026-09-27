@@ -5,11 +5,11 @@ import {numericToApproxNumber, parseNumericInputWithSeparators} from "@msheet/co
 import {parseTemporalInput} from "@msheet/core/temporal";
 import {isFormulaInput} from "@msheet/formula-language";
 import type {DataValidationCondition, DataValidationNumericMode, DataValidationOperand} from "@msheet/core/types";
-import type {SpreadsheetDataValidationCommand} from "./data-validation-session";
+import type {DataValidationCommand} from "./data-validation-types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
 
-export type WorkbookDataValidationDraft = Extract<SpreadsheetDataValidationCommand,
+export type WorkbookDataValidationDraft = Extract<DataValidationCommand,
   {kind: "applyListRule" | "applyCheckboxRule" | "applyNumericRule" | "applyCustomFormulaRule"}>;
 
 export function parseWorkbookDataValidationOperand(snapshot: WorkbookSessionSnapshot, input: number | string | undefined,

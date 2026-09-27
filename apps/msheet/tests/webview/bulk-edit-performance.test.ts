@@ -143,7 +143,14 @@ test("benchmarks compiled VLRP-scale paste, clear, undo, and redo", async () => 
       const root = document.querySelector('${grid}'); root.focus();
       const benchmark = window.__bulk = {pending: true, textLength: text.length, pasteResponsivenessSamples: 0, maxPasteMainThreadGapMs: 0};
       let last = performance.now(); const started = last;
-      const sample = () => {const now = performance.now(); benchmark.maxPasteMainThreadGapMs = Math.max(benchmark.maxPasteMainThreadGapMs, now - last); last = now; benchmark.pasteResponsivenessSamples++;};
+      const sample = () => {
+        const now = performance.now();
+        if (now - last > benchmark.maxPasteMainThreadGapMs) {
+          benchmark.maxPasteMainThreadGapMs = now - last;
+          benchmark.gapFromMs = last - started; benchmark.gapToMs = now - started;
+        }
+        last = now; benchmark.pasteResponsivenessSamples++;
+      };
       const cleanup = () => {clearInterval(sampler); clearTimeout(timeout); observer.disconnect();};
       const check = () => {
         const error = document.querySelector('[role="alert"]')?.textContent;

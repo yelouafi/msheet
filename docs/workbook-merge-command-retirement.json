@@ -1,0 +1,42 @@
+{
+  "increment": 783,
+  "removed": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"does not merge or split disjoint multi-range selections\", () => {\n    const sheetId = activeSheetId(session);\n    engine.mergeRange(sheetId, {\n      topLeft: { row: 2, col: 2 },\n      bottomRight: { row: 2, col: 3 },\n    });\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });\n    session.selection.addRange({ row: 2, col: 2 });\n\n    expect(session.toolbar.mergeSelection()).toBe(false);\n    expect(session.toolbar.splitSelection()).toBe(false);\n    expect(engine.getSheet(sheetId)?.merges[cellKey(2, 2)]).toBeDefined();\n  });",
+      "sha256": "34c8c1f097aefa01db109f9b4004b1e606fe21edd230d41b4b0ef36ce8e011dc"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"merges selections vertically through session history while preserving the selection bounds\", () => {\n    const sheetId = activeSheetId(session);\n    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });\n\n    expect(session.toolbar.mergeSelection(\"vertical\")).toBe(true);\n    expect(engine.getSheet(sheetId)?.merges).toEqual({\n      [cellKey(0, 0)]: {\n        start: { row: 0, col: 0 },\n        end: { row: 1, col: 0 },\n      },\n      [cellKey(0, 1)]: {\n        start: { row: 0, col: 1 },\n        end: { row: 1, col: 1 },\n      },\n    });\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 1, col: 1 },\n    });\n  });",
+      "sha256": "1e7e322bfcb056bb5099df432a6f0617da9119609374d8c35c41b8dc270e720e"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"merges selections horizontally through session history while preserving the selection bounds\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"top\");\n    engine.setCellInput(sheetId, 1, 0, \"bottom\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });\n\n    expect(session.toolbar.mergeSelection(\"horizontal\")).toBe(true);\n    expect(engine.getSheet(sheetId)?.merges).toEqual({\n      [cellKey(0, 0)]: {\n        start: { row: 0, col: 0 },\n        end: { row: 0, col: 1 },\n      },\n      [cellKey(1, 0)]: {\n        start: { row: 1, col: 0 },\n        end: { row: 1, col: 1 },\n      },\n    });\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 1, col: 1 },\n    });\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"undo\" });\n    expect(engine.getSheet(sheetId)?.merges).toEqual({});\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"redo\" });\n    expect(engine.getSheet(sheetId)?.merges[cellKey(1, 0)]).toBeDefined();\n  });",
+      "sha256": "ea7755264092c04d05a2bc37023429d7bf52480bc8ee8b5fd53584df2e47c8b3"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n\n\n\n\n  it(\"merges and splits selections through session history\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"keep\");\n    engine.setCellInput(sheetId, 0, 1, \"discard\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });\n\n    expect(session.toolbar.mergeSelection()).toBe(true);\n    expect(engine.getSheet(sheetId)?.merges[cellKey(0, 0)]).toBeDefined();\n    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]).toBeUndefined();\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"undo\" });\n    expect(engine.getSheet(sheetId)?.merges).toEqual({});\n    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]?.input).toBe(\"discard\");\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"redo\" });\n    expect(engine.getSheet(sheetId)?.merges[cellKey(0, 0)]).toBeDefined();\n\n    expect(session.toolbar.splitSelection()).toBe(true);\n    expect(engine.getSheet(sheetId)?.merges).toEqual({});\n    expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe(\"keep\");\n  });",
+      "sha256": "3a0ef35edbf674e3380e993830fa0900cdcaf824faf3463745c584b48dfa6ce2"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  mergeSelection(mode?: MergeSelectionMode): boolean;\n",
+      "sha256": "ebcd28e7d0ca2c3d58316becda04f6dc124b55988517fee859844b05d1583aa9"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  splitSelection(): boolean;\n",
+      "sha256": "47f7cfca782d8bc0d0d84dfbcd88fb57056dda35b213359b642931357c489b8a"
+    },
+    {
+      "file": "packages/session/src/__tests__/workbook-toolbar-borders.test.ts",
+      "source": "    legacy.toolbar.mergeSelection(\"all\");",
+      "sha256": "4e83b1f741fe82e291c54f81b8b867bc64220253ad6b64990e31e52cd66d5619"
+    }
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-merge-command-retirement.test.ts",
+  "migration": "Current descriptors require explicit covered-content discard and expose no merge/unmerge command for multi-area selection. Four original cases retain content, merge geometry, selection and exact undo/redo. Legacy direct merge/split API is now private because descriptor dispatch still uses it. Border equivalence fixture sets up its old merge directly through the engine; border assertions unchanged."
+}

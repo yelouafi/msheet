@@ -1,9 +1,11 @@
+import {normalizeChartSeriesCombination} from "@msheet/charts";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {materializeWorkbookChartSeriesStyles} from "./workbook-chart-series-style";
 import type {ChartRangeReference, ChartSeriesSpec} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 type Target = {readonly objectId: string; readonly sheetId: string; readonly expectedRevision: number};
 export type WorkbookChartSeriesEditCommand = Target & (
+  | {readonly kind: "session.setChartDataConfiguration"; readonly series: readonly Immutable<ChartSeriesSpec>[]; readonly categorySource: Immutable<ChartRangeReference> | null}
   | {readonly kind: "session.addChartSeries"; readonly source: Immutable<ChartRangeReference>; readonly name?: string; readonly color?: string}
   | {readonly kind: "session.moveChartSeries"; readonly seriesIndex: number; readonly toIndex: number}
   | {readonly kind: "session.removeChartSeries"; readonly seriesIndex: number}
@@ -26,6 +28,32 @@ export function prepareWorkbookChartSeriesEdit(workbook: WorkbookSessionSnapshot
   const chart = object.chart ?? {};
   if (chart.pivotChart) return rejected("PivotChart data and series order are managed by their PivotTable.");
   const definitions = workbook.chartSeriesDefinitions(object.id)!;
+  if (command.kind === "session.setChartDataConfiguration") {
+    if (!Array.isArray(command.series) || !command.series.length || chart.type === "pie" && command.series.length !== 1)
+      return rejected("Choose a valid number of chart series.");
+    if (command.categorySource !== null && !isVector(command.categorySource))
+      return rejected("Categories require one-dimensional ranges.");
+    const available = new Set(definitions.sourceSeries?.map(source => source.sourceIndex));
+    const seen = new Set<number>();
+    for (const spec of command.series) {
+      if (!spec || typeof spec !== "object" || Array.isArray(spec)) return rejected("Expected a chart series.");
+      const explicit = Boolean(spec.valuesSource || spec.xValuesSource || spec.bubbleSizeSource);
+      if (spec.sourceIndex !== undefined) {
+        if (!Number.isSafeInteger(spec.sourceIndex) || !available.has(spec.sourceIndex)) return rejected("Unknown source series.");
+        if (chart.type !== "bubble" || !explicit) {
+          if (seen.has(spec.sourceIndex) || spec.valuesSource) return rejected("Choose distinct source series.");
+          seen.add(spec.sourceIndex);
+        }
+      } else if (chart.type === "bubble" ? !explicit : !spec.valuesSource) return rejected("Choose series values.");
+      if ([spec.valuesSource, spec.xValuesSource, spec.bubbleSizeSource].some(source => source !== undefined && !isVector(source)))
+        return rejected("Series roles require one-dimensional ranges.");
+    }
+    const {seriesStyles: _styles, categorySource: _category, ...rest} = chart;
+    return ownData({status: "prepared" as const, command: {kind: "chart.update" as const, objectId: object.id,
+      definition: {sheetId: object.sheetId, name: object.name, zIndex: object.zIndex, anchor: object.anchor,
+        chart: {...rest, series: command.series.map(spec => normalizeChartSeriesCombination(chart.type ?? "column", spec)),
+          ...(command.categorySource ? {categorySource: command.categorySource} : {})}}}});
+  }
   let series: Immutable<ChartSeriesSpec>[] = materializeWorkbookChartSeriesStyles(chart, definitions.series);
   let index = "seriesIndex" in command ? command.seriesIndex : -1;
   const bubbleIndex = definitions.implicitBubblePresentationIndex;
@@ -59,11 +87,21 @@ export function prepareWorkbookChartSeriesEdit(workbook: WorkbookSessionSnapshot
       series.splice(index, 1); break;
     case "session.setChartSeriesRange": {
       if (!["values", "xValues", "bubbleSizes"].includes(command.role)) return rejected("Unknown chart series role.");
-      if (command.source !== null && !isVector(command.source) || command.role === "values" && command.source === null)
+      if (command.source !== null && !isVector(command.source) || command.role === "values" && command.source === null && chart.type !== "bubble")
         return rejected("Series values require one-dimensional ranges.");
       const key = command.role === "values" ? "valuesSource" : command.role === "xValues" ? "xValuesSource" : "bubbleSizeSource";
       let next = Object.fromEntries(Object.entries(series[index]).filter(([name]) => name !== key));
-      if (command.role === "values") next = Object.fromEntries(Object.entries(next).filter(([name]) => name !== "sourceIndex"));
+      if (command.role === "values") {
+        const previous = series[index];
+        const source = definitions.sourceSeries?.find(source => source.sourceIndex === previous.sourceIndex);
+        // Bubble source indexes may supply only the label while explicit ranges supply Y.
+        // Preserve that label before detaching the source index.
+        if (chart.type === "bubble" && previous.sourceIndex !== undefined
+          && previous.name === undefined && previous.nameSource === undefined && source) {
+          next = {...next, ...(source.nameSource ? {nameSource: source.nameSource} : {name: source.name})};
+        }
+        next = Object.fromEntries(Object.entries(next).filter(([name]) => name !== "sourceIndex"));
+      }
       series[index] = {...next, ...(command.source ? {[key]: command.source} : {})};
       break;
     }

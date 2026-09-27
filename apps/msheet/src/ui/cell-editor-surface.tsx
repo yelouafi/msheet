@@ -11,7 +11,7 @@ import type {
   ReactEventHandler,
 } from "react";
 import { CELL_EDITOR_BORDER_WIDTH } from "./cell-text-layout";
-import type { FormulaRefTextSegment } from "./spreadsheet-ui-session";
+import type { WorkbookEditorReadModel } from "./spreadsheet-ui-session";
 
 interface CellEditorSurfaceProps {
   cellHeight: number;
@@ -21,7 +21,7 @@ interface CellEditorSurfaceProps {
   editorHeight: number;
   editorTextStyle: CSSProperties;
   editorWidth: number;
-  formulaRefTextSegments: readonly FormulaRefTextSegment[];
+  formulaRefTextSegments: WorkbookEditorReadModel["formulaAssist"]["refTextSegments"];
   inputRef: RefObject<HTMLTextAreaElement | null>;
   textColor: string;
   onBlur: FocusEventHandler<HTMLTextAreaElement>;

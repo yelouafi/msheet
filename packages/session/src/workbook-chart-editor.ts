@@ -3,8 +3,7 @@ import type {ChartAxisGroup, ChartAxisSpec, ChartDataLabelsSpec, ChartDataOption
   ChartType, ChartSourceOrientation, CellCoord, SelectionRange} from "@msheet/core/types";
 import type {ChartDataSource, ChartRangeReference} from "@msheet/workbook-runtime";
 import type {WorkbookSession, WorkbookSessionCommand} from "./workbook-session";
-import type {SpreadsheetChartAxisKey, SpreadsheetChartDisplayOptionsPatch, SpreadsheetChartSeriesNameInput, SpreadsheetChartSeriesRangeTarget,
-  SpreadsheetSheetObjectCommand} from "./sheet-object-session";
+import type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "./chart-editor-command-types";
 import type {WorkbookChartPresentationPatch} from "./workbook-chart-presentation";
 import type {WorkbookChartSeriesPresentationPatch} from "./workbook-chart-series-presentation";
 import type {WorkbookChartReferenceHighlightSource} from "./workbook-chart-reference-highlights";
@@ -95,12 +94,8 @@ export function createWorkbookChartEditor(session: WorkbookSession, objectId: st
   };
   const commands = {
     close: () => {if (disposed) return false; clearHighlight(); session.selectSheetObject(null); return true;},
-    clearSourceHighlight: clearHighlight,
-    // Replacement highlights are derived by referenceCommands.highlight.
-    setSourceHighlight: () => false,
-    dispatchCommand: (command: SpreadsheetSheetObjectCommand) => {
-      if (command.kind !== "updateChartSpec" || command.spec.pivotChart !== false || Object.keys(command.spec).length !== 1) return Promise.resolve(false);
-      const owner = target(command.objectId);
+    convertPivotChart: (id: string) => {
+      const owner = target(id);
       return execute(owner ? {...owner, kind: "session.convertPivotChart"} : null);
     },
     getCurrentSelection: selection,
@@ -114,11 +109,11 @@ export function createWorkbookChartEditor(session: WorkbookSession, objectId: st
     setTitle: (id: string, title: string) => patch(id, {title}),
     setLegendVisible: (id: string, showLegend: boolean) => patch(id, {showLegend}),
     updateLegend: (id: string, legend: Partial<ChartLegendSpec>) => patch(id, {legend}),
-    updateAxis: (id: string, axis: SpreadsheetChartAxisKey, value: Partial<ChartAxisSpec> | null) => patch(id, {axes: {[axis]: value}}),
+    updateAxis: (id: string, axis: ChartEditorAxisKey, value: Partial<ChartAxisSpec> | null) => patch(id, {axes: {[axis]: value}}),
     updateStyle: (id: string, style: Partial<ChartStyleSpec>) => patch(id, {style}),
     updateDataLabels: (id: string, dataLabelOptions: Partial<ChartDataLabelsSpec>) => patch(id, {dataLabelOptions}),
     updateDataOptions: (id: string, dataOptions: Partial<ChartDataOptions>) => patch(id, {dataOptions}),
-    updateDisplayOptions: (id: string, value: SpreadsheetChartDisplayOptionsPatch) => patch(id, value),
+    updateDisplayOptions: (id: string, value: ChartEditorDisplayOptionsPatch) => patch(id, value),
     setType: (id: string, chartType: ChartType) => {const owner = target(id); return execute(owner ? {...owner, kind: "session.setChartType", chartType} : null);},
     updateSource: source,
     setSourceRange: (id: string, range: SelectionRange, sourceSheetId?: string) => {const owner = target(id);
@@ -134,14 +129,14 @@ export function createWorkbookChartEditor(session: WorkbookSession, objectId: st
     setSeriesStyle: (id: string, position: number, style: ChartSeriesStyle | undefined) => patchSeries(id, position, {style: style ?? null}),
     setSeriesType: (id: string, position: number, chartType: ChartType | undefined) => patchSeries(id, position, {chartType: chartType ?? null}),
     setSeriesAxisGroup: (id: string, position: number, axisGroup: ChartAxisGroup) => patchSeries(id, position, {axisGroup}),
-    setSeriesName: (id: string, position: number, input: SpreadsheetChartSeriesNameInput) => {
+    setSeriesName: (id: string, position: number, input: ChartEditorSeriesNameInput) => {
       const owner = seriesTarget(id, position);
       if (!owner) return execute(null);
       if (owner.target.kind === "pivot") return input.kind === "cell" ? execute(null) : patchSeries(id, position, {name: input.kind === "text" ? input.text : null});
       const {target: _target, index, ...common} = owner;
       return execute({...common, kind: "session.setChartSeriesName", seriesIndex: index, input});
     },
-    setSeriesRange: (id: string, position: number, role: SpreadsheetChartSeriesRangeTarget, source: Immutable<ChartRangeReference> | undefined) => {
+    setSeriesRange: (id: string, position: number, role: ChartEditorSeriesRangeTarget, source: Immutable<ChartRangeReference> | undefined) => {
       const owner = seriesTarget(id, position);
       if (!owner || owner.target.kind === "pivot") return execute(null);
       const {target: _target, index, ...common} = owner;

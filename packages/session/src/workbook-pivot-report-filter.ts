@@ -1,7 +1,7 @@
 import type {CellRange} from "@msheet/core/types";
 import {ownData} from "@msheet/core/owned-data";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
-import {getWorkbookPivotEditorReadModel} from "./workbook-pivot-editor";
+import {getWorkbookActivePivotReport, getWorkbookPivotEditorReadModel} from "./workbook-pivot-editor";
 import {getWorkbookPivotItemFilterReadModel} from "./workbook-pivot-item-filter";
 
 /** Report-filter identities and retained bounds; member reads happen on open. */
@@ -22,4 +22,15 @@ export function getWorkbookPivotReportFilterMenu(snapshot: WorkbookSessionSnapsh
   if (snapshot.editing || snapshot.formatPainter) return null;
   const editor = getWorkbookPivotEditorReadModel(snapshot, pivotId);
   return editor?.enabled && editor.sheetId === snapshot.activeSheetId ? getWorkbookPivotItemFilterReadModel(snapshot, pivotId, filterId) : null;
+}
+
+/** A captured menu survives equivalent snapshots and navigation within its report. */
+export function isWorkbookPivotReportFilterSelectionCurrent(snapshot: WorkbookSessionSnapshot,
+  opened: Pick<WorkbookSessionSnapshot, "activeSheetId" | "selection">, pivotId: string) {
+  if (snapshot.activeSheetId !== opened.activeSheetId) return false;
+  const before = opened.selection, after = snapshot.selection;
+  const sameCell = (a: typeof before.activeCell, b: typeof before.activeCell) => a.row === b.row && a.col === b.col;
+  const unchanged = sameCell(before.activeCell, after.activeCell) && before.ranges.length === after.ranges.length
+    && before.ranges.every((range, index) => sameCell(range.start, after.ranges[index].start) && sameCell(range.end, after.ranges[index].end));
+  return unchanged || getWorkbookActivePivotReport(snapshot)?.id === pivotId;
 }

@@ -1,6 +1,6 @@
 import {useMountedRef} from "./use-mounted-ref";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { WorkbookDataValidationDialogReadModel, SpreadsheetDataValidationCommand, SpreadsheetDataValidationCommandResult } from "./spreadsheet-ui-session";
+import type { WorkbookDataValidationDialogReadModel, DataValidationCommand, WorkbookDataValidationEditorResult } from "./spreadsheet-ui-session";
 import type { DisplayLanguageSetting } from "./display-language";
 import { DataValidationFormulaEntry } from "./DataValidationFormulaEntry";
 import { ReferenceSelector } from "./ReferenceSelector";
@@ -29,7 +29,7 @@ export interface DataValidationDialogViewProps {
     parseRangeText: (sheetId: string, text: string) => SelectionRange | null;
     restoreSelection: (sheetId: string, ranges: readonly SelectionRange[]) => void;
     startFormulaReferenceEdit: (input: FormulaReferenceEditInput) => FormulaReferenceEditOutput;
-    dispatchCommand: (command: SpreadsheetDataValidationCommand) => SpreadsheetDataValidationCommandResult | Promise<SpreadsheetDataValidationCommandResult>;
+    dispatchCommand: (command: DataValidationCommand) => WorkbookDataValidationEditorResult | Promise<WorkbookDataValidationEditorResult>;
   };
 }
 
@@ -439,7 +439,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     viewModel.selectionRanges,
   ]);
 
-  const dispatch = async (command: SpreadsheetDataValidationCommand) => {
+  const dispatch = async (command: DataValidationCommand) => {
     if (busy.current || !active.current) return null;
     busy.current = true; setPending(true); setError(null);
     try {

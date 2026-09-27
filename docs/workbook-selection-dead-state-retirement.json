@@ -1,0 +1,74 @@
+{
+  "increment": 806,
+  "removed": [
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  private getHiddenAxisMap(\n    axis: \"row\" | \"column\",\n    sheetId: string = this.context.getState().activeSheetId,\n    mode: \"effective\" | \"manual\" = \"effective\",\n  ): Record<number, boolean> {\n    const sheet = this.context.engine.getSheet(sheetId);\n    if (mode === \"effective\") {\n      return axis === \"row\"\n        ? this.context.engine.getEffectiveHiddenRows(sheetId)\n        : this.context.engine.getEffectiveHiddenColumns(sheetId);\n    }\n\n    return axis === \"row\"\n      ? (sheet?.hiddenRows ?? {})\n      : (sheet?.hiddenColumns ?? {});\n  }",
+      "sha256": "7457e6d6a51179e2ece59e6bd444c8655314dce13da5afa533d8aabf0f7d1a80"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n    this.setFocus(extent);",
+      "sha256": "ed86be5e95fea89d40c57654bdf953093d76687a183a857dcebed9d348ef8e06"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  private setFocus(\n    coord: CellCoord,\n    sheetId: string = this.context.getState().activeSheetId,\n  ): CellCoord {\n    const resolved = this.resolveVisibleCoord(coord, sheetId);\n    this.focus = resolved;\n    return resolved;\n  }",
+      "sha256": "25cf77c7f1fac923400d75e1b10063ba9bb4b2f5e5b9447f0dc5638e97f2db8c"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  private getFocusCell(): CellCoord {\n    return { ...this.focus };\n  }",
+      "sha256": "9ff68bed45643f9d0b029a3ce289adc6eeb010de83c11a76b8eace815f70c883"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n    this.setFocus(extent);",
+      "sha256": "ed86be5e95fea89d40c57654bdf953093d76687a183a857dcebed9d348ef8e06"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n      getFocus: () => this.getFocusCell(),",
+      "sha256": "f0541fa89d862f35fab0f38968f51273d71b5b61a2bc32add1f2853fe6ff0f5a"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n      buildRange: (anchor, extent, sheetId) => this.buildRange(anchor, extent, sheetId),",
+      "sha256": "8170f6b4240b8dcf68452fbaf699f3a69f14377090523a30521a27a7304aed90"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n    this.focus = { ...context.getState().selection.activeCell };",
+      "sha256": "4e70a072bf019ff80350943ac4e0ddbeed5eb910ee360de92e67674a302a7560"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  private focus: CellCoord;",
+      "sha256": "10bc3407aa848dc7a6b26a4e96a1286655ef13e236b9a2d175950d9426df7983"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  getFocus(): CellCoord;",
+      "sha256": "0870098897d926f8d0b3fe211ca2ba1fa51591c1ee77540a2b7cce273e64cfc7"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  buildRange(\n    anchor: CellCoord,\n    extent: CellCoord,\n    sheetId?: string,\n  ): {\n    activeCell: CellCoord;\n    range: SelectionRange;\n  };",
+      "sha256": "7097db4774594b935206d6d83ff9364e92d0a00ca84d0250c3fc76f820ebf4b2"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),",
+      "sha256": "7d91a6116f76dab8da9424491db0675f74408a659ee1ca0685e64d2babee7828"
+    }
+  ],
+  "evidence": [
+    "Repository search finds no caller of SelectionSessionInternalApi.getFocus or buildRange; all current cross-facet range construction uses buildState.",
+    "The focus field was only assigned; setFocus callers still receive the same resolveVisibleCoord result.",
+    "getHiddenAxisMap was called only with its default effective mode. Direct engine effective-hidden maps preserve that path.",
+    "SelectionSessionContext never called dismissClipboardOverlay."
+  ],
+  "notes": [
+    "No current workbook/session behavior or legacy selection results changed. Public setRange/addRange/setActiveCell and cross-facet coordinate resolution remain."
+  ]
+}

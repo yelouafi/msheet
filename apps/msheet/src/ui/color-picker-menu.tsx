@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   COLOR_PRESET_SET,
   COLOR_PRESETS,
@@ -21,7 +21,7 @@ interface ColorPickerMenuProps {
   moreColorsInputTestId: string;
   normalizedColor: string | undefined;
   defaultColor: string;
-  customColors: string[];
+  customColors: readonly string[];
   placement: "bottom" | "top";
   layout: FloatingOverlayLayout;
   onChange: (color: string | undefined) => ColorPickerChangeResult;
@@ -50,18 +50,26 @@ export function ColorPickerMenu({
   const moreColorsInputRef = useRef<HTMLInputElement>(null);
 
   const pending = useRef(false);
+  const lifetime = useRef(0);
+  useEffect(() => {
+    lifetime.current++;
+    return () => {lifetime.current++;};
+  }, []);
   const [error, setError] = useState<string>();
   const selectColor = async (nextColor: string | undefined, remember = false) => {
     if (pending.current) return;
+    const submittedLifetime = lifetime.current;
+    const isCurrent = () => lifetime.current === submittedLifetime;
     pending.current = true; setError(undefined);
     try {
       // Apply the revision-bound edit before the palette mutation advances the
       // workbook revision. The picker remains open if the edit is rejected.
       await onChange(nextColor);
+      if (!isCurrent()) return;
       if (remember && nextColor) await onRememberCustomColor(nextColor);
-      onClose();
-    } catch (error) {setError(error instanceof Error ? error.message : String(error));}
-    finally {pending.current = false;}
+      if (isCurrent()) onClose();
+    } catch (error) {if (isCurrent()) setError(error instanceof Error ? error.message : String(error));}
+    finally {if (isCurrent()) pending.current = false;}
   };
 
   const openMoreColors = () => {

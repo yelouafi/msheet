@@ -1,5 +1,5 @@
 import {expect} from "vitest";
-import {fireEvent, within} from "@testing-library/react";
+import {act, fireEvent, waitFor, within} from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 export async function chooseConditionalFormatRule(
   user: ReturnType<typeof userEvent.setup>,
@@ -47,9 +47,14 @@ export async function setConditionalFormatColor(
   color: string,
 ) {
   await user.click(within(panel).getByRole("button", { name: buttonName }));
-  fireEvent.change(within(panel).getByTestId(inputTestId), {
-    target: { value: color },
+  await act(async () => {
+    fireEvent.change(within(panel).getByTestId(inputTestId), {
+      target: { value: color },
+    });
   });
+  // Remembering a custom color is asynchronous and temporarily disables the
+  // panel. A subsequent user click must wait until the panel accepts input.
+  await waitFor(() => expect(panel.querySelector("fieldset")?.disabled).toBe(false));
 }
 
 export async function resetConditionalFormatColor(
@@ -87,4 +92,3 @@ export async function chooseConditionalFormatTextWrapping(
   await user.click(within(panel).getByRole("button", { name: "Text wrapping" }));
   await user.click(within(panel).getByRole("menuitemradio", { name: label }));
 }
-

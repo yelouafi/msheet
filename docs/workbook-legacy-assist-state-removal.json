@@ -1,0 +1,182 @@
+{
+  "increment": 768,
+  "removed": [
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n\n  private resetFormulaAssistState(): Pick<\n    SessionState,\n    \"formulaAutocompleteIndex\" | \"formulaSignatureOptionIndex\"\n  > {\n    return {\n      ...this.resetFormulaAutocompleteState(),\n      ...this.resetFormulaSignatureOptionState(),\n    };\n  }",
+      "sha256": "5984c652fdf684d548b17b9ae93d2a0327538bea61302ee819848c3d11ca5e2f"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n\n  private resetFormulaSignatureOptionState(): Pick<\n    SessionState,\n    \"formulaSignatureOptionIndex\"\n  > {\n    return {\n      formulaSignatureOptionIndex: -1,\n    };\n  }",
+      "sha256": "3d638c15094896111d62ca3d4a8f40cc3e00b7f104428b17fe2c947a270be570"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n\n  private resetFormulaAutocompleteState(): Pick<\n    SessionState,\n    \"formulaAutocompleteIndex\"\n  > {\n    return {\n      formulaAutocompleteIndex: -1,\n    };\n  }",
+      "sha256": "47ea51393243b16a265dfc0f7f2fc74d0ccca3febd1078368a7a12e788535d97"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  formulaAutocompleteIndex: number;",
+      "sha256": "34061b1aff36fb987c880babb1a8446b72bc17e562f0ab70ac416e624a66632d"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  formulaSignatureOptionIndex: number;",
+      "sha256": "66171e149ee8209dc7d90c4863407e97c2ec83de7e6cf99e398ee5cb520ba0ba"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      formulaAutocompleteIndex: -1,",
+      "sha256": "1d0061fe4bc5ec06e967e0fb1549af6b3bf920009ef6f2d4ffef0575840361ba"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      formulaSignatureOptionIndex: -1,",
+      "sha256": "96765e39c9e6adfbab7b6f8c1d7f3d2cc5daecd619355d1978dfa1a9aad02797"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.formulaAutocompleteIndex === b.formulaAutocompleteIndex &&",
+      "sha256": "89fb7a53c0c8f2f5a36d5c2438240fbd5651b71333230b9a817e976c2b1b29d9"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.formulaSignatureOptionIndex === b.formulaSignatureOptionIndex &&",
+      "sha256": "02dfd9c0876f92675f89790098bbb93ff6bbcd96f5e7adcea84e34b0eae616cc"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private resetFormulaAssistState(): Pick<\n    EditorSessionState,\n    \"formulaAutocompleteIndex\" | \"formulaSignatureOptionIndex\"\n  > {\n    return {\n      ...this.resetFormulaAutocompleteState(),\n      ...this.resetFormulaSignatureOptionState(),\n    };\n  }",
+      "sha256": "0a7697833f87f62e27366097f24918126aae5db6d68bd4380a6ef9f7df34d2e0"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private resetFormulaSignatureOptionState(): Pick<\n    EditorSessionState,\n    \"formulaSignatureOptionIndex\"\n  > {\n    return {\n      formulaSignatureOptionIndex: -1,\n    };\n  }",
+      "sha256": "418899b09fc06ebe5d8af3fbd7a72fc4cbebb7542d14dfb23f0d8b0abdca4a48"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private resetFormulaAutocompleteState(): Pick<\n    EditorSessionState,\n    \"formulaAutocompleteIndex\"\n  > {\n    return {\n      formulaAutocompleteIndex: -1,\n    };\n  }",
+      "sha256": "31bd7e3ec1ee836e59200725c3433666ae1d98d6d91a2b3d7006e5ee90eeda46"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "  formulaAutocompleteIndex: number;",
+      "sha256": "34061b1aff36fb987c880babb1a8446b72bc17e562f0ab70ac416e624a66632d"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "  formulaSignatureOptionIndex: number;",
+      "sha256": "66171e149ee8209dc7d90c4863407e97c2ec83de7e6cf99e398ee5cb520ba0ba"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "    | \"formulaAutocompleteIndex\"",
+      "sha256": "994d173eba0c2d41028faccaf6b66c1b6f7722ea74d08105c591814d10451347"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "    | \"formulaSignatureOptionIndex\"",
+      "sha256": "416f0ace52845075ee86750710b084e3a1300f03c4151398a59eff0128e069a3"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaAssistState(),",
+      "sha256": "17495f70f8a4f2070ff85b05eeaf244c1bae4a3b694226a332450dc992d55404"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "  formulaAutocompleteIndex?: number;",
+      "sha256": "62dd616076b0a11602ae4f4a939c7d79e281b9251850a70e3c8dd043af9b3e26"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "  formulaSignatureOptionIndex?: number;",
+      "sha256": "920359269fc22336a6215847e0028bc005173b62cf3976ff8efdc44e8ba34855"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "      formulaAutocompleteIndex: -1,",
+      "sha256": "1d0061fe4bc5ec06e967e0fb1549af6b3bf920009ef6f2d4ffef0575840361ba"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "      formulaSignatureOptionIndex: -1,",
+      "sha256": "96765e39c9e6adfbab7b6f8c1d7f3d2cc5daecd619355d1978dfa1a9aad02797"
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "source": "  formulaAutocompleteIndex?: number;",
+      "sha256": "62dd616076b0a11602ae4f4a939c7d79e281b9251850a70e3c8dd043af9b3e26"
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "source": "  formulaSignatureOptionIndex?: number;",
+      "sha256": "920359269fc22336a6215847e0028bc005173b62cf3976ff8efdc44e8ba34855"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "  formulaAutocompleteIndex?: number;",
+      "sha256": "62dd616076b0a11602ae4f4a939c7d79e281b9251850a70e3c8dd043af9b3e26"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "  formulaSignatureOptionIndex?: number;",
+      "sha256": "920359269fc22336a6215847e0028bc005173b62cf3976ff8efdc44e8ba34855"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  formulaAutocompleteIndex?: number;",
+      "sha256": "62dd616076b0a11602ae4f4a939c7d79e281b9251850a70e3c8dd043af9b3e26"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  formulaSignatureOptionIndex?: number;",
+      "sha256": "920359269fc22336a6215847e0028bc005173b62cf3976ff8efdc44e8ba34855"
+    }
+  ],
+  "reason": "The old assist subsystem was removed in increment 765. These two indices have no readers beyond legacy snapshot equality; they are always initialized/reset to -1. Current runtime uses its own editing draft assist state.",
+  "coverage": "Full session suite, session/app builds and root boundary checks; no current production behavior changes."
+}

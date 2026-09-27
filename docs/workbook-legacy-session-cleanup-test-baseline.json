@@ -1,0 +1,70 @@
+{
+  "capturedBeforeIncrement": 664,
+  "modules": [
+    {
+      "source": "packages/session/src/__tests__/trim-whitespace-session.test.ts",
+      "sourceSha256": "6b0135db62c126dd73dc09d6297b02195a991bd0addfce6c24c1c1a17388d83e",
+      "cases": [
+        {
+          "title": "captures a coalesced multi-range command and records one undoable cleanup",
+          "line": 14
+        },
+        {
+          "title": "routes the captured descriptor through the cell context-menu model",
+          "line": 65
+        },
+        {
+          "title": "disables cleanup while editing and rejects over-limit selections",
+          "line": 82
+        },
+        {
+          "title": "returns a write rejection without adding history or partially changing cells",
+          "line": 102
+        }
+      ],
+      "implementation": "packages/session/src/trim-whitespace-session.ts",
+      "implementationSha256": "82b0257dd9732a21648956b711d0304cabcd7fb1f87e5253e1d89c211c30884c",
+      "removedImplementationLines": 233
+    },
+    {
+      "source": "packages/session/src/__tests__/remove-duplicates-session.test.ts",
+      "sourceSha256": "0dbc4f1fb6b6cd0023f757181f54cefbe84e3c32fa77813a9369035caf479ba6",
+      "cases": [
+        {
+          "title": "derives a range dialog model and removes duplicate rows in one history step",
+          "line": 23
+        },
+        {
+          "title": "supports headerless ranges and selected comparison columns",
+          "line": 91
+        },
+        {
+          "title": "routes an active table through the durable table command",
+          "line": 119
+        },
+        {
+          "title": "rechecks the current table size before executing a stale command",
+          "line": 145
+        },
+        {
+          "title": "expands a single active cell to its current region and rejects unsafe sources",
+          "line": 177
+        },
+        {
+          "title": "bounds source work and disables apply when no comparison column is selected",
+          "line": 214
+        }
+      ],
+      "implementation": "packages/session/src/remove-duplicates-session.ts",
+      "implementationSha256": "0b77f19d502837ac6228647d4c2130b922529a933f6d49e2706fc33365be6002",
+      "removedImplementationLines": 512
+    }
+  ],
+  "status": "migrated",
+  "replacementFiles": [
+    "packages/session/src/__tests__/workbook-cleanup-retirement.test.ts",
+    "packages/session/src/__tests__/workbook-trim-whitespace.test.ts",
+    "packages/session/src/__tests__/workbook-remove-duplicates.test.ts"
+  ],
+  "implementationRetiredAtIncrement": 666
+}

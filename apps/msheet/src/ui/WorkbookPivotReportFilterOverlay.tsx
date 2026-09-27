@@ -1,13 +1,13 @@
 import {useEffect, useId, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
-import {getWorkbookPivotReportFilterMenu, type WorkbookSession, type WorkbookSessionSnapshot} from "./spreadsheet-ui-session";
+import {isWorkbookPivotReportFilterSelectionCurrent, getWorkbookPivotReportFilterMenu, type WorkbookSession, type WorkbookSessionSnapshot} from "./spreadsheet-ui-session";
 import type {WorkbookPivotReportFilterOverlayViewModel} from "./spreadsheet-ui-renderer";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import {usePopoverFocus} from "./use-popover-focus";
 import {getDropdownOverlayMenuPosition} from "./overlay-menu-position";
 type MenuModel = NonNullable<ReturnType<typeof getWorkbookPivotReportFilterMenu>>;
-type Open = {id: string; owner: WorkbookSession; workbook: WorkbookSessionSnapshot["workbook"]; model: MenuModel; trigger: HTMLButtonElement; pending: boolean};
+type Open = {id: string; owner: WorkbookSession; workbook: WorkbookSessionSnapshot["workbook"]; selection: Pick<WorkbookSessionSnapshot, "activeSheetId" | "selection">; model: MenuModel; trigger: HTMLButtonElement; pending: boolean};
 const ownerId = "workbook-pivot-report-filter-menu";
 const controlClass = "rounded border border-gray-300 px-2 py-1 text-sm disabled:opacity-40";
 
@@ -18,6 +18,7 @@ export function WorkbookPivotReportFilterOverlay({models, snapshot, session, dis
   const {t} = getUiStrings(displayLanguage), prefix = useId(), [open, setOpen] = useState<Open | null>(null);
   const current = useRef(open); current.current = open;
   const active = open?.owner === session && (open.workbook === snapshot.workbook || open.pending)
+    && isWorkbookPivotReportFilterSelectionCurrent(snapshot, open.selection, open.model.target?.pivotId ?? "")
     ? models.find(model => model.id === open.id && model.readModel.enabled) : undefined;
   useEffect(() => {if (open && !active) {current.current = null; setOpen(null);}}, [open, active]);
   const close = (restore: boolean) => {
@@ -37,7 +38,7 @@ export function WorkbookPivotReportFilterOverlay({models, snapshot, session, dis
           event.stopPropagation(); if (open?.id === anchor.id) {close(false); return;}
           try {
             const snapshot = session.snapshot(), menu = getWorkbookPivotReportFilterMenu(snapshot, model.pivotId, model.filterId);
-            if (menu) {const next = {id: anchor.id, owner: session, workbook: snapshot.workbook, model: menu, trigger: event.currentTarget, pending: false};
+            if (menu) {const next = {id: anchor.id, owner: session, workbook: snapshot.workbook, selection: {activeSheetId: snapshot.activeSheetId, selection: snapshot.selection}, model: menu, trigger: event.currentTarget, pending: false};
               current.current = next; setOpen(next);}
           } catch (error) {onError(error);}
         }}><span aria-hidden="true">{model.filtered ? "⏷•" : "⏷"}</span></button>

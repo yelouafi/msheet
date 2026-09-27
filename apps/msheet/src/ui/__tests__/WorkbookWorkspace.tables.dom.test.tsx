@@ -29,6 +29,31 @@ describe("current workspace table commands", () => {
     const event = {clientX, clientY, button: 0, buttons: 1, isPrimary: true, pointerId: 1, pointerType: "mouse"};
     await act(async () => {fireEvent.pointerDown(surface, event); fireEvent.pointerUp(surface, {...event, buttons: 0});});
   };
+  it("keeps filter menu open/close state in the UI without publishing session changes", async () => {
+    await session.pasteText("Status\tAmount\nOpen\t10\nClosed\t20");
+    await session.execute({kind: "filter.set", target: {kind: "range", sheetId: session.snapshot().activeSheetId},
+      range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, criteria: {}});
+    const {container} = mount(), before = session.snapshot(), listener = vi.fn();
+    const off = session.subscribe(listener);
+    const first = within(container).getByTestId("workbook-table-filter-0");
+    const second = within(container).getByTestId("workbook-table-filter-1");
+    fireEvent.click(first);
+    expect(first.getAttribute("aria-expanded")).toBe("true");
+    expect(within(document.body).getByRole("dialog")).toBeTruthy();
+    fireEvent.click(first);
+    expect(first.getAttribute("aria-expanded")).toBe("false");
+    expect(within(document.body).queryByRole("dialog")).toBeNull();
+    fireEvent.click(first); fireEvent.click(second);
+    expect(first.getAttribute("aria-expanded")).toBe("false");
+    expect(second.getAttribute("aria-expanded")).toBe("true");
+    const dialog = within(document.body).getByRole("dialog");
+    expect(dialog.getAttribute("aria-label")).toContain("Amount");
+    fireEvent.click(within(dialog).getByRole("button", {name: "Cancel"}));
+    expect(within(document.body).queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(second);
+    expect(listener).not.toHaveBeenCalled(); expect(session.snapshot()).toBe(before);
+    off();
+  });
   it("enables table totals from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = mount();
@@ -200,13 +225,17 @@ describe("current workspace table commands", () => {
 
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
-    fireEvent.pointerDown(grid, {clientX: startX, clientY: startY, pointerId: 5, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1});
-    fireEvent.pointerMove(grid, {clientX: targetX, clientY: targetY, pointerId: 5, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1});
-    expect(hasTableResizePreviewCanvas(container)).toBe(true);
-    fireEvent.pointerCancel(grid, {pointerId: 5});
-    expect(hasTableResizePreviewCanvas(container)).toBe(false);
-    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
-    expect(session.snapshot().history).toEqual(before.history);
+    for (const cancel of [() => fireEvent.pointerCancel(grid, {pointerId: 5}),
+      () => fireEvent.keyDown(grid, {key: "Escape"}), () => fireEvent.blur(window)]) {
+      fireEvent.pointerDown(grid, {clientX: startX, clientY: startY, pointerId: 5, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1});
+      fireEvent.pointerMove(grid, {clientX: targetX, clientY: targetY, pointerId: 5, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1});
+      expect(hasTableResizePreviewCanvas(container)).toBe(true);
+      cancel();
+      fireEvent.pointerUp(grid, {clientX: targetX, clientY: targetY, pointerId: 5});
+      expect(hasTableResizePreviewCanvas(container)).toBe(false);
+      expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+      expect(session.snapshot().history).toEqual(before.history);
+    }
 
     fireEvent.pointerDown(grid, {
       button: 0, buttons: 1, isPrimary: true, pointerType: "mouse",

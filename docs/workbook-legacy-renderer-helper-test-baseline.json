@@ -1,0 +1,125 @@
+{
+  "capturedBeforeIncrement": 635,
+  "sources": [
+    {
+      "source": "packages/renderer/src/__tests__/grid-runtime-host-state.test.ts",
+      "sourceSha256": "d74794dcbffda7878162a39a428604ce942818598c0c37b0d46092ec5fd62068",
+      "implementation": "packages/renderer/src/grid-runtime-host-state.ts",
+      "implementationSha256": "291b5af507f68705d2e0a55517b4ccaf43a006789585bdf0ac2fe0bd41bfd5ab",
+      "cases": [
+        {
+          "title": "tracks attached hosts and snapshots them with runtime status",
+          "line": 6,
+          "bodySha256": "c27d8eea76afd0bff4903bd7b91009cf6f15ba0b1e6763adcb7b44afdb972d10"
+        }
+      ]
+    },
+    {
+      "source": "packages/renderer/src/__tests__/grid-runtime-publication.test.ts",
+      "sourceSha256": "69db26ab199b351e94e6f79b8982fbb93f09d43b97df9b82ea5911bf9e55a7b2",
+      "implementation": "packages/renderer/src/grid-runtime-publication.ts",
+      "implementationSha256": "14b14c01c45c989fa319b5a861372313c36cf1bbbfb3397990b55682118626ba",
+      "cases": [
+        {
+          "title": "coalesces renderer model requests and preserves listener order",
+          "line": 5,
+          "bodySha256": "a09782c993bc2cae2db6dfdfcb130cc684e5b67fd0640f2eab47632c00982934"
+        },
+        {
+          "title": "flushes renderer model requests without a deferred duplicate",
+          "line": 26,
+          "bodySha256": "3460e356b85ad9bb0be131d53f20bbb1df2e7e32bf504cec3da2c493ef662994"
+        },
+        {
+          "title": "preserves sheet overlay request and flush timing",
+          "line": 44,
+          "bodySha256": "b065e51215c9047c3f520f400ca7b425d0d49d533ae82c83557f4eaf6b7a73be"
+        },
+        {
+          "title": "uses a listener snapshot during immediate notification",
+          "line": 62,
+          "bodySha256": "9f572652c3a19cb904a92ffc6dd7c5f87f9f86e5010618944f336face6f1fc3b"
+        },
+        {
+          "title": "cleans up subscriptions and queued work",
+          "line": 80,
+          "bodySha256": "50fcfa9adc84798d7a14fcbd388b2cafb788aea777a2e20bc6c4435e5e8208d5"
+        }
+      ]
+    },
+    {
+      "source": "packages/renderer/src/__tests__/grid-runtime-repaint.test.ts",
+      "sourceSha256": "91ab48ac68ae6c74e88111768e2ba765b456c6f2ecec5a36bf6f4bdfa55cc38f",
+      "implementation": "packages/renderer/src/grid-runtime-repaint.ts",
+      "implementationSha256": "f5981dba87e3575527b6285a99afdf78a6ec4b59e8de1755ee06268f6e5114e6",
+      "cases": [
+        {
+          "title": "coalesces scheduled repaint requests and supports manual flush",
+          "line": 5,
+          "bodySha256": "0e9638ca15d81cd63dd5c790fafe3767222a0d433b1f090b15d2339f20e0b8e7"
+        },
+        {
+          "title": "does not queue or paint when repainting is unavailable",
+          "line": 40,
+          "bodySha256": "01f34804f9e1d0547a25880ea5c0c8d278b57fffaad40e1d4420843b875a7cf2"
+        },
+        {
+          "title": "cancels pending scheduled repaint work",
+          "line": 56,
+          "bodySha256": "bed61688c709bc858e57dbfac13f654c4cacf398ca4d608246a045cb79cd3b2e"
+        }
+      ]
+    },
+    {
+      "source": "packages/renderer/src/__tests__/grid-runtime-session-frame.test.ts",
+      "sourceSha256": "ff402cf4b7e58021ce95123b5797930041a92a887e53b810da5618211497e0bb",
+      "implementation": "packages/renderer/src/grid-runtime-session-frame.ts",
+      "implementationSha256": "e40f3c3f5cda6c3f56db5dabfa85890a88bb01be0652aff9a7704f1fe0ffc6df",
+      "cases": [
+        {
+          "title": "resolves session grid size with caller overrides",
+          "line": 13,
+          "bodySha256": "1295ea7fb385b1d0b1201d25d1ecea1d74c08b5a62ab6343e87a7b5951408e91"
+        },
+        {
+          "title": "reuses derived session layout until the layout key changes",
+          "line": 30,
+          "bodySha256": "5ded329f01ede32d4a0be4fe681951b73341fbdb8f639efe2fd2b88de6a6504f"
+        },
+        {
+          "title": "uses explicit layout without updating the session layout cache",
+          "line": 86,
+          "bodySha256": "8da17afb030da3935c7aa6e308b09347fae54f99d508a7ffcda39082c0ec0d2f"
+        },
+        {
+          "title": "scales session layout metrics and invalidates the cache when zoom changes",
+          "line": 113,
+          "bodySha256": "196138f3372e3864d889b5a324c47c275109bc8c41723809363fad807a31f4a6"
+        }
+      ]
+    },
+    {
+      "source": "packages/renderer/src/__tests__/grid-runtime-viewport.test.ts",
+      "sourceSha256": "b7e565617169f07fce48f0ac61d806f2eb970c82b9c6895c383507459f80e567",
+      "implementation": "packages/renderer/src/grid-runtime-viewport.ts",
+      "implementationSha256": "50aa854aa0368df55c6af1ac541d399d5aa036a00c3e6ba46a7a13a8289b5d8b",
+      "cases": [
+        {
+          "title": "measures the root viewport and tracks fallback size",
+          "line": 11,
+          "bodySha256": "d09711020084631a02572d0f1adb4ca3bf720b1cf885f125b03e69b8af14e154"
+        },
+        {
+          "title": "applies measured sizes, binds resize, and can suppress change notifications",
+          "line": 34,
+          "bodySha256": "fb8672c4cb1b1383fe880cfe426ab629d1591141df4eecff1238c980f87a645f"
+        },
+        {
+          "title": "unbinds resize listeners when the size controller changes or is disposed",
+          "line": 97,
+          "bodySha256": "9fd73d44d63e541b4c4ba843c2782193ed05d07c95dbb7743aacba6ec03ddad5"
+        }
+      ]
+    }
+  ]
+}

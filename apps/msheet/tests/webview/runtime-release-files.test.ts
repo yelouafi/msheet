@@ -1,5 +1,5 @@
 import {exerciseXlsxWorkbookSemantics} from "./workbook-xlsx-semantics-behavior";
-import {exerciseRepeatedAutosave} from "./workbook-autosave-behavior";
+import {exerciseRepeatedAutosave, exerciseIndexedDbReopen} from "./workbook-autosave-behavior";
 import {exerciseScopedNamedRange} from "./workbook-scoped-name-behavior";
 import {exerciseSafeHyperlinks} from "./workbook-safe-hyperlink-behavior";
 import {afterAll, beforeAll, test} from "bun:test";
@@ -31,3 +31,8 @@ test("compiled XLSX semantics, compatibility warning and rejected-open preservat
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await exerciseXlsxWorkbookSemantics(view, server.origin);
 }, 30_000);
+
+test("compiled autosave reopens after an external IndexedDB version change", async () => {
+  await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+  await exerciseIndexedDbReopen(view, server.origin);
+}, 20_000);

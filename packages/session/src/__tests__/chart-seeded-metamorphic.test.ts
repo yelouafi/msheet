@@ -1,8 +1,7 @@
 import { createChartRenderViewModel } from "@msheet/charts";
-import type { ChartRangeReference, ChartType } from "@msheet/core/types";
+import type { ChartRangeReference } from "@msheet/core/types";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import { describe, expect, it } from "vitest";
-import { SpreadsheetSession } from "../SpreadsheetSession";
 
 const CASE_SEEDS = [
   0x1020_3040,
@@ -273,94 +272,4 @@ seededTest("seeded Scatter role cardinality never fabricates explicit X", (gener
       expectedX === null ? "" : String(expectedX),
     );
   });
-});
-
-seededTest("seeded chart edit and type transformations are reversible", (generated) => {
-  const pointCount = generated.integer(2, 6);
-  const orientation = generated.pick(["columns", "rows"] as const);
-  const targetType = generated.pick<ChartType>(["line", "area", "scatter", "bubble"]);
-  const engine = new SpreadsheetEngine({ cols: 12, persistence: null, rows: 20 });
-  const session = new SpreadsheetSession(engine);
-  const sheetId = session.getState().activeSheetId;
-
-  if (orientation === "columns") {
-    ["Category", "S1", "S2", "S3"].forEach((value, col) => {
-      engine.setCellInput(sheetId, 0, col, value);
-    });
-    for (let index = 0; index < pointCount; index += 1) {
-      engine.setCellInput(sheetId, index + 1, 0, `P${index + 1}`);
-      for (let seriesIndex = 0; seriesIndex < 3; seriesIndex += 1) {
-        engine.setCellInput(
-          sheetId,
-          index + 1,
-          seriesIndex + 1,
-          String((seriesIndex + 1) * 100 + generated.integer(1, 50) + index),
-        );
-      }
-    }
-  } else {
-    engine.setCellInput(sheetId, 0, 0, "Category");
-    for (let index = 0; index < pointCount; index += 1) {
-      engine.setCellInput(sheetId, 0, index + 1, `P${index + 1}`);
-    }
-    for (let seriesIndex = 0; seriesIndex < 3; seriesIndex += 1) {
-      engine.setCellInput(sheetId, seriesIndex + 1, 0, `S${seriesIndex + 1}`);
-      for (let index = 0; index < pointCount; index += 1) {
-        engine.setCellInput(
-          sheetId,
-          seriesIndex + 1,
-          index + 1,
-          String((seriesIndex + 1) * 100 + generated.integer(1, 50) + index),
-        );
-      }
-    }
-  }
-
-  const object = engine.createChartSheetObject(sheetId, {
-    anchor: { cell: { row: 8, col: 7 } },
-    chart: {
-      source: {
-        kind: "range",
-        orientation,
-        range: orientation === "columns"
-          ? { start: { row: 0, col: 0 }, end: { row: pointCount, col: 3 } }
-          : { start: { row: 0, col: 0 }, end: { row: 3, col: pointCount } },
-        sheetId,
-      },
-      type: "column",
-    },
-  });
-  if (!object) throw new Error("Expected seeded chart");
-  expect(session.sheetObjects.selectObject(object.id)).toBe(true);
-  const baselineObject = engine.getSheetObject(object.id);
-  const baselineData = engine.getResolvedChartData(object.id);
-
-  expect(session.sheetObjects.setChartType(object.id, targetType)).not.toBeNull();
-  expect(session.sheetObjects.setChartType(object.id, "column")).not.toBeNull();
-  expect(engine.getSheetObject(object.id)).toEqual(baselineObject);
-  expect(engine.getResolvedChartData(object.id)).toEqual(baselineData);
-
-  const editedSeriesIndex = generated.integer(0, 2);
-  const editedColor = `#${generated.integer(0, 0xff_ffff).toString(16).padStart(6, "0")}`;
-  const editCount = 4;
-  expect(session.sheetObjects.setChartTitle(object.id, `Seed ${generated.seed}`)).not.toBeNull();
-  expect(session.sheetObjects.setChartSeriesColor(
-    object.id,
-    editedSeriesIndex,
-    editedColor,
-  )).not.toBeNull();
-  expect(session.sheetObjects.setChartSeriesName(object.id, editedSeriesIndex, {
-    kind: "text",
-    text: `Generated ${editedSeriesIndex + 1}`,
-  })).not.toBeNull();
-  expect(session.sheetObjects.setChartType(object.id, targetType)).not.toBeNull();
-  const editedObject = engine.getSheetObject(object.id);
-  const editedData = engine.getResolvedChartData(object.id);
-
-  for (let index = 0; index < editCount; index += 1) session.undo();
-  expect(engine.getSheetObject(object.id)).toEqual(baselineObject);
-  expect(engine.getResolvedChartData(object.id)).toEqual(baselineData);
-  for (let index = 0; index < editCount; index += 1) session.redo();
-  expect(engine.getSheetObject(object.id)).toEqual(editedObject);
-  expect(engine.getResolvedChartData(object.id)).toEqual(editedData);
 });

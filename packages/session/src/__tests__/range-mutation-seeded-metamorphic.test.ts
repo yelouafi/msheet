@@ -1,4 +1,3 @@
-import { normalizeBounds } from "@msheet/core/bounds";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { coordToLabel } from "@msheet/core/cell-address";
 import {
@@ -373,225 +372,8 @@ describe("seeded SpreadsheetSession paste-special modes", () => {
   });
 });
 
-describe("seeded SpreadsheetSession hidden and filtered range mutations", () => {
+describe("seeded SpreadsheetSession cell-shift transactions", () => {
   for (const seed of RANGE_MUTATION_CASE_SEEDS.slice(0, 4)) {
-    it(`${seedLabel(seed)} sort`, () => {
-      const generated = new ReplayableRangeMutationCase(seed);
-      const order = generated.boolean() ? "asc" : "desc";
-      const { engine, session, sheetId } = createHarness();
-      engine.setCellInput(sheetId, 0, 0, "Amount");
-      const values = [3, 1, 4, 2];
-      values.forEach((value, index) => {
-        const row = index + 1;
-        engine.setCellInput(sheetId, row, 0, String(value));
-        engine.writeCells([{
-          kind: "input",
-          sheetId,
-          row,
-          col: 1,
-          input: `row-${value}`,
-          hyperlink: {
-            kind: "external",
-            target: `https://rows.example.test/${value}`,
-          },
-        }]);
-        attachCellAnnotations(engine, sheetId, { row, col: 1 }, {
-          note: { author: "Sort", text: `note-${value}` },
-        });
-      });
-      expect(engine.hideRows(sheetId, 3)).toBe(true);
-      expect(engine.applyRangeFilter(
-        sheetId,
-        normalizeBounds({
-          start: { row: 0, col: 0 },
-          end: { row: 4, col: 1 },
-        }),
-        { 0: { type: "greaterThanOrEqual", value: 3 } },
-      )).toBe(true);
-      expect(engine.getSheet(sheetId)?.filteredRows).toEqual({ 2: true, 4: true });
-
-      const before = captureDocument(engine, session, [sheetId]);
-      expect(session.filters.sortRangeByColumn(
-        normalizeBounds({
-          start: { row: 0, col: 0 },
-          end: { row: 4, col: 1 },
-        }),
-        0,
-        order,
-      )).toBe(true);
-
-      const sorted = order === "asc" ? [1, 2, 3, 4] : [4, 3, 2, 1];
-      expect(Array.from({ length: 4 }, (_, index) => (
-        engine.getCellData(sheetId, index + 1, 0)?.input
-      ))).toEqual(sorted.map(String));
-      expect(Array.from({ length: 4 }, (_, index) => (
-        engine.getCellData(sheetId, index + 1, 1)?.note?.text
-      ))).toEqual(sorted.map((value) => `note-${value}`));
-      expect(Array.from({ length: 4 }, (_, index) => (
-        engine.getCellData(sheetId, index + 1, 1)?.hyperlink
-      ))).toEqual(sorted.map((value) => ({
-        kind: "external",
-        target: `https://rows.example.test/${value}`,
-      })));
-      expect(engine.getSheet(sheetId)?.hiddenRows).toEqual({ 3: true });
-      expect(engine.getSheet(sheetId)?.filteredRows).toEqual(
-        order === "asc" ? { 1: true, 2: true } : { 3: true, 4: true },
-      );
-
-      const after = captureDocument(engine, session, [sheetId]);
-      expect(after.history).toEqual({ redo: [], undo: ["snapshot"] });
-      session.undo();
-      expect(withoutHistory(captureDocument(engine, session, [sheetId])))
-        .toEqual(withoutHistory(before));
-      session.redo();
-      expect(withoutHistory(captureDocument(engine, session, [sheetId])))
-        .toEqual(withoutHistory(after));
-    });
-
-    it(`${seedLabel(seed)} clear`, () => {
-      const generated = new ReplayableRangeMutationCase(seed);
-      const clearAll = generated.boolean();
-      const { engine, session, sheetId } = createHarness();
-      engine.setCellInput(sheetId, 0, 0, "Status");
-      ["Open", "Closed", "Open", "Closed"].forEach((value, index) => {
-        engine.setCellInput(sheetId, index + 1, 0, value);
-      });
-      engine.formatCells(
-        sheetId,
-        Array.from({ length: 4 }, (_, index) => ({ row: index + 1, col: 0 })),
-        { bgColor: "#dcfce7", bold: true },
-      );
-      engine.patchBorderEdges(sheetId, [{
-        key: createBorderEdgeKey("vertical", 0, 2),
-        owner: "end",
-        style: { color: "#16a34a", lineStyle: "solid", width: 2 },
-      }]);
-      expect(engine.hideRows(sheetId, 2)).toBe(true);
-      expect(engine.applyRangeFilter(
-        sheetId,
-        normalizeBounds({
-          start: { row: 0, col: 0 },
-          end: { row: 4, col: 0 },
-        }),
-        { 0: { type: "equals", value: "Open" } },
-      )).toBe(true);
-      expect(engine.getSheet(sheetId)?.filteredRows).toEqual({ 2: true, 4: true });
-      session.selection.setRange({ row: 1, col: 0 }, { row: 4, col: 0 });
-
-      const before = captureDocument(engine, session, [sheetId]);
-      const result = clearAll
-        ? session.toolbar.clearSelectedAll()
-        : session.toolbar.clearSelection();
-      expect(result).toEqual({ ok: true });
-      expect(Array.from({ length: 4 }, (_, index) => (
-        engine.getCellData(sheetId, index + 1, 0)?.input ?? ""
-      ))).toEqual(["", "", "", ""]);
-      expect(engine.getSheet(sheetId)?.hiddenRows).toEqual({ 2: true });
-      expect(engine.getSheet(sheetId)?.filteredRows).toEqual({
-        1: true,
-        2: true,
-        3: true,
-        4: true,
-      });
-      if (clearAll) {
-        expect(engine.getCellData(sheetId, 1, 0)?.format).toBeUndefined();
-        expect(getCellBorderStyle(
-          engine.getSheet(sheetId)?.borderEdges,
-          2,
-          0,
-          "left",
-        )).toBeUndefined();
-      } else {
-        expect(engine.getCellData(sheetId, 1, 0)?.format)
-          .toMatchObject({ bgColor: "#dcfce7", bold: true });
-        expect(getCellBorderStyle(
-          engine.getSheet(sheetId)?.borderEdges,
-          2,
-          0,
-          "left",
-        )).toMatchObject({ color: "#16a34a", width: 2 });
-      }
-
-      const after = captureDocument(engine, session, [sheetId]);
-      expect(after.history.undo).toEqual([clearAll ? "snapshot" : "cellRange"]);
-      session.undo();
-      expect(withoutHistory(captureDocument(engine, session, [sheetId])))
-        .toEqual(withoutHistory(before));
-      session.redo();
-      expect(withoutHistory(captureDocument(engine, session, [sheetId])))
-        .toEqual(withoutHistory(after));
-    });
-  }
-});
-
-describe("seeded SpreadsheetSession fill and cell-shift transactions", () => {
-  for (const seed of RANGE_MUTATION_CASE_SEEDS.slice(0, 4)) {
-    it(`${seedLabel(seed)} fill`, () => {
-      const generated = new ReplayableRangeMutationCase(seed);
-      const { engine, session, sheetId } = createHarness();
-      const multiplier = generated.integer(2, 5);
-      engine.setCellInput(sheetId, 0, 1, String(multiplier));
-      engine.setCellInput(sheetId, 1, 1, String(multiplier + 1));
-      engine.setCellInput(sheetId, 2, 1, String(multiplier + 2));
-      engine.setCellInput(sheetId, 3, 1, String(multiplier + 3));
-      engine.writeCells([{
-        kind: "input",
-        sheetId,
-        row: 0,
-        col: 0,
-        input: "=B1*2",
-        hyperlink: { kind: "external", target: "https://fill.example.test" },
-      }]);
-      engine.formatCells(sheetId, [{ row: 0, col: 0 }], { bgColor: "#fde68a", bold: true });
-      engine.patchBorderEdges(sheetId, [{
-        key: createBorderEdgeKey("vertical", 0, 0),
-        owner: "end",
-        style: { color: "#d97706", lineStyle: "dotted", width: 2 },
-      }]);
-      engine.addListDataValidationRule(sheetId, {
-        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
-        source: {
-          kind: "literal",
-          values: Array.from({ length: 4 }, (_, index) => String((multiplier + index) * 2)),
-        },
-        invalidBehavior: "warn",
-      });
-      attachCellAnnotations(engine, sheetId, { row: 0, col: 0 }, {
-        note: { author: "Fill", text: `seed:${seed}` },
-        commentThread: RANGE_MUTATION_THREAD,
-      });
-      expect(engine.hideRows(sheetId, 2)).toBe(true);
-      expect(engine.setFilteredRows(sheetId, [3])).toBe(true);
-      session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 0 });
-
-      const before = captureDocument(engine, session, [sheetId]);
-      expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(true);
-      expect(Array.from({ length: 4 }, (_, row) => (
-        engine.getCellData(sheetId, row, 0)?.input
-      ))).toEqual(["=B1*2", "=B2*2", "=B3*2", "=B4*2"]);
-      for (let row = 0; row < 4; row += 1) {
-        expect(engine.getCellData(sheetId, row, 0)).toMatchObject({
-          format: { bgColor: "#fde68a", bold: true },
-          hyperlink: { target: "https://fill.example.test" },
-          note: { author: "Fill", text: `seed:${seed}` },
-          commentThread: RANGE_MUTATION_THREAD,
-        });
-        expect(engine.getDataValidationRule(sheetId, { row, col: 0 })?.condition)
-          .toMatchObject({ kind: "list" });
-      }
-      expect(engine.getSheet(sheetId)?.hiddenRows).toEqual({ 2: true });
-      expect(engine.getSheet(sheetId)?.filteredRows).toEqual({ 3: true });
-
-      const after = captureDocument(engine, session, [sheetId]);
-      expect(after.history).toEqual({ redo: [], undo: ["snapshot"] });
-      session.undo();
-      expect(withoutHistory(captureDocument(engine, session, [sheetId])))
-        .toEqual(withoutHistory(before));
-      session.redo();
-      expect(withoutHistory(captureDocument(engine, session, [sheetId])))
-        .toEqual(withoutHistory(after));
-    });
-
     it(`${seedLabel(seed)} insert-delete-cells`, () => {
       const generated = new ReplayableRangeMutationCase(seed);
       const vertical = generated.boolean();
@@ -727,7 +509,7 @@ describe("seeded SpreadsheetSession fill and cell-shift transactions", () => {
 });
 
 describe("SpreadsheetSession supported range-mutation rejection boundaries", () => {
-  it("keeps merged paste as an atomic no-op and rejects fill/sort without history", () => {
+  it("keeps merged paste as an atomic no-op", () => {
     const { engine, session, sheetId } = createHarness();
     engine.setCellInput(sheetId, 0, 0, "source");
     session.selection.setActiveCell({ row: 0, col: 0 });
@@ -744,23 +526,10 @@ describe("SpreadsheetSession supported range-mutation rejection boundaries", () 
     expect(captureHistoryShape(session)).toEqual({ redo: [], undo: [] });
     expect(session.getState().clipboardMode).toBe("copy");
     expect(session.clipboard.getPayload()).not.toBeNull();
-    session.selection.setRange({ row: 3, col: 3 }, { row: 4, col: 3 });
-    expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(false);
-    const mergedBounds = normalizeBounds({
-      start: { row: 2, col: 3 },
-      end: { row: 5, col: 3 },
-    });
-    expect(session.filters.sortRangeByColumn(mergedBounds, 3, "asc")).toBe(false);
-    expect(session.filters.sortRangeByColor(
-      mergedBounds,
-      3,
-      "bgColor",
-      "#ffffff",
-    )).toBe(false);
     expect(captureDocument(engine, session, [sheetId])).toEqual(before);
   });
 
-  it("rejects PivotTable result paste and fill atomically", () => {
+  it("rejects PivotTable result paste atomically", () => {
     const { engine, session, sheetId } = createHarness();
     [
       ["Region", "Sales"],
@@ -801,76 +570,11 @@ describe("SpreadsheetSession supported range-mutation rejection boundaries", () 
     session.selection.setActiveCell({ row: 8, col: 0 });
     const before = captureDocument(engine, session, [sheetId]);
 
-    expect(session.toolbar.clearSelectedAll()).toMatchObject({
-      ok: false,
-      error: { code: "protectedPivotTableRegion" },
-    });
-    expect(captureDocument(engine, session, [sheetId])).toEqual(before);
 
     expect(session.clipboard.paste()).toMatchObject({
       ok: false,
       error: { code: "protectedPivotTableRegion" },
     });
-    session.selection.setRange({ row: 7, col: 0 }, { row: 8, col: 0 });
-    expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(false);
-    const pivotBounds = normalizeBounds({
-      start: { row: 7, col: 0 },
-      end: { row: 9, col: 1 },
-    });
-    expect(session.filters.sortRangeByColumn(pivotBounds, 0, "asc")).toBe(false);
-    expect(session.filters.sortRangeByColor(
-      pivotBounds,
-      0,
-      "textColor",
-      "#000000",
-    )).toBe(false);
-    expect(captureDocument(engine, session, [sheetId])).toEqual(before);
-  });
-
-  it("rejects sorting a spill footprint without history or spill damage", () => {
-    const { engine, session, sheetId } = createHarness();
-    engine.setCellInput(sheetId, 0, 0, "Value");
-    engine.setCellInput(sheetId, 1, 0, "=SEQUENCE(2,1,10,5)");
-    expect(engine.getCellData(sheetId, 2, 0)?.spill).toMatchObject({
-      kind: "child",
-      anchor: { row: 1, col: 0 },
-    });
-    const bounds = normalizeBounds({
-      start: { row: 0, col: 0 },
-      end: { row: 3, col: 0 },
-    });
-    const before = captureDocument(engine, session, [sheetId]);
-
-    expect(session.filters.sortRangeByColumn(bounds, 0, "asc")).toBe(false);
-    expect(session.filters.sortRangeByColor(
-      bounds,
-      0,
-      "bgColor",
-      "#ffffff",
-    )).toBe(false);
-    expect(captureDocument(engine, session, [sheetId])).toEqual(before);
-  });
-
-  it("does not record invalid filter-target column or color sorts", () => {
-    const { engine, session, sheetId } = createHarness();
-    engine.setCellInput(sheetId, 0, 0, "Value");
-    engine.setCellInput(sheetId, 1, 0, "2");
-    engine.setCellInput(sheetId, 2, 0, "1");
-    const bounds = normalizeBounds({
-      start: { row: 0, col: 0 },
-      end: { row: 2, col: 0 },
-    });
-    expect(engine.applyRangeFilter(sheetId, bounds, {})).toBe(true);
-    const target = { kind: "range", sheetId } as const;
-    const before = captureDocument(engine, session, [sheetId]);
-
-    expect(session.filters.sortFilterTargetByColumn(target, 4, "asc")).toBe(false);
-    expect(session.filters.sortFilterTargetByColor(
-      target,
-      4,
-      "bgColor",
-      "#ffffff",
-    )).toBe(false);
     expect(captureDocument(engine, session, [sheetId])).toEqual(before);
   });
 });

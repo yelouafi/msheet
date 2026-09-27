@@ -155,92 +155,6 @@ function createCutPasteDocument(): SpreadsheetEngine {
   return engine;
 }
 
-function createFillDocument(): SpreadsheetEngine {
-  const { engine, session, sheetId } = createHarness();
-  ["3", "4", "5"].forEach((input, offset) => {
-    engine.setCellInput(sheetId, 8 + offset, 1, input);
-  });
-  engine.setCellInput(sheetId, 8, 0, "=B9*2");
-  engine.formatCells(sheetId, [{ row: 8, col: 0 }], {
-    bgColor: "#fef3c7",
-    bold: true,
-  });
-  applyRedBorder(engine, sheetId, 8, 0);
-  session.selection.setRange({ row: 8, col: 0 }, { row: 10, col: 0 });
-  expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(true);
-
-  engine.setCellInput(sheetId, 8, 3, "TRUE");
-  engine.addBooleanDataValidationRule(sheetId, {
-    allowBlank: true,
-    invalidBehavior: "reject",
-    presentation: { kind: "checkbox" },
-    ranges: [{ start: { row: 8, col: 3 }, end: { row: 8, col: 3 } }],
-  });
-  session.selection.setRange({ row: 8, col: 3 }, { row: 10, col: 3 });
-  expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(true);
-
-  expect(engine.getCellData(sheetId, 9, 0)?.input).toBe("=B10*2");
-  expect(engine.getCellData(sheetId, 10, 0)?.input).toBe("=B11*2");
-  expect(engine.getCellData(sheetId, 10, 0)?.format).toMatchObject({
-    bgColor: "#fef3c7",
-    bold: true,
-  });
-  expect(engine.getDataValidationRule(sheetId, { row: 10, col: 3 })?.presentation)
-    .toEqual({ kind: "checkbox" });
-  return engine;
-}
-
-function createSortDocument(): SpreadsheetEngine {
-  const { engine, session, sheetId } = createHarness();
-  [
-    ["Name", "Qty", "Amount"],
-    ["Bravo", "2", "=B2*10"],
-    ["Alpha", "1", "=B3*10"],
-    ["Charlie", "3", "=B4*10"],
-  ].forEach((inputs, row) => inputs.forEach((input, col) => {
-    engine.setCellInput(sheetId, row, col, input);
-  }));
-  engine.formatCells(sheetId, [{ row: 2, col: 2 }], {
-    bgColor: "#ede9fe",
-    textColor: "#5b21b6",
-  });
-  engine.setCellHyperlink(sheetId, 2, 0, {
-    kind: "external",
-    target: "https://example.com/alpha",
-  });
-  attachCellMetadata(engine, sheetId, 2, 0, {
-    note: { author: "Lin", text: "Alpha row" },
-  });
-  engine.addListDataValidationRule(sheetId, {
-    ranges: [{ start: { row: 1, col: 0 }, end: { row: 3, col: 0 } }],
-    source: { kind: "literal", values: ["Alpha", "Bravo", "Charlie"] },
-  });
-  const table = engine.createTableFromRange(sheetId, {
-    topLeft: { row: 0, col: 0 },
-    bottomRight: { row: 3, col: 2 },
-  }, { name: "MutationTable" });
-  if (!table) throw new Error("Expected the mutation table fixture.");
-  const target = { kind: "table" as const, sheetId, tableId: table.id };
-  expect(session.filters.setFilterTargetColumnCriterion(
-    target,
-    0,
-    { type: "notEquals", value: "Charlie" },
-  )).toBe(true);
-  expect(session.filters.sortFilterTargetByColumn(target, 0, "asc")).toBe(true);
-
-  expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Alpha");
-  expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=B2*10");
-  expect(engine.getCellData(sheetId, 1, 0)?.note).toEqual({
-    author: "Lin",
-    text: "Alpha row",
-  });
-  expect(engine.getTable(table.id)?.filter).toEqual({
-    criteria: { 0: { type: "notEquals", value: "Charlie" } },
-    sort: { kind: "value", col: 0, order: "asc" },
-  });
-  return engine;
-}
-
 function createCellShiftDocument(): SpreadsheetEngine {
   const { engine, session, sheetId } = createHarness();
   engine.setCellInput(sheetId, 0, 0, "10");
@@ -308,8 +222,6 @@ function createCellShiftDocument(): SpreadsheetEngine {
 const MUTATED_DOCUMENTS = [
   ["copy/paste", createCopyPasteDocument],
   ["cut/paste", createCutPasteDocument],
-  ["fill", createFillDocument],
-  ["table sort/filter", createSortDocument],
   ["cell shift", createCellShiftDocument],
 ] as const;
 

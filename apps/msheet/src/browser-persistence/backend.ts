@@ -44,7 +44,8 @@ export class IndexedDbPersistenceBackend implements BrowserPersistenceBackend {
   }
 
   private getDatabase(): Promise<IDBDatabase> {
-    this.databasePromise ??= new Promise<IDBDatabase>((resolve, reject) => {
+    if (this.databasePromise) return this.databasePromise;
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const request = this.factory.open(DATABASE_NAME, DATABASE_VERSION);
       request.onerror = () => reject(
         request.error ?? new Error("Unable to open the workbook database."),
@@ -55,11 +56,21 @@ export class IndexedDbPersistenceBackend implements BrowserPersistenceBackend {
         }
       };
       request.onsuccess = () => {
-        request.result.onversionchange = () => request.result.close();
-        resolve(request.result);
+        const database = request.result;
+        const forget = () => {
+          // A late event from a closed connection must not evict its replacement.
+          if (this.databasePromise === opening) this.databasePromise = null;
+        };
+        database.onversionchange = () => {forget(); database.close();};
+        database.onclose = forget;
+        resolve(database);
       };
     });
-    return this.databasePromise;
+    this.databasePromise = opening;
+    // Keep this attempt shared, but allow a later operation to retry an open
+    // failure. Do not retry transactions automatically or report them as saved.
+    void opening.catch(() => {if (this.databasePromise === opening) this.databasePromise = null;});
+    return opening;
   }
 }
 

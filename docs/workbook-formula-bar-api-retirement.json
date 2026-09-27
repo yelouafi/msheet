@@ -1,0 +1,21 @@
+{
+  "increment": 759,
+  "removedTests": "  it(\"serves the formula bar argument separator from the spreadsheet dialect\", () => {\n    const localized = createHarness(\"fr-FR\").session;\n\n    expect(createHarness(\"en-US\").session.editor.getFormulaArgumentSeparator()).toBe(\",\");\n    expect(localized.editor.getFormulaArgumentSeparator()).toBe(\";\");\n  });\n\n",
+  "sha256": "a2e1a09a9f6e77dce83be7c12521d755694bc2dbd4449462857295f7203c2b98",
+  "replacements": [
+    "packages/session/src/__tests__/workbook-formula-bar.test.ts",
+    "packages/session/src/__tests__/workbook-selection-label-retirement.test.ts",
+    "packages/session/src/__tests__/workbook-localized-edit-retirement.test.ts"
+  ],
+  "coverage": [
+    "Original en-US comma and fr-FR semicolon cases",
+    "Independent function vocabulary and explicit decimal-separator overrides",
+    "Same separator during editing, with unchanged workbook/history",
+    "Guarded current-runtime authored formula, draft, localized input and name-box display coverage from prior migrations"
+  ],
+  "removedApi": [
+    "SpreadsheetEditorSessionApi.getFormulaArgumentSeparator (helper retained privately for legacy editor internals)",
+    "SpreadsheetEditorSessionApi.getFormulaBarDisplayValue and unused implementation"
+  ],
+  "scope": "No current product behavior or performance target changed."
+}

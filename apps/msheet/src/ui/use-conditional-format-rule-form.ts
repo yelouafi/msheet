@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   type ConditionalFormatRuleReadView,
-  type SpreadsheetConditionalFormatPivotScopeReadModel,
+  type ConditionalFormatPivotScopeReadModel,
 } from "./spreadsheet-ui-session";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import { dateInputValueFromDate } from "./conditional-format-operand-input";
@@ -23,7 +23,7 @@ interface UseConditionalFormatRuleFormOptions {
   conditionalFormatSession: ConditionalFormatSessionBridge;
   getCurrentSelectionRangeText: () => string;
   rangeSeparator: string;
-  pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
+  pivotScopeOption: ConditionalFormatPivotScopeReadModel | null;
 }
 
 export function useConditionalFormatRuleForm({

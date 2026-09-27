@@ -1,10 +1,13 @@
-import { ownData, type Immutable } from "./owned-data";
+import { createOwnedArrayBuilder, ownData, type Immutable } from "./owned-data";
 import { assertIndex, changeNumeric, findNumeric, numericEntries, numericEntriesInRange, type NumericChange, type NumericTree } from "./numeric-tree";
 
 export type CellStore<Value> = NumericTree<NumericTree<Value>>;
 export type CellPresence<Value> =
   | { readonly present: false }
   | { readonly present: true; readonly value: Immutable<Value> };
+// Absence has no coordinate or value payload. Share its owned representation
+// across reads and effects instead of capturing one object per empty cell.
+const absent = ownData({present: false as const});
 export interface CellChange<Value> {
   readonly row: number;
   readonly col: number;
@@ -17,7 +20,7 @@ export function readStoredCell<Value>(cells: CellStore<Value>, row: number, col:
   assertIndex(col);
   const rows = findNumeric(cells, row);
   const cell = rows ? findNumeric<Value>(rows.value as NumericTree<Value>, col) : null;
-  return cell ? { present: true, value: cell.value } : { present: false };
+  return cell ? { present: true, value: cell.value } : absent;
 }
 
 export function* storedCells<Value>(cells: CellStore<Value>): Generator<readonly [number, number, Immutable<Value>]> {
@@ -68,7 +71,7 @@ export class CellEditor<Value> {
 
   delete(row: number, col: number): void {
     this.#check(row, col);
-    this.#record(row, col, { present: false });
+    this.#record(row, col, absent);
   }
 
   finish(): { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] } {
@@ -97,11 +100,11 @@ export class CellEditor<Value> {
     return (function* () {
       let work = 0;
       const byRow = new Map<number, NumericChange<Value>[]>();
-      const captured: CellChange<Value>[] = [];
+      const captured = createOwnedArrayBuilder<CellChange<Value>>();
       for (const pending of changes.values()) {
         if (++work % 128 === 0) yield;
-        const change = captureChanges ? ownData(pending) as CellChange<Value> : pending;
-        if (captureChanges) captured.push(change);
+        const change = pending;
+        if (captureChanges) captured.append(change);
         let row = byRow.get(change.row);
         if (!row) { row = []; byRow.set(change.row, row); }
         row.push(change.after.present
@@ -117,7 +120,7 @@ export class CellEditor<Value> {
       }
       return ownData({
         cells: changeNumeric(base, rows),
-        changes: captured,
+        changes: captured.finish(),
       }) as { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] };
     })();
   }

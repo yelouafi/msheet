@@ -1,0 +1,27 @@
+{
+  "increment": 671,
+  "source": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+  "sourceSha256": "46aef71275ab780b764dc03b01b030f24030833ef2d21d157dd07b666bc7b197",
+  "replacement": "packages/session/src/__tests__/workbook-special-selection.test.ts",
+  "cases": [
+    {
+      "title": "goes to special cell predicates within the selected range",
+      "sourceSha256": "cea5a7e796bf8b9976398f5a33da42c6a44e00df65335780ca57b8ab9f7935e3",
+      "source": "  it(\"goes to special cell predicates within the selected range\", () => {\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"10\");\n    engine.setCellInput(sheetId, 0, 1, \"=A1+5\");\n    engine.setCellInput(sheetId, 0, 2, \"=UNKNOWN()\");\n    engine.setCellInput(sheetId, 1, 1, \"text\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 2 });\n\n    expect(session.goTo.goToSpecial(\"blanks\")).toMatchObject({\n      ok: true,\n      target: {\n        kind: \"special\",\n        label: \"Blanks\",\n        ranges: [\n          { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },\n          { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },\n        ],\n      },\n    });\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 1, col: 0 },\n      ranges: [\n        { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },\n        { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },\n      ],\n    });\n    expect(session.goTo.getRecentTargets()).toEqual([]);\n  });\n"
+    },
+    {
+      "title": "uses the used range for special predicates when only one cell is selected",
+      "sourceSha256": "71c4133ed7dac055f19ef51aa696c82faac49758223799631d0e84ea563684e5",
+      "source": "  it(\"uses the used range for special predicates when only one cell is selected\", () => {\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"10\");\n    engine.setCellInput(sheetId, 0, 1, \"=A1+5\");\n    engine.setCellInput(sheetId, 4, 4, \"Local\");\n    engine.setCellInput(sheetId, 4, 5, \"Region\");\n    session.selection.setActiveCell({ row: 4, col: 4 });\n\n    expect(session.goTo.goToSpecial(\"formulas\")).toMatchObject({\n      ok: true,\n      target: {\n        kind: \"special\",\n        label: \"Formulas\",\n        ranges: [\n          { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },\n        ],\n      },\n    });\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 0, col: 1 },\n      ranges: [\n        { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },\n      ],\n    });\n  });\n"
+    },
+    {
+      "title": "filters special constants and formulas by Excel value subtype",
+      "sourceSha256": "521a3c5c5bd2629fb915f61dcacae888c1e7448a7352aee1ba52e6d462bdc6bd",
+      "source": "  it(\"filters special constants and formulas by Excel value subtype\", () => {\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"10\");\n    engine.setCellInput(sheetId, 0, 1, \"text\");\n    engine.setCellInput(sheetId, 0, 2, \"=A1+5\");\n    engine.setCellInput(sheetId, 0, 3, \"=UNKNOWN()\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 3 });\n\n    expect(session.goTo.goToSpecial(\"constants\", { valueTypes: [\"text\"] })).toMatchObject({\n      ok: true,\n      target: {\n        kind: \"special\",\n        ranges: [\n          { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },\n        ],\n      },\n    });\n\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 3 });\n    expect(session.goTo.goToSpecial(\"formulas\", { valueTypes: [\"errors\"] })).toMatchObject({\n      ok: true,\n      target: {\n        kind: \"special\",\n        ranges: [\n          { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },\n        ],\n      },\n    });\n  });\n"
+    }
+  ],
+  "notes": [
+    "Retires only three migrated predicate tests. Legacy Go To implementation and its other tests remain until their consumers are migrated.",
+    "Replacement asserts authoritative selection, workbook/history identity and unchanged recent targets. Legacy target display labels are not part of the new selectCellsByKind result."
+  ]
+}

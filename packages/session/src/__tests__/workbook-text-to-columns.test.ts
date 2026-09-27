@@ -1,6 +1,8 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
+vi.mock("@msheet/workbook", () => {throw Error("Text to Columns must not load the legacy engine");});
+vi.mock("../SpreadsheetSession", () => {throw Error("Text to Columns must use the current session");});
 import {createWorkbookSession} from "../workbook-session";
-import {getWorkbookTextToColumnsReadModel as read, prepareWorkbookTextToColumns, type WorkbookTextToColumnsCommand} from "../workbook-text-to-columns";
+import {getWorkbookTextToColumnsReadModel as read, getWorkbookTextToColumnsAvailability, prepareWorkbookTextToColumns, type WorkbookTextToColumnsCommand} from "../workbook-text-to-columns";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 const sheetId = "sheet-1";
 const select = (session: ReturnType<typeof createWorkbookSession>, start = {row: 0, col: 0}, end = start) => session.select(sheetId, {activeCell: start, ranges: [{start, end}]});
@@ -14,6 +16,9 @@ it("previews quoted columns and commits one undoable document and selection chan
   const session = await fixture();
   try {
     const before = session.snapshot(), model = read(before);
+    expect(getWorkbookTextToColumnsAvailability(before)).toBe(true);
+    expect(model.input).toEqual({allowOverwrite: false, delimiter: ",", quote: "double", destination: {anchor: "A1", sheetId}});
+    expect(model.destinationRange).toEqual({start: {row: 0, col: 0}, end: {row: 1, col: 2}});
     expect(model).toMatchObject({canApply: true, sourceRangeLabel: "A1:A2", destinationRangeLabel: "Sheet1!A1:C2", overwriteCount: 0,
       preview: {rowCount: 2, columnCount: 3, rows: [["Tea", "Rabat, Morocco", "12"], ["Coffee", "Casablanca", "8"]]}});
     expect((await session.execute(model.command!)).status).toBe("committed");
@@ -35,12 +40,18 @@ it("requires overwrite permission, preserves formatting, and rejects stale comma
     expect(read(session.snapshot())).toMatchObject({canApply: false, errorCode: "overwriteRequired", overwriteCount: 1, overwriteFirstCellLabel: "B1"});
     const allowed = read(session.snapshot(), {allowOverwrite: true}).command!;
     const denied: WorkbookTextToColumnsCommand = {...allowed, input: {...allowed.input, allowOverwrite: false}};
-    const before = session.snapshot().workbook;
+    const before = session.snapshot();
     expect(await session.execute(denied)).toMatchObject({status: "rejected", code: "overwriteRequired"});
-    expect(session.snapshot().workbook).toBe(before);
+    expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
     expect((await session.execute(allowed)).status).toBe("committed");
     expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 1})).toMatchObject({value: {kind: "number", value: 12}, format: {bold: true, bgColor: "#ffee88"}});
+    const after = session.snapshot();
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    expect(after.selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 0, col: 1}}]);
+    expect(after.workbook.cell(sheetId, {row: 0, col: 0})?.value).toBe("Tea");
     expect(await session.execute(allowed)).toMatchObject({status: "rejected", code: "staleRevision"});
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
   } finally {session.dispose();}
 });
 it("writes across sheets, clears missing fields, and recalculates output references", async () => {
@@ -48,10 +59,15 @@ it("writes across sheets, clears missing fields, and recalculates output referen
   try {
     await session.execute({kind: "sheet.create", name: "Output"});
     await session.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: 2, col: 3, input: "stale"}, {row: 3, col: 3, input: "stale too"}, {row: 0, col: 0, input: "=SUM(B3:D4)"}]});
-    const model = read(session.snapshot(), {delimiter: "|", allowOverwrite: true, destination: {sheetId: "sheet-2", anchor: "$B$3"}});
+    const model = read(session.snapshot(), {delimiter: "|", quote: "none", allowOverwrite: true, destination: {sheetId: "sheet-2", anchor: "$B$3"}});
     expect((await session.execute(model.command!)).status).toBe("committed");
     const after = session.snapshot();
+    expect(model.preview.rows).toEqual([["2", "3", "4"], ["5", "6"]]);
     expect(after.activeSheetId).toBe("sheet-2");
+    expect(after.selection).toEqual({activeCell: {row: 2, col: 1}, ranges: [{start: {row: 2, col: 1}, end: {row: 3, col: 3}}]});
+    for (const [row, col, value] of [[2, 1, 2], [2, 3, 4], [3, 1, 5], [3, 2, 6]])
+      expect(after.workbook.cell("sheet-2", {row, col})?.value).toEqual({kind: "number", value});
+    expect(after.workbook.sheets.find(sheet => sheet.id === "sheet-2")).toMatchObject({rows: 4, columns: 4});
     expect(after.workbook.cell("sheet-2", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 20});
     expect(after.workbook.cell("sheet-2", {row: 3, col: 3})).toBeUndefined();
   } finally {session.dispose();}
@@ -74,7 +90,13 @@ it("rejects merged sources, malformed text, invalid destinations, and blank spil
     expect(read(session.snapshot(), {destination: {sheetId, anchor: "B3"}})).toMatchObject({errorCode: "unterminatedQuote", errorRowLabel: "A1", destinationRangeLabel: "Sheet1!B3"});
     expect(read(session.snapshot(), {destination: {sheetId, anchor: "bad"}})).toMatchObject({errorCode: "invalidDestination"});
     await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: ","}, {row: 0, col: 2, input: "=SEQUENCE(1,2,10,5)"}]});
-    expect(read(session.snapshot(), {allowOverwrite: true, destination: {sheetId, anchor: "D1"}})).toMatchObject({errorCode: "spillChildDestination"});
+    const before = session.snapshot(), input = {delimiter: ",", quote: "double" as const, allowOverwrite: true, destination: {sheetId, anchor: "D1"}};
+    expect(read(before, input)).toMatchObject({canApply: false, command: null, errorCode: "spillChildDestination", overwriteCount: 1});
+    expect(await session.execute({kind: "session.textToColumns", expectedRevision: before.workbook.revision,
+      source: {sheetId, range: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}}, input})).toMatchObject({status: "rejected", code: "spillChildDestination"});
+    expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 2})?.input).toBe("=SEQUENCE(1,2,10,5)");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 3})).toMatchObject({value: {kind: "number", value: 15}, spill: {kind: "child", anchor: {row: 0, col: 2}}});
     await session.execute({kind: "cells.merge", sheetId, range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, mode: "all", coveredContent: "reject"});
     expect(read(session.snapshot())).toMatchObject({errorCode: "mergedCells"});
   } finally {session.dispose();}
@@ -126,5 +148,36 @@ it("retains the captured revision in concrete writes so delayed preparation cann
     const changed = session.snapshot().workbook;
     expect(await session.execute(prepared.operation)).toMatchObject({status: "rejected", code: "staleRevision"});
     expect(session.snapshot().workbook).toBe(changed);
+  } finally {session.dispose();}
+});
+
+
+it("rejects invalid source and delimiter states and anchors parse errors to the requested sheet", async () => {
+  const session = await fixture(["a,b"]);
+  try {
+    select(session, {row: 0, col: 0}, {row: 0, col: 1});
+    expect(read(session.snapshot()).errorCode).toBe("multipleColumns");
+    select(session); expect(read(session.snapshot(), {delimiter: ""}).errorCode).toBe("invalidDelimiter");
+    expect(read(session.snapshot(), {delimiter: '"'}).errorCode).toBe("delimiterMatchesQuote");
+    await session.execute({kind: "sheet.create", name: "Output"});
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: '"a,b'}]});
+    expect(read(session.snapshot(), {destination: {sheetId: "sheet-2", anchor: "B3"}})).toMatchObject({canApply: false,
+      destinationRange: {start: {row: 2, col: 1}, end: {row: 2, col: 1}}, destinationRangeLabel: "Output!B3", errorCode: "unterminatedQuote", errorRowLabel: "A1"});
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "a,b"}]});
+    await session.execute({kind: "workbook.ensureGrid", rows: 3, cols: 3});
+    expect((await session.execute({kind: "cells.merge", sheetId, range: {start: {row: 2, col: 1}, end: {row: 2, col: 2}}, mode: "all", coveredContent: "reject"})).status).toBe("committed");
+    expect(read(session.snapshot(), {destination: {sheetId, anchor: "B3"}}).errorCode).toBe("mergedCells");
+  } finally {session.dispose();}
+});
+it("bounds source rows before both preview and command execution", async () => {
+  const session = createWorkbookSession({rows: 10_001, cols: 2}, () => {});
+  try {
+    await session.pasteText("a,b"); select(session, {row: 0, col: 0}, {row: 10_000, col: 0});
+    const before = session.snapshot();
+    expect(getWorkbookTextToColumnsAvailability(before)).toBe(false);
+    expect(read(before)).toMatchObject({canApply: false, command: null, errorCode: "sourceTooLarge"});
+    expect(await session.execute({kind: "session.textToColumns", expectedRevision: before.workbook.revision,
+      source: {sheetId, range: before.selection.ranges[0]}, input: {delimiter: ",", quote: "double", allowOverwrite: false, destination: {sheetId, anchor: "A1"}}})).toMatchObject({status: "rejected", code: "sourceTooLarge"});
+    expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
   } finally {session.dispose();}
 });

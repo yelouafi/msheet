@@ -5,6 +5,58 @@ import { createWorkbookGridWindowInput } from "../workbook-grid-window";
 import { buildGridRenderTransaction } from "../transaction";
 const sheetId = "sheet-1";
 
+it("owns window defaults and forwards explicit viewport options without replacing sheet dimensions", () => {
+  const session = createWorkbookSession({rows: 5, cols: 7}, () => {});
+  const snapshot = session.snapshot();
+  const defaults = createWorkbookGridWindowInput(snapshot);
+  expect(defaults).toMatchObject({activeSheetId: sheetId, rows: 5, cols: 7,
+    chrome: {rowHeaderWidth: 50, columnHeaderHeight: 24}, overscan: {x: 240, y: 96}});
+  const chrome = {rowHeaderWidth: 60, columnHeaderHeight: 30};
+  const overscan = {x: 120, y: 48};
+  const splitPane = {preference: {horizontalRatio: 0.5, verticalRatio: 0.5}};
+  const onViewportChange = () => {};
+  const input = createWorkbookGridWindowInput(snapshot, {chrome, overscan, splitPane, splitPaneSheetId: sheetId, onViewportChange});
+  expect(input).toMatchObject({activeSheetId: sheetId, rows: 5, cols: 7, chrome, overscan, splitPane, splitPaneSheetId: sheetId});
+  expect(input.onViewportChange).toBe(onViewportChange);
+  expect(input.layout).toBe(defaults.layout);
+  session.dispose();
+});
+
+it("refreshes exact layout boundaries after dimension changes while preserving captured geometry", async () => {
+  const session = createWorkbookSession({rows: 3, cols: 3}, () => {});
+  await session.execute({kind: "workbook.batch", commands: [
+    {kind: "sheet.setDimensions", sheetId, axis: "column", writes: [{index: 1, size: 150}]},
+    {kind: "sheet.setDimensions", sheetId, axis: "row", writes: [{index: 2, size: 40}]},
+  ]});
+  const captured = session.snapshot();
+  const first = createWorkbookGridWindowInput(captured).layout;
+  expect(first.columnBoundaries).toEqual([0, 100, 250, 350]);
+  expect(first.rowBoundaries).toEqual([0, 24, 48, 88]);
+  expect(createWorkbookGridWindowInput(captured).layout).toBe(first);
+  expect((await session.execute({kind: "sheet.setDimensions", sheetId, axis: "column", writes: [{index: 1, size: 180}]})).status).toBe("committed");
+  expect(createWorkbookGridWindowInput(session.snapshot()).layout.columnBoundaries).toEqual([0, 100, 280, 380]);
+  expect(createWorkbookGridWindowInput(captured).layout).toBe(first);
+  expect(first.columnBoundaries).toEqual([0, 100, 250, 350]);
+  session.dispose();
+});
+
+it("scales exact session dimensions and restores unzoomed geometry", async () => {
+  const session = createWorkbookSession({rows: 2, cols: 2}, () => {});
+  await session.execute({kind: "workbook.batch", commands: [
+    {kind: "sheet.setDimensions", sheetId, axis: "column", writes: [{index: 1, size: 150}]},
+    {kind: "sheet.setDimensions", sheetId, axis: "row", writes: [{index: 1, size: 40}]},
+  ]});
+  const captured = session.snapshot();
+  const zoomed = createWorkbookGridWindowInput(captured, {zoom: 1.5}).layout;
+  expect(zoomed.columnBoundaries).toEqual([0, 150, 375]);
+  expect(zoomed.rowBoundaries).toEqual([0, 36, 96]);
+  const reset = createWorkbookGridWindowInput(captured, {zoom: 1}).layout;
+  expect(reset.columnBoundaries).toEqual([0, 100, 250]);
+  expect(reset.rowBoundaries).toEqual([0, 24, 64]);
+  expect(zoomed.columnBoundaries).toEqual([0, 150, 375]);
+  session.dispose();
+});
+
 it("builds zoomed layout and frozen panes from one captured replacement session version", async () => {
   const session = createWorkbookSession({rows: 5, cols: 4}, () => {});
   expect((await session.execute({kind: "workbook.batch", commands: [

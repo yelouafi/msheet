@@ -1,28 +1,23 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type {
-  SpreadsheetHyperlinkAuthoringDraft,
-  SpreadsheetHyperlinkErrorCode,
-  SpreadsheetHyperlinkTargetKind,
+  HyperlinkAuthoringDraft,
+  HyperlinkErrorCode,
+  HyperlinkTargetKind,
 } from "./spreadsheet-ui-session";
-import type {WorkbookHyperlinkCommand, SpreadsheetHyperlinkAuthoringReadModel, SpreadsheetHyperlinkCommand} from "./spreadsheet-ui-session";
+import type {WorkbookHyperlinkCommand, WorkbookHyperlinkReadModel} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
-type HyperlinkCommand = WorkbookHyperlinkCommand | SpreadsheetHyperlinkCommand;
-interface HyperlinkDialogViewProps<C extends HyperlinkCommand> {
+interface HyperlinkDialogViewProps {
   onClose(): void;
   returnFocusToGrid(): void;
   displayLanguage?: DisplayLanguageSetting;
-  draft: SpreadsheetHyperlinkAuthoringDraft;
-  setDraft: React.Dispatch<React.SetStateAction<SpreadsheetHyperlinkAuthoringDraft>>;
-  model: Omit<SpreadsheetHyperlinkAuthoringReadModel, "command" | "removeCommand" | "activateCommand" | "sheets" | "namedRangeNames"> & {
-    readonly command: C | null; readonly removeCommand?: C;
-    readonly sheets: readonly {readonly id: string; readonly name: string}[];
-    readonly namedRangeNames: readonly string[];
-  };
-  dispatch(command: C): {ok: true} | {ok: false; code: SpreadsheetHyperlinkErrorCode} | Promise<{ok: true} | {ok: false; code: SpreadsheetHyperlinkErrorCode}>;
+  draft: HyperlinkAuthoringDraft;
+  setDraft: React.Dispatch<React.SetStateAction<HyperlinkAuthoringDraft>>;
+  model: WorkbookHyperlinkReadModel;
+  dispatch(command: WorkbookHyperlinkCommand): {ok: true} | {ok: false; code: HyperlinkErrorCode} | Promise<{ok: true} | {ok: false; code: HyperlinkErrorCode}>;
 }
 
-const ERROR_KEYS: Record<SpreadsheetHyperlinkErrorCode, UiMessageKey> = {
+const ERROR_KEYS: Record<HyperlinkErrorCode, UiMessageKey> = {
   alreadyExists: "hyperlink.error.writeRejected",
   editing: "hyperlink.error.editing",
   invalidEmail: "hyperlink.error.invalidEmail",
@@ -37,7 +32,7 @@ const ERROR_KEYS: Record<SpreadsheetHyperlinkErrorCode, UiMessageKey> = {
   writeRejected: "hyperlink.error.writeRejected",
 };
 
-const TARGET_LABEL_KEYS: Record<SpreadsheetHyperlinkTargetKind, UiMessageKey> = {
+const TARGET_LABEL_KEYS: Record<HyperlinkTargetKind, UiMessageKey> = {
   url: "hyperlink.target.url",
   email: "hyperlink.target.email",
   sheet: "hyperlink.target.sheet",
@@ -45,11 +40,11 @@ const TARGET_LABEL_KEYS: Record<SpreadsheetHyperlinkTargetKind, UiMessageKey> = 
   namedRange: "hyperlink.target.namedRange",
 };
 
-export function HyperlinkDialogView<C extends HyperlinkCommand>({onClose, returnFocusToGrid, draft, setDraft, model, dispatch, displayLanguage}: HyperlinkDialogViewProps<C>) {
+export function HyperlinkDialogView({onClose, returnFocusToGrid, draft, setDraft, model, dispatch, displayLanguage}: HyperlinkDialogViewProps) {
   const {t} = getUiStrings(displayLanguage);
   const titleId = useId();
   const firstControlRef = useRef<HTMLSelectElement>(null);
-  const [executionError, setExecutionError] = useState<SpreadsheetHyperlinkErrorCode | null>(null);
+  const [executionError, setExecutionError] = useState<HyperlinkErrorCode | null>(null);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
 
@@ -69,12 +64,12 @@ export function HyperlinkDialogView<C extends HyperlinkCommand>({onClose, return
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [closeDialog]);
 
-  const updateDraft = (partial: Partial<SpreadsheetHyperlinkAuthoringDraft>) => {
+  const updateDraft = (partial: Partial<HyperlinkAuthoringDraft>) => {
     setExecutionError(null);
     setDraft((current) => ({ ...current, ...partial }));
   };
 
-  const changeTargetKind = (targetKind: SpreadsheetHyperlinkTargetKind) => {
+  const changeTargetKind = (targetKind: HyperlinkTargetKind) => {
     updateDraft({
       targetKind,
       targetText: targetKind === "range"
@@ -86,7 +81,7 @@ export function HyperlinkDialogView<C extends HyperlinkCommand>({onClose, return
     });
   };
 
-  const execute = async (command: C | null | undefined) => {
+  const execute = async (command: WorkbookHyperlinkCommand | null | undefined) => {
     if (!command || pendingRef.current) return;
     pendingRef.current = true; setPending(true);
     try {
@@ -129,9 +124,9 @@ export function HyperlinkDialogView<C extends HyperlinkCommand>({onClose, return
             data-testid="hyperlink-target-kind"
             className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-2 text-[13px]"
             value={draft.targetKind}
-            onChange={(event) => changeTargetKind(event.target.value as SpreadsheetHyperlinkTargetKind)}
+            onChange={(event) => changeTargetKind(event.target.value as HyperlinkTargetKind)}
           >
-            {(Object.keys(TARGET_LABEL_KEYS) as SpreadsheetHyperlinkTargetKind[]).map((kind) => (
+            {(Object.keys(TARGET_LABEL_KEYS) as HyperlinkTargetKind[]).map((kind) => (
               <option key={kind} value={kind}>{t(TARGET_LABEL_KEYS[kind])}</option>
             ))}
           </select>

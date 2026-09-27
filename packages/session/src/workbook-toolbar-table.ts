@@ -24,20 +24,36 @@ export function getWorkbookToolbarTableReadModel(snapshot: WorkbookSessionSnapsh
     option("firstColumn", "firstColumn"), option("lastColumn", "lastColumn"),
     option("filterButton", "showFilterButtons", activeTable.hasHeaders && style.showHeaderRow),
   ];
-  const column = snapshot.selection.activeCell.col - normalizeBounds(activeTable.range).topLeft.col;
+  const bounds = normalizeBounds(activeTable.range);
+  const singleRange = snapshot.selection.ranges.length === 1;
+  const selection = normalizeBounds(snapshot.selection.ranges[0] ?? {
+    start: snapshot.selection.activeCell, end: snapshot.selection.activeCell,
+  });
+  const firstColumn = Math.max(bounds.topLeft.col, selection.topLeft.col);
+  const lastColumn = Math.min(bounds.bottomRight.col, selection.bottomRight.col);
+  const column = firstColumn - bounds.topLeft.col;
+  const columnCount = Math.max(0, lastColumn - firstColumn + 1);
   const columnEdits = ([{id: "insertBefore", operation: "insert", index: column},
-    {id: "insertAfter", operation: "insert", index: column + 1}, {id: "delete", operation: "delete", index: column}] as const)
-    .map(option => ({id: option.id, enabled: enabled && (option.operation !== "delete" || activeTable.columns.length > 1),
-      command: {kind: "session.spliceTableColumns" as const, tableId, operation: option.operation, index: option.index, count: 1, expectedRevision: snapshot.workbook.revision}}));
-  const bounds = normalizeBounds(activeTable.range), bodyStart = bounds.topLeft.row + (activeTable.hasHeaders ? 1 : 0);
+    {id: "insertAfter", operation: "insert", index: column + columnCount}, {id: "delete", operation: "delete", index: column}] as const)
+    .map(option => ({id: option.id, enabled: enabled && singleRange && columnCount > 0
+      && (option.operation !== "delete" || columnCount < activeTable.columns.length),
+      command: {kind: "session.spliceTableColumns" as const, tableId, operation: option.operation, index: option.index, count: columnCount, expectedRevision: snapshot.workbook.revision}}));
+  const bodyStart = bounds.topLeft.row + (activeTable.hasHeaders ? 1 : 0);
   const bodyRows = Math.max(0, bounds.bottomRight.row - bodyStart + 1 - (activeTable.showTotals ? 1 : 0));
-  const bodyIndex = snapshot.selection.activeCell.row - bodyStart;
+  const activeBodyIndex = snapshot.selection.activeCell.row - bodyStart;
+  const activeInBody = activeBodyIndex >= 0 && activeBodyIndex < bodyRows;
+  const firstRow = Math.max(bodyStart, selection.topLeft.row);
+  const lastRow = Math.min(bodyStart + bodyRows - 1, selection.bottomRight.row);
+  // Header/totals cells retain their nearest insertion boundary. Body edits
+  // cover the selected rows, clipped to exclude headers and totals.
+  const bodyIndex = activeInBody ? firstRow - bodyStart : activeBodyIndex;
+  const rowCount = activeInBody ? Math.max(0, lastRow - firstRow + 1) : 1;
   const rowEdits = ([{id: "insertBefore", operation: "insert", index: Math.max(0, Math.min(bodyRows, bodyIndex))},
-    {id: "insertAfter", operation: "insert", index: Math.max(0, Math.min(bodyRows, bodyIndex + 1))},
+    {id: "insertAfter", operation: "insert", index: Math.max(0, Math.min(bodyRows, bodyIndex + rowCount))},
     {id: "delete", operation: "delete", index: bodyIndex}] as const)
-    .map(option => ({id: option.id, enabled: enabled && (option.operation !== "delete"
-      || bodyIndex >= 0 && bodyIndex < bodyRows && (bodyRows > 1 || activeTable.hasHeaders || !!activeTable.showTotals)),
-      command: {kind: "session.spliceTableRows" as const, tableId, operation: option.operation, index: option.index, count: 1, expectedRevision: snapshot.workbook.revision}}));
+    .map(option => ({id: option.id, enabled: enabled && singleRange && rowCount > 0 && (option.operation !== "delete"
+      || activeInBody && (bodyRows > rowCount || activeTable.hasHeaders || !!activeTable.showTotals)),
+      command: {kind: "session.spliceTableRows" as const, tableId, operation: option.operation, index: option.index, count: rowCount, expectedRevision: snapshot.workbook.revision}}));
   return ownData({activeTable, enabled, columnEdits, rowEdits, convertToRangeCommand: {kind: "table.delete" as const, tableIds: [tableId]}, styleOptions: {options}});
 }
 

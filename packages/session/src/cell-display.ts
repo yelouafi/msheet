@@ -302,7 +302,7 @@ export function isCellErrorValue(cell: DeepReadonly<CellData> | undefined): bool
 }
 
 export function getCellDisplayTextAlign(
-  cell: DeepReadonly<CellData> | undefined,
+  cell: DeepReadonly<Pick<CellData, "input" | "value" | "format">> | undefined,
 ): "left" | "center" | "right" {
   if (cell?.format?.align) return cell.format.align;
   if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";

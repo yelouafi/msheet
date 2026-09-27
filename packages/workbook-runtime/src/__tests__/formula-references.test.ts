@@ -32,3 +32,21 @@ it("handles full-sheet draft references and propagates exhausted resolver budget
   expect(() => limited.formulaReferences(sheetId, cell, "='LongName'!Missing")).toThrow(CalculationLimitError);
   expect(limited.formulaReferences(sheetId, cell, "=A1")).toHaveLength(1);
 });
+it("clips structured highlights to visible table bounds without changing calculation semantics",async()=>{
+  const runtime=createWorkbookRuntime({rows:10,cols:5},error=>{throw error;});
+  try {
+    await runtime.execute({kind:"cells.write",sheetId,writes:[{row:0,col:0,input:"Qty"},{row:1,col:0,input:"3"},{row:2,col:0,input:"7"}]});
+    await runtime.execute({kind:"table.create",sheetId,name:"SalesData",start:cell,end:{row:2,col:0}});
+    const shown=runtime.snapshot();
+    expect(shown.formulaReferences(sheetId,cell,"=SalesData[#Headers]")).toHaveLength(1);
+    await runtime.execute({kind:"table.setStyle",tableId:"table-1",options:{showHeaderRow:false}});
+    const hidden=runtime.snapshot();
+    expect(hidden.formulaReferences(sheetId,cell,"=[Qty]")).toEqual([]);
+    expect(hidden.formulaReferences(sheetId,{row:1,col:0},"=SalesData[#All]+SalesData[#Headers]")).toMatchObject([{label:"SalesData[#All]",cells:[{row:1,col:0},{row:2,col:0}]}]);
+    expect(hidden.formulaReferences(sheetId,{row:1,col:0},"=SalesData[#Headers]")).toEqual([]);
+    expect(hidden.formulaReferences(sheetId,{row:1,col:0},"=[@Qty]")[0].cells).toEqual([{row:1,col:0},{row:1,col:0}]);
+    await runtime.execute({kind:"cells.write",sheetId,writes:[{row:5,col:2,input:"=SalesData[[#Headers],[Qty]]"}]});
+    expect(runtime.snapshot().cell(sheetId,{row:5,col:2})?.value).toBe("Qty");
+    expect(shown.formulaReferences(sheetId,cell,"=SalesData[#Headers]")).toHaveLength(1);
+  }finally{runtime.dispose();}
+});

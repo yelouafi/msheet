@@ -33,6 +33,28 @@ describe("current workspace command entry points", () => {
   const clipboardOverlay = () => ({hasClipboard: session.snapshot().clipboard !== null, mode: session.snapshot().clipboard?.mode, visible: session.snapshot().clipboardOverlayVisible});
   const rightClickCell = (container: HTMLElement, row: number, col: number) => fireEvent.contextMenu(getGrid(container), {clientX: 60 + col * 100, clientY: 34 + row * 24});
   const rightClickRowHeader = (container: HTMLElement, row: number) => fireEvent.contextMenu(getGrid(container), {clientX: 10, clientY: 34 + row * 24});
+  it("starts an editable AutoSum preview from Alt+= and keeps it out of the workbook until commit", async () => {
+    await setCellInput(0, 0, "10"); await setCellInput(1, 0, "20"); setActiveCell({row: 2, col: 0});
+    const before = session.snapshot(), {container} = mount();
+    expect(fireEvent.keyDown(getGrid(container), {key: "≠", code: "Equal", altKey: true})).toBe(false);
+    await waitFor(() => expect(session.snapshot().editing?.input).toBe("=SUM(A1:A2)"));
+    expect(session.snapshot().selection).toEqual(before.selection);
+    expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
+    expect(getCellData("sheet-1", 2, 0)).toBeUndefined();
+    expect(controller.getState().keyboardTarget).toBe("editor");
+    const formulaBar = getFormulaBarInput(container);
+    fireEvent.change(formulaBar, {target: {value: "=COUNT(A1:A2)"}});
+    fireEvent.keyDown(formulaBar, {key: "Enter"});
+    await waitFor(() => expect(getCellData("sheet-1", 2, 0)?.input).toBe("=COUNT(A1:A2)"));
+    expect(unwrapCellValue(getCellData("sheet-1", 2, 0)?.value ?? null)).toBe(2);
+    expect(controller.getState().keyboardTarget).toBe("grid");
+  });
+  it("routes formatting shortcuts through the session while in grid mode", async () => {
+    await setCellInput(0, 0, "text"); const {container} = mount();
+    expect(fireEvent.keyDown(getGrid(container), {key: "u", ctrlKey: true})).toBe(false);
+    await waitFor(() => expect(getCellData("sheet-1", 0, 0)?.format?.underline).toBe(true));
+    expect(controller.getState().keyboardTarget).toBe("grid");
+  });
   it("trims whitespace through one shared cleanup command without changing formulas", async () => {
     const user = userEvent.setup();
     const { container } = mount();

@@ -1,0 +1,51 @@
+{
+  "increment": 686,
+  "scope": "Retire chart reference/highlight React fallback; current semantic referenceCommands become required.",
+  "files": [
+    {
+      "file": "apps/msheet/src/ui/ChartEditorPanelView.tsx",
+      "oldSha256": "7ce6709ec31676a73bea8ba770dccd681079549e3a723e6d792c894a38025292",
+      "newSha256": "cd6e9734232f139dd62014e51a643bea1b6e2961aefd4b44657b79815afe2d3f",
+      "oldLines": 1800,
+      "newLines": 1570
+    },
+    {
+      "file": "apps/msheet/src/ui/chart-editor-panel-model.ts",
+      "oldSha256": "cd0d7578afb85eb4ceddd93a695321a8d549a47ac45ae49d482a60b64e11e3b1",
+      "newSha256": "fc6189d9ec905f64faa42f2900575cbb76ace557bf8cb18546e4ba6f062bedbb",
+      "oldLines": 20,
+      "newLines": 20
+    },
+    {
+      "file": "apps/msheet/src/ui/chart-editor-contract.ts",
+      "oldSha256": "490e43b5c54397fcc65fccc0e3ddab74e259f8daf0ea6a8c5ca7d3ce1fde70d9",
+      "newSha256": "54724a02504424e421068d11ab3dec4fe97c0edca878f3a715ac85b48df2d4db",
+      "oldLines": 112,
+      "newLines": 104
+    },
+    {
+      "file": "packages/session/src/workbook-chart-editor.ts",
+      "oldSha256": "860db8d9d4fe84b3388adc262a64ffe0e127180c3b21c944446bcf9fd08d6c80",
+      "newSha256": "cb322862942e9d0366a7f608c15d62f7f7fa009b9a97a6b44056cda906f1f6a7",
+      "oldLines": 194,
+      "newLines": 191
+    },
+    {
+      "file": "apps/msheet/src/ui/__tests__/ChartEditorPanelView.dom.test.tsx",
+      "oldSha256": "395cc90d0d53ed8dab3d397b6dcb85c134d96780080f59c6813c6e011acdf432",
+      "newSha256": "2a7052a112167bd815107a3f93a60fd9ea82ba98b1594849b4a559f7bc82eade",
+      "oldLines": 207,
+      "newLines": 209
+    }
+  ],
+  "contracts": [
+    "Current semantic reference submission is required; no React parsing/validation fallback.",
+    "Highlight requests carry chart identity and draft text/target; current session derives ranges and colors.",
+    "Deferred reference submission tests retain success, rejection, false result, revised draft, replaced commands, replaced reference owner, cancellation and unmount coverage.",
+    "No-op setSourceHighlight and redundant clearSourceHighlight command properties are removed."
+  ],
+  "notRetired": [
+    "reference-highlight-session.ts remains connected to the legacy grid and conditional-format tests.",
+    "Other chart editor command wrappers and legacy chart session implementation still require review."
+  ]
+}

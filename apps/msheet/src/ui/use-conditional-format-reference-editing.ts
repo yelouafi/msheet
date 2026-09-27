@@ -9,7 +9,7 @@ import {
   type CellCoord,
   type FormulaReferenceEditState,
   type SelectionRange,
-  type SpreadsheetReferenceHighlightSource,
+  type WorkbookConditionalFormatReferenceDraft,
 } from "./spreadsheet-ui-session";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import {
@@ -233,19 +233,17 @@ export function useConditionalFormatReferenceEditing({
     : "";
 
   const activeReferenceHighlightSource = useMemo<
-    SpreadsheetReferenceHighlightSource | null
+    WorkbookConditionalFormatReferenceDraft | null
   >(() => {
     if (!formMode || !activeReferenceTarget) return null;
     if (activeReferenceTarget === "applyRange") {
       return {
-        kind: "conditionalFormat",
         target: "applyRange",
-        ranges: parsedRanges,
+        ranges: parsedRanges ?? [],
       };
     }
 
     return {
-      kind: "conditionalFormat",
       target: "formulaInput",
       input: activeReferenceTargetValue,
     };
@@ -257,22 +255,11 @@ export function useConditionalFormatReferenceEditing({
   ]);
 
   useEffect(() => {
-    if (activeReferenceHighlightSource) {
-      conditionalFormatSession.dispatchReferenceHighlightCommand(
-        conditionalFormatSession.createSetReferenceHighlightCommand(activeReferenceHighlightSource),
-      );
-      return;
-    }
-
-    conditionalFormatSession.dispatchReferenceHighlightCommand(
-      conditionalFormatSession.clearReferenceHighlightCommand,
-    );
+    conditionalFormatSession.setReferenceHighlight(activeReferenceHighlightSource);
   }, [activeReferenceHighlightSource, conditionalFormatSession]);
 
   useEffect(() => () => {
-    conditionalFormatSession.dispatchReferenceHighlightCommand(
-      conditionalFormatSession.clearReferenceHighlightCommand,
-    );
+    conditionalFormatSession.setReferenceHighlight(null);
   }, [conditionalFormatSession]);
 
   useEffect(() => {

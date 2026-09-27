@@ -41,7 +41,7 @@ it("preserves disjoint legacy rule populations and copies cut payloads without d
   engine.addConditionalFormatRule(id, {ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 0}}],
     condition: {type: "averageValues", operator: "aboveAverage"}, format: {bold: true}});
   legacy.selection.setActiveCell({row: 0, col: 0});
-  legacy.selection.selectTableRange({topLeft: {row: 2, col: 0}, bottomRight: {row: 2, col: 0}}, true);
+  legacy.selection.addRange({row: 2, col: 0});
   legacy.clipboard.copy();
   const documents = decodeLegacyWorkbookClipboard(JSON.stringify(legacy.clipboard.getPayload()));
   expect(documents).toHaveLength(2);

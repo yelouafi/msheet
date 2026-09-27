@@ -34,7 +34,6 @@ import {
   boundsToSelectionRange,
   intersectRectBounds,
 } from "./conditional-format-ranges";
-import { isConditionalFormatFormulaOperand } from "./conditional-format-validation";
 
 export interface ConditionalFormatPasteRule {
   ranges: SelectionRange[];
@@ -519,4 +518,15 @@ export function buildConditionalFormatPastePlan(
     targetRanges,
     rules,
   };
+}
+
+function isConditionalFormatFormulaOperand(
+  operand: unknown,
+): operand is ConditionalFormatFormulaOperand {
+  return (
+    typeof operand === "object"
+    && operand !== null
+    && (operand as { kind?: unknown }).kind === "formula"
+    && typeof (operand as { formula?: unknown }).formula === "string"
+  );
 }

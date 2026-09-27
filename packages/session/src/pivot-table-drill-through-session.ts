@@ -83,7 +83,6 @@ export function dispatchPivotTableShowDetailsCommand(
   if (!result.ok || !result.destinationSheetId) {
     return result.ok ? { ok: false, code: "detailsFailed" } : result;
   }
-  context.setSelectionFocus(FIRST_CELL, result.destinationSheetId);
   context.setState({
     activeSheetId: result.destinationSheetId,
     selection: context.buildSelectionState(

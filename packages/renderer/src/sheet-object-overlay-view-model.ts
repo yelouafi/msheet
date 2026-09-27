@@ -1,12 +1,11 @@
+import type {WorkbookPivotChartFieldsReadModel} from "@msheet/session/runtime";
 import type {
   SheetObject,
   SheetObjectAnchor,
 } from "@msheet/core/types";
 import type { ChartRenderViewModel } from "@msheet/charts";
 import type {
-  SpreadsheetPivotChartReadModel,
   SpreadsheetPivotSlicerReadModel,
-  SpreadsheetSheetObjectCommandResult,
 } from "@msheet/session";
 import {
   getCellLayoutRect,
@@ -17,40 +16,12 @@ import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
 import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
 
-export interface GridSheetObjectCommandModel {
-  createDeleteCommand: (objectId: string) => unknown;
-  createDuplicateCommand: (objectId: string) => unknown;
-  createSelectCommand: (objectId: string | null) => unknown;
-  createUpdateAnchorCommand: (
-    objectId: string,
-    anchor: SheetObjectAnchor,
-  ) => unknown;
-  createUpdateAnchorFromSheetRectCommand: (
-    objectId: string,
-    sheetRect: LayoutRect,
-  ) => unknown;
-  dispatchCommand: (command: unknown) => boolean;
-  dispatchCommandAsync: (
-    command: unknown,
-  ) => Promise<SpreadsheetSheetObjectCommandResult>;
-}
-
-export type GridSheetObjectCommandSource =
-  Omit<
-    GridSheetObjectCommandModel,
-    "createUpdateAnchorFromSheetRectCommand" | "dispatchCommandAsync"
-  >
-  & Partial<Pick<
-    GridSheetObjectCommandModel,
-    "createUpdateAnchorFromSheetRectCommand" | "dispatchCommandAsync"
-  >>;
-
 export interface GridSheetObjectViewModel extends GridOverlayViewModelBase<"sheet-object"> {
   anchor: SheetObjectAnchor;
   chartViewModel?: ChartRenderViewModel | null;
   name: string;
   object: SheetObject;
-  pivotChartReadModel?: SpreadsheetPivotChartReadModel | null;
+  pivotChartReadModel?: WorkbookPivotChartFieldsReadModel | null;
   rect: LayoutRect;
   selected: boolean;
   sheetRect: LayoutRect;
@@ -60,18 +31,16 @@ export interface GridSheetObjectViewModel extends GridOverlayViewModelBase<"shee
 
 export interface GridSheetObjectOverlayViewModel
   extends GridOverlayViewModelBase<"sheet-object-overlay"> {
-  commands: GridSheetObjectCommandModel;
   objects: readonly GridSheetObjectViewModel[];
   selectedObjectId: string | null;
 }
 
 export interface GridSheetObjectOverlaySource {
   chartViewModelByObjectId?: Record<string, ChartRenderViewModel | null | undefined>;
-  commands?: GridSheetObjectCommandSource;
   objects: readonly SheetObject[];
   pivotChartReadModelByObjectId?: Record<
     string,
-    SpreadsheetPivotChartReadModel | null | undefined
+    WorkbookPivotChartFieldsReadModel | null | undefined
   >;
   selectedObjectId: string | null;
   slicerReadModelByObjectId?: Record<
@@ -94,9 +63,7 @@ export function createGridSheetObjectOverlayViewModel({
     selectedObjectId: null,
   },
 }: CreateGridSheetObjectOverlayViewModelInput): GridSheetObjectOverlayViewModel {
-  const commands = createGridSheetObjectCommandModel(layout, source.commands);
   return {
-    commands,
     id: "sheet-object-overlay",
     kind: "sheet-object-overlay",
     objects: source.objects
@@ -116,43 +83,6 @@ export function createGridSheetObjectOverlayViewModel({
   };
 }
 
-export function createDefaultGridSheetObjectCommandModel(
-  layout?: GridLayoutMetrics,
-): GridSheetObjectCommandModel {
-  return createGridSheetObjectCommandModel(layout, undefined);
-}
-
-function createGridSheetObjectCommandModel(
-  layout: GridLayoutMetrics | undefined,
-  sourceCommands: GridSheetObjectCommandSource | undefined,
-): GridSheetObjectCommandModel {
-  const commands = sourceCommands ?? {
-    createDeleteCommand: (objectId) => ({ kind: "deleteSheetObject", objectId }),
-    createDuplicateCommand: (objectId) => ({ kind: "duplicateSheetObject", objectId }),
-    createSelectCommand: (objectId) => ({ kind: "selectSheetObject", objectId }),
-    createUpdateAnchorCommand: (objectId, anchor) => ({
-      anchor,
-      kind: "updateSheetObjectAnchor",
-      objectId,
-    }),
-    dispatchCommand: () => false,
-  };
-
-  return {
-    ...commands,
-    dispatchCommandAsync: commands.dispatchCommandAsync
-      ?? (async (command) => ({
-        ok: true,
-        changed: commands.dispatchCommand(command),
-      })),
-    createUpdateAnchorFromSheetRectCommand: commands.createUpdateAnchorFromSheetRectCommand
-      ?? ((objectId, sheetRect) => commands.createUpdateAnchorCommand(
-        objectId,
-        createGridSheetObjectAnchorFromSheetRect(layout, sheetRect),
-      )),
-  };
-}
-
 function createGridSheetObjectViewModel({
   layout,
   object,
@@ -165,7 +95,7 @@ function createGridSheetObjectViewModel({
   chartViewModel: ChartRenderViewModel | null;
   layout: GridLayoutMetrics;
   object: SheetObject;
-  pivotChartReadModel: SpreadsheetPivotChartReadModel | null;
+  pivotChartReadModel: WorkbookPivotChartFieldsReadModel | null;
   renderTransaction: GridRenderTransaction;
   selected: boolean;
   slicerReadModel: SpreadsheetPivotSlicerReadModel | null;

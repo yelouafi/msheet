@@ -53,15 +53,7 @@ const conditionalFormatSession: ConditionalFormatSessionBridge = {
   },
   parseRangeText: (text) => (text.trim() === "A1:B2" ? [range] : null),
   rulesIntersectRanges: (rules, ranges) => rules.length > 0 && ranges.length > 0,
-  createSetReferenceHighlightCommand: (source) => ({
-    kind: "setReferenceHighlightSource",
-    source,
-  }),
-  clearReferenceHighlightCommand: {
-    kind: "clearReferenceHighlightSource",
-    sourceKind: "conditionalFormat",
-  },
-  dispatchReferenceHighlightCommand: () => true,
+  setReferenceHighlight: () => {},
   startFormulaReferenceEdit: (input) => ({
     value: input.value,
     cursor: input.selectionEnd,

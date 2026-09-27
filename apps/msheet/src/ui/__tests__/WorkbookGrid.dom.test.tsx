@@ -9,7 +9,9 @@ afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
 function fixture(rows = 10, options?: Parameters<typeof WorkbookGrid>[0]["options"]) {
   vi.stubGlobal("PointerEvent", class extends MouseEvent {
     readonly pointerId: number;
-    constructor(type: string, init: PointerEventInit = {}) {super(type, init); this.pointerId = init.pointerId ?? 1;}
+    readonly isPrimary: boolean;
+    readonly pointerType: string;
+    constructor(type: string, init: PointerEventInit = {}) {super(type, init); this.pointerId = init.pointerId ?? 1; this.isPrimary = init.isPrimary ?? true; this.pointerType = init.pointerType ?? "";}
   });
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {
     get(target, key) {return Reflect.get(target, key) ?? (() => {});},
@@ -78,7 +80,7 @@ it("extends body selections and formula references until pointer release or canc
   const f = fixture();
   fireEvent.pointerDown(f.root, {pointerId: 4, button: 0, clientX: 160, clientY: 65});
   fireEvent.pointerMove(f.root, {pointerId: 4, clientX: 360, clientY: 115});
-  fireEvent.pointerUp(f.root, {pointerId: 4});
+  fireEvent.pointerUp(f.root, {pointerId: 4, clientX: 360, clientY: 115});
   await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end).toEqual({row: 3, col: 3}));
   fireEvent.pointerMove(f.root, {pointerId: 4, clientX: 560, clientY: 165});
   expect(f.session.snapshot().selection.ranges[0].end).toEqual({row: 3, col: 3});
@@ -201,6 +203,9 @@ it("toggles a rendered checkbox and restores its value through undo", async () =
 
 it("selects row, column and corner headers through renderer hits", async () => {
   const f = fixture();
+  fireEvent.pointerMove(f.root, {clientX: 150, clientY: 8});
+  expect(f.root.style.cursor).toBe("col-resize");
+  fireEvent.pointerLeave(f.root); expect(f.root.style.cursor).toBe("");
   fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 65});
   await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 1, col: 9}}]));
   fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 115, shiftKey: true});
@@ -234,7 +239,11 @@ it("previews header resizing, commits once on release and discards cancelled mov
   expect(f.view.queryByTestId("workbook-resize-preview")).toBeNull();
   fireEvent.pointerLeave(f.root);
   expect(f.root.style.cursor).toBe("");
+  fireEvent.pointerDown(f.root, {pointerId: 1, button: 0, clientX: 80, clientY: 10});
+  await act(async () => {});
+  expect(f.controller.getSelectionPointer(1)).not.toBeNull();
   fireEvent.pointerDown(f.root, {pointerId: 2, button: 0, clientX: 150, clientY: 10});
+  expect(f.controller.getSelectionPointer(1)).toBeNull();
   fireEvent.pointerMove(f.root, {pointerId: 2, clientX: 200, clientY: 10});
   expect(f.view.getByTestId("workbook-resize-preview").style.left).toBe("200px");
   expect(f.session.snapshot().history.undoDepth).toBe(0);
@@ -242,11 +251,16 @@ it("previews header resizing, commits once on release and discards cancelled mov
   await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").columnWidths[0]).toBe(150));
   expect(f.view.queryByTestId("workbook-resize-preview")).toBeNull();
   expect(f.session.snapshot().history.undoDepth).toBe(1);
-  fireEvent.pointerDown(f.root, {pointerId: 3, button: 0, clientX: 20, clientY: 48});
-  fireEvent.pointerMove(f.root, {pointerId: 3, clientX: 20, clientY: 68});
-  fireEvent.keyDown(f.root, {key: "Escape"});
-  fireEvent.pointerUp(f.root, {pointerId: 3});
-  expect(f.session.snapshot().history.undoDepth).toBe(1);
+  for (const cancel of [() => fireEvent.keyDown(f.root, {key: "Escape"}), () => fireEvent.blur(window)]) {
+    const beforeCancel = f.session.snapshot();
+    fireEvent.pointerDown(f.root, {pointerId: 3, button: 0, clientX: 20, clientY: 48});
+    fireEvent.pointerMove(f.root, {pointerId: 3, clientX: 20, clientY: 68});
+    expect(f.view.queryByTestId("workbook-resize-preview")).not.toBeNull();
+    cancel();
+    fireEvent.pointerUp(f.root, {pointerId: 3});
+    expect(f.view.queryByTestId("workbook-resize-preview")).toBeNull();
+    expect(f.session.snapshot()).toBe(beforeCancel);
+  }
   await act(async () => {await f.session.undo();});
   expect(f.session.snapshot().workbook.sheet("sheet-1").columnWidths[0]).toBeUndefined();
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
@@ -282,7 +296,7 @@ it("picks whole-column references through header dragging while preserving edito
   f.root.focus(); fireEvent.keyDown(f.root, {key: "="});
   fireEvent.pointerDown(f.root, {pointerId: 6, button: 0, clientX: 200, clientY: 10});
   fireEvent.pointerMove(f.root, {pointerId: 6, clientX: 400, clientY: 10});
-  fireEvent.pointerUp(f.root, {pointerId: 6});
+  fireEvent.pointerUp(f.root, {pointerId: 6, clientX: 400, clientY: 10});
   await waitFor(() => expect(f.session.snapshot().editing?.input).toBe("=B1:D10"));
   expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
   expect(f.session.snapshot().history.undoDepth).toBe(0);
@@ -640,11 +654,13 @@ it("previews chart movement/resizing, commits one history entry and cancels an i
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
 });
 
-it("drags the fill handle into a series and cancels Escape, pointer loss and blur", async () => {
+it("drags the fill handle into a series and cancels Escape, pointer cancel, pointer loss and blur", async () => {
   const f = fixture();
   await act(async () => {await f.session.pasteText("1\n3");});
   const before = f.session.snapshot();
   fireEvent.pointerDown(f.root, {button: 0, pointerId: 1, clientX: 150, clientY: 72});
+  expect(f.controller.getSelectionPointer(1)).toBeNull();
+  expect(f.session.snapshot().selection).toEqual(before.selection);
   fireEvent.pointerMove(f.root, {pointerId: 1, clientX: 100, clientY: 130});
   expect(f.session.snapshot().workbook).toBe(before.workbook);
   fireEvent.pointerUp(f.root, {pointerId: 1, clientX: 100, clientY: 130});
@@ -653,10 +669,13 @@ it("drags the fill handle into a series and cancels Escape, pointer loss and blu
   await act(async () => {await f.session.undo();
     f.session.select("sheet-1", before.selection);});
   for (const cancel of [() => fireEvent.keyDown(f.root, {key: "Escape"}),
+    () => fireEvent.pointerCancel(f.root, {pointerId: 2}),
     () => fireEvent.lostPointerCapture(f.root, {pointerId: 2}), () => fireEvent.blur(window)]) {
+    const cancelledBefore = f.session.snapshot();
     fireEvent.pointerDown(f.root, {button: 0, pointerId: 2, clientX: 150, clientY: 72});
     fireEvent.pointerMove(f.root, {pointerId: 2, clientX: 100, clientY: 130});
     cancel(); fireEvent.pointerUp(f.root, {pointerId: 2, clientX: 100, clientY: 130});
+    expect(f.session.snapshot()).toBe(cancelledBefore);
     expect(f.session.snapshot().workbook.cell("sheet-1", {row: 4, col: 0})).toBeUndefined();
   }
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
@@ -853,4 +872,284 @@ it.each(["Enter", " "])("activates a context command once with %j and restores g
     expect(f.view.queryByRole("menu")).toBeNull(); expect(document.activeElement).toBe(f.root);
     expect(f.onError).not.toHaveBeenCalled();
   } finally {f.dispose();}
+});
+
+it("cancels selection and formula-reference drags when the window loses focus", async () => {
+  const f = fixture(100), callbacks = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {callbacks.set(++id, callback); return id;});
+  vi.stubGlobal("cancelAnimationFrame", (value: number) => {callbacks.delete(value);});
+  try {
+    fireEvent.pointerDown(f.root, {pointerId: 31, button: 0, clientX: 160, clientY: 65});
+    fireEvent.pointerMove(f.root, {pointerId: 31, clientX: 160, clientY: 400});
+    await act(async () => {});
+    expect(callbacks.size).toBeGreaterThan(0);
+    fireEvent.blur(window);
+    expect(callbacks.size).toBe(0);
+    expect(f.controller.getSelectionPointer(31)).toBeNull();
+    const selection = f.session.snapshot().selection;
+    fireEvent.pointerMove(f.root, {pointerId: 31, clientX: 360, clientY: 115});
+    expect(f.session.snapshot().selection).toBe(selection);
+    fireEvent.keyDown(f.root, {key: "="});
+    fireEvent.pointerDown(f.root, {pointerId: 32, button: 0, clientX: 60, clientY: 35});
+    fireEvent.pointerMove(f.root, {pointerId: 32, clientX: 260, clientY: 90});
+    await act(async () => {});
+    const draft = f.session.snapshot().editing!.input;
+    fireEvent.blur(window);
+    expect(f.controller.getState().formulaReferencePointerId).toBeNull();
+    fireEvent.pointerMove(f.root, {pointerId: 32, clientX: 560, clientY: 165});
+    expect(f.session.snapshot().editing!.input).toBe(draft);
+    expect(f.session.snapshot().history.undoDepth).toBe(0);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+it("owns body overlay cursor updates through runtime handlers", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {await f.session.pasteText("1");});
+    const before = f.session.snapshot();
+    fireEvent.pointerMove(f.root, {clientX: 149, clientY: 47});
+    expect(f.root.style.cursor).toBe("crosshair");
+    fireEvent.pointerLeave(f.root);
+    expect(f.root.style.cursor).toBe("");
+    expect(f.session.snapshot()).toBe(before);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+it("owns cell pointer drag lifecycle through runtime handlers", async () => {
+  const f = fixture();
+  try {
+    fireEvent.pointerDown(f.root, {pointerId: 9, button: 0, clientX: 51, clientY: 25, shiftKey: true});
+    await act(async () => {});
+    const started = f.session.snapshot();
+    fireEvent.pointerMove(f.root, {pointerId: 99, clientX: 351, clientY: 97});
+    fireEvent.pointerUp(f.root, {pointerId: 99, clientX: 351, clientY: 97});
+    await act(async () => {});
+    expect(f.session.snapshot()).toBe(started);
+    expect(f.controller.getSelectionPointer(9)).not.toBeNull();
+    fireEvent.pointerMove(f.root, {pointerId: 9, clientX: 151, clientY: 49});
+    fireEvent.pointerUp(f.root, {pointerId: 9, clientX: 251, clientY: 73});
+    await act(async () => {});
+    expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 2, col: 2}}]);
+    expect(f.controller.getSelectionPointer(9)).toBeNull();
+    const snapshot = f.session.snapshot();
+    fireEvent.pointerMove(f.root, {pointerId: 9, clientX: 351, clientY: 97});
+    expect(f.session.snapshot()).toBe(snapshot);
+    expect(f.session.snapshot().history.undoDepth).toBe(0);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+it("selects table data at its corner without opening the editor on double click", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 3, col: 2}});});
+    const before = f.session.snapshot();
+    fireEvent.pointerMove(f.root, {clientX: 51, clientY: 25});
+    expect(f.root.style.cursor).toBe("cell");
+    expect(fireEvent.pointerDown(f.root, {pointerId: 7, button: 0, clientX: 51, clientY: 25})).toBe(false);
+    await act(async () => {});
+    expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 3, col: 2}}]);
+    expect(f.controller.getSelectionPointer(7)).toBeNull();
+    expect(document.activeElement).toBe(f.root);
+    expect(fireEvent.doubleClick(f.root, {clientX: 51, clientY: 25})).toBe(false);
+    expect(f.session.snapshot().editing).toBeNull();
+    expect(f.session.snapshot().workbook).toBe(before.workbook);
+    expect(f.session.snapshot().history).toEqual(before.history);
+    fireEvent.pointerLeave(f.root); expect(f.root.style.cursor).toBe("");
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+it("restores editor focus from renderer-owned formula reference drags", async () => {
+  const f = fixture();
+  try {
+    f.root.focus(); fireEvent.keyDown(f.root, {key: "="});
+    const editor = f.view.getByLabelText("Cell editor") as HTMLTextAreaElement;
+    fireEvent.change(editor, {target: {value: "=SUM(", selectionStart: 5, selectionEnd: 5}});
+    expect(f.session.canPickFormulaReference()).toBe(true);
+    fireEvent.pointerDown(f.root, {pointerId: 8, button: 0, clientX: 51, clientY: 25});
+    fireEvent.pointerUp(f.root, {pointerId: 8, clientX: 51, clientY: 25});
+    await act(async () => {});
+    expect(document.activeElement).toBe(editor);
+    expect(editor.value).toBe("=SUM(A1");
+    expect(editor.selectionStart).toBe(f.session.snapshot().editing!.selectionStart);
+    expect(editor.selectionEnd).toBe(f.session.snapshot().editing!.selectionEnd);
+    expect(f.session.snapshot().history.undoDepth).toBe(0);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+it("owns body double click and context menu target derivation through runtime handlers", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {await f.session.pasteText("left\tright"); await f.session.selectCell("sheet-1", {row: 0, col: 0});});
+    fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35}); await f.view.findByRole("menu");
+    fireEvent.pointerDown(f.root, {pointerId: 18, button: 0, clientX: 151, clientY: 25});
+    fireEvent.pointerUp(f.root, {pointerId: 18, clientX: 151, clientY: 25});
+    fireEvent.doubleClick(f.root, {clientX: 151, clientY: 25});
+    await act(async () => {});
+    const editor = f.view.getByLabelText("Cell editor") as HTMLTextAreaElement;
+    expect(editor.value).toBe("right"); expect(document.activeElement).toBe(editor);
+    expect(f.session.snapshot().editing?.cell).toEqual({row: 0, col: 1});
+    expect(f.view.queryByRole("menu")).toBeNull();
+    fireEvent.keyDown(editor, {key: "Escape"}); await act(async () => {});
+    expect(fireEvent.contextMenu(f.root, {clientX: 151, clientY: 25})).toBe(false);
+    const menu = await f.view.findByRole("menu", {name: "Cell actions"});
+    expect(menu.style.left).toBe("151px"); expect(menu.style.top).toBe("25px");
+    expect(f.session.snapshot().selection.activeCell).toEqual({row: 0, col: 1});
+    fireEvent.keyDown(menu, {key: "Escape"});
+    expect(document.activeElement).toBe(f.root); expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+
+it.each([{isPrimary: false, button: 0}, {isPrimary: true, button: 2}])(
+  "ignores disallowed fill-handle pointers %j", async pointer => {
+    const f = fixture();
+    try {
+      await act(async () => {await f.session.pasteText("1\n3");});
+      const before = f.session.snapshot();
+      expect(fireEvent.pointerDown(f.root, {...pointer, pointerId: 22, clientX: 150, clientY: 72})).toBe(true);
+      fireEvent.pointerMove(f.root, {...pointer, pointerId: 22, clientX: 100, clientY: 130});
+      fireEvent.pointerUp(f.root, {...pointer, pointerId: 22, clientX: 100, clientY: 130});
+      await act(async () => {});
+      expect(f.session.snapshot()).toBe(before);
+      expect(f.controller.getSelectionPointer(22)).toBeNull();
+      expect(f.onError).not.toHaveBeenCalled();
+    } finally {f.view.unmount(); f.dispose();}
+  },
+);
+
+it.each(["ctrlKey", "metaKey"] as const)("adds table data to an existing selection with %s", async modifier => {
+  const f = fixture();
+  try {
+    await act(async () => {
+      await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 3, col: 2}});
+      await f.session.selectCell("sheet-1", {row: 5, col: 4});
+    });
+    const before = f.session.snapshot();
+    fireEvent.pointerDown(f.root, {button: 0, pointerId: 23, clientX: 51, clientY: 25, [modifier]: true});
+    await act(async () => {});
+    expect(f.session.snapshot().selection.ranges).toEqual([
+      {start: {row: 5, col: 4}, end: {row: 5, col: 4}},
+      {start: {row: 1, col: 0}, end: {row: 3, col: 2}},
+    ]);
+    expect(f.controller.getSelectionPointer(23)).toBeNull();
+    expect(f.session.snapshot().workbook).toBe(before.workbook);
+    expect(f.session.snapshot().history).toEqual(before.history);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+it("does not start a header drag when committing the current draft is rejected", async () => {
+  const f = fixture();
+  try {
+    f.root.focus(); fireEvent.keyDown(f.root, {key: "x"});
+    await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 5, col: 0, input: "20"}]});});
+    const before = f.session.snapshot();
+    fireEvent.pointerDown(f.root, {pointerId: 31, button: 0, clientX: 80, clientY: 10});
+    await waitFor(() => expect(f.onOutcome).toHaveBeenCalledWith(expect.objectContaining({status: "rejected", code: "staleRevision"})));
+    expect(f.controller.getSelectionPointer(31)).toBeNull();
+    fireEvent.pointerMove(f.root, {pointerId: 31, clientX: 350, clientY: 10});
+    fireEvent.pointerUp(f.root, {pointerId: 31, clientX: 450, clientY: 10});
+    await act(async () => {});
+    expect(f.session.snapshot().selection).toEqual(before.selection);
+    expect(f.session.snapshot().workbook).toBe(before.workbook);
+    expect(f.session.snapshot().editing?.input).toBe("x");
+    expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+
+it("ends a header mouse drag when movement reports the primary button released", async () => {
+  const f = fixture();
+  try {
+    fireEvent.pointerDown(f.root, {pointerId: 41, pointerType: "mouse", button: 0, buttons: 1, clientX: 80, clientY: 10});
+    await act(async () => {});
+    const before = f.session.snapshot();
+    expect(f.controller.getSelectionPointer(41)).not.toBeNull();
+    fireEvent.pointerMove(f.root, {pointerId: 41, pointerType: "mouse", buttons: 0, clientX: 280, clientY: 10});
+    await act(async () => {});
+    expect(f.controller.getSelectionPointer(41)).toBeNull();
+    fireEvent.pointerMove(f.root, {pointerId: 41, pointerType: "mouse", buttons: 1, clientX: 380, clientY: 10});
+    await act(async () => {});
+    expect(f.session.snapshot()).toBe(before);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+
+it("converts client coordinates relative to an offset grid for cells and headers and ignores detached events", async () => {
+  const f = fixture();
+  vi.spyOn(f.root, "getBoundingClientRect").mockReturnValue({left: 110, top: 220, right: 710, bottom: 520, width: 600, height: 300, x: 110, y: 220, toJSON: () => ({})});
+  fireEvent.pointerDown(f.root, {button: 0, pointerId: 71, clientX: 272, clientY: 254});
+  await act(async () => {});
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 0, col: 1});
+  fireEvent.pointerUp(f.root, {pointerId: 71, clientX: 272, clientY: 254});
+  fireEvent.pointerDown(f.root, {button: 0, pointerId: 72, clientX: 372, clientY: 230});
+  await act(async () => {});
+  expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 2}}]);
+  fireEvent.pointerUp(f.root, {pointerId: 72, clientX: 372, clientY: 230});
+  f.view.unmount();
+  const before = f.session.snapshot();
+  fireEvent.pointerDown(f.root, {button: 0, pointerId: 73, clientX: 472, clientY: 300});
+  fireEvent.pointerMove(f.root, {pointerId: 73, clientX: 572, clientY: 350});
+  fireEvent.pointerUp(f.root, {pointerId: 73, clientX: 572, clientY: 350});
+  await act(async () => {});
+  expect(f.session.snapshot()).toBe(before); expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("keeps a validation-rejected draft open when double-clicking another cell", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {
+      await f.session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {
+        ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "list", source: {kind: "literal", values: ["Yes"]}},
+        allowBlank: true, invalidBehavior: "reject", errorMessage: {message: "Choose Yes."},
+      }});
+      f.session.beginEdit("Maybe");
+    });
+    const before = f.session.snapshot();
+    for (let click = 0; click < 2; click++) {
+      fireEvent.pointerDown(f.root, {pointerId: 31, button: 0, clientX: 160, clientY: 65});
+      fireEvent.pointerUp(f.root, {pointerId: 31, clientX: 160, clientY: 65});
+      await act(async () => {});
+    }
+    fireEvent.doubleClick(f.root, {clientX: 160, clientY: 65});
+    await act(async () => {});
+    expect(f.session.snapshot().editing).toMatchObject({cell: {row: 0, col: 0}, input: "Maybe"});
+    expect(f.session.snapshot().validationFeedback).toMatchObject({kind: "error", issue: {message: {message: "Choose Yes."}}});
+    expect(f.session.snapshot().workbook).toBe(before.workbook);
+    expect(f.session.snapshot().history).toEqual(before.history);
+    expect(f.session.snapshot().selection).toEqual(before.selection);
+    const editor = f.view.getByLabelText("Cell editor");
+    expect((editor as HTMLTextAreaElement).value).toBe("Maybe");
+    expect(document.activeElement).toBe(editor);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
+});
+
+it("opens the clicked cell text after a complete double-click pointer sequence", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "hello"}]});});
+    const before = f.session.snapshot();
+    for (let click = 0; click < 2; click++) {
+      fireEvent.pointerDown(f.root, {pointerId: 31, button: 0, clientX: 160, clientY: 65});
+      fireEvent.pointerUp(f.root, {pointerId: 31, clientX: 160, clientY: 65});
+      await act(async () => {});
+    }
+    fireEvent.doubleClick(f.root, {clientX: 160, clientY: 65});
+    await waitFor(() => expect(f.session.snapshot().editing).toMatchObject({cell: {row: 1, col: 1}, input: "hello"}));
+    expect(f.session.snapshot().selection.activeCell).toEqual({row: 1, col: 1});
+    expect((f.view.getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("hello");
+    expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
+    expect(f.session.snapshot().workbook).toBe(before.workbook);
+    expect(f.session.snapshot().history).toEqual(before.history);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.view.unmount(); f.dispose();}
 });

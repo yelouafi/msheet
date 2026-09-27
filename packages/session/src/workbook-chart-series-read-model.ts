@@ -52,7 +52,8 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
         ? {...target, kind: "session.moveChartSeries", seriesIndex: index, toIndex: entries[toPosition].index} : null;
       return {index, target: enabled ? seriesTarget : null, authored: authored as Immutable<ChartSeriesSpec>,
         name: resolved?.name ?? definitions.seriesNames?.[index] ?? spec.name ?? source?.name ?? null, color, style: spec.style ?? null,
-        valuesSource: roles?.valuesSource ?? (spec.sourceIndex !== undefined ? source?.valuesSource : spec.valuesSource) ?? null,
+        valuesSource: (chartType === "bubble" ? spec.valuesSource : undefined) ?? roles?.valuesSource
+          ?? (spec.sourceIndex !== undefined ? source?.valuesSource : spec.valuesSource) ?? null,
         xValuesSource: spec.xValuesSource ?? roles?.xValuesSource ?? null,
         bubbleSizeSource: spec.bubbleSizeSource ?? roles?.bubbleSizeSource ?? null,
         nameSource: spec.nameSource ?? roles?.nameSource ?? source?.nameSource ?? null,
