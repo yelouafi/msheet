@@ -17,9 +17,15 @@ async function copy(view: Bun.WebView, ui: Browser) {
 }
 async function ready(ui: Browser, kind: "Cell" | "Row" | "Column") {await ui.wait(`document.querySelector('${menu}')?.getAttribute('aria-label')`, `${kind} actions`);}
 async function items(view: Bun.WebView, ids: readonly string[], enabled = true) {
-  for (const id of ids) expect(await view.evaluate(`(() => {const item = document.querySelector('[data-testid="workbook-context-${id}"]'); return !!item && ${enabled ? "!item.disabled" : "true"};})()`)).toBe(true);
+  for (const id of ids) {
+    if (id.startsWith("pasteSpecial.")) {
+      await view.click('[data-testid="workbook-context-pasteSpecial-trigger"]');
+    }
+    expect(await view.evaluate(`(() => {const item = document.querySelector('[data-testid="workbook-context-${id}"]'); return !!item && ${enabled ? "!item.disabled" : "true"};})()`), id).toBe(true);
+  }
 }
 async function run(view: Bun.WebView, ui: Browser, id: string, keyboard = false) {
+  if (id.startsWith("pasteSpecial.")) await view.click('[data-testid="workbook-context-pasteSpecial-trigger"]');
   const selector = `[data-testid="workbook-context-${id}"]`;
   await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'nearest'})`);
   if (keyboard) {await view.evaluate(`document.querySelector('${selector}').focus()`); await view.press("Enter");}

@@ -1,7 +1,12 @@
 import {getWorkbookFormulaSuggestionsReadModel} from "./spreadsheet-ui-session";
 import {FormulaSuggestionPicker} from "./formula-suggestion-picker";
 import {useMountedRef} from "./use-mounted-ref";
-import {WorkbookToolbar} from "./WorkbookToolbar";
+import {WorkbookToolbar, ToolbarAdaptiveGroup} from "./WorkbookToolbar";
+import {WorkbookFontControls} from "./WorkbookFontControls";
+import {WorkbookToolbarMenu} from "./WorkbookToolbarMenu";
+import {ToolButton, Separator} from "./toolbar-primitives";
+import {getMenuItemClass} from "./menu-primitives";
+import {BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, AlignIcon, VerticalAlignIcon, WrapStyleIcon, GridlinesIcon, FilterIcon, ClearFilterIcon, ConditionalFormatIcon, TrimWhitespaceIcon} from "./icons";
 import {WorkbookNumberFormatControls} from "./WorkbookNumberFormatControls";
 import {getWorkbookTrimWhitespaceReadModel} from "./spreadsheet-ui-session";
 import {WorkbookPasteSpecialControls} from "./WorkbookPasteSpecialControls";
@@ -19,13 +24,14 @@ import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
 const styleLabels = {bold: "toolbar.bold", italic: "toolbar.italic", underline: "toolbar.underline", strikethrough: "toolbar.strikethrough"} as const satisfies Record<string, UiMessageKey>;
-const styleClasses = {bold: "font-bold", italic: "italic", underline: "underline", strikethrough: "line-through"};
+const styleIcons = {bold: BoldIcon, italic: ItalicIcon, underline: UnderlineIcon, strikethrough: StrikethroughIcon};
 const horizontalLabels = {left: "toolbar.alignLeft", center: "toolbar.alignCenter", right: "toolbar.alignRight"} as const;
 const verticalLabels = {top: "toolbar.alignTop", middle: "toolbar.alignMiddle", bottom: "toolbar.alignBottom"} as const;
 const formatLabels = {currency: "toolbar.currencyFormat", percent: "toolbar.percentFormat", decreaseDecimalPlaces: "toolbar.decreaseDecimalPlaces", increaseDecimalPlaces: "toolbar.increaseDecimalPlaces"} as const;
 
 /** Presentation over semantic formatting descriptors; session owns the selection. */
-export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat}: {
+export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat, leading, trailing, quickTools, children}: {
+  leading?: ReactNode; trailing?: ReactNode; quickTools?: ReactNode; children?: ReactNode;
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOpenConditionalFormat?: () => void;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void;
 }) {
@@ -38,38 +44,11 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
     void session.execute(command).then(result => {if (mounted.current) onOutcome(result);}).catch(error => {if (mounted.current) onError(error);});
     returnFocusToGrid();
   };
-  const buttonClass = (active: boolean) => `min-w-8 rounded px-2 py-1 text-sm disabled:opacity-40 ${active ? "bg-blue-100 text-blue-800" : "hover:bg-gray-100"}`;
   const commandButton = (key: string | number, label: UiMessageKey, option: {active?: boolean; enabled: boolean; command: Parameters<WorkbookSession["execute"]>[0]}, content: ReactNode) =>
-    <button key={key} type="button" title={t(label)} aria-label={t(label)} aria-pressed={option.active} disabled={!option.enabled}
-      className={buttonClass(option.active ?? false)} onClick={() => run(option.command)}>{content}</button>;
-  return <WorkbookToolbar label={t("toolbar.group.numberFont")} primaryLabel={t("toolbar.group.numberFont")} moreLabel={t("toolbar.moreTools")} testId="workbook-formatting-toolbar" primary={<>
-    <WorkbookNumberFormatControls snapshot={snapshot} model={model} displayLanguage={displayLanguage} onCommand={run} />
-    {model.textStyles.map(option => commandButton(option.style, styleLabels[option.style], option,
-      <span className={styleClasses[option.style]}>{option.style[0].toUpperCase()}</span>))}
-    {model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
-      option.id === "currency" ? model.resolvedCurrencySymbol : option.id === "percent" ? "%" : option.id === "decreaseDecimalPlaces" ? "−.0" : "+.0"))}
-  </>}>
-    <WorkbookFontColorControls returnFocusToGrid={returnFocusToGrid} session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
-    {onOpenConditionalFormat ? <button data-testid="workbook-conditional-format-open" type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={onOpenConditionalFormat}>{t("conditionalFormat.title")}</button> : null}
-    <select aria-label={t("toolbar.borders.label")} className="mx-1 w-28 rounded border border-gray-200 px-2 py-1 text-sm disabled:opacity-40" value="" disabled={!borders.presets.some(option => option.enabled)}
-      onChange={event => {const option = borders.presets.find(option => option.preset === event.target.value); if (option?.enabled) run(option.command);}}>
-      <option value="" disabled>{t("toolbar.borders.label")}</option>
-      {borders.presets.map(option => <option key={option.preset} value={option.preset} disabled={!option.enabled}>{t(`toolbar.border.${option.preset}`)}</option>)}
-    </select>
+    <ToolButton key={key} title={t(label)} active={option.active} disabled={!option.enabled} onClick={() => run(option.command)}>{content}</ToolButton>;
+  const advanced = <>
     <WorkbookBorderStyleControls session={session} displayLanguage={displayLanguage} onError={onError} />
-    <span className="mx-1 h-5 border-l border-gray-300" />
-    {model.horizontalAligns.map(option => commandButton(option.align, horizontalLabels[option.align], option, ({left: "⇤", center: "↔", right: "⇥"})[option.align]))}
-    {model.verticalAligns.map(option => commandButton(option.verticalAlign, verticalLabels[option.verticalAlign], option, ({top: "↑", middle: "↕", bottom: "↓"})[option.verticalAlign]))}
-    <select aria-label={t("toolbar.textWrapping.label")} className="mx-1 rounded border border-gray-200 px-2 py-1 text-sm disabled:opacity-40" value={model.currentWrapStyle} disabled={!model.enabled}
-      onChange={event => {const option = model.wrapStyles.find(option => option.wrapStyle === event.target.value); if (option) run(option.command);}}>
-      {model.wrapStyles.map(option => <option key={option.wrapStyle} value={option.wrapStyle}>{t(`toolbar.textWrapping.${option.wrapStyle}`)}</option>)}
-    </select>
     <WorkbookPasteSpecialControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-    <FormulaSuggestionPicker displayLanguage={displayLanguage}
-      commands={getWorkbookFormulaSuggestionsReadModel(snapshot).options.map(option => ({id: `formula-suggestion-${option.function}`,
-        label: t(option.function === "sum" ? "formulaSuggestions.autoSum" : `formulaSuggestions.${option.function}`), enabled: option.enabled,
-        shortcut: option.function === "sum" ? "Alt+=" : undefined, command: option.function}))}
-      onCommand={command => {session.startFormulaSuggestion(command);}} />
     <WorkbookStructuralControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
     <WorkbookMergeControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
     <select aria-label={t("toolbar.clearOptions")} className="w-32 rounded border border-gray-200 p-1 text-sm disabled:opacity-40" value="" disabled={!clear.enabled}
@@ -77,12 +56,57 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
       <option value="" disabled>{t("toolbar.clearOptions")}</option>
       {clear.options.map(option => <option key={option.id} value={option.id} disabled={!option.enabled}>{t(option.id === "content" ? "toolbar.clearContent" : option.id === "formatting" ? "toolbar.clearFormatting" : "toolbar.clearAll")}</option>)}
     </select>
-    <button type="button" aria-pressed={filter.primary.active} disabled={!filter.primary.enabled} className={buttonClass(filter.primary.active)}
-      onClick={() => {if (filter.primary.command) run(filter.primary.command);}}>{t(filter.primary.active ? "contextMenu.clearFilter" : "contextMenu.createFilter")}</button>
-    <button type="button" data-testid="workbook-trim-whitespace" disabled={!trim.enabled} className={buttonClass(false)}
-      onClick={() => {if (trim.command) run(trim.command);}}>{t("trimWhitespace.title")}</button>
     <WorkbookTableControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-    <WorkbookCreateTableControls session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={returnFocusToGrid} />
+    {!leading ? <WorkbookCreateTableControls session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={returnFocusToGrid} /> : null}
     <WorkbookSheetViewControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-  </WorkbookToolbar>;
+    {children}
+  </>;
+  return <WorkbookToolbar label={t(leading ? "toolbar.main" : "toolbar.group.numberFont")}
+    moreLabel={t("toolbar.moreTools")} testId={leading ? "workbook-command-toolbar" : "workbook-formatting-toolbar"} trailing={trailing} aliasTestId={leading ? "workbook-formatting-toolbar" : undefined} primary={<>
+      {leading ? <div role="group" aria-label={t("toolbar.group.historyClipboard")} className="flex items-center gap-1">{leading}</div> : null}
+      <div className="flex items-center gap-1">
+        <div role="group" aria-label={t("toolbar.group.numberFont")} className="flex items-center gap-1">
+        <WorkbookNumberFormatControls snapshot={snapshot} model={model} displayLanguage={displayLanguage} onCommand={run} />
+        <ToolbarAdaptiveGroup>{model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
+          option.id === "currency" ? model.resolvedCurrencySymbol : option.id === "percent" ? "%" : option.id === "decreaseDecimalPlaces" ? "−.0" : "+.0"))}</ToolbarAdaptiveGroup>
+        <WorkbookFontControls model={model} displayLanguage={displayLanguage} onCommand={run} />
+        </div>
+        <Separator />
+        <div role="group" aria-label={t("toolbar.group.textStyle")} className="flex items-center gap-1">
+        {model.textStyles.map(option => {const Icon = styleIcons[option.style], button = commandButton(option.style, styleLabels[option.style], option, <Icon />); return option.style === "underline" || option.style === "strikethrough" ? <ToolbarAdaptiveGroup key={option.style} priority="compact">{button}</ToolbarAdaptiveGroup> : button;})}
+        <ToolbarAdaptiveGroup priority="compact">
+          <WorkbookFontColorControls inlineFonts returnFocusToGrid={returnFocusToGrid} session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
+          {onOpenConditionalFormat ? <ToolButton testId="workbook-conditional-format-open" title={t("conditionalFormat.title")} disabled={!model.enabled} onClick={onOpenConditionalFormat}><ConditionalFormatIcon /></ToolButton> : null}
+          <WorkbookToolbarMenu label={t("toolbar.borders.label")} icon={<GridlinesIcon />} disabled={!borders.enabled}>
+            {borders.presets.map(option => <button key={option.preset} type="button" role="menuitem" disabled={!option.enabled} className={getMenuItemClass({disabled: !option.enabled})}
+              onClick={() => run(option.command)}>{t(`toolbar.border.${option.preset}`)}</button>)}
+          </WorkbookToolbarMenu>
+        </ToolbarAdaptiveGroup>
+        </div>
+        <ToolbarAdaptiveGroup priority="compact" label={t("toolbar.group.alignment")}>
+          <Separator />
+          {model.horizontalAligns.map(option => commandButton(option.align, horizontalLabels[option.align], option, <AlignIcon type={option.align} />))}
+          <WorkbookToolbarMenu label={t("toolbar.group.alignment")} icon={<VerticalAlignIcon type={model.activeCellFormat?.verticalAlign ?? "bottom"} />} disabled={!model.enabled}>
+            {model.verticalAligns.map(option => <button key={option.verticalAlign} type="button" role="menuitemradio" aria-checked={option.active} disabled={!option.enabled} className={getMenuItemClass({disabled: !option.enabled})}
+              onClick={() => run(option.command)}><VerticalAlignIcon type={option.verticalAlign} />{t(verticalLabels[option.verticalAlign])}</button>)}
+          </WorkbookToolbarMenu>
+          <WorkbookToolbarMenu label={t("toolbar.textWrapping.label")} icon={<WrapStyleIcon value={model.currentWrapStyle} />} disabled={!model.enabled}>
+            {model.wrapStyles.map(option => <button key={option.wrapStyle} type="button" role="menuitemradio" aria-checked={option.active} disabled={!option.enabled} className={getMenuItemClass({disabled: !option.enabled})}
+              onClick={() => run(option.command)}><WrapStyleIcon value={option.wrapStyle} />{t(`toolbar.textWrapping.${option.wrapStyle}`)}</button>)}
+          </WorkbookToolbarMenu>
+          <Separator />
+    <FormulaSuggestionPicker displayLanguage={displayLanguage}
+      commands={getWorkbookFormulaSuggestionsReadModel(snapshot).options.map(option => ({id: `formula-suggestion-${option.function}`,
+        label: t(option.function === "sum" ? "formulaSuggestions.autoSum" : `formulaSuggestions.${option.function}`), enabled: option.enabled,
+        shortcut: option.function === "sum" ? "Alt+=" : undefined, command: option.function}))}
+      onCommand={command => {session.startFormulaSuggestion(command);}} />
+        </ToolbarAdaptiveGroup>
+        <ToolbarAdaptiveGroup label={t("toolbar.group.dataInsert")}>
+          <ToolButton title={t(filter.primary.active ? "contextMenu.clearFilter" : "contextMenu.createFilter")} active={filter.primary.active} disabled={!filter.primary.enabled}
+            onClick={() => {if (filter.primary.command) run(filter.primary.command);}}>{filter.primary.active ? <ClearFilterIcon /> : <FilterIcon />}</ToolButton>
+          <ToolButton title={t("trimWhitespace.title")} commandId="trim-whitespace" testId="workbook-trim-whitespace" disabled={!trim.enabled} onClick={() => {if (trim.command) run(trim.command);}}><TrimWhitespaceIcon /></ToolButton>
+          {quickTools}
+        </ToolbarAdaptiveGroup>
+      </div>
+    </>}>{advanced}</WorkbookToolbar>;
 }

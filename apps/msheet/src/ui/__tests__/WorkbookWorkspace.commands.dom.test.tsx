@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools, contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -896,7 +897,7 @@ describe("current workspace command entry points", () => {
 
     rightClickCell(container, 5, 5);
     const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    const more = within(contextMenu).getByRole("menuitem", {name: "More paste options…"});
+    const more = within(contextSubmenu(contextMenu, "Paste special")).getByRole("menuitem", {name: "More paste options…"});
     expect(more.getAttribute("data-testid")).toBe("workbook-context-pasteSpecial.dialog");
     await user.click(more);
     dialog = within(document.body).getByRole("dialog", {name: "Paste special"});
@@ -1035,7 +1036,7 @@ describe("current workspace command entry points", () => {
     });
     const before = session.snapshot();
 
-    const clear = within(container).getByRole("combobox", {name: "Clear options"});
+    const clear = toolbarTools(container).getByRole("combobox", {name: "Clear options"});
     const toolbarCommand = within(clear).getByRole("option", {name: "Clear formatting"});
     expect((toolbarCommand as HTMLOptionElement).value).toBe("formatting");
     await user.selectOptions(clear, "formatting");

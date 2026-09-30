@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
@@ -15,7 +16,7 @@ it("duplicates a selected image from the localized workspace control and undoes 
   const onError = vi.fn(), view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="fr"
     viewport={{width: 800, height: 500, scrollLeft: 0, scrollTop: 0}} onError={onError} />);
   const before = session.snapshot().workbook.document();
-  fireEvent.click(view.getByRole("button", {name: "Dupliquer l’objet"}));
+  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Dupliquer l’objet"}));
   await waitFor(() => expect(session.snapshot().workbook.object("object-2")).toMatchObject({name: "Logo Copy", anchor: {offsetX: 24, offsetY: 24}}));
   expect(session.snapshot().selectedSheetObjectId).toBe("object-2");
   await act(async () => {await session.undo();});

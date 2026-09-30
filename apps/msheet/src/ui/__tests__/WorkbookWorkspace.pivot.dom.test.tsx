@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -1761,7 +1762,7 @@ describe("current workspace Pivot interactions", () => {
     async function selectPivotTarget(row: number, col: number, target: string) {
       rightClickCell(container, row, col);
       const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-      const submenu = within(menu).getByRole("group", {name: "PivotTable selection"});
+      const submenu = contextSubmenu(menu, "PivotTable selection");
       await user.click(within(submenu).getByRole("menuitem", { name: target }));
     }
 

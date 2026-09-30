@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -59,9 +60,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const grid = within(document.body).getByTestId("workbook-grid");
 
     const before = session.snapshot();
-    await user.clear(within(container).getByRole("combobox", {name: "Font family"}));
-    await user.type(within(container).getByRole("combobox", {name: "Font family"}), "Georgia, serif");
-    await user.click(within(container).getByRole("button", {name: "Apply: Font family"}));
+    await user.selectOptions(within(container).getByRole("combobox", {name: "Font family"}), "Georgia, serif");
 
     await waitFor(() => {
       expect(grid).toBe(document.activeElement);
@@ -765,7 +764,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const before = session.snapshot();
     rightClickRowHeader(container, 2);
     const menu = await within(document.body).findByRole("menu", { name: "Row actions" });
-    const pasteSpecialMenu = within(menu).getByRole("group", {name: "Paste special"});
+    const pasteSpecialMenu = contextSubmenu(menu, "Paste special");
     fireEvent.click(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" }));
 
     await waitFor(() => {
@@ -829,7 +828,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickColumnHeader(container, 2);
     const menu = await within(document.body).findByRole("menu", { name: "Column actions" });
-    const pasteSpecialMenu = within(menu).getByRole("group", {name: "Paste special"});
+    const pasteSpecialMenu = contextSubmenu(menu, "Paste special");
 
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" })).toBeTruthy();
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formats" })).toBeTruthy();
@@ -989,7 +988,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickRowHeader(container, 2);
     const menu = await within(document.body).findByRole("menu", { name: "Row actions" });
-    const pasteSpecialMenu = within(menu).getByRole("group", {name: "Paste special"});
+    const pasteSpecialMenu = contextSubmenu(menu, "Paste special");
 
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" })).toBeTruthy();
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formats" })).toBeTruthy();
@@ -1025,7 +1024,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
 
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    const pasteSpecialMenu = within(menu).getByRole("group", {name: "Paste special"});
+    const pasteSpecialMenu = contextSubmenu(menu, "Paste special");
     fireEvent.click(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" }));
 
     await waitFor(() => {

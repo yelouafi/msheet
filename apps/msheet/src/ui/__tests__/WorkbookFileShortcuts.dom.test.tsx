@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
@@ -27,7 +28,7 @@ it("routes file shortcuts through the buttons and ignores editing, dialogs, comp
   press("o"); expect(fileClick).toHaveBeenCalledOnce();
   press("s", {shiftKey: true}); press("s", {shiftKey: true}); expect(onSaveCopy).toHaveBeenCalledOnce();
   await act(async () => {host.finishSave();});
-  await waitFor(() => expect((view.getByRole("button", {name: "Save a Copy"}) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect((toolbarTools(view.container).getByRole("button", {name: "Save a Copy"}) as HTMLButtonElement).disabled).toBe(false));
   await act(async () => {session.beginEdit("draft");});
   press("n"); press("o"); press("s", {shiftKey: true}); press("p");
   expect(onNewWorkbook).toHaveBeenCalledTimes(2); expect(fileClick).toHaveBeenCalledOnce(); expect(onSaveCopy).toHaveBeenCalledOnce();

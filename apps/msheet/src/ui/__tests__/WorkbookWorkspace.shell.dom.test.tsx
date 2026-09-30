@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,7 +34,7 @@ describe("current workspace shell and status summaries", () => {
   };
   it("toggles localized worksheet gridlines from the View menu and toolbar", async () => {
     const user = userEvent.setup(), view = mount(), {container} = view;
-    const toolbar = within(container).getByRole("checkbox", {name: "Gridlines"}) as HTMLInputElement;
+    const toolbar = toolbarTools(container).getByRole("checkbox", {name: "Gridlines"}) as HTMLInputElement;
     expect(toolbar.checked).toBe(true);
     const before = session.snapshot().workbook.document(), history = session.snapshot().history;
     let menu = openAppSubmenu(container, "View", "Show");

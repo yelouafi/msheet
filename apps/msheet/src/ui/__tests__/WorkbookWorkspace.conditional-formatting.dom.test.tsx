@@ -54,7 +54,7 @@ it("keeps color and border controls next to font styling", () => {
     const controls = ["Strikethrough", "Text color", "Background color", "Conditional formatting", "Borders", "Align Left"];
     // The responsive toolbar can separate primary controls from overflow, but
     // the styling controls retain their group and logical order.
-    const labels = Array.from(toolbar.querySelectorAll("button,select")).map(element => element.getAttribute("aria-label") ?? element.textContent ?? "")
+    const labels = Array.from(toolbar.querySelectorAll("button,select,summary[role=button]")).map(element => element.getAttribute("aria-label") ?? element.textContent ?? "")
       .filter(label => controls.includes(label));
     expect(labels).toEqual(controls);
   });

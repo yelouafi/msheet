@@ -1,7 +1,9 @@
 import {InspectorRailView} from "./InspectorRailView";
 import {WorkbookIdentityHeader} from "./WorkbookIdentityHeader";
-import {WorkbookToolbar} from "./WorkbookToolbar";
-import {SearchIcon, UndoIcon, RedoIcon} from "./icons";
+import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
+import {ToolButton, Separator} from "./toolbar-primitives";
+import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
+import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, TableCreateIcon, ChartIcon, PivotTableIcon, GearIcon, TextToColumnsIcon, DeleteIcon} from "./icons";
 import {WorkbookCellShiftDialog} from "./WorkbookCellShiftDialog";
 import {getWorkbookFormatPainterReadModel, getWorkbookCellShiftDialogReadModel} from "./spreadsheet-ui-session";
 import {getWorkbookCommandFinderKeywords} from "./workbook-command-finder-items";
@@ -164,6 +166,15 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     try {void operation().then(outcome).catch(onError);} catch (error) {onError(error);}
     focusGrid();
   };
+  const clipboard = (mode: "copy" | "cut" | "paste") => {
+    const captured = session.snapshot();
+    void runWorkbookContextClipboard(mode, controller, () => {
+      const current = session.snapshot();
+      return root.current !== null && workspaceSession.current === session
+        && current.activeSheetId === captured.activeSheetId && current.selection === captured.selection
+        && current.workbook.revision === captured.workbook.revision && current.editing === captured.editing;
+    }, focusGrid).then(result => {if (result) outcome(result);}).catch(onError);
+  };
   const hostCommands: WorkbookFinderHostCommand[] = [];
   {
     const add = (id: string, category: "file" | "edit" | "format" | "insert" | "data" | "view" | "tools", label: UiMessageKey,
@@ -242,14 +253,34 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError} />
     <WorkbookCommandFinder showMenuBar session={session} controller={controller} open={finderOpen} onClose={() => setFinderOpen(false)}
       hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
-    <WorkbookToolbar label={t("toolbar.main")} primaryLabel={t("toolbar.group.historyClipboard")} moreLabel={t("toolbar.moreTools")} testId="workbook-command-toolbar" primary={<>
-      <button ref={finderButton} type="button" data-testid="workbook-command-finder-open" title="Alt+/" aria-label={t("commandFinder.open")}
-        className="flex items-center gap-1 rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => setFinderOpen(true)}><SearchIcon /><span data-toolbar-label>{t("commandFinder.open")}</span></button>
-      <button type="button" className="flex items-center gap-1 rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))} aria-label={t("toolbar.undo")}><UndoIcon /><span data-toolbar-label>{t("toolbar.undo")}</span></button>
-      <button type="button" className="flex items-center gap-1 rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))} aria-label={t("toolbar.redo")}><RedoIcon /><span data-toolbar-label>{t("toolbar.redo")}</span></button>
-      {snapshot.pendingCommandCount > 0 ? <button type="button" data-testid="workbook-cancel-calculation" aria-label={t("workbook.cancelCalculation")}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => session.cancelPendingCommands()}><span aria-hidden="true">×</span><span data-toolbar-label>{t("workbook.cancelCalculation")}</span></button> : null}
-    </>}>
+    <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
+      onOpenConditionalFormat={() => {setConditionalFormatOpen(true); focusGrid();}}
+      trailing={<ToolButton testId="workbook-command-finder-open" buttonRef={finderButton} title={t("commandFinder.open")} onClick={() => setFinderOpen(true)}><SearchIcon /></ToolButton>}
+      quickTools={<>
+        <ToolButton testId="workbook-remove-duplicates" title={t("toolbar.removeDuplicates.title")} disabled={!!snapshot.editing} onClick={() => setRemoveDuplicatesOpen(true)}><DeleteIcon /></ToolButton>
+        <ToolButton testId="workbook-text-to-columns" title={t("textToColumns.title")} disabled={!getWorkbookTextToColumnsAvailability(snapshot)} onClick={() => setTextToColumnsOpen(true)}><TextToColumnsIcon /></ToolButton>
+        <ToolButton title={t("toolbar.createTable")} disabled={!getWorkbookCreateTableReadModel(snapshot).enabled} onClick={() => setCreateTableOpen(true)}><TableCreateIcon /></ToolButton>
+        <Separator />
+        <ToolButton title={t("toolbar.insertChart")} disabled={!createWorkbookChartInsertionViewModel(snapshot).enabled} onClick={() => chartButton.current?.click()}><ChartIcon /></ToolButton>
+        <ToolButton title={t("pivotTable.title")} disabled={!canInsertWorkbookPivot(snapshot)} onClick={() => setPivotCreationOpen(true)}><PivotTableIcon /></ToolButton>
+        <ToolButton title={t("find.tabFind")} onClick={() => {setGoToOpen(false); setFindMode("find");}}><SearchIcon /></ToolButton>
+        {onDisplayLanguageChange ? <ToolButton title={t("settings.title")} onClick={() => setSettingsOpen(true)}><GearIcon /></ToolButton> : null}
+      </>}
+      leading={<>
+        <ToolButton title={t("toolbar.undo")} disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))}><UndoIcon /></ToolButton>
+        <ToolButton title={t("toolbar.redo")} disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))}><RedoIcon /></ToolButton>
+        <Separator />
+        <ToolbarAdaptiveGroup priority="compact">
+          <ToolButton title={t("toolbar.copy")} disabled={!!snapshot.editing} onClick={() => clipboard("copy")}><CopyIcon /></ToolButton>
+          <ToolButton title={t("toolbar.cut")} disabled={!!snapshot.editing} onClick={() => clipboard("cut")}><CutIcon /></ToolButton>
+          <ToolButton testId="workbook-format-painter" title={t("toolbar.formatPainter")} active={painter.active} disabled={!painter.enabled} onClick={() => {
+            try {outcome(controller.startFormatPainting()); focusGrid();} catch (error) {onError(error);}
+          }}><FormatPainterIcon /></ToolButton>
+          <ToolButton title={t("toolbar.paste")} disabled={!!snapshot.editing} onClick={() => clipboard("paste")}><PasteIcon /></ToolButton>
+        </ToolbarAdaptiveGroup>
+        {snapshot.pendingCommandCount > 0 ? <ToolButton testId="workbook-cancel-calculation" title={t("workbook.cancelCalculation")} onClick={() => session.cancelPendingCommands()}>×</ToolButton> : null}
+        <Separator />
+      </>}>
       {onNewWorkbook ? <button ref={newButton} type="button" data-testid="workbook-new" disabled={!!snapshot.editing}
         className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => {
           try {onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}
@@ -260,17 +291,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       <WorkbookDelimitedTextControlsView controls={delimitedText} displayLanguage={displayLanguage} />
       <WorkbookViewControls session={session} onOutcome={outcome} onError={onError} view={view} showFormulaBar={showFormulaBar} setShowFormulaBar={setShowFormulaBar}
         editing={!!snapshot.editing} displayLanguage={displayLanguage} returnFocusToSheet={focusSheet} />
-
-      <button type="button" data-testid="workbook-format-painter" aria-pressed={painter.active} disabled={!painter.enabled}
-        title={painter.active ? `${t("toolbar.formatPainter")} · ${painter.sourceRangeLabel}` : t("toolbar.formatPainter")}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40 aria-pressed:bg-green-100" onClick={() => {
-          try {outcome(controller.startFormatPainting()); focusGrid();} catch (error) {onError(error);}
-        }}>{t("toolbar.formatPainter")}</button>
-      <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => {setGoToOpen(false); setFindMode("find");}}>{t("find.tabFind")}</button>
       <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => {setGoToOpen(false); setFindMode("replace");}}>{t("find.tabReplace")}</button>
       <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => {setFindMode(undefined); setGoToOpen(true);}}>{t("goTo.dialogLabel")}</button>
-      <button type="button" data-testid="workbook-remove-duplicates" disabled={!!snapshot.editing} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => setRemoveDuplicatesOpen(true)}>{t("toolbar.removeDuplicates.title")}</button>
-      <button type="button" data-testid="workbook-text-to-columns" disabled={!getWorkbookTextToColumnsAvailability(snapshot)} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => setTextToColumnsOpen(true)}>{t("textToColumns.title")}</button>
       <button type="button" data-testid="workbook-named-ranges" disabled={!!snapshot.editing}
         className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => setNamedRangesOpen(true)}>{t("namedRanges.title")}</button>
       <button ref={printButton} type="button" data-testid="workbook-print-preview" disabled={!!snapshot.editing} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => setPrintOpen(true)}>{t("print.title")}</button>
@@ -283,14 +305,13 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
           if (destination.kind === "external") openSafeHyperlinkUrl(destination.url);
           else {session.select(destination.sheetId, destination.selection); focusGrid();}
         }}>{t("hyperlink.open")}</button>
-      {onDisplayLanguageChange ? <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => {setGoToOpen(false); setFindMode(undefined); setSeriesOpen(false); setSettingsOpen(true);}}>{t("settings.title")}</button> : null}
+
       <button type="button" disabled={!getWorkbookDataValidationReadModel(snapshot).enabled} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
         onClick={() => {setGoToOpen(false); setFindMode(undefined); setSeriesOpen(false); setSettingsOpen(false); setValidationOpen(true);}}>{t("dataValidation.title")}</button>
       <button type="button" disabled={!selectedPivotId} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
         onClick={() => {setPivotEditorId(selectedPivotId); setChartEditorObjectId(null); setConditionalFormatOpen(false);}}>{t("pivotTable.fieldListTitle")}</button>
-      <button type="button" disabled={!canInsertWorkbookPivot(snapshot)} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
-        onClick={() => {setFindMode(undefined); setGoToOpen(false); setSeriesOpen(false); setPivotCreationOpen(true);}}>{t("pivotTable.title")}</button>
-      <WorkbookInsertChartButton buttonRef={chartButton} session={session} snapshot={snapshot} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
+
+      <div hidden><WorkbookInsertChartButton buttonRef={chartButton} session={session} snapshot={snapshot} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} /></div>
       {objectDuplication ? <button type="button" data-testid="workbook-duplicate-object" disabled={!objectDuplication.command}
         className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
         onClick={() => {const command = objectDuplication.command; if (command) run(() => session.execute(command));}}>{t("object.duplicate")}</button> : null}
@@ -299,7 +320,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         onClick={() => run(() => session.execute(option.command))}>{t(directionLabels[option.direction])}</button>)}
       <button type="button" disabled={!model.series.enabled} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
         onClick={() => setSeriesOpen(true)}>{t("fill.series")}</button>
-    </WorkbookToolbar>
+    </WorkbookFormattingToolbar>
     {persistenceState && persistenceState !== "idle" ? <div role={persistenceState === "error" ? "alert" : "status"} className="px-3 py-1 text-sm">
       {t(persistenceState === "saving" ? "workbook.saving" : persistenceState === "saved" ? "workbook.savedLocally" : "feedback.saveFailed")}
       {persistenceState === "error" && onRetrySave ? <button type="button" className="ml-3 rounded px-3 py-1 underline hover:bg-gray-100"
@@ -307,7 +328,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     </div> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
     <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
-    <WorkbookFormattingToolbar onOpenConditionalFormat={() => {setConditionalFormatOpen(true); focusGrid();}} session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} />
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
     {message ? <div role="alert" className="px-3 py-1 text-sm text-red-700">{message}</div> : null}

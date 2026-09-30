@@ -69,13 +69,13 @@ it("traverses replacement toolbar buttons while leaving formatting inputs in con
     const toolbar = within(host.view.getByRole("toolbar", {name: "Spreadsheet toolbar"}));
     const undo = toolbar.getByRole("button", {name: "Undo"});
     undo.focus(); fireEvent.keyDown(undo, {key: "ArrowRight"});
-    expect(document.activeElement).toBe(toolbar.getByRole("button", {name: "New workbook"}));
+    expect(document.activeElement).toBe(toolbar.getByRole("button", {name: "Copy"}));
     fireEvent.keyDown(document.activeElement!, {key: "Home"});
-    expect(document.activeElement).toBe(host.view.getByTestId("workbook-command-finder-open"));
-    const formatting = within(host.view.getByRole("toolbar", {name: "Number and font"}));
+    expect(document.activeElement).toBe(undo);
+    const formatting = toolbar;
     const bold = formatting.getByRole("button", {name: "Bold (Ctrl+B)"}); bold.focus();
     fireEvent.keyDown(bold, {key: "ArrowRight"}); expect(document.activeElement).toBe(formatting.getByRole("button", {name: "Italic (Ctrl+I)"}));
-    const wrapping = formatting.getByRole("combobox", {name: "Text wrapping"}); wrapping.focus();
+    const wrapping = formatting.getByRole("combobox", {name: "Font family"}); wrapping.focus();
     fireEvent.keyDown(wrapping, {key: "Home"}); expect(document.activeElement).toBe(wrapping);
     expect(host.onError).not.toHaveBeenCalled();
   } finally {host.dispose();}

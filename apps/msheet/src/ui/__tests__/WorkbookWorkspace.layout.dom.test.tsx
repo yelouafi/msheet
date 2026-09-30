@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -90,7 +91,7 @@ describe("current workspace layout and text rendering", () => {
       setSelection({row: 2, col: 1}, {row: 2, col: 1});
     });
 
-    await user.selectOptions(within(container).getByRole("combobox", {name: "Freeze panes"}), "freeze-panes");
+    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "freeze-panes");
 
     expect(getActiveSheet()).toMatchObject({
       frozenRows: 2,
@@ -98,7 +99,7 @@ describe("current workspace layout and text rendering", () => {
     });
     expect(getOverlayCanvasFillRects(container, "freeze-pane-divider-canvas")).toHaveLength(2);
 
-    await user.selectOptions(within(container).getByRole("combobox", {name: "Freeze panes"}), "unfreeze");
+    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "unfreeze");
 
     expect(getActiveSheet()).toMatchObject({
       frozenRows: 0,
@@ -166,7 +167,7 @@ describe("current workspace layout and text rendering", () => {
     }));
     expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
 
-    await user.selectOptions(within(container).getByRole("combobox", {name: "Freeze panes"}), "freeze-top-row");
+    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "freeze-top-row");
 
     await waitFor(() => {
       expect(within(container).queryByTestId("grid-horizontal-split-bar")).toBeNull();
@@ -219,7 +220,7 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    const clearOptions = within(container).getByRole("combobox", {name: "Clear options"});
+    const clearOptions = toolbarTools(container).getByRole("combobox", {name: "Clear options"});
     expect(within(clearOptions).getByRole("option", {name: "Clear content"})).toBeTruthy();
     expect(within(clearOptions).getByRole("option", {name: "Clear formatting"})).toBeTruthy();
     expect(within(clearOptions).getByRole("option", {name: "Clear all"})).toBeTruthy();
@@ -252,7 +253,7 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    await user.selectOptions(within(container).getByRole("combobox", {name: "Clear options"}), "all");
+    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Clear options"}), "all");
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -334,10 +335,10 @@ it("clears selected formatting from the toolbar", async () => {
       expect(findLastCanvasTextOperation(canvas, "hello world")).toBeTruthy();
     });
 
-    const wrapButton = within(container).getByRole("combobox", {name: "Text wrapping"});
-    const overflowOption = within(wrapButton).getByRole("option", {name: "Overflow"}) as HTMLOptionElement;
-    expect(overflowOption.selected).toBe(true);
-    await user.selectOptions(wrapButton, "wrap");
+    const wrapButton = within(container).getByRole("button", {name: "Text wrapping"});
+    await user.click(wrapButton);
+    expect(within(container).getByRole("menuitemradio", {name: "Overflow"}).getAttribute("aria-checked")).toBe("true");
+    await user.click(within(container).getByRole("menuitemradio", {name: "Wrap"}));
     await waitFor(() => {
       const wrappedOps = getCurrentCanvasTextOperations(canvas)
         .filter((operation) => operation.text === "hello " || operation.text === "world");
@@ -346,7 +347,8 @@ it("clears selected formatting from the toolbar", async () => {
       expect(cell(0, 0)?.format?.wrapStyle).toBe("wrap");
     });
 
-    await user.selectOptions(wrapButton, "clip");
+    await user.click(wrapButton);
+    await user.click(within(container).getByRole("menuitemradio", {name: "Clip"}));
     expect(cell(0, 0)?.format?.wrapStyle).toBe("clip");
   });
 
@@ -765,19 +767,17 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByText("Text and cell style"));
-    const fontFamilyInput = within(container).getByLabelText("Font family") as HTMLInputElement;
-    const presets = container.querySelector(`datalist[id="${fontFamilyInput.getAttribute("list")}"]`)!;
+    const fontFamilyInput = within(container).getByLabelText("Font family") as HTMLSelectElement;
+    const presets = fontFamilyInput;
     expect(presets.querySelector('option[value="Georgia, serif"]')?.textContent).toBe("Georgia");
-    await user.type(fontFamilyInput, "Georgia, serif{enter}");
+    await user.selectOptions(fontFamilyInput, "Georgia, serif");
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("Georgia, serif");
       expect(cell(0, 0)?.format?.fontFamily).toBe("Georgia, serif");
       expect(fontFamilyInput.value).toBe("Georgia, serif");
     });
 
-    await user.clear(fontFamilyInput);
-    await user.type(fontFamilyInput, "{enter}");
+    await user.selectOptions(fontFamilyInput, "");
     await waitFor(() => {
       expect(cell(0, 0)?.format?.fontFamily).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain(CELL_FONT_FAMILY);
@@ -840,7 +840,6 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByText("Text and cell style"));
     const fontSizeInput = within(container).getByLabelText("Font size");
     await user.clear(fontSizeInput);
     await user.type(fontSizeInput, "18{enter}");
@@ -909,12 +908,14 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByTitle("Align Top"));
+    await user.click(within(container).getByRole("button", {name: "Alignment"}));
+    await user.click(within(container).getByRole("menuitemradio", {name: "Align Top"}));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.y).toBe(15);
     });
 
-    await user.click(within(container).getByTitle("Align Bottom"));
+    await user.click(within(container).getByRole("button", {name: "Alignment"}));
+    await user.click(within(container).getByRole("menuitemradio", {name: "Align Bottom"}));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.y).toBe(51);
     });

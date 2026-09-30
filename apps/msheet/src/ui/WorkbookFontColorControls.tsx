@@ -1,3 +1,4 @@
+import {ToolbarOverflowContent} from "./WorkbookToolbar";
 import {ColorPickerButton} from "./ColorPickerButton";
 import {TextColorIcon, FillColorIcon} from "./icons";
 import {useDetailsPopup} from "./use-details-popup";
@@ -24,7 +25,8 @@ function FieldForm({label, value, disabled, applyLabel, onSubmit, children, list
   </form>;
 }
 
-export function WorkbookFontColorControls({session, displayLanguage, onOutcome, onError, returnFocusToGrid}: {
+export function WorkbookFontColorControls({session, displayLanguage, onOutcome, onError, returnFocusToGrid, inlineFonts = false}: {
+  inlineFonts?: boolean;
   returnFocusToGrid?: () => void;
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void;
 }) {
@@ -57,11 +59,11 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
         onChange={color => submit({kind: "session.formatSelection", format: {[field]: color ?? null}}, true)}
         onRememberCustomColor={color => submit({kind: "workbook.rememberColor", color}, true)} />;
     })}
-  </fieldset><details data-testid="workbook-font-color-controls" ref={root} className="relative" onToggle={measure} onKeyDown={onKeyDown}>
+  </fieldset><ToolbarOverflowContent><details data-testid="workbook-font-color-controls" ref={root} className="relative" onToggle={measure} onKeyDown={onKeyDown}>
     <summary className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-gray-100">{t("toolbar.group.textStyle")}</summary>
     <div style={{left}} className="absolute top-full z-50 mt-1 flex max-h-[65vh] w-64 max-w-[85vw] flex-col gap-3 overflow-auto rounded border border-gray-200 bg-white p-3 shadow-lg">
       <datalist id={fontListId}>{FONT_FAMILY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</datalist>
-      {fields.map(([field, label]) => <FieldForm key={`${snapshot.activeSheetId}:${model.activeCellLabel}:${field}`} label={t(label)}
+      {fields.filter(([field]) => !inlineFonts || field !== "fontSize").map(([field, label]) => <FieldForm key={`${snapshot.activeSheetId}:${model.activeCellLabel}:${field}`} label={inlineFonts && field === "fontFamily" ? `${t(label)} (${t("toolbar.fontFamily.custom")})` : t(label)}
         value={String(model.activeCellFormat?.[field] ?? (field === "fontSize" ? model.currentFontSize : ""))}
         list={field === "fontFamily" ? fontListId : undefined} disabled={!model.enabled || busy} applyLabel={t("sheet.tabColorApply")}
         onSubmit={value => {void submit({kind: "session.formatSelection", format: {[field]: value === "" ? null : field === "fontSize" ? Number(value) : value}}); returnFocusToGrid?.();}}>
@@ -70,5 +72,5 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
           onClick={() => {void submit(option.command);}}>{option.delta < 0 ? "−" : "+"}</button>)}
       </FieldForm>)}
     </div>
-  </details>{error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}</>;
+  </details></ToolbarOverflowContent>{error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}</>;
 }

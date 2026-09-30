@@ -85,7 +85,7 @@ describe("current workspace validation", () => {
         invalidBehavior: "reject",
       },
     ]);
-    expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull();
+    await waitFor(() => expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull());
     const after = session.snapshot();
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {await session.undo();});

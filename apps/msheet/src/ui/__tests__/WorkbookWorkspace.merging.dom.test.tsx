@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -46,7 +47,7 @@ describe("current workspace merging", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    const mergeButton = within(container).getByRole("button", { name: "Merge cells" });
+    const mergeButton = toolbarTools(container).getByRole("button", { name: "Merge cells" });
     expect((mergeButton as HTMLButtonElement).disabled).toBe(false);
     expect(mergeButton.getAttribute("aria-pressed")).toBe("false");
 
@@ -65,7 +66,7 @@ describe("current workspace merging", () => {
       expect(getActiveSheet().merges).toEqual({});
     });
 
-    expect((within(container).getByRole("button", { name: "Merge cells" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((toolbarTools(container).getByRole("button", { name: "Merge cells" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("merges the selection horizontally from the merge options menu", async () => {
@@ -76,7 +77,7 @@ describe("current workspace merging", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    const options = within(container).getByLabelText("Merge options");
+    const options = toolbarTools(container).getByLabelText("Merge options");
     expect((within(options).getByRole("option", {name: "Merge horizontally"}) as HTMLOptionElement).disabled).toBe(false);
     await user.selectOptions(options, "horizontal");
 
@@ -106,7 +107,7 @@ describe("current workspace merging", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    await user.selectOptions(within(container).getByLabelText("Merge options"), "vertical");
+    await user.selectOptions(toolbarTools(container).getByLabelText("Merge options"), "vertical");
 
     await waitFor(() => {
       expect(getActiveSheet().merges).toEqual({

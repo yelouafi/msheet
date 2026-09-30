@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {contextSubmenu} from "./workbook-toolbar-test-helpers";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { createWorkbookSession } from "@msheet/session";
@@ -720,15 +721,34 @@ it("supports keyboard context menus, arrow focus, escape and dismissal on naviga
   act(() => {f.session.goTo("B2:C3");}); f.root.focus();
   fireEvent.keyDown(f.root, {key: "F10", shiftKey: true});
   await f.view.findByRole("menu");
-  expect(document.activeElement).toBe(f.view.getByRole("menuitem", {name: "Copy"}));
-  fireEvent.keyDown(document.activeElement!, {key: "ArrowDown"});
   expect(document.activeElement).toBe(f.view.getByRole("menuitem", {name: "Cut"}));
+  fireEvent.keyDown(document.activeElement!, {key: "ArrowDown"});
+  expect(document.activeElement).toBe(f.view.getByRole("menuitem", {name: "Copy"}));
   fireEvent.keyDown(document.activeElement!, {key: "Escape"});
   expect(f.view.queryByRole("menu")).toBeNull(); expect(document.activeElement).toBe(f.root);
   fireEvent.keyDown(f.root, {key: "ContextMenu"}); await f.view.findByRole("menu");
   act(() => {f.session.goTo("F6");});
   await waitFor(() => expect(f.view.queryByRole("menu")).toBeNull());
   expect(f.session.snapshot().selection.activeCell).toEqual({row: 5, col: 5}); f.dispose();
+});
+it("returns from a context submenu with Escape and dismisses on an outside pointer", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("42"); f.session.copySelection();});
+  f.root.focus();
+  fireEvent.keyDown(f.root, {key: "ContextMenu"});
+  const menu = await f.view.findByTestId("workbook-context-menu");
+  const trigger = within(menu).getByTestId("workbook-context-pasteSpecial-trigger");
+  trigger.focus();
+  fireEvent.keyDown(trigger, {key: "ArrowRight"});
+  const nested = await within(document.body).findByTestId("workbook-context-pasteSpecial-menu");
+  await waitFor(() => expect(document.activeElement).toBe(within(nested).getAllByRole("menuitem")[0]));
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(within(document.body).queryByTestId("workbook-context-pasteSpecial-menu")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(f.view.getByTestId("workbook-context-menu")).toBe(menu);
+  fireEvent.pointerDown(document.body);
+  expect(f.view.queryByTestId("workbook-context-menu")).toBeNull();
+  f.dispose();
 });
 it("clears the existing cell selection through a right-click menu and undoes exactly", async () => {
   const f = fixture();
@@ -851,13 +871,13 @@ it("routes pane wheel and pointer coordinates through renderer-owned pane state"
 it.each(["row", "column"] as const)("labels the %s menu opened inside a selected band and hides unrelated commands", async kind => {
   const f = fixture();
   try {
-    await act(async () => {await f.session.selectHeader("sheet-1", {kind, index: 1});});
+    await act(async () => {f.session.copySelection(); await f.session.selectHeader("sheet-1", {kind, index: 1});});
     fireEvent.contextMenu(f.root, {clientX: 160, clientY: 65});
     const menu = await f.view.findByRole("menu", {name: kind === "row" ? "Row actions" : "Column actions"});
     expect(menu.querySelector(`[data-testid="workbook-context-${kind}.hide"]`)).not.toBeNull();
     expect(menu.querySelector(`[data-testid="workbook-context-${kind === "row" ? "column" : "row"}.insertBefore"]`)).toBeNull();
     expect(menu.querySelector('[role="group"][aria-label="Paste special"]')).not.toBeNull();
-    expect(Boolean(menu.querySelector('[data-testid="workbook-context-pasteSpecial.column-width"]'))).toBe(kind === "column");
+    expect(Boolean(contextSubmenu(menu, "Paste special").querySelector('[data-testid="workbook-context-pasteSpecial.column-width"]'))).toBe(kind === "column");
   } finally {f.dispose();}
 });
 it.each(["Enter", " "])("activates a context command once with %j and restores grid focus", async key => {

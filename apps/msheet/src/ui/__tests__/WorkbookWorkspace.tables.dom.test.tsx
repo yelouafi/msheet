@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools, contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -68,7 +69,7 @@ describe("current workspace table commands", () => {
     });
 
     const before = session.snapshot();
-    await user.click(within(within(container).getByTestId("workbook-table-controls")).getByText("Table1"));
+    await user.click(within(toolbarTools(container).getByTestId("workbook-table-controls")).getByText("Table1"));
 
     const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
     const totalToggle = within(tableMenu).getByRole("checkbox", { name: "Total row" }) as HTMLInputElement;
@@ -580,7 +581,7 @@ describe("current workspace table commands", () => {
     const before = session.snapshot();
     rightClickCell(container, 1, 0);
     let menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    let tableMenu = within(menu).getByRole("group", {name: "Table"});
+    let tableMenu = contextSubmenu(menu, "Table");
     expect(within(tableMenu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
     expect(within(tableMenu).getByRole("menuitem", { name: "Insert rows below" })).toBeTruthy();
     expect(within(tableMenu).getByRole("menuitem", { name: "Delete rows" })).toBeTruthy();
@@ -604,7 +605,7 @@ describe("current workspace table commands", () => {
 
     rightClickCell(container, 2, 0);
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    tableMenu = within(menu).getByRole("group", {name: "Table"});
+    tableMenu = contextSubmenu(menu, "Table");
     await user.click(within(tableMenu).getByRole("menuitem", { name: "Delete rows" }));
 
     await waitFor(() => {
@@ -646,7 +647,7 @@ describe("current workspace table commands", () => {
     const before = session.snapshot();
     rightClickCell(container, 1, 1);
     let menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    let tableMenu = within(menu).getByRole("group", {name: "Table"});
+    let tableMenu = contextSubmenu(menu, "Table");
     expect(within(tableMenu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
     expect(within(tableMenu).getByRole("menuitem", { name: "Insert columns right" })).toBeTruthy();
     expect(within(tableMenu).getByRole("menuitem", { name: "Delete columns" })).toBeTruthy();
@@ -676,7 +677,7 @@ describe("current workspace table commands", () => {
 
     rightClickCell(container, 1, 1);
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    tableMenu = within(menu).getByRole("group", {name: "Table"});
+    tableMenu = contextSubmenu(menu, "Table");
     await user.click(within(tableMenu).getByTestId("workbook-context-table.column.delete"));
 
     await waitFor(() => {
@@ -722,7 +723,7 @@ describe("current workspace table commands", () => {
 
     rightClickCell(container, 1, 1);
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    let tableMenu = within(menu).getByRole("group", {name: "Table"});
+    let tableMenu = contextSubmenu(menu, "Table");
     await user.click(within(tableMenu).getByTestId("workbook-context-table.column.insertBefore"));
 
     await waitFor(() => {
@@ -746,7 +747,7 @@ describe("current workspace table commands", () => {
 
     rightClickCell(container, 1, 1);
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    tableMenu = within(menu).getByRole("group", {name: "Table"});
+    tableMenu = contextSubmenu(menu, "Table");
     await user.click(within(tableMenu).getByTestId("workbook-context-table.column.delete"));
 
     await waitFor(() => {
@@ -813,7 +814,7 @@ describe("current workspace table commands", () => {
     });
 
     const before = session.snapshot();
-    await user.click(within(within(container).getByTestId("workbook-table-controls")).getByText("Table1"));
+    await user.click(within(toolbarTools(container).getByTestId("workbook-table-controls")).getByText("Table1"));
     const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
     const headerRow = within(tableMenu).getByRole("checkbox", { name: "Header row" }) as HTMLInputElement;
     const bandedRows = within(tableMenu).getByRole("checkbox", { name: "Banded rows" }) as HTMLInputElement;
@@ -875,7 +876,7 @@ describe("current workspace table commands", () => {
       setActiveCell({row: 1, col: 0});
     });
     const before = session.snapshot();
-    const controls = within(container).getByTestId("workbook-table-controls") as HTMLDetailsElement;
+    const controls = toolbarTools(container).getByTestId("workbook-table-controls") as HTMLDetailsElement;
     const summary = within(controls).getByText("Table1");
     await user.click(summary);
     await user.selectOptions(within(controls).getByRole("combobox", {name: "Order 1"}), "desc");
@@ -965,7 +966,7 @@ describe("current workspace table commands", () => {
 
     const before = session.snapshot();
     const table = Object.values(before.workbook.tables)[0]!;
-    const controls = within(container).getByTestId("workbook-table-controls");
+    const controls = toolbarTools(container).getByTestId("workbook-table-controls");
     await user.click(within(controls).getByText("Table1"));
     const panel = within(container).getByTestId("workbook-table-controls-panel");
     await user.click(within(panel).getByRole("button", {name: "Add Level"}));
@@ -1062,7 +1063,7 @@ describe("current workspace table commands", () => {
     });
 
     const before = session.snapshot();
-    const tableControls = within(container).getByTestId("workbook-table-controls");
+    const tableControls = toolbarTools(container).getByTestId("workbook-table-controls");
     await user.click(within(tableControls).getByText("Table1"));
     const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
     const nameInput = within(tableMenu).getByRole("textbox", {name: "Table name"}) as HTMLInputElement;

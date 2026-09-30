@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -386,7 +387,7 @@ describe("current workspace number formats and settings", () => {
 
       expect(within(container).getByLabelText("Police")).toBeTruthy();
       expect(within(container).getByRole("button", { name: "Format numérique : Automatique" })).toBeTruthy();
-      expect(within(container).getByRole("combobox", { name: "Bordures" })).toBeTruthy();
+      expect(within(container).getByRole("button", { name: "Bordures" })).toBeTruthy();
     });
 
     expect(session.snapshot().workbook.document()).toEqual(before);
@@ -402,7 +403,7 @@ describe("current workspace number formats and settings", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    expect(within(container).getByRole("button", { name: "Fusionner les cellules" })).toBeTruthy();
+    expect(toolbarTools(container).getByRole("button", { name: "Fusionner les cellules" })).toBeTruthy();
     const mergeOptions = within(container).getByRole("combobox", {name: "Options de fusion"});
     expect(within(mergeOptions).getByRole("option", { name: "Fusionner horizontalement" })).toBeTruthy();
     expect(within(mergeOptions).getByRole("option", { name: "Fusionner verticalement" })).toBeTruthy();

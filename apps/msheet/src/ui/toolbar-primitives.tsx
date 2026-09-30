@@ -25,6 +25,7 @@ export function ToolButton({
   disabled,
   className,
   commandId,
+  testId,
   pressed,
   buttonRef,
   ariaControls,
@@ -39,6 +40,7 @@ export function ToolButton({
   disabled?: boolean;
   className?: string;
   commandId?: string;
+  testId?: string;
   pressed?: boolean;
   buttonRef?: RefObject<HTMLButtonElement | null>;
   ariaControls?: string;
@@ -51,6 +53,7 @@ export function ToolButton({
       type="button"
       ref={buttonRef}
       data-command-id={commandId}
+      data-testid={testId}
       className={`flex h-[26px] min-w-[28px] items-center justify-center rounded px-2 py-1 text-[13px] ${
         disabled
           ? "text-gray-400 cursor-not-allowed"

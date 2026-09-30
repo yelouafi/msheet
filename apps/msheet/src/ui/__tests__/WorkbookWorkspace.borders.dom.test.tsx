@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -38,8 +39,9 @@ describe("current workspace borders", () => {
 
     clickCell(container, 0, 0);
 
-    await user.click(within(container).getByText("Border options"));
-    await user.selectOptions(within(container).getByLabelText("Borders"), "All Borders");
+    await user.click(toolbarTools(container).getByText("Border options"));
+    await user.click(within(container).getByRole("button", {name: "Borders"}));
+    await user.click(within(container).getByRole("menuitem", {name: "All Borders"}));
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
@@ -61,8 +63,9 @@ describe("current workspace borders", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    await user.click(within(container).getByText("Border options"));
-    await user.selectOptions(within(container).getByLabelText("Borders"), "Inner Horizontal Borders");
+    await user.click(toolbarTools(container).getByText("Border options"));
+    await user.click(within(container).getByRole("button", {name: "Borders"}));
+    await user.click(within(container).getByRole("menuitem", {name: "Inner Horizontal Borders"}));
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
@@ -79,12 +82,13 @@ describe("current workspace borders", () => {
 
     clickCell(container, 0, 0);
 
-    await user.click(within(container).getByText("Border options"));
+    await user.click(toolbarTools(container).getByText("Border options"));
     fireEvent.change(within(container).getByLabelText("Border Color"), {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");
-    await user.selectOptions(within(container).getByLabelText("Borders"), "All Borders");
+    await user.click(within(container).getByRole("button", {name: "Borders"}));
+    await user.click(within(container).getByRole("menuitem", {name: "All Borders"}));
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
@@ -99,12 +103,13 @@ describe("current workspace borders", () => {
 
     clickCell(container, 1, 1);
 
-    await user.click(within(container).getByText("Border options"));
+    await user.click(toolbarTools(container).getByText("Border options"));
     fireEvent.change(within(container).getByLabelText("Border Color"), {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Dashed");
-    await user.selectOptions(within(container).getByLabelText("Borders"), "All Borders");
+    await user.click(within(container).getByRole("button", {name: "Borders"}));
+    await user.click(within(container).getByRole("menuitem", {name: "All Borders"}));
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 1, 1, "top")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
@@ -125,12 +130,13 @@ describe("current workspace borders", () => {
       await applyBorderPreset("all");
     });
 
-    await user.click(within(container).getByText("Border options"));
+    await user.click(toolbarTools(container).getByText("Border options"));
     fireEvent.change(within(container).getByLabelText("Border Color"), {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");
-    await user.selectOptions(within(container).getByLabelText("Borders"), "Outside Borders");
+    await user.click(within(container).getByRole("button", {name: "Borders"}));
+    await user.click(within(container).getByRole("menuitem", {name: "Outside Borders"}));
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
@@ -145,12 +151,13 @@ describe("current workspace borders", () => {
 
     clickCell(container, 1, 1);
 
-    await user.click(within(container).getByText("Border options"));
+    await user.click(toolbarTools(container).getByText("Border options"));
     fireEvent.change(within(container).getByLabelText("Border Color"), {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");
-    await user.selectOptions(within(container).getByLabelText("Borders"), "All Borders");
+    await user.click(within(container).getByRole("button", {name: "Borders"}));
+    await user.click(within(container).getByRole("menuitem", {name: "All Borders"}));
 
     const redRects = getBorderCanvasFillRects(container).filter((operation) =>
       operation.fillStyle === "#ff0000"

@@ -34,25 +34,27 @@ async function mount() {
   return {view, session, saveCopy, resize(next: number) {act(() => {width = next; for (const callback of [...callbacks]) callback();});},
     dispose() {view.unmount(); controller.dispose(); session.dispose(); expect(callbacks.size).toBe(0);}};
 }
-it("condenses measured controls, keeps overflow mounted, restores focus and expands again", async () => {
+it("keeps one icon toolbar and mounted overflow controls across measured layouts", async () => {
   const host = await mount();
   try {
     const toolbar = host.view.getByTestId("workbook-command-toolbar"), controls = within(toolbar);
-    const save = controls.getByRole("button", {name: "Save a Copy"});
+    expect(host.view.getAllByRole("toolbar")).toHaveLength(1);
+    const save = controls.getByRole("button", {name: "Save a Copy", hidden: true});
+    const more = controls.getByRole("button", {name: "More tools"});
     expect(toolbar.dataset.layoutMode).toBe("full");
-    host.resize(1400); expect(toolbar.dataset.layoutMode).toBe("compact");
-    expect(controls.queryByRole("button", {name: "Save a Copy"})).toBeNull(); expect(save.isConnected).toBe(true);
-    const more = controls.getByRole("button", {name: "More tools"}); fireEvent.click(more);
-    expect(controls.getByRole("button", {name: "Save a Copy"})).toBe(save);
-    save.focus(); fireEvent.keyDown(save, {key: "Escape"}); expect(document.activeElement).toBe(more);
     expect(controls.queryByRole("button", {name: "Save a Copy"})).toBeNull();
-    host.resize(760); expect(toolbar.dataset.layoutMode).toBe("condensed");
+    fireEvent.click(more); expect(controls.getByRole("button", {name: "Save a Copy"})).toBe(save);
+    save.focus(); fireEvent.keyDown(save, {key: "Escape"}); expect(document.activeElement).toBe(more);
+    host.resize(1400); expect(toolbar.dataset.layoutMode).toBe("compact");
+    expect(save.isConnected).toBe(true);
+    fireEvent.click(more); expect(controls.getByRole("button", {name: "Save a Copy"})).toBe(save);
+    save.focus(); host.resize(760); expect(toolbar.dataset.layoutMode).toBe("condensed");
+    expect(document.activeElement).toBe(save);
     expect(controls.getByRole("button", {name: "Search commands"})).toBeTruthy();
     host.resize(2000); expect(toolbar.dataset.layoutMode).toBe("full");
     expect(controls.getByRole("button", {name: "Save a Copy"})).toBe(save);
-    save.focus(); host.resize(1400);
-    expect(controls.getByRole("button", {name: "Save a Copy"})).toBe(save);
     expect(more.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(more); expect(controls.queryByRole("button", {name: "Save a Copy"})).toBeNull();
   } finally {host.dispose();}
 });
 it("keeps menu-triggered file errors and open dialogs visible outside collapsed controls", async () => {
@@ -88,7 +90,7 @@ it("executes Trim Whitespace from the compact toolbar and restores grid focus", 
       expect(host.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("Compact toolbar");
       expect(document.activeElement).toBe(host.view.getByTestId("workbook-grid"));
     });
-    // Current overflow is an expanded toolbar section, not a transient menu.
+    // The overflow panel retains controls without publishing another command.
     fireEvent.click(controls.getByRole("button", {name: "More tools"}));
     expect(controls.queryByRole("button", {name: "Trim whitespace"})).toBeNull();
     expect(host.session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
@@ -101,17 +103,17 @@ it("supports keyboard navigation through expanded compact toolbar controls", asy
   const host = await mount(), user = userEvent.setup();
   try {
     const before = host.session.snapshot();
-    host.resize(1400);
+    host.resize(760);
     const controls = within(host.view.getByTestId("workbook-formatting-toolbar"));
     const trigger = controls.getByRole("button", {name: "More tools"});
     trigger.focus(); await user.keyboard("{Enter}");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(controls.getByRole("group", {name: "More tools"})).toBeTruthy();
     await user.keyboard("{End}");
-    expect(document.activeElement).toBe(controls.getByRole("checkbox", {name: "Gridlines"}));
+    expect(document.activeElement).toBe(controls.getByRole("button", {name: "Fill series…"}));
     controls.getByRole("button", {name: "Create table"}).focus();
     await user.keyboard("{Home}");
-    expect(document.activeElement).toBe(controls.getByRole("button", {name: "Number format: Automatic"}));
+    expect(document.activeElement).toBe(controls.getByRole("button", {name: "Undo"}));
     const left = controls.getByRole("button", {name: /align left/i});
     left.focus(); await user.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(controls.getByRole("button", {name: /align center/i}));
