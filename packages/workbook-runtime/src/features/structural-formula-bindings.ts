@@ -1,3 +1,4 @@
+import {prepareTableRangeReferences} from "./table-range-references";
 import { rewriteStructuralFormulaReferences } from "./structural-formula-references";
 import { rewriteStructuralGeneratedFormulaReferences } from "./structural-generated-formula-references";
 import {decodeNameReferenceRename, rewriteRenamedNameReferences} from "./name-reference-rename";
@@ -272,7 +273,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
       if (cellHost.id !== step.target.id) throw new TypeError("Inconsistent formula binding host transition.");
       cellHost = step.source; continue;
     }
-    if (step.kind === "renameName" || step.kind === "renameSheet" || step.kind === "deleteSheet" || step.kind === "renameTable" || step.kind === "renameTableColumns" || step.kind === "invalidateTableColumns" || step.kind === "renameWorkbook") continue;
+    if (step.kind === "convertTableToRange" || step.kind === "renameName" || step.kind === "renameSheet" || step.kind === "deleteSheet" || step.kind === "renameTable" || step.kind === "renameTableColumns" || step.kind === "invalidateTableColumns" || step.kind === "renameWorkbook") continue;
     if (step.kind === "copy") {
       budget.charge("maxMaterializedCells", 1);
       copyDestinations.set(i, point[step.axis]);
@@ -323,6 +324,13 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
       const names = step.nameKeys === undefined ? undefined : new Set(step.nameKeys);
       formula = renameNamedRangeQualifierRefsInFormula(formula, step.oldName, step.newName, {decimalSeparator: ".", functionRegistry: registry,
         shouldRename: reference => names === undefined || names.has(reference.name.toUpperCase())});
+      continue;
+    }
+    if (step.kind === "convertTableToRange") {
+      const {table} = step, {start, end} = table.range;
+      budget.charge("maxExpressionSteps", formula.length);
+      formula = prepareTableRangeReferences(formula, table, step.sheetName, {sheetId: host.id, cell: point,
+        includeImplicit: host.id === table.sheetId && point.row >= start.row && point.row <= end.row && point.col >= start.col && point.col <= end.col}, budget);
       continue;
     }
     if (step.kind === "invalidateTableColumns") {

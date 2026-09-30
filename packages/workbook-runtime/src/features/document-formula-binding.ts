@@ -1,3 +1,4 @@
+import {decodeTableRangeConversion} from "./table-range-conversion-binding";
 import {decodeNameReferenceRename} from "./name-reference-rename";
 import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-reference-regions";
 import {decodeDocumentFormulaMove} from "./document-formula-move";
@@ -68,7 +69,8 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
   for (let i = 0; i < rawSteps.length; i++) {
     const field = Object.getOwnPropertyDescriptor(rawSteps, String(i));
     if (!field || !("value" in field)) throw new TypeError("Invalid formula binding transform entry.");
-    const step = record(field.value, ["kind", "axis", "sourceIndex", "sourceStart", "destinationStart", "splice", "target", "sheetId", "oldName", "newName", "sheetName", "tableNames", "tables", "implicitRanges", "generatedRegions", "source", "sourceRange", "targetStart", "relocate", "nameScope", "preserveReferenceHost", "lane", "scope", "workbookName", "sheets", "destination", "nameKeys", "retainNameDonor"]);
+    const step = record(field.value, ["kind", "table", "axis", "sourceIndex", "sourceStart", "destinationStart", "splice", "target", "sheetId", "oldName", "newName", "sheetName", "tableNames", "tables", "implicitRanges", "generatedRegions", "source", "sourceRange", "targetStart", "relocate", "nameScope", "preserveReferenceHost", "lane", "scope", "workbookName", "sheets", "destination", "nameKeys", "retainNameDonor"]);
+    if (step.kind === "convertTableToRange") {transforms.push(decodeTableRangeConversion(step, budget)); continue;}
     if (step.kind === "move") {transforms.push(decodeDocumentFormulaMove(step, budget)); continue;}
     if (step.kind === "rehost") {
       record(step, ["kind", "source", "target"]);
@@ -161,7 +163,7 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
       continue;
     }
     if (step.kind === "copy") {
-      record(step, ["kind", "axis", "sourceIndex"]);
+      record(step, ["kind", "table", "axis", "sourceIndex"]);
       transforms.push({kind: "copy", axis: step.axis, sourceIndex: index(step.sourceIndex)});
     } else {
       record(step, ["kind", "axis", "sourceStart", "destinationStart", "splice", "target", "generatedRegions", "lane", "retainNameDonor", "relocate"]);
@@ -216,7 +218,7 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
       if (!step.sheets.some(sheet => sheet.id === replayHostId)) throw new TypeError("Missing defined-name rename host.");
       continue;
     }
-    if (step.kind === "renameSheet" || step.kind === "deleteSheet" || step.kind === "renameTable" || step.kind === "renameTableColumns" || step.kind === "invalidateTableColumns" || step.kind === "renameWorkbook") continue;
+    if (step.kind === "convertTableToRange" || step.kind === "renameSheet" || step.kind === "deleteSheet" || step.kind === "renameTable" || step.kind === "renameTableColumns" || step.kind === "invalidateTableColumns" || step.kind === "renameWorkbook") continue;
     const axis = step.axis;
     if (step.kind === "copy") {
       start = {...start, [axis]: step.sourceIndex}; end = {...end, [axis]: step.sourceIndex};

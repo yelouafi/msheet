@@ -1,3 +1,4 @@
+import type {WorkbookDocument} from "@msheet/workbook-runtime";
 import type { DeepReadonly } from "@msheet/core/readonly";
 import type { CellData } from "@msheet/core/types";
 import {
@@ -50,6 +51,9 @@ export type DisplayFormatMenuOption = {
   previewKind?: "number" | "percent" | "date" | "time" | "date-time" | "duration";
   kind?: "preset" | "custom";
 };
+
+/** Formatting and input preferences exposed by the current workbook contract. */
+export type SpreadsheetSettings = Omit<WorkbookDocument["settings"], "workbookName">;
 
 export interface SpreadsheetSettingsPreview {
   resolvedFunctionLanguage: SupportedFormulaLocale;

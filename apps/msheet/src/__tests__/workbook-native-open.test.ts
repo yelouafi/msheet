@@ -33,6 +33,22 @@ it("rejects oversized files before allocating their bytes", async () => {
   files.dispose(); host.dispose();
 });
 
+it("preserves an unsaved editor draft and history when a delayed import completes", async () => {
+  const {host, files, file} = await setup();
+  try {
+    await host.session.pasteText("committed");
+    let release!: (buffer: ArrayBuffer) => void;
+    const opening = files.open({...file, arrayBuffer: () => new Promise<ArrayBuffer>(resolve => {release = resolve;})});
+    host.session.beginEdit("unsaved draft");
+    const before = host.session.snapshot();
+    release(await file.arrayBuffer());
+    await expect(opening).rejects.toThrow("workbook changed");
+    expect(host.session.snapshot()).toBe(before);
+    expect(before.history.undoDepth).toBe(1);
+    expect(before.workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("committed");
+  } finally {files.dispose(); host.dispose(); await host.flush();}
+});
+
 it("opens XLSX by extension or MIME type and retains diagnostics without losing the current workbook on failure", async () => {
   const {host, files} = await setup(), source = createWorkbookSession({}, () => {});
   await source.pasteText("xlsx");

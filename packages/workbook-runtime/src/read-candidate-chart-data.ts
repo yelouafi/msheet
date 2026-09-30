@@ -110,7 +110,17 @@ export function readCandidateChartData(input: Immutable<WorkbookState>, chartShe
     labels.set(point.index, {index: point.index, fallback, text, source: chartPointCell(point)});
   }
   const positions = new Set<number>();
-  const categoryLimit = original && chartType !== "scatter" && chartType !== "bubble" ? original.categories.length : Infinity;
+  // Explicit Scatter roles have independent cardinality and visibility. Their
+  // missing points must not erase source category labels or trailing gaps.
+  if (chartType === "scatter" && entries.some(entry => entry.source === undefined)) {
+    for (const index of labels.keys()) {
+      budget.charge("maxMaterializedCells", 1);
+      positions.add(index);
+    }
+  }
+  // Fully explicit vectors own their cardinality. Mixed indexed/explicit
+  // series still share the source category count and its padding rules.
+  const categoryLimit = (categoryIndex === undefined || entries.some(entry => entry.source !== undefined)) && original && chartType !== "scatter" && chartType !== "bubble" ? original.categories.length : Infinity;
   for (const item of series) for (const point of item.points) {
     budget.charge("maxMaterializedCells", 1);
     if (point.index < categoryLimit) positions.add(point.index);

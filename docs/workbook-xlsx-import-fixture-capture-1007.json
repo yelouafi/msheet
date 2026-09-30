@@ -1,0 +1,32 @@
+{
+  "purpose": "Corrected capture using original Vitest formula-preset setup; initial capture lacked registration and is not authoritative.",
+  "sources": [
+    {
+      "path": ".tmp/capture-xlsx1007.ts",
+      "sha256": "54692095d785413c4664eb01dcc2e9115f48311516e987639a9d5aea6c34cc30",
+      "source": "import \"../packages/workbook-xlsx/src/__tests__/setup-formula-preset\";\nimport {writeFileSync} from 'node:fs';\nimport {SpreadsheetEngine, createPivotRangeSource} from '../packages/workbook/src/index';\nimport {serializeXlsxWorkbook} from '../packages/workbook-xlsx/src/index';\nconst dir = 'packages/workbook-xlsx/src/__tests__/fixtures/';\nconst save = async (name: string, doc: any) => writeFileSync(dir + name, (await serializeXlsxWorkbook(doc)).bytes, {flag: 'wx'});\n{\n  const engine = new SpreadsheetEngine({persistence: null});\n  const id = engine.getState().sheetOrder[0];\n  engine.setCellInput(id, 0, 0, '10'); engine.setCellInput(id, 1, 0, '=SUM(A1,2)');\n  engine.setCellInput(id, 2, 0, '=1/0');\n  const source = engine.createWorkbookDocument(); source.sheets[id].cells['1,0'].value = {kind: 'number', value: 999};\n  await save('import-stale-formula-cache.xlsx', source);\n}\n{\n  const engine = new SpreadsheetEngine({persistence: null, rows: 20, cols: 10});\n  const id = engine.getState().sheetOrder[0];\n  engine.setCellInput(id, 0, 0, 'Amount'); engine.setCellInput(id, 1, 0, '10');\n  engine.addPivotSource(createPivotRangeSource({id: 'source', sheetId: id, range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, fieldIds: ['amount']}));\n  const result = engine.createPivotTable({name: 'Report', sourceId: 'source', sheetId: id, anchor: {row: 0, col: 5}, definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: 'sum', caption: 'Total', sourceFieldId: 'amount', summarizeBy: 'sum'}]}});\n  if (!result.ok) throw Error('Pivot creation failed');\n  await save('import-pivot-owners.xlsx', engine.createWorkbookDocument());\n}\n{\n  const engine = new SpreadsheetEngine({persistence: null, rows: 20, cols: 5}), id = engine.getState().sheetOrder[0];\n  [['Product', 'Qty', 'Amount'], ['Tea', '2', '6'], ['Coffee', '3', '12']].forEach((row, r) => row.forEach((input, col) => engine.setCellInput(id, r, col, input)));\n  const table = engine.createTableFromRange(id, {topLeft: {row: 0, col: 0}, bottomRight: {row: 2, col: 2}}, {name: 'Sales'})!;\n  engine.setTableTotalRow(table.id, true); engine.setTableColumnTotal(table.id, 2, 'sum');\n  const source = engine.createWorkbookDocument();\n  source.tables![table.id].columns[2].calculatedFormula = '=[@Qty]*2';\n  source.tables![table.id].columns[1].total = {function: 'none', customFormula: '=COUNTIF(Sales[Qty],\">0\")'};\n  await save('import-table-overrides.xlsx', source);\n}\n"
+    },
+    {
+      "path": "packages/workbook-xlsx/src/__tests__/setup-formula-preset.ts",
+      "sha256": "53089f28b295872c8d936166f9cea8ee9caa514366bef669c25e28d256a0540a",
+      "source": "import { FORMULA_FUNCTION_PACKS } from \"@msheet/formula-packs-full-preset\";\nimport { setDefaultFormulaFunctionPacks } from \"@msheet/formula-language\";\n\nsetDefaultFormulaFunctionPacks(FORMULA_FUNCTION_PACKS);\n"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "packages/workbook-xlsx/src/__tests__/fixtures/import-pivot-owners.xlsx",
+      "sha256": "271e23c7d189f300cec08653ae63d6f4e66451a9b86a1e75ed0c93cd40a39180",
+      "size": 4946
+    },
+    {
+      "path": "packages/workbook-xlsx/src/__tests__/fixtures/import-stale-formula-cache.xlsx",
+      "sha256": "347d686b87b3ca7ea12ca26ba0cdfeb80a2055557a07352ceb451064f20997b1",
+      "size": 2270
+    },
+    {
+      "path": "packages/workbook-xlsx/src/__tests__/fixtures/import-table-overrides.xlsx",
+      "sha256": "5cb15176d3907ff85479fbbcf15e16de9348dc1bd8579bfb17b53a38ef35cf74",
+      "size": 3511
+    }
+  ]
+}

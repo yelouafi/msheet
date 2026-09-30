@@ -25,7 +25,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   let displayLanguage = loadPersistedDisplayLanguage();
   let state: WorkbookPersistenceState = "idle";
   let render = () => {};
-  let disposed = false, generation = 0, openGeneration = 0, opening = false, legacyMigrated = false;
+  let disposed = false, generation = 0, openGeneration = 0, opening = false;
   reloadWorkbookIdentity();
   let workbookName = getWorkbookIdentity().name ?? undefined;
   let fileNotice: WorkbookFileNotice | undefined;
@@ -67,7 +67,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
     files.cancelPending(); openGeneration++; opening = false;
     resetWorkbookIdentity();
     adoptSession(replacement, undefined);
-    fileNotice = undefined; legacyMigrated = false;
+    fileNotice = undefined;
     render();
   };
   const openFile = async (file: File) => {
@@ -79,7 +79,6 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
       setOpenedWorkbookIdentity(file.name);
       adoptSession(replacement, getWorkbookIdentity().name ?? undefined);
       fileNotice = {fileName: file.name, operation: "open", diagnostics: files.diagnostics};
-      legacyMigrated = files.diagnostics.some(item => item.code === "legacy-native-migrated");
     } finally {if (request === openGeneration) {opening = false; if (!disposed) render();}}
   };
   const download = async (format: WorkbookFileFormat) => {
@@ -91,7 +90,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
     render();
   };
   render = () => root.render(<StrictMode><div className="h-screen overflow-hidden print:h-auto print:overflow-visible">
-    <WorkbookWorkspace workbookName={workbookName} onNewWorkbook={createNewWorkbook} displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}} legacyMigrated={legacyMigrated} key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={state} onRetrySave={persistence.retry} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice} onError={report} />
+    <WorkbookWorkspace workbookName={workbookName} onNewWorkbook={createNewWorkbook} displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}} key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={state} onRetrySave={persistence.retry} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice} onError={report} />
   </div></StrictMode>);
   const beforeUnload = (event: BeforeUnloadEvent) => {
     if (state === "saving" || state === "error" || session.snapshot().pendingCommandCount > 0) {event.preventDefault(); event.returnValue = "";}

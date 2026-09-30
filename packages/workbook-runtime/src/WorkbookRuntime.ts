@@ -1,7 +1,7 @@
 import {prepareResolvedRowHeights} from "./prepare-resolved-row-heights";
 import type {WorkbookRowHeightResolver} from "./row-height-resolver";
 import {WorksheetCopyOriginStore} from "./internal/worksheet-copy-origins";
-import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
+import {type NumericBackend} from "@msheet/core/numeric";
 import type {WorkbookCommandEffects} from "./model/command-effects";
 import type {WorkbookPreparationScheduler} from "./preparation-scheduler";
 import {prepareAuthoredCommandBackground} from "./prepare-authored-command-background";
@@ -26,7 +26,7 @@ import { prepareWorkbookDocument } from "./prepare-workbook-document";
 import {ownData, type Immutable} from "./internal/owned-data";
 import type { WorkbookCommandFeedback } from "./command-feedback";
 import {prepareFormulaEnvironment} from "./prepare-formula-environment";
-import {resolveCapturedFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
+import {createWorkbookFormulaEnvironment, resolveCapturedFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
 
 type FormulaEnvironment = ReturnType<typeof createFormulaEnvironment>;
 type RuntimeCommand = WorkbookCommand | {readonly kind: "runtime.setFormulaEnvironment"; readonly environment: object}
@@ -40,12 +40,14 @@ export type WorkbookRuntimeOptions = NonNullable<Parameters<typeof createEmptyWo
   /** Trusted arithmetic service, captured per runtime and never persisted. */
   readonly numericBackend?: NumericBackend;
   readonly formulaFunctionPacks?: readonly FormulaFunctionPack[];
+  /** Captured host metadata takes precedence over raw formulaFunctionPacks. */
+  readonly capturedFormulaFunctionPacks?: WorkbookFormulaFunctionPacks;
   /** Trusted host execution policy. It receives captured data, never workbook
    * state or publication authority. Omission runs Pivot calculations inline. */
   readonly pivotComputationExecutor?: PivotComputationExecutor;
   readonly preparationScheduler?: WorkbookPreparationScheduler;
 };
-export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "numericBackend" | "calculationLimits" | "formulaFunctionPacks" | "pivotComputationExecutor" | "preparationScheduler">;
+export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "numericBackend" | "calculationLimits" | "formulaFunctionPacks" | "capturedFormulaFunctionPacks" | "pivotComputationExecutor" | "preparationScheduler">;
 interface PreparedRuntime {
   readonly state: Immutable<WorkbookState>;
   readonly limits: CalculationLimits;
@@ -94,11 +96,11 @@ export class WorkbookRuntime {
   readonly #listeners = new WeakMap<(commit: WorkbookCommit) => void, (commit: Commit<WorkbookState, WorkbookCommandEffects>) => void>();
 
   constructor(options: WorkbookRuntimeOptions, onListenerError: (error: unknown) => void, prepared?: PreparedRuntime) {
-    const { numericBackend, formulaFunctionPacks, calculationLimits, pivotComputationExecutor, preparationScheduler, ...documentOptions } = options;
+    const { numericBackend, formulaFunctionPacks, capturedFormulaFunctionPacks, calculationLimits, pivotComputationExecutor, preparationScheduler, ...documentOptions } = options;
     if (preparationScheduler !== undefined && typeof preparationScheduler !== "function") throw new TypeError("Expected a workbook preparation scheduler.");
     const limits = prepared?.limits ?? resolveCalculationLimits(calculationLimits);
     this.#limits = limits;
-    const registry = prepared?.registry ?? createFormulaEnvironment(formulaFunctionPacks ?? [], numericBackend ?? numberBackend);
+    const registry = prepared?.registry ?? createWorkbookFormulaEnvironment({formulaFunctionPacks, capturedFormulaFunctionPacks, numericBackend});
     this.#numeric = readEnvironmentNumeric(registry);
     const initial = ownData(prepared?.state ?? createEmptyWorkbook(documentOptions));
     this.#environments.set(initial, registry);
@@ -153,7 +155,7 @@ export class WorkbookRuntime {
 
   static fromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
     const limits = resolveCalculationLimits(options.calculationLimits);
-    const registry = createFormulaEnvironment(options.formulaFunctionPacks ?? [], options.numericBackend ?? numberBackend);
+    const registry = createWorkbookFormulaEnvironment(options);
     const prepared = prepareWorkbookDocument(input, registry, limits);
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
@@ -162,7 +164,7 @@ export class WorkbookRuntime {
 
   static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
     const limits = resolveCalculationLimits(options.calculationLimits);
-    const registry = createFormulaEnvironment(options.formulaFunctionPacks ?? [], options.numericBackend ?? numberBackend);
+    const registry = createWorkbookFormulaEnvironment(options);
     const prepared = prepareWorkbookImport(input, registry, limits);
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document import did not produce a complete state.");

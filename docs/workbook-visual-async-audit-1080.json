@@ -1,0 +1,117 @@
+{
+  "checkpoint": 1080,
+  "gate": 7,
+  "status": "verified",
+  "requirements": [
+    {
+      "requirement": "Chart object lifecycle and consumers",
+      "evidence": "Runtime chart lifecycle assertions cover create/update/duplicate/delete, anchor/style identity, exact history and reload. Compiled chart tests cover insertion, live Bubble data, role inference, hidden series and Pie conversion. Compiled Pivot integration checks exact category/measure vectors, displayed bars/controls, source bindings and history/reload after reshaping."
+    },
+    {
+      "requirement": "Pivot lifecycle and manual versus automatic captures",
+      "evidence": "Independent seeded lifecycle tests cover 300 mixed operations and history. Async definition tests preserve manual published captures across live edits, reject competing definition/refresh/deletion/locale changes, recheck placement and follow compatible automatic value refreshes. Full compiled Pivot groups cover creation, layout, grouping, base-field calculations, filters, formatting, details, duplication, refresh, consumers and GETPIVOTDATA."
+    },
+    {
+      "requirement": "Atomic connected slicer/timeline updates",
+      "evidence": "Held-executor tests publish selection and all connected results only after all work completes; worker failure/cancellation or changed connections/owners leave no partial filter/result publication. Compiled slicer/timeline flows check controls, selected members, grouped date ranges, clear, exact history and reload."
+    },
+    {
+      "requirement": "Async ownership, cancellation and re-preparation",
+      "evidence": "Source review confirms restart checks retain report identity/source/result preconditions, prepare placement and downstream owners anew, retain one command budget and cache only validated matching computation. General authored commands require unchanged applicable authored roots; source-changing operations are not blindly rebased. Runtime/coordinator tests cover late data, reentrant cancel/dispose, observer failures, stale/future expectations and same-report versus independent refreshes."
+    },
+    {
+      "requirement": "Session publication order and real worker lifecycle",
+      "evidence": "Session tests explicitly overlap refresh/definition/slicer changes with foreground edits, retain newer selection and editor drafts, record history in publication order and cancel on undo. Fresh real-browser run passes all seven cases: dataset reuse/accounting, pool replacement after opening a workbook, automatic refresh/history, refresh/definition/slicer re-preparation and out-of-order editor completion."
+    }
+  ],
+  "validation": {
+    "latestRuntime": {
+      "checkpoint": 1077,
+      "tests": 3928,
+      "files": 820
+    },
+    "fullRepository": "docs/workbook-acceptance-1070.json",
+    "compiledProduction": "docs/workbook-browser-acceptance-1071.json",
+    "realWorker": {
+      "command": "bun test apps/msheet/tests/webview/pivot-worker.test.ts",
+      "exitCode": 0,
+      "tests": 7,
+      "assertions": 34,
+      "log": ".tmp/product1080-worker-browser.log",
+      "sha256": "a326e9e4a2c067ddb82560ee11259625b15b6ce22bf4afea327ec6ab633fd77e"
+    },
+    "productChanges": false
+  },
+  "qualifications": [
+    "Session overlap is supported for refresh, definition edits and slicer selections; other foreground operations remain serialized. Conflicting authored changes reject or restart under explicit preconditions instead of installing stale work.",
+    "Performance/retained-memory optimization remains deferred; no resource budgets or test timeouts changed.",
+    "External XLSX chart/Pivot/slicer preservation is independently tracked under adapter gate 10."
+  ],
+  "reviewedFiles": [
+    {
+      "path": "packages/workbook-runtime/src/prepare-authored-command-background.ts",
+      "sha256": "858c1a1a2459af250b2b54a3a2d8838dbd4cea5e0eea07754e80c6718cc1c2d7",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/prepare-pivot-refresh-background.ts",
+      "sha256": "355781cf78591f111d54b641e2394d07115187b2a709702190aca963f59684f6",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/background-publication-restart.test.ts",
+      "sha256": "b8e5f7a2653e0798bc83d279587481de89588fb35964237914097db45994213a",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/async-pivot-runtime.test.ts",
+      "sha256": "3e7fb6fa2b80e8f49848a7a50d8b18287e9c3b1954ed255e62747c46a393c0fd",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/async-pivot-definition-parity.test.ts",
+      "sha256": "4fa064db1270b49048e26a7f5b90537d9fba75e323e93ec724dbd59646fc46fc",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/async-slicer-parity.test.ts",
+      "sha256": "b3273eb13243a695e6041fd219a871bd169781dc6e297cccbee0351e9ca2a89e",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/pivot-calculation-task.test.ts",
+      "sha256": "21170f67fd8d1a651b856fa6891c35f0b915c13919408a53c567eb921b9adb3f",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/chart-object-lifecycle-legacy-parity.test.ts",
+      "sha256": "7ea30649368b490f0e259452aa8f316049d07f6c13a0e88453236e7fe43c2328",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/pivot-lifecycle-seeded.test.ts",
+      "sha256": "f1230d345e477574906f4fb2f1cba8b15c9aa0cd5c2beaa7ced2f4ff79566fb6",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/session/src/__tests__/workbook-background-refresh.test.ts",
+      "sha256": "9d6406f1b46b76086d7656fe3379cc7a86ea53b10981673f530b34e18dd3f333",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "apps/msheet/tests/webview/pivot-worker.test.ts",
+      "sha256": "2fc794c1c990348b715918cede792413dd3d5b72517bde0dd14510f8adea038c",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "apps/msheet/tests/webview/workbook-pivot-integration-behavior.ts",
+      "sha256": "818773edca0ae92b2b6cef8a6d8117a614f7a376019f1f040a29497aff717479",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "apps/msheet/tests/webview/runtime-release-charts.test.ts",
+      "sha256": "41fc6307dcbe81b40869b76e2341c49b933c27b60e96b60033edbb9e7f9903e7",
+      "unchangedSinceAcceptance1070": true
+    }
+  ]
+}

@@ -88,6 +88,18 @@ function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, sel
     }
     const rows = range.end.row - range.start.row + 1, cols = range.end.col - range.start.col + 1;
     if (rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / cols) throw new RangeError("Clipboard text contains too many cells.");
+    // Generated report cells cannot be removed by authored-cell movement.
+    // Preserve Cut's displayed-value fallback for any selection touching a report.
+    if (mode === "cut") {
+      const bounds = normalizeBounds(range);
+      for (const report of workbook.pivotReports()) {
+        if (++work > WORKBOOK_TEXT_PASTE_MAX_FIELDS) throw new RangeError("Clipboard selection exceeds the copy limit.");
+        if (report.sheetId === sheetId && report.range && doBoundsIntersect(bounds, normalizeBounds(report.range))) {
+          mode = "copy";
+          break;
+        }
+      }
+    }
     const readModel = ownData({mode, sheetId, range, ranges, rows, cols, ...(mode === "cut" ? {cutRevision: workbook.revision} : {})});
     const captures = ranges.map(range => workbook.captureRange(sheetId, range));
     const text = includeText ? clipboardText(workbook, readModel) : "";

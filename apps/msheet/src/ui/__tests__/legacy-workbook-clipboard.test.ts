@@ -1,19 +1,13 @@
-import {expect, it} from "vitest";
-import {SpreadsheetEngine} from "@msheet/workbook";
-import {SpreadsheetSession, createWorkbookSession} from "@msheet/session";
+import {expect, it, vi} from "vitest";
+vi.mock("@msheet/workbook", () => {throw Error("Use historical wire fixtures");});
+vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
+import {createWorkbookSession} from "@msheet/session/runtime";
+import richPayload from "./fixtures/legacy-clipboard-rich.json";
+import disjointPayload from "./fixtures/legacy-clipboard-disjoint.json";
+import cutPayload from "./fixtures/legacy-clipboard-cut.json";
 import {decodeLegacyWorkbookClipboard} from "@msheet/msheet-format/clipboard";
 it("imports a legacy-produced clipboard with formulas, styles, borders and rules", async () => {
-  const engine = new SpreadsheetEngine({persistence: null, rows: 20, cols: 10}), legacy = new SpreadsheetSession(engine);
-  const id = legacy.getState().activeSheetId;
-  engine.setCellInput(id, 2, 1, "3"); engine.setCellInput(id, 2, 2, "+B3*2");
-  engine.formatCells(id, [{row: 2, col: 1}], {bold: true});
-  engine.patchBorderEdges(id, [{key: "v:2:2", owner: "start", style: {color: "#ff0000", width: 2, lineStyle: "dashed"}}]);
-  engine.addConditionalFormatRule(id, {ranges: [{start: {row: 2, col: 1}, end: {row: 2, col: 2}}],
-    condition: {type: "formula", formula: "=B3>0"}, format: {italic: true}});
-  engine.addListDataValidationRule(id, {ranges: [{start: {row: 2, col: 1}, end: {row: 2, col: 1}}], values: ["3", "4"], invalidBehavior: "warn"});
-  engine.setColumnWidth(id, 1, 144);
-  legacy.selection.setRange({row: 2, col: 1}, {row: 2, col: 2}); legacy.clipboard.copy();
-  const documents = decodeLegacyWorkbookClipboard(JSON.stringify(legacy.clipboard.getPayload()));
+  const documents = decodeLegacyWorkbookClipboard(JSON.stringify(richPayload));
   expect(documents).toMatchObject([{values: [
     {row: 2, col: 1, data: {kind: "number", value: 3}}, {row: 2, col: 2, data: {kind: "number", value: 6}},
   ], sheet: {columnWidths: {1: 144}}}]);
@@ -35,24 +29,19 @@ it("rejects oversized, malformed and unselected legacy data", () => {
     ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], cells: {"2,0": {input: "outside", calculatedValue: "outside"}}}}))).toBeNull();
 });
 it("preserves disjoint legacy rule populations and copies cut payloads without deleting sources", async () => {
-  const engine = new SpreadsheetEngine({persistence: null, rows: 20, cols: 10}), legacy = new SpreadsheetSession(engine);
-  const id = legacy.getState().activeSheetId;
-  engine.setCellInput(id, 0, 0, "1"); engine.setCellInput(id, 1, 0, "100"); engine.setCellInput(id, 2, 0, "9");
-  engine.addConditionalFormatRule(id, {ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 0}}],
-    condition: {type: "averageValues", operator: "aboveAverage"}, format: {bold: true}});
-  legacy.selection.setActiveCell({row: 0, col: 0});
-  legacy.selection.addRange({row: 2, col: 0});
-  legacy.clipboard.copy();
-  const documents = decodeLegacyWorkbookClipboard(JSON.stringify(legacy.clipboard.getPayload()));
+  const source = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  await source.pasteText("1\n100\n9");
+  const sourceBefore = source.snapshot().workbook.document();
+  const documents = decodeLegacyWorkbookClipboard(JSON.stringify(disjointPayload));
   expect(documents).toHaveLength(2);
   const target = createWorkbookSession({rows: 20, cols: 10}, () => {});
   expect((await target.pasteClipboardDocuments(documents)).status).toBe("committed");
   expect(target.snapshot().workbook.document().sheets["sheet-1"].conditionalFormats).toHaveLength(1);
   expect(target.snapshot().workbook.format("sheet-1", {row: 2, col: 0}).format?.bold).toBe(true);
   expect(target.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})).toBeUndefined();
-  legacy.selection.setActiveCell({row: 0, col: 0}); legacy.clipboard.cut();
-  expect((await target.pasteClipboardDocuments(decodeLegacyWorkbookClipboard(JSON.stringify(legacy.clipboard.getPayload())))).status).toBe("committed");
-  expect(engine.getCellData(id, 0, 0)?.input).toBe("1"); target.dispose();
+  expect((await target.pasteClipboardDocuments(decodeLegacyWorkbookClipboard(JSON.stringify(cutPayload)))).status).toBe("committed");
+  expect(source.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("1");
+  expect(source.snapshot().workbook.document()).toEqual(sourceBefore); source.dispose(); target.dispose();
 });
 it("keeps explicitly materialized formula-looking text literal", async () => {
   const documents = decodeLegacyWorkbookClipboard(JSON.stringify({clipboardMode: "copy", clipboard: {

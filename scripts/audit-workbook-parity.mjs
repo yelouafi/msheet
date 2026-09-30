@@ -1,3 +1,4 @@
+import {retiredWorkbookSources} from "./retired-workbook-sources.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -25,8 +26,8 @@ function declarationName(expression) {
   if (ts.isTaggedTemplateExpression(expression)) return `${declarationName(expression.tag)}\`...\``;
   return "unknown";
 }
-function inventory(absolute) {
-  const file = path.relative(root, absolute), text = fs.readFileSync(absolute, "utf8");
+function inventory(absolute, archivedText) {
+  const file = path.relative(root, absolute), text = archivedText ?? fs.readFileSync(absolute, "utf8");
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const tests = [];
   function visit(node, suites = []) {
@@ -59,7 +60,8 @@ function inventory(absolute) {
   return {file, sourceSha256: createHash("sha256").update(text).digest("hex"), tests};
 }
 export function auditWorkbookParity() {
-const baseline = testFiles(path.join(root, "packages/workbook/src")).map(inventory);
+const baseline = [...retiredWorkbookSources].filter(([file]) => /\.(?:test|spec)\.tsx?$/.test(file))
+  .sort(([a], [b]) => a.localeCompare(b)).map(([file, text]) => inventory(path.join(root, file), text));
 // Some legacy workbook helpers now belong to independent domain packages, and
 // historical native-document compatibility belongs to the native format adapter.
 // Persistence scheduling and backend effects belong to the app host.
@@ -67,7 +69,7 @@ const baseline = testFiles(path.join(root, "packages/workbook/src")).map(invento
 // runtime solely to make the evidence checker see them.
 const replacement = ["packages/workbook-runtime/src", "packages/core/src", "packages/pivot/src", "packages/data-validation/src", "packages/msheet-format/src", "packages/session/src/__tests__/legacy-parity",
   "apps/msheet/src/browser-persistence/__tests__/legacy-parity"]
-  .flatMap(directory => testFiles(path.join(root, directory))).map(inventory);
+  .flatMap(directory => testFiles(path.join(root, directory))).map(file => inventory(file));
 return {
   scope: "Static legacy and replacement test-declaration inventory. A declaration is not an executed parameterized case or proof of semantic parity. Calls/commands are direct syntax only; helpers and computed arguments need manual review.",
   auditRule: "Map each baseline behavior to reviewed replacement evidence or an explicit architectural migration before retiring its legacy suite. Matching titles, calls, hashes or command names alone do not establish coverage.",

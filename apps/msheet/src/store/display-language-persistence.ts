@@ -93,35 +93,3 @@ export function loadPersistedDisplayLanguage(): DisplayLanguageSetting {
 export function savePersistedDisplayLanguage(displayLanguage: DisplayLanguageSetting): void {
   updatePersistedUiSettings({ displayLanguage: normalizeDisplayLanguageSetting(displayLanguage) });
 }
-
-export function loadPersistedShowFormulaBar(): boolean {
-  return loadPersistedUiSettings().showFormulaBar ?? true;
-}
-
-export function savePersistedShowFormulaBar(showFormulaBar: boolean): void {
-  updatePersistedUiSettings({ showFormulaBar });
-}
-
-export function loadPersistedShowFormulas(): boolean {
-  return loadPersistedUiSettings().showFormulas ?? false;
-}
-
-export function savePersistedShowFormulas(showFormulas: boolean): void {
-  updatePersistedUiSettings({ showFormulas });
-}
-
-export function loadPersistedShowHeadings(): boolean {
-  return loadPersistedUiSettings().showHeadings ?? true;
-}
-
-export function savePersistedShowHeadings(showHeadings: boolean): void {
-  updatePersistedUiSettings({ showHeadings });
-}
-
-export function loadPersistedWorksheetViewMode(): WorksheetViewMode {
-  return loadPersistedUiSettings().worksheetViewMode ?? "normal";
-}
-
-export function savePersistedWorksheetViewMode(worksheetViewMode: WorksheetViewMode): void {
-  updatePersistedUiSettings({ worksheetViewMode });
-}

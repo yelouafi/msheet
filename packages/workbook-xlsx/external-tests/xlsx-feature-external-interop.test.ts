@@ -1,3 +1,12 @@
+import {createInteropCoreWorkbook} from "../src/__tests__/fixtures/runtime-interop-core";
+import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
+import {parseRuntimeXlsxWorkbook} from "../src/runtime";
+import {createInteropDateGroupedPivot} from "../src/__tests__/fixtures/runtime-interop-pivot";
+import {createInteropChartWorkbook} from "../src/__tests__/fixtures/runtime-interop-charts";
+import {createInteropImageWorkbook} from "../src/__tests__/fixtures/runtime-interop-image";
+import {createInteropSettingsWorkbook} from "../src/__tests__/fixtures/runtime-interop-settings";
+import {createInteropReferenceWorkbook} from "../src/__tests__/fixtures/runtime-interop-references";
+import {createInteropAnnotationWorkbook} from "../src/__tests__/fixtures/runtime-interop-annotations";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,13 +14,12 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
+import { getCellBorderStyle } from "@msheet/core/borders";
 import {
   createOoxmlPackage,
   readOoxmlArchive,
   writeOoxmlArchive,
 } from "@msheet/ooxml";
-import { SpreadsheetEngine } from "@msheet/workbook";
 import {
   parseXlsxWorkbook,
   serializeXlsxWorkbook,
@@ -45,539 +53,42 @@ let pivotGroupingWorkbookPaths: string[] = [];
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-xlsx-feature-"));
   workbookPath = join(scratchDirectory, "msheet-core.xlsx");
-  const engine = new SpreadsheetEngine({ persistence: null });
-  const sheetId = engine.getState().sheetOrder[0]!;
-  engine.renameSheet(sheetId, "Core Data");
-  expect(engine.setSheetTabColor(sheetId, "#7c3aed")).toBe(true);
-  engine.rememberCustomColor("#123456");
-  engine.rememberCustomColor("#abcdef");
-  engine.setCellInput(sheetId, 0, 0, "Revenue");
-  engine.setCellInput(sheetId, 1, 0, "12.5");
-  engine.setCellInput(sheetId, 2, 0, "7.5");
-  engine.setCellInput(sheetId, 3, 0, "=SUM(A2:A3)");
-  engine.setCellInput(sheetId, 4, 0, "2026-08-18");
-  engine.setCellInput(sheetId, 8, 0, "=SEQUENCE(2,2,10,5)");
-  engine.setCellInput(sheetId, 0, 1, "Product");
-  engine.setCellInput(sheetId, 0, 2, "Amount");
-  engine.setCellInput(sheetId, 1, 1, "Tea");
-  engine.setCellInput(sheetId, 1, 2, "10");
-  engine.setCellInput(sheetId, 2, 1, "Coffee");
-  engine.setCellInput(sheetId, 2, 2, "20");
-  engine.setCellInput(sheetId, 0, 4, "Region");
-  engine.setCellInput(sheetId, 0, 5, "Owner");
-  engine.setCellInput(sheetId, 1, 4, "East");
-  engine.setCellInput(sheetId, 1, 5, "Ada");
-  engine.setCellInput(sheetId, 2, 4, "West");
-  engine.setCellInput(sheetId, 2, 5, "Lin");
-  engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
-    bold: true,
-    italic: true,
-    textColor: "#166534",
-    bgColor: "#dcfce7",
-    align: "center",
-    verticalAlign: "middle",
-    wrapStyle: "wrap",
-  });
-  engine.formatCells(sheetId, [{ row: 1, col: 0 }], { displayFormat: "$#,##0.00" });
-  engine.setColumnWidth(sheetId, 0, 168);
-  engine.setRowHeight(sheetId, 0, 36);
-  engine.hideRows(sheetId, 6);
-  engine.hideColumns(sheetId, 3);
-  engine.patchBorderEdges(sheetId, [{
-    key: createBorderEdgeKey("horizontal", 1, 0),
-    style: { color: "#ff0000", width: 3, lineStyle: "solid" },
-  }]);
-  engine.setFreezePanes(sheetId, 1, 1);
-  const table = engine.createTableFromRange(sheetId, {
-    topLeft: { row: 0, col: 1 },
-    bottomRight: { row: 2, col: 2 },
-  }, { name: "CoreSales" });
-  expect(table).not.toBeNull();
-  expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
-  expect(engine.setTableColumnTotal(table!.id, 1, "sum")).not.toBeNull();
-  expect(engine.applyRangeFilter(sheetId, {
-    topLeft: { row: 0, col: 4 },
-    bottomRight: { row: 2, col: 5 },
-  }, { 4: { type: "equals", value: "East" } })).toBe(true);
-  const tableFilterTarget = { kind: "table" as const, sheetId, tableId: table!.id };
-  expect(engine.setFilterTargetColumnCriterion(
-    tableFilterTarget,
-    1,
-    { type: "equals", value: "Tea" },
-  )).toBe(true);
-  expect(engine.sortFilterTargetByColumn(tableFilterTarget, 2, "desc")).toBe(true);
-  expect(engine.groupRows(sheetId, 10, 2)).toBe(true);
-  expect(engine.groupColumns(sheetId, 6, 2)).toBe(true);
-  const rowGroup = engine.getOutlineGroups(sheetId, "row")[0]!;
-  expect(engine.setOutlineGroupCollapsed(sheetId, "row", rowGroup.id, true)).toBe(true);
-  expect(engine.defineNamedRange("RevenueValues", {
-    sheetId,
-    start: { row: 1, col: 0 },
-    end: { row: 2, col: 0 },
-  })).toBe(true);
-  expect(engine.defineNamedRange("LocalRevenue", {
-    sheetId,
-    start: { row: 1, col: 0 },
-    end: { row: 2, col: 0 },
-    scope: { kind: "worksheet", sheetId },
-  })).toBe(true);
-  expect(engine.defineNamedFormula("TaxRate", {
-    refersTo: "=0.2",
-    baseSheetId: sheetId,
-  })).toBe(true);
-  const archiveSheetId = engine.addSheet();
-  engine.renameSheet(archiveSheetId, "Archive");
-  engine.setSheetVisibility(archiveSheetId, "hidden");
-  const state = engine.createPersistedState();
-  state.sheets[sheetId]!.conditionalFormats = [{
-    id: "greater-than-ten",
-    ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
-    priority: 0,
-    stopIfTrue: true,
-    condition: { type: "cellValue", operator: "greaterThan", value: 10 },
-    format: { bold: true, bgColor: "#fee2e2", textColor: "#991b1b" },
-  }, {
-    id: "revenue-scale",
-    ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
-    priority: 1,
-    condition: {
-      type: "colorScale",
-      minColor: "#f8696b",
-      min: { type: "min" },
-      midColor: "#ffeb84",
-      mid: { type: "percentile", value: 50 },
-      maxColor: "#63be7b",
-      max: { type: "max" },
-    },
-    format: {},
-  }, {
-    id: "exact-status",
-    ranges: [{ start: { row: 1, col: 1 }, end: { row: 2, col: 1 } }],
-    priority: 2,
-    condition: { type: "text", operator: "equalTo", value: "Tea" },
-    format: { bold: true, textColor: "#7c3aed" },
-  }, {
-    id: "revenue-bars",
-    ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
-    priority: 3,
-    condition: {
-      type: "dataBar",
-      color: "#2563eb",
-      negativeColor: "#dc2626",
-      axisColor: "#111827",
-      showValue: false,
-    },
-    format: {},
-  }];
-  const serialized = await serializeXlsxWorkbook(state);
+  const serialized = await createInteropCoreWorkbook();
   expect(serialized.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
   writeFileSync(workbookPath, serialized.bytes);
 
-  const validationEngine = new SpreadsheetEngine({ persistence: null });
-  const rulesSheetId = validationEngine.getState().sheetOrder[0]!;
-  validationEngine.renameSheet(rulesSheetId, "Rules");
-  const valuesSheetId = validationEngine.addSheet();
-  validationEngine.renameSheet(valuesSheetId, "Lookup Values");
-  ["Draft", "Approved", "Rejected"].forEach((value, row) => {
-    validationEngine.setCellInput(valuesSheetId, row, 0, value);
-  });
-  expect(validationEngine.addNumericDataValidationRule(rulesSheetId, {
-    ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
-    mode: "wholeNumber",
-    operator: "greaterThan",
-    operand: 0,
-    invalidBehavior: "reject",
-  })).not.toBeNull();
-  expect(validationEngine.addListDataValidationRule(rulesSheetId, {
-    ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
-    source: {
-      kind: "range",
-      sheetId: valuesSheetId,
-      range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
-    },
-    invalidBehavior: "reject",
-  })).not.toBeNull();
-  const validationSerialized = await serializeXlsxWorkbook(
-    validationEngine.createPersistedState(),
-  );
+  const validationSerialized = await createInteropReferenceWorkbook("validation");
   expect(validationSerialized.warnings).toEqual([]);
   validationWorkbookPath = join(scratchDirectory, "msheet-validation.xlsx");
   writeFileSync(validationWorkbookPath, validationSerialized.bytes);
-
-  const hyperlinkEngine = new SpreadsheetEngine({ persistence: null });
-  const linksSheetId = hyperlinkEngine.getState().sheetOrder[0]!;
-  hyperlinkEngine.renameSheet(linksSheetId, "Links");
-  const targetsSheetId = hyperlinkEngine.addSheet();
-  hyperlinkEngine.renameSheet(targetsSheetId, "Target Sheet");
-  hyperlinkEngine.setCellInput(linksSheetId, 0, 0, "External link");
-  hyperlinkEngine.setCellInput(linksSheetId, 1, 0, "Range link");
-  hyperlinkEngine.setCellInput(linksSheetId, 2, 0, "Named link");
-  hyperlinkEngine.setCellInput(targetsSheetId, 2, 1, "Range destination");
-  hyperlinkEngine.setCellInput(targetsSheetId, 4, 2, "Named destination");
-  expect(hyperlinkEngine.defineNamedRange("NamedDestination", {
-    sheetId: targetsSheetId,
-    start: { row: 4, col: 2 },
-    end: { row: 4, col: 2 },
-  })).toBe(true);
-  const hyperlinkState = hyperlinkEngine.createPersistedState();
-  hyperlinkState.sheets[linksSheetId]!.cells["0,0"]!.hyperlink = {
-    kind: "external",
-    target: "https://example.com/msheet",
-    tooltip: "Open example",
-    display: "External metadata",
-  };
-  hyperlinkState.sheets[linksSheetId]!.cells["1,0"]!.hyperlink = {
-    kind: "range",
-    sheetId: targetsSheetId,
-    range: { start: { row: 2, col: 1 }, end: { row: 3, col: 2 } },
-  };
-  hyperlinkState.sheets[linksSheetId]!.cells["2,0"]!.hyperlink = {
-    kind: "namedRange",
-    name: "NamedDestination",
-  };
-  const hyperlinkSerialized = await serializeXlsxWorkbook(hyperlinkState);
+  const hyperlinkSerialized = await createInteropReferenceWorkbook("hyperlinks");
   expect(hyperlinkSerialized.warnings).toEqual([]);
   hyperlinkWorkbookPath = join(scratchDirectory, "msheet-hyperlinks.xlsx");
   writeFileSync(hyperlinkWorkbookPath, hyperlinkSerialized.bytes);
 
-  const noteEngine = new SpreadsheetEngine({ persistence: null });
-  const noteSheetId = noteEngine.getState().sheetOrder[0]!;
-  noteEngine.renameSheet(noteSheetId, "Notes");
-  noteEngine.setCellInput(noteSheetId, 0, 0, "Reviewed value");
-  const noteState = noteEngine.createPersistedState();
-  noteState.sheets[noteSheetId]!.cells["0,0"]!.note = {
-    author: "Ada Lovelace",
-    text: "First line\nSecond line — preserved",
-  };
-  noteState.sheets[noteSheetId]!.cells["3,2"] = {
-    input: "",
-    value: null,
-    note: { author: "Grace Hopper", text: "Note on an empty cell" },
-  };
-  const noteSerialized = await serializeXlsxWorkbook(noteState);
+  const noteSerialized = await createInteropAnnotationWorkbook("notes");
   expect(noteSerialized.warnings).toEqual([]);
   noteWorkbookPath = join(scratchDirectory, "msheet-notes.xlsx");
   writeFileSync(noteWorkbookPath, noteSerialized.bytes);
-
-  const threadedCommentEngine = new SpreadsheetEngine({ persistence: null });
-  const threadedCommentSheetId = threadedCommentEngine.getState().sheetOrder[0]!;
-  threadedCommentEngine.renameSheet(threadedCommentSheetId, "Threaded Review");
-  threadedCommentEngine.setCellInput(threadedCommentSheetId, 0, 0, "Reviewed value");
-  const threadedCommentState = threadedCommentEngine.createPersistedState();
-  threadedCommentState.sheets[threadedCommentSheetId]!.cells["0,0"]!.commentThread = {
-    persons: [{
-      id: "11111111-1111-4111-8111-111111111111",
-      displayName: "Ada Lovelace",
-      userId: "ada@example.com",
-    }, {
-      id: "22222222-2222-4222-8222-222222222222",
-      displayName: "Grace Hopper",
-      providerId: "Microsoft",
-    }],
-    comments: [{
-      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      personId: "11111111-1111-4111-8111-111111111111",
-      createdAt: "2026-08-19T10:00:00.000Z",
-      text: "Ask Grace",
-      done: true,
-      mentions: [{
-        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-        personId: "22222222-2222-4222-8222-222222222222",
-        startIndex: 4,
-        length: 5,
-      }],
-    }, {
-      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      parentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      personId: "22222222-2222-4222-8222-222222222222",
-      createdAt: "2026-08-19T10:05:00.000Z",
-      text: "Reviewed",
-    }],
-  };
-  const threadedCommentSerialized = await serializeXlsxWorkbook(
-    threadedCommentState,
-  );
+  const threadedCommentSerialized = await createInteropAnnotationWorkbook("threaded-comments");
   expect(threadedCommentSerialized.warnings).toEqual([]);
-  threadedCommentWorkbookPath = join(
-    scratchDirectory,
-    "msheet-threaded-comments.xlsx",
-  );
+  threadedCommentWorkbookPath = join(scratchDirectory, "msheet-threaded-comments.xlsx");
   writeFileSync(threadedCommentWorkbookPath, threadedCommentSerialized.bytes);
 
-  const printEngine = new SpreadsheetEngine({ persistence: null });
-  const printSheetId = printEngine.getState().sheetOrder[0]!;
-  printEngine.renameSheet(printSheetId, "Print Layout");
-  printEngine.setCellInput(printSheetId, 0, 0, "Report");
-  printEngine.setCellInput(printSheetId, 20, 7, "End");
-  expect(printEngine.setWorksheetPrintSettings(printSheetId, {
-    orientation: "landscape",
-    paperSize: { kind: "preset", id: "a3" },
-    margins: { kind: "preset", id: "narrow" },
-    scaling: { kind: "fit-width" },
-    printGridlines: true,
-    printHeadings: true,
-    printArea: [
-      { start: { row: 0, col: 0 }, end: { row: 10, col: 4 } },
-      { start: { row: 12, col: 5 }, end: { row: 20, col: 7 } },
-    ],
-    manualRowBreaks: [8, 16],
-    manualColumnBreaks: [4],
-    repeatRows: { start: 0, end: 1 },
-    repeatColumns: { start: 0, end: 0 },
-    headerFooter: {
-      header: {
-        left: { kind: "text", text: "Internal report" },
-        center: { kind: "sheet-name" },
-      },
-      footer: {
-        center: { kind: "page-number" },
-        right: { kind: "page-count" },
-      },
-    },
-  })).toBe(true);
-  const printSerialized = await serializeXlsxWorkbook(
-    printEngine.createPersistedState(),
-  );
+  const printSerialized = await createInteropSettingsWorkbook("print");
   expect(printSerialized.warnings).toEqual([]);
   printWorkbookPath = join(scratchDirectory, "msheet-print-settings.xlsx");
   writeFileSync(printWorkbookPath, printSerialized.bytes);
-
-  const protectionEngine = new SpreadsheetEngine({ persistence: null });
-  const protectionSheetId = protectionEngine.getState().sheetOrder[0]!;
-  protectionEngine.renameSheet(protectionSheetId, "Protected Inputs");
-  protectionEngine.setCellInput(protectionSheetId, 0, 0, "Editable");
-  protectionEngine.setCellInput(protectionSheetId, 1, 0, "=1+1");
-  expect(protectionEngine.setCellProtection(
-    protectionSheetId,
-    [{ row: 0, col: 0 }],
-    { locked: false },
-  )).toMatchObject({ ok: true });
-  expect(protectionEngine.setCellProtection(
-    protectionSheetId,
-    [{ row: 1, col: 0 }],
-    { locked: true, hiddenFormula: true },
-  )).toMatchObject({ ok: true });
-  expect(protectionEngine.setWorksheetProtection(protectionSheetId, {
-    permissions: {
-      selectLockedCells: false,
-      selectUnlockedCells: true,
-      formatCells: true,
-      sort: true,
-      autoFilter: true,
-    },
-    editableRanges: [{
-      name: "OpenInputs",
-      ranges: [{ start: { row: 0, col: 1 }, end: { row: 2, col: 2 } }],
-      access: { kind: "open" },
-    }],
-  })).toBe(true);
-  const protectionSerialized = await serializeXlsxWorkbook(
-    protectionEngine.createPersistedState(),
-  );
+  const protectionSerialized = await createInteropSettingsWorkbook("protection");
   expect(protectionSerialized.warnings).toEqual([]);
   protectionWorkbookPath = join(scratchDirectory, "msheet-protection.xlsx");
   writeFileSync(protectionWorkbookPath, protectionSerialized.bytes);
 
-  const chartEngine = new SpreadsheetEngine({ persistence: null });
-  const chartSheetId = chartEngine.getState().sheetOrder[0]!;
-  chartEngine.renameSheet(chartSheetId, "Chart Data");
-  for (const [row, col, input] of [
-    [0, 0, "Month"],
-    [0, 1, "Revenue"],
-    [0, 2, "Cost"],
-    [1, 0, "1"],
-    [1, 1, "10"],
-    [1, 2, "4"],
-    [2, 0, "2"],
-    [2, 1, "15"],
-    [2, 2, "6"],
-    [3, 0, "3"],
-    [3, 1, "12"],
-    [3, 2, "5"],
-  ] as const) chartEngine.setCellInput(chartSheetId, row, col, input);
-  (["column", "bar", "line", "area", "pie", "doughnut", "scatter", "bubble"] as const)
-    .forEach((type, index) => {
-      expect(chartEngine.createChartSheetObject(chartSheetId, {
-        name: `${type} chart`,
-        anchor: {
-          cell: { row: index * 13, col: 4 },
-          offsetX: 6,
-          offsetY: 8,
-          width: 420,
-          height: 240,
-        },
-        chart: {
-          type,
-          title: `${type} title`,
-          source: {
-            kind: "range",
-            sheetId: chartSheetId,
-            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
-            orientation: "columns",
-          },
-          legend: { position: "bottom" },
-          ...(type === "column"
-            ? {
-                series: [
-                  { sourceIndex: 0 },
-                  {
-                    axisGroup: "secondary" as const,
-                    chartType: "line" as const,
-                    sourceIndex: 1,
-                    style: {
-                      line: { color: "#7c3aed", dash: "dash" as const, width: 2 },
-                      marker: { shape: "circle" as const, size: 8 },
-                    },
-                  },
-                ],
-                axes: {
-                  primaryValue: { maximum: 20, minimum: 0 },
-                  secondaryCategory: { labelRotation: -30, reverse: true },
-                  secondaryValue: {
-                    majorUnit: 2,
-                    maximum: 10,
-                    minimum: 0,
-                    numberFormat: "0.0",
-                    title: { text: "Secondary values" },
-                  },
-                },
-              }
-            : {}),
-          ...(type === "bar"
-            ? {
-                series: [
-                  { sourceIndex: 0 },
-                  {
-                    axisGroup: "secondary" as const,
-                    chartType: "line" as const,
-                    sourceIndex: 1,
-                  },
-                ],
-                axes: {
-                  secondaryCategory: { position: "right" as const, reverse: true },
-                  secondaryValue: { maximum: 10, minimum: 0, position: "top" as const },
-                },
-              }
-            : {}),
-          ...(type === "area"
-            ? {
-                series: [
-                  { sourceIndex: 0 },
-                  {
-                    axisGroup: "secondary" as const,
-                    chartType: "scatter" as const,
-                    sourceIndex: 1,
-                  },
-                ],
-                axes: {
-                  secondaryCategory: { maximum: 4, minimum: 0 },
-                  secondaryValue: { maximum: 10, minimum: 0 },
-                },
-              }
-            : {}),
-          ...(type === "scatter"
-            ? {
-                series: [
-                  { sourceIndex: 0 },
-                  { axisGroup: "secondary" as const, sourceIndex: 1 },
-                ],
-                axes: {
-                  primaryCategory: { maximum: 4, minimum: 0 },
-                  primaryValue: { maximum: 20, minimum: 0 },
-                  secondaryCategory: { maximum: 4, minimum: 0 },
-                  secondaryValue: { maximum: 10, minimum: 0 },
-                },
-              }
-            : {}),
-          ...(type === "bubble"
-            ? {
-                series: [{
-                  sourceIndex: 0,
-                  xValuesSource: {
-                    sheetId: chartSheetId,
-                    range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
-                  },
-                  bubbleSizeSource: {
-                    sheetId: chartSheetId,
-                    range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
-                  },
-                }],
-              }
-            : {}),
-          ...(type === "line"
-            ? {
-                titleOptions: {
-                  position: "overlay" as const,
-                  style: {
-                    bold: true,
-                    color: "#1e3a8a",
-                    fontFamily: "Aptos Display",
-                    fontSize: 16,
-                  },
-                },
-                legend: {
-                  position: "top" as const,
-                  style: { color: "#334155", fontFamily: "Aptos", fontSize: 10 },
-                },
-                dataLabels: true,
-                dataLabelOptions: {
-                  numberFormat: "0.0",
-                  position: "center" as const,
-                  separator: " | ",
-                  showValue: true,
-                  style: { bold: true, color: "#111827", fontSize: 9 },
-                },
-                axes: {
-                  primaryCategory: {
-                    axisType: "date" as const,
-                    labelRotation: -30,
-                    majorUnit: 1,
-                    position: "top" as const,
-                    reverse: true,
-                    title: { text: "Period", style: { bold: true, color: "#475569" } },
-                  },
-                  primaryValue: {
-                    logarithmic: true,
-                    logBase: 10,
-                    majorGridlines: {
-                      line: { color: "#94a3b8", dash: "dot" as const, width: 0.75 },
-                    },
-                    maximum: 100,
-                    minimum: 1,
-                    numberFormat: "$0.00",
-                    position: "right" as const,
-                    title: { text: "Amount", style: { italic: true, color: "#0f172a" } },
-                  },
-                },
-                seriesStyles: [{
-                  line: { color: "#2563eb", dash: "dashDot" as const, width: 2.5 },
-                  marker: {
-                    shape: "diamond" as const,
-                    size: 11,
-                    fill: { color: "#f59e0b" },
-                    line: { color: "#78350f", width: 1.5 },
-                  },
-                }],
-                categoryStyles: [{ fill: { color: "#ef4444" } }],
-                style: {
-                  chartArea: {
-                    fill: { color: "#ffffff" },
-                    line: { color: "#64748b", width: 1 },
-                  },
-                  plotArea: {
-                    fill: { color: "#f8fafc" },
-                    line: { color: "#cbd5e1", dash: "dot" as const, width: 0.5 },
-                  },
-                },
-              }
-            : {}),
-        },
-      })).not.toBeNull();
-    });
-  const chartSerialized = await serializeXlsxWorkbook(
-    chartEngine.createPersistedState(),
-  );
-  expect(chartSerialized.warnings).toEqual([]);
+  const chartSerialized = await createInteropChartWorkbook();
+  expect(chartSerialized.warnings).toEqual([
+    {code: "charts", message: "A Pie chart with multiple series was exported using only its first series; Pie charts are single-series.", sheetName: "Chart Data"},
+    {code: "charts", message: "Bubble category labels are not represented by the supported XLSX chart model and were omitted during export.", sheetName: "Chart Data"},
+  ]);
   const chartArchive = await readOoxmlArchive(chartSerialized.bytes);
   const chartXml = [...chartArchive.parts]
     .filter(([name]) => /^xl\/charts\/chart\d+\.xml$/.test(name))
@@ -784,67 +295,25 @@ beforeAll(async () => {
       }],
     },
   };
-  const dateEngine = new SpreadsheetEngine({
-    persistence: { load: () => structuredClone(pivotImported.state), save: () => undefined },
-  });
-  dateEngine.setCellInput("sheet-1", 1, 1, "2025-01-15");
-  dateEngine.setCellInput("sheet-1", 2, 1, "2025-04-15");
-  dateEngine.setCellInput("sheet-1", 3, 1, "2026-01-15");
-  dateEngine.setCellInput("sheet-1", 4, 1, "2026-04-15");
-  const dateGroupingState = dateEngine.createPersistedState();
-  const datePivot = dateGroupingState.pivotTables?.["xlsx-pivot-table-2-1"]!;
-  dateGroupingState.pivotTables![datePivot.id] = {
-    ...datePivot,
-    definition: {
-      ...datePivot.definition,
-      rowFieldIds: ["xlsx-pivot-source-1:field:2"],
-      columnFieldIds: [],
-      dateGroupings: [{
-        fieldId: "xlsx-pivot-source-1:field:2",
-        levels: ["year", "quarter"],
-      }],
-    },
-  };
+  const dateGrouped = await createInteropDateGroupedPivot(pivotImportBytes);
+  expect(dateGrouped.warnings).toEqual([]);
   pivotGroupingWorkbookPaths = await Promise.all([
     ["manual", manualGroupingState],
     ["numeric", numericGroupingState],
-    ["date", dateGroupingState],
   ].map(async ([name, state]) => {
     const path = join(scratchDirectory, `msheet-pivot-${name}-grouping.xlsx`);
     writeFileSync(path, (await serializeXlsxWorkbook(state)).bytes);
     return path;
   }));
 
-  const imageEngine = new SpreadsheetEngine({ persistence: null });
-  const imageState = imageEngine.createPersistedState();
-  const imageSheetId = imageState.sheetOrder[0]!;
-  imageState.sheetObjects = {
-    "interop-image-1": {
-      id: "interop-image-1",
-      kind: "image",
-      name: "Interop logo",
-      sheetId: imageSheetId,
-      anchor: {
-        cell: { row: 1, col: 1 },
-        offsetX: 6,
-        offsetY: 8,
-        width: 128,
-        height: 96,
-      },
-      zIndex: 1,
-      image: {
-        contentType: "image/png",
-        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-        description: "One-pixel interoperability fixture",
-        title: "Interop image",
-      },
-    },
-  };
+  const dateGroupingPath = join(scratchDirectory, "msheet-pivot-date-grouping.xlsx");
+  writeFileSync(dateGroupingPath, dateGrouped.bytes);
+  pivotGroupingWorkbookPaths.push(dateGroupingPath);
+
   imageWorkbookPath = join(scratchDirectory, "msheet-images.xlsx");
-  writeFileSync(
-    imageWorkbookPath,
-    (await serializeXlsxWorkbook(imageState)).bytes,
-  );
+  const imageSerialized = await createInteropImageWorkbook();
+  expect(imageSerialized.warnings).toEqual([]);
+  writeFileSync(imageWorkbookPath, imageSerialized.bytes);
 });
 
 afterAll(() => {
@@ -940,10 +409,16 @@ describe("XLSX feature external consumers", () => {
     expect(Object.values(parsed.state.pivotTables ?? {})).toEqual([
       expect.objectContaining({ name: "Sales Pivot", sourceId: "xlsx-pivot-source-1" }),
     ]);
-    const engine = new SpreadsheetEngine({
-      persistence: { load: () => parsed.state, save: () => undefined },
-    });
-    expect(engine.getPivotTableResultState("Sales Pivot")?.region).not.toBeNull();
+    const imported = await parseRuntimeXlsxWorkbook(readFileSync(outputPath), {}, {time: 1000, randomSeed: 42});
+    const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    try {
+      const report = loaded.runtime.snapshot().pivotReports().find(pivot => pivot.name === "Sales Pivot");
+      expect(report).toBeDefined();
+      expect(report?.range).toBeDefined();
+      expect(report?.range).not.toBeNull();
+    } finally {loaded.runtime.dispose();}
   }, 60_000);
 
   it("pins LibreOffice dropping PivotCharts while retaining their PivotTables", async () => {

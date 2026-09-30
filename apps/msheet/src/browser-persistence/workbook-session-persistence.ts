@@ -2,7 +2,7 @@ import {createWorkbookSession, loadWorkbookSession, type WorkbookSession} from "
 import {RuntimeMsheetFormatAdapter, type RuntimeMsheetAdapterOptions, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import type {BrowserPersistenceBackend} from "./backend";
 import type {PivotComputationExecutor} from "@msheet/pivot";
-import type {WorkbookPreparationScheduler, WorkbookRuntimeOptions} from "@msheet/workbook-runtime";
+import {captureWorkbookFormulaFunctionPacks, captureWorkbookNumericBackend, type WorkbookPreparationScheduler, type WorkbookRuntimeOptions} from "@msheet/workbook-runtime";
 
 export type WorkbookPersistenceState = "idle" | "saving" | "saved" | "error";
 
@@ -22,7 +22,14 @@ export async function openPersistedWorkbookSession(options: {
   onError: (error: unknown) => void;
   onState: (state: WorkbookPersistenceState) => void;
 }) {
-  const {backend, runtime, onError, onState} = options;
+  const {backend, onError, onState} = options;
+  // Capture once, before storage yields. Every replacement and the serializer
+  // must use the same host formula and numeric environment as the first session.
+  const runtime = {...options.runtime, formulaFunctionPacks: undefined,
+    capturedFormulaFunctionPacks: options.runtime.capturedFormulaFunctionPacks
+      ?? (options.runtime.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.runtime.formulaFunctionPacks)),
+    numericBackend: options.runtime.numericBackend === undefined ? undefined : captureWorkbookNumericBackend(options.runtime.numericBackend),
+    calculationLimits: options.runtime.calculationLimits === undefined ? undefined : {...options.runtime.calculationLimits}};
   const adapter = new RuntimeMsheetFormatAdapter(runtime);
   const raw = await backend.load();
   const openSession = (document?: RuntimeWorkbookDocument) => {

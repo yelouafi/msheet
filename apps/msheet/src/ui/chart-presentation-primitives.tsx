@@ -1,8 +1,8 @@
+import type {WorkbookChartOverlayViewModel} from "./spreadsheet-ui-renderer";
 import type { CSSProperties, ReactNode } from "react";
 import type {
   GridChartDataLabelPlacementViewModel,
   GridChartDataLabelPosition,
-  GridSheetObjectViewModel,
 } from "./spreadsheet-ui-renderer";
 import {
   createGridHorizontalBarDataLabelPlacement,
@@ -10,11 +10,13 @@ import {
   createGridVerticalBarDataLabelPlacement,
 } from "./spreadsheet-ui-renderer";
 
+type ChartRenderViewModel = NonNullable<WorkbookChartOverlayViewModel["objects"][number]["chartViewModel"]>;
+
 export function ChartCategoryLabels({
   chart,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
+  chart: ChartRenderViewModel;
   objectId: string;
 }) {
   return (
@@ -40,7 +42,7 @@ export function ChartComboCategoryAxisLabels({
   position,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+    ChartRenderViewModel,
     { kind: "combo" }
   >["categoryAxis"];
   axisGroup: "primary" | "secondary";
@@ -94,7 +96,7 @@ export function ChartComboVerticalCategoryAxisLabels({
   side,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+    ChartRenderViewModel,
     { kind: "combo" }
   >["categoryAxis"];
   axisGroup: "primary" | "secondary";
@@ -142,7 +144,7 @@ export function ChartComboHorizontalValueAxisLabels({
   position,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+    ChartRenderViewModel,
     { kind: "combo" }
   >["valueAxis"];
   axisGroup: "primary" | "secondary";
@@ -186,7 +188,7 @@ export function ChartComboNumericXAxisLabels({
   position,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+    ChartRenderViewModel,
     { kind: "combo" }
   >["valueAxis"];
   axisGroup: "primary" | "secondary";
@@ -228,7 +230,7 @@ export function ChartScatterXAxisLabels({
   objectId,
 }: {
   chart: Extract<
-    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+    ChartRenderViewModel,
     { kind: "scatter" | "bubble" }
   >;
   objectId: string;
@@ -258,7 +260,7 @@ export function ChartAxisCrossingSvgLine({
   orientation,
   testIdPrefix,
 }: {
-  axis: NonNullable<GridSheetObjectViewModel["chartViewModel"]>["valueAxis"];
+  axis: ChartRenderViewModel["valueAxis"];
   objectId: string;
   orientation: "horizontal" | "vertical";
   testIdPrefix: string;
@@ -285,7 +287,7 @@ export function ChartAxisCrossingGuide({
   orientation,
   testIdPrefix,
 }: {
-  axis: NonNullable<GridSheetObjectViewModel["chartViewModel"]>["valueAxis"];
+  axis: ChartRenderViewModel["valueAxis"];
   objectId: string;
   orientation: "horizontal" | "vertical";
   testIdPrefix: string;
@@ -313,7 +315,7 @@ export function ChartValueAxisGridlines({
   objectId,
   orientation,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
+  chart: ChartRenderViewModel;
   objectId: string;
   orientation: "horizontal" | "vertical";
 }) {
@@ -350,7 +352,7 @@ export function ChartValueAxisLabels({
   objectId,
   orientation,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
+  chart: ChartRenderViewModel;
   objectId: string;
   orientation: "horizontal" | "vertical";
 }) {
@@ -404,7 +406,7 @@ export function ChartComboValueAxisLabels({
   side,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+    ChartRenderViewModel,
     { kind: "combo" }
   >["valueAxis"];
   axisGroup: "primary" | "secondary";
@@ -454,7 +456,7 @@ export function ChartTitle({
   chart,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
+  chart: ChartRenderViewModel;
   objectId: string;
 }) {
   if (!chart.showTitle || !chart.title) return null;
@@ -491,7 +493,7 @@ function getHorizontalAxisLabelTransform(xRatio: number): string {
 }
 
 interface ChartDataLabelProps {
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
+  chart: ChartRenderViewModel;
   color: string;
   inside?: boolean;
   style: CSSProperties;
@@ -500,7 +502,7 @@ interface ChartDataLabelProps {
 }
 
 type ChartSeriesMarkerStyle =
-  NonNullable<GridSheetObjectViewModel["chartViewModel"]>["series"][number]["style"]["marker"];
+  ChartRenderViewModel["series"][number]["style"]["marker"];
 
 export function ChartSeriesMarker({
   axisGroup,
@@ -619,7 +621,7 @@ export function ChartDataLabel({
 }
 
 export function getCssLineStyle(
-  dash: NonNullable<GridSheetObjectViewModel["chartViewModel"]>["series"][number]["style"]["line"]["dash"],
+  dash: ChartRenderViewModel["series"][number]["style"]["line"]["dash"],
 ): CSSProperties["borderStyle"] {
   if (dash === "dot") return "dotted";
   if (dash === "solid") return "solid";
@@ -637,7 +639,7 @@ export function toCssColorWithOpacity(color: string, opacity: number): string {
 }
 
 export function shouldRenderDataLabel(
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+  chart: ChartRenderViewModel,
   text: string,
 ): boolean {
   return chart.dataLabels && (Boolean(text) || chart.dataLabelOptions.showLegendKey);
@@ -708,7 +710,7 @@ export function ChartLegendLayout({
   children,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
+  chart: ChartRenderViewModel;
   children: ReactNode;
   objectId: string;
 }) {
@@ -760,7 +762,7 @@ function ChartLegend({
   chart,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
+  chart: ChartRenderViewModel;
   objectId: string;
 }) {
   const position = chart.legend.position;

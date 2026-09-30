@@ -1,3 +1,6 @@
+import {WorkbookSlicerCommandQueue} from "./workbook-slicer-command-queue";
+import {WorkbookSlicerCommandFeedback, type WorkbookSlicerCommandFeedbackReadModel} from "./workbook-slicer-command-feedback";
+import {WorkbookPivotCommandQueue} from "./workbook-pivot-command-queue";
 import {getWorkbookHeaderResizeReadModel, type WorkbookHeaderAutoFitResolver} from "./workbook-header-resize";
 import type {WorkbookRowHeightResolver, WorkbookCommandSubmission} from "@msheet/workbook-runtime";
 import {resolveWorkbookPivotSelection, type WorkbookPivotSelectionCommand} from "./workbook-pivot-selection";
@@ -153,6 +156,8 @@ export interface WorkbookSelectionFocus {readonly row: number; readonly col: num
 export interface WorkbookSessionSnapshot extends WorkbookSessionSelection {
   readonly cellShiftAvailability: WorkbookCellShiftAvailabilityReadModel | null;
   readonly pendingCommandCount: number;
+  readonly pendingSlicerSourceIds: readonly string[];
+  readonly slicerCommandFeedback: readonly WorkbookSlicerCommandFeedbackReadModel[];
   readonly printScope: SpreadsheetPrintScope;
   readonly chartReference: Immutable<WorkbookChartReferenceHighlightSource> | null;
   readonly selectedSheetObjectId: string | null;
@@ -718,7 +723,28 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   let chartReference: Immutable<WorkbookChartReferenceHighlightSource> | null = null;
   let cellShiftCheck: {workbook: WorkbookSnapshot; epoch: number; edit: Immutable<EditDraft> | null;
     model: WorkbookCellShiftAvailabilityReadModel; request: Promise<void>} | null = null;
-  let snapshot: WorkbookSessionSnapshot = Object.freeze({cellShiftAvailability: null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference,editing: null, clipboardOverlayVisible: false, formatPainter: null, clipboard: null, pasteSpecialClipboard: null, selectionFocus: selection.selection.activeCell, borderStyle, recentGoToTargets, workbook: runtime.snapshot(), history: owner.history(), ...selection});
+  const pendingSlicerSourceIds = (): readonly string[] => {
+    const sources = slicerCommandQueue.pendingSources();
+    if (!sources.length) return sources;
+    const workbook = runtime.snapshot(), used = new Set<string>();
+    try {
+      for (const sheet of workbook.sheets) for (const object of workbook.objects(sheet.id))
+        if (object.kind === "slicer") used.add(object.slicer.sourceId);
+    } catch (error) {
+      // A limited object read cannot invalidate a command. Conservatively expose
+      // the pending sources so any readable affected slicer still shows busy.
+      if (error instanceof CalculationLimitError) return sources;
+      throw error;
+    }
+    return Object.freeze(sources.filter(id => used.has(id)));
+  };
+  const slicerCommandQueue = new WorkbookSlicerCommandQueue(() => runtime.snapshot(), () => {
+    if (disposed) return;
+    const next = pendingSlicerSourceIds(), previous = snapshot.pendingSlicerSourceIds;
+    if (next.length !== previous.length || next.some((id, index) => id !== previous[index])) publish();
+  });
+  const slicerCommandFeedback = new WorkbookSlicerCommandFeedback(id => !disposed && runtime.snapshot().object(id)?.kind === "slicer", () => {if (!disposed) publish();});
+  let snapshot: WorkbookSessionSnapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference,editing: null, clipboardOverlayVisible: false, formatPainter: null, clipboard: null, pasteSpecialClipboard: null, selectionFocus: selection.selection.activeCell, borderStyle, recentGoToTargets, workbook: runtime.snapshot(), history: owner.history(), ...selection});
   let disposed = false;
   let navigationEpoch = 0;
   let autoFitRequest = 0;
@@ -726,9 +752,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   const notifications: WorkbookSessionSnapshot[] = [];
   let notifying = false;
   const publish = () => {
+    slicerCommandFeedback.reconcile();
     if (cellShiftCheck && (cellShiftCheck.workbook !== runtime.snapshot() || cellShiftCheck.epoch !== navigationEpoch || cellShiftCheck.edit !== editing)) cellShiftCheck = null;
     if (selectedSheetObjectId !== null && (editing || runtime.snapshot().object(selectedSheetObjectId)?.sheetId !== selection.activeSheetId)) selectedSheetObjectId = null;
-    snapshot = Object.freeze({cellShiftAvailability: cellShiftCheck?.model ?? null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, clipboardOverlayVisible: clipboard !== null && clipboardOverlayVisible, formatPainter: formatPainter?.readModel ?? null, clipboard: clipboard?.readModel ?? null, pasteSpecialClipboard: retainedPasteSpecialSource === undefined ? clipboard?.readModel ?? null : retainedPasteSpecialSource?.readModel ?? null, selectionFocus: navigationFocus?.selection === selection.selection ? navigationFocus.focus : selection.selection.activeCell, workbook: runtime.snapshot(), history: owner.history(), ...selection, borderStyle, recentGoToTargets, editing: editing?.view ?? null});
+    snapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: cellShiftCheck?.model ?? null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, clipboardOverlayVisible: clipboard !== null && clipboardOverlayVisible, formatPainter: formatPainter?.readModel ?? null, clipboard: clipboard?.readModel ?? null, pasteSpecialClipboard: retainedPasteSpecialSource === undefined ? clipboard?.readModel ?? null : retainedPasteSpecialSource?.readModel ?? null, selectionFocus: navigationFocus?.selection === selection.selection ? navigationFocus.focus : selection.selection.activeCell, workbook: runtime.snapshot(), history: owner.history(), ...selection, borderStyle, recentGoToTargets, editing: editing?.view ?? null});
     notifications.push(snapshot);
     if (notifying) return;
     notifying = true;
@@ -1027,6 +1054,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       source: clipboard.source, selection: selection.selection, sheetId: selection.activeSheetId, start: {...selection.selection.activeCell}, epoch: navigationEpoch, ...(insertShift === undefined ? {} : {insertShift})}});
   };
   const moveHistory = async (direction: "undo" | "redo"): Promise<WorkbookCommandOutcome | null> => {
+    pivotCommandQueue.cancel(); slicerCommandQueue.cancel();
     const submittedClipboardEpoch = clipboardEpoch;
     const outcome = await owner[direction]();
     if (outcome?.status === "committed" && !disposed && clipboardEpoch === submittedClipboardEpoch) dismissClipboardOverlay();
@@ -1059,7 +1087,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (editing) return Promise.resolve({status: "rejected", code: "editingUnavailable", message: "Paste Special is unavailable while editing a cell."});
     const source = retainedPasteSpecialSource === undefined ? clipboard?.source : retainedPasteSpecialSource;
     if (!source) return Promise.resolve({status: "rejected", code: "clipboardEmpty", message: "There is no copied range to paste."});
-    return owner.execute({command: {kind: "workbook.batch", commands: []}, pasteSpecial: {
+    return owner.execute({clipboardDismissalEpoch: clipboardEpoch, command: {kind: "workbook.batch", commands: []}, pasteSpecial: {
       source, sheetId: selection.activeSheetId, selection: selection.selection, options, epoch: navigationEpoch}});
   };
   const pasteSpecialDocuments = (input: unknown, options: WorkbookPasteSpecialOptions): Promise<WorkbookCommandOutcome> => {
@@ -1067,7 +1095,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (editing) return Promise.resolve({status: "rejected", code: "editingUnavailable", message: "Paste Special is unavailable while editing a cell."});
     const prepared = prepareWorkbookClipboardDocuments(input);
     if (prepared.status === "rejected") return Promise.resolve(prepared);
-    return owner.execute({command: {kind: "workbook.batch", commands: []}, pasteSpecial: {
+    return owner.execute({clipboardDismissalEpoch: clipboardEpoch, command: {kind: "workbook.batch", commands: []}, pasteSpecial: {
       source: prepared.source, sheetId: selection.activeSheetId, selection: selection.selection, options, epoch: navigationEpoch}});
   };
   const exportClipboardDocuments = () => {
@@ -1162,6 +1190,26 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (outcome.status === "rejected") return ownData({ok: false, code: outcome.code});
     if (!outcome.replacementMatch) throw new Error("Replacement completed without a matched cell.");
     return ownData({ok: true, match: outcome.replacementMatch, replacementCount: outcome.replacementCount ?? 0, nextMatch: outcome.nextReplacementMatch});
+  };
+  const pivotCommandQueue = new WorkbookPivotCommandQueue(() => runtime.snapshot());
+  const executePivotEditor = (command: WorkbookPivotEditorCommand) => {
+    const epoch = navigationEpoch;
+    const dispatch = (prepared: WorkbookPivotEditorCommand) => owner[prepared.kind === "session.editPivotField" ? "executeConcurrent" : isBackgroundWorkbookPivotEditorCommand(prepared) ? "executeBackground" : "execute"]({expectedRevision: prepared.expectedRevision, command: {kind: "workbook.batch", commands: []}, pivotEditor: prepared, pivotEditorEpoch: epoch});
+    if (command.kind === "session.refreshPivot" || command.kind === "session.refreshAllPivots") {
+      const reports = runtime.snapshot().pivotReports();
+      const sources = reports.filter(report => command.kind === "session.refreshAllPivots" || report.id === command.pivotId).map(report => report.sourceId);
+      return slicerCommandQueue.execute(command, sources, dispatch);
+    }
+    return command.kind === "session.editPivotField" || command.kind === "session.patchPivotMeasure" || command.kind === "session.patchPivotPresentation"
+      ? pivotCommandQueue.execute(command, dispatch) : dispatch(command);
+  };
+  const executeSlicerSelection = (command: WorkbookSlicerSelectionCommand | WorkbookTimelineRangeCommand) => {
+    const object = runtime.snapshot().object(command.objectId);
+    const sources = object?.kind === "slicer" ? [object.slicer.sourceId] : [];
+    return slicerCommandFeedback.execute(command.objectId, () => slicerCommandQueue.execute(command, sources, captured =>
+      captured.kind === "session.selectSlicerMembers"
+        ? owner.executeBackground({expectedRevision: captured.expectedRevision, command: {kind: "workbook.batch", commands: []}, slicerSelection: captured})
+        : owner.execute({expectedRevision: captured.expectedRevision, command: {kind: "workbook.batch", commands: []}, timelineRange: captured})));
   };
   const session: WorkbookSession = Object.freeze({
     requestCellShiftAvailability: () => {
@@ -1710,7 +1758,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       : command.kind === "session.toggleTextStyle" || command.kind === "session.stepDecimalPlaces" || command.kind === "session.stepFontSize" ? relativeFormatSelection(command)
       : command.kind === "session.setPivotMemberExpanded" || command.kind === "session.refreshPivot" || command.kind === "session.refreshAllPivots" || command.kind === "session.renamePivot" || command.kind === "session.deletePivot" || command.kind === "session.editPivotField" || command.kind === "session.patchPivotPresentation" || command.kind === "session.patchPivotMeasure" || command.kind === "session.editPivotItemFilter" || command.kind === "session.editPivotAxisFilter" || command.kind === "session.editPivotAxisPresentation" || command.kind === "session.editPivotGrouping" || command.kind === "session.editPivotManualGrouping" || command.kind === "session.movePivotReport" || command.kind === "session.duplicatePivotReport" || command.kind === "session.editPivotSource"
         ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
-          ? owner[isBackgroundWorkbookPivotEditorCommand(command) ? "executeBackground" : "execute"]({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, pivotEditor: command, pivotEditorEpoch: navigationEpoch})
+          ? executePivotEditor(command)
           : Promise.reject(new TypeError("Expected a valid PivotTable revision."))
       : command.kind === "session.textToColumns" ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
         ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []},
@@ -1754,13 +1802,13 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, chartPresentation: command})
         : Promise.reject(new TypeError("Expected a valid chart editor revision."))
       : command.kind === "session.selectSlicerMembers" ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
-        ? owner.executeBackground({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, slicerSelection: command})
+        ? executeSlicerSelection(command)
         : Promise.reject(new TypeError("Expected a valid slicer revision."))
       : command.kind === "session.convertPivotChart" ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
         ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, pivotChartConversion: command})
         : Promise.reject(new TypeError("Expected a valid PivotChart revision."))
       : command.kind === "session.selectTimelineRange" ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
-        ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, timelineRange: command})
+        ? executeSlicerSelection(command)
         : Promise.reject(new TypeError("Expected a valid timeline revision."))
       : command.kind === "session.editSlicer" ? Number.isSafeInteger(command.expectedRevision) && command.expectedRevision >= 0
         ? owner.execute({expectedRevision: command.expectedRevision, command: {kind: "workbook.batch", commands: []}, slicerEditor: command})
@@ -1811,7 +1859,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       : owner[command.kind === "pivot.refresh" || command.kind === "pivot.setDefinitions" || command.kind === "slicer.setSelection" ? "executeBackground" : "execute"]({command,
         clipboardDismissalEpoch: dismissesSubmittedClipboard(command) ? clipboardEpoch : undefined});
     },
-    undo: () => moveHistory("undo"), redo: () => moveHistory("redo"), clearHistory: () => owner.clearHistory(),
+    undo: () => moveHistory("undo"), redo: () => moveHistory("redo"), clearHistory: () => {pivotCommandQueue.cancel(); slicerCommandQueue.cancel(); return owner.clearHistory();},
     cancelHeaderAutoFit: () => {autoFitRequest++;},
     autoFitHeader: async (axis: "row" | "column", index: number, measure: WorkbookHeaderAutoFitResolver) => {
       const captured = snapshot, epoch = navigationEpoch, request = ++autoFitRequest;
@@ -1838,7 +1886,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     },
     attachRowHeightResolver: (resolver: WorkbookRowHeightResolver) => runtime.attachRowHeightResolver(resolver),
     refreshRowHeights: () => runtime.refreshRowHeights(),
-    cancelPendingCommands: () => !disposed && runtime.cancelPendingCommands(),
+    cancelPendingCommands: () => {if (disposed) return false; const queued = pivotCommandQueue.cancel(), slicers = slicerCommandQueue.cancel(); const canceled = runtime.cancelPendingCommands(); if (slicers) publish(); return canceled || queued || slicers;},
     setFormulaFunctionPacks: (packs: readonly FormulaFunctionPack[]) => owner.execute({command: {kind: "workbook.batch", commands: []},
       formulaFunctions: captureWorkbookFormulaFunctionPacks(packs)}),
     subscribe: (listener: (snapshot: WorkbookSessionSnapshot) => void) => {
@@ -1849,9 +1897,11 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     },
     dispose: () => {
       if (disposed) return;
+      pivotCommandQueue.cancel(); slicerCommandQueue.cancel();
+      slicerCommandFeedback.clear();
       disposed = true; formatPainter = null; clipboard = null;
       unsubscribePending(); unsubscribeHistory(); unsubscribeWorkbook(); owner.dispose(); listeners.clear(); runtime.dispose();
-      if (snapshot.pendingCommandCount) snapshot = Object.freeze({...snapshot, pendingCommandCount: 0});
+      snapshot = Object.freeze({...snapshot, pendingCommandCount: 0, pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read()});
     },
   });
   return session;
@@ -1863,7 +1913,7 @@ function dismissesSubmittedClipboard(command: WorkbookSessionCommand): boolean {
     case "workbook.rememberColor": case "workbook.setSettings":
     case "cells.merge": case "cells.unmerge":
     case "table.rename": case "table.removeDuplicates": case "table.sort":
-    case "table.setStyle": case "table.setTotalsVisible": case "table.setColumnTotal": case "table.delete":
+    case "table.convertToRange": case "table.setStyle": case "table.setTotalsVisible": case "table.setColumnTotal": case "table.delete":
     case "sheet.create": case "sheet.duplicate": case "sheet.moveBefore": case "sheet.reorder":
     case "sheet.rename": case "sheet.setTabColor": case "sheet.setVisibility": case "sheet.delete":
     case "sheet.setFreeze": case "sheet.setGridlines": return true;

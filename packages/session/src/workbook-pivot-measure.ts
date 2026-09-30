@@ -17,6 +17,8 @@ export function prepareWorkbookPivotMeasure(data: WorkbookPivotEditorData, measu
   if (patch.caption !== undefined && (typeof patch.caption !== "string" || !patch.caption.trim() || patch.caption.length > 255)) return rejected("invalidPivotMeasureCaption");
   if (patch.summarizeBy !== undefined && !WORKBOOK_PIVOT_AGGREGATIONS.includes(patch.summarizeBy)
     || patch.displayFormat !== undefined && patch.displayFormat !== null && typeof patch.displayFormat !== "string") return rejected();
+  const displayFormat = patch.displayFormat?.trim() || undefined;
+  if (displayFormat && displayFormat.length > 255) return rejected("invalidPivotMeasureFormat");
   if (patch.caption !== undefined && data.report.definition.measures.some(item => item.id !== measureId
     && item.caption.trim().toLowerCase() === patch.caption!.trim().toLowerCase())) return rejected("duplicatePivotMeasureCaption");
   let caption = patch.caption?.trim() ?? measure.caption;
@@ -37,7 +39,7 @@ export function prepareWorkbookPivotMeasure(data: WorkbookPivotEditorData, measu
     ...(patch.valueCalculation === undefined ? {} : {valueCalculation: patch.valueCalculation ?? {kind: "normal" as const}}),
     caption,
     ...(patch.summarizeBy === undefined ? {} : {summarizeBy: patch.summarizeBy}),
-    ...(patch.displayFormat === undefined ? {} : {displayFormat: patch.displayFormat ?? undefined}),
+    ...(patch.displayFormat === undefined ? {} : {displayFormat}),
   };
   if (next.displayFormat === undefined) delete next.displayFormat;
   return {status: "prepared" as const, definition: ownData({...data.report.definition,

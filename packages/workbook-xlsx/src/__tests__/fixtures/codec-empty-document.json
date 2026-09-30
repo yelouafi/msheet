@@ -1,0 +1,59 @@
+{
+  "sheets": {
+    "sheet_1": {
+      "id": "sheet_1",
+      "name": "Sheet1",
+      "visibility": "visible",
+      "showGridlines": true,
+      "gridRows": 100,
+      "gridCols": 26,
+      "cells": {},
+      "borderEdges": {},
+      "merges": {},
+      "columnWidths": {},
+      "rowHeights": {},
+      "hiddenColumns": {},
+      "hiddenRows": {},
+      "filteredRows": {},
+      "rowGroups": [],
+      "columnGroups": [],
+      "frozenRows": 0,
+      "frozenColumns": 0,
+      "printSettings": {
+        "orientation": "portrait",
+        "paperSize": {
+          "kind": "preset",
+          "id": "a4"
+        },
+        "margins": {
+          "kind": "preset",
+          "id": "normal"
+        },
+        "scaling": {
+          "kind": "actual"
+        },
+        "printGridlines": false,
+        "printHeadings": false
+      },
+      "conditionalFormats": []
+    }
+  },
+  "sheetOrder": [
+    "sheet_1"
+  ],
+  "config": {
+    "rows": 100,
+    "cols": 26
+  },
+  "namedRanges": {},
+  "tables": {},
+  "pivotSources": {},
+  "pivotTables": {},
+  "sheetObjects": {},
+  "functionLanguage": "",
+  "dateOrderPreference": "browser",
+  "decimalSeparator": "",
+  "thousandsSeparator": "",
+  "currencySymbol": "",
+  "customColors": []
+}

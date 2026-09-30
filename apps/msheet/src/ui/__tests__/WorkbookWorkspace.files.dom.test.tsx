@@ -533,6 +533,7 @@ describe("current workspace files and hyperlinks", () => {
     await user.type(within(dialog).getByTestId("hyperlink-target"), "example.com/guide");
     await user.type(within(dialog).getByTestId("hyperlink-tooltip"), "Open guide");
     await user.click(within(dialog).getByTestId("hyperlink-save"));
+    await waitFor(() => expect(within(document.body).queryByTestId("hyperlink-dialog")).toBeNull());
 
     
     expect(cell(0, 0)).toMatchObject({

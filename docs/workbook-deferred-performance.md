@@ -8,7 +8,7 @@ requirements.
 
 ## Current priority
 
-The user reaffirmed this ordering on 2026-09-27: finish product correctness and
+The user reaffirmed this ordering on 2026-09-30: finish product correctness and
 legacy cleanup first, then review performance gaps together. Continue recording
 newly discovered performance gaps here; do not start optimization experiments or
 make timing targets completion gates for the current correctness phase. Existing
@@ -42,6 +42,58 @@ timing when investigating failures; retain the original fixture and thresholds.
 
 ## Other outstanding measurements
 
+- **XLSX hidden-row recovery (1064–1065):** when a hidden row inside an active filter
+  passes the recalculated criteria, import restores manual hiding and performs
+  another private import to recalculate visibility-sensitive formulas. Recovery
+  repeats because restored visibility can change another filter's formula.
+  Each additional import restores at least one previously unrestored decoded
+  hidden row, bounding imports by that row count plus one. The extra preparation
+  cost for affected large workbooks is unmeasured, particularly dependency chains
+  across filters. Each import preserves calculation limits and uses the same
+  evaluation inputs; no timing target changed.
+
+- **Formula metadata capture (1062):** file-format setup now eagerly captures
+  trusted formula definitions to prevent later host mutation from changing I/O.
+  Captured registries can be reused by validation/load with per-runtime numeric
+  services. Startup/capture cost remains unmeasured. The production runtime chunk
+  is 1,458.61 kB (389.67 kB gzip); existing size warnings and targets are unchanged.
+
+- **Error-feedback build (1060):** the production build emits a 1,458.47 kB
+  runtime chunk (389.61 kB gzip), retaining the existing chunk-size warning.
+  The change adds localized command-failure feedback; no size threshold or
+  optimization was changed. Log: `.tmp/product1060-build-verified.log`.
+
+- **Uniform-name export proof (1057):** export checks each caller worksheet's
+  binding program and resolves one formula per worksheet, without enumerating
+  cells. Cost for large numbers of sheets, names and captured conversion steps
+  remains unmeasured. Review later; calculation limits and targets are unchanged.
+
+- **Caller-specific name resolution (1056):** each `definedNameFormula` read
+  builds a budgeted binding reader for one exact name. Repeated queries over
+  many caller cells have not been measured. Preserve the existing calculation
+  limits and live-reference semantics when reviewing future export costs; no
+  optimization or budget adjustment is included in this correctness step.
+
+- **Production bundle size (1055):** the fresh correctness browser build still
+  emits a 1,457.95 kB main runtime chunk (389.51 kB gzip) and Vite's >500 kB
+  chunk warning. All 194 compiled browser cases pass. This validates behavior,
+  not startup latency or memory performance; defer bundle work and retain the
+  existing size targets. Log: `.tmp/product1055-browser-release.log`.
+
+- **Slicer busy metadata and coordination (increment 971):** affected-source
+  status currently enumerates objects across worksheets; its cost in large
+  workbooks is unmeasured. Selections sharing a source also serialize even when
+  they target different reports, while independent sources remain concurrent.
+  Review enumeration cost and opportunities for narrower safe ordering later,
+  preserving both filters, atomic refresh, cancellation and stale-owner guards.
+
+- **Automatic Pivot preemption:** the current atomic source-write model preserves
+  both source and field edits in either completion order, including coherent
+  intermediate publications and cancellation (increment 967). It does not promise
+  the legacy worker's synchronous cancellation when a field command arrives.
+  Whether earlier preemption would reduce wasted computation or edit latency is
+  unmeasured and deferred. Do not weaken atomic publication or stale-owner guards
+  to optimize it. Evidence: workbook-pivot-priority-retirement.json.
 - **Autosave:** last recorded original-scale result in increment 569 was 2,297 ms
   edit-to-complete-save and 82 ms maximum gap, versus 1,500 ms / 75 ms targets.
   This is stale after subsequent persistence and runtime changes; rerun
@@ -60,7 +112,22 @@ timing when investigating failures; retain the original fixture and thresholds.
   `retained-heap-islands-2026-09-22.json` artifacts in that directory. Attribution
   and broader populations remain open. Any demonstrated live ownership leak is
   still a correctness issue and should be fixed during cleanup.
-- **Bundle size:** checkpoint 869 measures 4,297,821 raw JavaScript /
+- **Bundle size:** increment 949 measures 4,299,821 raw JavaScript /
+  1,109,936 gzip against the unchanged 1,107,950 gzip ceiling: 1,986 bytes over,
+  45 gzip bytes above increment 940 after intervening correctness fixes.
+  Other limits pass; raw JavaScript has 179 bytes of remaining headroom.
+  Evidence: `.tmp/pivot949-bundle.log`. Optimization
+  remains deferred and budgets unchanged.
+  Checkpoint history: increment 928 measures 4,297,888 raw JavaScript /
+  1,109,346 gzip against the unchanged 1,107,950 gzip ceiling: 1,396 bytes over,
+  34 gzip bytes above checkpoint 892 after intervening correctness changes.
+  Other bundle limits pass. Evidence: `.tmp/pivot928-bundle.log`. Optimization
+  remains deferred and budgets unchanged.
+  Checkpoint history: checkpoint 892 remeasures 4,297,821 raw JavaScript /
+  1,109,312 gzip against the unchanged 1,107,950 gzip ceiling: 1,362 bytes over.
+  Other bundle limits pass. Evidence: `.tmp/bundle892.log`. This is unchanged
+  from checkpoint 869; optimization remains deferred and budgets unchanged.
+  Checkpoint history: checkpoint 869 measures 4,297,821 raw JavaScript /
   1,109,312 gzip against the unchanged 1,107,950 gzip ceiling: 1,362 bytes over.
   Other bundle limits pass. Evidence: `.tmp/bundle869.log`. This is 166 gzip bytes
   above checkpoint 853 after clipboard correctness changes. Optimization remains
@@ -193,3 +260,191 @@ Large repeated single-cell pastes may incur substantial batch preparation and
 history allocation. Measure those costs in the later performance review before
 considering a dedicated tiled-paste planner. No timing claim or budget change is
 made here; cuts and inserted cells retain single-destination behavior.
+
+## XLSX percent-format classification (increment 983)
+
+Correctness review replaced a percent-character regular expression with the
+shared format compiler/active-section selector. Import now correctly handles
+quoted/escaped percent signs and inactive sections. Repeated numeric cells with
+the same format may repeat compilation in this bridge path. The import cost is
+unmeasured; review reuse/caching only in the deferred performance phase, preserving
+the ten semantic regression cases. No timing or bundle target was relaxed.
+
+### XLSX settings-loss comparison — increment 993
+
+Export now creates and disposes an empty default runtime to obtain authoritative
+settings defaults for loss reporting. The incremental cost is unmeasured. Review
+whether a public immutable defaults read API is warranted during the later
+performance phase; no timing target or optimization experiment was added here.
+
+### XLSX qualified-name rewriting — increment 994
+
+Export of a workbook with an explicit name now tokenizes formula-bearing owners
+and may add auxiliary global names for qualified references. Nested name aliases
+are processed until all added definitions have been visited. Cost is unmeasured;
+review formula traversal and alias processing in the later performance phase.
+No existing benchmark target was changed.
+
+### Auxiliary-name reservation scan — increment 995
+
+Global-reference and multi-area hyperlink export now conservatively scan document
+string values for already-used auxiliary-name spellings before allocating names.
+The cost, including potentially large literal/image metadata strings and repeated
+scans when both features are present, is unmeasured. Review traversal reuse and
+scope during the deferred performance pass; correctness coverage must retain
+unresolved and literal-reference collision protection.
+
+### Validation concurrency observation — increment 996
+
+The default-concurrency workspace run reported runtime failures in 16 files while
+host load rose sharply; it was deliberately interrupted after process verification.
+All 54 tests in those files passed with one worker, then all remaining workspace
+suites passed with two workers (app=1), without changed assertions/timeouts. This
+is evidence of a concurrency-sensitive validation environment, not a measured
+product regression or a clean default npm test pass. Preserve both logs and review
+runner/host capacity separately; no runtime optimization or benchmark relaxation
+was performed. The complete record is workbook-validation-996.json.
+
+## Scatter category retention (correctness 999)
+
+Preserving independent Scatter labels adds a pass over the existing category
+label map and retained position entries. It uses the existing materialization
+budget; no threshold changes or optimization experiment was made. The incremental
+cost is unmeasured and should be included in later large-chart profiling.
+
+## Runtime oracle cleanup (1006)
+
+Replacing live old-engine test oracles with captured reference data is dependency
+cleanup. No product performance measurements were made, and no speed or bundle
+size improvement is claimed. Review the retained gaps above after product
+correctness and legacy retirement are complete; budgets remain unchanged.
+
+## Relocated Pivot export source (correctness 1011)
+
+XLSX export compares a retained range source's field IDs and dimensions with its
+current authored source before updating its refresh location. Retained records
+are unchanged. This adds a field-ID comparison per exported range-backed Pivot;
+its cost is unmeasured and should be included in later many-Pivot profiling. No
+budgets or performance targets changed.
+
+
+## Retired legacy Pivot benchmark command — cleanup 1031
+
+The root `bench:pivot` command targeted the retired @msheet/workbook implementation
+and was removed with that package. Its original benchmark source, package script,
+and any retained results are preserved byte-for-byte in
+`workbook-package-retirement-1031.json`; the original root script is in
+`workbook-retirement-tooling-1031.json`. This is removal of an obsolete execution
+target, not a measured performance improvement or a relaxed budget. During the
+later performance review, compare the archived fixture with current runtime
+`benchmarks/table-pivot-chart.ts` and retain the original workload/targets when
+porting a meaningful comparison. No optimization or benchmark rerun was performed.
+
+## Pivot source schema reconciliation — correctness work in progress
+
+The draft XLSX export fix for inserted/deleted source columns maps retained cache
+records onto current field identities. Its additional traversal and allocation
+cost is unmeasured. Include large caches and multiple reports sharing a cache in
+the later performance review; do not optimize this path before the strict import,
+reload and refresh regression passes. The current blank-header import failure
+is a correctness blocker, independent of speed. Preserve authored cells and
+manual refresh semantics when completing the fix. Existing limits and benchmark
+targets remain unchanged.
+
+Follow-up 1035 retains decoded Pivot cache records instead of discarding them
+after validation. This adds storage proportional to cached row/field counts;
+shared-item references remain shared in the immutable format model. Peak import
+memory and many-cache workloads are unmeasured and belong in the later review.
+The existing parser limits are unchanged.
+
+Follow-up 1036 calculates imported source captures under the runtime import
+budget, then verifies the resulting calculations through the existing strict
+retained-result decoder. This deliberately retains repeated calculation and
+validation work. Its cost is unmeasured; review reuse later without weakening
+source validation, ownership checks, budget accounting or strict native reload.
+
+Follow-up 1037 maps retained XLSX records into temporary typed cells to reuse
+source field classification, then passes captured inputs to runtime validation.
+The additional record copies and field scans are unmeasured. Include cache size,
+shared-cache report count and date-format classification in later import profiling.
+No timing or resource threshold changed.
+
+### Table conversion formula bindings — in progress 1040
+
+Historical conversion transforms retain the departing table's column schema and
+resolve structured references when a bound formula is replayed. This adds schema
+storage and replay work under the existing budgets. Measure large converted
+tables with many conditional-format, validation and name bindings in the later
+review. No performance optimization or threshold change is part of this work.
+
+### Table conversion orchestration — in progress 1041
+
+Conversion materializes implicit table presentation, scans formula-bearing
+owners, resolves chart vectors and rebuilds the candidate calculation before
+atomic publication. Large-table conversion latency and allocation are unmeasured.
+Review these costs later while retaining exact history, resource limits and
+dependent-owner preservation; no benchmark targets were changed.
+
+Follow-up 1042 captures affected unbound rules and names before conversion.
+Named formulas retain rectangular coverage per caller worksheet, and affected
+rules retain their original formula slots. Schema/rule scan and retained-program
+costs are unmeasured; profile them later without collapsing distinct caller
+contexts or changing resource limits.
+
+Follow-up 1043 resolves source category metadata during table conversion even
+when chart value ranges are explicit. That can add a table-source matrix read;
+the cost is unmeasured and is deferred to the later conversion profiling pass.
+Ordinary series-definition reads retain their previous behavior. No limits or
+benchmark targets changed.
+
+Follow-up 1044 checks physical header values and column contiguity when exporting
+an explicit Pivot region as a refreshable XLSX range. The bridge scans each
+source schema; repeated regions may repeat that work. Cost is unmeasured and
+optimization is deferred. Explicit chart categories no longer use an inferred
+source length as a truncation bound; correctness requires preserving the authored
+vector. No resource limits, benchmark targets or budgets changed.
+
+### Compiled acceptance build — increment 1047
+
+The 1053 cleanup build still reports a large-chunk warning, including
+`msheet-runtime` at 1,457.95 kB (389.51 kB gzip). Removing the unused preference
+models is source cleanup; no runtime-speed or bundle-size improvement is claimed.
+Log: `.tmp/product1053-app-build.log`. Optimization remains deferred.
+
+The fresh production build still emits Vite's large-chunk warning. Reported
+artifacts include `msheet-runtime` at 1,456.05 kB (389.03 kB gzip) and
+`mount-workbook-workspace` at 1,005.05 kB (232.38 kB gzip). These are build-reported
+artifact sizes, not a startup/network timing measurement. Source:
+`.tmp/product1047-browser-release.log`. All 194 compiled browser cases pass;
+that proves exercised behavior, not acceptable large-workbook responsiveness.
+Bundle splitting, startup cost and memory/throughput profiling remain deferred.
+No size budget, timing threshold or calculation limit was changed.
+
+Follow-up 1048 compares each converted source-series label with its header-cell
+label before choosing a live reference or materialized generated name. The extra
+label reads are bounded by the existing calculation budget; their cost is
+unmeasured. Include repeated/reordered chart-source columns in the later conversion
+profile. No performance targets or resource limits changed.
+
+### Caller-specific XLSX rule expansion — increment 1049
+
+Follow-up 1052 adds one auxiliary defined name per exported historical named-list
+instance. Output and name-catalog processing grow with covered cells; costs are
+unmeasured and deferred. The existing expansion bound and calculation budgets
+remain unchanged. Any future sharing must preserve worksheet/name scope and
+avoid capturing unresolved names.
+
+Follow-up 1051 extends the same bounded expansion to cell-value, text and date
+formula operands, including two-operand comparisons. Additional export size and
+formula-walk work remain unmeasured; review them with the existing rule-expansion
+costs. The 65,534-cell bound and calculation budgets are unchanged.
+
+Independent historical formula rules now expand to explicit cell-level XLSX
+rules. Work and output size grow with covered cells, formula slots and referenced
+tables. Runtime queries retain calculation-budget accounting; the host imposes a
+65,534-cell per-rule expansion bound and the format writer retains its record
+limits. Excess expansion fails rather than changing the conditions silently.
+Future optimization may group equivalent translated expressions only if rule
+anchors, ordering and aggregate-dependent semantics remain exact. No optimization
+or benchmark-budget relaxation is included. The exporter also disposes its
+temporary runtime on success/failure as an ownership correction.

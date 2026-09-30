@@ -1,0 +1,45 @@
+{
+  "checkpoint": 1073,
+  "scope": "Production runtime publication store imports",
+  "guardTests": 11,
+  "repositoryChecks": "passed",
+  "review": [
+    "Coordinator is the sole value consumer/constructor of VersionStore.",
+    "Feature boundary rules separately reject lifecycle modules and whole workbook aggregates.",
+    "New AST guard covers all production runtime source modules, allowing type-only version/history contracts."
+  ],
+  "limits": [
+    "Import boundary enforcement does not by itself prove every candidate preparation input is minimal or every emitted write effect is exact.",
+    "No new product runtime implementation or browser changes."
+  ],
+  "files": [
+    {
+      "path": "scripts/workbook-publication-boundary.mjs",
+      "sha256": "2b6d1936fb90dcc8dd8594fd79dec298774b2b6c8ce0743f7ad8221271c50af3"
+    },
+    {
+      "path": "scripts/workbook-publication-boundary.test.mjs",
+      "sha256": "1d04cb4cd52a210d3905c7b84ffd8046fe91d176ae92f21354495e6b256c032e"
+    },
+    {
+      "path": "scripts/check-package-boundaries.mjs",
+      "sha256": "e6f980088a63f7b32b33c30fdb8dfe44283546f35f2501090cac5852b83496f9"
+    },
+    {
+      "path": "package.json",
+      "sha256": "23671db72aff7f45be4a721c5108b9eda15daf1b77253ee6d19b0b9ea8bc43b5"
+    },
+    {
+      "path": "packages/workbook-runtime/src/internal/command-coordinator.ts",
+      "sha256": "17b1d227ec8a69aefd167a49fd86ef0f031e0fd0b650ab7b60e4ec2f58e6cc3c"
+    },
+    {
+      "path": "packages/workbook-runtime/src/internal/version-store.ts",
+      "sha256": "55191db11947561c978494af7a4fed460b437a327ae681c5d1c115f9adfaff25"
+    },
+    {
+      "path": ".tmp/product1073-check.log",
+      "sha256": "aefd17092f279b8a11a46c0f80e00f864efd2646f4143811bf5299162d1a88a1"
+    }
+  ]
+}

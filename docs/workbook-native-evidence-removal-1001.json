@@ -1,0 +1,207 @@
+{
+  "reason": "Explicit native v0/v1 scope exclusion; preserve original mappings for audit.",
+  "entries": [
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/document-construction-validation.test.ts",
+        "title": "SpreadsheetEngine.fromDocument construction validation > retains a prior partial table-style document with boolean values",
+        "sourceSha256": "3a30e288211dabb62fbd25602b35d7015988547d247e554d29721876244ad360",
+        "bodySha256": "56597cca781a0add0e0f6af718490b3a047fbf6b4bb9c8112c78539ab1104770"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/runtime-legacy-partial-table-style.test.ts",
+          "title": "migrates partial boolean table styles in native version %s without coercing invalid flags",
+          "sourceSha256": "acb5678d8726b01c2417216bc8f3bc2e228a8bb9b4626a57215d5181675cf326",
+          "bodySha256": "dcc0fb1dd5d37ad2e5f2913084b4446200610fbe30d43e2eb6b8cd733ac7d83f"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Historical partial styles are decoded by the native v0/v1 adapter rather than the format-neutral runtime constructor. Both versions preserve explicit bandedRows=false and showFilterButtons=true with showTotals=false, fill missing booleans from the established table-style defaults, and round-trip the migrated v2 document exactly. Nonboolean flags, unknown keys and invalid style containers reject. The local legacy createTableDocument helper only supplies valid table owners; the replacement builds valid owners through the legacy engine and submits the unnormalized JSON envelope directly to the public adapter.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/document-construction-validation.test.ts",
+        "title": "SpreadsheetEngine.fromDocument construction validation > canonicalizes all four legacy perimeter edges using sheet grid overrides",
+        "sourceSha256": "3a30e288211dabb62fbd25602b35d7015988547d247e554d29721876244ad360",
+        "bodySha256": "41c6b755e7ae7639d7132cf63ac2135aadffeadaeb0584b09a0978deb8fbeb92"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/runtime-legacy-border-owners.test.ts",
+          "title": "migrates legacy border owners using effective worksheet grids in native version %s",
+          "sourceSha256": "ddea063894eb04e8f3105d3d4b5f1befd2e8332a436d2b0287fce8edf4b0711b",
+          "bodySha256": "9af8c6cfbd24c5c023fd65931ae5eed948cf6f4eac8c756de72a1a7db018d7a2"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "All four original perimeter keys use sheet overrides of 4x5 over workbook defaults 9x8; top/left edges retain only end ownership and bottom/right only start ownership, with exact style and order zero. Both native v0/v1 adapters now own this historical encoding migration. Each scenario preserves the input and round-trips the entire migrated v2 document exactly. Malformed styles remain rejected. Original helpers only create a blank valid engine document and clone it; replacement constructs the same unnormalized JSON fixture locally.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/document-construction-validation.test.ts",
+        "title": "SpreadsheetEngine.fromDocument construction validation > canonicalizes internal legacy edges to both owners",
+        "sourceSha256": "3a30e288211dabb62fbd25602b35d7015988547d247e554d29721876244ad360",
+        "bodySha256": "b83ac9c06a6c290ef6dfdd3d6c5db4907514d27dcb228ebb36f227d441af32cb"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/runtime-legacy-border-owners.test.ts",
+          "title": "migrates legacy border owners using effective worksheet grids in native version %s",
+          "sourceSha256": "ddea063894eb04e8f3105d3d4b5f1befd2e8332a436d2b0287fce8edf4b0711b",
+          "bodySha256": "9af8c6cfbd24c5c023fd65931ae5eed948cf6f4eac8c756de72a1a7db018d7a2"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original internal horizontal edge retains the exact double-line style in both start and end contributions at order zero. Both native v0/v1 adapters now own this historical encoding migration. Each scenario preserves the input and round-trips the entire migrated v2 document exactly. Malformed styles remain rejected. Original helpers only create a blank valid engine document and clone it; replacement constructs the same unnormalized JSON fixture locally.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/document-construction-validation.test.ts",
+        "title": "SpreadsheetEngine.fromDocument construction validation > uses workbook grid defaults for legacy perimeter ownership",
+        "sourceSha256": "3a30e288211dabb62fbd25602b35d7015988547d247e554d29721876244ad360",
+        "bodySha256": "37c40067a93c1e87d3f26ced7e75e36dbc133028ef7f90d23b9e0f89c9c06f4c"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/runtime-legacy-border-owners.test.ts",
+          "title": "migrates legacy border owners using effective worksheet grids in native version %s",
+          "sourceSha256": "ddea063894eb04e8f3105d3d4b5f1befd2e8332a436d2b0287fce8edf4b0711b",
+          "bodySha256": "9af8c6cfbd24c5c023fd65931ae5eed948cf6f4eac8c756de72a1a7db018d7a2"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "When sheet dimensions are absent, workbook defaults 5x6 assign the original bottom/right edges only to their start owner. Both native v0/v1 adapters now own this historical encoding migration. Each scenario preserves the input and round-trips the entire migrated v2 document exactly. Malformed styles remain rejected. Original helpers only create a blank valid engine document and clone it; replacement constructs the same unnormalized JSON fixture locally.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/document-construction-validation.test.ts",
+        "title": "SpreadsheetEngine.fromDocument construction validation > retains supported legacy DV operands/defaults, directional ranges, and border styles",
+        "sourceSha256": "3a30e288211dabb62fbd25602b35d7015988547d247e554d29721876244ad360",
+        "bodySha256": "67861e2f75e2adebed348bf2ad7d8d384f1ea4ac8f35c03565e4bcee63666120"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/runtime-legacy-validation-defaults.test.ts",
+          "title": "migrates numeric operands and omitted validation defaults with directional ranges in native version %s",
+          "sourceSha256": "8ecd54251e00a7799907192f8ea1926910c891400db9b045d85ca00bb28f952c",
+          "bodySha256": "84465b984da1db86ca080536a714eabfb0740db32c9429a8dc4d5fc2b0437714"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The native v0/v1 adapter owns historical numeric operand/default migration. Both versions preserve the original reversed CF and DV ranges, wrap operand 1 as a literal, supply allowBlank=true and invalidBehavior=reject, and retain the flat internal border as two order-zero contributions. Entire migrated documents round-trip through v2 exactly. Explicit false/warn and a second numeric operand survive; invalid present behavior flags reject. Legacy helpers and replacement fixtures only create valid documents locally before applying the exact historical encoding changes.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/document-construction-validation.test.ts",
+        "title": "SpreadsheetEngine.fromDocument construction validation > retains the documented Pivot refresh default and sparse chart defaults",
+        "sourceSha256": "3a30e288211dabb62fbd25602b35d7015988547d247e554d29721876244ad360",
+        "bodySha256": "6f3a0b060918fa91240e0ebdb235596d90c3226df808b56feeba4130e438ecd8"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/runtime-legacy-chart-defaults.test.ts",
+          "title": "retains omitted Pivot refresh and sparse ordinary-chart defaults in native version %s",
+          "sourceSha256": "785fd7c71c2929d542bcb70eea5868d17e9fbadd859360db77ad82b8ae623e18",
+          "bodySha256": "a446365f96b44ae1a5e3adb68c41a7776194543bb83b18d2d958fba725906731"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "An absent Pivot source refreshPolicy becomes manual. The original sparse ordinary bubble chart with an unresolved Pivot-result source loads while preserving its chart source and type. Both native v0/v1 adapter imports are exercised and migrated documents round-trip exactly through v2. Historical format defaults/discards live in the native adapter. Fixtures use real legacy Pivot and chart creation locally; no external helper changes the asserted encoding.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/document-construction-validation.test.ts",
+        "title": "SpreadsheetEngine.fromDocument construction validation > retains the documented PivotChart range-override discard",
+        "sourceSha256": "3a30e288211dabb62fbd25602b35d7015988547d247e554d29721876244ad360",
+        "bodySha256": "0d82c758ba9e9b3b64d170a617dd2210c8e7ab1f35a128cf6a87fa28a2895368"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/runtime-legacy-chart-defaults.test.ts",
+          "title": "discards legacy PivotChart range overrides while preserving presentation in native version %s",
+          "sourceSha256": "785fd7c71c2929d542bcb70eea5868d17e9fbadd859360db77ad82b8ae623e18",
+          "bodySha256": "2448c1b78fbf7fb8c2fe3db9fcef81db1ed9501cf1c844da9fac081221b401d2"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "The original missing-sheet category/value overrides are discarded only for PivotCharts, together with historical x/bubble/name overrides; the sourceIndex and display name survive and the Pivot-result source remains exact. Malformed presentation, unknown fields and ordinary-chart missing-sheet overrides reject. Both native v0/v1 adapter imports are exercised and migrated documents round-trip exactly through v2. Historical format defaults/discards live in the native adapter. Fixtures use real legacy Pivot and chart creation locally; no external helper changes the asserted encoding.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/__tests__/print-settings.test.ts",
+        "title": "worksheet print settings > persists settings per sheet and restores missing legacy settings with defaults",
+        "sourceSha256": "f174f765bd6b5003d7137a269de871f0f5836b7bb1422b80d05932461d902439",
+        "bodySha256": "78b9e5d80a78df10f256562b29101e7b4af63a534626d53142537164b98207da"
+      },
+      "replacement": [
+        {
+          "file": "packages/session/src/__tests__/legacy-parity/print-settings.test.ts",
+          "title": "persists settings per sheet and supplies defaults for missing document settings",
+          "sourceSha256": "681b6a1954318c9ae0d8201ba0b87838f1471f72342a269086de15ea2c7ea699",
+          "bodySha256": "8bb567833a9f1ba037db03cf7178bd09c4fcc2befa9a90fe8069ed5ce503b6fc"
+        },
+        {
+          "file": "packages/msheet-format/src/__tests__/runtime-legacy-print-settings.test.ts",
+          "title": "preserves per-sheet printing and restores absent settings in native version %s",
+          "sourceSha256": "2d1556a535ddabac6fb8cdc7661f743f53482e84132784815149e49153af1030",
+          "bodySha256": "84afb3f0ad57a0013e56656bf7d34391d575addf10c04af56558738a12b7422f"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original second-sheet landscape/letter/narrow/fit-width, default false printHeadings, exact area/breaks/titles/header/footer retained. Public session patch publishes complete per-sheet settings; exact undo/redo and detached JSON session reload replace engine-owned persistence. Missing printSettings returns defaults. Separate fixed historical two-sheet native v0/v1 imports preserve the same settings and missing-sheet defaults and round-trip exact v2 output without requiring the legacy engine.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/definition.test.ts",
+        "title": "PivotDefinition normalization and persistence > emits a versioned durable shape and removes persistence metadata on restore",
+        "sourceSha256": "1c5b5fd1afd76705abac288fefaa25f7e459f1a394f2fca6e3cabc6cf733ff99",
+        "bodySha256": "01ee8121ce02eeac823434f03161a07dc85b464c76a5d8e1634ebe96baf10da7"
+      },
+      "replacement": [
+        {
+          "file": "packages/pivot/src/__tests__/definition-shape-legacy-parity.test.ts",
+          "title": "emits the original versioned grouping and value-calculation definition",
+          "sourceSha256": "bf496966fc41998e17f1442d1b71fc46539c16e817e159bd6d3a173b21c66ff7",
+          "bodySha256": "2fc46da2322719daaca077d2d05ec39e902080bd6f81eda3d2eafb6069deeec2"
+        },
+        {
+          "file": "packages/msheet-format/src/__tests__/pivot-definition-legacy-parity.test.ts",
+          "title": "removes legacy definition metadata while owning every original nested field",
+          "sourceSha256": "d3897fc5ded4edd24875d2606e5573faf1366a02a6b9918a4383a3ca651fa16e",
+          "bodySha256": "69f7ac5c754b7f78afe96d5cf8aec4e302cfe1242a70bd8e3a61aebbd2cb4972"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original full emitter/restore declaration and helper reviewed. Domain emitter preserves schema6 and original percentDifferenceFrom baseRegion/North, collapse region:north, descendinglabelsort, amountgroup0/100/10, manualRegionGroupsGroup1East/North and normalizeddefaults with explicitshapeassertions. Newnativeadapter owns legacy metadata removal rather than retiredrestorePersistedSpreadsheetPivotTable. Adapterfixture contains same complete versioned definition and ownerpivot1/PivotTable1/source1/sheet1/anchor0/result1, adds a sourcecatalog required by migrationcontext. Restoreddefinitionexactminusversion, detachedcollapsedarray/sortrule/by/valueCalculation/numericrule/start/manualrule/itemsallchecked, plusmutationisolation. Adapterreturnsrebuildpivot1/nohistoricalcapture because legacyfiles lacknativecalculationcapture; this boundarytestdoesnotclaimstandalonefixtureisacompletecalculableworkbook. Bothlocalfixtureclosuresreviewed.",
+      "helpers": []
+    },
+    {
+      "legacy": {
+        "file": "packages/workbook/src/pivot/__tests__/definition.test.ts",
+        "title": "PivotDefinition normalization and persistence > rejects unversioned and unknown persisted definitions",
+        "sourceSha256": "1c5b5fd1afd76705abac288fefaa25f7e459f1a394f2fca6e3cabc6cf733ff99",
+        "bodySha256": "1d29dc29c2426c8ba3161af05e51bfde3390e6d550497d915369e82549587ac6"
+      },
+      "replacement": [
+        {
+          "file": "packages/msheet-format/src/__tests__/pivot-definition-legacy-parity.test.ts",
+          "title": "rejects the original missing and unknown legacy definition versions",
+          "sourceSha256": "d3897fc5ded4edd24875d2606e5573faf1366a02a6b9918a4383a3ca651fa16e",
+          "bodySha256": "8a913e6fff4cbde57870134b1e3cd271eddbadc178c88b58e66a411f7a7389f5"
+        }
+      ],
+      "disposition": "api-migration",
+      "assertions": "Original full missing/unknownversion declaration and sparseDefinition/createPersistedTable helpers reviewed. Legacyadapter nowrejectsunversionedandversion7definitions with NativeWorkbookFormatError unsupported-version; exactcurrentmessageassertedandinputJSONunchanged. Olderrorincludedoffendingversionnumber, currenttypedadaptererrorhasgenericlegacyversionmessage explicitlydifferent. Newvalidcompleteversion6fixture includesadvancedgroupingmetadataalreadytestedbyrestorationcase; only version is removed/changed. No acceptance of invalidversion or fallback normalization. Inlineowner/sourcecatalogfixture andcatchchecksreviewed.",
+      "helpers": []
+    }
+  ]
+}

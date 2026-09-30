@@ -5665,3 +5665,3720 @@ pass. Logs: .tmp/origin883-focused.log, .tmp/origin883-session.log,
 .tmp/origin883-build.log and .tmp/origin883-check.log. Broad checkpoint 869 remains
 latest full workspace/browser evidence; final source/architecture/adapter gates
 remain open.
+
+### Increment 884 — inserted-copy conditional-format order
+
+Migrated the original overlapping-rule case to the current session API in
+workbook-insert-copy-rule-order-retirement.test.ts. It retains Match at A1,
+cross-sheet E5 insertion down, blue italic lower rule and red bold top rule with
+stop-if-true. Current creation explicitly uses position:first to preserve the
+legacy prepend behavior. Assertions cover exact priority/order/stop flags,
+fresh copied IDs, effective red bold without italic, unchanged source rules,
+retained clipboard, one history entry and exact document undo/redo.
+
+The original case and now-unused effective-format import were removed only
+after its replacement passed. Exact pre-edit source, digest and mapping are in
+workbook-insert-copy-rule-order-retirement.json. Foreign identity and participant
+collision cases remain: they inject private legacy clipboard state, whereas the
+current external-document paste retains a paste-special source. Their insertion
+semantics require a faithful current-boundary mapping before retirement; an
+ordinary paste is not equivalent evidence. No product or performance changes.
+
+All 1,814 session tests / 354 files, session build, root checks and git diff --check
+pass. Logs: .tmp/rule884-focused.log, .tmp/rule884-session.log,
+.tmp/rule884-build.log and .tmp/rule884-check.log. Broad checkpoint 869 remains
+the latest full workspace/browser evidence; final source, architecture and
+adapter gates remain open. Performance review stays deferred in
+workbook-deferred-performance.md with existing budgets unchanged.
+
+### Increment 885 — foreign inserted-copy identity collisions
+
+Resolved the boundary question from increment 884 through the public current
+session.execute range.paste command with targetPlacement insertCells/down.
+This performs the original insertion, not an ordinary paste. A foreign runtime
+capture retains provenance; an exported/imported document provides the detached
+variant. No new product API or private state injection is needed.
+
+Four current-session cases preserve the original Shared Origin/Local Alias
+sheet-1 collision, E5 insertion, foreign I9 formula and shifted E6 LANE. The
+participant cases retain original UUIDs, metadata, timestamps, mention, reply
+and identical/conflicting resident definitions. They verify participant reuse
+or rebasing, parent/mention consistency, fresh comment IDs, unchanged resident
+and foreign originals, immutable exported source, one history entry and exact
+document undo/redo. These are command-boundary tests, not evidence of a foreign
+clipboard insertion toolbar flow. Four focused cases pass.
+
+Removed the equivalent old cases, their participant factories/constants and
+unused legacy clipboard/type imports. Exact pre-edit source, digest and mapping
+are in workbook-insert-copy-foreign-retirement.json. Other insertion coverage
+remains. No product or performance changes.
+
+All 1,814 session tests / 355 files, session build, root checks and git diff --check
+pass. Logs: .tmp/foreign885-focused.log, .tmp/foreign885-session.log,
+.tmp/foreign885-build.log and .tmp/foreign885-check.log. Broad checkpoint 869
+remains latest full workspace/browser evidence. Final architecture, adapter and
+source cleanup gates remain open; performance review remains deferred.
+
+### Increment 886 — inserted-copy overflow rejection
+
+Migrated six original edge-overflow cases to current session commands in
+workbook-insert-copy-overflow-retirement.test.ts. Original 6x6 grids, A1 source,
+D3/down/D6 edge and C4/right/F4 edge, text fixtures and same/cross-sheet variants
+are retained. Protected fixtures preserve open Overflow input editable ranges
+and insertion permissions; current definitions explicitly include the defaults
+that the old API normalized. The protected edge remains empty before insertion.
+
+Each rejection specifically reports invalidCellShift. The complete session
+snapshot, workbook identity, capture identity/export and visible clipboard
+remain unchanged, with no workbook publication. This covers document,
+protection, revision, history and selection atomicity. Six focused cases pass;
+original pre-edit source/digest/mapping are archived in
+workbook-insert-copy-overflow-retirement.json. Removed only equivalent legacy
+cases; rich-bundle, persistence and structured-object restrictions remain.
+No product or performance changes.
+
+All 1,814 session tests / 356 files, session build, root checks and git diff --check
+pass. Logs: .tmp/overflow886-focused.log, .tmp/overflow886-session.log,
+.tmp/overflow886-build.log and .tmp/overflow886-check.log. Broad checkpoint 869
+remains latest full workspace/browser evidence. Remaining source/architecture
+and adapter gates remain open; performance optimization remains deferred.
+
+### Increment 887 — inserted-copy structured-object guards
+
+Migrated all eight original down/right merge, table, spill and PivotTable
+restriction cases to workbook-insert-copy-owner-guards-retirement.test.ts.
+Retained 10x10 grid, H8 source, B2:C2/B2:B3 merges, Name/Value and Tea/2 B2:C4
+table with B3 target, and SEQUENCE(2,2) at B1 with B2 target and full formula
+packs. Pivot source retains Region/Sales, East/10, West/20 and new-sheet A1
+output; the explicit current definition matches the legacy automatic Region
+rows and Sum of Sales measure. Target remains the first interior report row.
+
+Fixture checks establish the merge/table ranges, computed spill values, whole
+Pivot report range and occupied target before rejection. Current workbook
+identity, complete session snapshot, captured document, clipboard visibility,
+history and selection are preserved with zero workbook publication. All eight
+focused cases pass. Legacy spill annotations are replaced by current computed
+outputs and unchanged snapshot identity. No ordinary paste substitutes for
+insertion, and no product or performance changes were made.
+
+Removed the old cases and now-unused restriction factory, formula-pack import
+and shift type import. Exact pre-edit source/digest/mapping are archived in
+workbook-insert-copy-owner-guards-retirement.json. Rich-bundle and persistence
+cases still remain before the insert-copy harness can be retired.
+
+All 1,814 session tests / 357 files, session build, root checks and git diff --check
+pass. Logs: .tmp/owners887-focused.log, .tmp/owners887-session.log,
+.tmp/owners887-build.log and .tmp/owners887-check.log. Broad checkpoint 869
+remains latest full workspace/browser evidence. Remaining architecture, adapter
+and legacy source gates stay open; performance optimization remains deferred.
+
+### Increment 888 — copied insertion and host save failure
+
+Moved the original down/right 10x10 cross-sheet A1 persisted-copy/D4 target
+fixtures into the existing app-owned insertion failure suite. The current
+contract intentionally differs from legacy synchronous save rollback: after a
+command publishes, a host save failure reports an error and preserves both the
+committed document and previous saved bytes. Retry saves the retained document.
+This contract already exists in workbook-session-persistence and its insertion
+failure tests; this increment does not change product behavior.
+
+The two new cases invoke session.insertCopiedCells and verify exactly one
+publication/history entry, unchanged source, correctly shifted target, retained
+capture with hidden overlay, one failed save/error, no rollback, duplicate-retry
+coalescence, no publication on retry, successful reload and exact persisted
+undo/redo. They reuse the host fixture's disk-unavailable error with exactly-once
+identity assertion rather than the original error text. All four focused host
+failure tests pass (two existing plus two new).
+
+Removed the old rollback suite, prepareSmallCopy and rejection helpers, and
+unused legacy workbook/session imports. Exact pre-edit source/digest and explicit
+contract mapping are archived in workbook-insert-copy-save-retirement.json.
+The rich-copy suite/harness remain. Performance optimization remains deferred.
+
+Increment 888 validation follow-up: the initial session run terminated with
+three test timeouts and five worker-start timeouts (no assertion mismatch).
+The host persistence directory passed 125 tests / 28 files; session and app
+builds passed. A full session rerun uses two workers without changing timeout
+limits. The evidence checker correctly rejected the changed source fingerprint
+of insert-copied-failure.test.ts. Review proved the entire original source prefix
+(including all helpers and the mapped test) byte-identical; only the two new
+cases were appended. Updated that one reviewed source fingerprint and recorded
+the review in workbook-runtime-parity-evidence.json. Root checks then passed,
+including all 871 reviewed parity obligations. Initial failure logs are retained;
+they are not counted as successful session verification.
+
+The full two-worker rerun passes: 1,812 session tests / 357 files, with the two
+migrated cases now in app host coverage (125 persistence tests / 28 files).
+Session/app builds, final root checks and git diff --check pass. Final logs:
+.tmp/save888-session-final.log, .tmp/save888-persistence.log,
+.tmp/save888-build.log, .tmp/save888-app-build.log and
+.tmp/save888-check-final.log. Broad checkpoint 869 remains latest full
+workspace/browser evidence. This closes increment 888 verification, not the
+remaining rich-copy, architecture, adapter or legacy-source gates.
+
+### Increment 889 — final insert-copy rich bundle and harness retirement
+
+All ten remaining insert-copy invariant cases now use current session commands
+in workbook-insert-copy-rich-bundle-retirement.test.ts: four same/cross-sheet
+and down/right rich transfers, four exact history/publication cases, repeated
+I10 insertion and cut insertion with source clearing and retargeted hyperlink.
+
+The original 14x14 CopySource/CopyTarget, A2:B3/E5:F6 geometry, Source/formula/10/20
+cells and formats, range link/tooltip, Ada note, original Copy Author UUID,
+timestamp and mention, blue dashed border, Source CF/DV, and Lane/peer/tail
+fixtures with Grace note/external link/green double border/Lane CF/DV remain.
+Each displacement is exactly two cells. Source preservation retains the old
+CF-priority normalization; copied comments use the unchanged semantic/fresh-ID
+helper. Lane rule IDs/ranges, all rich stores, translated formulas, clipboard
+identity/export, hidden overlay, full document undo/redo, public history depths
+and one revision/publication per operation are checked.
+
+Setup uses a current atomic batch and explicitly clears history before capture.
+Public history depths replace private stack-entry types. All ten focused cases
+pass. Removed insert-copy-cells-invariants.test.ts and its sole-consumer helper
+only after checking references. Both original sources, digests and mapping are
+archived in workbook-insert-copy-rich-bundle-retirement.json. No product or
+performance changes; other legacy session areas remain to retire.
+
+All 1,812 session tests / 357 files pass with two workers, as do the session
+build, root checks and git diff --check. Logs: .tmp/rich889-focused.log,
+.tmp/rich889-session.log, .tmp/rich889-build.log and .tmp/rich889-check.log.
+Broad checkpoint 869 remains latest full workspace/browser evidence. Completing
+this suite retirement does not close remaining cut/delete/Pivot session source,
+architecture, or adapter gates. Performance review remains deferred.
+
+### Increment 890 — cut insertion overflow owners
+
+Clipboard API audit found remaining callers in cut, PivotTable, metamorphic and
+app interoperability tests; no API was removed speculatively. Migrated ten
+original cut-overflow cases into workbook-insert-cut-overflow-retirement.test.ts:
+occupied edge down/right; protected open Overflow input same/cross-sheet
+and down/right; external complete bubble chart down/right; external cell, CF,
+custom/numeric DV and OverflowOwner named formula down/right.
+
+Preserved 6x6 grids, A1 cut source, D3/D6 and C4/F4 target/edge geometry, texts,
+blank metadata-owned edges, Sheet2-qualified formulas and every chart title,
+axis, source, category and series reference. Current protection definitions
+explicitly include defaults; validation includes required formula anchors and
+original default reject/allowBlank behavior. Physical chart sizing uses current
+host-independent defaults. Exact source, digests and mapping are archived in
+workbook-insert-cut-overflow-retirement.json.
+
+All ten focused cases pass. Each rejects with invalidCellShift and preserves the
+entire session snapshot, workbook identity, revision, history, selection,
+protection, cut mode/capture/export and visible overlay, with zero workbook
+publication. Other cut cases/helpers remain. No product/performance changes.
+
+All 1,812 session tests / 358 files pass with two workers; session build, root
+checks and git diff --check pass. Logs: .tmp/cut890-focused.log,
+.tmp/cut890-session.log, .tmp/cut890-build.log and .tmp/cut890-check.log.
+Broad checkpoint 869 remains latest full workspace/browser evidence. Legacy
+source, architecture and adapter gates remain open; optimization stays deferred.
+
+### Increment 891 — final cut insertion rejection-suite retirement
+
+Migrated twelve remaining rejection-suite cases into current-session source-
+guard and owner-guard tests. Original 10x10, A1 old/newer source with D4 target,
+Blocked/Allowed validation, C6/F3 source overlapping C3 valuable target, and
+successful cross-sheet D4-to-D4 down/right cuts remain. Current staleCutSource
+and dataValidation rejections retain the full session/workbook/capture with no
+publication; validation failure explicitly exposes error feedback. Successful
+cross-sheet moves consume the clipboard and add exact document undo/redo.
+
+The four original down-only restrictions retain H8 cut source, B2:C2 merge,
+Name/Value Tea/2 B2:C4 table targeted at B2, SEQUENCE(2,2) at B1 targeted at B2,
+and Region/Sales East10/West20 Pivot on a new sheet targeted at its first
+interior row. The table target intentionally differs from the previously
+migrated copy case (B3). Current computed spill outputs and whole report extent
+replace private legacy spill/result annotations. All twelve focused cases pass.
+
+Removed the old rejection describe, its three unused setup/assertion helpers
+and obsolete workbook/session/formula-pack imports. Exact pre-edit source,
+digest and mapping are in workbook-insert-cut-source-guards-retirement.json.
+The successful rich bundle, composed-reference and history suite remains.
+No product or performance changes.
+
+All 1,812 session tests / 360 files pass with two workers, along with session
+build, root checks and git diff --check. Logs: .tmp/source891-focused.log,
+.tmp/source891-session.log, .tmp/source891-build.log and .tmp/source891-check.log.
+Broad checkpoint 869 remains latest full workspace/browser evidence. Remaining
+legacy-source, architecture and adapter gates stay open; optimization deferred.
+
+
+## Increment 892 — full workspace and compiled-browser acceptance
+
+Full npm test passes all builds/root checks and 11,644 tests / 1,710 files across
+37 workspaces, including 976 app tests / 145 files. All 193 compiled-browser
+cases in 12 sequential groups pass with 3,005 assertions and no retries against
+the completed build. Source/config/test digest covers 3,576 files and is
+unchanged throughout. Evidence: workbook-acceptance-892.json,
+.tmp/full-workspace-892.log and .tmp/release892-browser.log. This checkpoint
+covers migrations and legacy API/text-paste/history cleanup through 891,
+including old insert-copy suite/harness and cut rejection-suite retirement.
+The transient worker/test timeouts from increment 888 do not recur.
+
+Six legacy facets and 21 non-test session files importing the old workbook
+remain. Test-harness retirement does not establish implementation retirement;
+source cleanup and final schema/adapter/architecture review remain open.
+Bundle size remains 4,297,821 raw / 1,109,312 gzip bytes, 1,362 above the unchanged
+gzip ceiling; other limits pass. No optimization or budget relaxation performed.
+
+### Increment 893 — final cut bundle/reference/history harness retirement
+
+Migrated all twelve remaining original successful cut-insertion cases to
+workbook-insert-cut-bundle-retirement.test.ts. Each same/cross-sheet and down/right
+combination retains the full 14x14 Inputs/Report/Audit fixture: A2:B3 to E5:F6,
+original Source/formula/10/20 formats, external links, notes, threaded comment
+identities and mentions, blue dashed/green double borders, source/Lane CF/DV,
+Lane peer and twice-shifted tail. Rich source clears completely; cut comment
+identities survive the move unchanged.
+
+Composed-reference checks retain MovedSource/ShiftedLane/ComposedOwner names,
+Audit formula/CF/custom DV, H1:I3 InsertCutOwners calculated column, detached
+original-ID Pivot source, H8 column chart with source and lane category, and
+A8 Jump hyperlink. The moved source formula follows both its moved self-reference
+and shifted E7/G5 lane, preserving Report qualification across sheets. Current
+canonical document loading retains the detached Pivot source without fabricating
+a report; the public table formula command authors calculated-column metadata.
+Required DV formula anchor A6 is explicit.
+
+History checks retain one revision/publication per insertion, undo and redo,
+exact full documents, public undo/redo depths, target selection and consumed cut
+clipboard remaining empty after history navigation. Private stack entry types
+are replaced by those public guarantees. All twelve focused cases pass.
+Deleted the sole-consumer old suite and helper after reference review. Exact
+sources/digests/mapping are in workbook-insert-cut-bundle-retirement.json.
+No product or performance changes; other session legacy areas remain open.
+
+All 1,812 session tests / 360 files pass with two workers, along with session
+build, root checks and git diff --check. Logs: .tmp/bundle893-focused.log,
+.tmp/bundle893-session.log, .tmp/bundle893-build.log and .tmp/bundle893-check.log.
+Broad checkpoint 892 remains latest full workspace/browser evidence; this
+subsequent test-only retirement is separately verified. Final legacy-source,
+architecture and adapter gates remain open; optimization stays deferred.
+
+### Increment 894 — final seeded session clipboard-insertion caller
+
+Moved the four original clipboard-insert-cells seeds from the mixed legacy
+metamorphic suite to workbook-seeded-clipboard-insert-retirement.test.ts. The
+generator and direction-then-cut random draw order are unchanged. The replacement
+also exercises the fifth shared seed, adding one case beyond the original four.
+Retained 24x12 grid, I9 source/B2 target, insert-seed/shift-me text, original
+external hyperlinks, Insert/Shifted notes, and exact two-person comment fixture
+with mention, reply and done state. Copy requires fresh identities; cut retains
+identities. Source preservation/clearing and shifted destination annotations
+remain checked with one public history entry and exact full document undo/redo.
+Current clipboard retained/consumed and hidden-overlay assertions are added.
+
+All five focused cases pass. Removed the old generated test and its now-unused
+copied-comment helper import, leaving the
+shared helper and remaining seeded cases unchanged. Original source/digest,
+helper fingerprint and mapping are in workbook-seeded-clipboard-insert-retirement.json.
+No session test now calls the old clipboard.insertCells; native and XLSX bridge
+round-trip suites still call it, so removing the API now would be premature.
+Those suites are the next insertion API retirement dependency. No product or
+performance changes.
+
+All 1,813 session tests / 361 files pass with two workers (one added shared seed).
+The first build identified the now-unused old copied-comment import; removing it
+made the final session build pass. Final root checks and git diff --check pass.
+Logs: .tmp/seed894-focused.log, .tmp/seed894-session.log,
+.tmp/seed894-build-final.log and .tmp/seed894-check-final.log. Broad checkpoint
+892 remains latest full workspace/browser evidence. Native/XLSX insertion
+consumers and final legacy/architecture/adapter gates remain; optimization deferred.
+
+### Increment 895 — native insertion round-trip retirement
+
+Migrated all three native Insert Copied Cells cases to current session commands
+and RuntimeMsheetFormatAdapter. The down/right 24x16 Inputs/Report/Audit fixture
+retains A1:B3/E5:F7, Region/Sales/East/West and formulas, all original formatting,
+range hyperlink/tooltip, note, two-person root/reply/mention/done metadata and
+UUID uniqueness assertions, border, six lane cells, Audit formula, names, CF,
+range-list warning validation, original Pivot source and field IDs/measure at
+Audit A11, and the named bubble chart at I3 with source/category/all series refs.
+Existing-source pivot creation preserves the original source ID after canonical
+load. The renamed Copy Origin case retains all original E6/I10 formulas, lane
+values, source/target CF and custom/numeric DV anchors and captured source name.
+
+The original ownership assertions remain, with a coordinate/content projection
+for current document cell arrays. Export/import compares the entire unprojected
+canonical document exactly and has no diagnostics; reloading that imported
+document into the current runtime must also retain exact equality. Legacy
+migration-version metadata is replaced by the supported native-v2 contract;
+old-native compatibility remains outside scope. Warning checks use semantic
+kind and exact issue location instead of localized legacy message text.
+
+All three focused cases and 91 native-format tests / 27 files pass. The initial
+build found mutable helper types against immutable runtime snapshots; these
+were corrected to Immutable<WorkbookDocument>. The original test source/digest
+and mapping are archived in workbook-native-insert-copy-retirement.json and the
+old test is deleted. Only XLSX bridge tests still call the old insertion API.
+No product or performance changes.
+
+Final native-format build, root checks and git diff --check pass. Logs:
+.tmp/native895-focused-final.log, .tmp/native895-suite.log,
+.tmp/native895-build-final.log and .tmp/native895-check-final.log. Broad
+checkpoint 892 remains latest full workspace/browser evidence. Final legacy
+source/architecture/adapter gates remain open; optimization stays deferred.
+
+### Increment 896 — XLSX insertion round-trip retirement
+
+Migrated all three original XLSX insertion cases to current session commands and
+RuntimeWorkbookXlsxAdapter. Down/right fixtures retain the original supported
+cell formulas, annotations and thread identity assertions, borders, named ranges,
+conditional formats, and range-list validation. Current canonical cell arrays
+are projected only for assertions. The foreign participant collision uses a
+serialized portable capture and public range.paste insertion, retaining original
+participant metadata/rebasing, uniqueness, resident/source preservation and
+shifted lane assertions, with immutable capture and runtime reload checks added.
+Legacy injected clipboard state maps to portable capture, not toolbar behavior.
+
+The initial focused run identified two existing current-adapter export diagnostics:
+historical CF formula bindings on Inputs and Report export as current expressions.
+The replacement explicitly asserts these diagnostics and all original resulting
+formulas; import remains diagnostic-free. The foreign case has no diagnostics.
+This is an explicit adapter compatibility mapping, not suppressed warnings or a
+product change. Original source, SHA256 and mapping are archived in
+workbook-xlsx-insert-copy-retirement.json; the old test is deleted.
+
+All three focused cases and all 127 XLSX bridge tests / 21 files pass. Package
+build, root checks and git diff --check pass. Logs: .tmp/xlsx896-focused-final.log,
+.tmp/xlsx896-suite.log, .tmp/xlsx896-build.log and .tmp/xlsx896-check.log.
+No test/app caller of the old clipboard.insertCells remains; only its old facet
+implementation calls insertClipboardCells. Its implementation/helper dependency
+cleanup is next. Broad checkpoint 892 remains latest full workspace/browser
+evidence; final architecture and adapter gates remain open. Performance remains
+deferred with existing gaps recorded and budgets unchanged.
+
+### Increment 897 — unused legacy insertion API removal
+
+After increment 896 removed the final caller, removed the old clipboard.insertCells
+facet method/interface and insertClipboardCells dispatcher, copy/cut insertion
+implementations, insertion shift planner/type, raw copy/cut write builders, raw
+copy metadata builder, copy-reference host resolver and source-bounds helper.
+Removed the now-unused insertion shift public type/export and imports. Repository
+search confirms no caller remains. Shared ordinary-paste helpers remain intact;
+the current runtime insertion commands and behavior are unchanged.
+
+This is a deletion-only change: 452 lines across clipboard-actions.ts,
+clipboard-session.ts, clipboard.ts and index.ts. Exact pre-edit source and SHA256
+are preserved in workbook-legacy-insert-api-retirement.json. The first build
+identified five orphan imports and the source-bounds helper, which were removed.
+All 1,813 session tests / 361 files pass with two workers. Final session build
+and production app build pass; the app build still reports the known chunk-size
+warning. No performance tuning or budget changes. Logs:
+.tmp/insert897-session.log, .tmp/insert897-build-final.log,
+.tmp/insert897-app-build.log and .tmp/insert897-check-final.log.
+
+Root boundary/parity checks and git diff --check pass. Broad checkpoint 892
+remains the latest full workspace/browser evidence; this cleanup does not claim
+final architecture or adapter completion. Ordinary legacy paste and other
+remaining session facets still require consumer migration before deletion.
+
+### Increment 898 — seeded Paste Special migration and copy-outline fix
+
+Migrated all five original seeded Paste Special cases to current runtime APIs,
+retaining the shared seed/mode mapping and PRNG call order. The original 24x12
+fixture retains numeric/formula sources, blue bold formatting, right border,
+list validation, 173/81 column widths, E5 target and preceding value, destination
+hyperlink/note/thread, arithmetic, transpose and skip-blanks choices. Original
+mode-specific assertions remain. Exact whole canonical document undo/redo and
+history depths replace the partial legacy range projection. Original source and
+SHA256 are preserved in workbook-seeded-paste-special-retirement.json; the old
+five-case group and unused clipboard option types are removed.
+
+An added outline assertion exposed that successful current Paste Special did
+not dismiss its copy outline, unlike the old facet. Both local and imported
+Paste Special submissions now pass the existing clipboardDismissalEpoch to the
+commit handler. This preserves the copied content and dismisses only the outline
+from the submitted clipboard epoch. Two added tests verify local/imported commit
+dismissal and a newer copy made while the paste is queued: the original target
+is written, and the newer clipboard and visible outline survive. No optimization
+or performance budget change. Seven focused replacement/regression cases pass.
+
+Validation logs: .tmp/seed898-focused-final.log, .tmp/seed898-session.log,
+.tmp/seed898-build.log, .tmp/seed898-app-build.log and .tmp/seed898-check.log.
+Session and production app builds, root checks and git diff --check pass.
+Broad checkpoint 892 remains the latest full workspace/browser evidence.
+Remaining seeded rich paste, shifts and rejection groups still use the legacy
+session; final architecture/adapter/product audits remain open.
+
+Final full session result: all 1,815 tests / 362 files pass with two workers.
+
+### Increment 899 — seeded cell-shift inverse/history migration
+
+Migrated the four original seeded insert/delete cell-shift cases and added the
+fifth shared seed. Same PRNG direction, 24x12 fixture, B2 seed text and original
+hyperlink/note/thread, adjacent tail, and F1=B2 formula now run through current
+session.shiftSelectionCells. Original shifted metadata and B3/C2 reference
+assertions remain; shifted tail and both history depth stacks are also checked.
+The old generated cell-shift group is removed. Original source/digest and mapping
+are archived in workbook-seeded-cell-shift-retirement.json.
+
+The initial inverse comparison exposed fresh recalculation time/random seed in
+results.evaluation and results.formulaEvaluations. These are omitted only when
+comparing two separate inverse edits; all authored data and calculated results
+remain compared across the entire canonical document. Every actual undo/redo
+compares exact canonical documents, including evaluation metadata; delete redo
+compares its own committed document. This replaces the old partial range/value
+projection without treating a fresh calculation as identical history identity.
+No product or performance changes.
+
+All five focused cases pass. Session build, root checks and git diff --check pass.
+Logs: .tmp/seed899-focused-final.log, .tmp/seed899-session.log,
+.tmp/seed899-build.log and .tmp/seed899-check.log. Broad checkpoint 892 remains
+latest full workspace/browser evidence. The seeded legacy file now contains
+rich-paste and merged/Pivot rejection cases only; migration and final gates remain.
+
+Final full session result: all 1,816 tests / 363 files pass with two workers.
+
+### Increment 900 — seeded rich-paste migration
+
+Migrated four original seeded rich-paste cases plus the fifth shared seed to
+current session APIs. Preserved PRNG cross-sheet/cut/value/target ordering,
+24x12 Source Data/Target Data, B2:C2 overlap or cross-sheet targets, F2 peer,
+original format/top border/list validation, note/thread and hyperlink/tooltip,
+annotated target clearing, source clearing/preservation and moved formula refs.
+Mutable JSON copies of exported portable captures replace legacy mutable payload
+clones; original exports remain unchanged after note/person/mention mutations.
+Portable captures use absolute source coordinates, corrected after the initial
+fixture run. Copies require fresh comment/mention identities using the existing
+semantic helper; cuts retain identities. Exact whole canonical document history
+replaces partial range projections, with undo/redo depth assertions retained.
+
+Removed the old generated group, writeRichSource, now-unused imports and
+withoutHistory helper. Original source/digest and mapping are archived in
+workbook-seeded-rich-paste-retirement.json. The first build identified the unused
+withoutHistory helper; the final build passes after removal. Five focused cases
+and all 1,817 session tests / 364 files pass. Root checks and git diff --check pass.
+Logs: .tmp/seed900-focused-final.log, .tmp/seed900-session.log,
+.tmp/seed900-build-final.log and .tmp/seed900-check.log. No product/performance
+changes. Broad checkpoint 892 remains latest full workspace/browser evidence;
+merged/Pivot rejection cases remain in the old seeded file, and final gates remain.
+
+### Increment 901 — final seeded rejection cases and file retirement
+
+Migrated the remaining two 24x12 merged/Pivot paste rejection cases. Merge keeps
+A1 source captured before D4:D5 merge and D4 destination, absent target cell,
+empty history and retained capture. Pivot keeps Region/Sales North10 South20,
+original range-mutation-pivot-source ID/field IDs and range-mutation-sales-sum
+measure, A8 anchor, F1 source and A9 target. Canonical source load followed by
+existing-source pivot.create preserves the original identity. Report/target
+existence is explicitly checked before attempting paste.
+
+Both current commands reject with invalidRangeCopy. This explicitly replaces
+legacy merge success/no-op and protectedPivotTableRegion return shapes while
+preserving atomic refusal. Exact full snapshot/workbook identity, empty history,
+unchanged exported capture and no workbook publication strengthen the old
+partial projection checks. Removed the final legacy seeded file; original source
+and mapping are in workbook-seeded-paste-guards-retirement.json. Its other groups
+were migrated in increments 894 and 898–900. Shared helpers remain in use.
+
+Both focused cases and all 1,817 session tests / 364 files pass. Session build,
+root checks and git diff --check pass. Logs: .tmp/seed901-focused-final.log,
+.tmp/seed901-session.log, .tmp/seed901-build.log and .tmp/seed901-check.log.
+No product or performance changes. Legacy paste consumers remain in the Pivot
+session suite, native/XLSX range-mutation roundtrips and app replacement-to-legacy
+clipboard interoperability suite; these block deleting ordinary legacy paste.
+Broad checkpoint 892 remains latest full workspace/browser evidence; final
+architecture/adapter/product gates remain open and performance remains deferred.
+
+### Increment 902 — Pivot generated-value clipboard migration
+
+Migrated the copy/paste portion of the original generated Pivot result test to
+current APIs. Preserved 20x10 Region/Units/Sales source, East2/20 West3/30,
+separate report, Sum of Units/Sales, sales displayFormat0.00, mixed C2:E2 generated
+value/blank/Note TSV, full A1:C4 report TSV, F7 paste, H8=20 and H10=50, then
+source sales25/explicit refresh with generated25 and pasted20. Canonical literal
+content/value replaces old materializedValue/source parsing metadata. Authored
+literal presence verifies pasted cells are durable, and exact document undo/redo
+adds history coverage. The initial assertion incorrectly accessed authored cells
+through sheet metadata; it now reads the canonical document's sheet cells.
+
+The final Cut-to-Copy assertion remains in a smaller legacy test retaining the
+formatted/refreshed report fixture. The current runtime captures Cut as Cut;
+resolving that behavior requires a separate review, and it is not silently
+substituted here. No old paste call remains in pivot-table-session.test.ts.
+Original source/case/digest and mapping are in
+workbook-pivot-copy-values-retirement.json. No product/performance changes.
+
+The focused replacement, session build, root checks and git diff --check pass.
+Logs: .tmp/pivot902-focused-final.log, .tmp/pivot902-session.log,
+.tmp/pivot902-build.log and .tmp/pivot902-check.log. Native/XLSX range roundtrips
+and app clipboard interoperability still call old paste. Broad checkpoint 892
+remains latest full workspace/browser evidence; final gates remain open.
+
+Final full session result: all 1,818 tests / 365 files pass with two workers.
+
+### Increment 903 — Pivot Cut fallback correctness fix and retirement
+
+Reviewed the retained Cut-to-Copy assertion from increment 902 against the current
+move guard. validateMoveRangeOwners rejects every generated Pivot source, so
+capturing such a selection as cut yielded an unusable pending move. Restored the
+original session behavior: contiguous Cut selections intersecting a retained
+Pivot report become displayed-value copy captures. Uses semantic report ranges
+and bounded work in captureWorkbookClipboard. Existing multi-range Cut rejection
+runs first; ordinary cuts remain cuts. No renderer/app geometry or format logic.
+
+Three regression cases failed before the fix and pass afterward: full report,
+partial generated cell and mixed generated/blank/authored selection. They retain
+the original 20x10 Region/Units/Sales East2/20 West3/30 fixture, second-measure
+0.00 format, source Sales25 refresh, visible copy overlay and unchanged report.
+They additionally paste frozen25 at F7, retain mixed Note at both source/target,
+retain the copy capture and verify exact canonical undo/redo and one history
+entry. The original current copy regression also still passes (four focused cases).
+Removed the old legacy Cut assertion; exact source/digest and mapping archived
+in workbook-pivot-cut-retirement.json. This resolves the behavioral question
+recorded in increment 902 rather than accepting divergent behavior.
+
+Session and production app builds, root checks and git diff --check pass. Logs:
+.tmp/pivot903-before.log, .tmp/pivot903-focused.log, .tmp/pivot903-session.log,
+.tmp/pivot903-build.log, .tmp/pivot903-app-build.log and .tmp/pivot903-check.log.
+No performance optimization or budget change. Broad checkpoint 892 remains
+latest full workspace/browser evidence; final gates and remaining legacy
+native/XLSX/app clipboard consumers remain open.
+
+Final full session result: all 1,820 tests / 365 files pass with two workers.
+
+### Increment 904 — native range-mutation round-trip retirement
+
+Migrated all three original 24x14 copy/paste, cut/paste and cell-shift fixtures
+to current session commands and RuntimeMsheetFormatAdapter. Original mutation
+assertions remain: A1:B2->D4 copy formula/notes/hyperlink/list validation,
+A6:B6->F6 cut source clearing/formula/comment UUID+timestamp/numeric validation,
+and A1:C1 insert-down formula/Grace note/table/merge movement. Original colors,
+red solid3 borders, links, literal values and table Open criterion are retained;
+table filter criteria are explicitly asserted after movement.
+
+All three compare the entire canonical document exactly after native-v2 export
+and import, with no diagnostics, then reload through loadWorkbookSession and
+compare exact equality again. Legacy migration-version metadata is replaced by
+the supported current native-v2 contract; old-native compatibility remains out
+of scope. The initial run identified the adapter's required options argument;
+passing the standard empty options fixed the fixture setup.
+
+Removed the entire legacy native range-mutation suite; source/digest and mapping
+are in workbook-native-range-mutation-retirement.json. No old paste caller now
+remains in the native-format package. No product/performance changes. All three
+focused cases and all 91 native-format tests / 27 files pass, along with package
+build, root checks and git diff --check. Logs: .tmp/native904-focused-final.log,
+.tmp/native904-suite.log, .tmp/native904-build.log and .tmp/native904-check.log.
+Broad checkpoint 892 remains latest full workspace/browser evidence. XLSX and
+app interoperability paste consumers and final correctness/architecture gates
+remain; performance stays deferred.
+
+### Increment 905 — XLSX range-mutation round-trip retirement
+
+Migrated all three original 24x14 copy/paste, cut/paste and cell-shift fixtures
+to current session commands and RuntimeWorkbookXlsxAdapter. Original values,
+formulas, coordinates, colors, red solid3 borders, hyperlinks/notes, thread UUID
+and timestamp, literal/numeric validation, ShiftTable Open filter and merge
+movement remain. Original projectWorkbook checks are retained: all authored cell
+inputs/formats/links/notes/threads, per-cell borders over the original bounds,
+complete validation conditions/presentation/ranges, filters, merges, names and
+table columns/filter/header/totals/style/range. Only canonical cell-array/content
+projection and immutable types replace the old document representation.
+
+Initial comparison found the reader's legacy-compatible literal list condition
+values alongside source.values. The original domain normalizer also populated
+both fields. Fixtures now explicitly retain that shape; no condition comparison
+is omitted. Export and import remain diagnostic-free; a current runtime reload
+adds the same supported-feature comparison after import. Original source/digest
+and mapping are archived in workbook-xlsx-range-mutation-retirement.json and the
+old suite is deleted. No product/performance changes.
+
+Three focused cases and all 127 XLSX bridge tests / 21 files pass, along with
+package build, root checks and git diff --check. Logs: .tmp/xlsx905-focused-final.log,
+.tmp/xlsx905-suite.log, .tmp/xlsx905-build.log and .tmp/xlsx905-check.log.
+App replacement-to-legacy clipboard interoperability is the remaining old paste
+consumer found by repository search. Broad checkpoint 892 remains latest full
+workspace/browser evidence; final gates remain open and optimization deferred.
+
+### Increment 906 — app legacy-MIME consumer retirement
+
+Retained all three original browser copy/cut producer fixtures and legacy MIME
+wire assertions, replacing the old engine/session consumer with production
+legacy-MIME decoding and current runtime consumption. The compatibility flavor
+remains supported: both MIME flavors, rich formula/note/link/border/CF/DV
+relocation, validation rejection, width144 Paste Special, private disjoint-gap
+exclusion/target-gap preservation, detached external Cut/source preservation,
+literal/formula/error/numeric/bool values and captured-value Paste Special remain.
+
+The decoder requires the real emitted text/plain binding for new producer data;
+the initial fixture omitted it and correctly rejected the payload. Mismatched
+text rejection is now explicitly asserted. Current canonical literal =text needs
+no parser escape apostrophe, and tagged error values replace SpreadsheetError
+instances; exact literal kind/input/value/text-source is asserted. The added exact
+literal assertion initially omitted its source metadata, then was completed.
+No production behavior changed. This retires the obsolete engine consumer,
+not the clipboard wire format or compatibility decoder.
+
+Original source/digest and mapping are archived in
+workbook-app-legacy-mime-retirement.json; replacement-to-legacy-clipboard.test.ts
+is deleted and workbook-legacy-mime-roundtrip-retirement.test.ts replaces it.
+All three focused cases, production app build, root checks and git diff --check
+pass. No test/app caller of clipboard.paste/pasteSpecial/pastePayload remains;
+implementation removal now requires checking direct helper consumers. Logs:
+.tmp/clipboard906-focused-final.log, .tmp/clipboard906-app.log,
+.tmp/clipboard906-build.log and .tmp/clipboard906-check.log. Broad checkpoint
+892 remains latest full workspace/browser evidence; final gates remain open.
+Performance gaps remain deferred with budgets unchanged.
+
+Final full app result: all 976 tests / 145 files pass.
+
+### Increment 907 — unused legacy paste implementation retirement
+
+Removed the uncalled legacy clipboard.paste, pastePayload and pasteSpecial APIs,
+result type/export, implementation dispatchers, overloaded applyClipboardPaste
+and their private dependency graph: tiling/target bounds, formula/value writes,
+arithmetic, metadata plans and ownership checks. Removed paste-only history,
+validation feedback and selection construction context wiring from the clipboard
+facet and SpreadsheetSession host. Copy/cut/TSV/payload export remain for existing
+consumers; all ten retained clipboard-actions function bodies match the archived
+pre-edit source exactly. Current runtime paste and legacy-MIME format adapters
+are untouched.
+
+Net removal is 1,129 lines across clipboard-actions.ts, clipboard-session.ts,
+SpreadsheetSession.ts and index.ts. Exact source/digests are archived in
+workbook-legacy-paste-api-retirement.json. The cleanup script stopped on a string
+method typo after its first edits; its remaining edits were applied sequentially,
+then imports/context/export cleanup completed. The initial build observed that
+intermediate state; final session and production app builds pass. Root checks
+and git diff --check pass. Repository search finds no remaining removed API/helper
+references. No performance optimization or budget change.
+
+Logs: .tmp/paste907-build-final.log, .tmp/paste907-app-build.log,
+.tmp/paste907-session.log and .tmp/paste907-check.log. Full app coverage from906
+passed976/145 before this unused implementation removal. Broad checkpoint892
+remains latest full workspace/browser evidence; remaining legacy copy consumers,
+other facets/helper modules and final correctness/architecture gates remain.
+
+Final full session result: all 1,820 tests / 365 files pass with two workers.
+
+### Increment 908 — orphaned rule-paste helper cleanup
+
+Removed the unused conditional-format paste planner/range transforms and the
+validation paste planner/write/tiling/coalescing/copy-plan helper graph left by
+907. Retained the dependencies of conditional-format capture, relative selection
+capture and data-validation capture for remaining legacy copy consumers. All
+thirteen retained function bodies match pre-edit source exactly. The production
+current runtime rule-copy paths are unchanged.
+
+Net removal is 701 lines across conditional-format-clipboard.ts (532->344),
+data-validation-clipboard.ts (227->12) and data-validation-copy.ts (441->143).
+Original source/digests and mapping are archived in
+workbook-legacy-paste-rule-retirement.json. Repository search confirms removed
+planner/transform exports have no remaining callers. Session and production app
+builds, root checks and git diff --check pass. No performance optimization or
+budget changes. Logs: .tmp/rules908-session.log, .tmp/rules908-build.log,
+.tmp/rules908-app-build.log and .tmp/rules908-check.log. Broad checkpoint892
+remains latest full workspace/browser evidence; remaining legacy copy/facet
+consumers and final correctness/architecture/adapter gates remain open.
+
+Final full session result: all 1,820 tests / 365 files pass with two workers.
+
+### Increment 909 — historical clipboard fixtures replace legacy producer
+
+Captured three verbatim JSON payloads from the original unchanged producer
+fixtures in legacy-workbook-clipboard.test.ts: rich B3:C3 copy, disjoint A1/A3
+copy and A1 cut. The original four tests passed with capture instrumentation.
+Removed that instrumentation and old engine/session execution, and stored the
+payloads as fixtures/legacy-clipboard-{rich,disjoint,cut}.json. Original source,
+producer provenance and exact fixture SHA256 values are archived in
+workbook-legacy-clipboard-fixtures-retirement.json. Serialized opaque identity
+objects remain verbatim; payloads are neither fabricated nor normalized.
+
+The same decoder/current consumer assertions remain: cached formula results,
+column width, moved formula/value, effective formatting, border/validation,
+disjoint CF population with excluded middle cell, malformed/oversized/unselected
+input rejection and materialized formula-looking literal text. Detached Cut
+source preservation now uses a separate current source workbook with the original
+1/100/9 values and exact unchanged document assertion. Tests guard against old
+workbook/session entry imports. All four focused cases pass. Compatibility wire
+format remains supported; no production/performance change.
+
+Production app build, root checks and git diff --check pass. Logs:
+.tmp/clipboard909-capture.log, .tmp/clipboard909-focused.log,
+.tmp/clipboard909-app.log, .tmp/clipboard909-build.log and
+.tmp/clipboard909-check.log. Repository search now locates old clipboard
+copy/cut/payload/overlay readers only in delete-cells-invariants.test.ts and its
+helper. Broad checkpoint892 remains latest full workspace/browser evidence;
+final correctness/architecture/adapter gates remain open, optimization deferred.
+
+Final full app result: all 976 tests / 145 files pass.
+
+### Increment 910 — delete listener failure through session and persistence
+
+Migrated both original 8x8 up/left deletion listener-failure cases. Retained
+source D3/C4 into C3, copy capture, one revision increment/history entry, earlier
+throwing real workbook subscriber, later subscriber execution and error reporting.
+Current tests inject subscribers at runtime creation before session subscription;
+verify retained capture/hidden outline, one document publication and exact
+undo/redo (including further subscriber/error notifications).
+
+The old case's synchronous save count is preserved at its proper current layer:
+two actual app persistence tests assert one backend save after flush despite the
+earlier workbook listener failure, exact saved reload and persisted undo/redo.
+Both layers passed before the old group was removed. Source/digest and mapping
+are archived in workbook-delete-listener-retirement.json. No production or
+performance change. Remaining delete invariant groups still require migration.
+
+Full session verification with new tests and before the two old cases were
+removed passed 1,822 tests / 366 files. After removal, both affected session files
+pass all 30 tests; both host persistence cases pass. Session build, subsequent
+app build, final root checks and git diff --check pass. Logs:
+.tmp/delete910-focused.log, .tmp/delete910-host.log, .tmp/delete910-session.log,
+.tmp/delete910-final-focused.log, .tmp/delete910-build.log,
+.tmp/delete910-app-build.log and .tmp/delete910-check-final.log. No claim of a
+new full-workspace/browser checkpoint:892 remains latest broad evidence.
+
+### Increment 911 — delete merge and table/chart history retirement
+
+Migrated all four original up/left merge-collapse and table-chart detachment
+cases to current session.shiftSelectionCells. Retains 8x8 B2:B3/B2:C2 empty
+merges deleted at B2 and B2:C3 Category/Value A10 table deleted with a table-source
+chart on another sheet at A1. Original merge disappearance, table removal,
+chart-source detachment and restoration assertions remain. Entire canonical
+documents are compared through undo/redo, with one history entry verified.
+Both old groups are removed; source/digest and mapping are archived in
+workbook-delete-owner-history-retirement.json. No product/performance changes.
+
+Four focused cases and all 1,820 session tests / 367 files pass. The initial
+build found an unused PersistenceAdapter import left after listener-case removal;
+it was removed, and final session build, root checks and git diff --check pass.
+Logs: .tmp/delete911-focused.log, .tmp/delete911-session.log,
+.tmp/delete911-build-final.log and .tmp/delete911-check-final.log.
+Remaining rich-lane/rule/reference/guard/persistence cases still depend on the
+legacy deletion suite. Broad checkpoint892 remains latest full workspace/browser
+evidence; final correctness/architecture/adapter gates remain open.
+
+### Increment 912 — delete rule identity and anchor history retirement
+
+Migrated four original conditional-format/data-validation rule history cases to
+the current session. Preserved distinct rule IDs and ordering, deleted table-column
+references becoming #REF!, and custom/numeric validation formula reanchoring.
+The replacements compare entire canonical documents through undo/redo and verify
+one history entry. Removed the two corresponding legacy parameterized groups;
+original source, digest and mapping are archived in
+workbook-delete-rule-history-retirement.json. No production or performance change.
+
+All four focused cases and all 1,820 session tests / 368 files pass. An initial
+build caught optional-array typing in the replacement tests; corrected those
+accesses, then final focused tests, session build, root checks and git diff --check
+passed. Logs: .tmp/delete912-focused-final.log, .tmp/delete912-session.log,
+.tmp/delete912-build-final.log and .tmp/delete912-check-final.log.
+Remaining deletion cases still need migration. Checkpoint892 remains the latest
+full workspace/browser evidence; this increment does not close the broader gates.
+
+### Increment 913 — delete table-reference history retirement
+
+Migrated both original 6x6 up/left table-reference deletion fixtures to the
+current session. T spans B2:B3 with H/1; the other sheet owns the =T[H] cell,
+TableFormulaOwner defined formula, =T[H]>0 conditional format and custom
+validation. Every original invalidation assertion remains, including stable rule
+identity, table disappearance, exact canonical undo/redo and available deletion
+after both history operations. Added initial availability and one history entry.
+Removed the corresponding old parameterized group; original source, digest and
+mapping are archived in workbook-delete-table-reference-retirement.json.
+
+Both focused cases and all 1,820 session tests / 369 files pass. Session build,
+root checks and git diff --check pass. Logs: .tmp/delete913-focused.log,
+.tmp/delete913-session.log, .tmp/delete913-build.log and .tmp/delete913-check.log.
+No production or performance changes. Remaining rich-content, table-context,
+guard and persistence deletion cases still require migration. Checkpoint892
+remains the latest full workspace/browser evidence; broader gates remain open.
+
+### Increment 914 — shared table-rule success migration and open rejection difference
+
+Migrated the two original heterogeneous-table CF/custom-validation success cases:
+6x10 T B2:D3 First/Removed/Last, U F2:H3 First/Other/Last, single B3:H3
+=[@Removed]>0 owner, A1 clipboard sentinel, and C2:C3 left deletion. Preserved
+availability, rule identity and #REF!>0 result, one history entry, retained capture,
+hidden clipboard outline and exact undo/redo. Added precise surviving coverage,
+table columns, one publication/revision and detached document reload.
+
+Initial replacement assertions for the two homogeneous-table rejection cases
+failed: current per-caller bindings allow that edit. Existing runtime tests and
+the rewrite audit describe this capability and its unresolved acceptance/rejection
+disposition. Supplemental current session cases now prove positive/negative
+formatting and validation behavior in the surviving table, before and after
+reload, while the affected and outside contexts remain invalidated. Validation
+rejections also preserve workbook/history. These do not establish equivalence to
+the original rejection/no-save/no-publication contract. Both old rejection cases
+remain intact; only the two success cases were retired. The requirements matrix
+now surfaces this open difference explicitly, separate from the static 871/871
+report. Original source, digest, mapping and open difference are archived in
+workbook-delete-table-context-retirement.json.
+
+All four final focused cases and all 1,822 session tests / 370 files pass.
+Session build, root checks and git diff --check pass. Logs:
+.tmp/delete914-focused.log (initial behavior mismatch),
+.tmp/delete914-focused-final.log, .tmp/delete914-session.log,
+.tmp/delete914-build.log and .tmp/delete914-check.log. No production or performance
+change. Checkpoint892 remains latest full workspace/browser evidence; remaining
+legacy deletion work and final acceptance gates remain open.
+
+### Increment 915 — malformed deletion input retirement
+
+Migrated original diagonal/null malformed shifts to invalid axes on the current
+session.shiftSelectionCells command. Retains the 6x6 C3 sentinel/copy fixture and
+exact workbook identity/content/revision, history, selection, clipboard capture
+and visible outline. Migrated the revoked dispatch envelope to the current
+semantic envelope, adding the same populated isolation fixture. An instrumented
+actual runtime factory verifies none of the three rejected inputs reaches
+workbook submit. The revoked envelope also emits no session publication; invalid
+axis queue notifications cannot publish a changed workbook. Current asynchronous
+rejected outcomes replace the old false return values. Original source, digest
+and mapping are archived in workbook-delete-input-guards-retirement.json.
+
+All three focused cases and all 1,822 session tests / 371 files pass. Session
+build, root checks and git diff --check pass. Logs: .tmp/delete915-focused-final.log,
+.tmp/delete915-session.log, .tmp/delete915-build.log and .tmp/delete915-check.log.
+No production/performance change. Descriptor snapshot, planning failure,
+rich-content, persistence and the explicit table-context behavior difference
+remain in the legacy deletion suite. Checkpoint892 remains latest broad evidence;
+final retirement and acceptance gates remain open.
+
+### Increment 916 — deletion planning availability and no-save retirement
+
+Migrated the original empty 8x8/C3 planning-unavailable fixture. The current
+asynchronous checker returns unavailable through the actual runtime facade;
+delete choices remain disabled without workbook identity/content/revision,
+history or selection changes. Session availability publications retain the same
+workbook. A real persisted-session host test retains the original no-save
+assertion after flush. Original source, digest and both-layer mapping are archived
+in workbook-delete-planning-retirement.json; the old case is removed.
+
+Added unexpected-checker-error coverage: all choices expose the retryable
+cellShiftPlanningFailed reason and a later successful request enables them
+without document changes. An initial test incorrectly expected the listener-error
+reporter to receive planning failures; inspection confirmed those are represented
+in the read model, and the final test checks that explicit contract instead.
+
+Both focused session cases, the host persistence case, and all 1,823 session
+tests / 372 files pass. Session/app builds, root checks and git diff --check pass.
+Logs: .tmp/delete916-focused-final.log, .tmp/delete916-host.log,
+.tmp/delete916-session.log, .tmp/delete916-build.log,
+.tmp/delete916-app-build.log and .tmp/delete916-check.log. No production or
+performance changes. Remaining rich deletion, descriptor, persistence and the
+explicit multi-table acceptance difference still require resolution; checkpoint892
+remains latest full workspace/browser evidence.
+
+### Increment 917 — rich deletion migration and protected-lane availability fix
+
+Migrated both original 12x12 Grid/Audit up/left rich-lane cases. Preserves all
+original cell bundles/comment IDs, border movement/removal, local rule IDs and
+formula/anchor/ranges, named ranges and formula, cross-sheet formulas/rules,
+calculated table column, Pivot source/report identity, chart identity/source,
+hyperlinks, editable ranges, print area and trailing edge cells. Added exact
+canonical undo/redo. Current fixture explicitly supplies canonical protection and
+print defaults, creates the original Pivot source ID through document loading,
+and sets the audit calculated-column formula through its current command.
+Original source and helper digests/content are archived in
+workbook-delete-rich-lane-retirement.json. Only the rich-success group is removed;
+the old shared helper remains for remaining publication/persistence/boundary cases.
+
+The original protected openly editable lane exposed a product bug: the session
+availability read model refused to check local shifts when whole-axis insert/delete
+permissions were false. The workbook already authorizes deletion from the complete
+original editable lane and treats local insertion separately. Removed that
+incorrect session prefilter; workbook checkCellShift now supplies authorization.
+Six added row/column cases prove complete open lanes work with false axis
+permissions, while locked/partial lanes still reject even with true permissions.
+The existing context-menu test now checks denied deletion and overflowing insertion
+separately from permitted local column insertion, matching workbook semantics.
+
+The rich cases failed before the product fix and pass afterward. Initial fixture
+loading also caught omitted canonical print defaults; those were supplied without
+changing the original print area. Final full session suite passes all 1,829 tests /
+373 files. All 48 relevant app DOM tests / three files, session/app builds, final
+root checks and git diff --check pass. Logs: .tmp/delete917-reason.log (availability
+failure), .tmp/delete917-focused-complete.log, .tmp/delete917-session.log (first
+full run exposed stale context-menu assertion), .tmp/delete917-session-final.log,
+.tmp/delete917-build-final.log, .tmp/delete917-app-build.log,
+.tmp/delete917-app-focused.log and .tmp/delete917-check-final.log. Performance is
+unchanged/deferred. Checkpoint892 remains latest full workspace/browser evidence;
+this product change still needs inclusion in the next broad browser checkpoint.
+
+### Increment 918 — compiled protected-lane regression and browser checkpoint
+
+Added a compiled browser regression to the existing rich-clipboard scenarios.
+Both up and left fixtures have a fully open editable lane and default false
+whole-axis deletion permissions. The real context menu enables deletion, rich
+cell contents move correctly, exact history restores both documents, and native
+saved reload preserves the result. The focused run passes 50 assertions.
+
+All compiled runtime-release groups then ran sequentially against the successful
+increment 917 app build: 194 tests / 12 groups / 3,055 assertions pass, zero failures
+and no retries. Root checks and git diff --check also pass. The before/after digest
+of 3,593 source/config/test files is identical. Retained evidence is
+workbook-browser-acceptance-918.json, .tmp/release918-protected.log,
+.tmp/release918-browser.log, .tmp/release918-check.log,
+.tmp/source918-before.json and .tmp/source918-after.json.
+
+This is the latest browser checkpoint, covering recent product changes including
+protected-lane availability. It is not a new full-workspace claim: checkpoint892
+remains the latest full npm test evidence. No performance measurement or budget
+change was made. Legacy retirement and remaining architecture, adapter and
+behavior acceptance gates remain open.
+
+### Increment 919 — rich deletion save/history retirement
+
+Extracted increment917's complete current rich fixture and success assertions
+into helpers/workbook-delete-rich-lane.ts, shared by the session cases and new
+real host persistence tests. Both original up/left rich publication/save/history
+cases now run through openPersistedWorkbookSession. They verify one publication
+and save per deletion, retained selection and capture identity/data, hidden copy
+outline, history depths, all rich-owner assertions, exact undo/redo documents and
+saved reopen after deletion, undo and redo. Source/digest and precise mapping are
+archived in workbook-delete-rich-history-retirement.json; both old cases and their
+unused assertion-helper import are removed. The legacy helper remains for its
+remaining boundary/failure consumers.
+
+An initial helper extraction accidentally combined destructured field names;
+focused tests caught the missing table and the extraction was corrected. Both
+final session cases and both host cases pass. Full session suite after retirement:
+1,827 tests / 373 files pass. Session/app builds, root checks and git diff --check
+pass. Logs: .tmp/delete919-focused-final.log, .tmp/delete919-host-final.log,
+.tmp/delete919-session.log, .tmp/delete919-build.log,
+.tmp/delete919-app-build.log and .tmp/delete919-check.log.
+No production or performance change. Browser checkpoint918 and full workspace
+checkpoint892 remain the latest evidence at their respective scopes. Final
+legacy retirement and acceptance gates remain open.
+
+### Increment 920 — atomic deletion boundary retirement
+
+Migrated both original up/left structured-boundary cases using the complete rich
+fixture. The tests instrument actual current create/load runtime facades and
+assert exactly one range.shiftCells submission with the original sheet, rectangle,
+axis and delete operation. Old workbook/session entry imports throw; real
+transaction behavior still executes. Added one revision/history-entry checks and
+all current rich-owner success assertions. Removed the two old boundary cases,
+the now-unreferenced expectDeleteCellsSuccess helper and its unused border/error
+imports. Original source/helper content, digests and mapping are archived in
+workbook-delete-boundary-retirement.json. The legacy fixture remains for its
+persistence-failure cases; descriptor and multi-table cases also remain.
+
+Both focused cases and all 1,827 session tests / 374 files pass. Session build,
+root checks and git diff --check pass. Logs: .tmp/delete920-focused.log,
+.tmp/delete920-session.log, .tmp/delete920-build.log and .tmp/delete920-check.log.
+No production or performance change. Browser checkpoint918 and full-workspace
+checkpoint892 remain latest evidence at those scopes; remaining retirement and
+final acceptance gates are still open.
+
+### Increment 921 — rich deletion save-failure retirement and old fixture removal
+
+Migrated both original up/left rich save-failure cases to actual host persistence,
+with added serialization-failure coverage. All four cases use the complete shared
+current fixture. The current browser-owned asynchronous persistence contract
+retains the completed edit/history/selection/clipboard after a save failure,
+keeps prior stored bytes intact, reports an error, and retries the immutable
+committed document without another workbook publication. Tests prove rich-owner
+integrity, one storage attempt (zero for serialization failure), deduplicated
+retry, exact saved reload, undo/redo and save/publication counts. This intentionally
+replaces the old synchronous save-error rollback, consistent with earlier host
+persistence migrations and the target architecture.
+
+Removed both old failure cases and the now-unreferenced 385-line legacy fixture
+helper; no createDeleteCellsHarness consumers remain. Original source/helper
+content, digests and contract mapping are archived in
+workbook-delete-save-failure-retirement.json. Only multi-table acceptance and
+mutable-descriptor cases remain in the old deletion suite.
+
+All four focused host cases, all 1,825 session tests / 374 files, and all 985 app
+tests / 149 files pass. Session/app builds, root checks and git diff --check pass.
+Logs: .tmp/delete921-host.log, .tmp/delete921-session.log,
+.tmp/delete921-app.log, .tmp/delete921-build.log,
+.tmp/delete921-app-build.log and .tmp/delete921-check.log.
+No production/performance change. Browser checkpoint918 and full workspace
+checkpoint892 remain latest evidence at those scopes; final cleanup and
+acceptance gates remain open.
+
+### Increment 922 — deletion descriptor snapshot retirement
+
+Migrated both original changing/throwing-kind descriptor fixtures at the real
+host persistence boundary. Retains the 6x6 A1 clipboard sentinel, B2 remove,
+B3 shifted, D2 row sentinel and D3 wrong-row-source. A plain current deletion
+command is submitted, then its kind/axis become changing or throwing accessors
+and its operation changes. Execution still matches an independent current
+range.shiftCells result exactly, publishes/saves once, preserves selection and
+capture, hides the outline and creates one history entry. Added exact saved
+reload and undo/redo. Two additional cases reject initially accessor-based
+commands without reading getters, publishing or saving, matching the established
+current plain-data command contract rather than preserving legacy accessor
+support. Original source/digest and the explicit contract mapping are archived in
+workbook-delete-descriptor-retirement.json; the old pair is removed.
+
+Initial independent-execution comparison differed only in evaluation time/seed.
+The test now fixes Date and Math.random inputs for both executions, preserving
+comparison of every canonical field. All four final host cases and all 1,823
+session tests / 374 files pass. Session/app builds, root checks and git diff --check
+pass. Logs: .tmp/delete922-host-final.log, .tmp/delete922-session.log,
+.tmp/delete922-build.log, .tmp/delete922-app-build.log and
+.tmp/delete922-check.log. No production or performance change. Only the two
+multi-table rejection cases remain in the old deletion suite; their acceptance
+difference still needs disposition. Browser checkpoint918 and full workspace
+checkpoint892 remain latest evidence at those scopes.
+
+### Increment 923 — distinct table-context disposition and final delete suite retirement
+
+Resolved increment914's acceptance difference explicitly: the current product
+keeps the supported deletion instead of recreating the old shared-formula
+representation limitation. Per-caller historical bindings preserve invalidation
+in T and live semantics in U under the same logical rule. This is an intentional
+behavior change, not rejection parity. The requirements matrix records that
+rationale; broad adapter/source-retirement gates are not closed by this decision.
+
+Two actual host tests retain the original 6x10 T/U First/Removed/Last headers,
+single B3:H3 CF/custom-validation owner and C2:C3 left deletion. Preparation is
+read-only and does not save. Deletion publishes/saves once, retains selection and
+clipboard data, hides its outline and creates one history entry. Exact native
+saved reopen and undo/redo preserve the document. After reopen, U's positive and
+negative values drive formatting; false validation rejects without workbook,
+history or saved-byte changes. The affected context retains established invalid
+formula behavior. These complement increment914's per-context pre/post-load
+consumer checks. Both host cases pass.
+
+Archived the original final suite and its digest with the disposition in
+workbook-delete-table-context-disposition.json and removed
+packages/session/src/__tests__/delete-cells-invariants.test.ts. No legacy session
+clipboard copy/cut/payload callers remain; obsolete producer retirement is next.
+All 1,821 session tests / 373 files, session/app builds, root checks and
+git diff --check pass. Logs: .tmp/delete923-host.log,
+.tmp/delete923-session.log, .tmp/delete923-build.log,
+.tmp/delete923-app-build.log and .tmp/delete923-check.log. No production or
+performance change. Browser checkpoint918 and full workspace checkpoint892
+remain latest evidence at those scopes; final acceptance is still incomplete.
+
+### Increment 924 — obsolete clipboard producer and facet removal
+
+After the last deletion consumers retired, removed clipboard-actions.ts,
+clipboard-session.ts, conditional-format-clipboard.ts,
+data-validation-clipboard.ts and data-validation-copy.ts: 889 lines of old
+copy/cut/TSV/payload production and transitive rule capture/reanchoring. Removed
+the ClipboardSessionFacet construction/property/interface/type exports from the
+old session. Its remaining internal overlay-dismissal helper now performs the
+same local state update directly, preserving remaining facet behavior until
+those facets retire. Five legacy session facets remain. Current workbook
+clipboard/session implementation and clipboard.ts compatibility wire utilities
+are unchanged. Full pre-edit sources/digests and rationale are archived in
+workbook-legacy-clipboard-producer-retirement.json.
+
+Repository source search finds no imports/references to the deleted modules or
+facet. All 1,821 session tests / 373 files, seven browser clipboard compatibility
+tests / two files, session/app builds, root checks and git diff --check pass.
+Logs: .tmp/clipboard924-session.log, .tmp/clipboard924-wire.log,
+.tmp/clipboard924-build.log, .tmp/clipboard924-app-build.log and
+.tmp/clipboard924-check.log. No performance tuning or threshold change.
+Browser checkpoint918 and full workspace checkpoint892 remain latest evidence
+at those scopes; legacy retirement and final architecture/adapter acceptance
+remain incomplete.
+
+### Increment 925 — obsolete structural facet removal
+
+Removed the 194-line structural-session.ts after confirming no remaining facet
+calls or public type consumers. Removed its construction, property, facet-map
+entry and type exports from the old session. Current semantic shift commands,
+preparation and availability read models are unchanged. Original insertion and
+deletion coverage remains in current tests and retained migration archives; full
+pre-edit source/digests are in workbook-legacy-structural-facet-retirement.json.
+Four legacy session facets remain: PivotTables, selection, sheet objects and
+sheets. Repository source search finds no removed structural API references.
+
+All 1,821 session tests / 373 files, session/app builds, root checks and
+git diff --check pass. Logs: .tmp/structural925-session.log,
+.tmp/structural925-build.log, .tmp/structural925-app-build.log and
+.tmp/structural925-check.log. No current product behavior or performance change.
+Browser checkpoint918 and full workspace checkpoint892 remain latest evidence
+at those scopes; final source retirement and architecture/adapter review remain
+open.
+
+### Increment 926 — Pivot field-list and Show Details retirement
+
+Migrated two original sales Pivot cases: the field list uses resolved source
+state, and Show Details extracts records only on command execution. Retains the
+20x10 Region/Units/Sales East2/20 West3/30 source, A1:C3 selection, automatic
+new-sheet report and C4 grand-total detail selection. Forwarding spies observe
+the actual current source-read and record-materialization functions separately
+from eligibility checks. The field-list read does not resolve source; menu
+preparation does not extract records; command execution extracts exactly once.
+All nine expected cells (header plus two records), bold header, selected new sheet,
+and undo removal/redo value remain. Added one history entry and exact canonical
+undo/redo checks. Original source/digest and mapping are archived in
+workbook-pivot-details-retirement.json; both old cases are removed.
+
+Both focused replacements and all 1,821 session tests / 374 files pass. A final
+explicit nine-cell assertion also passes the focused rerun; final session build,
+root checks and git diff --check pass. Logs: .tmp/pivot926-focused-final.log,
+.tmp/pivot926-session.log, .tmp/pivot926-build-final.log and
+.tmp/pivot926-check.log. No production or performance change. Remaining Pivot
+cases still require migration; browser checkpoint918 and full workspace
+checkpoint892 remain latest evidence at those scopes.
+
+### Increment 927 — Pivot presentation retirement
+
+Migrated the original grand-total visibility and style/banding cases to the
+current session API. Preserved the 20x10 sales fixture, automatic new-sheet
+report, all four total options, 3x4 to 3x3 output, A4 label removal/restoration,
+retained grand-total aggregates, two history entries and repeated-command no-op.
+Preserved the lightGreen defaults, three presets, four style options, mediumGreen
+plus column banding, and undo/redo. Added exact canonical history restoration and
+unchanged workbook/history checks for invalid mode and style. Current command
+validation reports invalidPivotPresentation in place of legacy invalidCommand;
+measure identity follows the generated current report. Full original source,
+digest and assertion mapping are in workbook-pivot-presentation-retirement.json.
+Both old cases are removed only after the replacements pass.
+
+All 1,821 session tests / 375 files, the session build, root checks and git diff
+--check pass. Logs: .tmp/pivot927-focused.log, .tmp/pivot927-session.log,
+.tmp/pivot927-build.log and .tmp/pivot927-check.log. No production or performance
+change. Browser checkpoint918 and full workspace checkpoint892 remain the latest
+checks at those scopes. Remaining Pivot cases, legacy facets and broader product,
+architecture and adapter acceptance remain open. Performance optimization remains
+deferred under workbook-deferred-performance.md.
+
+### Increment 928 — Pivot layouts and repeated labels
+
+Migrated the two original layout/repeated-label cases with their 20x10
+Region/City/Sales fixtures, automatic insertion and all original output checks:
+3x4 tabular, 2x6 compact, 3x6 outline, Boston indent3, row labels, empty cells,
+values20/10, hidden-label East/Cambridge coordinates and retained repeat setting
+when compact layout makes the control ineffective. The focused regression caught
+layout-option order drift; restored Compact/Outline/Tabular in the current
+semantic read model. Exact canonical undo/redo and atomic invalid-input checks
+are additional coverage. Current commands carry revisions, so freshly read
+commands prove the original no-op while a stale descriptor is rejected explicitly.
+Original source, digest and mapping are in workbook-pivot-layout-retirement.json;
+both old cases are removed after replacement coverage passes.
+
+All 1,821 session tests / 376 files, 31 Pivot DOM tests, session/app builds, root
+checks and git diff --check pass. Logs: .tmp/pivot928-focused.log,
+.tmp/pivot928-session.log, .tmp/pivot928-dom.log, .tmp/pivot928-build.log,
+.tmp/pivot928-app-build.log and .tmp/pivot928-check.log. Bundle measurement is
+4,297,888 raw / 1,109,346 gzip, 1,396 bytes over the unchanged gzip ceiling;
+all other limits pass. Recorded in workbook-deferred-performance.md with
+.tmp/pivot928-bundle.log; no optimization or budget changes. Browser checkpoint918
+and full workspace checkpoint892 remain latest evidence at those scopes. Remaining
+Pivot cases, legacy facets and broader product/architecture/adapter acceptance
+remain open.
+
+### Increment 929 — Pivot hierarchy controls
+
+Migrated both original row/column hierarchy cases with their 20x10 sales fixtures,
+automatic new-sheet insertion and Year/Quarter descriptor moves. Preserved every
+original expanded/collapsed dimension, member label/axis/identity and command,
+text/blank/numeric output, refresh from20 to25 producing total35, stable member
+identity and collapsed settings after refresh, A5/E1 collision rejection and
+successful expansion after clearing the blocker, plus missing-member and
+wrong-axis rejection. Current semantic member read models replace the old grid
+overlay read model; renderer remains responsible for placement. Revision guards
+are explicit: stale descriptors reject, no-op uses the current revision and
+expansion retries reread after cell edits. Exact canonical history and unchanged
+workbook/history on rejected commands strengthen the original coverage. Full
+source/digest and mapping are in workbook-pivot-hierarchy-retirement.json; both
+old cases are removed.
+
+All 1,821 session tests / 377 files, session build, root checks and git diff
+--check pass. Logs: .tmp/pivot929-focused.log, .tmp/pivot929-session.log,
+.tmp/pivot929-build.log and .tmp/pivot929-check.log. The full session run includes
+the final explicit invalidPivotMember assertions. No production or performance
+change. Browser checkpoint918 and full workspace checkpoint892 remain latest
+at those scopes. Remaining Pivot cases, legacy facets and broader product,
+architecture and adapter acceptance remain open.
+
+### Increment 930 — Pivot subtotals and no-data axis items
+
+Migrated the original subtotal and filtered-out-item cases with the original
+20x10 Region/City/Sales and Region/Channel/Sales fixtures, automatic insertion,
+Online filter, exact label/value/blank output and settings. Subtotals retain
+3x6 output with East20/West30 totals. Restored West has a blank amount while
+East10, North30 and Grand Total40 remain. Repeated commands are no-ops; moving
+Region to filters clears the axis-only setting and rejects subsequent axis edits.
+Invalid subtotal mode rejects through current validation. Added exact canonical
+undo/redo and unchanged workbook/history on rejected commands. Full source,
+digest and mapping are in workbook-pivot-axis-options-retirement.json; both old
+cases are removed after replacements pass.
+
+All 1,821 session tests / 378 files pass. The build identified a missing test-side
+command discriminant guard, which is now explicit; final focused tests and session
+build pass, along with root checks and git diff --check. Logs:
+.tmp/pivot930-session.log, .tmp/pivot930-focused-final.log,
+.tmp/pivot930-build-final.log and .tmp/pivot930-check.log. No production or
+performance change. Browser checkpoint918 and full workspace checkpoint892 remain
+latest at those scopes. Remaining Pivot cases, legacy facets and broader product,
+architecture and adapter acceptance remain open.
+
+### Increment 931 — Pivot creation ownership
+
+Migrated all four original table-source, new-sheet history, existing-sheet history
+and invalid/colliding destination cases. Preserved the 20x10 sales fixture and
+A1:C3 selection, containing table label/column identities, manual source policy
+and revision1, unchanged source-range no-op, one history entry, owner/source/sheet
+removal and restoration, existing $E$1 anchor/selection and generated G2=20.
+Added exact canonical undo/redo and source selection restoration. A0, empty anchor,
+missing sheet and empty-report creation at A1 reject with no workbook, selection
+or history change; collision identifies the source as the blocker. Current command
+codes and generated IDs replace legacy envelopes/identity literals. Full original
+source, digest and mapping are in workbook-pivot-creation-retirement.json; all four
+old cases are removed after replacement coverage passes.
+
+All 1,821 session tests / 379 files, session build, root checks and git diff
+--check pass. Logs: .tmp/pivot931-focused.log, .tmp/pivot931-session.log,
+.tmp/pivot931-build.log and .tmp/pivot931-check.log. No production or performance
+change. Browser checkpoint918 and full workspace checkpoint892 remain latest at
+those scopes. Remaining Pivot cases, legacy facets and broader product,
+architecture and adapter acceptance remain open.
+
+### Increment 932 — Pivot move and duplicate ownership
+
+Migrated all four original move, duplicate and failure/no-op cases. Preserved the
+sales fixture, E6 move, A6 duplication, retained result revision1, generated values,
+destination selection, one history entry per operation, shared source and owner
+removal/restoration. Current semantic descriptors retain destination validation;
+cell/Pivot collisions and invalid anchors/sheets leave workbook/history unchanged.
+Result revision is checked in current retained results. Source edits now add their
+own session history entry rather than bypassing the session.
+
+Explicit behavior disposition: the old duplicate case copied retained value20 but
+expected redo to recapture25. The replacement requires exact redo/value20 and then
+explicit refresh/value25, preserving manual refresh semantics. This is a documented
+correction, not identical assertion parity; see the requirements disposition and
+workbook-pivot-placement-retirement.json for full original source/digest/mapping.
+All four old cases are removed after replacement coverage passes.
+
+All 1,821 session tests / 380 files, session build, root checks and git diff
+--check pass. Logs: .tmp/pivot932-focused.log, .tmp/pivot932-session.log,
+.tmp/pivot932-build.log and .tmp/pivot932-check.log. No production or performance
+change. Browser checkpoint918 and full workspace checkpoint892 remain latest at
+those scopes. Remaining Pivot cases, legacy facets and broader acceptance remain
+open.
+
+### Increment 933 — Pivot source replacement
+
+Migrated the three original source-change cases with the 20x10 sales fixture and
+reordered E1:G4 Sales/Region/Units records. Preserved field identities by name,
+source/result revision transitions, axis/measure placement, East12/120 and total
+18/180, source location, and undo values2/20. Added exact canonical undo/redo.
+Automatic refresh remains onSourceChange in both durable source and retained
+computation snapshot; changing E2 from40 to50 yields East130 automatically. These
+observable policy guarantees replace the legacy resolver spy's transient candidate
+IDs. Invalid/missing/empty sources and incompatible E1:F3 leave original source,
+results, values and history unchanged; resubmitting A1:C3 is a no-op. Current
+semantic source settings replace the legacy formatted source-label string.
+Full original source/digest and explicit mapping are archived in
+workbook-pivot-source-change-retirement.json; all three old cases are removed.
+
+All 1,821 session tests / 381 files, session build, root checks and git diff
+--check pass. Logs: .tmp/pivot933-focused.log, .tmp/pivot933-session.log,
+.tmp/pivot933-build.log and .tmp/pivot933-check.log. No production or performance
+change. Browser checkpoint918 and full workspace checkpoint892 remain latest at
+those scopes. Remaining Pivot cases, legacy facets and broader acceptance remain
+open.
+
+### Increment 934 — Pivot refresh and last-source deletion
+
+Migrated the original contextual refresh/delete and refresh-all/policy cases with
+the 20x10 sales fixture. Preserved manual result20 until explicit refresh25,
+source/result revisions2, last-source cleanup, null editor after deletion,
+undo restoration of owners/revisions/value25 and redo deletion. Invalid and
+missing-owner commands leave workbook/history unchanged. Automatic policy remains
+undoable, source edit25 refreshes, switching to manual holds25 on edit27, and
+Refresh All yields27/revision3. Current toggle descriptors replace separate legacy
+policy commands.
+
+Explicit Refresh and Refresh All are each undoable in the current session;
+the original expected no history entry. The replacement proves exact prior/refreshed
+documents across undo/redo. This intentional difference is recorded in requirements
+and workbook-pivot-refresh-delete-retirement.json with full original source/digest;
+it is not claimed as identical assertion parity. Both old cases are removed.
+
+All 1,821 session tests / 382 files, session build, root checks and git diff
+--check pass. Logs: .tmp/pivot934-focused.log, .tmp/pivot934-session.log,
+.tmp/pivot934-build.log and .tmp/pivot934-check.log. No production or performance
+change. Browser checkpoint918 and full workspace checkpoint892 remain latest at
+those scopes. Remaining Pivot cases, legacy facets and broader acceptance remain
+open.
+
+### Increment 935 — Asynchronous Pivot dispatch
+
+Migrated the original async Refresh All and retained-source field-preparation
+cases with their 20x10 sales fixture. A gated forwarding executor computes actual
+results while holding completion. Both cases prove one execution, unchanged
+workbook/history/result revision while pending, then committed completion and
+next result revision. Refresh All publishes25; removing Sales retains Units2 and
+removes the Sales projection. A forwarding preparePivotSource spy and exact
+sourceSnapshot comparison prove field editing does not recapture source. Pending
+command cleanup and exact canonical undo/redo are additional checks. Current
+asynchronous scheduling replaces incidental legacy synchronous field dispatch;
+explicit refresh history follows the increment934 disposition. Full original
+source/digest and mapping are archived in workbook-pivot-async-dispatch-retirement.json;
+both old cases are removed.
+
+All 1,821 session tests / 383 files, session build, root checks and git diff
+--check pass. Logs: .tmp/pivot935-focused.log, .tmp/pivot935-session.log,
+.tmp/pivot935-build.log and .tmp/pivot935-check.log. No production or performance
+change. Browser checkpoint918 and full workspace checkpoint892 remain latest at
+those scopes. Remaining Pivot interleavings, legacy facets and broader acceptance
+remain open.
+
+### Increment 936 — Automatic refresh cancellation and exposed ordering gap
+
+Migrated the original automatic-computation cancellation case with the 20x10 sales
+fixture. Held source25 work reports pending1, executor cancellation occurs once,
+pending clears, exact workbook/history remain unchanged and late output cannot
+publish. Current automatic refresh is atomic with the source edit, so cancellation
+also preserves original source20; this intentional difference from the legacy
+independent refresh is recorded in workbook-pivot-automatic-cancel-retirement.json
+with full original source/digest. Only this old case is removed.
+
+The adjacent field-priority reproduction exposed an open session ordering gap:
+executeBackground waits behind an unresolved foreground source transaction, so
+the field edit never reaches a second executor. The old priority case remains.
+Full reproduction and next requirements are in workbook-pivot-session-ordering-gap.json
+and the requirements ledger. Initial failed probe also hit a queued-command disposal
+rejection during cleanup; the repair must settle pending promises explicitly.
+
+All 1,821 retained session tests / 384 files, session build, root checks and git
+diff --check pass. Logs: .tmp/pivot936-session.log, .tmp/pivot936-build.log and
+.tmp/pivot936-check.log. The initial failing probe is .tmp/pivot936-focused.log;
+it is evidence of the open gap, not a passing check. No production or performance
+change. Browser checkpoint918 and full workspace checkpoint892 remain latest at
+those scopes. Resolving this ordering gap is the next product-correctness step;
+remaining legacy facets and broader acceptance are still open.
+
+### Increment 937 — Session field dispatch repair
+
+Added an explicit concurrent command-owner path for session.editPivotField.
+Submission-start ordering is separate from foreground completion ordering, allowing
+field computation during a pending automatic-source transaction. Ordinary foreground
+edits stay serialized; queued foreground edits are not bypassed, and undo/redo/clear
+remain barriers. Existing executeBackground semantics remain unchanged, including
+explicit Refresh behind automatic source edits. Initial broad use of concurrent
+dispatch failed the existing refresh-order regressions and was narrowed accordingly.
+
+Field-first publication cancels/replans obsolete source work and both edits retain
+two exact history entries. Source-first publication retains stale-owner rejection;
+a fresh field descriptor succeeds. Both completion orders and late output are
+covered, along with cancellation. The original legacy unconditional field-priority
+case remains live: dispatch starvation is repaired, but full original priority
+behavior is not claimed. No legacy case is removed in this increment.
+
+Final checks pass: 1,829 session tests / 385 files, 991 app tests / 151 files,
+session/app builds, root checks and git diff --check. Focused owner, interleaving
+and existing Refresh-order tests pass (11 cases). A full app run exposed a UI test
+race: it changed the named-range filter while the rename promise still disabled
+the containing fieldset. The test now waits for that actual enabled state;
+all original assertions remain. The final full app run passes. Logs:
+.tmp/pivot937-focused-final.log, .tmp/pivot937-session-final.log,
+.tmp/pivot937-app-verified.log, .tmp/pivot937-build-final.log,
+.tmp/pivot937-app-build-verified.log and .tmp/pivot937-check-verified.log.
+Earlier failing runs are retained as diagnostic evidence.
+
+Bundle measurement is 4,298,366 raw / 1,109,463 gzip: 1,513 bytes over the unchanged
+gzip ceiling, with all other limits passing. Recorded in the deferred-performance
+ledger from .tmp/pivot937-bundle-final.log; no optimization or budget changes.
+Browser checkpoint918 and full workspace checkpoint892 remain latest at those
+scopes. The broader priority behavior and other acceptance/retirement work remain
+open.
+
+### Increment 938 — Concurrent Pivot history capacity
+
+Migrated the original worker-backed field atomicity and concurrent history-capacity
+cases. The existing gated removeSales replacement now explicitly checks two measures
+while pending and after undo, preserving the original atomicity assertions without
+another duplicate fixture. The capacity replacement retains the original 30x14
+sales fixture, second shared-source report at G1, fifty alternating off/rowsOnly
+edits and two held off commands. It tests both original and reverse completion
+orders, unchanged state while both compute, intermediate report values, separate
+publications, pending cleanup and a capped50 history stack. Exact intermediate,
+initial and final canonical documents across two undo/redo operations and explicit
+48/2-to50/0 depths strengthen the original assertions.
+
+Full original source/digest and mappings are archived in
+workbook-pivot-history-capacity-retirement.json; both old cases are removed.
+All 1,829 session tests / 386 files, session build, root checks and git diff
+--check pass. Logs: .tmp/pivot938-focused.log, .tmp/pivot938-session.log,
+.tmp/pivot938-build.log and .tmp/pivot938-check.log. No production or performance
+change. Full app evidence remains increment937 (991/151), browser checkpoint918
+and full workspace checkpoint892 remain latest at their scopes. The original
+source-first field-priority case and broader acceptance remain open.
+
+### Increment 939 — Field cancellation and rename interleaving
+
+Migrated the original held Sales-removal cancellation and intervening rename cases
+with the 20x10 sales fixture. Cancellation reaches the executor exactly once,
+returns the current canceled rejection, clears pending state and preserves both
+measures plus exact document/history after late completion. A fresh retry succeeds
+as one entry with exact undo/redo. Current retained-owner validation safely keeps
+an independent rename and completed field edit; their two exact history entries
+restore both intermediate and original documents. A companion conflicting-definition
+case rejects stale without changing the intervening document/history.
+
+The rename result intentionally differs from legacy blanket staleComputation;
+no runtime guards were relaxed. This is documented in requirements and
+workbook-pivot-field-cancel-retirement.json with full original source/digest.
+Both old cases are removed. All 1,830 session tests / 387 files, session build,
+root checks and git diff --check pass. Logs: .tmp/pivot939-focused.log,
+.tmp/pivot939-session.log, .tmp/pivot939-build.log and .tmp/pivot939-check.log.
+No production or performance change. Full app evidence remains increment937
+(991/151), browser checkpoint918 and full workspace checkpoint892 remain latest
+at their scopes. Source-first priority and remaining acceptance are still open.
+
+### Increment 940 — Queue rapid semantic Pivot edits
+
+A per-report session queue now preserves rapid field, measure and presentation
+commands in submission order, rebasing successors only across the lane's own
+completed publications. Owned command capture and initial revision validation
+remain mandatory; external publications retain stale rejection. Undo/redo, clear,
+cancel and disposal invalidate queued successors. Existing runtime guards and
+independent-report concurrency remain intact.
+
+Migrated the original rapid Sales removal/Units average and five-command
+presentation cases with the original 20x10 sales fixture. Five replacement cases
+cover cumulative definitions, one history entry per edit, exact full-sequence
+undo/redo, cancellation, undo while pending and an external rename that permits
+the independent first edit but blocks successor rebasing. Full original source,
+digest and mappings are in workbook-pivot-queued-edits-retirement.json; the two
+legacy cases are removed.
+
+All 1,833 session tests / 388 files, 31 Pivot DOM tests, session/app builds and
+root checks pass. The DOM measure-settings test now waits for the panel to become
+interactive after each successful Apply before entering the next edit; workbook
+publication precedes the panel's pending-state cleanup. All original assertions
+remain. Evidence: .tmp/pivot940-focused.log, .tmp/pivot940-session.log,
+.tmp/pivot940-dom-verified.log, .tmp/pivot940-build.log,
+.tmp/pivot940-app-build.log and .tmp/pivot940-check.log. Earlier DOM failures
+remain diagnostic evidence.
+
+Bundle measurement is 4,299,658 raw / 1,109,891 gzip: 1,941 bytes over the unchanged
+gzip ceiling. Other limits pass, with 342 raw bytes of headroom. The deferred
+performance ledger records .tmp/pivot940-bundle.log; no optimization or budget
+change was made. Full app checkpoint937, browser checkpoint918 and full workspace
+checkpoint892 remain latest at their scopes. The source-first priority case,
+remaining legacy cleanup and broader acceptance are still open.
+
+### Increment 941 — Worker hierarchy and contextual refresh
+
+Migrated three legacy cases with their original 20x10 hierarchy/sales fixtures.
+The gated hierarchy collapse verifies the executor receives the collapsed member
+while the published definition, report and history stay unchanged; completion
+publishes one entry with exact undo/redo and the expected smaller layout and total.
+The contextual duplicate refresh retains the A6 placement and shared source, updates
+both Sales values from20 to25 and report/source revisions from1 to2, and restores
+both reports/source together through exact undo/redo. The collision fixture keeps
+the East aggregate5 and A4 blocker, exact workbook/history and no pending work.
+
+The contextual refresh history difference follows increment934: successful
+explicit refresh creates one undo entry. Normal source/blocker writes also create
+history entries instead of bypassing the session; rejected refresh creates none.
+The current pivotCollision rejection replaces the old refreshFailed wrapper.
+Full original source, digest, exact removed declarations and mapping are archived
+in workbook-pivot-contextual-refresh-retirement.json. Archive integrity and exact
+three-case removal were independently verified.
+
+After removal, all 1,833 session tests / 389 files, session build, root checks and
+git diff --check pass. Logs: .tmp/pivot941-session.log,
+.tmp/pivot941-build-final.log and .tmp/pivot941-check.log. The pre-removal run
+(.tmp/pivot941-focused.log) also passed all 1,836 tests including old and new cases.
+No production or performance changes. Latest UI evidence remains increment940's
+31 Pivot cases, full app937, browser918 and full workspace892. Remaining legacy
+cleanup, the source-first priority gap and broader acceptance stay open.
+
+### Increment 942 — Complete field-editing sequence
+
+Migrated the original 20x10 sales-fixture sequence: move Region from Rows to
+Columns, reorder Sales before Units, set Average of Sales (total25), add/remove
+Region's report filter, move Units from Values to Rows, and remove the final Sales
+measure. Current area read models preserve field membership and enabled add
+choices; current measure controls provide aggregation descriptors. The filter's
+stable id is additional current metadata; the original semantic match is retained.
+
+Every one of the seven commands creates one history entry and passes exact whole
+canonical document undo/redo. The complete sequence additionally restores every
+intermediate document in reverse and forward order. Full original source, digest,
+removed declaration and mapping are in workbook-pivot-field-sequence-retirement.json.
+The legacy declaration is removed; no production behavior changed.
+
+All 1,833 session tests / 390 files, session build, root checks and git diff --check
+pass. Evidence: .tmp/pivot942-focused-final.log, .tmp/pivot942-session.log,
+.tmp/pivot942-build.log and .tmp/pivot942-check.log. Initial replacement failure
+was an overly exact filter-object assertion that omitted its stable id; the final
+assertion preserves the original matchObject semantics. No performance work.
+Remaining field/filter/grouping migration, source-first priority and broader
+acceptance stay open. UI/browser/full-workspace evidence remains at prior scopes.
+
+### Increment 943 — Pivot sorting and reference cleanup
+
+Migrated original20x10 sales-fixture sorting and sort-rule pruning cases. Label
+descending preserves West/East; Sales ascending preserves East/West and its exact
+measure reference. Reset restores source order. A fresh identical command is
+unchanged without history; an old descriptor rejects as stale. Sorting the non-axis
+Units field or a missing measure rejects without publication. Removing Sales
+prunes its value sort; moving Region to Filters prunes its label sort. Exact
+whole-document undo/redo now covers both sort editing and reference cleanup.
+
+Full original source, digest, removed declarations and mappings are archived in
+workbook-pivot-sort-retirement.json; both legacy cases are removed. Current sort
+keys and rejection codes retain current API vocabulary. Current measure choices
+list ascending before descending, consistently with label choices, whereas the
+legacy menu reversed measure directions; both options and captions are preserved.
+This presentation difference is explicit in the archive, not hidden by matching
+only a subset. No production change was needed.
+
+All 1,833 session tests / 391 files, session build, root checks and git diff --check
+pass. Evidence: .tmp/pivot943-session.log, .tmp/pivot943-focused-final.log,
+.tmp/pivot943-build-final.log and .tmp/pivot943-check.log. The initial type build
+caught the replacement test spreading a command union into invalid-target cases;
+the final test explicitly narrows the command kind before those assertions.
+Performance optimization stays deferred; remaining legacy migration, source-first
+field priority and broader acceptance stay open.
+
+### Increment 944 — Axis member filtering
+
+Migrated the original20x10 sales fixture through current header and opened-menu
+read models. East/West retain count1 and stable keys. West selection creates only
+an axisItems filter, displays West then Grand Total, and marks the header filtered.
+A fresh identical selection is unchanged; the stale original descriptor rejects.
+Rows-to-Columns preserves West selection and filtered header; Columns-to-Filters
+leaves only the report items filter. Exact intermediate documents and full
+three-command undo/redo strengthen the original history assertions.
+
+Original source/digest, declaration and mapping are archived in
+workbook-pivot-axis-members-retirement.json; the legacy case is removed. The
+interrupted validation processes were resumed by their existing handles and all
+finished successfully: 1,833 session tests / 392 files, session build and root
+checks. Evidence: .tmp/pivot944-focused.log, .tmp/pivot944-session.log,
+.tmp/pivot944-build.log and .tmp/pivot944-check.log. No production/performance
+change. Remaining filters, legacy cleanup and broader acceptance stay open.
+
+### Increment 945 — Label filters and normalization repair
+
+Migrated the original20x10 North/Northeast/South and East/West fixtures. The spaced
+` n ` beginsWith case exposed missing current-session normalization: authored
+spaces prevented the original match. Session now stores edit.value.trim(), matching
+legacy behavior while retaining whitespace-only rejection. The replacement checks
+North/Northeast with total40, subsequent Sales descending Northeast/North, active
+header/menu filter and sort state, unchanged repeated input, clear preserving sort,
+blank/non-axis rejection and exact intermediate undo/redo. EqualsEast survives
+Rows-to-Columns and is pruned on moving to report Filters, also with exact history.
+
+Full original source/digest, both removed declarations, mapping and the production
+repair are archived in workbook-pivot-label-filter-retirement.json. Current untouched
+operator default equals (legacy contains) and invalidPivotAxisFilter vocabulary
+are explicit dispositions; all submitted operators and original results remain.
+
+All 1,833 session tests / 393 files, seven focused filter cases, three Pivot
+field-overlay DOM cases, session build, root checks and git diff --check pass.
+Evidence: .tmp/pivot945-focused-final.log, .tmp/pivot945-session.log,
+.tmp/pivot945-dom.log, .tmp/pivot945-build.log and .tmp/pivot945-check.log.
+The initial failing normalization regression remains in .tmp/pivot945-focused.log.
+No performance optimization. Remaining value/rank filters, legacy cleanup,
+source-first priority and broader acceptance remain open.
+
+### Increment 946 — Value filters and measure cleanup
+
+Migrated original20x10 North/Northeast/South and East/West fixtures. Sales>25 stores
+numeric25 and displays Northeast/South/GrandTotal130. Menu/header state reflects
+the active filter; equivalent25.0 is unchanged without history. Label contains th
+composes with the value rule and clear-all removes both. Invalid numeric text,
+missing measure and reversed between bounds reject without changing workbook or
+history. Sales>=20 survives Rows-to-Columns and is pruned when Sales is removed.
+Exact intermediate and full-sequence document undo/redo strengthens both cases.
+
+Full original source/digest, two removed declarations and mappings are archived
+in workbook-pivot-value-filter-retirement.json. Current menu/header APIs and
+invalidPivotAxisFilter vocabulary replace their legacy equivalents; fresh guarded
+descriptors preserve no-op checks. No production behavior changed.
+
+All 1,833 session tests / 394 files, session build, root checks and git diff --check
+pass. Evidence: .tmp/pivot946-focused.log, .tmp/pivot946-session.log,
+.tmp/pivot946-build.log and .tmp/pivot946-check.log. Performance optimization
+remains deferred. Rank filters, other remaining legacy migration, source-first
+priority and broader acceptance remain open.
+
+### Increment 947 — Rank filters and authoring bound repair
+
+Migrated original20x10 Top2 and Bottom1 scenarios. Top2 preserves Northeast/South/
+GrandTotal130, active header/menu state and unchanged02 normalization. Bottom1
+keeps East, survives Rows-to-Columns, prunes on Sales removal, restores on undo,
+and prunes again when the restored axis moves to report Filters. Exact intermediate
+and branched history now verifies the full documents in both directions.
+
+The original1001 rejection exposed a missing current-session upper bound. Restored
+the existing1–1000 authoring limit and verified1000 accepted plus1001, zero,
+fractional and missing-measure inputs rejected without publication/history. No
+rank computation algorithm changed; existing source-order exact-count tie coverage
+in pivot aggregate.test.ts was inspected. Current read-model draft count is a
+string while authored count remains numeric; rejection vocabulary is
+invalidPivotAxisFilter. Full original source/digest, removed declarations and
+mapping are in workbook-pivot-rank-filter-retirement.json.
+
+All 1,833 session tests / 395 files, seven focused filter tests, three Pivot field
+DOM cases, session build, root checks and git diff --check pass. Evidence:
+.tmp/pivot947-focused-final.log, .tmp/pivot947-session.log, .tmp/pivot947-dom.log,
+.tmp/pivot947-build.log and .tmp/pivot947-check.log. Initial upper-bound regression
+failure remains in .tmp/pivot947-focused.log. Performance optimization stays
+deferred; remaining field/grouping migration, source-first priority and broader
+acceptance remain open.
+
+### Increment 948 — Exact field placement and repeated instances
+
+Migrated the original20x10 sales fixtures for index-zero insertion/movement and
+independent repeated measures. Additional Sales precedes Units/originalSales;
+undo then moving originalSales to Rows produces Sales/Region with only Units in
+Values. Both create one history entry; negative index rejects unchanged. Repeated
+Sales gets a distinct stable id and Sum of Sales2 caption. Case-insensitive duplicate
+caption rejects; Sales Copy/0.00 and Count affect only the duplicate. Refresh after
+source20-to40 preserves identities and yields original40/duplicate1.
+
+Every intermediate canonical document is restored through undo/redo. Current
+source edits and explicit refresh have separate history entries, unlike legacy
+engine bypass; this follows the prior explicit-refresh disposition. Full original
+source/digest, removed declarations and mapping are archived in
+workbook-pivot-field-instances-retirement.json. Two old cases removed; no production
+change. Stable relationships replace legacy generated-ID spelling in assertions.
+
+All 1,833 session tests / 396 files, session build, root checks and git diff --check
+pass. Logs: .tmp/pivot948-focused.log, .tmp/pivot948-session.log,
+.tmp/pivot948-build.log and .tmp/pivot948-check.log. Remaining caption/calculation/
+grouping migration, source-first priority and broader acceptance remain open.
+Performance optimization remains deferred.
+
+### Increment 949 — Measure captions and atomic format validation
+
+Migrated three original20x10 sales cases: generated caption uniqueness through
+repeated measure/aggregation changes, custom caption validation/preservation, and
+atomic caption/format settings. Captions progress Average of Sales, Sum of Sales2,
+Sum of Sales3 without losing measure identity; trimmed Net Sales persists across
+Average and no-ops on equivalent input. Exact intermediate document history added.
+
+The original oversized-format case exposed missing current validation. Session
+now trims patterns and rejects normalized length above255 before publishing either
+caption or format. Blank/null clears the override; undefined keeps current partial
+patch semantics. The panel maps invalidPivotMeasureFormat to the existing localized
+message, with a workspace DOM regression proving no caption/history publication.
+Full original source/digest and mappings are archived in
+workbook-pivot-measure-settings-retirement.json; all three old cases removed.
+
+All 1,833 session tests / 397 files, 11 focused measure cases, 32 Pivot workspace
+DOM cases, session/app builds, root checks and git diff --check pass. Logs:
+.tmp/pivot949-focused-final.log, .tmp/pivot949-session.log,
+.tmp/pivot949-dom-final.log, .tmp/pivot949-build.log,
+.tmp/pivot949-app-build.log and .tmp/pivot949-check.log. Initial regression and
+UI-test selector failures are retained in their original logs.
+
+Bundle measurement is4,299,821 raw/1,109,936 gzip,1,986 bytes over the unchanged
+gzip ceiling; other limits pass with179 raw bytes headroom. Deferred-performance
+ledger updated from .tmp/pivot949-bundle.log; no optimization or budget change.
+Remaining calculations/grouping migration, source-first priority and broader
+acceptance stay open.
+
+### Increment 950 — Repeated-measure percentage calculations
+
+Migrated the original20x10 East2/20 West3/30 fixture through all five percentage
+modes on a duplicate Sales measure. GrandTotal and ColumnTotal preserve.4/.6/1;
+RowTotal preserves1/1/1; ParentRow preserves.4/.6; ParentColumn preserves1/1.
+The original Sales value remains20. Authored captions/calculation definitions and
+absence of explicit format match; generated cells expose the automatic0.00% format.
+Every edit creates one history entry. Exact intermediate canonical documents,
+calculated values on undo/redo and duplicate creation restoration are now checked.
+
+Full original source/digest, removed declaration and mapping are archived in
+workbook-pivot-percent-retirement.json. Current explicitnull clears an override;
+effective automatic format comes from generated cells rather than legacy settings
+commands. No production change. All 1,833 session tests / 398 files, session build,
+root checks and git diff --check pass. Logs: .tmp/pivot950-focused.log,
+.tmp/pivot950-session.log, .tmp/pivot950-build.log and .tmp/pivot950-check.log.
+Base-field calculations, grouping, remaining legacy cleanup, source-first priority
+and broader acceptance stay open. Performance optimization remains deferred.
+
+### Increment 951 — Base-field differences, totals and ranks
+
+Migrated the original20x10 sales fixture through all seven base-field calculation
+steps: previous difference null/10/null, explicitEast0/10, percentage difference
+null/.5/null, running20/50/50, percentage running.4/1/1, ascendingrank1/2/null,
+and descendingrank2/1/null. Region and East/West read models, explicit East command,
+selected relative/explicit item, caption, calculation and automatic format are
+checked. Original Sales remains20. Exact intermediate canonical document history
+and every expected calculated value now survive full undo/redo.
+
+Current opened controls enumerate members only when the selected mode needs a base
+item; normal/running/rank modes omit the legacy irrelevant previous selection.
+Difference-mode item choices remain covered. Full original source/digest,
+declaration and mapping are in workbook-pivot-base-calculation-retirement.json;
+the legacy case is removed. No production change.
+
+All 1,833 session tests / 399 files, session build, root checks and git diff --check
+pass. Logs: .tmp/pivot951-focused.log, .tmp/pivot951-session.log,
+.tmp/pivot951-build.log and .tmp/pivot951-check.log. Formula-backed dates,
+grouping, remaining legacy cleanup, source-first priority and broader acceptance
+remain open. Performance optimization stays deferred.
+
+### Increment 952 — Formula-backed date source semantics
+
+Migrated the original20x10 six-column fixture with A2=F2/A3=F3, raw ISO dates,
+yyyy-mm-dd formatting, ymd setting and A1:E3 selection excluding RawDate. Source
+cells retain formula provenance; insertion fields retain date/text/text/number/
+number kinds. Automatic Values contains only Units/Sales, generated date labels
+retain temporal/date provenance, and moving Date to report Filters exposes the
+original2026-01-01/02 labels with count1. Exact creation/move documents now survive
+full undo/redo. Current kind-based suitability replaces legacy isNumeric/defaultAreas
+metadata without changing placement.
+
+Full original source/digest and mapping are archived in
+workbook-pivot-formula-dates-retirement.json; the legacy case is removed. No
+production change. All 1,833 session tests / 400 files, session build, root checks
+and git diff --check pass. Logs: .tmp/pivot952-focused.log,
+.tmp/pivot952-session.log, .tmp/pivot952-build.log and .tmp/pivot952-check.log.
+Grouping, remaining legacy cleanup, source-first priority and broader acceptance
+stay open. Performance optimization remains deferred.
+
+### Increment 953 — Numeric interval grouping
+
+Migrated the original20x10 eight-record Amount/Sales fixture. Opened controls
+preserve defaults -5/35/5; explicit0/30/10 yields <0,0–<10,10–<20,20–30,>30
+with exact numeric rule and AmountGroups metadata. Effective grouped sort and
+calculation targets are verified. RunningTotal uses the grouped field; reversed
+bounds reject unchanged. Difference from the explicit zero bucket is cleared when
+grouping is removed. Exact intermediate and branched document undo/redo added.
+
+Defaults and base members come from the current opened read models; selecting
+Difference before its base item introduces an explicit intermediate command, which
+is included in exact history checks. Full original source/digest, removed case and
+mapping are archived in workbook-pivot-numeric-interval-retirement.json.
+No production change. All 1,833 session tests / 401 files, session build, root
+checks and git diff --check pass. Logs: .tmp/pivot953-focused.log,
+.tmp/pivot953-session.log, .tmp/pivot953-build.log and .tmp/pivot953-check.log.
+Other grouping, remaining legacy cleanup, source-first priority and broader
+acceptance stay open. Performance optimization remains deferred.
+
+### Increment 954 — Preserve unrelated grouped-axis features
+
+Migrated the original20x10 sales fixture: Units numeric grouping0/5/1 with effective
+label-descending sort, automatic subtotal, show-items-with-no-data, label contains2
+and Sales running total. Removing Region preserves the exact grouping and each
+associated rule/calculation. The replacement also verifies current control snapshots,
+one removal history entry and exact whole-document undo/redo.
+
+Full original source/digest, removed case and mapping are archived in
+workbook-pivot-grouped-axis-retirement.json. Removed the newly unused legacy
+getPivotNumericGroupingFieldId import after the build identified it. No production
+change. All 1,833 session tests / 402 files, final session build, root checks and
+git diff --check pass. Logs: .tmp/pivot954-focused.log,
+.tmp/pivot954-session.log, .tmp/pivot954-build-final.log and
+.tmp/pivot954-check.log. Manual/date grouping, remaining legacy cleanup,
+source-first priority and broader acceptance stay open. Performance optimization
+remains deferred.
+
+### Increment 955 — Grid-selected manual grouping
+
+Migrated the original20x10 East10/North20/South30/West40 fixture through public
+context-menu grouping commands. Selecting East/North creates Group1 with total30;
+axis filtering selects its stable group value, clear restores members. Unchanged
+rename no-ops, West conflicts reject, and Territories/Atlantic renaming preserves
+member identity/value. DifferenceFrom Atlantic then grid-selected Ungroup removes
+the grouping and dependent calculation and restores all four original members.
+Exact every-intermediate document undo/redo added, including the explicit current
+Difference-mode command before selecting its base item.
+
+Full original source/digest, mapping and removed declarations/imports are archived
+in workbook-pivot-selected-group-retirement.json. Initial replacement attempted a
+nonexported helper; final coverage uses the public context-menu read model directly.
+No production change. All 1,833 session tests / 403 files, session build, root checks
+and git diff --check pass. Logs: .tmp/pivot955-focused-final.log,
+.tmp/pivot955-session.log, .tmp/pivot955-build.log and .tmp/pivot955-check.log.
+Date grouping, remaining legacy cleanup, source-first priority and broader
+acceptance remain open. Performance optimization stays deferred.
+
+### Increment 956 — Calendar grouping and effective base fields
+
+Migrated the original20x10 numeric-date-serial fixture for2024 January/March and
+2025 January/April. Preserved initial preset levels/order, yearsQuartersMonths
+rule, derived Years/Quarters/Months fields and exact year/quarter trees. Composite
+source Date has no axis-sort model; effective calendar levels are calculation base
+fields. Sales grouping rejects without mutation. Selecting January as difference
+base, clearing grouping, regrouping and moving Date to Filters preserve original
+cleanup rules. Exact every-intermediate document undo/redo added.
+
+Full original source/digest, removed declaration/imports and mapping are in
+workbook-pivot-calendar-retirement.json. Current opened controls add a Difference/
+month command before January enumeration; that intermediate state is included in
+history. Removed unused legacy date imports. No production change. All 1,833
+session tests / 404 files, session build, root checks and git diff --check pass.
+Logs: .tmp/pivot956-focused.log, .tmp/pivot956-session.log,
+.tmp/pivot956-build.log and .tmp/pivot956-check.log. Remaining legacy read models,
+selection/creation cases, source-first priority and broader acceptance remain open.
+Performance optimization stays deferred.
+
+### Increment 957 — Retained filter schema labels
+
+Migrated the original20x10 sales fixture with a Region report filter. Renaming the
+source header to Area leaves field-list, grid-header and opened-menu labels at
+Region until explicit refresh; then all become Area with unchanged East/West members
+and field identity. A forwarding spy on actual preparePivotSource proves these
+reads do not prepare source data while refresh does. Exact source-write/refresh
+undo/redo restores both schemas and all canonical document state.
+
+Full original source/digest, removed declaration and mapping are archived in
+workbook-pivot-retained-label-retirement.json. The original multi-window grid case
+remains live: its responsibilities now span session and renderer and require their
+own coverage. No production change. All 1,833 session tests / 405 files, session
+build, root checks and git diff --check pass. Logs: .tmp/pivot957-focused.log,
+.tmp/pivot957-session.log, .tmp/pivot957-build.log and .tmp/pivot957-check.log.
+Remaining legacy cases, source-first priority and broader acceptance stay open.
+Performance optimization remains deferred.
+
+### Increment 958 — Small destination insertion
+
+Migrated the original 3x3 Region/Units/Sales fixture through the current public
+Pivot insertion API. The report occupies A1:C4, the source remains exactly 3x3,
+and the destination expands to exactly 4x3. Generated totals are 5 units and 50
+sales. One undo/redo step restores the exact canonical document, active sheet and
+selection, including removal/recreation of the destination.
+
+Full original source, digest, removed declaration and mapping are archived in
+workbook-pivot-small-sheet-retirement.json. No production change. The legacy
+multi-window case remains live: current frame construction paints each pane
+independently, so global deduplication cannot be claimed from per-window tests.
+All 1,833 session tests / 406 files, session build, root checks and diff whitespace
+checks pass. Evidence: .tmp/pivot958-focused.log, .tmp/pivot958-session.log,
+.tmp/pivot958-build.log and .tmp/pivot958-check.log. Remaining legacy cases,
+source-first priority and broader acceptance remain open. Performance stays
+deferred.
+
+### Increment 959 — Generated-cell ownership
+
+Migrated the original 20x10 sales fixture and row-field header ownership case.
+Current published data are immutable rather than mutable defensive clones. Runtime
+write attempts against report anchor, generated layout offset, field identity and
+field-ID array, cell style, session bounds and displayed value all fail. Repeated
+reads, canonical document and history remain unchanged. Moving the report also
+proves captured reads stay stable; exact document undo/redo restores each state.
+
+Full original source/digest, removed declaration and the immutable-data disposition
+are in workbook-pivot-cell-ownership-retirement.json. No production change. All
+1,833 session tests / 407 files, session build, root checks and diff whitespace
+checks pass. Evidence: .tmp/pivot959-focused.log, .tmp/pivot959-session.log,
+.tmp/pivot959-build.log and .tmp/pivot959-check.log. The first focused test draft
+looked for a layout header in aggregation result cells; the corrected test uses
+the public document's retained layout. Remaining legacy cases, source-first
+refresh priority and broader acceptance stay open. Performance remains deferred.
+
+### Increment 960 — Preserve definition edits after automatic value refresh
+
+Reproduced source-first failure without the fresh-command retry used by increment
+937. The pending field command rejected after the automatic source update won.
+The runtime now prepares definition commands again against an advanced automatic
+capture when source configuration, source schema and authored definition remain
+unchanged. It never publishes the previous candidate. Manual refresh and schema,
+source, definition or locale conflicts retain their stale-command protection.
+
+The original source-first session fixture now commits both operations without a
+retry, with exact document undo/redo. Runtime cases check new source values and
+computed totals, schema-name/type rejection without publication, save/load and
+exact history. Existing manual/conflicting-definition tests continue to pass.
+The four affected parity mappings were reviewed: assertion bodies and history
+helper are unchanged; the optional setup refresh policy defaults to manual.
+
+All 3,893 runtime tests / 806 files, 1,833 session tests / 407 files, 32 Pivot UI
+tests, runtime/session builds, root checks and diff whitespace checks pass.
+Evidence and source fingerprints: workbook-pivot-source-first-repair.json.
+The legacy immediate-cancellation case remains live. Immediate priority and queued
+successors across external source publication are not proven by this repair.
+Broader acceptance and cleanup remain open; performance optimization is deferred.
+
+### Increment 961 — Queue overlap boundary and compiled-browser checkpoint
+
+Added a gated source-first overlap test with two rapid report edits. The source
+write and already-running compatible field edit both commit. The queued successor
+returns staleRevision without changing the document/history, preserving the
+queue's existing own-commit-only rebase contract across external publication. A
+fresh retry succeeds; undo/redo restores each of all three intermediate documents.
+Transparent replay across external publications is not implemented or claimed.
+
+All 1,834 session tests / 407 files, app/session builds and root checks pass.
+The full compiled Bun.WebView release suite passes 194 tests / 12 groups / 3,055
+assertions without retries, using ephemeral browser storage. All 3,626 source,
+configuration and test files have an unchanged digest across the build and run.
+Evidence: workbook-browser-acceptance-961.json, .tmp/pivot961-focused.log and the
+logs referenced by that checkpoint. No production change or performance work.
+Three test suites still instantiate the legacy session; eight PivotTable cases
+remain live. Immediate-cancellation priority and final cleanup/acceptance stay open.
+
+### Increment 962 — Invalid Pivot insertion
+
+Migrated the original 20x10 sales fixture's invalid placement, disjoint selection
+and empty-workbook checks to the current insertion API. Every rejected request
+preserves workbook identity, canonical document, selection and history; no source,
+report or destination remains. A later valid insertion receives pivot-1,
+pivot-source-1 and sheet-2, proving rejected requests consumed no identities,
+and exact undo/redo restores the creation in one step.
+
+The disabled read model exposes invalidSelection/emptySource; submit intentionally
+returns generic invalidPivotInsertion. That API disposition and the full original
+source/digest are in workbook-pivot-invalid-insertion-retirement.json. No production
+change. All 1,834 session tests / 408 files, session build, root checks and diff
+whitespace checks pass. Logs: .tmp/pivot962-focused.log, .tmp/pivot962-session.log,
+.tmp/pivot962-build.log and .tmp/pivot962-check.log. Seven original PivotTable cases
+remain live, along with slicer/timeline suites and broader final acceptance.
+Performance optimization remains deferred.
+
+### Increment 963 — Semantic Pivot selection
+
+Migrated the original 20x10 sales selection and 30x10 hierarchical layout-change
+fixtures. Exact tabular labels, values and report ranges are preserved, as are the
+compact hierarchy's disjoint value ranges and full report range. Selection keeps
+workbook identity and history unchanged; navigation removes selection controls.
+Layout undo/redo restores exact documents.
+
+Current descriptors intentionally carry expectedRevision, unlike the legacy
+stored commands. After changing layout, stale descriptors reject without changing
+session state; freshly read descriptors select the original expected compact
+ranges. The active cell is A1 during stale assertions, so rejection cannot merely
+be attributed to leaving the report. This preserves the established current API
+contract from workbook-pivot-selection.test.ts rather than weakening its stale
+or navigation guards. Full original source/digest, two removed declarations and
+this disposition are in workbook-pivot-selection-retirement.json.
+
+No production change. All 1,834 session tests / 409 files, session build, root
+checks and diff whitespace checks pass. Logs: .tmp/pivot963-focused.log (initial
+focused run; final strengthened assertions also pass in the full suite),
+.tmp/pivot963-session.log, .tmp/pivot963-build.log and .tmp/pivot963-check.log.
+Five original PivotTable cases, slicer/timeline cleanup and broader final
+acceptance remain open. Performance optimization stays deferred.
+
+### Increment 964 — Empty report insertion
+
+Migrated the original 20x10 Region/Units/Sales range fixture and complete empty
+report read-model contract. Preview source range, destination availability and
+field kinds are preserved. New-sheet activation selects the blank A1 report;
+all field areas remain empty, edit commands remain available, grand-total options
+are exposed, and generated layout/value/style have the expected blank semantics.
+There are no header/filter controls. Leaving the report removes contextual read
+models; exact undo/redo restores the whole insertion in one history step.
+
+Full original source/digest, removed test and its unused cellValue helper are in
+workbook-pivot-empty-insertion-retirement.json. The mapping documents current IDs,
+source-label syntax, explicit empty placement and split semantic read APIs.
+No production change. All 1,834 session tests / 410 files, session build, root
+checks and diff whitespace checks pass. Logs: .tmp/pivot964-focused.log,
+.tmp/pivot964-session.log, .tmp/pivot964-build.log and .tmp/pivot964-check.log.
+Four original PivotTable cases remain, plus slicer/timeline cleanup and final
+acceptance. Performance optimization remains deferred.
+
+### Increment 965 — Field rejection and report-filter members
+
+Migrated two original cases together. Unknown command, missing report/item and
+malformed field/area edits reject without changing workbook identity, canonical
+document, selection or history. Added a real stale-command replay check after a
+valid edit, followed by exact undo/redo.
+
+The original extra-East sales fixture retains East count 2 / West count 1, selected
+East total 60, included-record counts, active headers, clear, invalid member
+rejection and exact document history. Immutable filter targets replace mutable
+clones. Header reads do not prepare sources. Existing DOM coverage verifies
+host-owned open/close/cancel and restoration; a new DOM case proves staged empty
+selection applies once and undo/redo restores exact documents. Selecting none is
+an existing intentional current behavior, replacing the legacy rejection of empty
+selection; it is not claimed as identical behavior.
+
+Full original source/digest, removed declarations/import and API dispositions are
+in workbook-pivot-invalid-and-filter-retirement.json. No production change. All
+1,834 session tests / 412 files, five report-filter DOM tests, session/app builds,
+root checks and diff whitespace checks pass. Logs: .tmp/pivot965-focused.log,
+.tmp/pivot965-members.log, .tmp/pivot965-session.log, .tmp/pivot965-app-final.log,
+.tmp/pivot965-build.log, .tmp/pivot965-app-build.log and .tmp/pivot965-check.log.
+Two original PivotTable cases remain: immediate refresh priority and overlapping
+grid windows. Slicer/timeline retirement and broader final acceptance stay open.
+Performance optimization remains deferred.
+
+### Increment 966 — Window reads and pane clipping
+
+Mapped the original overlapping B2:C2 / C2 reads to the current single-window
+semantic and canvas APIs using the original 20x10 sales fixture. Exact coordinates,
+values 2/20, absent field controls, A1:C4 report bounds and no source preparation
+are verified. A real frozen-pane frame also verifies B2 in frozen columns and C2
+in the body, with complete report outline bounds and unchanged workbook/history.
+
+The old global union/deduplication API has no current counterpart. Pane inputs
+intentionally include overscan: the initial test exposed an extra B2 body entry.
+Final assertions prove that entry ends exactly at the body clip start, while the
+frozen pane contains B2 once and ends before C2. Pane clips meet without overlap.
+Existing grid-viewport-canvas tests verify that painting applies those pane clips.
+No test-side deduplicated union or claim of global list deduplication is used.
+This API disposition, original source/digest and probe log are archived in
+workbook-pivot-window-retirement.json.
+
+No production change. All 397 renderer tests / 89 files, 1,833 session tests / 412
+files, renderer/session builds, root checks and diff whitespace checks pass.
+Logs: .tmp/pivot966-focused-final.log, .tmp/pivot966-renderer.log,
+.tmp/pivot966-session.log, .tmp/pivot966-renderer-build.log,
+.tmp/pivot966-session-build.log and .tmp/pivot966-check.log. Only the original
+immediate-refresh-priority case remains in the legacy PivotTable suite. Broader
+retirement and acceptance remain open; performance optimization stays deferred.
+
+### Increment 967 — Final PivotTable suite retirement
+
+Strengthened both field-first and source-first overlap cases to observe every
+published workbook: exactly two versions, each with coherent source input,
+retained capture, authored definition and projected values. Both commands commit
+without retry; late old output causes no publication. Added cancellation while
+both commands are suspended: both computations cancel, both outcomes reject, and
+neither document nor history changes even when both host results arrive late.
+
+Retired the last legacy PivotTable case and deleted its exhausted suite/private
+harness. The full source and scheduling disposition are archived in
+workbook-pivot-priority-retirement.json. Legacy synchronous worker preemption is
+replaced by the current atomic source-write publication contract, consistent with
+the rewrite's explicit atomic-edit scheduling differences. Optional earlier
+preemption is deferred performance work, not an unverified data-integrity claim.
+No production change this increment; the source-first repair remains increment 960.
+
+All five focused concurrency cases and all 1,833 session tests / 411 files,
+session build, root checks and diff whitespace checks pass. Logs:
+.tmp/pivot967-focused.log, .tmp/pivot967-session.log, .tmp/pivot967-build.log and
+.tmp/pivot967-check.log. Two suites still construct the legacy session: slicers
+and timelines, with 11 remaining cases. Their production dependencies and final
+architecture/adapter acceptance remain open. Performance optimization is deferred.
+
+### Increment 968 — Timeline suite retirement
+
+Migrated the complete legacy timeline suite using its original 30x14 fixture,
+four numeric dates across 2024/2025, Product grouping, formatted date source and
+A9 report. Only Date offers timeline insertion. Four initially selected monthly
+buckets retain count 1; April selection totals 30, extending to January 2025 totals
+70, and switching to year preserves the filter. Exact document undo/redo now
+covers insertion and each of the three edits, and captured reads remain stable.
+
+The old suite/private fixture is removed and archived with source digest and API
+mapping in workbook-timeline-session-retirement.json. The current insertion
+model omits source kind, so the test checks it through retained schema instead;
+object geometry is explicitly supplied from the suggested cell. No production
+change. All 1,833 session tests / 411 files, session build, root checks and diff
+whitespace checks pass. Logs: .tmp/pivot968-focused-final.log,
+.tmp/pivot968-session.log, .tmp/pivot968-build.log and .tmp/pivot968-check.log.
+Only the ten-case legacy slicer suite still constructs SpreadsheetSession. Its
+shared-report concurrency, errors, cancellation and connection contracts must be
+mapped before deleting the remaining legacy facets. Broader final acceptance
+remains open. Performance optimization stays deferred.
+
+### Increment 969 — Slicer insertion, formatting and connections
+
+Migrated three original cases using the 30x12 Region/Product/Sales fixture and
+A9 report. Preserved C9 insertion suggestion, source field kinds, Region member
+keys/counts, selection/contextual editor, toggle-East-to-West filtering and exact
+insertion/filter history. Refreshed source currency format retains $1,234.50.
+The connection fixture retains compatible A17 and separate-source A23 reports:
+connect sibling, filter both, disconnect original and restore every intermediate
+document. Forged incompatible connections reject without changing history/state.
+
+Current connection UI omits incompatible reports rather than showing disabled
+entries. Current toggle descriptors carry intent rather than a precomputed list,
+and selected-object editor state is distinct from explicit object reads. These
+API differences, original source/digest and removed declarations are archived in
+workbook-slicer-basics-retirement.json. No production change. All three focused
+cases and all 1,833 session tests / 412 files, session build, root checks and diff
+whitespace checks pass. Logs: .tmp/pivot969-focused.log, .tmp/pivot969-session.log,
+.tmp/pivot969-build.log and .tmp/pivot969-check.log. Seven async legacy slicer cases
+remain; remaining production retirement and final acceptance are still open.
+Performance optimization stays deferred.
+
+### Increment 970 — Slicer command feedback and failure retirement
+
+Current slicer selection commands returned failures globally but exposed no
+initiating-object pending/error read model. Added transient session-owned feedback
+for slicer selection and timeline range commands. The renderer passes the read
+model through; React displays filtering status, aria-busy and the originating
+error. Captured reads remain immutable. Retry clears the previous error; older
+completions cannot replace newer feedback, and deletion/restoration, cancellation
+and disposal cannot attach late feedback to an object.
+
+Replaced two legacy async cases using the original 30x12 fixture and A9 report.
+Worker failure preserves workbook/history, retry commits East filtering with exact
+undo/redo, and a locale change rejects the stale result without altering the newer
+workbook/history or attributing failure to a sibling slicer. Six current session
+cases include lifecycle and out-of-order feedback guards. DOM coverage proves
+error placement, remount persistence and retry. Original source, digest, removed
+cases and outcome-code mapping are archived in workbook-slicer-feedback-retirement.json.
+The new pending count describes commands initiated by that object; it does not
+claim shared-report locking. Five legacy slicer cases remain for shared-owner
+coordination, refresh attribution and undo cancellation. Broader retirement and
+final acceptance remain open. Performance optimization stays deferred.
+
+Validation: all 1,837 session tests / 413 files, 994 app tests / 151 files and
+397 renderer tests / 89 files pass. Session/renderer type builds, app production
+build, root checks and diff whitespace checks pass. Logs: .tmp/pivot970-session.log,
+.tmp/pivot970-app.log, .tmp/pivot970-renderer.log, .tmp/pivot970-session-build.log,
+.tmp/pivot970-renderer-build.log, .tmp/pivot970-build.log and .tmp/pivot970-check.log.
+The compiled browser checkpoint remains increment 961 and predates this repair;
+DOM validation here is not a claim of a new compiled-browser acceptance run.
+
+### Increment 971 — Shared-source slicer command ordering
+
+The three original coordination fixtures exposed concurrent starts for selections
+sharing a report, a selection behind explicit refresh, and a sibling selection
+behind shared-source refresh. Added a session-owned source queue for slicer and
+timeline selections plus explicit Refresh/Refresh All commands. Shared sources
+reserve submission order; independent sources may start concurrently. Captured
+revision descriptors advance only across this queue's contiguous completed
+commits. An unrelated publication still rejects a queued descriptor as stale.
+Undo/redo, cancellation, history clearing and disposal cancel queued work.
+
+Slicer isBusy now describes shared-source session work while pendingCommandCount
+and lastError remain attributed to the initiating object. React renders the busy
+read model for affected siblings without copying errors to them. The previous
+feedback-order test now uses a stale descriptor rejected at admission while the
+older valid selection is suspended, preserving the older-completion guard under
+the new serialization contract.
+
+Seven coordination tests cover original selection/refresh/shared-refresh cases,
+external-edit rejection, cancellation, independent sources and Refresh All.
+They verify both filters and numeric results, unchanged pending publications,
+shared-source result revisions and exact two-command undo/redo. The existing
+calculation cache reuses identical sibling calculations; both reports refresh
+atomically with one worker request. This differs from the old two-request fixture
+without changing the required publication. Original source, digest, removed cases
+and this disposition are archived in workbook-slicer-coordination-retirement.json.
+Two legacy slicer cases remain: undo removing an initiating object and unrelated
+refresh attribution. Broader retirement/final acceptance remain open. Performance
+optimization stays deferred; no targets or computation budgets were relaxed.
+
+Broad validation found unnecessary queue notifications when no slicer used the
+pending sources. Session busy snapshots now include only sources used by slicers;
+all four original synchronous refresh notification/identity assertions pass
+unchanged. If object enumeration hits its read limit, busy metadata conservatively
+retains the pending source IDs without changing command budgets or admission.
+The first app run also exposed two existing asynchronous test races: a shortcut
+reopened the hyperlink dialog before Save had closed it, and Replace asserted its
+completion message immediately after the click. Those assertions now wait for the
+actual dialog close/message, without fixed delays or weaker content assertions.
+
+Final validation: 1,841 session tests / 414 files and 994 app tests / 151 files
+pass. The final hyperlink test additionally waits for Save to close before its
+cell assertion; all 11 file/UI tests pass after that ordering refinement.
+Session type build, app production build, root checks and diff whitespace checks
+pass. Logs: .tmp/pivot971-session-final.log, .tmp/pivot971-app-final.log,
+.tmp/pivot971-files-final2.log, .tmp/pivot971-regression.log,
+.tmp/pivot971-session-build-final.log, .tmp/pivot971-build-final.log and
+.tmp/pivot971-check-final.log. Earlier failing logs are retained as evidence of
+the discovered issues. This is not a new compiled-browser acceptance checkpoint.
+
+### Increment 972 — Final legacy slicer suite and unused test helpers
+
+Replaced the final two legacy slicer cases with the original 30x12 source, A9
+Product/Sales report and Region slicer. Undo during East filtering restores the
+exact pre-insertion document and removes the initiating object; a queued West
+successor also cancels without starting another worker. Late output cannot
+publish, and redo restores the exact unfiltered insertion. Raw workbook refresh
+failure preserves workbook/history and never acquires slicer busy/error feedback.
+Current undo uses explicit rejected/canceled outcomes rather than the old nested
+staleComputation outcome. No production change.
+
+The exhausted pivot-slicer-session.test.ts and its private engine/session fixture
+are removed and archived in workbook-slicer-final-retirement.json. No repository
+code now constructs SpreadsheetSession. Removed unused engine/session projection,
+annotation and history helpers from range-mutation-metamorphic.ts; retained seed,
+thread-fixture, generator and label declarations are byte-identical. Their seven
+current consumers pass all 46 tests. Original helper source/digest and removal
+rationale are archived in workbook-range-helper-cleanup.json.
+
+Recorded literal import/export dependencies for eight remaining legacy session
+roots in workbook-legacy-session-dependencies-972.json. SpreadsheetSession itself
+has only its public barrel export left; facets still expose types used by other
+helpers and three named public consumers. This inventory is a starting point for
+production removal, not proof that all transitive helpers or barrel exports are
+unused. Production retirement and broader final acceptance remain open.
+Performance optimization stays deferred.
+
+Validation: all 1,842 session tests / 414 files pass, as do the 46 focused helper
+consumer tests, session type build, root checks and diff whitespace checks.
+Logs: .tmp/pivot972-focused.log, .tmp/pivot972-session.log,
+.tmp/pivot972-helper.log, .tmp/pivot972-build-final.log and
+.tmp/pivot972-check-final.log. The app/browser acceptance scope is unchanged;
+this increment changes tests, removes unused test-helper code and records the
+remaining production dependency inventory.
+
+### Increment 973 — Remove the legacy session composition and unused facets
+
+Removed SpreadsheetSession, its selection/sheet facets and legacy history after
+inventory 972 and a repeated symbol/import search showed no live construction or
+consumer beyond their own composition and barrel exports. Removed those unused
+public exports. The full original working-tree sources and digests are archived
+in workbook-legacy-session-root-removal.json. Existing negative import mocks still
+work with the absent module; focused current tests verify that removal.
+
+Removed SheetObjectSessionFacet and its private mutation, timeline and command
+implementation. Fourteen command/read-model type declarations are preserved
+byte-for-byte in legacy-sheet-object-read-models.ts for remaining renderer/UI
+consumers; imports are type-only and the public barrel points to this compatibility
+module. Unused context/state/session API types are removed. Source, digest and
+retained declarations are archived in workbook-sheet-object-facet-removal.json.
+Five old files containing 2,203 lines are replaced by 211 lines of compatibility
+types, a net removal of 1,992 lines before barrel changes.
+
+The PivotTable facet and its source-lifecycle/drill-through helpers still depend
+on legacy context types; these require their own dependency review. Legacy chart
+conversion also has focused tests and remains pending. No current spreadsheet
+behavior was changed or performance optimization attempted. Broader production
+retirement and final acceptance remain open.
+
+Validation: all 1,842 session tests / 414 files, 397 renderer tests / 89 files and
+994 app tests / 151 files pass. Session and renderer type builds, app production
+build, root checks and diff whitespace checks pass. Archive checks prove each
+removed source digest and byte-identical retained type declarations. Logs:
+.tmp/pivot973-session.log, .tmp/pivot973-renderer.log, .tmp/pivot973-app.log,
+.tmp/pivot973-session-build.log, .tmp/pivot973-renderer-build.log,
+.tmp/pivot973-build-final.log and .tmp/pivot973-check.log. Compiled-browser
+acceptance remains a separate outstanding checkpoint after product cleanup.
+
+### Increment 974 — Remove the legacy PivotTable facet and its executable helpers
+
+Removed the unused PivotTableSessionFacet together with the old command
+validation, source lifecycle, drill-through dispatch, command queue and session
+kernel. Repository import/symbol review showed that this executable group had no
+remaining consumers after composition removal 973. Their full working-tree
+sources and digests are archived in workbook-pivot-facet-removal.json.
+
+Preserved 52 exported command/read-model declaration bodies byte-for-byte in
+legacy-pivot-table-read-models.ts, with type-only imports and the selection-target
+type re-export. Rewired the public barrel and three remaining read-model helpers'
+type imports; removed the unused facet API/context/state types. Six files totaling
+5,414 lines are replaced by 804 compatibility-type lines (4,610 lines removed
+before importer changes). No current WorkbookSession commands were changed.
+
+Remaining legacy read-model helpers and chart conversion still need their own
+consumer/test review. This removal does not claim completion of all architecture,
+adapter or final acceptance gates. Performance optimization stays deferred.
+
+Package validation passes all 1,842 session tests / 414 files, 397 renderer tests /
+89 files, session/renderer type builds, app build and root checks. The initial full
+app pass had one five-second PivotTable test timeout while type builds were also
+running. A complete rerun without concurrent builds passes all 994 app tests /
+151 files; no test timeout or assertion was changed. The first failure remains in
+.tmp/pivot974-app.log, and the successful full rerun is .tmp/pivot974-app-final.log.
+This timing observation is not proof of a root cause or a performance guarantee.
+Other logs: .tmp/pivot974-session.log, .tmp/pivot974-renderer.log,
+.tmp/pivot974-session-build.log, .tmp/pivot974-renderer-build.log,
+.tmp/pivot974-build.log and .tmp/pivot974-check.log.
+
+Fresh compiled-browser acceptance passes 194 tests / 3,055 assertions across all
+12 release groups, with zero failures and zero retries. Source fingerprint before
+build and after browser completion matches across 3,627 source/config files:
+5ec9b4f4d84315167be7564ad2e4da309516540d8cd3238b63c28b2fba66ca89.
+The complete checkpoint and prior app-timeout disclosure are recorded in
+workbook-browser-acceptance-974.json. Logs: .tmp/release974-build.log and
+.tmp/release974-browser.log. This updates browser acceptance through the slicer
+repairs and removals without claiming exhaustive adapter/full-workspace/final
+architecture completion. No performance benchmarks were run.
+
+### Increment 975 — Remove orphaned PivotTable derivation helpers
+
+Removed the five legacy manual-grouping, axis/filter/grid read-model and selection
+modules after repository imports showed no executable consumer outside the closed
+helper group. Their public barrel consumers were type-only. Moved the 14 required
+exported type declarations unchanged into legacy-pivot-table-read-models.ts and
+rewired the public type exports. Both those declarations and the prior 52 were
+verified byte-for-byte against their archived sources, leaving one explicit
+compatibility module with no executable derivation.
+
+The five old modules contained 1,531 lines; consolidating the required types adds
+131 lines to the compatibility module, a net removal of 1,400 lines. Full original
+sources, digests, previous compatibility/barrel sources and the consumer-review
+basis are archived in workbook-pivot-helper-removal.json. No current session or
+renderer behavior changed, and no tests or performance limits were removed.
+Remaining chart compatibility, broader adapter comparisons and final architecture
+acceptance remain open. Performance optimization stays deferred.
+
+Validation: all 1,842 session tests / 414 files and 397 renderer tests / 89 files
+pass, as do 38 focused PivotTable/slicer/timeline/chart UI tests across four files.
+Session/renderer type builds, app production build, root checks and diff whitespace
+checks pass. Logs: .tmp/pivot975-session.log, .tmp/pivot975-renderer.log,
+.tmp/pivot975-dom.log, .tmp/pivot975-session-build.log,
+.tmp/pivot975-renderer-build.log, .tmp/pivot975-build.log and
+.tmp/pivot975-check.log. Full-app and compiled-browser checkpoints remain 974;
+this increment adds focused UI validation for the type-only compatibility move.
+
+### Increment 976 — Retire the unused chart point converter
+
+Removed legacy-chart-point-data.ts after repository search found no production
+caller. Moved all six rendering obligations into the charts package's
+point-render-compatibility.test.ts with independent, explicit point-data fixtures.
+The four original categorical/scatter/bubble/semantic-presentation expectations
+still compare every rendered primitive, axis, label and style against the old
+render contract; null rendering and short categories retain dedicated tests.
+Both input contracts are checked for render-time non-mutation.
+
+Converter-specific copy isolation is obsolete with the converter removed. The
+current runtime's retained-version/frozen-point isolation, independent scatter
+alignment, semantic identity and short-category behavior remain covered by
+candidate-chart-data.test.ts. Full original sources, digests and this disposition
+are archived in workbook-chart-point-helper-removal.json. This changes no runtime
+chart production or performance budgets; optimization remains deferred in
+workbook-deferred-performance.md.
+
+Validation: 59 chart tests / 5 files and 18 focused runtime chart tests / 4 files
+pass, along with charts/session type builds and root checks. The first charts type
+build identified missing explicit chartType in a new fixture; corrected before
+final validation. Logs: .tmp/chart976-charts.log, .tmp/chart976-runtime.log,
+.tmp/chart976-charts-build.log, .tmp/chart976-session-build.log and
+.tmp/chart976-check.log. Broader adapter comparisons, final architecture review
+and a refreshed full-workspace acceptance run remain open.
+
+### Increment 986 — Fresh full acceptance and remaining type inventory
+
+Full sequential npm test passes all 37 builds, root checks and 11,727 tests across
+1,779 files / 37 workspaces. The compiled release run passes 194 tests and 3,055
+assertions across 12 browser groups with no failures or retries. The source digest
+is unchanged across build, workspace tests and browser execution. See
+workbook-acceptance-986.json for commands, per-workspace counts and log hashes.
+
+A read-only inventory of three remaining compatibility modules found 81 exported
+declarations, seven external consumer roots and a 24-declaration transitive
+closure. The 57 unreachable declarations are candidates for removal after export
+and consumer review; no source was removed during this checkpoint. Consumer paths,
+module hashes and limitations are in workbook-compatibility-inventory-986.json.
+Overall legacy/adapter/architecture acceptance remains open. Performance work and
+budget remediation remain deferred.
+
+### Increment 987 — Retire unused compatibility declarations
+
+Revalidated the three compatibility module hashes from inventory 986 and removed
+its 57 unreachable type/interface declarations and their session-barrel exports.
+Deleted the now-empty legacy-data-validation-read-models.ts. Reduced the Pivot
+compatibility module from 935 to 327 lines and the sheet-object module from 211
+to 159 lines; together with the deleted 13-line module and 59 removed barrel lines,
+the change removes 732 lines. All 24 retained declaration bodies are byte-identical.
+
+Full original sources/digests, removed and retained names and retained declaration
+bodies are archived in workbook-compatibility-type-removal-987.json. A fresh
+repository TS/TSX search finds no references to the 57 retired declarations.
+Remaining public types still support the inventoried renderer/UI consumers; that
+does not establish that those consumers are required final architecture.
+
+Session and renderer type builds, app production build, root checks and diff
+whitespace checks pass. A TypeScript erasure comparison also verifies identical
+emitted JavaScript for both edited compatibility modules and the session barrel;
+the removed module emitted only an empty module marker. No executable behavior or
+tests changed. Logs: .tmp/cleanup987-session-build.log,
+.tmp/cleanup987-renderer-build.log, .tmp/cleanup987-app-build.log,
+.tmp/cleanup987-check.log and .tmp/cleanup987-erasure.json. Full runtime/browser
+acceptance remains checkpoint 986, rather than being claimed rerun here.
+Performance work remains deferred.
+
+### Increment 988 — Retire unused legacy object-placement command wrapper
+
+Removed withGridSuggestedSheetObjectPlacement, its legacy command-kind/default-size
+handling and now-unused clamping helper after references showed no production
+caller, only barrel re-exports and its tests. Removed the renderer/app re-exports
+and an unused app re-export of SpreadsheetSheetObjectCommand. Current chart and
+slicer insertion already use createGridSuggestedObjectAnchor.
+
+Migrated all four placement tests to the current anchor API, retaining the original
+layout/collision fixtures and sheet-edge/wrap-around assertions. Default dimensions
+now belong to current insertion: added a direct assertion for the existing 230x260
+slicer size and 16/12 offsets. The legacy 220x280 default and zero vertical inset
+are explicitly obsolete; supplied 220x280 dimensions still exercise the original
+collision fixtures. No product placement behavior changed. AST comparison confirms
+all nine retained placement functions are byte-identical to their archived source.
+
+Full original sources and dispositions are in
+workbook-placement-wrapper-removal-988.json. Net removal is 103 lines across source,
+exports and migrated tests. All 397 renderer tests / 89 files, renderer type build,
+production app build, root checks and diff whitespace checks pass. Logs:
+.tmp/cleanup988-focused.log, .tmp/cleanup988-renderer.log,
+.tmp/cleanup988-renderer-build.log, .tmp/cleanup988-app-build.log,
+.tmp/cleanup988-check.log and .tmp/cleanup988-retained-functions.json.
+Remaining old Pivot/sheet-object overlay consumers still require review; they were
+not removed by this change. Full workspace/browser acceptance remains 986.
+
+### Increment 989 — Retire the unused legacy Pivot overlay path
+
+Removed pivot-table-overlay-view-model.ts (444 lines), its three-case legacy test
+suite, and the now-unreferenced 327-line legacy-pivot-table-read-models.ts. Removed
+all associated renderer/session/app barrel exports. A fresh TS/TSX search finds no
+remaining references to the retired nine renderer declarations or 16 session types.
+Full original sources, digests and assertion dispositions are archived in
+workbook-pivot-overlay-removal-989.json. Including replacement tests, net removal
+is 1,100 lines.
+
+The replacement geometry tests preserve the original dimensions, viewport, scroll,
+report bounds, row/column member positions, four-pane visible-edge matrix and empty
+state at the current session read-model boundary. The test explicitly mocks that
+boundary to isolate renderer geometry; actual session/command behavior remains
+covered by the current field/member/window integration suites, which also pass.
+Current field controls are 24 pixels (the removed UI used 18), and current report
+filters suppress clipped controls; a wider viewport asserts the retained filter
+identity and exact placement. Current outlines retain complete report rectangles
+and rely on pane clipping, so visible sides are compared by pane position rather
+than obsolete array order. The first replacement run exposed that order difference;
+only comparison ordering changed, retaining every edge expectation.
+
+The retired generic overlay-cell array/container IDs are obsolete presentation
+APIs, not a missing new DOM layer. Current session generated-cell roles/styles and
+canvas/window reads remain separate; the focused cell-ownership/grid suites pass.
+No current production overlay implementation changed.
+
+Validation: all 397 renderer tests / 89 files, 3 focused session role/ownership tests
+/ 2 files, renderer/session type builds, production app build, root checks and diff
+whitespace checks pass. Logs: .tmp/cleanup989-focused.log,
+.tmp/cleanup989-renderer.log, .tmp/cleanup989-session-focused.log,
+.tmp/cleanup989-renderer-build.log, .tmp/cleanup989-session-build.log,
+.tmp/cleanup989-app-build.log and .tmp/cleanup989-check.log. Full workspace/browser
+acceptance remains 986. Sheet-object compatibility and broader adapter/architecture
+review remain open; performance work remains deferred.
+
+### 990 — retire unused slicer metadata compatibility
+
+Removed the obsolete sheet-object overlay's slicer metadata plumbing and the last
+legacy-sheet-object-read-models module (eight compatibility declarations). No
+production caller supplied that metadata. The live anchor conversion helper and
+its private boundary helper are byte-identical to the archived originals; chart
+presentation types and the remaining generic overlay builder are retained.
+
+Original sources and SHA-256 digests are preserved in
+`workbook-slicer-metadata-removal-990.json`. The original slicer placement test now
+uses a real current session with Region/East/West data and a pivot/slicer, passing
+its snapshot into createWorkbookSlicerOverlays. Both original rectangles remain
+exactly asserted (host 110,65 and sheet 210,65, dimensions 220×280), as does selection.
+Current read-model equality and member labels replace the obsolete metadata map
+and command discriminants. The generated object ID replaces the fixture-only ID.
+
+All 397 renderer tests / 89 files pass, including the migrated primitive fixture.
+Root checks pass and all eight retired names have no remaining TypeScript consumers.
+Logs are `.tmp/cleanup990-*.log`. Full workspace/browser acceptance remains 986;
+this is a focused cleanup checkpoint, not completion of the broader adapter and
+architecture review. Performance optimization remains deferred.
+
+The session and renderer type builds, production app build and diff whitespace
+check also pass. The existing app large-chunk warning remains deferred; no budget
+or warning threshold was changed.
+
+### 991 — retire the unused generic sheet-object overlay builder
+
+Removed the generic object overlay implementation and its public types after
+checking all production consumers: only chart presentation type annotations and
+the primitive test still referenced them. The live anchor conversion helper and
+its private boundary helper moved unchanged into `sheet-object-anchor.ts`; current
+drag/placement imports and the renderer public export point there. Net reduction:
+152 lines across this increment, including the replacement test.
+
+The original sources and SHA-256 digests are preserved in
+`workbook-sheet-object-overlay-removal-991.json`. The chart primitive test now
+creates a current session, writes Month/Revenue and Jan/10, creates the chart and
+uses createWorkbookChartOverlays with the original captured layout/transaction.
+It retains all bar/value/title/selection/dimension and sheet-rectangle assertions,
+adds exact host coordinates 110,65, and checks the anchor on the workbook object.
+Generated object IDs and current shared object stacking order replace fixture IDs
+and the retired overlay's authored-index passthrough (3 becomes rank 1 for this
+single object). Current chart/slicer shared ordering is independently covered by
+workbook-slicer-overlay.test.ts. Generic kind/container tags have no live consumer.
+Editor, filter and totals assertions in the same transaction remain unchanged.
+
+The app derives chart and pivot-field types from WorkbookChartOverlayViewModel
+through its existing renderer facade. Initial direct package imports failed the
+boundary check and were replaced; no boundary rule was relaxed. TypeScript
+transpilation confirms identical emitted JavaScript for both chart presentation
+components. The existing duplicate pivot-field presentation branch remains for
+separate review; this increment does not claim its removal.
+
+Validation: 397 renderer tests / 89 files; 24 focused chart-content, workspace-chart
+and pivot-conversion DOM tests / 3 files; renderer and production app builds; root
+checks; diff whitespace check. All pass. Logs: `.tmp/cleanup991-*.log`. No retired
+builder/type/path references remain in TypeScript consumers. Full workspace/browser
+acceptance remains 986, and broader adapter/product/architecture completion remains
+unproven. The app large-chunk warning and performance budgets remain unchanged.
+
+### 992 — remove duplicate pivot controls from shared chart content
+
+The live WorkbookChartOverlay owns current pivot-field controls and supplied its
+chart content with a no-op dispatch callback. The content component's separate
+pivotChartReadModel branch had no production provider. Removed that branch,
+private button implementation, compatibility prop/type, and no-op callback. Shared
+chart geometry, placeholders and the current live toolbar implementation remain.
+Net removal is 48 lines including replacement coverage.
+
+Original sources and SHA-256 digests are preserved in
+`workbook-chart-content-controls-removal-992.json`. The original French empty-state
+and English rerender checks remain in the shared content test. Its second test
+now mounts WorkbookChartOverlay with a current renderer frame and the same supplied
+Revenue/Jan/Feb/Sales 10/20 presentation fixture plus Month/Summary field command.
+It checks title/category rendering, the exact French accessible field label,
+exact command dispatch, disabled null-command behavior and no additional dispatch.
+It also verifies one toolbar and that field pointer/click events do not trigger
+selection or anchor application. The generated object ID replaces the old fixture
+ID. Obsolete content-only wrapper IDs/styles are not part of current UI behavior.
+The real report-to-field-to-session integration remains covered by the workspace
+PivotChart test, included in this run.
+
+All 55 focused chart-content/workspace-chart/workspace-pivot DOM tests / 3 files
+pass, as do root checks and diff whitespace checks. Logs: .tmp/cleanup992-*.log.
+The requirements document now leads with the actual full checkpoint 986 and marks
+892/961 historical, avoiding contradictory current-checkpoint labels. Subsequent
+focused checks do not claim a new full workspace/browser acceptance run. Nested
+adapter review and final architecture/product acceptance remain open; performance
+optimization remains deferred with budgets unchanged.
+
+The first app build identified an un-narrowed chart-frame error/success union in
+the replacement test fixture. It now explicitly rejects a read error and requires
+one object before composing the supplied presentation model. The final focused
+content rerun (2 tests) and production app build pass. Existing large-chunk warnings
+are unchanged; no timing or bundle threshold was adjusted.
+
+### 993 — report omitted XLSX workbook preferences
+
+The settings-owner review found silent omission of custom workbook preferences.
+Export now warns once when settings differ from current public runtime defaults;
+unchanged default settings remain quiet. Nine new cases exercise all seven fields,
+a default control and French editor/formula/value/explicit-format behavior through
+real bytes and public import/load. Eight cases failed before the fix; all 165 bridge
+tests / 29 files pass afterward. The existing temporal fixture's ymd preference now
+expects the exact warning without weakening its cell fidelity checks. Details and
+remaining workbook-name formula/locale caveats are in the adapter review. Added
+default-runtime comparison cost is unmeasured and documented for deferred review.
+
+Validation also passes the workbook-XLSX type build, production app build, root
+checks and all 11 workspace file-flow DOM tests. The first type build caught a
+private WorkbookSettings type import in the new fixture; it now derives the type
+from the public WorkbookDocument settings field. Logs: .tmp/adapter993-tests.log,
+.tmp/adapter993-build.log, .tmp/adapter993-app-build.log, .tmp/adapter993-check.log,
+.tmp/adapter993-files.log. Full workspace/browser acceptance remains 986.
+
+### 994 — preserve workbook-qualified defined names through XLSX
+
+The adapter review reproduced a 5-to-#NAME? round-trip failure for Budget!Rate
+when a local Rate also existed. The bridge now creates collision-free global name
+aliases and rewrites tokenized qualified references in the owned export copy.
+Cell formulas, defined-name expressions, validation/conditional-format operands,
+calculated columns and custom totals use the same mapping. An explicit diagnostic
+reports the alias representation. Unknown qualifiers and literal text stay intact.
+Three real-byte fixtures verify quoting, local shadowing, collisions, nested
+owners, unchanged source documents and live recalculation after import. All 168
+bridge tests / 30 files pass; `.tmp/adapter994-before.log` retains the original
+failure. See the adapter review for scope and the performance document for the
+unmeasured traversal cost. Broader adapter and final acceptance gates remain open.
+
+The workbook-XLSX type build, production app build, root checks and diff whitespace
+check also pass (.tmp/adapter994-build.log, .tmp/adapter994-app-build.log and
+.tmp/adapter994-check.log). Full workspace/browser acceptance remains 986. The
+existing large-chunk warning is unchanged; no thresholds were relaxed.
+
+### 995 — keep auxiliary XLSX names from binding unresolved references
+
+Collision review reproduced previously unresolved formulas becoming valid values
+or different errors when export introduced global-name or hyperlink aliases.
+A shared reservation pass now excludes auxiliary spellings already present anywhere
+in the owned document, including literal reference text, case-insensitively.
+Three direct byte tests cover both allocators and source immutability; all 171
+bridge tests / 31 files pass. Original failures and final logs use
+.tmp/adapter995-*.log. See the adapter review for the explicit dynamic-reference
+scope limit and the performance document for unmeasured scanning cost. No timing
+budget was changed; broader adapter and final acceptance review remain open.
+
+The workbook-XLSX type build, production app build, root checks and diff whitespace
+check also pass (.tmp/adapter995-build.log, .tmp/adapter995-app-build.log and
+.tmp/adapter995-check.log). Full workspace/browser acceptance remains 986; this
+increment is a focused adapter correctness checkpoint. Existing large-chunk
+warnings and benchmark limits remain unchanged.
+
+### 996 — complete workspace/browser validation with recorded recovery
+
+All 37 builds and root checks passed. The initial default-concurrency npm test
+completed 12 workspace suites, then reported failures in 16 runtime files during
+high machine load. The process remained live and continued creating workers;
+after verifying its exact process tree, its Vitest process was deliberately sent
+SIGINT to reduce contention. The command exited 130, and is not recorded as a pass.
+No product/test source or timeout/budget was changed.
+
+The 16 reported files passed all 54 tests with VITEST_MAX_WORKERS=1. The complete
+runtime and remaining suites then passed with VITEST_MAX_WORKERS=2 (app=1).
+Across the completed workspace runs: 11,742 tests / 1,782 files / 37 workspaces,
+including 3,893 runtime tests, 171 XLSX bridge tests and 994 app tests. All 194
+compiled Bun.WebView release tests / 12 groups / 3,055 assertions then passed
+without retries. The source digest of 3,630 files is identical before/after the
+interrupted run, after workspaces and after browser checks.
+
+`workbook-validation-996.json` records source digests, commands, worker settings,
+exit codes, every workspace count and log digests. .tmp/acceptance996-workspaces.log
+preserves the interrupted attempt, .tmp/acceptance996-failure-recheck.log the
+reported-file recheck, .tmp/acceptance996-remaining.log the complete remaining
+suites, and .tmp/acceptance996-browser.log the browser run. The previous clean
+default npm test checkpoint remains 986. No performance threshold was relaxed.
+
+A read-only dependency review during validation still finds legacy workbook
+imports in session clipboard utilities and session type reexports. Those, nested
+adapter/dynamic-reference review and final architecture/product audit remain open.
+This checkpoint validates accumulated changes; it does not complete the full goal.
+
+### 997 — retire legacy workbook type reexports from session
+
+Reviewed all 28 names reexported from the old workbook by the session entry point.
+Twenty-seven no longer have live consumers through that surface. The only live
+contract, SpreadsheetSettings, now derives its six formatting/input fields from
+the current public WorkbookDocument settings type, omitting workbookName. It is
+exposed by both session entry points through display-format-menu. App displayLanguage
+remains separate. The old workbook settings implementation is unchanged.
+
+Removed the unused app getDataValidationMessage helper and its obsolete message-code
+reexport. The current source-error helper and its callers remain. The removed helper
+had no callers in app/package sources. Net removal is 52 lines. Original sources,
+SHA-256 digests and the conservative identifier inventory are preserved in
+`workbook-session-type-exports-removal-997.json`. Inventory occurrences of
+WorkbookDocument/PersistedState in format/runtime modules refer to their own/direct
+contracts, not the retired session exports; builds confirm consumer resolution.
+
+TypeScript transpilation produces identical JavaScript for the session root,
+runtime entry, display-format-menu and UI session facade after these type changes
+(.tmp/cleanup997-erasure.json). Session/app builds and root checks pass. The only
+remaining production source import of @msheet/workbook in session is clipboard.ts;
+its implementation and package dependency were deliberately retained for the next
+ownership review. Full workspace/browser validation remains checkpoint 996, with
+its recorded concurrency recovery; this cleanup is not a new full checkpoint or
+completion of the legacy-retirement gate. Performance remains deferred.
+
+All 22 focused settings and validation DOM tests / 4 files also pass. Final logs:
+.tmp/cleanup997-session-build.log, .tmp/cleanup997-app-build.log,
+.tmp/cleanup997-check.log and .tmp/cleanup997-app-focused.log. Diff whitespace
+checks pass. The existing app bundle warning and thresholds are unchanged.
+
+## Cleanup 998 — obsolete clipboard facade and production dependency
+
+A complete consumer trace supersedes the provisional clipboard assessment in
+997: no current app/package consumer uses the old clipboard module's payload,
+clone or validation exports. Current clipboard behavior uses workbook-clipboard,
+clipboard-text and format-owned clipboard codecs. The historical MIME decoder
+remains supported in msheet-format. Removed the unused 363-line module and its
+unused public exports; paste-special types and values now reexport directly from
+paste-special-options. Sources and SHA-256 digests are archived in
+workbook-clipboard-module-removal-998.json.
+
+Session production sources now have no imports of @msheet/workbook. Its package
+dependency moves to devDependencies because chart-seeded-metamorphic.test.ts
+still explicitly uses SpreadsheetEngine; that legacy test requires a separate
+obligation review. The public-entry regression mocks the old workbook to throw
+and verifies a real current-session write and paste-special normalization.
+Existing clipboard ownership, malformed-input and transfer-codec coverage remains.
+Performance optimization is deferred, with budgets unchanged.
+
+Validation: all 1,837 session tests / 414 files pass with VITEST_MAX_WORKERS=2,
+including the public-entry regression. All nine focused app clipboard tests /
+three files pass. Session/app builds, root checks and git diff --check pass. Logs:
+.tmp/cleanup998-session-tests.log, .tmp/cleanup998-session-build.log,
+.tmp/cleanup998-app-build.log, .tmp/cleanup998-check.log and
+.tmp/cleanup998-app-clipboard.log. All validation processes exited successfully.
+This focused checkpoint does not replace full checkpoint 996 or close the broader
+legacy-retirement and adapter-review work. No timing thresholds were changed.
+
+## Cleanup and correctness 999 — seeded Scatter coverage
+
+Migrated all twelve cases of chart-seeded-metamorphic.test.ts from
+SpreadsheetEngine to current WorkbookSession commands, WorkbookChartData and
+createChartPointRenderViewModel. The six original seeds, PRNG, generation order,
+range coordinates, hidden-role selections, expected values and labels, and
+reversibility assertions remain. The original full test and package manifests
+are archived with SHA-256 digests in workbook-chart-seeded-retirement-999.json.
+Current point records replace legacy parallel arrays in the assertions. Sessions
+are disposed in finally blocks and all mutation outcomes are checked.
+
+The migration initially failed nine cases: six lost category labels after
+independent role hiding, and three lost trailing gaps when explicit roles were
+shorter than the category range. This exposed a real current-runtime gap rather
+than a reason to weaken the inherited expectations. read-candidate-chart-data
+now retains label positions for Scatter charts with independently authored
+values, while retaining paired point visibility and cardinality. Indexed source
+series and Bubble behavior are unchanged. Position retention charges the existing
+materialization budget. The direct runtime regression also verifies completely
+hidden roles, unfiltered projection, and undo/redo.
+
+All twelve seeded cases pass after the fix. The sole actual old-workbook import
+in session tests is gone, so its remaining development dependency is removed from
+both package manifest and lockfile. Negative mocks remain as dependency guards.
+Full suite/build results follow below; this is not full-goal completion.
+
+Validation 999: all 3,894 workbook-runtime tests / 807 files and all 1,837
+session tests / 414 files pass with VITEST_MAX_WORKERS=2. Runtime/session/app
+builds and root checks pass. The session build initially found an implicit-any
+test-helper array; an explicit type corrected it without changing behavior.
+Initial failing seeded evidence: .tmp/cleanup999-seeded.log; all twelve pass in
+.tmp/cleanup999-seeded-fixed.log and the full session run. Full logs:
+.tmp/cleanup999-runtime-tests.log, .tmp/cleanup999-session-tests.log,
+.tmp/cleanup999-runtime-build.log, .tmp/cleanup999-session-build.log,
+.tmp/cleanup999-app-build.log, .tmp/cleanup999-check.log. All processes are terminal.
+Full workspace/browser checkpoint remains 996; broader adapter and legacy
+retirement work remains open. Read-only tracing also identifies an unused old
+workbook development dependency in interaction for the next cleanup.
+
+## Cleanup 1000 — app and interaction dependency closure
+
+Removed unused @msheet/workbook development dependencies from apps/msheet and
+packages/interaction, including matching lockfile entries. Every remaining
+package-local occurrence is a negative test mock; there are no actual source or
+test imports. Existing public-entry and interaction-flow tests continue guarding
+against loading the retired engine. No runtime implementation changed.
+
+The refreshed direct-import inventory is workbook-remaining-consumers-1000.json:
+36 files outside the old workbook import it, all tests or fixtures. Two are in
+workbook-runtime, fifteen in workbook-xlsx (including external interoperability),
+and nineteen in msheet-format. This is a direct-import inventory, not proof of
+transitive closure or permission to delete the old package immediately.
+
+The two runtime oracle suites are replace-find-text.test.ts and
+calculation-parity.test.ts. Their finite original input/result matrices can be
+retained as explicit fixtures to remove dependence on executing the old engine.
+The format suites need separate current-feature versus historical-native
+disposition: current round-trip and interoperability obligations remain, while
+v0/v1 native compatibility was explicitly removed from scope.
+
+Native migration is still reachable from RuntimeMsheetFormatAdapter.import for
+versions 0/1. The app also still handles the legacy-native-migrated diagnostic in
+mount-workbook-workspace.tsx and WorkbookFileWarnings.tsx. Retiring this excluded
+flow must cover that complete source/consumer chain and preserve current v2
+validation, ownership and round-trip tests. This identified work remains open.
+
+Validation 1000: all 96 interaction tests / 15 files and 994 app tests / 151 files
+pass. Interaction/app builds, root checks and git diff --check pass. Logs are
+.tmp/cleanup1000-interaction-tests.log, .tmp/cleanup1000-interaction-build.log,
+.tmp/cleanup1000-app-tests.log, .tmp/cleanup1000-app-build.log and
+.tmp/cleanup1000-check.log. Both validation processes exited successfully.
+The app suite used one worker; timing thresholds and the existing bundle warning
+are unchanged. This dependency-only checkpoint does not replace full checkpoint
+996 or close the remaining legacy/adapter/final-product review.
+
+## Cleanup 1001 — retire native v0/v1 migration from the current product
+
+Removed the current adapter's v0/v1 migration branch, all eight private migration
+implementation files, and twelve migration-only test files (766 lines across the
+twenty removed files). Their full sources and SHA-256 digests are preserved in
+workbook-native-migration-removal-1001.json. This follows the explicit native
+compatibility scope exclusion; historical normalization and recalculation are
+intentionally no longer product behavior. The current native adapter reports
+unsupported-version before interpreting a v0/v1 document.
+
+Removed the app's legacyMigrated state, workspace prop/banner, diagnostic
+exception and English/French strings. New app tests verify both rejected versions
+leave the active session snapshot unchanged, never replace the document and
+publish no diagnostics. New adapter cases cover empty, shaped and null historical
+documents. Current v2 numeric-backend capture/reload coverage remains; only its
+v0/v1 migration cases were removed. Historical clipboard codecs are unrelated and
+remain unchanged.
+
+The first native run identified one historical error-code assertion; it now
+expects unsupported-version rather than invalid-document, with its original
+source archived in workbook-native-version-assertion-1001.json. The first root
+check identified ten parity evidence references to removed migration tests.
+Those original entries are archived in workbook-native-evidence-removal-1001.json.
+Their reviewed api-migration dispositions now explicitly describe the user scope
+exclusion and version rejection, not behavioral equivalence. Existing current
+print-settings and domain Pivot-definition evidence remains in those mappings.
+The evidence checker itself and all budget thresholds are unchanged.
+
+Final validation: 58 native tests / 17 files and 17 app file-flow tests / 5 files
+pass; native/app builds and root checks pass, including all 871 reviewed evidence
+dispositions. Logs: .tmp/cleanup1001-native-tests-final.log,
+.tmp/cleanup1001-native-build.log, .tmp/cleanup1001-app-files.log,
+.tmp/cleanup1001-app-build.log and .tmp/cleanup1001-check-final.log. Initial failed
+checks remain in .tmp/cleanup1001-native-tests.log and .tmp/cleanup1001-check.log.
+All processes are terminal and git diff --check passes.
+
+Remaining: the package's old root native serializer/adapter/document contracts
+still serve legacy tests; they are separate from the removed current-product
+migration chain. Their source/test closure, current-feature fixture disposition,
+other old-workbook consumers and final product/adapter acceptance remain open.
+Full workspace/browser checkpoint remains 996. Performance optimization remains
+deferred; removing the migration chunk is cleanup, not a measured speed claim.
+
+## Cleanup 1002 — current native reference round trips
+
+The old native codec still has four suites exercising current spreadsheet
+behavior, so their obligations cannot be removed merely because v0/v1 import
+compatibility is excluded. Migrated structural-reference-roundtrip.test.ts and
+range-move-reference-roundtrip.test.ts to current WorkbookRuntime commands and
+RuntimeMsheetFormatAdapter. Original sources/digests are archived in
+workbook-native-reference-retirement-1002.json.
+
+Both original structural seeds and the LCG/draw order, grid dimensions, source
+coordinates, bubble X/Y/size/category references, title/axis/name references,
+insert axis/index, renamed sheet and reordered sheet remain. Exact complete
+document round trips now exercise native v2 bytes, and a loaded runtime must
+resolve identical chart data. Both same-sheet/cross-sheet moves retain the
+original source/destination blocks, formulas and expected translated text,
+hyperlink ownership, defined name, validation range, chart object ownership and
+title/category/X/Y/size references. Current range.move owns transfer metadata;
+test-side legacy payload/write assembly is removed. Every command result is
+checked, source documents remain equal after export, and all runtimes are disposed.
+
+The first run caught the port's assumed dv-1 identifier. The fixture now captures
+the one created validation rule's ID before moving, matching the original
+fixture's returned-ID behavior; no expected reference or ownership assertion was
+weakened. All four migrated scenarios pass within the 58-test native suite.
+Production code is unchanged. Delete-shift, cut-insert and old native codec
+fixtures still require current-feature disposition before final codec deletion.
+
+Final validation 1002: all 58 native tests / 17 files, native package build, root
+checks and git diff --check pass. Logs: .tmp/cleanup1002-native-tests-final.log,
+.tmp/cleanup1002-native-build.log and .tmp/cleanup1002-check.log. The initial
+fixture-ID failure remains in .tmp/cleanup1002-native-tests.log. Both test/build
+processes are terminal. This test migration removes two direct old-engine import
+files and a net 68 lines; it does not replace full acceptance checkpoint 996.
+Performance work remains deferred with thresholds unchanged.
+
+## Cleanup 1003 — native delete-shift round trips
+
+Migrated all four delete-cells-roundtrip cases to current WorkbookRuntime commands
+and native v2 bytes. Original source/digest is archived in
+workbook-native-delete-retirement-1003.json. Both up/left fixtures retain their
+20x16 grids, Grid/Audit sheets, source/delete coordinates, Region/Amount/East/42
+cells, formatting, exact comment identities, note, hyperlinks, end-owned top
+border, conditional formatting, validation, named range, print area, fixed Pivot
+source/field/measure identities and chart. The pre-export shifted Region/note and
+=Grid!D4 assertions remain, with explicit thread equality added. Native output
+must match the entire current document on import and public runtime reload.
+
+Both 12x12 table/merge cases still delete the original B2:C3 table, detach its
+chart source, and shrink the directional F6:F7 or F6:G6 merge through a one-cell
+deletion to no merge. The original empty merge record assertion remains {}.
+The first port run mistakenly expected an array; correcting that test-only
+assumption restored the original assertion. No production defect or behavior
+change was involved. Both suites additionally compare reloaded chart data,
+assert empty adapter diagnostics and source immutability, check every mutation
+outcome and dispose every runtime even on failure.
+
+All 58 native tests / 17 files pass. This removes one more old-engine/old-codec
+consumer and 89 net test lines. Cut-insertion and the remaining general native
+codec fixtures still require current-feature disposition before codec deletion.
+
+Final validation 1003: native package build, root checks and git diff --check
+also pass. Logs: .tmp/cleanup1003-tests-final.log, .tmp/cleanup1003-build.log and
+.tmp/cleanup1003-check.log. Initial fixture failure remains recorded in
+.tmp/cleanup1003-tests.log. Both validation processes are terminal. Full
+workspace/browser checkpoint remains 996; broader retirement/adapter/product
+acceptance remains open. Performance work and threshold changes remain deferred.
+
+## Cleanup 1004 — native cut-insertion round trips
+
+Migrated both down/right insert-cut-cells scenarios to current WorkbookRuntime
+range.move with insertCells placement and native v2 bytes. Original complete
+source/digest is archived in workbook-native-insert-cut-retirement-1004.json.
+The original 24x16 grid, Inputs/Report/Audit owners, A1:B3 source, E5:F7 target,
+shifted lanes, formulas, moved hyperlink, both defined names, CF formula and DV
+range references, fixed Pivot source/field/measure identities and Bubble chart
+source/category/name/X/Y/size inputs remain. All original final reference and
+ownership assertions are retained through a read-only projection of the current
+cell-record array; it does not transform references or mutate the document.
+
+All four warning coordinates are asserted exactly in both directions. The current
+headless outcome exposes behavior=warn, constraint=list and allowedValues
+East/West instead of the old English message/code/conditionKind tuple. The test
+asserts that complete semantic outcome and the actual target rule ID rather than
+assuming the retired engine's dv-2 allocation. Browser message presentation is
+not a native-format responsibility. Transfer metadata is now derived by the
+current command rather than assembled by the test from old clipboard helpers.
+
+Added complete document undo/redo checks around the move, exact native byte
+import equality, reloaded live chart-data equality, empty import/export diagnostics,
+source immutability and unconditional runtime disposal. Both scenarios pass
+without a production-code change. All 58 native tests / 17 files pass. This removes
+one more old-engine/old-codec consumer and 124 net test lines.
+
+The remaining native old-engine import files are native-workbook.test.ts,
+msheet-adapter.test.ts, legacy-native-document-contract.test.ts and their
+rich-workbook.fixture.ts helper. General current native feature/validation
+obligations still need disposition before retiring that codec; historical v0/v1
+acceptance remains explicitly excluded.
+
+Final validation 1004: native package build, root checks and git diff --check pass.
+Logs: .tmp/cleanup1004-tests.log, .tmp/cleanup1004-build.log and
+.tmp/cleanup1004-check.log. The validation process exited successfully. Full
+workspace/browser checkpoint remains 996; general codec retirement and broader
+adapter/product acceptance remain open. Performance work remains deferred.
+
+## Cleanup 1005 — retire the historical native codec
+
+Removed native-workbook.ts, msheet-adapter.ts and legacy-native-document.ts after
+migrating the remaining current-product tests. Package root now exports the current
+RuntimeMsheetFormatAdapter, v2 version, export helper and native identity/errors.
+The /runtime, /runtime-export and /clipboard entries retain their current roles.
+No app/package/script consumer remains for the retired parse/serialize/read/write
+APIs. Removed the old-workbook dependency and unused formula dependency; Pivot is
+test-only and moved to devDependencies. README now describes the actual contract.
+
+Original codec, root exports, tests, rich fixture and manifest are archived with
+full sources/digests in workbook-native-codec-removal-1005.json. Current coverage
+disposition:
+- Everyday Region/Amount, North/1250, South/=B2*2 example, DV list and landscape A4
+  print area remain exercised on authored v2 bytes. Reading the historical v1
+  golden envelope is excluded, not claimed as preserved.
+- Embedded image name/data/description/placement, Bubble source and all explicit
+  role ranges, icon-set formula/percent thresholds and flags round-trip exactly.
+- Rich workbook preserves French numeric preferences, source cells/formula,
+  SalesData, Orders/filter, conditional format, full print settings, chart,
+  fixed native-pivot-source/grouping/measure identities and custom color.
+  Current ID allocation replaces direct old persisted object injection.
+- Complete imported document, canonical reexport bytes and loaded live chart data
+  match. Caller mutations to detached JSON cannot mutate the source runtime.
+- Typed encoding/envelope/version/document errors remain; ten original malformed
+  metadata variants reject on both v2 import and export without input mutation:
+  mismatched sheet IDs, bad/all-hidden visibility, gridlines, tab color, crossing
+  outlines, invalid collapse flag, permissions, cell protection and orphan reply.
+- Current tab-color normalization and gridline/visibility round trips remain.
+  Historical omitted-field defaults, v0 migration and equality with the old
+  WorkbookDocument type are excluded. The compatibility-only type test is retired.
+
+Initial fixture command rejections were corrected: the runtime assigns CF
+priority through the command API, and a table-filter target requires sheetId.
+No production algorithm changed and no expected durable feature was removed.
+
+Consumer tracing found an old v1 golden import in the Bun.WebView native-download
+test. It now authors a current v2 workbook with the same everyday data and width
+160, plus an explicit second sheet. Existing save-copy, forced-save-failure/retry,
+reload, invalid-file isolation, XLSX download/warnings and XLSX reopen assertions
+remain. The excluded migration-banner assertion becomes current content/sheet
+count/save-state checks. Removed the now-unreferenced v1 golden asset and raw
+module declaration; original browser/asset sources are archived in
+workbook-native-browser-fixture-removal-1005.json.
+
+Validation: all 61 native tests / 16 files, native/app builds, 16 focused app
+file-flow tests / 4 files, root checks and git diff --check pass. The unchanged
+30-second Bun.WebView native file-flow test passes (one test, no retries).
+Logs: .tmp/cleanup1005-native-tests.log, .tmp/cleanup1005-native-build.log,
+.tmp/cleanup1005-app-build.log, .tmp/cleanup1005-app-files.log,
+.tmp/cleanup1005-check-final.log and .tmp/cleanup1005-browser.log.
+Initial fixture failures remain in .tmp/cleanup1005-focused.log and
+.tmp/cleanup1005-diagnosis.log. All processes are terminal.
+
+Native format now has no old-workbook imports or historical native implementation.
+Historical clipboard MIME support remains intentionally separate. The remaining
+direct old-engine imports outside its own package are two runtime oracle files
+and fifteen XLSX test/fixture files. Their retirement, broader adapter/product
+audit and fresh full acceptance remain open. Full checkpoint remains 996.
+Performance optimization and threshold changes remain deferred.
+
+## Cleanup 1006 — retire runtime's live old-engine oracles
+
+Captured outputs from the original old-engine implementations before changing the
+callers: 28 formula cases with all 336 value/spill cells, and all 1,560 wildcard
+replacement input/option combinations. The two runtime tests now compare current
+behavior against these fixed JSON references and reject loading the old package.
+Original input matrices, literal replacement strings and budget assertions remain.
+The separate equal-value formula dependency/history regression remains unchanged;
+runtimes are disposed in finally blocks. Removed the runtime package's old-engine
+devDependency and its lockfile entry.
+
+Original test/manifest sources and the capture generator are preserved in
+workbook-runtime-oracle-retirement-1006.json. Fixtures live in runtime's test
+fixtures directory. These finite historical references do not override explicit
+correctness regressions or justify retaining old behavior when it is incorrect.
+
+Validation: 31 focused tests / 2 files and all 3,894 runtime tests / 807 files pass.
+The initial build caught an inferred JSON union without a spill property on every
+variant; checking property presence fixes typing without changing expectations.
+Runtime build and root checks pass (871 reviewed evidence dispositions). Logs:
+.tmp/cleanup1006-focused.log, .tmp/cleanup1006-runtime-tests.log,
+.tmp/cleanup1006-runtime-build-final.log and .tmp/cleanup1006-check.log.
+
+Fifteen XLSX test/fixture consumers of the old engine remain, along with the
+broader product/adapter audit and fresh full acceptance. Full checkpoint remains
+996. No performance optimization or budget changes were made.
+
+## Cleanup 1007 — fixed XLSX import regression inputs
+
+Removed old-engine fixture construction from runtime-xlsx-import.test.ts and
+runtime-xlsx-table-content.test.ts. Captured the original inputs as XLSX bytes:
+stale formula cache 999 (must recalculate to 12), division error, fixed Pivot
+source/owners/record, and conflicting table definitions versus explicit cells.
+All original assertions remain, including complete exported/imported cell equality
+and total-definition loss diagnostics. Added an assertion that the source cache
+really is stale, negative old-engine mocks, and disposal of reloaded runtimes.
+
+The original sources/initial generator are archived in
+workbook-xlsx-import-fixture-retirement-1007.json. The first capture lacked the
+original Vitest full formula registration and produced a NAME error cache for
+SUBTOTAL; the unchanged equality assertion caught this. Recaptured with the exact
+original setup; corrected generator/setup/byte hashes are archived in
+workbook-xlsx-import-fixture-capture-1007.json. JSON base64 containers preserve
+those exact bytes without introducing a Node dependency to package source tests.
+Fixture provenance is recorded beside the inputs. No product algorithm changed.
+
+Validation: all 171 bridge tests / 31 files pass, package build and root checks
+pass. Initial capture and test-only Node typing failures were corrected without
+weakening assertions. Logs: .tmp/cleanup1007-xlsx-tests-final.log,
+.tmp/cleanup1007-build-final.log and .tmp/cleanup1007-check.log.
+Thirteen direct old-engine XLSX test/fixture consumers remain. Broader product
+and adapter audit, old-engine retirement and fresh full acceptance remain open;
+full checkpoint is still 996. No performance optimization or budget changes.
+
+## Cleanup 1008 — fixed chart export loss oracles
+
+Removed live old-engine construction from runtime-xlsx-loss-parity.test.ts. The
+five original authored chart cases now use captured independent XLSX bytes and
+warning records: nonnumeric Scatter fallback categories, missing Bubble Y,
+missing Bubble size, omitted Bubble labels and excess Pie series. All authored
+inputs and original assertions remain, including entire parsed document/warning
+equality, actual OOXML chart counts, single Pie series, retained snapshot identity
+and unchanged authored chart. The test rejects loading the old engine and checks
+that the fixture case inventory matches the original matrix.
+
+Original test, exact capture generator and formula setup are archived in
+workbook-xlsx-chart-loss-retirement-1008.json with the fixture digest. Base64 JSON
+keeps the independent exported bytes; it is not derived from the current runtime.
+No production algorithm, warning, test budget or acceptance threshold changed.
+
+Validation: all 171 bridge tests / 31 files, bridge build and root checks pass.
+Logs: .tmp/cleanup1008-xlsx-tests.log, .tmp/cleanup1008-build.log and
+.tmp/cleanup1008-check.log. Twelve direct XLSX old-engine test/fixture consumers
+remain, including the shared adapter comparison helper and structural round-trip
+fixtures. Broader product/adapter audit and fresh full acceptance remain open;
+full checkpoint remains 996. Performance optimization stays deferred.
+
+## Cleanup 1009 — current-runtime structural chart export
+
+Migrated both original seeded XLSX structural chart cases from old-engine methods
+to current runtime commands. Seeds 0x1a2b3c4d and 0x8badf00d, PRNG, grid sizes,
+authored Bubble categories/X/Y/sizes, series/title/axis label references and
+insert-before/rename/reorder sequence remain. Current runtime export feeds the
+same original assertions for warnings, sheet ordering/ownership and every
+supported imported reference; omitted Bubble categories still require the exact
+warning. Added an explicit one-position reference shift assertion to prevent an
+unchanged chart from satisfying the round trip.
+
+Current runtime XLSX import and strict reload additionally verify one series with
+X=[1,2,3], Y=[10,20,30], sizes=[100,200,300], complete document reload equality,
+retained source snapshot identity/document and runtime disposal. Original source
+is archived in workbook-xlsx-structural-retirement-1009.json. The new test rejects
+loading the old engine. No product implementation or resource budget changed.
+
+Validation: all 171 bridge tests / 31 files pass; the final stronger reload/value
+assertions also pass in both focused cases. Bridge build and root checks pass.
+The initial build identified the runtime's range-or-areas reference union; the
+comparison helper now accepts that shape and explicitly requires a range for
+these original contiguous fixtures. Logs: .tmp/cleanup1009-xlsx-tests.log,
+.tmp/cleanup1009-focused-final.log, .tmp/cleanup1009-build-final.log,
+.tmp/cleanup1009-check.log. Eleven direct XLSX old-engine consumers remain;
+broader product/adapter audit and fresh full acceptance remain open. Full
+checkpoint remains 996. Performance optimization remains deferred.
+
+## Cleanup 1010 — current-runtime cross-sheet range move
+
+Migrated the original XLSX range-move scenario to current runtime commands for
+cell writes, links, names, validation, chart creation and range.move. Removed
+old-engine transfer-payload/write/metadata-plan assembly. The original 4x4 source
+block moves from Inputs A1:D4 to Report D5:G8; original expected external/internal
+formulas, hyperlink, named range, validation source, Bubble role/name references,
+chart ownership and exact omitted-category warning remain asserted.
+
+Added source clearing and source snapshot/document ownership checks, plus current
+XLSX import/strict reload. Reload proves formula results 15 and 226, Bubble
+X=[1,2,3], Y=[10,20,15], sizes=[25,100,50], and complete document preservation.
+Both runtimes are disposed. The test rejects old-engine loading. Original fixture
+and assertions are archived in workbook-xlsx-range-move-retirement-1010.json.
+
+Initial fixture issues were corrected without changing product logic: absent
+runtime cells are undefined; the codec read helper uses XlsxBridgeDocument; and
+export receives the same full formula packs as the authoring/import runtimes.
+Validation: all 171 bridge tests / 31 files, bridge build and root checks pass.
+Logs: .tmp/cleanup1010-xlsx-tests-final.log, .tmp/cleanup1010-build-final.log and
+.tmp/cleanup1010-check.log. Ten direct XLSX old-engine consumers remain, plus
+broader product/adapter audit and fresh full acceptance. Full checkpoint remains
+996. Performance optimization and budget changes remain deferred.
+
+## Cleanup/correctness 1011 — deletion export and relocated Pivot sources
+
+Migrated both original XLSX Delete Cells Shift Up/Left cases to current runtime
+commands, retaining original thread IDs/content, formatting, border, link/note,
+validation, CF, names, printing, dependent formulas, Pivot IDs/source fields and
+chart ownership assertions. Added strict runtime import/reload, formula/chart
+value 42, Pivot source records, source identity/document checks and disposal.
+Original test source is archived in workbook-xlsx-delete-retirement-1011.json.
+
+Both unchanged Pivot range assertions failed: authored source coordinates had
+moved, but XLSX export used the old coordinates in the manual result capture.
+Export now uses the current authored range location when field identities and
+range dimensions match the capture, while preserving captured records, result,
+layout and definition. This fixes refresh destinations after source relocation
+without refreshing a manual result. Added independent same-sheet/cross-sheet
+regressions with current source value 99, retained displayed total 10, and exact
+new source coordinates. Different schemas/shapes and other nested adapter losses
+remain part of the broader adapter audit; this does not establish their safety.
+
+Validation: both migrated deletion cases and all 173 bridge tests / 32 files,
+bridge build and root checks pass. Logs: .tmp/cleanup1011-focused.log (original
+failure), .tmp/cleanup1011-focused-fixed.log, .tmp/cleanup1011-xlsx-tests-verified.log,
+.tmp/cleanup1011-build-verified.log and .tmp/cleanup1011-check.log. Nine direct XLSX
+old-engine consumers remain. Cut-insertion migration, broader product/adapter
+audit and fresh full acceptance remain open. Full checkpoint remains 996.
+The new manual-cache fixture explicitly disables repeated item labels, matching
+its no-warning expectation; the initial default emitted the existing label-layout
+warning. The retained total is checked in the standalone XLSX cell model because
+the bridge importer removes generated Pivot cells before reconstructing reports.
+The additional source-field comparison is recorded in deferred performance;
+no optimization or threshold changes were made.
+
+## Cleanup 1012 — current-runtime XLSX cut insertion
+
+Migrated both original down/right XLSX cut-insertion fixtures from old-engine
+transfer bundles to current range.move with targetPlacement insertCells. The
+original 24x16 Inputs/Report/Audit workbook, 3x2 source/target block, occupied lane,
+formulas, hyperlinks, named ranges, CF, range validation, fixed Pivot source/field
+IDs and Bubble references remain. All original exported owner/reference/loss
+assertions remain, including the exact Bubble-label warning and moved Pivot
+source range. Current runtime additionally retains historical CF formula bindings;
+the fixture asserts their presence and the existing exact binding-loss warning.
+This explains the added diagnostic relative to the old-engine fixture rather than
+suppressing it. The 1011 relocated Pivot export fix also covers these cases.
+
+The same four warning coordinates are asserted through current semantic results:
+behavior warn, constraint list, allowedValues East/West and the created target
+rule ID. Old English message/code wrappers and incidental dv-2 allocation are
+replaced by the semantic command contract. Full before/after undo/redo equality,
+source identity/document preservation, current XLSX strict reload, audit value
+Eastlane-4-4 and the original moved arithmetic formula's VALUE error are checked.
+All runtimes are disposed and the test rejects loading the old engine. Original
+source is archived in workbook-xlsx-insert-cut-retirement-1012.json.
+
+Validation: all 173 bridge tests / 32 files, bridge build and root checks pass.
+Logs: .tmp/cleanup1012-xlsx-tests-final.log, .tmp/cleanup1012-build-final.log and
+.tmp/cleanup1012-check-final.log. Eight direct old-engine XLSX consumers remain: general
+workbook/codec/adapter suites, shared adapter oracle, chart matrix, Pivot suite,
+external interoperability and the legacy document type contract. Their review,
+broader product/adapter audit and fresh full acceptance remain open. Full checkpoint
+remains 996. No product algorithm or performance budget changed this increment.
+
+## Cleanup 1013 — current public XLSX adapter contract
+
+Migrated the adapter byte-flow smoke test to the public runtime adapter. The
+original literal adapter round trip and empty import diagnostics remain, with
+export diagnostics, ZIP signature, unchanged input bytes/source snapshot/document,
+strict runtime reload and disposal checks added. Negative module mocking prevents
+a hidden old-engine dependency.
+
+Replaced old-engine type equality dependencies with direct contracts for the
+current public runtime adapter: parser output and serializer input are the
+canonical snapshot document, and adapter import/export satisfy WorkbookFormatAdapter.
+The codec/compatibility adapter remains checked against XlsxBridgeDocument, with
+its Pivot definition checked against the owning Pivot package. Historical engine
+class/type equality is retired; bridge shape and current public boundary checks
+remain. Original sources are archived in workbook-xlsx-contract-retirement-1013.json.
+No production behavior, schema, package export or performance threshold changed.
+
+Validation: all 174 bridge tests / 32 files, bridge build (including the type
+assertions) and root checks pass. Logs: .tmp/cleanup1013-xlsx-tests.log,
+.tmp/cleanup1013-build.log and .tmp/cleanup1013-check.log. Six direct old-engine
+XLSX consumers remain: public workbook suite, shared adapter oracle, general codec,
+chart matrix, Pivot suite and external interoperability. Broader product/adapter
+audit, old-engine retirement and fresh full acceptance remain open. Full checkpoint
+remains 996; performance optimization remains deferred.
+
+## Cleanup 1014 — current-runtime public XLSX workbook suite
+
+Migrated all four public workbook tests to current runtime commands and export.
+The core grid preserves Revenue, 12.5/7.5/SUM=20, complete original header and
+currency formatting, merge, dimensions, hidden axes and frozen panes. Its reload
+uses the current strict runtime loader. Annotation input preserves original link,
+note, person/comment IDs, timestamp and text. Font XML child-order checks remain.
+Empty/non-ZIP/50MiB+1 rejection and the mutated A1:A100001 named-range bounds test
+remain against both the codec and current adapter, without relaxed limits.
+
+The two original shared-oracle calls are replaced with captured independent
+old-engine re-export bytes using the same parse/reload/export sequence. Complete
+parsed documents, warnings/diagnostics, input bytes and imported document ownership
+remain compared. Original source, capture generator and fixture digest are in
+workbook-xlsx-public-retirement-1014.json. Fixture documentation records provenance.
+Tests reject old-engine loading and dispose all authored/reloaded runtimes.
+No product implementation, format policy or performance budget changed.
+
+Validation: all four focused tests and all 174 bridge tests / 32 files pass;
+bridge build and root checks pass. Logs: .tmp/cleanup1014-focused.log,
+.tmp/cleanup1014-xlsx-tests.log, .tmp/cleanup1014-build.log and
+.tmp/cleanup1014-check.log. Five direct old-engine XLSX consumers remain: shared
+adapter oracle, general codec, chart matrix, Pivot suite and external interop.
+Broader product/adapter audit, old-engine retirement and fresh full acceptance
+remain open. Full checkpoint remains 996; performance optimization stays deferred.
+
+## Cleanup 1015 — current-runtime chart compatibility matrix
+
+Migrated range and Pivot chart authoring in the nine-case XLSX matrix to current
+runtime commands. Original source data, categories, styles, chart roles, Pivot
+source/field IDs, definition and report placement remain. The full original
+expected matrix is unchanged: Doughnut rings/styles, Pie import/export first-series
+normalization, numeric/nonnumeric Scatter fallback, logarithm-base normalization
+and inclusive endpoints, semantic column PivotChart and omitted Scatter PivotChart.
+An AST comparison against the archived original verifies all nine names, families,
+directions, dispositions, detail objects and warning records byte-for-byte.
+
+Each imported fixture now additionally passes current runtime import and strict
+reload with equal diagnostics and unchanged source bytes. Each export checks
+retained source snapshot/document ownership. All runtimes are disposed, including
+fixed-source fixture reloads, and old-engine loading is rejected. Original source
+is archived in workbook-xlsx-chart-matrix-retirement-1015.json. No product code,
+format policy, expected warning or performance budget changed.
+
+Validation: all nine focused cases and all 174 bridge tests / 32 files pass;
+bridge build and root checks pass. Logs: .tmp/cleanup1015-focused.log,
+.tmp/cleanup1015-inventory.log, .tmp/cleanup1015-xlsx-tests.log,
+.tmp/cleanup1015-build.log and .tmp/cleanup1015-check.log. Four direct old-engine
+XLSX consumers remain: shared adapter oracle, general codec, Pivot suite and
+external interoperability. Broader product/adapter audit, old-engine retirement
+and fresh full acceptance remain open. Full checkpoint remains 996; performance
+optimization stays deferred.
+
+## Cleanup 1016 — captured shared adapter oracle
+
+Retired the shared codec/Pivot adapter helper's live old-engine reload/export.
+Captured all 59 invocations across 56 call sites, preserving loop variants and
+complete input/output XLSX bytes, exact export warnings and additional diagnostic
+expectations. Capture ran the original independently recalculated old-engine path;
+all 67 caller tests passed. An initial exclusive-write capture caught repeated
+loop invocations; the successful capture gives each occurrence a separate record.
+No original test or assertion was skipped to accommodate the capture.
+
+The helper now finds a reference by stable call label and complete decoded input,
+rejects unknown/changed input, and retains every original full-document, warning,
+diagnostic and input-byte/imported-document ownership comparison. Both caller
+files are byte-identical to their originals after removing only the inserted
+reference labels. No current-runtime output was used to generate the oracle.
+Original sources are archived in workbook-xlsx-shared-oracle-retirement-1016.json;
+successful instrumentation, inventory and fixture digest are archived in
+workbook-xlsx-shared-oracle-capture-1016.json. Fixture provenance is documented.
+
+Validation: capture 67 tests / 2 files; all 174 bridge tests / 32 files, bridge
+build and root checks pass. Logs: .tmp/cleanup1016-capture-final.log,
+.tmp/cleanup1016-xlsx-tests.log, .tmp/cleanup1016-build.log and
+.tmp/cleanup1016-check.log. Three direct old-engine XLSX consumers remain: general
+codec, Pivot suite and external interoperability. Broader product/adapter audit,
+old-engine retirement and fresh full acceptance remain open. Full checkpoint
+remains 996. No product algorithm, performance budget or threshold changed.
+
+## Cleanup 1017 — current-runtime Pivot suite fixtures
+
+Removed all old-engine use from the 20-case SpreadsheetML Pivot suite. Imported
+report extent is checked through current pivotReports; semantic-series filtering
+uses current Pivot definition/chart/write/refresh commands; year/quarter grouping
+uses current date input, explicit manual refresh and definition commands. All
+other hand-authored OOXML/codec fixtures, definition/cache/layout/warning assertions
+and captured full-document oracle calls remain intact. Tests reject old-engine
+loading and dispose all loaded runtimes.
+
+Original source is archived in workbook-xlsx-pivot-retirement-1017.json. Migration
+checks caught fixture API/configuration differences, which were corrected:
+chart updates exclude object identity fields and detach readonly snapshot data
+into command definitions; manual date grouping refreshes after
+new dates replace text; original PivotChart anchor 360x240 and visible report title
+are explicitly authored. The independent reference caught the anchor/title drift;
+its inputs/outputs and assertions were not altered to accommodate the migration.
+The final chart command uses a plain-data copy; an unavailable detach helper
+import was removed during validation. No production algorithm, XLSX guarantee or
+resource budget changed.
+
+Validation: all 174 bridge tests / 32 files pass, including all 20 Pivot cases;
+bridge build and root checks pass. Logs: .tmp/cleanup1017-xlsx-tests.log,
+.tmp/cleanup1017-build-verified.log, .tmp/cleanup1017-pivot-verified.log and
+.tmp/cleanup1017-check.log. Initial fixture failures
+and exact reference differences remain in .tmp/cleanup1017-focused.log,
+.tmp/cleanup1017-diagnosis.log and .tmp/cleanup1017-reference-diff.log. Two direct
+old-engine XLSX consumers remain: the general codec suite and external interop.
+Broader product/adapter audit, old-engine retirement and fresh full acceptance
+remain open. Full checkpoint remains 996; performance optimization is deferred.
+
+## Cleanup 1018 — current external annotation fixtures
+
+Migrated external-consumer note and threaded-comment workbooks to current runtime
+commands/export. Original sheet names, literal value, multiline Unicode note,
+empty-cell note, person IDs/metadata, comment IDs/timestamps, mention, completion
+and reply are retained. The shared builder checks source identity/document
+preservation and disposes its runtime. Two regular bridge regressions verify
+complete annotation round trips while rejecting old-engine loading. Original
+external-suite source is archived in
+workbook-xlsx-interop-annotations-retirement-1018.json.
+
+The external run exposed an existing shared chart-fixture setup assertion that
+expected no warnings despite authoring multi-series Pie and explicit Bubble
+labels. It now requires the exact two losses already specified by the unchanged
+chart compatibility matrix; chart inputs and external assertions are unchanged.
+No production algorithm, limits or consumer checks were relaxed.
+
+Local validation: all 176 bridge tests / 33 files, bridge build and root checks
+pass. Logs: .tmp/cleanup1018-xlsx-tests.log, .tmp/cleanup1018-build.log and
+.tmp/cleanup1018-check.log. The first external run's setup failure is retained in
+.tmp/cleanup1018-external.log. Two direct old-engine consumers remain; this
+increment migrates two fixture groups within the external suite, not the whole
+file. Remaining fixture groups, general codec migration, broader product/adapter
+audit and fresh full acceptance remain open. Full checkpoint remains 996.
+Performance optimization remains deferred.
+
+External validation also passes: Microsoft Open XML SDK validates all authored
+suite workbooks; LibreOffice opens/resaves the migrated notes and threaded-comment
+workbooks with the original assertions. Selected run: 3 passed / 11 unselected,
+no timeout changes (.tmp/cleanup1018-external-final.log). This proves the selected
+external flows, not a complete 14-test external-suite run.
+
+## Cleanup 1019 — current external validation and hyperlink fixtures
+
+Migrated the external validation/hyperlink fixture groups to current runtime
+commands. Original sheet names, numeric whole-number >0 rule, cross-sheet list
+range and Draft/Approved/Rejected values remain. Link inputs retain external URL,
+tooltip/display, cross-sheet B3:C4 range, named destination C5 and destination
+values. The shared builder verifies source identity/document preservation and
+disposes its runtime. Two regular bridge tests verify rule semantics/owners,
+lookup values, exact link metadata and named target while blocking old-engine
+loading. Original external-suite source is archived in
+workbook-xlsx-interop-links-validation-retirement-1019.json. Existing external
+assertions and timeouts are unchanged; no production algorithm changed.
+
+Validation: all 178 bridge tests / 34 files, bridge build and root checks pass.
+Microsoft Open XML SDK validation and selected LibreOffice hyperlink/validation
+round trips pass: 3 selected tests, 11 unselected. Logs:
+.tmp/cleanup1019-xlsx-tests.log, .tmp/cleanup1019-build.log,
+.tmp/cleanup1019-check.log and .tmp/cleanup1019-external.log. This is selected
+external validation, not the full 14-test external suite. Two direct old-engine
+consumers remain while other external fixture groups and the general codec are
+migrated. Broader product/adapter audit and fresh full acceptance remain open;
+full checkpoint remains 996. Performance optimization stays deferred.
+
+## Cleanup 1020 — current external print/protection fixtures
+
+Migrated external print-settings and worksheet/cell-protection fixture groups to
+current runtime commands. Original A3 landscape/narrow/fit-width settings, two
+print areas, repeated headers, manual breaks, gridlines/headings and header/footer
+content remain. Protection retains original permissions, OpenInputs range, unlocked
+literal and locked hidden formula. Builders preserve source identity/document and
+dispose runtimes; local tests reject old-engine loading and compare complete print
+settings plus protection metadata/calculated value. Original suite source is
+archived in workbook-xlsx-interop-print-protection-retirement-1020.json.
+
+All 180 bridge tests / 35 files pass. Microsoft Open XML SDK validation and both
+selected LibreOffice print/protection round trips pass (3 selected, 11 unselected)
+with unchanged assertions/timeouts. Logs: .tmp/cleanup1020-xlsx-tests.log and
+.tmp/cleanup1020-external.log. Remaining external groups and general codec migration
+still leave two direct old-engine consumers. Broader product/adapter audit and
+fresh full acceptance remain open; full checkpoint remains 996. No production
+algorithm, format guarantee or performance budget changed.
+
+Bridge build and root checks also pass (.tmp/cleanup1020-build.log and
+.tmp/cleanup1020-check.log); git diff --check is clean.
+
+## Cleanup 1021 — current external image fixture
+
+Replaced the external image fixture's empty old-engine document plus sheetObjects
+mutation with current image.create and runtime XLSX export. Exact PNG bytes,
+name/title/description, B2 anchor, offsets 6/8, dimensions 128x96 and z-index 1
+remain. Runtime allocates the internal object ID; XLSX already remaps it. Builder
+checks source identity/document preservation and disposes its runtime. A local
+regression blocks old-engine loading, verifies complete payload/placement and
+strictly reloads the imported current document. Original external-suite source is
+archived in workbook-xlsx-interop-image-retirement-1021.json.
+
+All 181 bridge tests / 36 files pass. Microsoft Open XML SDK validation and the
+original LibreOffice embedded-image check pass (2 selected, 12 unselected), with
+unchanged external assertions/timeouts. Logs: .tmp/cleanup1021-xlsx-tests.log and
+.tmp/cleanup1021-external.log. This does not establish a full external-suite pass.
+Core grid, chart and date-grouping/external reload fixtures plus general codec
+migration remain; two direct old-engine consumers persist. Broader product/adapter
+audit and fresh full acceptance are open. Full checkpoint remains 996. No product
+algorithm, format guarantee or performance budget changed.
+
+Bridge build and root checks pass (.tmp/cleanup1021-build.log and
+.tmp/cleanup1021-check.log); git diff --check is clean.
+
+
+## Cleanup 1022 — external chart fixture uses current runtime
+
+Moved the eight-family external chart authoring fixture into
+`runtime-interop-charts.ts` using current sheet/cell/chart commands and runtime
+XLSX export. Original chart specification literals, anchors, combination charts,
+secondary axes, style settings, theme manipulation and external assertions remain.
+Explicit showTitle and zIndex preserve previously implicit authoring defaults.
+The original suite source and SHA-256 are archived in
+`workbook-xlsx-interop-chart-retirement-1022.json`.
+
+The new local regression rejects old-engine loading and checks exact export
+warnings, chart families/anchors/titles, imported ranges and explicit XY sources,
+combination axes, line styling and strict current-runtime reload. Pie's first-
+series-only range and imported explicit XY series follow established XLSX
+behavior; initial test expectations incorrectly assumed every imported family
+retained a full shared source and were corrected. No product code changed.
+
+All 182 bridge tests / 37 files, bridge build and root checks pass. Microsoft
+Open XML SDK validation and the original LibreOffice eight-family chart check
+pass (2 selected, 12 unselected), with unchanged assertions and timeouts. Logs:
+`.tmp/cleanup1022-xlsx-tests-final.log`, `.tmp/cleanup1022-build-verified.log`,
+`.tmp/cleanup1022-check.log`, `.tmp/cleanup1022-external.log`.
+Core grid, date-grouping and external Pivot reload fixtures plus general codec
+migration remain. This is not a full external-suite or broad acceptance pass;
+full acceptance checkpoint remains 996. Performance optimization stays deferred;
+no performance target or product algorithm changed.
+
+The final build also caught optional imported chart definitions in the new test;
+an explicit missing-definition guard fixes the typing and asserts that invariant.
+The focused final regression is logged in `.tmp/cleanup1022-chart-verified.log`.
+
+
+## Cleanup 1023 — external Pivot authoring and reload use current runtime
+
+Replaced the external date-grouping fixture's old-engine mutation with current
+XLSX import, strict runtime load, cell writes, explicit Pivot refresh and semantic
+Pivot definition update. The original four dates and year/quarter grouping remain;
+manual and numeric standalone codec fixtures are unchanged. Export checks source
+snapshot/document ownership and disposes the runtime. The original external suite
+source and SHA-256 are retained in
+`workbook-xlsx-interop-pivot-retirement-1023.json`.
+
+LibreOffice Pivot reimport now strictly loads the current document and checks that
+the named report exists with a defined, non-null report range, then disposes the
+runtime. This strengthens the former `not.toBeNull()` assertion, which could also
+accept an undefined report. Existing external conversion commands/timeouts remain.
+The local regression rejects old-engine imports and checks input-byte ownership,
+year/quarter cache field metadata, exported definition, strict reload and report
+presence.
+
+All 183 bridge tests / 38 files, bridge build and root checks pass. Microsoft Open
+XML SDK validation of all authored fixtures and the selected LibreOffice Pivot
+round trip pass (2 selected, 12 unselected). Logs: `.tmp/cleanup1023-xlsx-tests.log`,
+`.tmp/cleanup1023-build.log`, `.tmp/cleanup1023-check.log`, and
+`.tmp/cleanup1023-external.log`. This is not a full external-suite pass.
+Only core-grid setup still uses SpreadsheetEngine in this external suite; the
+separate general codec suite also remains. Broader product/adapter audit and fresh
+full acceptance remain open, with full checkpoint still 996. No product algorithm
+or performance budget changed; performance optimization stays deferred.
+
+
+## Cleanup 1024 — external core fixture completes suite migration
+
+The external interoperability suite no longer imports SpreadsheetEngine. Core-grid
+setup now uses current runtime commands with the full formula pack for SUM,
+SEQUENCE and table totals. Preserved inputs, formatting, dimensions, manual
+visibility, borders, freeze panes, sorted/filtered table, range filter, outlines,
+custom colors, names, hidden Archive sheet and all four conditional formats.
+Authored rule/group IDs are current runtime allocations; spreadsheet meaning and
+all original external assertions/timeouts remain. Original source and SHA-256:
+`workbook-xlsx-interop-core-retirement-1024.json`.
+
+The new local regression rejects old-engine loading, checks export ownership and
+strict reload, and verifies cached formulas/spills, sorted cells, filters, table
+totals, outlines, colors, conditional formats and border. Local expected output
+uses codec normalization: equals stays equals until LibreOffice resaves it as
+oneOf; color-scale default bounds are implicit and its minimum-color fallback
+format is retained. Initial assertions confusing these representations were
+corrected; product code was not changed.
+
+All 184 bridge tests / 39 files pass (`.tmp/cleanup1024-xlsx-tests-final.log`).
+The full external suite passes: 14/14 tests, no skips
+(`.tmp/cleanup1024-external.log`), including Microsoft Open XML SDK validation and
+all original LibreOffice feature round trips. Root checks pass with 871/871
+reviewed evidence (`.tmp/cleanup1024-check.log`). Bridge build is recorded in
+`.tmp/cleanup1024-build-final.log`; git diff --check is clean.
+
+A current source import search outside retired workbook/engine-next packages
+finds only `xlsx-codec.test.ts` still importing @msheet/workbook. Its migration,
+package retirement, wider product/adapter audit and fresh full acceptance remain
+open. Full acceptance checkpoint remains 996. No performance budget changed and
+performance optimization remains deferred.
+
+
+## Cleanup 1025 — codec metadata setup retirement
+
+Removed 11 of 45 old-engine constructions in the remaining general codec suite.
+Palette, tab-color, nested-outline, note and threaded-comment tests now author
+through current runtime commands and export. Runtimes are disposed after each
+test. Image/malformed image and three conditional-format codec cases now clone
+an independently captured original empty bridge document rather than constructing
+an engine solely to obtain a mutable format fixture. The legacy explicitly scoped
+named-hyperlink test now declares that legacy input directly, preserving its
+binding-loss warning and range fallback assertion.
+
+The fixed empty document, capture script and hashes have recorded provenance in
+`workbook-xlsx-codec-metadata-retirement-1025.json` and fixture documentation.
+All captured parity call labels and independent oracle outputs are unchanged.
+The oracle's complete input comparison passes, so migrated authored metadata
+continues to exercise the original decoded input rather than a narrowed variant.
+
+All 184 bridge tests / 39 files pass (`.tmp/cleanup1025-xlsx-tests-final.log`).
+Bridge build and root checks pass (`.tmp/cleanup1025-build-final.log`,
+`.tmp/cleanup1025-check.log`); git diff --check is clean. The full external suite
+passed in 1024 and has not changed. Remaining codec table/filter, validation,
+print/protection, chart and general grid/array setup still needs migration (34
+old-engine constructions). Package retirement and full product/adapter acceptance
+remain open. Full acceptance checkpoint stays 996; performance optimization and
+budgets are unchanged.
+
+
+## Cleanup 1026 — codec settings, hyperlinks and validation
+
+Migrated five additional codec fixtures to current commands/export: hyperlink
+metadata and targets, complete print settings, worksheet/cell protection,
+checkbox approximation, and ten supported validation cases (literal/same-sheet/
+cross-sheet/named lists, integer/decimal/date/time/text-length constraints and a
+custom formula). Original messages, limits, ranges, formulas and warning/format
+assertions remain. Protection permissions use explicit existing defaults. Original
+suite source and SHA-256 are archived in
+`workbook-xlsx-codec-settings-retirement-1026.json`.
+
+Current formula validation definitions use explicit A6/A10 anchors that the old
+engine supplied implicitly. The local semantic comparison accounts for the
+codec's redundant literal-list values alias; the independent captured full-input
+and full-output comparisons remain unchanged and pass. Initial missing-anchor
+and representation-mismatch failures were corrected in test setup/projection,
+without product changes or altered oracle data.
+
+All 184 bridge tests / 39 files, bridge build and root checks pass. Logs:
+`.tmp/cleanup1026-xlsx-tests-complete.log`, `.tmp/cleanup1026-build-complete.log`,
+`.tmp/cleanup1026-check.log`. git diff --check is clean. All original reference
+call labels remain, and old-engine constructions fall from 34 to 29. The unchanged
+external suite's latest full pass remains 1024. Table/filter, chart, grid/array
+codec migration, package retirement and broad product/adapter acceptance remain
+open; full acceptance checkpoint remains 996. Performance work is deferred and
+budgets are unchanged.
+
+
+## Cleanup 1027 — codec table/filter seeds and dynamic arrays
+
+Removed three more old-engine constructions. The dynamic-array fixture now uses
+current cells.write and export with the full formula pack; it checks the live
+spill anchor before export and retains all original metadata/XML/cache assertions.
+
+The table/filter fixtures intentionally manipulate format-neutral bridge data:
+a custom total definition without a corresponding cell, calculated-column
+content overrides, filter/sort metadata and independently persisted filtered rows.
+Captured their exact pre-mutation original documents as fixed JSON inputs, with
+full provenance/hashes in `workbook-xlsx-codec-table-retirement-1027.json` and
+`workbook-xlsx-codec-table-capture-1027.json`. Both original tests passed during
+capture. Clone helpers preserve per-test ownership; every raw mutation, warning
+expectation and captured parity call remains unchanged.
+
+All 184 bridge tests / 39 files, bridge build and root checks pass:
+`.tmp/cleanup1027-xlsx-tests.log`, `.tmp/cleanup1027-build.log`,
+`.tmp/cleanup1027-check.log`. git diff --check is clean. Original independent
+captured input/output comparisons still pass. Remaining old-engine constructions
+fall from 29 to 26, in chart and general-grid codec tests. Package retirement,
+product/adapter audit and broad acceptance remain open. External full pass remains
+1024 and full acceptance checkpoint remains 996. No performance optimization or
+budget change was made.
+
+
+## Cleanup 1028 — thirteen codec chart fixtures use current commands
+
+Migrated range Line, numeric/non-numeric Scatter fallback, independent Bubble
+roles, colorless Bubble fill, headerless implicit Bubble roles, category-label
+loss, implicit vertical/transposed Bubble mapping, visibility/legend defaults,
+combo/secondary-axis, concentric Doughnut and first-series-only Pie authoring to
+current cells.write/chart.create/export. Existing source ranges, series/style
+literals, warning expectations, XML assertions and captured parity calls remain.
+Previously implicit chart names, z-index, showTitle and partial-anchor defaults
+are explicit in the authored command definitions. Runtimes use the shared
+per-test disposal hook.
+
+Original source/SHA-256 is archived in
+`workbook-xlsx-codec-chart-retirement-1028.json`. All 184 bridge tests / 39 files
+pass with unchanged independently captured full input/output comparisons; build
+and root checks pass. Logs: `.tmp/cleanup1028-xlsx-tests.log`,
+`.tmp/cleanup1028-build.log`, `.tmp/cleanup1028-check.log`.
+`git diff --check` is clean. Old-engine constructions fall from 26 to 13.
+
+Remaining codec work includes Bubble resolved-data/reload, cross-sheet metadata,
+multiple missing-role charts, logarithmic bases and general grid setup. Package
+retirement, wider product/adapter audit and fresh full acceptance are still open.
+External full pass remains 1024, full acceptance checkpoint remains 996. No product
+algorithm, independent oracle or performance budget changed; optimization stays
+deferred.
+
+
+## Cleanup 1029 — remaining codec engine constructions retired
+
+Migrated seven remaining Bubble fixtures, including four strict reloads, to
+current commands/import/export. All original cross-sheet roles, horizontal role
+formulas, dual-origin metadata, duplicate source-index styling, missing-role
+warnings and first/second export checks remain. Current chartData assertions
+retain the exact category strings and all X/Y/size triples using per-point read
+models; missing-X checks now cover both source definitions and resolved points.
+Strict imported runtimes are disposed through the test hook.
+
+Also migrated the final logarithmic-axis and general-grid fixtures. Log bases
+1.5/1001 still warn and normalize while 2/1000 remain unchanged. General grid
+retains deterministic double export, formatting, dimensions, names/comments,
+merges, hidden sheet, dates, booleans and formula/error assertions. No product
+code or captured oracle changed. Original source and SHA-256 are archived in
+`workbook-xlsx-codec-bubble-retirement-1029.json`.
+
+The codec suite now has zero old-engine constructions (previously 13) and a
+negative import guard. All captured parity labels remain unchanged. Source import
+search across apps/packages excluding retired workbook/engine-next finds no
+remaining direct @msheet/workbook imports. The workbook-xlsx devDependency still
+exists and must be removed during package retirement; this source search alone
+does not establish repository-wide retirement.
+
+All 184 bridge tests / 39 files, bridge build and root checks pass:
+`.tmp/cleanup1029-xlsx-tests-final.log`, `.tmp/cleanup1029-build-final.log`,
+`.tmp/cleanup1029-check-final.log`. git diff --check is clean. The unchanged full
+external suite's latest pass remains 1024. Package retirement, wider product/
+adapter audit and fresh broad acceptance remain open; full checkpoint remains
+996. Performance optimization remains deferred and budgets are unchanged.
+
+
+## Cleanup 1030 — obsolete manifest dependency removed; consumer guard added
+
+Removed workbook-xlsx's @msheet/workbook devDependency and regenerated the lock
+with npm's offline package-lock-only mode, scripts/audit/network disabled. Verified
+that the lockfile changes only that workspace's removed dependency. Original
+manifest/lock contents and hashes are archived in
+`workbook-dependency-retirement-1030.json`.
+
+Root check now runs the existing TypeScript AST legacy import audit with
+--check-consumers. It rejects external imports/exports (including type syntax,
+dynamic import and require) and dependencies/devDependencies/peerDependencies/
+optionalDependencies. It permits the old package's own three self-importing tests
+until that package is retired. It does not claim to detect computed imports or
+relative filesystem access. The full retained audit is
+`workbook-legacy-consumer-audit-1030.json`: no manifest dependencies and three
+self-imports only. Original audit/root script sources are archived in
+`workbook-consumer-guard-retirement-1030.json`.
+
+A temporary probe confirmed failure for a type import, dynamic deep import and
+peer dependency; after its removal the guard passes
+(`.tmp/cleanup1030-guard-probe.log`). All 184 bridge tests / 39 files, bridge build
+and root checks pass (`.tmp/cleanup1030-xlsx-tests.log`,
+`.tmp/cleanup1030-build.log`, `.tmp/cleanup1030-check.log`). git diff --check is clean.
+
+Physical package retirement is still open: root build/test/build-report and
+bench:pivot scripts refer to it; boundary/public-API rules and parity audit source
+inventory also reference its files. These must be reconciled with a recoverable
+archive before package removal, preserving evidence rather than silently losing
+tests. Broader product/adapter audit and final acceptance remain open. External
+full pass remains 1024 and full acceptance checkpoint 996. Performance work and
+budgets are unchanged.
+
+
+## Cleanup 1031 — obsolete workbook package archived and removed
+
+Archived all 157 files (2,813,828 original bytes), including ignored files present
+under the package, then verified every byte/hash against disk before removing
+`packages/workbook`. No symlinks were present. Recoverable source archive:
+`workbook-package-retirement-1031.json`; archive hash/count/recovery notes:
+`workbook-package-retirement-manifest-1031.json`. Each entry retains original
+relative path, base64 bytes, file mode and SHA-256. Recovery must validate bytes,
+refuse existing destination files and restore only these recorded paths.
+
+Parity inventory now reads the archived 58 test files / 871 declarations. Evidence
+helper reads use archived originals where applicable; current replacement sources
+continue to be read from disk. A new test verifies every frozen baseline source
+hash and rejects corrupt or duplicate archive entries. All five evidence tests
+pass, including existing changed/missing/duplicate-evidence rejection checks;
+871/871 mappings remain reviewed. No baseline obligation or current replacement
+assertion was dropped. Archive reads are evidence tooling, not executable product
+imports.
+
+Removed obsolete package-specific boundary/public-API rules and root build,
+build-report and test commands. Session allowlists no longer admit the package.
+The AST consumer guard now has no old-package self-import exemption. Removed the
+old bench:pivot command; exact source/settings remain archived and its future
+comparison is recorded in the deferred performance document. Offline lock
+regeneration initially retained an extraneous record; removing that stale record
+and regenerating again leaves only the retired workspace/link entries removed.
+Original tooling/manifests are archived in `workbook-retirement-tooling-1031.json`.
+
+Root checks pass (`.tmp/cleanup1031-check.log`), with zero old-package source
+imports or manifest dependencies. All 184 bridge tests / 39 files pass
+(`.tmp/cleanup1031-xlsx-tests.log`). The complete build result is recorded in
+`.tmp/cleanup1031-build.log`. This does not yet establish a fresh all-workspace
+or browser acceptance pass. Product/adapter audit and broad acceptance remain
+open; prior full acceptance checkpoint remains 996. No optimization or budget
+relaxation was performed.
+
+The full root build completed successfully after retirement: 36 workspace build commands, including runtime parity typing and the production app. Existing Vite large-chunk warnings remain deferred; no thresholds were changed.

@@ -57,21 +57,34 @@ test("replacement Save a Copy produces a readable native workbook download", asy
     })()`);
     await waitForExpression(view, `!!document.querySelector('[role="alert"]') && document.querySelector('textarea[aria-label="Formula bar"]')?.value === '42'`, "true");
     await view.evaluate(`(async () => {
-      const {default: raw} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/test-data/golden/everyday-workbook.msheet?raw');
-      const fixture = JSON.parse(raw);
-      window.__legacySheetCount = fixture.document.sheetOrder.length;
-      fixture.document.sheets[fixture.document.sheetOrder[0]].columnWidths[0] = 160;
+      const {createWorkbookRuntime} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/workbook-runtime/src/index.ts');
+      const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
+      const runtime = createWorkbookRuntime({rows: 20, cols: 10}, error => {throw error;});
+      let bytes;
+      try {
+        for (const command of [
+          {kind: 'sheet.create', name: 'Report'},
+          {kind: 'cells.write', sheetId: 'sheet-1', writes: [['Region', 'Amount'], ['North', '1250'], ['South', '=B2*2']]
+            .flatMap((row, r) => row.map((input, col) => ({row: r, col, input})))},
+          {kind: 'sheet.setDimensions', sheetId: 'sheet-1', axis: 'column', writes: [{index: 0, size: 160}]},
+        ]) {
+          const result = await runtime.execute(command);
+          if (result.status !== 'committed') throw new Error(JSON.stringify(result));
+        }
+        window.__currentSheetCount = runtime.snapshot().document().sheetOrder.length;
+        bytes = (await new RuntimeMsheetFormatAdapter({}).export(runtime.snapshot().document())).bytes;
+      } finally {runtime.dispose();}
       const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
-      files.items.add(new File([JSON.stringify(fixture)], 'Legacy.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
+      files.items.add(new File([bytes], 'Current.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
     })()`);
-    await waitForExpression(view, `document.querySelector('[role="note"]')?.textContent.includes('Legacy workbook migrated') && document.querySelectorAll('[data-testid="workbook-sheet-tabs"] [role="tab"]').length === window.__legacySheetCount && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Region' && document.querySelectorAll('[data-testid="workbook-sheet-tabs"] [role="tab"]').length === window.__currentSheetCount && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`(() => {
       const create = URL.createObjectURL;
       URL.createObjectURL = blob => {window.__xlsxBlob = blob; return create(blob);};
       HTMLAnchorElement.prototype.click = function() {window.__xlsxName = this.download;};
       Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Download as XLSX').click();
     })()`);
-    await waitForExpression(view, `window.__xlsxName === 'Legacy.xlsx' && !!window.__xlsxBlob && document.querySelector('[data-testid="workbook-file-warnings"]')?.textContent.includes('Downloaded Legacy.xlsx')`, "true");
+    await waitForExpression(view, `window.__xlsxName === 'Current.xlsx' && !!window.__xlsxBlob && document.querySelector('[data-testid="workbook-file-warnings"]')?.textContent.includes('Downloaded Current.xlsx')`, "true");
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Changed');

@@ -45,7 +45,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
       if (active.current !== owner) return false;
       if (outcome.status === "rejected" && outcome.code !== "canceled") setFailure({owner,
         key: outcome.code === "invalidPivotGrouping" && command.kind === "session.editPivotGrouping" && command.edit.kind === "numeric"
-          ? "pivotTable.error.invalidNumericGrouping" : outcome.code === "invalidPivotMeasureCaption" ? "pivotTable.error.invalidCaption" : outcome.code === "duplicatePivotMeasureCaption" ? "pivotTable.error.duplicateCaption" : errorKey});
+          ? "pivotTable.error.invalidNumericGrouping" : outcome.code === "invalidPivotMeasureCaption" ? "pivotTable.error.invalidCaption" : outcome.code === "invalidPivotMeasureFormat" ? "pivotTable.error.invalidNumberFormat" : outcome.code === "duplicatePivotMeasureCaption" ? "pivotTable.error.duplicateCaption" : errorKey});
       else if (command.kind === "session.renamePivot") setDraft(undefined);
       return outcome.status === "committed";
     } catch {if (active.current === owner) setFailure({owner, key: errorKey}); return false;}

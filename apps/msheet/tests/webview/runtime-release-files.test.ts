@@ -1,3 +1,4 @@
+import {exerciseXlsxHiddenRows} from "./workbook-xlsx-hidden-rows-behavior";
 import {exerciseXlsxWorkbookSemantics} from "./workbook-xlsx-semantics-behavior";
 import {exerciseRepeatedAutosave, exerciseIndexedDbReopen} from "./workbook-autosave-behavior";
 import {exerciseScopedNamedRange} from "./workbook-scoped-name-behavior";
@@ -35,4 +36,10 @@ test("compiled XLSX semantics, compatibility warning and rejected-open preservat
 test("compiled autosave reopens after an external IndexedDB version change", async () => {
   await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
   await exerciseIndexedDbReopen(view, server.origin);
+}, 20_000);
+
+
+test("compiled XLSX dependent filters retain manual hiding through autosave and reload", async () => {
+  await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+  await exerciseXlsxHiddenRows(view, server.origin);
 }, 20_000);

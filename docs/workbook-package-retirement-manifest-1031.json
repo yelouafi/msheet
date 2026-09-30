@@ -1,0 +1,9 @@
+{
+  "archive": "docs/workbook-package-retirement-1031.json",
+  "sha256": "a0f5a3a337e196f00b1565c783f63e38f22947814f0b7386635dfb7ed538ede6",
+  "fileCount": 157,
+  "bytes": 2813828,
+  "baselineFiles": 58,
+  "baselineDeclarations": 871,
+  "note": "Each archived file has its original relative path, mode, exact base64 bytes and SHA-256. Restore only explicit archived paths after checking hashes and refusing to overwrite existing files."
+}

@@ -1,0 +1,170 @@
+{
+  "fixture": "Two tables with reversed Amount/Probe columns; convert only T. Rule/name expression uses [@Amount]. U.Amount is -1 and U.Probe is 2.",
+  "beforeDiagnosticFix": [
+    {
+      "kind": "conditional-format",
+      "warnings": [
+        {
+          "code": "conditional-formats",
+          "message": "Historical conditional-format formula bindings are exported using current expressions.",
+          "sheetName": "Sheet1"
+        }
+      ],
+      "importWarnings": [],
+      "before": [
+        {
+          "kind": "number",
+          "value": 2
+        },
+        null
+      ],
+      "after": [
+        {
+          "kind": "number",
+          "value": 2
+        },
+        true
+      ]
+    },
+    {
+      "kind": "data-validation",
+      "warnings": [
+        {
+          "code": "data-validation",
+          "message": "Historical validation formula bindings are exported using current expressions.",
+          "sheetName": "Sheet1"
+        }
+      ],
+      "importWarnings": [],
+      "before": [
+        {
+          "kind": "number",
+          "value": 2
+        },
+        null
+      ],
+      "after": [
+        {
+          "kind": "number",
+          "value": 2
+        },
+        null
+      ],
+      "write": {
+        "status": "committed"
+      }
+    },
+    {
+      "kind": "named-formula",
+      "warnings": [
+        {
+          "code": "named-ranges",
+          "message": "Historical named-range formula bindings are exported using the current expression."
+        },
+        {
+          "code": "external-links",
+          "message": "External references in defined names are exported without linked workbook parts."
+        }
+      ],
+      "importWarnings": [
+        {
+          "code": "external-links",
+          "message": "External references in defined names are preserved but remain unresolved."
+        }
+      ],
+      "before": [
+        {
+          "kind": "number",
+          "value": -1
+        },
+        null
+      ],
+      "after": [
+        {
+          "kind": "number",
+          "value": -1
+        },
+        null
+      ]
+    }
+  ],
+  "afterDiagnosticFix": [
+    {
+      "kind": "conditional-format",
+      "warnings": [
+        {
+          "code": "conditional-formats",
+          "message": "Historical conditional-format formula bindings are exported using current expressions.",
+          "sheetName": "Sheet1"
+        }
+      ],
+      "importWarnings": [],
+      "before": [
+        {
+          "kind": "number",
+          "value": 2
+        },
+        null
+      ],
+      "after": [
+        {
+          "kind": "number",
+          "value": 2
+        },
+        true
+      ]
+    },
+    {
+      "kind": "data-validation",
+      "warnings": [
+        {
+          "code": "data-validation",
+          "message": "Historical validation formula bindings are exported using current expressions.",
+          "sheetName": "Sheet1"
+        }
+      ],
+      "importWarnings": [],
+      "before": [
+        {
+          "kind": "number",
+          "value": 2
+        },
+        null
+      ],
+      "after": [
+        {
+          "kind": "number",
+          "value": 2
+        },
+        null
+      ],
+      "write": {
+        "status": "committed"
+      }
+    },
+    {
+      "kind": "named-formula",
+      "warnings": [
+        {
+          "code": "named-ranges",
+          "message": "Historical named-range formula bindings are exported using the current expression."
+        }
+      ],
+      "importWarnings": [],
+      "before": [
+        {
+          "kind": "number",
+          "value": -1
+        },
+        null
+      ],
+      "after": [
+        {
+          "kind": "number",
+          "value": -1
+        },
+        null
+      ]
+    }
+  ]
+}

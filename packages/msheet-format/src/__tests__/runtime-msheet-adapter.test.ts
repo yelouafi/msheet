@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
 import { createWorkbookRuntime, loadWorkbookRuntime } from "@msheet/workbook-runtime";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
+import {setDefaultFormulaFunctionPacks} from "@msheet/formula-language";
 
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 it("round-trips explicit chart and hyperlink name scopes without losing broken identities", async () => {
@@ -43,20 +44,23 @@ it("round-trips native v2 retained results, authored overrides and Unicode throu
   expect(JSON.parse(new TextDecoder().decode(exported.bytes)).version).toBe(2);
   const imported = await adapter.import(exported.bytes);
   expect(imported.document).toEqual(before.document()); expect(imported.diagnostics).toEqual([]);
-  // This suite installs global legacy formula defaults. The replacement must
-  // still require its own host packs rather than borrowing that ambient state.
-  await expect(new RuntimeMsheetFormatAdapter({}).import(exported.bytes)).rejects.toMatchObject({code: "invalid-document"});
+  // Only this assertion installs ambient defaults: native loading must still
+  // require its own host packs rather than borrowing that global registry.
+  setDefaultFormulaFunctionPacks(FORMULA_FUNCTION_PACKS);
+  try {
+    await expect(new RuntimeMsheetFormatAdapter({}).import(exported.bytes)).rejects.toMatchObject({code: "invalid-document"});
+  } finally {setDefaultFormulaFunctionPacks([]);}
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   if (loaded.status !== "loaded") throw new Error(loaded.message);
   expect((await loaded.runtime.execute({kind: "sheet.create", name: "After reload"})).status).toBe("committed");
   expect(runtime.snapshot()).toBe(before);
 });
 
-it("rejects malformed encoding/envelopes and requires explicit legacy-version migration", async () => {
+it("rejects malformed encoding/envelopes and unsupported native versions", async () => {
   const adapter = new RuntimeMsheetFormatAdapter({});
   await expect(adapter.import(new Uint8Array([255]))).rejects.toMatchObject({code: "invalid-json"});
   for (const [value, code] of [[null, "invalid-envelope"], [{format: "other", version: 2}, "invalid-envelope"],
-    [{format: "msheet", version: 1, document: {}}, "invalid-document"], [{format: "msheet", version: 3, document: {}}, "unsupported-version"],
+    [{format: "msheet", version: 1, document: {}}, "unsupported-version"], [{format: "msheet", version: 3, document: {}}, "unsupported-version"],
     [{format: "msheet", version: 2}, "invalid-envelope"], [{format: "msheet", version: 2, document: {}, extra: true}, "invalid-envelope"],
     [{format: "msheet", version: 2, document: {}}, "invalid-document"]]) {
     await expect(adapter.import(new TextEncoder().encode(JSON.stringify(value)))).rejects.toMatchObject({code});

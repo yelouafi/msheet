@@ -165,6 +165,7 @@ interface MutableTableColumn {
 }
 
 interface MutableAutoFilter {
+  hiddenButtonColumns?: Set<number>;
   range: XlsxCoreAutoFilterRecord["range"];
   columns: Array<{ col: number; criterion: XlsxCoreFilterCriterionRecord }>;
   sort?: XlsxCoreAutoFilterRecord["sort"];
@@ -291,6 +292,7 @@ function parseAutoFilterChild(
   filter: MutableAutoFilter,
   warnings: WarningBag,
   sheetName: string,
+  tableFilter = false,
 ): boolean {
   const localName = token.name.localName;
   if (localName === "filterColumn" && isSpreadsheetParent(parent, "autoFilter")) {
@@ -305,7 +307,8 @@ function parseAutoFilterChild(
       || attribute(token, "showButton") === "0"
       || attribute(token, "showButton") === "false"
     ) {
-      warnings.add(
+      (filter.hiddenButtonColumns ??= new Set()).add(colId);
+      if (!tableFilter) warnings.add(
         "tables-and-filters",
         "Per-column filter-button visibility was normalized.",
         sheetName,
@@ -1574,7 +1577,7 @@ function parseTablePart(
         }
       } else if (
         autoFilter
-        && parseAutoFilterChild(token, parent, autoFilter, warnings, sheetName)
+        && parseAutoFilterChild(token, parent, autoFilter, warnings, sheetName, true)
       ) {
         // Parsed by the shared worksheet/table auto-filter reader.
       } else if (token.name.localName === "tableColumns" && isSpreadsheetParent(parent, "table")) {
@@ -1671,6 +1674,10 @@ function parseTablePart(
   }
   if (tableRange.end.row - tableRange.start.row + 1 < Number(hasHeaders) + Number(showTotals)) {
     invalidFile(`Table ${JSON.stringify(tableName)} does not contain its header and totals rows.`);
+  }
+  if (autoFilter?.hiddenButtonColumns?.size) {
+    if (autoFilter.hiddenButtonColumns.size === width) showFilterButtons = false;
+    else warnings.add("tables-and-filters", "Per-column filter-button visibility was normalized.", sheetName);
   }
   return {
     id: tableId,
@@ -1884,7 +1891,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     }
     const cacheBytes = pkg.parts.get(target);
     if (!cacheBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its definition part.`);
-    const parsedCache = parseSpreadsheetMlPivotCacheDefinition(
+    let parsedCache = parseSpreadsheetMlPivotCacheDefinition(
       cacheBytes,
       descriptor.cacheId,
       parsedWorkbook.sheets.map((sheet) => sheet.name),
@@ -1911,10 +1918,11 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ) invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
       const recordsBytes = pkg.parts.get(recordsRelationship.resolvedTarget.partName);
       if (!recordsBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its records part.`);
-      const recordCount = parseSpreadsheetMlPivotCacheRecords(recordsBytes, parsedCache);
+      const records = parseSpreadsheetMlPivotCacheRecords(recordsBytes, parsedCache);
+      parsedCache = {...parsedCache, records};
       if (
         parsedCache.declaredRecordCount !== undefined
-        && parsedCache.declaredRecordCount !== recordCount
+        && parsedCache.declaredRecordCount !== records.length
       ) invalidFile(`PivotCache ${descriptor.cacheId} has inconsistent record counts.`);
     } else if (recordRelationships.length > 0) {
       invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);

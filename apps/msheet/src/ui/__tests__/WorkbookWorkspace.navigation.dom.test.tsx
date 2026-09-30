@@ -146,7 +146,7 @@ describe("current workspace Go To, Find and Replace", () => {
     await user.type(within(dialog).getByLabelText("Replace with"), "new");
     await user.click(within(dialog).getByRole("button", { name: "Replace All" }));
 
-    expect(within(dialog).getByText("3 replacement(s) made")).toBeTruthy();
+    expect(await within(dialog).findByText("3 replacement(s) made")).toBeTruthy();
     await waitFor(() => {
       const state = session.snapshot();
       const cell = (row: number, col: number) => state.workbook.cell(state.activeSheetId, {row, col});

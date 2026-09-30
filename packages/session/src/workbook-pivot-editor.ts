@@ -155,7 +155,7 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
   const presentation = {
     grandTotals: {mode: definition.grandTotalMode, options: (["rowsAndColumns", "rowsOnly", "columnsOnly", "off"] as const)
       .map(mode => ({mode, command: presentationCommand({grandTotalMode: mode})}))},
-    reportLayout: {layout: definition.reportLayout, options: (["tabular", "outline", "compact"] as const)
+    reportLayout: {layout: definition.reportLayout, options: (["compact", "outline", "tabular"] as const)
       .map(layout => ({layout, command: presentationCommand({reportLayout: layout})}))},
     itemLabels: {repeat: definition.repeatItemLabels, isEffective: definition.reportLayout === "tabular", options: [true, false]
       .map(repeat => ({repeat, command: presentationCommand({repeatItemLabels: repeat})}))},

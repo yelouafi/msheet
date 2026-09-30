@@ -1,3 +1,4 @@
+import {captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeMsheetAdapterOptions} from "@msheet/msheet-format/runtime";
 import {XLSX_WORKBOOK_MIME_TYPE} from "@msheet/workbook-xlsx/format";
 import {captureWorkbookNumericBackend} from "@msheet/workbook-runtime";
@@ -8,9 +9,9 @@ export function workbookFileFormat(file: {name?: string; type?: string}): Workbo
   return file.name?.toLowerCase().endsWith(".xlsx") || file.type === XLSX_WORKBOOK_MIME_TYPE ? "xlsx" : "msheet";
 }
 export function createWorkbookFileFormats(options: RuntimeMsheetAdapterOptions) {
-  const captured = {...options, numericBackend: options.numericBackend === undefined ? undefined : captureWorkbookNumericBackend(options.numericBackend),
+  const captured = {...options, formulaFunctionPacks: undefined, numericBackend: options.numericBackend === undefined ? undefined : captureWorkbookNumericBackend(options.numericBackend),
     calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
-    formulaFunctionPacks: options.formulaFunctionPacks === undefined ? undefined : [...options.formulaFunctionPacks]};
+    capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks))};
   const native = new RuntimeMsheetFormatAdapter(captured);
   let xlsx: Promise<import("@msheet/workbook-xlsx/runtime").RuntimeWorkbookXlsxAdapter> | undefined;
   return async (format: WorkbookFileFormat) => {

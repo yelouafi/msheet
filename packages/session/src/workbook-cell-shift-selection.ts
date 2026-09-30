@@ -36,7 +36,7 @@ export interface WorkbookCellShiftAvailabilityReadModel {
 }
 
 export function getWorkbookCellShiftReadModel(snapshot: WorkbookSessionSnapshot) {
-  const sheet = snapshot.workbook.sheet(snapshot.activeSheetId), checked = snapshot.cellShiftAvailability;
+  const checked = snapshot.cellShiftAvailability;
   const bounds = normalizeBounds(snapshot.selection.ranges.length === 1 ? snapshot.selection.ranges[0]
     : {start: snapshot.selection.activeCell, end: snapshot.selection.activeCell});
   let targetEditable = !snapshot.editing;
@@ -45,8 +45,9 @@ export function getWorkbookCellShiftReadModel(snapshot: WorkbookSessionSnapshot)
       && report.range && doBoundsIntersect(bounds, normalizeBounds(report.range)));
   } catch (error) {if (!(error instanceof CalculationLimitError)) throw error; targetEditable = false;}
   const options = (["insert", "delete"] as const).flatMap(operation => (["row", "column"] as const).map(axis => {
-    const permission = axis === "row" ? operation === "insert" ? "insertRows" : "deleteRows" : operation === "insert" ? "insertColumns" : "deleteColumns";
-    const checkable = targetEditable && (!sheet.protection || sheet.protection.permissions[permission]);
+    // Partial-cell shifts use editable-lane coverage rather than whole-axis
+    // permissions. Let the workbook checker authorize the complete affected lane.
+    const checkable = targetEditable;
     const availability = checked?.results.find(result => result.axis === axis && result.operation === operation)?.availability;
     return {axis, operation, checkable, enabled: checkable && checked?.status === "ready" && availability?.status === "available",
       ...(availability?.status === "unavailable" ? {reason: {code: availability.code, message: availability.message}} : {}),

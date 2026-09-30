@@ -58,6 +58,7 @@ function SlicerObject({object, frame, applyAnchor, displayLanguage, dispatchComm
     try {await applyAnchor(result.command);} finally {if (active.current) busy.current = false;}
   };
   return <div ref={root} tabIndex={object.interactive ? 0 : -1} role="group" aria-label={object.name}
+      aria-busy={object.readModel?.isBusy ?? false}
       data-testid={`workbook-slicer-${object.id}`} data-selected={object.selected || undefined}
       style={{...(preview?.rect ?? object.rect), position: "absolute", zIndex: object.zIndex, pointerEvents: object.interactive ? "auto" : "none"}}
       className={`flex flex-col overflow-hidden rounded border bg-white shadow-sm ${object.selected ? "border-green-600 ring-1 ring-green-600" : "border-gray-300"}`}
@@ -73,6 +74,8 @@ function SlicerObject({object, frame, applyAnchor, displayLanguage, dispatchComm
           aria-label={getUiMessage(language, "slicer.clearFilter")} disabled={!object.readModel?.clearCommand || !object.readModel.selectionActive}
           onPointerDown={event => event.stopPropagation()} onClick={() => {const command = object.readModel?.clearCommand; if (command) dispatchCommand(command);}}>↺</button>
       </div>
+      {object.readModel?.isBusy ? <p role="status" className="px-2 py-1 text-xs text-gray-600">{getUiMessage(language, "slicer.filtering")}</p> : null}
+      {object.readModel?.lastError ? <p role="alert" className="px-2 py-1 text-xs text-red-700">{object.readModel.lastError.message}</p> : null}
       {object.timeline ? <div className="flex flex-1 flex-col gap-2 overflow-auto p-2">
         <select aria-label={getUiMessage(language, "timeline.level")} value={object.timeline.level} className="self-start rounded border border-gray-300 px-2 py-1 text-xs"
           disabled={!object.timeline.levelOptions.some(option => option.command)} onChange={event => {const command = object.timeline?.levelOptions.find(option => option.level === event.target.value)?.command; if (command) dispatchCommand(command);}}>

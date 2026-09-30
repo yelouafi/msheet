@@ -288,6 +288,9 @@ describe("current workspace named range manager", () => {
     await user.type(within(dialog).getByTestId("named-range-name"), "RevenueTable");
     await user.click(within(dialog).getByTestId("named-range-save"));
     expect(Object.values(session.snapshot().workbook.tables).find(table => table.name === "RevenueTable")?.name).toBe("RevenueTable");
+    // Workbook publication precedes completion of the dialog's async save.
+    // Wait for the real control to become interactive before changing its filter.
+    await waitFor(() => expect(filter.closest("fieldset")?.disabled).toBe(false));
 
     await user.selectOptions(filter, "defined");
     const rows = within(dialog).getAllByTestId("named-range-row");

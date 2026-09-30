@@ -53,13 +53,12 @@ import type {WorkbookPersistenceState} from "../browser-persistence/workbook-ses
 
 const directionLabels = {down: "fill.down", up: "fill.up", left: "fill.left", right: "fill.right"} as const satisfies Record<string, UiMessageKey>;
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, legacyMigrated, onDownloadXlsx, fileNotice, onDisplayLanguageChange, onNewWorkbook, workbookName}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, onDisplayLanguageChange, onNewWorkbook, workbookName}: {
   onNewWorkbook?: () => void;
   workbookName?: string;
   onDisplayLanguageChange?: (language: DisplayLanguageSetting) => void;
   persistenceState?: WorkbookPersistenceState;
   onRetrySave?: () => void;
-  legacyMigrated?: boolean;
   onOpenFile?: (file: File) => Promise<void>;
   onSaveCopy?: () => Promise<void>;
   onDownloadXlsx?: () => Promise<void>;
@@ -70,6 +69,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   displayLanguage?: DisplayLanguageSetting;
   onError: (error: unknown) => void;
 }) {
+  const [message, setMessage] = useState<string>();
+  const onError = useCallback((error: unknown) => {
+    setMessage(getUiStrings(displayLanguage).t("feedback.operationFailed"));
+    try {onHostError(error);} catch { /* Host reporting must not create another unhandled rejection. */ }
+  }, [displayLanguage, onHostError]);
   const [cellShiftMode, setCellShiftMode] = useState<"insert" | "delete">();
   const [finderOpen, setFinderOpen] = useState(false), [createTableOpen, setCreateTableOpen] = useState(false), [pasteSpecialOpen, setPasteSpecialOpen] = useState(false);
   const [removeDuplicatesOpen, setRemoveDuplicatesOpen] = useState(false);
@@ -145,7 +149,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     return () => {active = false; observer.disconnect();};
   }, [viewport !== undefined]);
   const gridViewport = viewport ?? {...size, scrollLeft: 0, scrollTop: 0};
-  const [seriesOpen, setSeriesOpen] = useState(false), [message, setMessage] = useState<string>();
+  const [seriesOpen, setSeriesOpen] = useState(false);
   const focusGrid = useCallback(() => root.current?.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus(), []);
   const collapseInspector = () => {setInspectorCollapsed(true); focusGrid();};
   const focusSheet = useCallback(() => {
@@ -156,9 +160,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const outcome = useCallback((result: WorkbookInteractionResult) => {
     setMessage(result?.status === "rejected" && result.code !== "dataValidation" && result.code !== "canceled" ? result.message : undefined);
   }, []);
-  const finderError = useCallback((error: unknown) => {setMessage(String(error)); onError(error);}, [onError]);
-  const run = (operation: Promise<WorkbookInteractionResult>) => {
-    void operation.then(outcome).catch(onError); focusGrid();
+  const run = (operation: () => Promise<WorkbookInteractionResult>) => {
+    try {void operation().then(outcome).catch(onError);} catch (error) {onError(error);}
+    focusGrid();
   };
   const hostCommands: WorkbookFinderHostCommand[] = [];
   {
@@ -237,12 +241,12 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     }}>
     <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError} />
     <WorkbookCommandFinder showMenuBar session={session} controller={controller} open={finderOpen} onClose={() => setFinderOpen(false)}
-      hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={finderError} returnFocusToSheet={focusSheet} />
+      hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
     <WorkbookToolbar label={t("toolbar.main")} primaryLabel={t("toolbar.group.historyClipboard")} moreLabel={t("toolbar.moreTools")} testId="workbook-command-toolbar" primary={<>
       <button ref={finderButton} type="button" data-testid="workbook-command-finder-open" title="Alt+/" aria-label={t("commandFinder.open")}
         className="flex items-center gap-1 rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => setFinderOpen(true)}><SearchIcon /><span data-toolbar-label>{t("commandFinder.open")}</span></button>
-      <button type="button" className="flex items-center gap-1 rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" disabled={snapshot.history.undoDepth === 0} onClick={() => run(controller.dispatch({kind: "undo"}))} aria-label={t("toolbar.undo")}><UndoIcon /><span data-toolbar-label>{t("toolbar.undo")}</span></button>
-      <button type="button" className="flex items-center gap-1 rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" disabled={snapshot.history.redoDepth === 0} onClick={() => run(controller.dispatch({kind: "redo"}))} aria-label={t("toolbar.redo")}><RedoIcon /><span data-toolbar-label>{t("toolbar.redo")}</span></button>
+      <button type="button" className="flex items-center gap-1 rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))} aria-label={t("toolbar.undo")}><UndoIcon /><span data-toolbar-label>{t("toolbar.undo")}</span></button>
+      <button type="button" className="flex items-center gap-1 rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))} aria-label={t("toolbar.redo")}><RedoIcon /><span data-toolbar-label>{t("toolbar.redo")}</span></button>
       {snapshot.pendingCommandCount > 0 ? <button type="button" data-testid="workbook-cancel-calculation" aria-label={t("workbook.cancelCalculation")}
         className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => session.cancelPendingCommands()}><span aria-hidden="true">×</span><span data-toolbar-label>{t("workbook.cancelCalculation")}</span></button> : null}
     </>}>
@@ -289,10 +293,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       <WorkbookInsertChartButton buttonRef={chartButton} session={session} snapshot={snapshot} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
       {objectDuplication ? <button type="button" data-testid="workbook-duplicate-object" disabled={!objectDuplication.command}
         className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
-        onClick={() => {if (objectDuplication.command) run(session.execute(objectDuplication.command));}}>{t("object.duplicate")}</button> : null}
+        onClick={() => {const command = objectDuplication.command; if (command) run(() => session.execute(command));}}>{t("object.duplicate")}</button> : null}
       {model.directions.map(option => <button key={option.direction} type="button" disabled={!option.enabled}
         className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
-        onClick={() => run(session.execute(option.command))}>{t(directionLabels[option.direction])}</button>)}
+        onClick={() => run(() => session.execute(option.command))}>{t(directionLabels[option.direction])}</button>)}
       <button type="button" disabled={!model.series.enabled} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
         onClick={() => setSeriesOpen(true)}>{t("fill.series")}</button>
     </WorkbookToolbar>
@@ -301,7 +305,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       {persistenceState === "error" && onRetrySave ? <button type="button" className="ml-3 rounded px-3 py-1 underline hover:bg-gray-100"
         onClick={onRetrySave}>{t("workbook.retrySave")}</button> : null}
     </div> : null}
-    {legacyMigrated ? <p role="note" className="px-3 py-1 text-sm text-blue-800">{t("file.legacyMigrated")}</p> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
     <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
     <WorkbookFormattingToolbar onOpenConditionalFormat={() => {setConditionalFormatOpen(true); focusGrid();}} session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} />

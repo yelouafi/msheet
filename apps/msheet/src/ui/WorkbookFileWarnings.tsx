@@ -8,7 +8,7 @@ export interface WorkbookFileNotice {
 }
 export function WorkbookFileWarnings({notice, displayLanguage}: {notice?: WorkbookFileNotice; displayLanguage?: DisplayLanguageSetting}) {
   const {t} = getUiStrings(displayLanguage);
-  const warnings = notice?.diagnostics.filter(item => item.code !== "legacy-native-migrated") ?? [];
+  const warnings = notice?.diagnostics ?? [];
   if (!notice || !warnings.length) return null;
   const detail = t("file.xlsx.compatibilityWarningDetail", {name: notice.fileName, count: warnings.length});
   return <details role="note" data-testid="workbook-file-warnings" className="max-h-40 shrink-0 overflow-auto px-3 py-1 text-sm text-amber-900">

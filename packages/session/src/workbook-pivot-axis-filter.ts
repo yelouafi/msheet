@@ -88,7 +88,7 @@ export function prepareWorkbookPivotAxisFilter(snapshot: WorkbookSessionSnapshot
     next = {id, kind: "axisItems", fieldId, mode, items};
   } else if (edit.kind === "label") {
     if (!labelOperators.includes(edit.operator) || typeof edit.value !== "string" || !edit.value.trim()) return rejected();
-    next = {id, kind: "label", fieldId, operator: edit.operator, value: edit.value};
+    next = {id, kind: "label", fieldId, operator: edit.operator, value: edit.value.trim()};
   } else if (edit.kind === "value") {
     if (!valueOperators.includes(edit.operator) || !model.measures.some(measure => measure.id === edit.measureId) || typeof edit.value !== "string") return rejected();
     const value = parseNumericInputWithSeparators(edit.value, snapshot.workbook.settings), needsSecond = edit.operator === "between" || edit.operator === "notBetween";
@@ -97,7 +97,7 @@ export function prepareWorkbookPivotAxisFilter(snapshot: WorkbookSessionSnapshot
     next = {id, kind: "value", fieldId, operator: edit.operator, measureId: edit.measureId, value, ...(secondValue ? {secondValue} : {})};
   } else if (edit.kind === "rank") {
     if (!["top", "bottom"].includes(edit.direction) || !model.measures.some(measure => measure.id === edit.measureId) || typeof edit.count !== "string" || !/^\d+$/.test(edit.count)) return rejected();
-    const count = Number(edit.count); if (!Number.isSafeInteger(count) || count < 1) return rejected();
+    const count = Number(edit.count); if (!Number.isSafeInteger(count) || count < 1 || count > 1_000) return rejected();
     next = {id, kind: "rank", fieldId, direction: edit.direction, measureId: edit.measureId, count};
   } else return rejected();
   const position = filters.findIndex(filter => ids.has(filter.id));

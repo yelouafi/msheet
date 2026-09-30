@@ -1,3 +1,4 @@
+import {captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
 import type {WorkbookFormatAdapter} from "@msheet/workbook-io";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type {WorkbookLoadOptions, WorkbookSnapshot} from "@msheet/workbook-runtime";
@@ -12,7 +13,7 @@ export class RuntimeWorkbookXlsxAdapter implements WorkbookFormatAdapter<ReturnT
   constructor(options: WorkbookLoadOptions = {}) {
     this.#options = {numericBackend: options.numericBackend === undefined ? undefined : createOwnedNumericBackend(options.numericBackend),
       calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
-      formulaFunctionPacks: options.formulaFunctionPacks === undefined ? undefined : [...options.formulaFunctionPacks]};
+      capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks))};
   }
   async import(bytes: Uint8Array) {
     const imported = await parseRuntimeXlsxWorkbook(bytes, this.#options);

@@ -685,12 +685,14 @@ export function parseSpreadsheetMlPivotCacheDefinition(
 export function parseSpreadsheetMlPivotCacheRecords(
   bytes: Uint8Array,
   cache: XlsxCorePivotCacheRecord,
-): number {
+): NonNullable<XlsxCorePivotCacheRecord["records"]> {
   const recordFields = cache.fields.filter((field) => field.databaseField !== false);
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let declaredCount: number | undefined;
   let count = 0;
+  const records: Array<Array<XlsxCoreCellValue | undefined>> = [];
+  let record: Array<XlsxCoreCellValue | undefined> = [];
   let currentRecordValueCount: number | null = null;
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "end-element") {
@@ -699,6 +701,7 @@ export function parseSpreadsheetMlPivotCacheRecords(
         if (currentRecordValueCount !== recordFields.length) {
           invalidFile("A PivotCache record does not match its cache-field count.");
         }
+        records.push(record);
         currentRecordValueCount = null;
       }
       continue;
@@ -720,6 +723,7 @@ export function parseSpreadsheetMlPivotCacheRecords(
     } else if (token.name.localName === "r" && isParent(parent, "pivotCacheRecords")) {
       if (currentRecordValueCount !== null) invalidFile("PivotCache records cannot be nested.");
       currentRecordValueCount = 0;
+      record = [];
       count += 1;
       if (count > MAX_PIVOT_RECORDS) {
         throw new XlsxWorkbookFormatError("file-too-large", "A PivotCache contains too many records.");
@@ -740,23 +744,9 @@ export function parseSpreadsheetMlPivotCacheRecords(
         if (!field || !field.sharedItems[sharedItemIndex]) {
           invalidFile("A PivotCache record references a missing shared item.");
         }
-      } else if (localName === "n") {
-        if (raw === undefined || !Number.isFinite(Number(raw))) {
-          invalidFile("A PivotCache record numeric value is invalid.");
-        }
-      } else if (localName === "b") {
-        if (raw === undefined) invalidFile("A PivotCache record boolean value is missing.");
-        parseBoolean(raw, false);
-      } else if (localName === "d") {
-        if (raw === undefined || !Number.isFinite(Date.parse(raw))) {
-          invalidFile("A PivotCache record date value is invalid.");
-        }
-      } else if (localName === "s") {
-        if (raw === undefined) invalidFile("A PivotCache record string value is missing.");
-      } else if (localName === "e") {
-        if (!raw) invalidFile("A PivotCache record error value is missing.");
-      } else if (localName !== "m") {
-        invalidFile("A PivotCache record contains an unsupported value type.");
+        record.push(field.sharedItems[sharedItemIndex].value);
+      } else {
+        record.push(parseSharedItem(token).value);
       }
       currentRecordValueCount += 1;
       if (currentRecordValueCount > recordFields.length) {
@@ -768,7 +758,7 @@ export function parseSpreadsheetMlPivotCacheRecords(
   if (!rootSeen || declaredCount !== count) {
     invalidFile("A PivotCache records count does not match its record children.");
   }
-  return count;
+  return records;
 }
 
 const PIVOT_AGGREGATIONS: Readonly<Record<string, XlsxCorePivotDataFieldRecord["aggregation"]>> = {

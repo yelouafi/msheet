@@ -1,0 +1,1970 @@
+[
+  {
+    "formula": "=SUM(A1:A3)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 10
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=AVERAGE(A1:A3)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 3.3333333333333335
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=COUNT(A1:A3)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 3
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=MAX(A1:A3)-MIN(A1:A3)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 3
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=SUMIF(A1:A3,\">2\")",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 8
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=IF(A1>2,A2,A3)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 3
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=IFERROR(1/0,7)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 7
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=AND(A1>0,A2>0)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": true
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=ROUND(A1/3,2)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 0.67
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=ABS(-A1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 2
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=MOD(A2,3)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 2
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=POWER(A1,2)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 4
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=LEFT(\"hello\",A1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": "he"
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=TEXTJOIN(\"-\",TRUE,A1:A3)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": "2-5-3"
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=LEN(A1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 1
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=INDEX(A1:A3,2)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 5
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=MATCH(A2,A1:A3,0)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 2
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=INDIRECT(\"A2\")",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 5
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=OFFSET(A1,1,0)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 5
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=DATE(2024,2,29)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 45351
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=YEAR(DATE(2024,2,29))",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 2024
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=ISNUMBER(A1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": true
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=FORMULATEXT(B1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": "=A1+1"
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=ISFORMULA(B1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": true
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=ISFORMULA(A1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": false
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=SEQUENCE(2,2,A1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "spill": {
+          "kind": "anchor",
+          "width": 2,
+          "height": 2
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": {
+          "kind": "number",
+          "value": 3
+        },
+        "spill": {
+          "kind": "child",
+          "anchor": {
+            "row": 0,
+            "col": 3
+          }
+        }
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 4
+        },
+        "spill": {
+          "kind": "child",
+          "anchor": {
+            "row": 0,
+            "col": 3
+          }
+        }
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": {
+          "kind": "number",
+          "value": 5
+        },
+        "spill": {
+          "kind": "child",
+          "anchor": {
+            "row": 0,
+            "col": 3
+          }
+        }
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=TRANSPOSE(A1:A3)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "spill": {
+          "kind": "anchor",
+          "width": 3,
+          "height": 1
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": {
+          "kind": "number",
+          "value": 5
+        },
+        "spill": {
+          "kind": "child",
+          "anchor": {
+            "row": 0,
+            "col": 3
+          }
+        }
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": {
+          "kind": "number",
+          "value": 3
+        },
+        "spill": {
+          "kind": "child",
+          "anchor": {
+            "row": 0,
+            "col": 3
+          }
+        }
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  },
+  {
+    "formula": "=SORT(A1:A3,1,-1)",
+    "cells": [
+      {
+        "row": 0,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 5
+        },
+        "spill": {
+          "kind": "anchor",
+          "width": 1,
+          "height": 3
+        }
+      },
+      {
+        "row": 0,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 0,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 3
+        },
+        "spill": {
+          "kind": "child",
+          "anchor": {
+            "row": 0,
+            "col": 3
+          }
+        }
+      },
+      {
+        "row": 1,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 1,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 3,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "spill": {
+          "kind": "child",
+          "anchor": {
+            "row": 0,
+            "col": 3
+          }
+        }
+      },
+      {
+        "row": 2,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 2,
+        "col": 5,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "value": null
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "value": null
+      }
+    ]
+  }
+]

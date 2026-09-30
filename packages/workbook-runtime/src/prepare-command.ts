@@ -1,3 +1,4 @@
+import {prepareTableConversion} from "./prepare-table-conversion";
 import {mapAutomaticRows} from "./automatic-row-heights";
 import {readEnvironmentNumeric} from "./formula-environment";
 import {readPivotDetails} from "./read-pivot-details";
@@ -613,6 +614,17 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidFilter", message: error.message};
+        throw error;
+      }
+    }
+    case "table.convertToRange": {
+      try {
+        const converted = prepareTableConversion(base.state, command.tableId, command.hiddenHeaderPolicy, limits, budget);
+        return (yield* planCalculatedState(converted.state, converted.changes, registry, limits, now, budget));
+      } catch (error) {
+        if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
+        if (error instanceof TypeError) return {status: "rejected", code: "invalidTableConversion", message: error.message};
+        if (error instanceof RangeError) return {status: "rejected", code: "borderOrderLimit", message: error.message};
         throw error;
       }
     }

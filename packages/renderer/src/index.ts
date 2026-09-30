@@ -144,25 +144,8 @@ export {
 } from "./outline-controls-view-model";
 
 export {
-  createGridPivotTableOverlayViewModel,
-  type GridPivotTableCellViewModel,
-  type GridPivotTableFieldHeaderAnchorViewModel,
-  type GridPivotTableFilterAnchorViewModel,
-  type GridPivotTableMemberExpansionAnchorViewModel,
-  type GridPivotTableOutlineFrameViewModel,
-  type GridPivotTableOutlineSide,
-  type GridPivotTableOverlayViewModel,
-} from "./pivot-table-overlay-view-model";
-
-export {
   createGridSheetObjectAnchorFromSheetRect,
-  type GridSheetObjectOverlayViewModel,
-  type GridSheetObjectViewModel,
-} from "./sheet-object-overlay-view-model";
-
-export {
-  withGridSuggestedSheetObjectPlacement,
-} from "./sheet-object-placement-view-model";
+} from "./sheet-object-anchor";
 
 export {
   resolveGridSheetObjectDragPreviewRect,

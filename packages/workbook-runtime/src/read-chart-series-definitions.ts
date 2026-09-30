@@ -22,9 +22,10 @@ export interface WorkbookChartSeriesDefinitions {
   readonly implicitBubbleRoles?: Immutable<Pick<ChartSeriesSpec, "valuesSource" | "xValuesSource" | "bubbleSizeSource" | "nameSource">>;
 }
 export function readChartSeriesDefinitions(state: Immutable<WorkbookState>, sheetId: string, chart: Immutable<ChartSheetObjectSpec>,
-  limits: CalculationLimits, budget: CalculationBudget): Immutable<WorkbookChartSeriesDefinitions> {
+  limits: CalculationLimits, budget: CalculationBudget, options: {readonly includeSource?: boolean} = {}): Immutable<WorkbookChartSeriesDefinitions> {
   if (chart.pivotChart) return ownData({kind: "pivot", inferred: false, series: chart.series ?? [], implicitBubblePresentationIndex: null});
-  if (chart.series && chart.series.every(series => series.sourceIndex === undefined) && !isImplicitBubbleSource(chart)
+  // Conversion needs inherited category vectors even when values are explicit.
+  if (!options.includeSource && chart.series && chart.series.every(series => series.sourceIndex === undefined) && !isImplicitBubbleSource(chart)
     && !(chart.source?.kind === "range" && chart.source.layout === "bubble"))
     return ownData({kind: "ordinary", inferred: false, series: chart.series,
       seriesNames: chart.series.map((spec, index) => spec.name ?? readCandidateChartSeriesName(state, spec, budget) ?? `Series ${index + 1}`),

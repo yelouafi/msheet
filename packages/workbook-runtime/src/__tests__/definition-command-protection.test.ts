@@ -19,6 +19,7 @@ it("blocks table definition commands while preserving ordinary unlocked body edi
   const runtime = await fixture(), before = runtime.snapshot(), columnId = before.tables[tableId].columns[0].id;
   const commands: SingleWorkbookCommand[] = [
     {kind: "table.create", sheetId, start: {row: 5, col: 0}, end: {row: 6, col: 0}},
+    {kind: "table.convertToRange", tableId, hiddenHeaderPolicy: "reveal"},
     {kind: "table.delete", tableIds: [tableId]}, {kind: "table.rename", tableId, name: "Renamed"},
     {kind: "table.setStyle", tableId, options: {showHeaderRow: false}},
     {kind: "table.resizeRows", tableId, bodyRows: 3, newRowsPolicy: "preserve", totalsContentPolicy: "reject"},

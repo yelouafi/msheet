@@ -1,20 +1,15 @@
-import {expect, it} from "vitest";
-import {SpreadsheetEngine} from "@msheet/workbook";
+import fixture0 from "./fixtures/import-table-overrides.json";
+import {decodeBase64} from "../binary-base64";
+import {expect, it, vi} from "vitest";
+vi.mock("@msheet/workbook", () => {throw Error("Runtime XLSX table imports must not load the old engine.");});
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeWorkbookXlsxAdapter} from "../runtime";
-import {serializeXlsxWorkbook, parseXlsxWorkbook} from "../index";
+import {parseXlsxWorkbook} from "../index";
 
 it("imports table cell overrides and unqualified totals without discarding definition metadata", async () => {
-  const engine = new SpreadsheetEngine({persistence: null, rows: 20, cols: 5}), id = engine.getState().sheetOrder[0];
-  [["Product", "Qty", "Amount"], ["Tea", "2", "6"], ["Coffee", "3", "12"]].forEach((row, r) =>
-    row.forEach((input, col) => engine.setCellInput(id, r, col, input)));
-  const table = engine.createTableFromRange(id, {topLeft: {row: 0, col: 0}, bottomRight: {row: 2, col: 2}}, {name: "Sales"})!;
-  engine.setTableTotalRow(table.id, true); engine.setTableColumnTotal(table.id, 2, "sum");
-  const source = engine.createWorkbookDocument();
-  source.tables![table.id].columns[2].calculatedFormula = "=[@Qty]*2";
-  source.tables![table.id].columns[1].total = {function: "none", customFormula: '=COUNTIF(Sales[Qty],">0")'};
-  const bytes = (await serializeXlsxWorkbook(source)).bytes, parsed = await parseXlsxWorkbook(bytes);
+  const bytes = decodeBase64(fixture0.base64)!;
+  const parsed = await parseXlsxWorkbook(bytes);
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, adapter = new RuntimeWorkbookXlsxAdapter(options);
   const imported = await adapter.import(bytes), importedTable = Object.values(imported.document.tables)[0];
   expect(importedTable.columns[2]).toMatchObject({calculatedFormula: "=[@Qty]*2", calculatedFormulaOverrides: {1: true, 2: true}, total: {function: "sum"},

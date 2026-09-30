@@ -102,3 +102,24 @@ it("keeps a rejected clear open with localized feedback and allows retry", async
   expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
   view.unmount(); session.dispose();
 });
+
+it("applies an empty staged selection and restores all records through undo", async () => {
+  const {session, view, trigger, onError} = await fixture();
+  try {
+    const before = session.snapshot();
+    fireEvent.click(trigger);
+    fireEvent.click(view.getByTestId("pivot-table-filter-select-all"));
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect((view.getByTestId("pivot-table-filter-apply") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(view.getByTestId("pivot-table-filter-apply"));
+    await waitFor(() => expect(view.queryByTestId("pivot-table-filter-menu")).toBeNull());
+    const after = session.snapshot();
+    expect(after.workbook.document().results.pivots["pivot-1"].result.includedRecordCount).toBe(0);
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await act(async () => {await session.undo();});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await act(async () => {await session.redo();});
+    expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+    expect(onError).not.toHaveBeenCalled();
+  } finally {view.unmount(); session.dispose();}
+});

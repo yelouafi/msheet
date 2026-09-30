@@ -1,0 +1,126 @@
+{
+  "increment": 1053,
+  "scope": "Physical legacy workbook retirement, current production entry/bundle exclusion, and retirement of unused UI preference models. Does not prove remaining feature/adapter gates.",
+  "legacyAudit": {
+    "scope": "Retired package presence, direct source import/export syntax and package manifests; value syntax is not proof of runtime reachability after bundling.",
+    "exclusions": "Hidden directories, node_modules, dist and coverage. Test classifications are path-based and include fixtures, not only differential oracles.",
+    "manifests": [],
+    "imports": [],
+    "retiredPaths": []
+  },
+  "legacyLockEntries": [],
+  "archive": {
+    "archive": "docs/workbook-package-retirement-1031.json",
+    "sha256": "a0f5a3a337e196f00b1565c783f63e38f22947814f0b7386635dfb7ed538ede6",
+    "fileCount": 157,
+    "bytes": 2813828,
+    "baselineFiles": 58,
+    "baselineDeclarations": 871,
+    "note": "Each archived file has its original relative path, mode, exact base64 bytes and SHA-256. Restore only explicit archived paths after checking hashes and refusing to overwrite existing files.",
+    "verifiedFileCount": 157
+  },
+  "uiRetirement": {
+    "archive": "docs/workbook-ui-preference-retirement-1053.json",
+    "sha256": "057b5a3321817701377c30fd667e0817c7e7f6f092cc0bfd2a4ec1b16bcb0475",
+    "removedModels": [
+      "apps/msheet/src/ui/formula-bar-visibility-model.ts",
+      "apps/msheet/src/ui/worksheet-headings-visibility-model.ts",
+      "apps/msheet/src/ui/show-formulas-model.ts",
+      "apps/msheet/src/ui/worksheet-view-mode-model.ts"
+    ],
+    "verifiedArchivedFiles": 6
+  },
+  "inventories": [
+    {
+      "file": "apps/msheet/dist/runtime-module-inventory.json",
+      "sha256": "1f63a8a9fa19a33f7ebe0618fa656fa96d1842a03b759a7cf749665255bc048c",
+      "renderedModules": 1426,
+      "prohibitedModules": []
+    },
+    {
+      "file": "apps/msheet/dist/runtime-worker-inventories/native-export.worker-awd1Mxye.js.json",
+      "sha256": "076d1936a14319528f107522956f31ee2a8c6f083cbc0f026027ddf66304ddc1",
+      "renderedModules": 349,
+      "prohibitedModules": []
+    },
+    {
+      "file": "apps/msheet/dist/runtime-worker-inventories/pivot-computation.worker-Dw42oTMS.js.json",
+      "sha256": "1677639730ac1d3f02977a5a0554b5437ffd7cbd36d37d281aac1dd5bd6f3a98",
+      "renderedModules": 27,
+      "prohibitedModules": []
+    }
+  ],
+  "sourceFiles": [
+    {
+      "file": "apps/msheet/src/main.tsx",
+      "sha256": "7a556328328d95b57971107e3f2d3bcfa1f5d58180e525c904bfec82c0c9fb40"
+    },
+    {
+      "file": "apps/msheet/src/mount-workbook-workspace.tsx",
+      "sha256": "02ad7b7485d97b3e139366513ed195c78e647df4b326ab8024506adaa2b7a8dc"
+    },
+    {
+      "file": "apps/msheet/src/ui/use-workbook-grid-view.ts",
+      "sha256": "a6c5aa42068f520b3d71cb6391aadcd1ba69aec74845aed98e17ed60b395eec0"
+    },
+    {
+      "file": "apps/msheet/src/store/display-language-persistence.ts",
+      "sha256": "a02f87f5e3be377edc2126e176a38c985ae2f8f0b65f47a18918417d145bedf6"
+    },
+    {
+      "file": "apps/msheet/src/store/__tests__/ui-settings.test.ts",
+      "sha256": "314ec0e5690142927141f62133e466f54cbfa4567ffe681b9ecda2d4583636bc"
+    },
+    {
+      "file": "apps/msheet/src/ui/__tests__/WorkbookWorkspace.shell.dom.test.tsx",
+      "sha256": "937f052e7b486a76455630f22d73d680c5dc03ebaa6a68387d658f7362fc2117"
+    },
+    {
+      "file": "scripts/audit-legacy-workbook-imports.mjs",
+      "sha256": "5cff109e06c83b9f331b5d2e98b58167cab14c6d317d457519379ab5a0eb05c8"
+    },
+    {
+      "file": "scripts/audit-legacy-workbook-imports.test.mjs",
+      "sha256": "1b13da27b0be1f561a10d8e41c4889a282544909212de3997c15487b58ddf7a7"
+    },
+    {
+      "file": "package.json",
+      "sha256": "3fb3559d8381c9c1e3cfc3766ad695259dc74a88c8e2da0509eb0fcbd56202cf"
+    },
+    {
+      "file": "package-lock.json",
+      "sha256": "25369453b58ac4e5b9b4ff7e1566fe96f30f550b66ef5288dbd9b1bf8a53ea41"
+    }
+  ],
+  "validation": {
+    "appTests": 25,
+    "appTestFiles": 2,
+    "retirementGuardTests": 4,
+    "appBuild": "passed",
+    "rootChecks": "passed",
+    "legacyParityDeclarations": 871,
+    "logs": [
+      {
+        "file": ".tmp/product1053-retirement-check.log",
+        "sha256": "3127548fdef76faaa793160295f4cb311f8d2b510839b9864afc0dc9bf9d1a6a"
+      },
+      {
+        "file": ".tmp/product1053-app-tests.log",
+        "sha256": "60ecc3ba561937dcb6ea593ec1c1a8ff0a5c8cca8682d1a05edc1af42c1558f1"
+      },
+      {
+        "file": ".tmp/product1053-app-build.log",
+        "sha256": "35d73022d4a7c95b2fde7b21679011383152cf04abc99e67460e8727c3ea8bf8"
+      },
+      {
+        "file": ".tmp/product1053-check.log",
+        "sha256": "dbab511205eefd456928d92c3a863c35c4dae82d40e39ebd96921578f1684c1b"
+      }
+    ]
+  },
+  "limitations": [
+    "Source scanning does not interpret dynamically constructed import specifiers. Physical package absence and fresh rendered-module inventories provide separate evidence.",
+    "This focused checkpoint is not a fresh full-repository or compiled-browser test run.",
+    "Historical named-formula XLSX mapping, other adapter dispositions and remaining architecture/feature gates stay open. Performance optimization remains deferred."
+  ]
+}

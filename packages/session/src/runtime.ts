@@ -1,3 +1,4 @@
+export type {SpreadsheetSettings} from "./display-format-menu";
 export type { SheetTabReadModel, SheetTabsReadModel, HiddenSheetReadModel, SheetVisibilityReadModel, SheetTabColorReadModel, SheetPositionReadModel, MoveCopySheetReadModel } from "./sheet-read-models";
 export type {PivotTableCellStyleReadModel} from "./pivot-table-style-read-model";
 export type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";

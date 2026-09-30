@@ -59,3 +59,23 @@ it.each(["navigation", "edit", "dispose"] as const)("discards pending checks aft
   }
   session.dispose();
 });
+
+it.each((["row", "column"] as const).flatMap(axis => (["locked", "partial", "open"] as const).map(mode => ({axis, mode}))))("uses workbook lane protection for $mode $axis deletion availability", async ({axis, mode}) => {
+  const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
+  const session = createWorkbookSession({rows: 8, cols: 8}, error => {throw error;});
+  const sheetId = "sheet-1", start = {row: 1, col: 1};
+  try {
+    expect(await session.execute({kind: "sheet.protect", sheetId, definition: {
+      permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, deleteRows: mode !== "open", deleteColumns: mode !== "open"},
+      ...(mode === "locked" ? {} : {editableRanges: [{name: "Lane", ranges: [{start, end: axis === "row" ? {row: mode === "open" ? 7 : 6, col: 1} : {row: 1, col: mode === "open" ? 7 : 6}}], access: {kind: "open" as const}}]}),
+    }})).toMatchObject({status: "committed"});
+    session.selectCell(sheetId, start); const before = session.snapshot();
+    await session.requestCellShiftAvailability();
+    const option = getWorkbookCellShiftReadModel(session.snapshot()).options.find(candidate => candidate.operation === "delete" && candidate.axis === axis);
+    expect(option).toMatchObject({checkable: true, enabled: mode === "open"});
+    if (mode !== "open") expect(option?.reason?.code).toBe("worksheetProtected");
+    expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
+    expect(await session.execute({kind: "session.shiftSelectionCells", axis, operation: "delete"})).toMatchObject(mode === "open" ? {status: "committed"} : {status: "rejected", code: "worksheetProtected"});
+    if (mode !== "open") {expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);}
+  } finally {session.dispose();}
+});

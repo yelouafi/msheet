@@ -1,5 +1,6 @@
 import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
-import {createFormulaEnvironment} from "./formula-environment";
+import {createFormulaEnvironment, bindFormulaEnvironmentNumeric} from "./formula-environment";
+import {createOwnedNumericBackend, numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import {ownData} from "./internal/owned-data";
 
 declare const capturedPacksBrand: unique symbol;
@@ -21,4 +22,16 @@ export function resolveCapturedFormulaFunctionPacks(captured: WorkbookFormulaFun
   const registry = captured && environments.get(captured);
   if (!registry) throw new TypeError("Expected captured host formula-function packs.");
   return registry;
+}
+
+/** Reuse host metadata captured before deferred I/O, with per-runtime arithmetic. */
+export function createWorkbookFormulaEnvironment(options: {
+  readonly formulaFunctionPacks?: readonly FormulaFunctionPack[];
+  readonly capturedFormulaFunctionPacks?: WorkbookFormulaFunctionPacks;
+  readonly numericBackend?: NumericBackend;
+}) {
+  return options.capturedFormulaFunctionPacks === undefined
+    ? createFormulaEnvironment(options.formulaFunctionPacks ?? [], options.numericBackend ?? numberBackend)
+    : bindFormulaEnvironmentNumeric(resolveCapturedFormulaFunctionPacks(options.capturedFormulaFunctionPacks),
+      createOwnedNumericBackend(options.numericBackend ?? numberBackend));
 }

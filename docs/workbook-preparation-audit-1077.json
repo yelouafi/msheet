@@ -1,0 +1,125 @@
+{
+  "checkpoint": 1077,
+  "gate": 3,
+  "status": "verified",
+  "requirements": [
+    {
+      "requirement": "Scoped features and coordinator-only publication",
+      "evidence": "Boundary checks reject complete WorkbookState/AuthoredWorkbook access and lifecycle-module imports from features. The publication AST guard permits version-store value imports only in the coordinator and has eleven positive/negative tests. Reviewed calculation inputs expose read-only calculation-specific sheets, dependencies and budgets; Pivot calculation takes one captured source and definition. Root preparation assembles immutable candidates and holds no version store."
+    },
+    {
+      "requirement": "Atomic ordered composition",
+      "evidence": "Batch threads privately owned child states in order with a shared budget, original command base and clock. It accumulates validation and structural steps, then settles the complete candidate and validates writes before returning preparation. Batch tests assert one event/revision/history item, intermediate spill semantics, rollback of allocated identities, submitted-list capture, queue recovery and cumulative limits."
+    },
+    {
+      "requirement": "Actual write and structural effects",
+      "evidence": "CellEditor records before/after writes and removes canceled edits; existing independent-map tests cover 100 batches/2000 edits. Structural effects are generated from ordered prepared validation steps after settlement. Checkpoint1074 covers intersecting lanes, ordered effects, exact history and discarded late rejection."
+    },
+    {
+      "requirement": "Incremental derivation and reconstruction equivalence",
+      "evidence": "Incremental tests compare 50 seeded dynamic-reference/spill transitions against forced full calculation and assert clean-record retention, spill collision changes, volatile/spill indexes and history. Checkpoint1072 compares 120 mixed-command transitions against fresh authored-only reconstruction, all cell/spill and filter results. Three independent Pivot lifecycle models check 300 steps, capture/refresh policy, output dependencies and exact history. These are finite differential/model tests, not a mathematical proof over all possible inputs."
+    },
+    {
+      "requirement": "Preparation boundary failures",
+      "evidence": "Existing conversion tests inject after formatting, borders and reference rewriting. New final-preparation-failures tests inject after actual whole-candidate settlement and after actual write validation of a multi-sheet structural/formula batch. Both assert zero publication, same snapshot, retained old document, successful retry with unreused identity semantics, one ordered structural effect, and exact undo/redo."
+    }
+  ],
+  "validation": {
+    "focusedTests": 2,
+    "runtimeBuildExitCode": 0,
+    "rootCheckExitCode": 0,
+    "fullRuntime": {
+      "exitCode": 0,
+      "tests": 3928,
+      "files": 820
+    },
+    "logs": [
+      {
+        "path": ".tmp/product1077-focused.log",
+        "sha256": "336d81644c2301610df2a816c93f76b57c6d2cc395e30baf2bdcdd7e372a7d2c"
+      },
+      {
+        "path": ".tmp/product1077-runtime-test.log",
+        "sha256": "8d85fde8c7950cddff277811c50d48782f7e2dfcce9a95317eedf55a82d3b808"
+      },
+      {
+        "path": ".tmp/product1077-runtime-build.log",
+        "sha256": "f42ad5800a28c90d3cddd22a0770554228273c37d509ff5758dbea2505cf16ba"
+      },
+      {
+        "path": ".tmp/product1077-check.log",
+        "sha256": "a27c4ac43187e8ed56b1be65e9f8c2c63ae1602e2275c21b3d89180204fd76a9"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "scripts/check-package-boundaries.mjs",
+      "sha256": "e6f980088a63f7b32b33c30fdb8dfe44283546f35f2501090cac5852b83496f9"
+    },
+    {
+      "path": "scripts/workbook-publication-boundary.mjs",
+      "sha256": "2b6d1936fb90dcc8dd8594fd79dec298774b2b6c8ce0743f7ad8221271c50af3"
+    },
+    {
+      "path": "scripts/workbook-publication-boundary.test.mjs",
+      "sha256": "1d04cb4cd52a210d3905c7b84ffd8046fe91d176ae92f21354495e6b256c032e"
+    },
+    {
+      "path": "packages/workbook-runtime/src/prepare-command.ts",
+      "sha256": "eaa06a64b30c31be526b057bd5cefa2f5f246257682132a7e164356005e0754b"
+    },
+    {
+      "path": "packages/workbook-runtime/src/prepare-workbook-candidate.ts",
+      "sha256": "61f012d072c73e1b1ff3123f0aa5e0f7d13a2d3137468388f078b1718c716013"
+    },
+    {
+      "path": "packages/workbook-runtime/src/prepare-calculated-state.ts",
+      "sha256": "22b10892df0111a40f201f4301666b1feefb71f66543e0993a13ebab02812c65"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/calculation.ts",
+      "sha256": "00e3fcc96634b8146f1d495091d23dca1d1615049ffd7e02fa7ab0738aa66f24"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/pivot-calculation.ts",
+      "sha256": "1c322a5510e783c2c017d8536943263ce80107bc31e25fee4925e9dca7107ca4"
+    },
+    {
+      "path": "packages/workbook-runtime/src/internal/cell-store.ts",
+      "sha256": "22e19ccfcee060366381f6f3d4188f02b4a88047e0eeca34c28b15ca2116e286"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/batch.test.ts",
+      "sha256": "13dac81d1b004eca2be15a7510dcf9a6b0ee838521f041e694ef809ae6779004"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/final-preparation-failures.test.ts",
+      "sha256": "07584e864b1e4bbc6eef49585e66ef0fab093f899d5cb2b524351f553e30b94f"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/table-conversion-preparation-failures.test.ts",
+      "sha256": "68aad0484b274ad255fa2ce5f36b49d460e14c296c65566724c66cdce517667b"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/incremental-calculation.test.ts",
+      "sha256": "0faa68f4a6a199c0a5474d28184ed844bd2c6e24a280f801f2d26b66dbe5a69e"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/mixed-command-rebuild-equivalence.test.ts",
+      "sha256": "afa4bc7af119049226e64b379ad08f3b7cb2d03aa5d9265ad1f42f66b1346535"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/pivot-lifecycle-seeded.test.ts",
+      "sha256": "f1230d345e477574906f4fb2f1cba8b15c9aa0cd5c2beaa7ced2f4ff79566fb6"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/structural-commit-effects.test.ts",
+      "sha256": "2d21b85659209cacfe857a8f6e20dc82aa2ecddf9f6c8ad1129ec624ffe16929"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/cell-store.test.ts",
+      "sha256": "f7994ef0c8ced8c0fcfa4b6c056cbdea6e3d60f78fa57c21b88c493a14103426"
+    }
+  ]
+}

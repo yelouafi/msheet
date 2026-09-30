@@ -1,14 +1,9 @@
-import { describe, expect, it } from "vitest";
-import {
-  captureWorkbookCellTransferPayload,
-  createPivotRangeSource,
-  createWorkbookCellTransferWrite,
-  SpreadsheetEngine,
-  type WorkbookDocument,
-  type WorkbookRangeFillMetadataPlan,
-} from "@msheet/workbook";
-import { parseNativeWorkbook, serializeNativeWorkbook } from "../index";
-
+import {describe, expect, it, vi} from "vitest";
+import type {Immutable} from "@msheet/core/owned-data";
+import {createPivotRangeSource} from "@msheet/pivot";
+import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type WorkbookDocument} from "@msheet/workbook-runtime";
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
+vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 type InsertShift = "down" | "right";
 
 const INSERT_SHIFTS = ["down", "right"] as const;
@@ -39,144 +34,53 @@ function shiftedCategoryRange(shift: InsertShift) {
     : { start: { row: 4, col: 6 }, end: { row: 6, col: 6 } };
 }
 
-function emptyMetadataPlan(): WorkbookRangeFillMetadataPlan {
-  return {
-    borderPatches: [],
-    conditionalFormats: [],
-    dataValidationRules: [],
-    targetCoords: [],
-    targetRanges: [],
-  };
+type Runtime = ReturnType<typeof createWorkbookRuntime>;
+async function commit(runtime: Runtime, command: WorkbookCommand) {
+  const result = await runtime.execute(command);
+  expect(result.status).toBe("committed");
+  if (result.status !== "committed") throw Error(JSON.stringify(result));
+  return result;
 }
-
-function expectedMoveWarnings(sheetId: string) {
-  const invalidCoords = [
-    { row: 4, col: 4 },
-    { row: 4, col: 5 },
-    { row: 5, col: 5 },
-    { row: 6, col: 5 },
-  ];
-  return invalidCoords.map((coord) => ({
-    behavior: "warn" as const,
-    code: "dataValidationWarning" as const,
-    conditionKind: "list" as const,
-    coord,
-    message: "This value is not in the allowed list: East, West",
-    ruleId: "dv-2",
-    sheetId,
-  }));
+function projectSheet(document: Immutable<WorkbookDocument>, id: string) {
+  const sheet = document.sheets[id];
+  return {...sheet, cells: Object.fromEntries(sheet.cells.map(({row, col, data}) =>
+    [row + "," + col, {...data, input: data.content.kind === "formula" ? data.content.formula : data.content.input}]))};
 }
-
-interface InsertCutFixture {
-  chartId: string;
-  document: WorkbookDocument;
-  inputSheetId: string;
-  pivotSourceId: string;
-  pivotTableId: string;
-  reportSheetId: string;
-  shiftedRange: ReturnType<typeof shiftedTargetRange>;
-}
-
-function createInsertCutDocument(shift: InsertShift): InsertCutFixture {
-  const engine = new SpreadsheetEngine({ cols: 16, persistence: null, rows: 24 });
-  const inputSheetId = engine.getState().sheetOrder[0]!;
-  expect(engine.renameSheet(inputSheetId, "Inputs")).toBe(true);
-  const reportSheetId = engine.addSheet();
-  expect(engine.renameSheet(reportSheetId, "Report")).toBe(true);
-  const auditSheetId = engine.addSheet();
-  expect(engine.renameSheet(auditSheetId, "Audit")).toBe(true);
-
-  [
-    ["Region", "Sales"],
-    ["East", "10"],
-    ["West", "=B2+Report!E5"],
-  ].forEach((inputs, row) => inputs.forEach((input, col) => {
-    expect(engine.setCellInput(inputSheetId, row, col, input)).toEqual({ ok: true });
-  }));
-  expect(engine.setCellHyperlink(inputSheetId, 0, 0, {
-    kind: "range",
-    sheetId: inputSheetId,
-    range: SOURCE_RANGE,
-    tooltip: "Moved source block",
-  })).toBe(true);
-
-  for (let row = TARGET_RANGE.start.row; row <= TARGET_RANGE.end.row; row += 1) {
-    for (let col = TARGET_RANGE.start.col; col <= TARGET_RANGE.end.col; col += 1) {
-      expect(engine.setCellInput(reportSheetId, row, col, `lane-${row}-${col}`))
-        .toEqual({ ok: true });
-    }
-  }
-  expect(engine.setCellInput(auditSheetId, 0, 0, "=Inputs!A2&Report!E5"))
-    .toEqual({ ok: true });
-
-  expect(engine.defineNamedRange("MovedBlock", {
-    sheetId: inputSheetId,
-    start: SOURCE_RANGE.start,
-    end: SOURCE_RANGE.end,
-  })).toBe(true);
-  expect(engine.defineNamedRange("ShiftedLane", {
-    sheetId: reportSheetId,
-    start: TARGET_RANGE.start,
-    end: TARGET_RANGE.end,
-  })).toBe(true);
-
-  const movedConditionalFormatId = engine.addConditionalFormatRule(inputSheetId, {
-    ranges: [SOURCE_RANGE],
-    condition: { type: "formula", formula: "=A2<>Report!E5" },
-    format: { bold: true, textColor: "#123456" },
-  });
-  const movedValidationId = engine.addListDataValidationRule(inputSheetId, {
-    allowBlank: true,
-    invalidBehavior: "warn",
-    ranges: [SOURCE_RANGE],
-    source: {
-      kind: "range",
-      sheetId: inputSheetId,
-      range: {
-        start: { row: 1, col: 0 },
-        end: { row: 2, col: 0 },
-      },
-    },
-  });
-  if (!movedConditionalFormatId || !movedValidationId) {
-    throw new Error("Expected transferable CF and DV fixtures.");
-  }
-  const sourceConditionalFormat = engine.createDocumentSnapshot().sheets[inputSheetId]?.conditionalFormats
-    ?.find((rule) => rule.id === movedConditionalFormatId);
-  const sourceValidation = engine.getDataValidationRules(inputSheetId)
-    .find((rule) => rule.id === movedValidationId);
-  if (!sourceConditionalFormat || !sourceValidation) {
-    throw new Error("Expected normalized transferable CF and DV fixtures.");
-  }
-
+async function createInsertCutDocument(shift: InsertShift) {
+  let runtime = createWorkbookRuntime({cols: 16, rows: 24}, error => {throw error;});
+  const inputSheetId = "sheet-1", reportSheetId = "sheet-2", auditSheetId = "sheet-3";
   const pivotSourceId = "insert-cut-pivot-source";
-  expect(engine.addPivotSource(createPivotRangeSource({
-    id: pivotSourceId,
-    sheetId: inputSheetId,
-    range: SOURCE_RANGE,
-  }))).not.toBeNull();
-  const pivot = engine.createPivotTable({
-    anchor: { row: 10, col: 0 },
-    definition: {
-      columnFieldIds: [],
-      filters: [],
-      measures: [{
-        caption: "Sum of Sales",
-        id: "sales-sum",
-        sourceFieldId: `${pivotSourceId}:field:2`,
-        summarizeBy: "sum",
-      }],
-      repeatItemLabels: false,
-      rowFieldIds: [`${pivotSourceId}:field:1`],
-    },
-    sheetId: auditSheetId,
-    sourceId: pivotSourceId,
-  });
-  if (!pivot.ok) throw new Error("Expected the PivotTable fixture.");
-
-  const chart = engine.createChartSheetObject(auditSheetId, {
-    name: "Insert cut references",
-    anchor: { cell: { row: 2, col: 8 }, width: 420, height: 260 },
+  try {
+    await commit(runtime, {kind: "sheet.rename", sheetId: inputSheetId, name: "Inputs"});
+    await commit(runtime, {kind: "sheet.create", name: "Report"});
+    await commit(runtime, {kind: "sheet.create", name: "Audit"});
+    await commit(runtime, {kind: "cells.write", sheetId: inputSheetId, writes:
+      [["Region", "Sales"], ["East", "10"], ["West", "=B2+Report!E5"]]
+        .flatMap((row, r) => row.map((input, col) => ({row: r, col, input})))});
+    await commit(runtime, {kind: "cells.annotate", sheetId: inputSheetId, writes: [{row: 0, col: 0,
+      hyperlink: {kind: "range", sheetId: inputSheetId, range: SOURCE_RANGE, tooltip: "Moved source block"}}]});
+    await commit(runtime, {kind: "cells.write", sheetId: reportSheetId, writes: [4, 5, 6].flatMap(row =>
+      [4, 5].map(col => ({row, col, input: "lane-" + row + "-" + col})))});
+    await commit(runtime, {kind: "cells.write", sheetId: auditSheetId, writes: [{row: 0, col: 0, input: "=Inputs!A2&Report!E5"}]});
+    await commit(runtime, {kind: "name.setRange", sheetId: inputSheetId, name: "MovedBlock", ...SOURCE_RANGE});
+    await commit(runtime, {kind: "name.setRange", sheetId: reportSheetId, name: "ShiftedLane", ...TARGET_RANGE});
+    await commit(runtime, {kind: "conditionalFormat.create", sheetId: inputSheetId, definition: {ranges: [SOURCE_RANGE],
+      condition: {type: "formula", formula: "=A2<>Report!E5"}, format: {bold: true, textColor: "#123456"}}});
+    await commit(runtime, {kind: "dataValidation.create", sheetId: inputSheetId, definition: {
+      ranges: [SOURCE_RANGE], allowBlank: true, invalidBehavior: "warn", condition: {kind: "list", source: {
+        kind: "range", sheetId: inputSheetId, range: {start: {row: 1, col: 0}, end: {row: 2, col: 0}}}}}});
+    const document = JSON.parse(JSON.stringify(runtime.snapshot().document()));
+    document.pivotSources[pivotSourceId] = createPivotRangeSource({id: pivotSourceId, sheetId: inputSheetId, range: SOURCE_RANGE});
+    const loaded = loadWorkbookRuntime(document, {}, error => {throw error;});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    runtime.dispose(); runtime = loaded.runtime;
+    await commit(runtime, {kind: "pivot.create", sheetId: auditSheetId, name: "PivotTable1", anchor: {row: 10, col: 0},
+      source: {kind: "existing", sourceId: pivotSourceId}, definition: {columnFieldIds: [], filters: [], repeatItemLabels: false,
+        rowFieldIds: [pivotSourceId + ":field:1"],
+        measures: [{caption: "Sum of Sales", id: "sales-sum", sourceFieldId: pivotSourceId + ":field:2", summarizeBy: "sum"}]}});
+    await commit(runtime, {kind: "chart.create", definition: {sheetId: auditSheetId, name: "Insert cut references", zIndex: 0,
+      anchor: {cell: {row: 2, col: 8}, offsetX: 0, offsetY: 0, width: 420, height: 260},
     chart: {
       type: "bubble",
       source: {
@@ -208,69 +112,33 @@ function createInsertCutDocument(shift: InsertShift): InsertCutFixture {
         },
       }],
     },
-  });
-  if (!chart) throw new Error("Expected the chart fixture.");
-  expect(engine.getSheetObject(chart.id)?.chart?.categorySource).toEqual({
-    sheetId: reportSheetId,
-    range: {
-      start: TARGET_RANGE.start,
-      end: { row: TARGET_RANGE.end.row, col: TARGET_RANGE.start.col },
-    },
-  });
 
-  const targetWrites = [];
-  for (let row = SOURCE_RANGE.start.row; row <= SOURCE_RANGE.end.row; row += 1) {
-    for (let col = SOURCE_RANGE.start.col; col <= SOURCE_RANGE.end.col; col += 1) {
-      targetWrites.push(createWorkbookCellTransferWrite(
-        {
-          sheetId: reportSheetId,
-          row: TARGET_RANGE.start.row + row,
-          col: TARGET_RANGE.start.col + col,
-        },
-        captureWorkbookCellTransferPayload(engine.getCellData(inputSheetId, row, col)!),
-      ));
-    }
-  }
-  expect(engine.moveRangeBundle({
-    sourceRuntimeIdentity: engine.getRuntimeIdentity(),
-    sourceRuntimeRevision: engine.getRuntimeRevision(),
-    sourceSheetId: inputSheetId,
-    targetSheetId: reportSheetId,
-    sourceRange: SOURCE_RANGE,
-    targetStart: TARGET_RANGE.start,
-    targetWrites,
-    targetMetadataPlan: {
-      ...emptyMetadataPlan(),
-      conditionalFormats: [{ ...sourceConditionalFormat, ranges: [TARGET_RANGE] }],
-      dataValidationRules: [{ ...sourceValidation, ranges: [TARGET_RANGE] }],
-      targetRanges: [TARGET_RANGE],
-    },
-    targetPlacement: { kind: "insertCells", shift },
-  })).toEqual({
-    ok: true,
-    warnings: expectedMoveWarnings(reportSheetId),
-  });
-
-  return {
-    chartId: chart.id,
-    document: engine.createWorkbookDocument(),
-    inputSheetId,
-    pivotSourceId,
-    pivotTableId: pivot.pivotTable.id,
-    reportSheetId,
-    shiftedRange: shiftedTargetRange(shift),
-  };
+    }});
+    expect(runtime.snapshot().object("object-1")?.chart?.categorySource).toEqual({sheetId: reportSheetId,
+      range: {start: TARGET_RANGE.start, end: {row: TARGET_RANGE.end.row, col: TARGET_RANGE.start.col}}});
+    const before = runtime.snapshot().document();
+    const moved = await commit(runtime, {kind: "range.move", sourceSheetId: inputSheetId, targetSheetId: reportSheetId,
+      sourceRange: SOURCE_RANGE, targetStart: TARGET_RANGE.start, targetPlacement: {kind: "insertCells", shift}});
+    const rules = runtime.snapshot().sheet(reportSheetId).dataValidationRules!;
+    expect(rules).toHaveLength(1);
+    expect(moved.validation).toEqual([{row: 4, col: 4}, {row: 4, col: 5}, {row: 5, col: 5}, {row: 6, col: 5}]
+      .map(coord => ({sheetId: reportSheetId, ...coord, ruleId: rules[0].id, behavior: "warn", constraint: "list", allowedValues: ["East", "West"]})));
+    const after = runtime.snapshot().document();
+    expect(await runtime.restore(moved.commit.history, "undo")).toMatchObject({status: "committed"});
+    expect(runtime.snapshot().document()).toEqual(before);
+    expect(await runtime.restore(moved.commit.history, "redo")).toMatchObject({status: "committed"});
+    expect(runtime.snapshot().document()).toEqual(after);
+    return {runtime, document: after, inputSheetId, reportSheetId, pivotSourceId,
+      pivotTableId: Object.keys(after.pivotTables)[0], chartId: "object-1", shiftedRange: shiftedTargetRange(shift)};
+  } catch (error) {runtime.dispose(); throw error;}
 }
 
 describe("native insert-cut-cells compatibility", () => {
-  it.each(INSERT_SHIFTS)(
-    "preserves the exact %s insertion graph and owning sheet ids",
-    (shift) => {
-      const fixture = createInsertCutDocument(shift);
-      const inputs = fixture.document.sheets[fixture.inputSheetId]!;
-      const report = fixture.document.sheets[fixture.reportSheetId]!;
+  it.each(INSERT_SHIFTS)("preserves the exact %s insertion graph and owning sheet ids", async shift => {
+    const fixture = await createInsertCutDocument(shift);
+    try {
+      const inputs = projectSheet(fixture.document, fixture.inputSheetId), report = projectSheet(fixture.document, fixture.reportSheetId);
       const shiftedReference = shift === "down" ? "E8" : "G5";
-
       expect(inputs.cells).toEqual({});
       expect(report.cells["4,4"]).toMatchObject({
         input: "Region",
@@ -284,7 +152,7 @@ describe("native insert-cut-cells compatibility", () => {
       expect(report.cells["6,5"]?.input).toBe(`=F6+Report!${shiftedReference}`);
       expect(report.cells[`${fixture.shiftedRange.start.row},${fixture.shiftedRange.start.col}`]
         ?.input).toBe("lane-4-4");
-      expect(fixture.document.sheets[fixture.document.sheetOrder[2]!]!.cells["0,0"]?.input)
+      expect(projectSheet(fixture.document, fixture.document.sheetOrder[2]!).cells["0,0"]?.input)
         .toBe(`=Report!E6&Report!${shiftedReference}`);
 
       expect(Object.values(fixture.document.namedRanges ?? {})).toEqual(
@@ -354,9 +222,17 @@ describe("native insert-cut-cells compatibility", () => {
         },
       });
 
-      const parsed = parseNativeWorkbook(serializeNativeWorkbook(fixture.document));
-      expect(parsed.migratedFromVersion).toBeNull();
-      expect(parsed.state).toEqual(fixture.document);
-    },
-  );
+
+      const adapter = new RuntimeMsheetFormatAdapter({});
+      const exported = await adapter.export(fixture.document), imported = await adapter.import(exported.bytes);
+      expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
+      expect(imported.document).toEqual(fixture.document);
+      const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
+      expect(loaded.status).toBe("loaded");
+      if (loaded.status !== "loaded") throw Error(loaded.message);
+      try {expect(loaded.runtime.snapshot().chartData(fixture.chartId)).toEqual(fixture.runtime.snapshot().chartData(fixture.chartId));}
+      finally {loaded.runtime.dispose();}
+      expect(fixture.runtime.snapshot().document()).toEqual(fixture.document);
+    } finally {fixture.runtime.dispose();}
+  });
 });

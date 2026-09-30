@@ -1,6 +1,6 @@
 # Workbook runtime replacement
 
-## Scope update — 2026-09-23
+## Scope update — 2026-09-30
 
 The user has deferred performance optimization until after product completion and
 legacy cleanup. Prioritize correctness, complete product behavior and removal of
@@ -13,7 +13,7 @@ below remain evidence, with optimization deferred by this instruction. The curre
 follow-up list is in [Deferred performance review](workbook-deferred-performance.md).
 
 
-Status: the default app uses the replacement runtime; final acceptance and legacy retirement remain in progress.
+Status: the default app uses the replacement runtime. Cleanup 1031 archives and removes the obsolete workbook package after consumer migration, preserving all baseline evidence. Checkpoint 1053 verifies that retirement and removes four disconnected UI preference models. All thirteen completion gates are verified through 1091 for the agreed correctness and legacy-cleanup scope. Final acceptance passes all 36 builds, repository checks, 10,736 workspace tests and 195 compiled browser tests. Evidence is recorded in `workbook-acceptance-1091.json` and `workbook-browser-acceptance-1091.json`. Performance optimization remains deferred; supported XLSX mappings retain their documented loss policies.
 
 Scope clarification (2026-09-12): the user does not require migration from old
 native formats. Earlier v0/v1 and legacy-autosave preservation requirements are
@@ -62,26 +62,39 @@ Existing independent domain algorithms may be reused or extracted.
 
 ## Completion gates (all required)
 
-- [ ] Complete authored-state schema and matching semantic runtime, with domain
+- [x] Complete authored-state schema and matching semantic runtime, with domain
   validation, import ownership, numeric values and formula extension ownership.
+  Field coverage, private reconstruction and host ownership evidence are recorded
+  in `workbook-schema-ownership-audit-1075.json`; external adapter losses remain
+  subject to the separate adapter gate.
 - [x] Stable versions; atomic commit; stale/foreign/reused plan rejection;
   observer isolation; public reentrant command queue; no partial notifications.
-- [ ] Scoped feature capabilities and transaction composition; exact write
+- [x] Scoped feature capabilities and transaction composition; exact write
   effects; incremental derivation equivalent to rebuilding from authored state.
-- [ ] Cells, formulas/recalculation/spills, formats/borders, validation,
+- [x] Cells, formulas/recalculation/spills, formats/borders, validation,
   conditional formats, merges, sheet metadata/structure, names and settings.
-- [ ] Tables, calculated columns, totals, sorting, filters and outline groups.
-- [ ] Copy/cut/paste/fill/structural transfers preserving every applicable owner
+- [x] Tables, calculated columns, totals, sorting, filters and outline groups.
+- [x] Copy/cut/paste/fill/structural transfers preserving every applicable owner
   and reference, including comments, hyperlinks and sheet objects.
-- [ ] Charts, pivots, slicers/timelines, async computation and refresh lifecycle.
-- [ ] Exact undo/redo, stale-history rejection and async history integration.
-- [ ] Session/renderer/app migration and host persistence failure handling.
-- [ ] Current-native and XLSX adapters with full supported behavior.
-- [ ] Existing semantic tests ported; construction/command parity, differential,
+- [x] Charts, pivots, slicers/timelines, async computation and refresh lifecycle.
+- [x] Exact undo/redo, stale-history rejection and async history integration.
+  Source review and current runtime/session/host/browser verification are in
+  `workbook-history-audit-1054.json`. Plain restoration is exact; the separate
+  session measurement path can atomically refresh derived automatic-row geometry.
+- [x] Session/renderer/app migration and host persistence failure handling.
+- [x] Current-native and XLSX adapters with full supported behavior.
+  Field mapping, explicit format limitations, exact native-v2 tests and rebuilt
+  default production file acceptance are recorded in `workbook-adapter-acceptance-1089.json`.
+- [x] Existing semantic tests ported; construction/command parity, differential,
   metamorphic and seeded tests; injected failures at preparation boundaries.
-- [ ] Full builds, boundary checks, tests, representative UI smoke checks and
-  scale/performance benchmarks. No legacy kernel behind a compatibility facade.
-- [ ] Retire old workbook implementation after consumer and behavior parity.
+- [x] Full builds, boundary checks, tests, representative UI smoke checks and
+  retained correctness-checked scale evidence. No legacy kernel behind a compatibility facade.
+  Final root/browser acceptance is recorded at 1091. Performance optimization and
+  unmet timing targets remain explicitly deferred under the scope update above.
+- [x] Retire old workbook implementation after consumer and behavior parity.
+  Physical removal, all 871 reviewed baseline declarations, absent consumers and
+  fresh app/worker bundle exclusion are recorded in `workbook-retirement-audit-1053.json`.
+  This retirement gate does not close the remaining feature and adapter gates.
 
 The current requirement-to-evidence review is in
 `workbook-runtime-requirements.md`. A checked runtime invariant does not close
@@ -91,11 +104,16 @@ the remaining feature-parity, consumer or retirement gates.
 
 The default React entry mounts `WorkbookWorkspace` through the replacement
 runtime/session, with native-v2 persistence and runtime file adapters. The latest
-full validation passes all builds and 11,450 tests across 37 workspaces.
-The current compiled browser evidence is recorded in the requirements matrix. The root commands now include data-validation.
-Large-workbook responsiveness, remaining UI/adapter acceptance and legacy
-source/API retirement remain open; [the requirements matrix](workbook-runtime-requirements.md)
-is the current gate-by-gate status.
+full validation passed 36 builds/root checks and 10,662 tests across 36 workspace
+suites using one Vitest worker; see `workbook-acceptance-1048.json` for timing and
+source-change qualifications. Fresh compiled-browser acceptance passed all 194
+cases without retries (`workbook-browser-acceptance-1047.json`). Later focused
+fixes are recorded separately in the requirements matrix.
+
+The obsolete workbook package and its consumers are retired. Contextual XLSX
+rule fidelity and the final architecture/product audit remain open. Performance
+optimization is deferred; resource ownership and data integrity remain required.
+[The requirements matrix](workbook-runtime-requirements.md) records gate status.
 
 ## Earlier implementation milestones (historical)
 

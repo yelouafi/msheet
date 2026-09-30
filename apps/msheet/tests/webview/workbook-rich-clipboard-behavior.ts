@@ -1,4 +1,5 @@
 import {expect} from "bun:test";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
 import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
@@ -12,7 +13,7 @@ const metadata = {hyperlink: {kind: "external" as const, target: "https://exampl
 const source = {input: "=B1+1", value: 5, format: {bgColor: "#fef3c7", bold: true}, ...metadata};
 const plain = (input: string) => ({input, value: input, format: null, hyperlink: null, note: null, commentThread: null});
 
-async function fixture(view: Bun.WebView, origin: string, mode: "copyMove" | "insertCut" | "insertCopy" | "rejectCopy" | "deleteUp" | "deleteLeft" | "guardDelete") {
+async function fixture(view: Bun.WebView, origin: string, mode: "copyMove" | "insertCut" | "insertCopy" | "rejectCopy" | "deleteUp" | "deleteLeft" | "guardDelete", protectedLane = false) {
   const ui = await openWorkbookBrowser(view, origin), sheetId = "sheet-1", name = `Rich clipboard ${mode}`;
   const runtime = createWorkbookRuntime({rows: 100, cols: 26}, error => {throw error;}); let bytes: Uint8Array;
   try {
@@ -36,6 +37,10 @@ async function fixture(view: Bun.WebView, origin: string, mode: "copyMove" | "in
     }
     if (mode === "guardDelete") commands.push({kind: "cells.merge", sheetId, range: {start: {row: 5, col: 2}, end: {row: 7, col: 3}}, mode: "all", coveredContent: "reject"});
     if (mode === "rejectCopy") commands.push({kind: "cells.merge", sheetId, range: {start: {row: 1, col: 2}, end: {row: 1, col: 3}}, mode: "all", coveredContent: "reject"});
+    if (protectedLane) commands.push({kind: "sheet.protect", sheetId, definition: {
+      permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,
+      editableRanges: [{name: "Editable lane", ranges: [{start: {row: 3, col: 3}, end: mode === "deleteUp" ? {row: 99, col: 3} : {row: 3, col: 25}}], access: {kind: "open"}}],
+    }});
     for (const command of commands) expect((await runtime.execute(command)).status).toBe("committed");
     bytes = (await new RuntimeMsheetFormatAdapter({}).export(runtime.snapshot().document())).bytes;
   } finally {runtime.dispose();}
@@ -181,4 +186,20 @@ export async function exerciseStaleRichCut(view: Bun.WebView, origin: string) {
   expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-context-menu"]')`)).toBe(true);
   await view.click('[data-testid="active-cell-label"]'); await history(view, ui, before, edited);
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); expect(await ui.document()).toEqual(edited);
+}
+
+export async function exerciseProtectedLaneDelete(view: Bun.WebView, origin: string) {
+  for (const mode of ["deleteUp", "deleteLeft"] as const) {
+    const ui = await fixture(view, origin, mode, true), rich = mode === "deleteUp" ? [4, 3] : [3, 4];
+    const before = await ui.document();
+    expect(await project(ui, 3, 3)).toEqual(plain("delete"));
+    expect(await project(ui, rich[0], rich[1])).toEqual(source);
+    await command(view, ui, "D4", 3, 3, mode === "deleteUp" ? "cellShift.delete.row" : "cellShift.delete.column");
+    expect(await project(ui, 3, 3)).toEqual(source);
+    expect(await project(ui, rich[0], rich[1])).toBeNull();
+    const after = await ui.document();
+    await history(view, ui, before, after);
+    await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`);
+    expect(await ui.document()).toEqual(after);
+  }
 }

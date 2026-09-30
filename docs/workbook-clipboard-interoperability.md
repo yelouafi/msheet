@@ -1,5 +1,9 @@
 # Clipboard interoperability evidence
 
+Current verification is reconciled in `workbook-transfer-audit-1079.json`.
+Earlier failed native/WebKit attempts remain diagnostic history; later passes
+below supersede their verification status.
+
 The replacement emits authenticated in-process capture markers, versioned native
 range documents, a compatible legacy payload when representable, and plain TSV.
 The native and compatibility payloads from the new producer are bound to their
@@ -10,11 +14,11 @@ fall back to a valid compatibility flavor before falling back to text.
 | Path | Current evidence |
 | --- | --- |
 | Replacement to independent replacement page | Actual macOS clipboard transfer through native copy/paste preserves translated formulas, bold formatting and border contributions. |
-| Replacement to the current legacy app | Actual clipboard transfer through the legacy grid preserves formulas. Producer/consumer tests cover styles, borders, notes, hyperlinks, formula-based conditional formatting and validation, column widths, selected blanks and disjoint gaps. |
+| Replacement to the explicit legacy fixture | Actual clipboard transfer through the legacy grid preserves formulas. Producer/consumer tests cover styles, borders, notes, hyperlinks, formula-based conditional formatting and validation, column widths, selected blanks and disjoint gaps. |
 | Legacy app to replacement | Actual clipboard transfer and producer-fixture tests preserve rich cells. Foreign cuts are detached copies and never acquire source-deletion authority. |
 | Context-menu paste | The actual WebKit async clipboard path exposed only text in the reproduced case, changing a formula to its calculated value. Native paste is now preferred and the rich system-clipboard regression passes. Async fallback, refusal and stale-destination cases have DOM tests. |
 | Replacement to ordinary textarea | Actual native paste receives the expected TSV, including calculated formula values. |
-| Ordinary textarea to replacement | **Unverified.** Native paste timed out. Native-app inspection reported that the Mac was locked, so a possible permission interaction could not be inspected. This is a separate test, not evidence of a product pass. |
+| External plain text to replacement | Verified through the real system clipboard in isolated visible Chrome, including the compiled app, calculated formula value, autosave, exact undo/redo and reload. `.tmp/current-system-clipboard-external.log` records 12 passing assertions and verified clipboard restoration. The earlier WebKit timeout remains a failed diagnostic attempt. |
 
 The legacy compatibility flavor preserves supported single-expression rules.
 Runtime-owned rule projection reanchors their formulas before the adapter makes
@@ -42,6 +46,8 @@ data. Browser operations and helper processes have bounded waits, and a failed
 restoration retains the recovery file rather than deleting it.
 
 With the Mac unlocked, `MSHEET_SYSTEM_CLIPBOARD_EXTERNAL=1 npm run test:webview:clipboard`
-also runs the external-text case. That check remains
-required. These results establish the tested macOS/WebKit paths; they do not
-claim Chromium/Firefox coverage or complete the production cutover.
+also runs the external-text case, which defaults to isolated visible Chrome.
+The rich path defaults to WebKit. The compiled-app rich pass is recorded in
+`.tmp/current-system-clipboard-rich-same-origin.log` (7 assertions); prior host
+exits remain failed attempts. These results establish the tested macOS/WebKit
+and macOS/Chrome paths, without claiming Firefox or other-platform coverage.

@@ -1,3 +1,4 @@
+import {retiredWorkbookSources} from "./retired-workbook-sources.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -44,7 +45,7 @@ export function checkParityEvidence(baseline, replacement, evidence, readSource)
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = checkParityEvidence(read("docs/workbook-legacy-test-baseline.json").files,
     auditWorkbookParity().replacement, read("docs/workbook-runtime-parity-evidence.json"),
-    file => fs.readFileSync(path.join(root, file)));
+    file => retiredWorkbookSources.get(file) ?? fs.readFileSync(path.join(root, file)));
   console.log(process.argv.includes("--json") ? JSON.stringify(result, null, 2)
     : `Workbook parity evidence: ${result.reviewed}/${result.total} reviewed; ${result.remaining.length} remain open.`);
   if (process.argv.includes("--require-complete") && result.remaining.length) process.exitCode = 1;

@@ -1,4 +1,4 @@
-import type { GridSheetObjectViewModel } from "./spreadsheet-ui-renderer";
+import type {WorkbookChartOverlayViewModel} from "./spreadsheet-ui-renderer";
 import {
   isGridBarDataLabelInsidePosition,
   isGridPointDataLabelInsidePosition,
@@ -32,95 +32,27 @@ import {
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
+type ChartRenderViewModel = NonNullable<WorkbookChartOverlayViewModel["objects"][number]["chartViewModel"]>;
+
 export function ChartSheetObjectContentView({
-  dispatchCommand,
   object,
   displayLanguage,
 }: {
-  dispatchCommand(command: unknown): void;
-  object: Pick<GridSheetObjectViewModel, "id" | "chartViewModel" | "pivotChartReadModel">;
+  object: {id: string; chartViewModel?: ChartRenderViewModel | null};
   displayLanguage?: DisplayLanguageSetting;
 }) {
   const chart = object.chartViewModel;
   if (!chart || chart.status !== "ready") {
     return <PlaceholderChartContent chart={chart} displayLanguage={displayLanguage} />;
   }
-  const content = <ChartRenderContent chart={chart} objectId={object.id} displayLanguage={displayLanguage} />;
-  return object.pivotChartReadModel ? (
-    <div
-      className="flex min-h-0 flex-1 flex-col bg-white"
-      data-testid={`pivot-chart-${object.id}`}
-    >
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {content}
-      </div>
-      <PivotChartFieldButtons
-        displayLanguage={displayLanguage}
-        dispatchCommand={dispatchCommand}
-        model={object.pivotChartReadModel}
-        objectId={object.id}
-      />
-    </div>
-  ) : content;
-}
-
-function PivotChartFieldButtons({
-  displayLanguage,
-  dispatchCommand,
-  model,
-  objectId,
-}: {
-  dispatchCommand(command: unknown): void;
-  displayLanguage?: DisplayLanguageSetting;
-  model: NonNullable<GridSheetObjectViewModel["pivotChartReadModel"]>;
-  objectId: string;
-}) {
-  const { t } = getUiStrings(displayLanguage);
-  return (
-    <div
-      aria-label={t("pivotChart.editorTitle")}
-      className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-t border-blue-100 bg-blue-50 px-1.5"
-      data-testid={`pivot-chart-fields-${objectId}`}
-      role="toolbar"
-    >
-      {model.fields.map((field) => (
-        <button
-          key={field.id}
-          type="button"
-          aria-label={t("pivotChart.openField", {
-            label: field.label,
-            name: model.pivotTableName,
-          })}
-          disabled={!field.command}
-          data-field-area={field.area}
-          data-testid={`pivot-chart-field-${objectId}-${field.id}`}
-          className={`pointer-events-auto flex h-6 shrink-0 items-center gap-1 rounded border px-1.5 text-[9px] font-medium ${
-            field.isFiltered
-              ? "border-blue-500 bg-blue-600 text-white"
-              : "border-blue-200 bg-white text-blue-800 hover:bg-blue-100"
-          }`}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (field.command) dispatchCommand(field.command);
-          }}
-          title={`${t(`pivotChart.field.${field.area}`)}: ${field.label}`}
-        >
-          <span className="text-blue-400">
-            {t(`pivotChart.field.${field.area}`)}
-          </span>
-          <span className="max-w-[110px] truncate">{field.label}</span>
-        </button>
-      ))}
-    </div>
-  );
+  return <ChartRenderContent chart={chart} objectId={object.id} displayLanguage={displayLanguage} />;
 }
 
 function PlaceholderChartContent({
   chart,
   displayLanguage,
 }: {
-  chart?: GridSheetObjectViewModel["chartViewModel"] | null;
+  chart?: ChartRenderViewModel | null;
   displayLanguage?: DisplayLanguageSetting;
 }) {
   const { t } = getUiStrings(displayLanguage);
@@ -153,7 +85,7 @@ function ColumnChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "column" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "column" }>;
   objectId: string;
 }) {
   return (
@@ -254,7 +186,7 @@ export function ChartRenderContent({
   objectId,
   displayLanguage,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
+  chart: ChartRenderViewModel;
   objectId: string;
   displayLanguage?: DisplayLanguageSetting;
 }) {
@@ -285,7 +217,7 @@ function ComboChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "combo" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "combo" }>;
   objectId: string;
 }) {
   return chart.orientation === "horizontal"
@@ -297,7 +229,7 @@ function VerticalComboChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "combo" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "combo" }>;
   objectId: string;
 }) {
   const columnBars = chart.columnGroups.flatMap((group) => group.bars);
@@ -671,7 +603,7 @@ function HorizontalComboChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "combo" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "combo" }>;
   objectId: string;
 }) {
   const horizontalBars = chart.barGroups.flatMap((group) => group.bars);
@@ -884,7 +816,7 @@ function BarChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "bar" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "bar" }>;
   objectId: string;
 }) {
   return (
@@ -977,7 +909,7 @@ function LineChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "line" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "line" }>;
   objectId: string;
 }) {
   return (
@@ -1086,7 +1018,7 @@ function AreaChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "area" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "area" }>;
   objectId: string;
 }) {
   return (
@@ -1205,7 +1137,7 @@ function CircularChartContent({
   objectId,
 }: {
   chart: Extract<
-    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+    ChartRenderViewModel,
     { kind: "doughnut" | "pie" }
   >;
   objectId: string;
@@ -1279,7 +1211,7 @@ function ScatterChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "scatter" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "scatter" }>;
   objectId: string;
 }) {
   return (
@@ -1424,7 +1356,7 @@ function BubbleChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "bubble" }>;
+  chart: Extract<ChartRenderViewModel, { kind: "bubble" }>;
   objectId: string;
 }) {
   return (

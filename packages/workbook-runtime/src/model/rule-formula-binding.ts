@@ -1,6 +1,6 @@
 import type {NameReferenceRename} from "./name-reference-rename";
 import type { GeneratedReferenceRegion } from "./generated-reference-region";
-import type { CellCoord, SelectionRange } from "@msheet/core/types";
+import type { CellCoord, SelectionRange, SpreadsheetTable } from "@msheet/core/types";
 import type { Immutable } from "../internal/owned-data";
 import type {MoveFormulaNameScope} from "./move-formula-name-scope";
 
@@ -12,7 +12,15 @@ export interface StructuralFormulaBinding {
   readonly basis: Basis;
   readonly transforms: readonly StructuralFormulaTransform[];
 }
-type StructuralFormulaTransform = NameReferenceRename | {
+export interface TableRangeConversion {
+  readonly kind: "convertTableToRange";
+  readonly sheetName: string;
+  readonly table: Immutable<Pick<SpreadsheetTable, "id" | "name" | "sheetId" | "range" | "hasHeaders" | "showTotals"> & {
+    columns: Pick<SpreadsheetTable["columns"][number], "id" | "name" | "index">[];
+  }>;
+}
+
+type StructuralFormulaTransform = NameReferenceRename | TableRangeConversion | {
   readonly kind: "move";
   readonly sourceRange: Immutable<SelectionRange>;
   readonly targetStart: Immutable<CellCoord>;
@@ -86,4 +94,4 @@ export interface RuleFormulaBindingSlot {
   readonly bindings: readonly Immutable<StructuralFormulaBinding>[];
 }
 
-export type RuleReferenceTransform = Extract<StructuralFormulaTransform, {kind: "renameName" | "renameWorkbook" | "renameSheet" | "deleteSheet" | "renameTable" | "renameTableColumns" | "invalidateTableColumns"}>;
+export type RuleReferenceTransform = Extract<StructuralFormulaTransform, {kind: "convertTableToRange" | "renameName" | "renameWorkbook" | "renameSheet" | "deleteSheet" | "renameTable" | "renameTableColumns" | "invalidateTableColumns"}>;

@@ -544,6 +544,7 @@ function worksheetDimension(sheet: XlsxCoreWorksheetRecord): string {
 function writeAutoFilter(
   filter: XlsxCoreAutoFilterRecord,
   differentialStyleCount: number,
+  hideButtons = false,
 ): XmlElementNode {
   const range = filter.range;
   const seenColumns = new Set<number>();
@@ -586,8 +587,16 @@ function writeAutoFilter(
     }
     return element("filterColumn", [
       plainAttribute("colId", String(column.col - range.start.col)),
+      ...(hideButtons ? [plainAttribute("hiddenButton", "1")] : []),
     ], [child]);
   });
+  if (hideButtons) {
+    for (let col = range.start.col; col <= range.end.col; col++) {
+      if (!seenColumns.has(col)) columns.push(element("filterColumn", [
+        plainAttribute("colId", String(col - range.start.col)), plainAttribute("hiddenButton", "1"),
+      ], []));
+    }
+  }
   const sort = filter.sort;
   if (sort) {
     if (!Number.isInteger(sort.col) || sort.col < range.start.col || sort.col > range.end.col) {
@@ -784,8 +793,8 @@ function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number):
     start: table.range.start,
     end: { row: filterEndRow, col: table.range.end.col },
   };
-  if (table.autoFilter && !table.showFilterButtons) {
-    invalidFile(`Table ${JSON.stringify(table.name)} cannot contain an auto-filter when filter buttons are hidden.`);
+  if (table.autoFilter && !table.hasHeaders) {
+    invalidFile(`Table ${JSON.stringify(table.name)} cannot contain an auto-filter without headers.`);
   }
   if (table.autoFilter && mergeReference(table.autoFilter.range) !== mergeReference(filterRange)) {
     invalidFile(`Table ${JSON.stringify(table.name)} has an auto-filter range outside its data bounds.`);
@@ -798,10 +807,11 @@ function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number):
     plainAttribute("headerRowCount", table.hasHeaders ? "1" : "0"),
     plainAttribute("totalsRowCount", table.showTotals ? "1" : "0"),
   ], [
-    ...(table.showFilterButtons
+    ...(table.showFilterButtons || table.autoFilter
       ? [writeAutoFilter(
           table.autoFilter ?? { range: filterRange, columns: [] },
           differentialStyleCount,
+          !table.showFilterButtons,
         )]
       : []),
     element("tableColumns", [plainAttribute("count", String(columnNodes.length))], columnNodes),

@@ -1,3 +1,4 @@
+import {captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
 import { validateWorkbookDocument, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type { WorkbookFormatAdapter, WorkbookFormatDiagnostic } from "@msheet/workbook-io";
@@ -15,8 +16,7 @@ export interface RuntimeMsheetAdapterOptions extends WorkbookLoadOptions {
 }
 
 /** Native v2 persists the replacement document, including retained calculation
- * inputs and authored overrides. Version 0/1 migration is a separate explicit
- * adapter responsibility; neither engine is used as a compatibility wrapper. */
+ * inputs and authored overrides. Historical native versions are unsupported. */
 export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<RuntimeWorkbookDocument, WorkbookFormatDiagnostic> {
   readonly format = {id: "msheet", extension: NATIVE_WORKBOOK_EXTENSION, mimeType: NATIVE_WORKBOOK_MIME_TYPE} as const;
   readonly #maxFileBytes: number;
@@ -27,7 +27,7 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
     if (!Number.isSafeInteger(this.#maxFileBytes) || this.#maxFileBytes < 1) throw new TypeError("Expected a positive native file byte limit.");
     this.#options = {numericBackend: options.numericBackend === undefined ? undefined : createOwnedNumericBackend(options.numericBackend),
       calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
-      formulaFunctionPacks: options.formulaFunctionPacks === undefined ? undefined : [...options.formulaFunctionPacks]};
+      capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks))};
   }
 
   #document(input: unknown): RuntimeWorkbookDocument {
@@ -49,15 +49,6 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
     const value = envelope as Record<string, unknown>;
     if (value.format !== NATIVE_WORKBOOK_FORMAT || !Number.isSafeInteger(value.version))
       throw new NativeWorkbookFormatError("invalid-envelope", "Invalid native workbook format or version.");
-    if (value.version === 0 || value.version === 1) {
-      const field = value.version === 0 ? "workbook" : "document";
-      if (Object.keys(value).some(key => !["format", "version", field].includes(key)) || !Object.hasOwn(value, field))
-        throw new NativeWorkbookFormatError("invalid-envelope", "Invalid legacy native workbook envelope fields.");
-      const {migrateLegacyNativeDocument} = await import("./migrate-legacy-native");
-      const document = migrateLegacyNativeDocument(value[field], this.#options, this.#options.calculationLimits?.maxMaterializedCells ?? this.#maxFileBytes);
-      return {document, diagnostics: [{severity: "warning" as const, code: "legacy-native-migrated",
-        message: "The legacy workbook was migrated. Formulas and Pivot reports were recalculated because the file did not retain their evaluation inputs and report captures."}]};
-    }
     if (value.version !== RUNTIME_NATIVE_WORKBOOK_VERSION)
       throw new NativeWorkbookFormatError("unsupported-version", "This native workbook version is not supported.");
     if (Object.keys(value).some(key => !["format", "version", "document"].includes(key)) || !("document" in value))

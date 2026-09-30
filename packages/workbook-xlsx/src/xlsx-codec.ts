@@ -1,3 +1,4 @@
+import {hasExternalDefinedNameReference} from "./defined-name-external-reference";
 import { getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/borders";
 import { cellKey, colToLetter, labelToCoord, parseKey } from "@msheet/core/cell-address";
 import {
@@ -710,7 +711,7 @@ function coreDefinedNamesToState(
     }
     const baseSheetId = localSheetId ?? sheetOrder[0];
     if (!baseSheetId) continue;
-    if (/\[[^\]]+\]/.test(definedName.expression)) {
+    if (hasExternalDefinedNameReference(definedName.expression)) {
       warnings.add("external-links", "External references in defined names are preserved but remain unresolved.");
     }
     const baseCell = { row: 0, col: 0 };
@@ -862,7 +863,7 @@ function stateDefinedNamesToCore(
           "A relative defined-name formula is exported using SpreadsheetML's A1 base context.",
         );
       }
-      if (/\[[^\]]+\]/.test(expression)) {
+      if (hasExternalDefinedNameReference(expression)) {
         warnings.add("external-links", "External references in defined names are exported without linked workbook parts.");
       }
     } else if (namedRange.referenceError) {
@@ -1161,6 +1162,14 @@ function stateWorksheetToCore(
     warnings,
     sheet.name,
   );
+  if (Object.entries(sheet.hiddenRows ?? {}).some(([index, hidden]) => hidden && rowOutline.get(Number(index))?.hidden)
+    || Object.entries(sheet.hiddenColumns ?? {}).some(([index, hidden]) => hidden && columnOutline.get(Number(index))?.hidden)) {
+    warnings.add(
+      "dimensions-approximated",
+      "Manual row or column hiding inside collapsed outline groups is exported as collapsed visibility; the separate manual hiding state is not preserved.",
+      sheet.name,
+    );
+  }
   const rowIndexes = new Set([
     ...Object.keys(sheet.rowHeights),
     ...Object.keys(sheet.hiddenRows ?? {}),
@@ -1324,7 +1333,11 @@ function stateToCoreWorkbook(
 export async function parseXlsxWorkbook(
   input: ArrayBuffer | Uint8Array,
 ): Promise<ParsedXlsxWorkbook> {
-  const decoded = await readXlsx(input);
+  return mapDecodedXlsxWorkbook(await readXlsx(input));
+}
+
+/** Shared bridge mapping for callers that also consume format-level caches. */
+export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXlsx>>): ParsedXlsxWorkbook {
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
   const document = coreWorkbookToState(decoded.workbook, warnings);

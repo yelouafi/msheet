@@ -54,7 +54,7 @@ export function getWorkbookToolbarTableReadModel(snapshot: WorkbookSessionSnapsh
     .map(option => ({id: option.id, enabled: enabled && singleRange && rowCount > 0 && (option.operation !== "delete"
       || activeInBody && (bodyRows > rowCount || activeTable.hasHeaders || !!activeTable.showTotals)),
       command: {kind: "session.spliceTableRows" as const, tableId, operation: option.operation, index: option.index, count: rowCount, expectedRevision: snapshot.workbook.revision}}));
-  return ownData({activeTable, enabled, columnEdits, rowEdits, convertToRangeCommand: {kind: "table.delete" as const, tableIds: [tableId]}, styleOptions: {options}});
+  return ownData({activeTable, enabled, columnEdits, rowEdits, convertToRangeCommand: {kind: "table.convertToRange" as const, tableId, hiddenHeaderPolicy: "reveal" as const}, styleOptions: {options}});
 }
 
 export interface WorkbookTableColumnCommand {

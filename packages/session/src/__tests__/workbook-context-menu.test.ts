@@ -148,7 +148,12 @@ it("disables overflowing and protected cell shifts in the context menu", async (
     await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
     menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
     if (menu.status !== "ready") throw Error("Expected protected cell menu");
-    expect(menu.readModel.sections.find(section => section.id === "cellShift")!.items.every(item => !item.enabled)).toBe(true);
+    const shifts = menu.readModel.sections.find(section => section.id === "cellShift")!.items;
+    expect(shifts.filter(item => item.id.includes(".delete.")).every(item => !item.enabled)).toBe(true);
+    expect(shifts.find(item => item.id === "cellShift.insert.row")!.enabled).toBe(false);
+    // Local insertion is permitted by the workbook; whole-axis permissions
+    // must not suppress a non-overflowing partial-cell shift.
+    expect(shifts.find(item => item.id === "cellShift.insert.column")!.enabled).toBe(true);
   } finally {session.dispose();}
 });
 it.each(["navigation", "editing", "disposal"] as const)("rejects menu preparation superseded by %s during cell-shift checks", async change => {

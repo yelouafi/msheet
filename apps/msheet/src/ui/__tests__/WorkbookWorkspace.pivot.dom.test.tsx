@@ -87,10 +87,13 @@ describe("current workspace Pivot interactions", () => {
     expect(measure()).toMatchObject({caption: "Net Sales", displayFormat: "$#,##0.00"});
     expect(within(panel).queryByRole("alert")).toBeNull();
     expect(getCellData(report.sheetId, 1, 1)?.format?.displayFormat).toBe("$#,##0.00");
+    await waitFor(() => expect(settings.closest("fieldset")?.disabled).toBe(false));
     const format = within(settings).getByRole("textbox", {name: "Number format"});
     await user.clear(format); await user.type(format, "#,##0.000");
     await user.click(within(settings).getByRole("button", {name: "Apply"}));
     expect(measure().displayFormat).toBe("#,##0.000");
+    // The workbook publishes before the panel finishes its pending command.
+    await waitFor(() => expect(settings.closest("fieldset")?.disabled).toBe(false));
     await user.selectOptions(within(settings).getByRole("combobox", {name: "Summarize Net Sales by"}), "average");
     expect(measure()).toMatchObject({caption: "Net Sales", summarizeBy: "average", displayFormat: "#,##0.000"});
     expect(within(panel).queryByText("Average of Sales")).toBeNull();
@@ -102,6 +105,26 @@ describe("current workspace Pivot interactions", () => {
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     await act(async () => {await session.redo(); await session.redo(); await session.redo();});
     expect(session.snapshot().workbook.document()).toEqual(after);
+  });
+
+  it("rejects an oversized measure format without publishing its caption change", async () => {
+    const user = userEvent.setup();
+    const {container} = mount();
+    await seedAndCreate(container, [["Region", "Sales"], ["East", "10"], ["West", "30"]]);
+    const panel = within(container).getByTestId("workbook-pivot-panel");
+    await user.click(within(panel).getByText("Value Field Settings"));
+    const before = session.snapshot();
+    const report = before.workbook.pivotReports()[0]!;
+    const measure = before.workbook.pivotEditor(report.id)!.report.definition.measures[0]!;
+    const settings = within(panel).getByTestId(`workbook-pivot-measure-${measure.id}`);
+    const name = within(settings).getByRole("textbox", {name: "Custom name"});
+    await user.clear(name); await user.type(name, "Net Sales");
+    const format = within(settings).getByRole("textbox", {name: "Number format"});
+    await user.clear(format); await user.type(format, "x".repeat(256));
+    await user.click(within(settings).getByRole("button", {name: "Apply"}));
+    expect((await within(panel).findByRole("alert")).textContent).toBe("Enter a number-format pattern no longer than 255 characters.");
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().history).toEqual(before.history);
   });
 
   it("creates an empty PivotTable on a new worksheet and populates its field panel", async () => {

@@ -1,11 +1,14 @@
-import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import {createCodecTableSeed, createCodecFilterSeed} from "./fixtures/codec-table-seeds";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
+import { getCellBorderStyle } from "@msheet/core/borders";
 import {
   createOoxmlPackage,
   readOoxmlArchive,
   readOoxmlPackageGraph,
   writeOoxmlArchive,
 } from "@msheet/ooxml";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   parseXlsxWorkbook,
   serializeXlsxWorkbook,
@@ -16,28 +19,47 @@ import {
   XlsxWorkbookFormatError,
   type XlsxCoreWorkbookRecord,
 } from "@msheet/xlsx";
-import { SpreadsheetEngine } from "@msheet/workbook";
-import {RuntimeWorkbookXlsxAdapter} from "../runtime";
+import {RuntimeWorkbookXlsxAdapter, serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
+import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
+import {createEmptyCodecDocument} from "./fixtures/codec-empty-document";
 import {expectRuntimeAdapterParity} from "./fixtures/runtime-adapter-parity";
+vi.mock("@msheet/workbook", () => {throw Error("Codec tests must not load the retired engine.");});
+const runtimes: ReturnType<typeof createWorkbookRuntime>[] = [];
+function createRuntime(options: Parameters<typeof createWorkbookRuntime>[0] = {}) {
+  const runtime = createWorkbookRuntime(options, error => {throw error;});
+  runtimes.push(runtime); return runtime;
+}
+async function commit(runtime: ReturnType<typeof createRuntime>, command: WorkbookCommand) {
+  const result = await runtime.execute(command);
+  expect(result, JSON.stringify({command, result})).toMatchObject({status: "committed"});
+}
+async function loadRuntime(bytes: Uint8Array) {
+  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  runtimes.push(loaded.runtime); return loaded.runtime;
+}
+afterEach(() => {for (const runtime of runtimes.splice(0)) runtime.dispose();});
 
 const SPREADSHEETML_NAMESPACE =
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
 describe("XLSX workbook mapping", () => {
   it("does not silently retarget a legacy explicitly scoped named hyperlink on export", async () => {
-    const engine = new SpreadsheetEngine({persistence: null});
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.defineNamedRange("Place", {sheetId, start: {row: 1, col: 2}});
-    engine.defineNamedRange("Place", {sheetId, start: {row: 3, col: 4}, scope: {kind: "worksheet", sheetId}});
-    expect(engine.setCellHyperlink(sheetId, 0, 0, {kind: "namedRange", name: "Place", scope: {kind: "workbook"}})).toBe(true);
-    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
+    const state = createEmptyCodecDocument(), sheetId = state.sheetOrder[0]!;
+    state.namedRanges = {
+      PLACE: {name: "Place", sheetId, start: {row: 1, col: 2}, end: {row: 1, col: 2}, scope: {kind: "workbook"}},
+      [`worksheet:${sheetId}:PLACE`]: {name: "Place", sheetId, start: {row: 3, col: 4}, end: {row: 3, col: 4}, scope: {kind: "worksheet", sheetId}},
+    };
+    state.sheets[sheetId]!.cells["0,0"] = {input: "", value: null, hyperlink: {kind: "namedRange", name: "Place", scope: {kind: "workbook"}}};
+    const exported = await serializeXlsxWorkbook(state);
     expect(exported.warnings).toContainEqual(expect.objectContaining({code: "hyperlinks", message: expect.stringContaining("defined-name binding was not preserved")}));
     const imported = await parseXlsxWorkbook(exported.bytes);
     expect(imported.state.sheets[imported.state.sheetOrder[0]!]!.cells["0,0"]?.hyperlink).toMatchObject({kind: "range", range: {start: {row: 1, col: 2}}});
   });
   it("round-trips durable worksheet image objects through the XLSX boundary", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const state = engine.createPersistedState();
+    const state = createEmptyCodecDocument();
     const sheetId = state.sheetOrder[0]!;
     state.sheetObjects = {
       "image-1": {
@@ -64,7 +86,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(state);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:67", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
     const sourceImage = state.sheetObjects["image-1"]!;
     if (sourceImage.kind !== "image") throw new Error("Expected an image fixture.");
@@ -81,8 +103,7 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("rejects malformed durable worksheet image payloads", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const state = engine.createPersistedState();
+    const state = createEmptyCodecDocument();
     const sheetId = state.sheetOrder[0]!;
     state.sheetObjects = {
       "image-1": {
@@ -112,16 +133,13 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips the durable custom-color palette through XLSX", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    engine.rememberCustomColor("#123456");
-    engine.rememberCustomColor("#ABCDEF");
-    engine.rememberCustomColor("#123456");
-
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const runtime = createRuntime();
+    for (const color of ["#123456", "#ABCDEF", "#123456"]) await commit(runtime, {kind: "workbook.rememberColor", color});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const stylesXml = new TextDecoder().decode(archive.parts.get("xl/styles.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:124", serialized.bytes);
 
     expect(serialized.warnings).toEqual([]);
     expect(stylesXml).toContain(
@@ -132,17 +150,15 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips durable worksheet tab colors through XLSX", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    expect(engine.setSheetTabColor(sheetId, " #AbC ")).toBe(true);
-
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const runtime = createRuntime(), sheetId = "sheet-1";
+    await commit(runtime, {kind: "sheet.setTabColor", sheetId, color: " #AbC "});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const worksheetXml = new TextDecoder().decode(
       archive.parts.get("xl/worksheets/sheet1.xml"),
     );
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:145", serialized.bytes);
     const parsedSheetId = parsed.state.sheetOrder[0]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -254,11 +270,9 @@ describe("XLSX workbook mapping", () => {
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
 
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.setCellInput(sheetId, 3, 2, "Review target");
-    const state = engine.createPersistedState();
-    state.sheets[sheetId]!.cells["3,2"]!.commentThread = {
+    const runtime = createRuntime(), sheetId = "sheet-1";
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 3, col: 2, input: "Review target"}]});
+    const commentThread = {
       persons: source.commentPersons!.map((person) => ({ ...person })),
       comments: source.sheets[0]!.threadedComments!.map((comment) => ({
         id: comment.id,
@@ -270,38 +284,19 @@ describe("XLSX workbook mapping", () => {
         ...(comment.mentions ? { mentions: comment.mentions.map((mention) => ({ ...mention })) } : {}),
       })),
     };
-    const serialized = await serializeXlsxWorkbook(state);
+    await commit(runtime, {kind: "cells.annotate", sheetId, writes: [{row: 3, col: 2, commentThread}]});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:275", serialized.bytes);
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
     expect(parsed.state.sheets["sheet-1"]?.cells["3,2"]?.commentThread)
-      .toEqual(state.sheets[sheetId]!.cells["3,2"]!.commentThread);
+      .toEqual(commentThread);
   });
 
   it("round-trips table semantics through PersistedState and warns only for active filters", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    [
-      ["Product", "Qty", "Amount"],
-      ["Tea", "2", "6"],
-      ["Coffee", "3", "12"],
-    ].forEach((values, row) => values.forEach((value, col) => (
-      engine.setCellInput(sheetId, row, col, value)
-    )));
-    const table = engine.createTableFromRange(sheetId, {
-      topLeft: { row: 0, col: 0 },
-      bottomRight: { row: 2, col: 2 },
-    }, { name: "SalesData" });
-    expect(table).not.toBeNull();
-    expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
-    expect(engine.setTableColumnTotal(table!.id, 2, "sum")).not.toBeNull();
-    expect(engine.applyRangeFilter(sheetId, {
-      topLeft: { row: 0, col: 4 },
-      bottomRight: { row: 3, col: 5 },
-    }, {})).toBe(true);
-    const state = engine.createPersistedState();
-    const sourceTable = state.tables![table!.id]!;
+    const state = createCodecTableSeed(), sheetId = state.sheetOrder[0]!;
+    const sourceTable = Object.values(state.tables!)[0]!;
     sourceTable.columns[2]!.calculatedFormula = "=[@Qty]*2";
     sourceTable.columns[1]!.total = {
       function: "none",
@@ -362,28 +357,20 @@ describe("XLSX workbook mapping", () => {
     // Runtime explicitly retains the unqualified total cell as an override of
     // its generated qualified formula. Export diagnoses replacing the underlying
     // definition; the full decoded document comparison still requires equality.
-    await expectRuntimeAdapterParity((await serializeXlsxWorkbook(state)).bytes, [{severity: "warning", code: "tables-and-filters",
+    await expectRuntimeAdapterParity("xlsx-codec.test:365", (await serializeXlsxWorkbook(state)).bytes, [{severity: "warning", code: "tables-and-filters",
       message: "A table total override was exported as the current cell content instead of its underlying total definition.", sheetName: "Sheet1"}]);
   });
 
   it("round-trips nested row and column outlines with collapsed state", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    expect(engine.groupRows(sheetId, 1, 6)).toBe(true);
-    expect(engine.groupRows(sheetId, 2, 2)).toBe(true);
-    expect(engine.groupColumns(sheetId, 1, 3)).toBe(true);
-    const rowGroups = engine.getOutlineGroups(sheetId, "row");
-    const columnGroup = engine.getOutlineGroups(sheetId, "column")[0]!;
-    expect(engine.setOutlineGroupCollapsed(sheetId, "row", rowGroups[1]!.id, true))
-      .toBe(true);
-    expect(engine.setOutlineGroupCollapsed(sheetId, "column", columnGroup.id, true))
-      .toBe(true);
-
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const runtime = createRuntime({rows: 20, cols: 10}), sheetId = "sheet-1";
+    await commit(runtime, {kind: "outline.create", sheetId, axis: "row", start: 1, end: 6, collapsed: false});
+    await commit(runtime, {kind: "outline.create", sheetId, axis: "row", start: 2, end: 3, collapsed: true});
+    await commit(runtime, {kind: "outline.create", sheetId, axis: "column", start: 1, end: 3, collapsed: true});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const worksheetXml = new TextDecoder().decode(archive.parts.get("xl/worksheets/sheet1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:386", serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -402,22 +389,7 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips value, wildcard, compound, date, and color filters and color sorts", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null, rows: 12, cols: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    [
-      ["Choice", "Text", "Amount", "Date", "Fill", "Font"],
-      ["Tea", "a*b?", "2", "45292", "red", "blue"],
-      ["2", "other", "7", "45300", "green", "black"],
-      ["TRUE", "none", "12", "45310", "red", "blue"],
-    ].forEach((values, row) => values.forEach((value, col) => (
-      engine.setCellInput(sheetId, row, col, value)
-    )));
-    engine.formatCells(sheetId, [
-      { row: 1, col: 3 },
-      { row: 2, col: 3 },
-      { row: 3, col: 3 },
-    ], { displayFormat: "yyyy-mm-dd" });
-    const state = engine.createPersistedState();
+    const state = createCodecFilterSeed(), sheetId = state.sheetOrder[0]!;
     state.sheets[sheetId]!.filters = {
       range: { start: { row: 0, col: 0 }, end: { row: 3, col: 5 } },
       criteria: {
@@ -439,7 +411,7 @@ describe("XLSX workbook mapping", () => {
     state.sheets[sheetId]!.filteredRows = { 2: true };
 
     const serialized = await serializeXlsxWorkbook(state);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:442", serialized.bytes);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!.filters;
 
@@ -451,8 +423,7 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips supported conditional-format semantics through PersistedState", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const state = engine.createPersistedState();
+    const state = createEmptyCodecDocument();
     const sheet = state.sheets[state.sheetOrder[0]!]!;
     const ranges = [{ start: { row: 0, col: 0 }, end: { row: 9, col: 0 } }];
     sheet.conditionalFormats = [
@@ -570,7 +541,7 @@ describe("XLSX workbook mapping", () => {
 
     const serialized = await serializeXlsxWorkbook(state);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:573", serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -595,8 +566,7 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("normalizes formula-text and absolute-date rules to equivalent XLSX expressions", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const state = engine.createPersistedState();
+    const state = createEmptyCodecDocument();
     const sheet = state.sheets[state.sheetOrder[0]!]!;
     const ranges = [{ start: { row: 0, col: 0 }, end: { row: 4, col: 0 } }];
     sheet.conditionalFormats = [
@@ -643,7 +613,7 @@ describe("XLSX workbook mapping", () => {
     ];
 
     const serialized = await serializeXlsxWorkbook(state);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:646", serialized.bytes);
     const archive = await readOoxmlArchive(serialized.bytes);
     const worksheetXml = new TextDecoder().decode(
       archive.parts.get("xl/worksheets/sheet1.xml"),
@@ -667,105 +637,51 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips supported data-validation semantics through PersistedState", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null, rows: 30, cols: 8 });
-    const rulesSheetId = engine.getState().sheetOrder[0]!;
-    engine.renameSheet(rulesSheetId, "Rules");
-    const lookupSheetId = engine.addSheet();
-    engine.renameSheet(lookupSheetId, "Lookup Values");
-    ["Red", "Green", "Blue"].forEach((value, row) => {
-      engine.setCellInput(rulesSheetId, row, 3, value);
-      engine.setCellInput(lookupSheetId, row, 0, value);
-    });
-    expect(engine.defineNamedRange("AllowedColors", {
-      sheetId: lookupSheetId,
-      start: { row: 0, col: 0 },
-      end: { row: 2, col: 0 },
-    })).toBe(true);
-    const cellRange = (row: number, col = 0) => [{
-      start: { row, col },
-      end: { row, col },
-    }];
-
-    expect(engine.addListDataValidationRule(rulesSheetId, {
-      ranges: cellRange(0),
-      source: { kind: "literal", values: ["North", "South"] },
-      invalidBehavior: "reject",
-      allowBlank: false,
-      inputMessage: { title: "Region", message: "Choose a region" },
-      errorMessage: { title: "Invalid", message: "Use a listed region" },
-    })).not.toBeNull();
-    expect(engine.addListDataValidationRule(rulesSheetId, {
-      ranges: cellRange(1),
-      source: {
-        kind: "range",
-        sheetId: rulesSheetId,
-        range: { start: { row: 0, col: 3 }, end: { row: 2, col: 3 } },
-      },
-      invalidBehavior: "warn",
-    })).not.toBeNull();
-    expect(engine.addListDataValidationRule(rulesSheetId, {
-      ranges: cellRange(2),
-      source: {
-        kind: "range",
-        sheetId: lookupSheetId,
-        range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
-      },
-    })).not.toBeNull();
-    expect(engine.addListDataValidationRule(rulesSheetId, {
-      ranges: cellRange(3),
-      source: { kind: "namedRange", name: "AllowedColors" },
-    })).not.toBeNull();
-    expect(engine.addNumericDataValidationRule(rulesSheetId, {
-      ranges: cellRange(4),
-      mode: "wholeNumber",
-      operator: "between",
-      operand: 1,
-      operand2: 10,
-    })).not.toBeNull();
-    expect(engine.addNumericDataValidationRule(rulesSheetId, {
-      ranges: cellRange(5),
-      mode: "decimal",
-      operator: "greaterThan",
-      operand: "=AVERAGE($D$1:$D$3)",
-      invalidBehavior: "warn",
-    })).not.toBeNull();
-    expect(engine.addNumericDataValidationRule(rulesSheetId, {
-      ranges: cellRange(6),
-      mode: "date",
-      operator: "greaterThanOrEqual",
-      operand: 45000,
-    })).not.toBeNull();
-    expect(engine.addNumericDataValidationRule(rulesSheetId, {
-      ranges: cellRange(7),
-      mode: "time",
-      operator: "lessThan",
-      operand: 0.5,
-    })).not.toBeNull();
-    expect(engine.addNumericDataValidationRule(rulesSheetId, {
-      ranges: cellRange(8),
-      mode: "textLength",
-      operator: "notBetween",
-      operand: 2,
-      operand2: 20,
-    })).not.toBeNull();
-    expect(engine.addCustomFormulaDataValidationRule(rulesSheetId, {
-      ranges: cellRange(9),
-      formula: "=MOD(A10,2)=0",
-    })).not.toBeNull();
-
-    const sourceRules = engine.createPersistedState().sheets[rulesSheetId]!
-      .dataValidationRules!;
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const runtime = createRuntime({rows: 30, cols: 8}), rulesSheetId = "sheet-1", lookupSheetId = "sheet-2";
+    await commit(runtime, {kind: "sheet.rename", sheetId: rulesSheetId, name: "Rules"});
+    await commit(runtime, {kind: "sheet.create", name: "Lookup Values"});
+    for (const [sheetId, col] of [[rulesSheetId, 3], [lookupSheetId, 0]] as const) {
+      await commit(runtime, {kind: "cells.write", sheetId, writes: ["Red", "Green", "Blue"].map((input, row) => ({row, col, input}))});
+    }
+    await commit(runtime, {kind: "name.setRange", name: "AllowedColors", sheetId: lookupSheetId, start: {row: 0, col: 0}, end: {row: 2, col: 0}});
+    const definitions: Extract<WorkbookCommand, {kind: "dataValidation.create"}>["definition"][] = [
+      {ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}],
+        condition: {kind: "list", source: {kind: "literal", values: ["North", "South"]}}, invalidBehavior: "reject", allowBlank: false,
+        inputMessage: {title: "Region", message: "Choose a region"}, errorMessage: {title: "Invalid", message: "Use a listed region"}},
+      {ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
+        condition: {kind: "list", source: {kind: "range", sheetId: rulesSheetId, range: {start: {row: 0, col: 3}, end: {row: 2, col: 3}}}}, invalidBehavior: "warn", allowBlank: true},
+      {ranges: [{start: {row: 2, col: 0}, end: {row: 2, col: 0}}],
+        condition: {kind: "list", source: {kind: "range", sheetId: lookupSheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}}}, invalidBehavior: "reject", allowBlank: true},
+      {ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 0}}],
+        condition: {kind: "list", source: {kind: "namedRange", name: "AllowedColors"}}, invalidBehavior: "reject", allowBlank: true},
+      {ranges: [{start: {row: 4, col: 0}, end: {row: 4, col: 0}}],
+        condition: {kind: "number", mode: "wholeNumber", operator: "between", operand: {kind: "literal", value: 1}, operand2: {kind: "literal", value: 10}}, invalidBehavior: "reject", allowBlank: true},
+      {ranges: [{start: {row: 5, col: 0}, end: {row: 5, col: 0}}],
+        condition: {kind: "number", mode: "decimal", operator: "greaterThan", operand: {kind: "formula", formula: "=AVERAGE($D$1:$D$3)"}, formulaAnchor: {row: 5, col: 0}}, invalidBehavior: "warn", allowBlank: true},
+      {ranges: [{start: {row: 6, col: 0}, end: {row: 6, col: 0}}],
+        condition: {kind: "number", mode: "date", operator: "greaterThanOrEqual", operand: {kind: "literal", value: 45000}}, invalidBehavior: "reject", allowBlank: true},
+      {ranges: [{start: {row: 7, col: 0}, end: {row: 7, col: 0}}],
+        condition: {kind: "number", mode: "time", operator: "lessThan", operand: {kind: "literal", value: 0.5}}, invalidBehavior: "reject", allowBlank: true},
+      {ranges: [{start: {row: 8, col: 0}, end: {row: 8, col: 0}}],
+        condition: {kind: "number", mode: "textLength", operator: "notBetween", operand: {kind: "literal", value: 2}, operand2: {kind: "literal", value: 20}}, invalidBehavior: "reject", allowBlank: true},
+      {ranges: [{start: {row: 9, col: 0}, end: {row: 9, col: 0}}],
+        condition: {kind: "customFormula", formula: "=MOD(A10,2)=0", formulaAnchor: {row: 9, col: 0}}, invalidBehavior: "reject", allowBlank: true},
+    ];
+    for (const definition of definitions) await commit(runtime, {kind: "dataValidation.create", sheetId: rulesSheetId, definition});
+    const sourceRules = runtime.snapshot().document().sheets[rulesSheetId].dataValidationRules!;
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:760", serialized.bytes);
     const restoredRules = parsed.state.sheets[parsed.state.sheetOrder[0]!]!
       .dataValidationRules!;
     const projectRules = (
       rules: typeof sourceRules,
-      sheets: typeof parsed.state.sheets,
+      sheets: Readonly<Record<string, {readonly name: string}>>,
     ) => rules.map((rule) => ({
       ranges: rule.ranges,
-      condition: rule.condition.kind === "list" && rule.condition.source.kind === "range"
+      condition: rule.condition.kind === "list" && rule.condition.source.kind === "literal"
+        ? {...rule.condition, values: rule.condition.source.values}
+        : rule.condition.kind === "list" && rule.condition.source.kind === "range"
         ? {
             ...rule.condition,
             source: {
@@ -787,44 +703,25 @@ describe("XLSX workbook mapping", () => {
     expect(parsed.warnings).toEqual([]);
     expect(restoredRules).toHaveLength(sourceRules.length);
     expect(projectRules(restoredRules, parsed.state.sheets))
-      .toEqual(projectRules(sourceRules, engine.createPersistedState().sheets));
+      .toEqual(projectRules(sourceRules, runtime.snapshot().document().sheets));
   });
 
   it("round-trips durable hyperlink targets without conflating display metadata and cell text", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const linksSheetId = engine.getState().sheetOrder[0]!;
-    engine.renameSheet(linksSheetId, "Links");
-    const targetSheetId = engine.addSheet();
-    engine.renameSheet(targetSheetId, "Target Sheet");
-    engine.setCellInput(linksSheetId, 0, 0, "Visible cell text");
-    engine.setCellInput(linksSheetId, 1, 0, "Range link");
-    engine.setCellInput(linksSheetId, 2, 0, "Named link");
-    expect(engine.defineNamedRange("NamedTarget", {
-      sheetId: targetSheetId,
-      start: { row: 4, col: 1 },
-      end: { row: 4, col: 1 },
-    })).toBe(true);
-    const source = engine.createPersistedState();
-    source.sheets[linksSheetId]!.cells["0,0"]!.hyperlink = {
-      kind: "external",
-      target: "mailto:hello@example.com",
-      tooltip: "Send mail",
-      display: "Metadata display",
-    };
-    source.sheets[linksSheetId]!.cells["1,0"]!.hyperlink = {
-      kind: "range",
-      sheetId: targetSheetId,
-      range: { start: { row: 2, col: 2 }, end: { row: 3, col: 3 } },
-      tooltip: "Jump",
-    };
-    source.sheets[linksSheetId]!.cells["2,0"]!.hyperlink = {
-      kind: "namedRange",
-      name: "NamedTarget",
-    };
-
-    const serialized = await serializeXlsxWorkbook(source);
+    const runtime = createRuntime(), linksSheetId = "sheet-1", targetSheetId = "sheet-2";
+    await commit(runtime, {kind: "sheet.rename", sheetId: linksSheetId, name: "Links"});
+    await commit(runtime, {kind: "sheet.create", name: "Target Sheet"});
+    await commit(runtime, {kind: "cells.write", sheetId: linksSheetId, writes: [
+      {row: 0, col: 0, input: "Visible cell text"}, {row: 1, col: 0, input: "Range link"}, {row: 2, col: 0, input: "Named link"},
+    ]});
+    await commit(runtime, {kind: "name.setRange", name: "NamedTarget", sheetId: targetSheetId, start: {row: 4, col: 1}, end: {row: 4, col: 1}});
+    await commit(runtime, {kind: "cells.annotate", sheetId: linksSheetId, writes: [
+      {row: 0, col: 0, hyperlink: {kind: "external", target: "mailto:hello@example.com", tooltip: "Send mail", display: "Metadata display"}},
+      {row: 1, col: 0, hyperlink: {kind: "range", sheetId: targetSheetId, range: {start: {row: 2, col: 2}, end: {row: 3, col: 3}}, tooltip: "Jump"}},
+      {row: 2, col: 0, hyperlink: {kind: "namedRange", name: "NamedTarget"}},
+    ]});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:827", serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -851,23 +748,15 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips durable note authors and text without changing cell content", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.setCellInput(sheetId, 0, 0, "Visible value");
-    const source = engine.createPersistedState();
-    source.sheets[sheetId]!.cells["0,0"]!.note = {
-      author: "Ada Lovelace",
-      text: "Review this value.\nKeep the formula unchanged.",
-    };
-    source.sheets[sheetId]!.cells["4,2"] = {
-      input: "",
-      value: null,
-      note: { author: "Grace Hopper", text: "Note on an otherwise empty cell" },
-    };
-
-    const serialized = await serializeXlsxWorkbook(source);
+    const runtime = createRuntime(), sheetId = "sheet-1";
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Visible value"}]});
+    await commit(runtime, {kind: "cells.annotate", sheetId, writes: [
+      {row: 0, col: 0, note: {author: "Ada Lovelace", text: "Review this value.\nKeep the formula unchanged."}},
+      {row: 4, col: 2, note: {author: "Grace Hopper", text: "Note on an otherwise empty cell"}},
+    ]});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:870", serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -887,9 +776,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips durable worksheet print settings through the XLSX path", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    expect(engine.setWorksheetPrintSettings(sheetId, {
+    const runtime = createRuntime(), sheetId = "sheet-1";
+    await commit(runtime, {kind: "sheet.setPrintSettings", sheetId, settings: {
       orientation: "landscape",
       paperSize: { kind: "preset", id: "legal" },
       margins: { kind: "preset", id: "narrow" },
@@ -908,34 +796,30 @@ describe("XLSX workbook mapping", () => {
           right: { kind: "page-number" },
         },
       },
-    })).toBe(true);
-
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    }});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:915", serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
-    expect(restored.printSettings).toEqual(engine.getWorksheetPrintSettings(sheetId));
+    expect(restored.printSettings).toEqual(runtime.snapshot().document().sheets[sheetId].printSettings);
     expect(parsed.state.namedRanges?.["_XLNM.PRINT_AREA"]).toBeUndefined();
     expect(parsed.state.namedRanges?.["_XLNM.PRINT_TITLES"]).toBeUndefined();
   });
 
   it("round-trips durable worksheet and cell protection through the XLSX path", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.setCellInput(sheetId, 0, 0, "Editable input");
-    engine.setCellInput(sheetId, 1, 0, "=A1&\" reviewed\"");
-    expect(engine.setCellProtection(sheetId, [{ row: 0, col: 0 }], {
-      locked: false,
-    })).toMatchObject({ ok: true });
-    expect(engine.setCellProtection(sheetId, [{ row: 1, col: 0 }], {
-      locked: true,
-      hiddenFormula: true,
-    })).toMatchObject({ ok: true });
-    expect(engine.setWorksheetProtection(sheetId, {
+    const runtime = createRuntime(), sheetId = "sheet-1";
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [
+      {row: 0, col: 0, input: "Editable input"}, {row: 1, col: 0, input: '=A1&" reviewed"'},
+    ]});
+    await commit(runtime, {kind: "cells.format", sheetId, writes: [
+      {row: 0, col: 0, format: {locked: false}}, {row: 1, col: 0, format: {locked: true, hiddenFormula: true}},
+    ]});
+    await commit(runtime, {kind: "sheet.protect", sheetId, definition: {
       permissions: {
+        ...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,
         selectLockedCells: false,
         formatCells: true,
         sort: true,
@@ -946,16 +830,15 @@ describe("XLSX workbook mapping", () => {
         ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
         access: { kind: "open" },
       }],
-    })).toBe(true);
-
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    }});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:953", serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
-    expect(restored.protection).toEqual(engine.getWorksheetProtection(sheetId));
+    expect(restored.protection).toEqual(runtime.snapshot().document().sheets[sheetId].protection);
     expect(restored.cells["0,0"]?.format).toMatchObject({ locked: false });
     expect(restored.cells["1,0"]?.format).toMatchObject({
       locked: true,
@@ -964,21 +847,20 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips checkbox validation through its explicit XLSX approximation", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime(), sheetId = "sheet-1";
     const overlongTitle = "T".repeat(33);
     const overlongMessage = "M".repeat(256);
-    expect(engine.addBooleanDataValidationRule(sheetId, {
+    await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {
+      condition: {kind: "boolean"},
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
       presentation: { kind: "checkbox" },
       invalidBehavior: "reject",
       allowBlank: true,
       inputMessage: { title: overlongTitle, message: overlongMessage },
-    })).not.toBeNull();
-
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    }});
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:981", serialized.bytes);
 
     expect(serialized.warnings).toEqual([{
       code: "data-validation",
@@ -1030,7 +912,7 @@ describe("XLSX workbook mapping", () => {
       };
 
       const bytes = await writeOoxmlArchive(encodeXlsxCoreWorkbook(workbook));
-      await expectRuntimeAdapterParity(bytes);
+      await expectRuntimeAdapterParity("xlsx-codec.test:1033", bytes);
       const parsed = await parseXlsxWorkbook(bytes);
 
       expect(parsed.warnings).toEqual([]);
@@ -1044,8 +926,7 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips x14 data-bar negative and axis colors", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const state = engine.createPersistedState();
+    const state = createEmptyCodecDocument();
     const sheet = state.sheets[state.sheetOrder[0]!]!;
     const ranges = [{ start: { row: 0, col: 0 }, end: { row: 9, col: 0 } }];
     sheet.conditionalFormats = [
@@ -1092,7 +973,7 @@ describe("XLSX workbook mapping", () => {
       archive.parts.get("xl/worksheets/sheet1.xml"),
     );
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1095", serialized.bytes);
 
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
@@ -1187,7 +1068,7 @@ describe("XLSX workbook mapping", () => {
     const relativeBytes = await writeOoxmlArchive(withWorkbookXml(
       `<definedName name="Relative" localSheetId="0">Sheet1!A1</definedName>`,
     ));
-    await expectRuntimeAdapterParity(relativeBytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1190", relativeBytes);
     const relative = await parseXlsxWorkbook(relativeBytes);
     expect(relative.state.namedRanges?.["worksheet:sheet-1:RELATIVE"]).toMatchObject({
       refersTo: "=Sheet1!A1",
@@ -1207,7 +1088,7 @@ describe("XLSX workbook mapping", () => {
     const invalidName = await parseXlsxWorkbook(invalidNameBytes);
     expect(invalidName.document.namedRanges).toEqual({});
     expect(invalidName.warnings).toEqual([{code: "named-ranges", message: "An invalid workbook defined name was not imported."}]);
-    await expectRuntimeAdapterParity(invalidNameBytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1210", invalidNameBytes);
     const linkedBytes = await writeOoxmlArchive(
       encodeXlsxCoreWorkbook({
         ...emptyWorkbook,
@@ -1217,7 +1098,7 @@ describe("XLSX workbook mapping", () => {
         ],
       }),
     );
-    await expectRuntimeAdapterParity(linkedBytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1220", linkedBytes);
     const linkedMetadata = await parseXlsxWorkbook(linkedBytes);
     expect(linkedMetadata.state.namedRanges?.HIDDENRATE).toMatchObject({
       name: "HiddenRate",
@@ -1247,8 +1128,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips durable range charts through the XLSX path", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "Month"],
       [0, 1, "Revenue"],
@@ -1259,8 +1140,9 @@ describe("XLSX workbook mapping", () => {
       [2, 0, "Feb"],
       [2, 1, "15"],
       [2, 2, "6"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    const object = engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1,
       name: "Revenue chart",
       anchor: {
         cell: { row: 1, col: 4 },
@@ -1270,6 +1152,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         type: "line",
         title: "Revenue and cost",
         source: {
@@ -1288,12 +1171,11 @@ describe("XLSX workbook mapping", () => {
           includeHiddenRows: false,
         },
       },
-    });
-    expect(object).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1296", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1356,16 +1238,18 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips numeric Scatter category fallback as numeric x-values", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "X"], [0, 1, "Y"],
       [1, 0, "1"], [1, 1, "10"],
       [2, 0, "2"], [2, 1, "20"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
-      anchor: { cell: { row: 0, col: 4 } },
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1, name: "Chart 1",
+      anchor: {cell: { row: 0, col: 4 }, offsetX: 0, offsetY: 0, width: 360, height: 240},
       chart: {
+        showTitle: true,
         source: {
           kind: "range",
           orientation: "columns",
@@ -1374,13 +1258,13 @@ describe("XLSX workbook mapping", () => {
         },
         type: "scatter",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1383", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1402,16 +1286,18 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("warns and omits Scatter charts whose fallback categories are non-numeric", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "Category"], [0, 1, "Y"],
       [1, 0, "North"], [1, 1, "10"],
       [2, 0, "South"], [2, 1, "20"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
-      anchor: { cell: { row: 0, col: 4 } },
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1, name: "Chart 1",
+      anchor: {cell: { row: 0, col: 4 }, offsetX: 0, offsetY: 0, width: 360, height: 240},
       chart: {
+        showTitle: true,
         source: {
           kind: "range",
           orientation: "columns",
@@ -1420,9 +1306,9 @@ describe("XLSX workbook mapping", () => {
         },
         type: "scatter",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
 
     expect(serialized.warnings).toEqual([{
@@ -1434,8 +1320,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips bubble charts with independent X, Y, and size ranges", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "X"],
       [0, 1, "Y"],
@@ -1449,8 +1335,9 @@ describe("XLSX workbook mapping", () => {
       [3, 0, "3"],
       [3, 1, "15"],
       [3, 2, "50"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1,
       name: "Bubble chart",
       anchor: {
         cell: { row: 1, col: 4 },
@@ -1460,6 +1347,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         type: "bubble",
         source: {
           kind: "range",
@@ -1479,13 +1367,13 @@ describe("XLSX workbook mapping", () => {
           },
         }],
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1488", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([{
@@ -1518,8 +1406,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("does not promote numeric Bubble category labels to a missing X range", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "Category"],
       [0, 1, "Y"],
@@ -1530,8 +1418,8 @@ describe("XLSX workbook mapping", () => {
       [2, 0, "202"],
       [2, 1, "20"],
       [2, 2, "100"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    const object = engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {sheetId, zIndex: 1,
       name: "Incomplete Bubble",
       anchor: {
         cell: { row: 1, col: 4 },
@@ -1541,6 +1429,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         categorySource: {
           sheetId,
           range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
@@ -1563,15 +1452,17 @@ describe("XLSX workbook mapping", () => {
         }],
         type: "bubble",
       },
-    });
+    }});
+    const object = Object.values(runtime.snapshot().document().sheetObjects)[0];
     if (!object || object.kind !== "chart") throw new Error("Expected a Bubble chart.");
 
-    expect(engine.getResolvedChartData(object.id)?.series[0]?.xValues).toBeUndefined();
+    expect(runtime.snapshot().chartSeriesDefinitions(object.id)?.series[0].xValuesSource).toBeUndefined();
+    expect(runtime.snapshot().chartData(object.id)?.series[0].points.every(point => point.x === undefined)).toBe(true);
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1574", serialized.bytes);
 
     expect(serialized.warnings).toEqual([{
       code: "charts",
@@ -1584,8 +1475,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("preserves a Bubble series color through a colorless fill component", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "X"],
       [0, 1, "Y"],
@@ -1596,8 +1487,9 @@ describe("XLSX workbook mapping", () => {
       [2, 0, "2"],
       [2, 1, "20"],
       [2, 2, "100"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1,
       name: "Colored Bubble",
       anchor: {
         cell: { row: 1, col: 4 },
@@ -1607,6 +1499,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         source: {
           kind: "range",
           sheetId,
@@ -1631,13 +1524,13 @@ describe("XLSX workbook mapping", () => {
         }],
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1640", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1653,8 +1546,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("preserves every headerless Bubble point without inferring a series name", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [1, 0, "1"],
       [1, 1, "10"],
@@ -1665,8 +1558,8 @@ describe("XLSX workbook mapping", () => {
       [3, 0, "3"],
       [3, 1, "30"],
       [3, 2, "225"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {sheetId, zIndex: Object.keys(runtime.snapshot().document().sheetObjects).length + 1,
       name: "Headerless Bubble",
       anchor: {
         cell: { row: 1, col: 4 },
@@ -1676,6 +1569,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         source: {
           kind: "range",
           sheetId,
@@ -1698,34 +1592,32 @@ describe("XLSX workbook mapping", () => {
         }],
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const firstExport = await serializeXlsxWorkbook(engine.createPersistedState());
+    const firstExport = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const firstArchive = await readOoxmlArchive(firstExport.bytes);
     const firstChartXml = new TextDecoder().decode(
       firstArchive.parts.get("xl/charts/chart1.xml"),
     );
     const firstImport = await parseXlsxWorkbook(firstExport.bytes);
-    await expectRuntimeAdapterParity(firstExport.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1709", firstExport.bytes);
     const firstObject = Object.values(firstImport.state.sheetObjects ?? {})[0];
     if (firstObject?.kind !== "chart") throw new Error("Expected an imported Bubble chart.");
-    const firstRestored = new SpreadsheetEngine({
-      persistence: { load: () => firstImport.state, save: () => undefined },
-    });
+    const firstRestored = await loadRuntime(firstExport.bytes);
 
     expect(firstExport.warnings).toEqual([]);
     expect(firstImport.warnings).toEqual([]);
     expect(firstChartXml).not.toContain("<c:tx>");
-    expect(firstRestored.getResolvedChartData(firstObject.id)).toMatchObject({
-      categories: ["1", "2", "3"],
-      series: [{
-        values: [10, 20, 30],
-        xValues: [1, 2, 3],
-        bubbleSizes: [25, 100, 225],
-      }],
+    expect(firstRestored.snapshot().chartData(firstObject.id)).toMatchObject({
+      categories: [{text: "1"}, {text: "2"}, {text: "3"}],
+      series: [{points: [
+        {y: {numericValue: 10}, x: {numericValue: 1}, bubbleSize: {numericValue: 25}},
+        {y: {numericValue: 20}, x: {numericValue: 2}, bubbleSize: {numericValue: 100}},
+        {y: {numericValue: 30}, x: {numericValue: 3}, bubbleSize: {numericValue: 225}},
+      ]}],
     });
 
-    const secondExport = await serializeXlsxWorkbook(firstImport.state);
+    const secondExport = await serializeRuntimeXlsxWorkbook(firstRestored.snapshot().document());
     const secondArchive = await readOoxmlArchive(secondExport.bytes);
     const secondChartXml = new TextDecoder().decode(
       secondArchive.parts.get("xl/charts/chart1.xml"),
@@ -1733,26 +1625,24 @@ describe("XLSX workbook mapping", () => {
     const secondImport = await parseXlsxWorkbook(secondExport.bytes);
     const secondObject = Object.values(secondImport.state.sheetObjects ?? {})[0];
     if (secondObject?.kind !== "chart") throw new Error("Expected a re-imported Bubble chart.");
-    const secondRestored = new SpreadsheetEngine({
-      persistence: { load: () => secondImport.state, save: () => undefined },
-    });
+    const secondRestored = await loadRuntime(secondExport.bytes);
 
     expect(secondExport.warnings).toEqual([]);
     expect(secondImport.warnings).toEqual([]);
     expect(secondChartXml).not.toContain("<c:tx>");
-    expect(secondRestored.getResolvedChartData(secondObject.id)).toMatchObject({
-      categories: ["1", "2", "3"],
-      series: [{
-        values: [10, 20, 30],
-        xValues: [1, 2, 3],
-        bubbleSizes: [25, 100, 225],
-      }],
+    expect(secondRestored.snapshot().chartData(secondObject.id)).toMatchObject({
+      categories: [{text: "1"}, {text: "2"}, {text: "3"}],
+      series: [{points: [
+        {y: {numericValue: 10}, x: {numericValue: 1}, bubbleSize: {numericValue: 25}},
+        {y: {numericValue: 20}, x: {numericValue: 2}, bubbleSize: {numericValue: 100}},
+        {y: {numericValue: 30}, x: {numericValue: 3}, bubbleSize: {numericValue: 225}},
+      ]}],
     });
   });
 
   it("exports a headerless implicit Bubble source without inventing a name", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [1, 1, "1"],
       [1, 2, "10"],
@@ -1763,8 +1653,9 @@ describe("XLSX workbook mapping", () => {
       [3, 1, "3"],
       [3, 2, "30"],
       [3, 3, "225"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1,
       name: "Implicit headerless Bubble",
       anchor: {
         cell: { row: 1, col: 5 },
@@ -1774,6 +1665,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         source: {
           kind: "range",
           sheetId,
@@ -1782,13 +1674,13 @@ describe("XLSX workbook mapping", () => {
         },
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1791", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1817,17 +1709,17 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("exports exact horizontal Bubble roles and preserves name precedence", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.setCellInput(sheetId, 0, 0, "Cell name");
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Cell name"}]});
     for (const [row, values] of [
       [1, ["1", "2", "3"]],
       [2, ["10", "20", "30"]],
       [3, ["25", "100", "225"]],
     ] as const) {
-      values.forEach((input, index) => {
-        engine.setCellInput(sheetId, row, index + 1, input);
-      });
+      for (const [index, input] of values.entries()) {
+        await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: row, col: index + 1, input: input}]});
+      }
     }
     const roles = {
       valuesSource: {
@@ -1843,7 +1735,7 @@ describe("XLSX workbook mapping", () => {
         range: { start: { row: 3, col: 1 }, end: { row: 3, col: 3 } },
       },
     } as const;
-    expect(engine.createChartSheetObject(sheetId, {
+    await commit(runtime, {kind: "chart.create", definition: {sheetId, zIndex: Object.keys(runtime.snapshot().document().sheetObjects).length + 1,
       name: "Horizontal Bubble",
       anchor: {
         cell: { row: 5, col: 1 },
@@ -1853,6 +1745,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         series: [{
           ...roles,
           name: "Literal name",
@@ -1863,13 +1756,13 @@ describe("XLSX workbook mapping", () => {
         }],
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:1872", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -1891,8 +1784,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("reports missing Bubble Y and size roles without synthesizing them", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "1"],
       [0, 1, "10"],
@@ -1900,7 +1793,7 @@ describe("XLSX workbook mapping", () => {
       [1, 0, "2"],
       [1, 1, "20"],
       [1, 2, "100"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
     const xValuesSource = {
       sheetId,
       range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
@@ -1917,7 +1810,7 @@ describe("XLSX workbook mapping", () => {
       ["Missing Y", { xValuesSource, bubbleSizeSource }, 4],
       ["Missing size", { xValuesSource, valuesSource }, 8],
     ] as const) {
-      expect(engine.createChartSheetObject(sheetId, {
+      await commit(runtime, {kind: "chart.create", definition: {sheetId, zIndex: Object.keys(runtime.snapshot().document().sheetObjects).length + 1,
         name,
         anchor: {
           cell: { row: 0, col },
@@ -1926,11 +1819,12 @@ describe("XLSX workbook mapping", () => {
           width: 320,
           height: 220,
         },
-        chart: { series: [series], type: "bubble" },
-      })).not.toBeNull();
+        chart: {
+        showTitle: true, series: [series], type: "bubble" },
+      }});
     }
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
 
     expect(serialized.warnings).toEqual([{
@@ -1947,23 +1841,25 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("resolves and re-exports source-less cross-sheet Bubble role formulas", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const ySheetId = engine.getState().sheetOrder[0]!;
-    const xSheetId = engine.addSheet();
-    const sizeSheetId = engine.addSheet();
-    expect(engine.renameSheet(ySheetId, "Y Data")).toBe(true);
-    expect(engine.renameSheet(xSheetId, "X Data")).toBe(true);
-    expect(engine.renameSheet(sizeSheetId, "Size Data")).toBe(true);
+    const runtime = createRuntime();
+    const ySheetId = "sheet-1";
+    const xSheetId = "sheet-2";
+    await commit(runtime, {kind: "sheet.create", name: "Sheet2"});
+    const sizeSheetId = "sheet-3";
+    await commit(runtime, {kind: "sheet.create", name: "Sheet3"});
+    await commit(runtime, {kind: "sheet.rename", sheetId: ySheetId, name: "Y Data"});
+    await commit(runtime, {kind: "sheet.rename", sheetId: xSheetId, name: "X Data"});
+    await commit(runtime, {kind: "sheet.rename", sheetId: sizeSheetId, name: "Size Data"});
     for (const [row, x, y, size] of [
       [0, "1", "10", "25"],
       [1, "2", "20", "100"],
       [2, "3", "30", "225"],
     ] as const) {
-      engine.setCellInput(xSheetId, row, 0, x);
-      engine.setCellInput(ySheetId, row, 0, y);
-      engine.setCellInput(sizeSheetId, row, 0, size);
+      await commit(runtime, {kind: "cells.write", sheetId: xSheetId, writes: [{row: row, col: 0, input: x}]});
+      await commit(runtime, {kind: "cells.write", sheetId: ySheetId, writes: [{row: row, col: 0, input: y}]});
+      await commit(runtime, {kind: "cells.write", sheetId: sizeSheetId, writes: [{row: row, col: 0, input: size}]});
     }
-    expect(engine.createChartSheetObject(ySheetId, {
+    await commit(runtime, {kind: "chart.create", definition: {sheetId: ySheetId, zIndex: Object.keys(runtime.snapshot().document().sheetObjects).length + 1,
       name: "Cross-sheet Bubble",
       anchor: {
         cell: { row: 1, col: 3 },
@@ -1973,6 +1869,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         series: [{
           valuesSource: {
             sheetId: ySheetId,
@@ -1989,35 +1886,33 @@ describe("XLSX workbook mapping", () => {
         }],
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const firstExport = await serializeXlsxWorkbook(engine.createPersistedState());
+    const firstExport = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const firstArchive = await readOoxmlArchive(firstExport.bytes);
     const firstChartXml = new TextDecoder().decode(
       firstArchive.parts.get("xl/charts/chart1.xml"),
     );
     const firstImport = await parseXlsxWorkbook(firstExport.bytes);
-    await expectRuntimeAdapterParity(firstExport.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2000", firstExport.bytes);
     const firstObject = Object.values(firstImport.state.sheetObjects ?? {})[0];
     if (firstObject?.kind !== "chart") throw new Error("Expected an imported Bubble chart.");
-    const firstRestored = new SpreadsheetEngine({
-      persistence: { load: () => firstImport.state, save: () => undefined },
-    });
+    const firstRestored = await loadRuntime(firstExport.bytes);
 
     expect(firstExport.warnings).toEqual([]);
     expect(firstImport.warnings).toEqual([]);
     expect(firstChartXml).not.toContain("<c:tx>");
     expect(firstObject.chart?.source).toBeUndefined();
-    expect(firstRestored.getResolvedChartData(firstObject.id)).toMatchObject({
-      categories: ["1", "2", "3"],
-      series: [{
-        values: [10, 20, 30],
-        xValues: [1, 2, 3],
-        bubbleSizes: [25, 100, 225],
-      }],
+    expect(firstRestored.snapshot().chartData(firstObject.id)).toMatchObject({
+      categories: [{text: "1"}, {text: "2"}, {text: "3"}],
+      series: [{points: [
+        {y: {numericValue: 10}, x: {numericValue: 1}, bubbleSize: {numericValue: 25}},
+        {y: {numericValue: 20}, x: {numericValue: 2}, bubbleSize: {numericValue: 100}},
+        {y: {numericValue: 30}, x: {numericValue: 3}, bubbleSize: {numericValue: 225}},
+      ]}],
     });
 
-    const secondExport = await serializeXlsxWorkbook(firstImport.state);
+    const secondExport = await serializeRuntimeXlsxWorkbook(firstRestored.snapshot().document());
     const secondArchive = await readOoxmlArchive(secondExport.bytes);
     const secondChartXml = new TextDecoder().decode(
       secondArchive.parts.get("xl/charts/chart1.xml"),
@@ -2025,9 +1920,7 @@ describe("XLSX workbook mapping", () => {
     const secondImport = await parseXlsxWorkbook(secondExport.bytes);
     const secondObject = Object.values(secondImport.state.sheetObjects ?? {})[0];
     if (secondObject?.kind !== "chart") throw new Error("Expected a re-imported Bubble chart.");
-    const secondRestored = new SpreadsheetEngine({
-      persistence: { load: () => secondImport.state, save: () => undefined },
-    });
+    const secondRestored = await loadRuntime(secondExport.bytes);
 
     expect(secondExport.warnings).toEqual([]);
     expect(secondImport.warnings).toEqual([]);
@@ -2035,33 +1928,34 @@ describe("XLSX workbook mapping", () => {
     expect(secondChartXml).toContain("'X Data'!$A$1:$A$3");
     expect(secondChartXml).toContain("'Y Data'!$A$1:$A$3");
     expect(secondChartXml).toContain("'Size Data'!$A$1:$A$3");
-    expect(secondRestored.getResolvedChartData(secondObject.id)).toMatchObject({
-      categories: ["1", "2", "3"],
-      series: [{
-        values: [10, 20, 30],
-        xValues: [1, 2, 3],
-        bubbleSizes: [25, 100, 225],
-      }],
+    expect(secondRestored.snapshot().chartData(secondObject.id)).toMatchObject({
+      categories: [{text: "1"}, {text: "2"}, {text: "3"}],
+      series: [{points: [
+        {y: {numericValue: 10}, x: {numericValue: 1}, bubbleSize: {numericValue: 25}},
+        {y: {numericValue: 20}, x: {numericValue: 2}, bubbleSize: {numericValue: 100}},
+        {y: {numericValue: 30}, x: {numericValue: 3}, bubbleSize: {numericValue: 225}},
+      ]}],
     });
   });
 
   it("exports a dual-origin Bubble name from its exact metadata sheet", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sourceSheetId = engine.getState().sheetOrder[0]!;
-    const roleSheetId = engine.addSheet();
-    expect(engine.renameSheet(sourceSheetId, "Metadata")).toBe(true);
-    expect(engine.renameSheet(roleSheetId, "Roles")).toBe(true);
+    const runtime = createRuntime();
+    const sourceSheetId = "sheet-1";
+    const roleSheetId = "sheet-2";
+    await commit(runtime, {kind: "sheet.create", name: "Sheet2"});
+    await commit(runtime, {kind: "sheet.rename", sheetId: sourceSheetId, name: "Metadata"});
+    await commit(runtime, {kind: "sheet.rename", sheetId: roleSheetId, name: "Roles"});
     for (const [row, col, input] of [
       [0, 0, "Label"], [0, 1, "X"], [0, 2, "Metadata Y"], [0, 3, "Size"],
       [1, 0, "A"], [1, 1, "1"], [1, 2, "10"], [1, 3, "100"],
       [2, 0, "B"], [2, 1, "2"], [2, 2, "20"], [2, 3, "200"],
-    ] as const) engine.setCellInput(sourceSheetId, row, col, input);
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId: sourceSheetId, writes: [{row, col, input}]});
     for (const [row, col, input] of [
       [0, 0, "3"], [1, 0, "4"],
       [0, 1, "30"], [1, 1, "40"],
       [0, 2, "300"], [1, 2, "400"],
-    ] as const) engine.setCellInput(roleSheetId, row, col, input);
-    expect(engine.createChartSheetObject(sourceSheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId: roleSheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {sheetId: sourceSheetId, zIndex: Object.keys(runtime.snapshot().document().sheetObjects).length + 1,
       name: "Dual-origin Bubble",
       anchor: {
         cell: { row: 4, col: 0 },
@@ -2071,6 +1965,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         series: [{
           bubbleSizeSource: {
             range: { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
@@ -2094,13 +1989,13 @@ describe("XLSX workbook mapping", () => {
         },
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2103", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(chartXml).toContain("'Metadata'!$C$1");
@@ -2120,19 +2015,20 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("exports legacy Bubble styles by spec index when source indexes are duplicated", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sourceSheetId = engine.getState().sheetOrder[0]!;
-    const roleSheetId = engine.addSheet();
+    const runtime = createRuntime();
+    const sourceSheetId = "sheet-1";
+    const roleSheetId = "sheet-2";
+    await commit(runtime, {kind: "sheet.create", name: "Sheet2"});
     for (const [row, col, input] of [
       [0, 0, "Label"], [0, 1, "X"], [0, 2, "Y"], [0, 3, "Size"],
       [1, 0, "A"], [1, 1, "1"], [1, 2, "10"], [1, 3, "100"],
       [2, 0, "B"], [2, 1, "2"], [2, 2, "20"], [2, 3, "200"],
-    ] as const) engine.setCellInput(sourceSheetId, row, col, input);
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId: sourceSheetId, writes: [{row, col, input}]});
     for (const [row, col, input] of [
       [0, 0, "1"], [1, 0, "2"],
       [0, 1, "10"], [1, 1, "20"],
       [0, 2, "100"], [1, 2, "200"],
-    ] as const) engine.setCellInput(roleSheetId, row, col, input);
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId: roleSheetId, writes: [{row, col, input}]});
     const roles = {
       bubbleSizeSource: {
         range: { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
@@ -2148,7 +2044,7 @@ describe("XLSX workbook mapping", () => {
         sheetId: roleSheetId,
       },
     };
-    expect(engine.createChartSheetObject(sourceSheetId, {
+    await commit(runtime, {kind: "chart.create", definition: {sheetId: sourceSheetId, zIndex: Object.keys(runtime.snapshot().document().sheetObjects).length + 1,
       name: "Styled Bubble",
       anchor: {
         cell: { row: 4, col: 0 },
@@ -2158,6 +2054,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         series: [roles, roles],
         seriesStyles: [{
           fill: { color: "#111111" },
@@ -2176,11 +2073,11 @@ describe("XLSX workbook mapping", () => {
         },
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2183", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(restored).toMatchObject({
@@ -2203,8 +2100,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("warns when explicit Bubble category labels are omitted during export", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "X"],
       [0, 1, "Y"],
@@ -2218,8 +2115,9 @@ describe("XLSX workbook mapping", () => {
       [2, 1, "20"],
       [2, 2, "100"],
       [2, 3, "South"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1,
       name: "Explicit Bubble labels",
       anchor: {
         cell: { row: 1, col: 5 },
@@ -2229,6 +2127,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         categorySource: {
           sheetId,
           range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
@@ -2255,9 +2154,9 @@ describe("XLSX workbook mapping", () => {
         }],
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
 
@@ -2272,8 +2171,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("exports an implicitly mapped label, X, Y, and size Bubble range", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "Bank"],
       [0, 1, "Balance"],
@@ -2291,8 +2190,9 @@ describe("XLSX workbook mapping", () => {
       [3, 1, "262500"],
       [3, 2, "229500"],
       [3, 3, "556"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1,
       name: "Inferred Bubble chart",
       anchor: {
         cell: { row: 1, col: 5 },
@@ -2302,6 +2202,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         seriesStyles: [{}, { fill: { transparency: 0.25 } }],
         type: "bubble",
         source: {
@@ -2311,12 +2212,12 @@ describe("XLSX workbook mapping", () => {
           orientation: "columns",
         },
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2319", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([{
@@ -2351,8 +2252,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("exports an implicitly mapped transposed label, X, Y, and size Bubble range", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 1, "BP"],
       [0, 2, "AWB"],
@@ -2369,8 +2270,9 @@ describe("XLSX workbook mapping", () => {
       [3, 1, "200"],
       [3, 2, "400"],
       [3, 3, "556"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1,
       name: "Transposed inferred Bubble chart",
       anchor: {
         cell: { row: 1, col: 5 },
@@ -2380,6 +2282,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        showTitle: true,
         source: {
           kind: "range",
           sheetId,
@@ -2388,13 +2291,13 @@ describe("XLSX workbook mapping", () => {
         },
         type: "bubble",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2397", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([{
@@ -2426,15 +2329,16 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("imports omitted chart visibility defaults and legend-only formatting", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "Month"],
       [0, 1, "Revenue"],
       [1, 0, "Jan"],
       [1, 1, "10"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1, name: "Chart 1",
       anchor: {
         cell: { row: 1, col: 3 },
         offsetX: 0,
@@ -2443,6 +2347,7 @@ describe("XLSX workbook mapping", () => {
         height: 240,
       },
       chart: {
+        showTitle: true,
         type: "line",
         source: {
           kind: "range",
@@ -2452,9 +2357,9 @@ describe("XLSX workbook mapping", () => {
         },
         legend: { style: { bold: true, color: "#dc2626" } },
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const importedChartXml = chartXml
@@ -2474,7 +2379,7 @@ describe("XLSX workbook mapping", () => {
     ]);
 
     const bytes = await writeOoxmlArchive(importedPackage);
-    await expectRuntimeAdapterParity(bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2477", bytes);
     const parsed = await parseXlsxWorkbook(bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
 
@@ -2493,8 +2398,8 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips durable combo and secondary-axis chart semantics", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "Month"],
       [0, 1, "Revenue"],
@@ -2505,8 +2410,9 @@ describe("XLSX workbook mapping", () => {
       [2, 0, "2"],
       [2, 1, "15"],
       [2, 2, "0.4"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1,
       name: "Revenue combo",
       anchor: {
         cell: { row: 1, col: 4 },
@@ -2516,6 +2422,7 @@ describe("XLSX workbook mapping", () => {
         height: 280,
       },
       chart: {
+        showTitle: true,
         type: "column",
         source: {
           kind: "range",
@@ -2547,11 +2454,11 @@ describe("XLSX workbook mapping", () => {
           },
         },
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2554", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
 
     expect(serialized.warnings).toEqual([]);
@@ -2588,17 +2495,14 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("normalizes XLSX-incompatible logarithmic bases at the bridge boundary", async () => {
-    const createState = (logBase: number) => {
-      const engine = new SpreadsheetEngine({ persistence: null });
-      const sheetId = engine.getState().sheetOrder[0]!;
-      [["Category", "Value"], ["A", "1"], ["B", "10"]].forEach(
-        (values, row) => values.forEach((value, col) => {
-          engine.setCellInput(sheetId, row, col, value);
-        }),
-      );
-      expect(engine.createChartSheetObject(sheetId, {
-        anchor: { cell: { row: 4, col: 0 } },
-        chart: {
+    const createDocument = async (logBase: number) => {
+      const runtime = createRuntime();
+      const sheetId = "sheet-1";
+      await commit(runtime, {kind: "cells.write", sheetId, writes:
+        [["Category", "Value"], ["A", "1"], ["B", "10"]].flatMap((values, row) => values.map((input, col) => ({row, col, input})))});
+      await commit(runtime, {kind: "chart.create", definition: {sheetId, name: "Chart 1", zIndex: 1,
+        anchor: {cell: {row: 4, col: 0}, offsetX: 0, offsetY: 0, width: 360, height: 240},
+        chart: {showTitle: true,
           axes: { primaryValue: { logarithmic: true, logBase } },
           source: {
             kind: "range",
@@ -2608,18 +2512,18 @@ describe("XLSX workbook mapping", () => {
           },
           type: "line",
         },
-      })).not.toBeNull();
-      return engine.createPersistedState();
+      }});
+      return runtime.snapshot().document();
     };
 
     for (const invalidBase of [1.5, 1_001]) {
-      const serialized = await serializeXlsxWorkbook(createState(invalidBase));
+      const serialized = await serializeRuntimeXlsxWorkbook(await createDocument(invalidBase));
       expect(serialized.warnings).toContainEqual(expect.objectContaining({
         code: "charts",
         message: `A logarithmic chart axis base outside Excel's supported 2–1000 range was normalized from ${invalidBase} to 10.`,
       }));
       const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2622", serialized.bytes);
       const chart = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
       expect(chart?.axes?.primaryValue).toMatchObject({
         logarithmic: true,
@@ -2628,12 +2532,12 @@ describe("XLSX workbook mapping", () => {
     }
 
     for (const validBase of [2, 1_000]) {
-      const serialized = await serializeXlsxWorkbook(createState(validBase));
+      const serialized = await serializeRuntimeXlsxWorkbook(await createDocument(validBase));
       expect(serialized.warnings.some((warning) => (
         warning.message.includes("logarithmic chart axis base")
       ))).toBe(false);
       const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2636", serialized.bytes);
       const chart = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
       expect(chart?.axes?.primaryValue).toMatchObject({
         logarithmic: true,
@@ -2643,16 +2547,18 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips every Doughnut series for concentric-ring rendering", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "Category"], [0, 1, "Inner"], [0, 2, "Outer"],
       [1, 0, "A"], [1, 1, "10"], [1, 2, "30"],
       [2, 0, "B"], [2, 1, "20"], [2, 2, "40"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
-      anchor: { cell: { row: 0, col: 4 } },
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1, name: "Chart 1",
+      anchor: {cell: { row: 0, col: 4 }, offsetX: 0, offsetY: 0, width: 360, height: 240},
       chart: {
+        showTitle: true,
         source: {
           kind: "range",
           orientation: "columns",
@@ -2661,11 +2567,11 @@ describe("XLSX workbook mapping", () => {
         },
         type: "doughnut",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2668", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -2674,16 +2580,18 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("warns and exports only the first series of a Pie chart", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
     for (const [row, col, input] of [
       [0, 0, "Category"], [0, 1, "First"], [0, 2, "Second"],
       [1, 0, "A"], [1, 1, "10"], [1, 2, "30"],
       [2, 0, "B"], [2, 1, "20"], [2, 2, "40"],
-    ] as const) engine.setCellInput(sheetId, row, col, input);
-    expect(engine.createChartSheetObject(sheetId, {
-      anchor: { cell: { row: 0, col: 4 } },
+    ] as const) await commit(runtime, {kind: "cells.write", sheetId, writes: [{row, col, input}]});
+    await commit(runtime, {kind: "chart.create", definition: {
+      sheetId, zIndex: 1, name: "Chart 1",
+      anchor: {cell: { row: 0, col: 4 }, offsetX: 0, offsetY: 0, width: 360, height: 240},
       chart: {
+        showTitle: true,
         source: {
           kind: "range",
           orientation: "columns",
@@ -2692,13 +2600,13 @@ describe("XLSX workbook mapping", () => {
         },
         type: "pie",
       },
-    })).not.toBeNull();
+    }});
 
-    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
     const archive = await readOoxmlArchive(serialized.bytes);
     const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
     const parsed = await parseXlsxWorkbook(serialized.bytes);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2701", serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([{
@@ -2765,7 +2673,7 @@ describe("XLSX workbook mapping", () => {
     };
 
     const bytes = await writeOoxmlArchive(encodeXlsxCoreWorkbook(source));
-    await expectRuntimeAdapterParity(bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2768", bytes);
     const parsed = await parseXlsxWorkbook(bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
@@ -2780,20 +2688,20 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips the supported PersistedState slice deterministically", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.renameSheet(sheetId, "Core Data");
-    engine.setSheetGridlinesVisibility(sheetId, false);
-    engine.setFreezePanes(sheetId, 1, 1);
-    engine.setCellInput(sheetId, 0, 0, "Revenue");
-    engine.setCellInput(sheetId, 1, 0, "12.5");
-    engine.setCellInput(sheetId, 2, 0, "7.5");
-    engine.setCellInput(sheetId, 3, 0, "=A2+A3");
-    engine.setCellInput(sheetId, 4, 0, "TRUE");
-    engine.setCellInput(sheetId, 5, 0, "=1/0");
-    engine.setCellInput(sheetId, 6, 0, "Revenue");
-    engine.setCellInput(sheetId, 8, 0, "2026-08-18");
-    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+    const runtime = createRuntime();
+    const sheetId = "sheet-1";
+    await commit(runtime, {kind: "sheet.rename", sheetId, name: "Core Data"});
+    await commit(runtime, {kind: "sheet.setGridlines", sheetId, visible: false});
+    await commit(runtime, {kind: "sheet.setFreeze", sheetId, rows: 1, cols: 1});
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Revenue"}]});
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 1, col: 0, input: "12.5"}]});
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 2, col: 0, input: "7.5"}]});
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 3, col: 0, input: "=A2+A3"}]});
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 4, col: 0, input: "TRUE"}]});
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 5, col: 0, input: "=1/0"}]});
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 6, col: 0, input: "Revenue"}]});
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 8, col: 0, input: "2026-08-18"}]});
+    await commit(runtime, {kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {
       bold: true,
       italic: true,
       underline: true,
@@ -2806,51 +2714,43 @@ describe("XLSX workbook mapping", () => {
       verticalAlign: "middle",
       wrapStyle: "wrap",
       indent: 1,
-    });
-    engine.formatCells(sheetId, [{ row: 1, col: 0 }], {
+    }}]});
+    await commit(runtime, {kind: "cells.format", sheetId, writes: [{row: 1, col: 0, format: {
       displayFormat: "$#,##0.00",
-    });
-    engine.setColumnWidth(sheetId, 0, 168);
-    engine.setRowHeight(sheetId, 0, 36);
-    engine.hideRows(sheetId, 9);
-    engine.hideColumns(sheetId, 3);
-    engine.patchBorderEdges(sheetId, [{
-      key: createBorderEdgeKey("horizontal", 1, 0),
-      style: { color: "#ff0000", width: 3, lineStyle: "solid" },
-    }]);
-    engine.mergeRange(sheetId, {
-      topLeft: { row: 7, col: 0 },
-      bottomRight: { row: 7, col: 2 },
-    });
-    expect(engine.defineNamedRange("RevenueValues", {
+    }}]});
+    await commit(runtime, {kind: "sheet.setDimensions", sheetId, axis: "column", writes: [{index: 0, size: 168}]});
+    await commit(runtime, {kind: "sheet.setDimensions", sheetId, axis: "row", writes: [{index: 0, size: 36}]});
+    await commit(runtime, {kind: "sheet.setAxisVisibility", sheetId, axis: "row", writes: [{index: 9, hidden: true}]});
+    await commit(runtime, {kind: "sheet.setAxisVisibility", sheetId, axis: "column", writes: [{index: 3, hidden: true}]});
+    await commit(runtime, {kind: "cells.borders", sheetId, writes: [{row: 0, col: 0, side: "bottom", style: {color: "#ff0000", width: 3, lineStyle: "solid"}}]});
+    await commit(runtime, {kind: "cells.merge", sheetId, range: {start: {row: 7, col: 0}, end: {row: 7, col: 2}}, mode: "all", coveredContent: "reject"});
+    await commit(runtime, {kind: "name.setRange", name: "RevenueValues",
       sheetId,
       start: { row: 1, col: 0 },
       end: { row: 2, col: 0 },
       comment: "Workbook revenue",
-    })).toBe(true);
-    expect(engine.defineNamedRange("RevenueValues", {
+    });
+    await commit(runtime, {kind: "name.setRange", name: "RevenueValues",
       sheetId,
       start: { row: 1, col: 0 },
       end: { row: 2, col: 0 },
       scope: { kind: "worksheet", sheetId },
       comment: "Local revenue",
-    })).toBe(true);
-    expect(engine.defineNamedFormula("TaxRate", {
+    });
+    await commit(runtime, {kind: "name.setFormula", name: "TaxRate", baseCell: {row: 0, col: 0},
       refersTo: "=0.2",
-      baseSheetId: sheetId,
+      sheetId,
       comment: "Sales tax",
-    })).toBe(true);
-    expect(engine.defineNamedFormula("RevenueAreas", {
+    });
+    await commit(runtime, {kind: "name.setFormula", name: "RevenueAreas", baseCell: {row: 0, col: 0},
       refersTo: "=$A$2:$A$3,$E$1:$E$2",
-      baseSheetId: sheetId,
-    })).toBe(true);
-    const hiddenSheetId = engine.addSheet();
-    engine.renameSheet(hiddenSheetId, "Archive");
-    engine.setSheetVisibility(hiddenSheetId, "hidden");
-    const state = engine.createPersistedState();
-
-    const first = await serializeXlsxWorkbook(state);
-    const second = await serializeXlsxWorkbook(state);
+      sheetId,
+    });
+    await commit(runtime, {kind: "sheet.create", name: "Archive"});
+    await commit(runtime, {kind: "sheet.setVisibility", sheetId: "sheet-2", visibility: "hidden"});
+    const document = runtime.snapshot().document();
+    const first = await serializeRuntimeXlsxWorkbook(document);
+    const second = await serializeRuntimeXlsxWorkbook(document);
     const parsed = await parseXlsxWorkbook(first.bytes);
     const restoredId = parsed.state.sheetOrder[0]!;
     const restored = parsed.state.sheets[restoredId]!;
@@ -2982,7 +2882,7 @@ describe("XLSX workbook mapping", () => {
       ["xl/worksheets/sheet1.xml", new TextEncoder().encode(worksheetXml)],
     ]);
     const bytes = await writeOoxmlArchive(pkg);
-    await expectRuntimeAdapterParity(bytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:2985", bytes);
     const parsed = await parseXlsxWorkbook(bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
@@ -3012,18 +2912,14 @@ describe("XLSX workbook mapping", () => {
   });
 
   it("round-trips dynamic arrays with Office metadata and cached spill values", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.setCellInput(sheetId, 0, 0, "=SEQUENCE(2,2,10,5)");
-    const source = engine.createPersistedState();
-    expect(source.sheets[sheetId]?.cells["0,0"]?.spill).toEqual({
-      kind: "anchor",
-      width: 2,
-      height: 2,
+    const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
+    const runtime = createRuntime(options), sheetId = "sheet-1";
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "=SEQUENCE(2,2,10,5)"}]});
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.spill).toEqual({
+      kind: "anchor", width: 2, height: 2,
     });
-
-    const serialized = await serializeXlsxWorkbook(source);
-    await expectRuntimeAdapterParity(serialized.bytes);
+    const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document(), options);
+    await expectRuntimeAdapterParity("xlsx-codec.test:3026", serialized.bytes);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const decoded = decodeXlsxCoreWorkbook(pkg);
     const parsed = await parseXlsxWorkbook(serialized.bytes);
@@ -3085,7 +2981,7 @@ describe("XLSX workbook mapping", () => {
     const dataTableBytes = await writeOoxmlArchive(withWorksheet(
       worksheet(`<c r="A1"><f t="dataTable" ref="A1:B2"/><v>7</v></c>`),
     ));
-    await expectRuntimeAdapterParity(dataTableBytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:3088", dataTableBytes);
     const dataTable = await parseXlsxWorkbook(dataTableBytes);
     expect(dataTable.state.sheets["sheet-1"]?.cells["0,0"]).toMatchObject({
       input: "7",
@@ -3157,7 +3053,7 @@ describe("XLSX workbook mapping", () => {
       ["xl/worksheets/sheet1.xml", richWorksheet],
     ]);
     const richBytes = await writeOoxmlArchive(richPackage);
-    await expectRuntimeAdapterParity(richBytes);
+    await expectRuntimeAdapterParity("xlsx-codec.test:3160", richBytes);
     const rich = await parseXlsxWorkbook(richBytes);
     expect(rich.state.sheets["sheet-1"]?.cells["0,0"]?.value).toBe("Rich text");
     expect(rich.warnings.map((warning) => warning.code)).toContain("rich-text");

@@ -111,6 +111,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "filter.remove"; readonly target: WorkbookFilterTarget }
   | { readonly kind: "table.spliceColumns"; readonly tableId: string; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number }
   | { readonly kind: "table.spliceRows"; readonly tableId: string; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number }
+  | { readonly kind: "table.convertToRange"; readonly tableId: string; readonly hiddenHeaderPolicy: "reveal" | "reject" }
   | { readonly kind: "table.delete"; readonly tableIds: readonly string[] }
   | { readonly kind: "table.rename"; readonly tableId: string; readonly name: string }
   | { readonly kind: "table.create"; readonly sheetId: string; readonly start: CellCoord; readonly end?: CellCoord; readonly name?: string; readonly hasHeaders?: boolean }

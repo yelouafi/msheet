@@ -209,7 +209,7 @@ export function writeSpreadsheetMlPivotCacheRecords(
     return element("r", [], record.map((value, fieldIndex) => {
       const index = sharedIndexes[fieldIndex]?.get(coreValueKey(value));
       if (index === undefined) {
-        invalidFile(`PivotCache ${cache.cacheId} record value is missing from its shared items.`);
+        return writeCacheValue(value);
       }
       return element("x", [plainAttribute("v", String(index))]);
     }));

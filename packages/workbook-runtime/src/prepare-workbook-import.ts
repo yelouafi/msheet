@@ -6,6 +6,8 @@ import {readDocumentRecord} from "./model/document-record";
 import {decodeDocumentEvaluation} from "./model/document-evaluation";
 import {decodeDocumentAuthored} from "./decode-document-authored";
 import {decodeDocumentPivotCalculations} from "./features/document-pivot-calculations";
+import {decodeDocumentPivotSnapshot} from "./features/document-pivot-snapshot";
+import {preparePivotCalculation} from "./features/pivot-calculation";
 import {restoreDocumentIdentities} from "./restore-document-identities";
 import {prepareDocumentFormulaCalculation} from "./prepare-document-formula-calculation";
 import {prepareSettledPivotRefresh} from "./prepare-settled-pivot-refresh";
@@ -22,7 +24,7 @@ import {reconstructDocumentResults} from "./reconstruct-document-results";
 export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits) {
   const budget = createCalculationBudget(limits);
   try {
-    const value = readDocumentRecord(input, ["authored", "retainedPivots", "rebuildPivots", "reconcileTables", "evaluation"]);
+    const value = readDocumentRecord(input, ["authored", "retainedPivots", "capturedPivotSources", "rebuildPivots", "reconcileTables", "evaluation"]);
     const evaluation = decodeDocumentEvaluation(value.evaluation);
     const {document, nextBorderOrder} = decodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry), value.reconcileTables);
     const rebuildInput = value.rebuildPivots === undefined ? [] : value.rebuildPivots;
@@ -36,7 +38,17 @@ export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionR
       rebuildPivots.push(field.value); seen.add(field.value);
     }
     const retainedOwners = Object.fromEntries(Object.entries(document.pivotTables).filter(([id]) => !seen.has(id)));
-    const pivots = decodeDocumentPivotCalculations(value.retainedPivots, retainedOwners, document.pivotSources, document.settings.locale, budget, readEnvironmentNumeric(registry));
+    const retained = {...readDocumentRecord(value.retainedPivots, Object.keys(retainedOwners))};
+    const captures = readDocumentRecord(value.capturedPivotSources === undefined ? {} : value.capturedPivotSources, Object.keys(retainedOwners));
+    budget.charge("maxMaterializedCells", Object.keys(retained).length + Object.keys(captures).length);
+    for (const [id, capture] of Object.entries(captures)) {
+      if (Object.hasOwn(retained, id)) throw new TypeError("Imported Pivot has both retained results and captured source inputs.");
+      const source = decodeDocumentPivotSnapshot(capture, budget);
+      retained[id] = {...preparePivotCalculation({source, definition: retainedOwners[id].definition,
+        locale: document.settings.locale, budget, numericBackend: readEnvironmentNumeric(registry)}),
+        sourceRevision: source.source.revision, resultRevision: 1};
+    }
+    const pivots = decodeDocumentPivotCalculations(retained, retainedOwners, document.pivotSources, document.settings.locale, budget, readEnvironmentNumeric(registry));
     const identities = restoreDocumentIdentities(document, pivots, nextBorderOrder, budget);
     const emptyBySheet = Object.fromEntries(Object.keys(document.sheets).map(id => [id, {}]));
     const candidate = ownData({document, identities, evaluation, calculation: {tableDefinitions: document.tables,

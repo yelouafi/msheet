@@ -39,3 +39,20 @@ test("inventories migrated domain helpers without admitting legacy workbook test
   assert.ok(replacement.every(file => !file.file.startsWith("packages/workbook/")));
   assert.ok(baseline.every(file => file.file.startsWith("packages/workbook/")));
 });
+
+test("retired source archive preserves baseline identities and rejects corrupt bytes", async () => {
+  const {readFileSync} = await import("node:fs");
+  const {decodeRetiredWorkbookSources, retiredWorkbookSources} = await import("./retired-workbook-sources.mjs");
+  const frozen = JSON.parse(readFileSync(new URL("../docs/workbook-legacy-test-baseline.json", import.meta.url), "utf8"));
+  for (const file of frozen.files) {
+    const text = retiredWorkbookSources.get(file.file);
+    assert.equal(typeof text, "string", file.file);
+    assert.equal(createHash("sha256").update(text).digest("hex"), file.sourceSha256, file.file);
+  }
+  const bytes = Buffer.from("original");
+  const file = {path: "packages/workbook/original.ts", base64: bytes.toString("base64"), sha256: createHash("sha256").update(bytes).digest("hex")};
+  const archive = {version: 1, encoding: "base64", files: [file]};
+  assert.equal(decodeRetiredWorkbookSources(archive).get(file.path), "original");
+  assert.throws(() => decodeRetiredWorkbookSources({...archive, files: [{...file, base64: Buffer.from("changed").toString("base64")}]}), /Corrupt/);
+  assert.throws(() => decodeRetiredWorkbookSources({...archive, files: [file, file]}), /duplicate/);
+});

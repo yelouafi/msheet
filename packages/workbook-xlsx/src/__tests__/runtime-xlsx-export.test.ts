@@ -171,3 +171,31 @@ it("warns when XLSX preserves measured height but loses the automatic minimum", 
   expect(imported.document.results.automaticRows).toBeUndefined();
   expect(runtime.snapshot().document()).toEqual(before); runtime.dispose();
 });
+
+it.each([false, true])("omits a missing-sheet hyperlink without losing its cell with multipleAreas=%s", async multipleAreas => {
+  const runtime = createWorkbookRuntime({rows: 20, cols: 10}, () => {});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Retained text"}]})).status).toBe("committed");
+    const first = {start: {row: 1, col: 1}, end: {row: 1, col: 1}};
+    const hyperlink = {kind: "range" as const, sheetId: "missing-sheet", tooltip: "Unavailable", display: "Jump",
+      ...(multipleAreas ? {areas: [first, {start: {row: 3, col: 1}, end: {row: 3, col: 1}}]} : {range: first})};
+    const note = {author: "Reader", text: "Keep this annotation"};
+    expect((await runtime.execute({kind: "cells.annotate", sheetId: "sheet-1", writes: [{row: 0, col: 0, hyperlink, note}]})).status).toBe("committed");
+    const before = runtime.snapshot(), document = before.document();
+    const adapter = new RuntimeWorkbookXlsxAdapter({});
+    const exported = await adapter.export(document);
+    expect(exported.diagnostics).toEqual([{severity: "warning", code: "hyperlinks",
+      message: "A hyperlink targeting a missing worksheet was not exported.", sheetName: "Sheet1"}]);
+    const decoded = await readXlsx(exported.bytes);
+    expect(decoded.workbook.sheets[0].hyperlinks ?? []).toEqual([]);
+    expect(decoded.workbook.definedNames ?? []).toEqual([]);
+    const imported = await adapter.import(exported.bytes);
+    const cell = imported.document.sheets["sheet-1"].cells.find(cell => cell.row === 0 && cell.col === 0)!.data;
+    expect(cell.content).toMatchObject({kind: "literal", input: "Retained text", value: "Retained text"});
+    expect(cell.note).toEqual(note);
+    expect(cell.hyperlink).toBeUndefined();
+    expect(runtime.snapshot()).toBe(before);
+    expect(runtime.snapshot().document()).toEqual(document);
+    expect(before.cell("sheet-1", {row: 0, col: 0})?.hyperlink).toEqual(hyperlink);
+  } finally {runtime.dispose();}
+});

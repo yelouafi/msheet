@@ -1,10 +1,13 @@
 import {isError} from "@msheet/core/errors";
 import {ownData} from "@msheet/core/owned-data";
+import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import {cellKey, parseKey} from "@msheet/core/cell-address";
 import type {CellData} from "@msheet/core/types";
-import {createWorkbookRuntime, importWorkbookRuntime, type WorkbookDocument, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
-import {XlsxWorkbookFormatError} from "@msheet/xlsx";
-import {parseXlsxWorkbook} from "./xlsx-codec";
+import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, importWorkbookRuntime, type WorkbookDocument, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
+import {readXlsx, XlsxWorkbookFormatError} from "@msheet/xlsx";
+import {mapDecodedXlsxWorkbook} from "./xlsx-codec";
+import {mapRuntimeXlsxPivotCaptures} from "./runtime-xlsx-pivot-captures";
+import {WarningBag} from "./xlsx-codec-shared";
 
 type AuthoredCell = WorkbookDocument["sheets"][string]["cells"][number]["data"];
 function authoredCell(cell: CellData): AuthoredCell {
@@ -26,9 +29,23 @@ export async function parseRuntimeXlsxWorkbook(
   options: WorkbookLoadOptions = {},
   evaluation: WorkbookDocument["results"]["evaluation"] = {time: Date.now(), randomSeed: Math.floor(Math.random() * 4294967296)},
 ) {
-  const decoded = await parseXlsxWorkbook(bytes);
+  // This function is also a public entry point independent of the adapter.
+  // Own its calculation environment before the first asynchronous boundary.
+  options = {...options,
+    numericBackend: options.numericBackend === undefined ? undefined : createOwnedNumericBackend(options.numericBackend),
+    calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
+    capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks)),
+    formulaFunctionPacks: undefined};
+  evaluation = {...evaluation};
+  const raw = await readXlsx(bytes);
+  const decoded = mapDecodedXlsxWorkbook(raw);
   const mapped = decoded.document;
-  const defaults = createWorkbookRuntime(options, () => {}).snapshot().document();
+  const defaultRuntime = createWorkbookRuntime(options, () => {});
+  const defaults = defaultRuntime.snapshot().document();
+  defaultRuntime.dispose();
+  const warnings = new WarningBag();
+  warnings.addAll(decoded.warnings);
+  const capturedPivotSources = mapRuntimeXlsxPivotCaptures(raw.workbook, mapped, warnings);
   const defaultGrid = {rows: mapped.config?.rows ?? defaults.defaultGrid.rows, cols: mapped.config?.cols ?? defaults.defaultGrid.cols};
   const sheets = Object.fromEntries(mapped.sheetOrder.map(id => {
     const {cells, filters, filteredRows: _filtered, ...sheet} = mapped.sheets[id];
@@ -55,11 +72,36 @@ export async function parseRuntimeXlsxWorkbook(
       return standard ? column : {...column, totalOverride: content};
     }),
   }]));
-  const imported = importWorkbookRuntime({authored: {sheets, sheetOrder: mapped.sheetOrder, defaultGrid,
+  const source = {authored: {sheets, sheetOrder: mapped.sheetOrder, defaultGrid,
     settings: defaults.settings, namedRanges: mapped.namedRanges ?? {}, tables,
     sheetObjects: mapped.sheetObjects ?? {}, customColors: mapped.customColors ?? [],
     pivotSources: mapped.pivotSources ?? {}, pivotTables},
-    retainedPivots: {}, rebuildPivots: Object.keys(pivotTables), reconcileTables: Object.keys(tables), evaluation}, options, () => {});
-  if (imported.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
-  return {document: imported.runtime.snapshot().document(), warnings: decoded.warnings};
+    retainedPivots: {}, capturedPivotSources, rebuildPivots: Object.keys(pivotTables).filter(id => !Object.hasOwn(capturedPivotSources, id)), reconcileTables: Object.keys(tables), evaluation};
+  // Recovery is monotonic: each additional import restores at least one of
+  // the finite decoded hidden rows. Restored visibility can change a formula
+  // used by another filter, so a single correction pass is insufficient.
+  for (;;) {
+    const imported = importWorkbookRuntime(source, options, () => {});
+    if (imported.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
+    try {
+      const document = imported.runtime.snapshot().document();
+      let restoredManualRows = false;
+      // XLSX has one hidden flag for both manual and filter visibility. Rows
+      // marked hidden that pass the reconstructed filters must remain manually
+      // hidden. Use calculated values, never potentially stale formula caches.
+      for (const id of mapped.sheetOrder) {
+        const manual = {...sheets[id].hiddenRows};
+        for (const [row, hidden] of Object.entries(mapped.sheets[id].filteredRows ?? {})) {
+          if (hidden && !manual[Number(row)] && !document.results.filteredRows[id]?.[Number(row)]) {
+            manual[Number(row)] = true; restoredManualRows = true;
+          }
+        }
+        sheets[id] = {...sheets[id], hiddenRows: manual};
+      }
+      if (!restoredManualRows) return {document, warnings: warnings.values()};
+      // Recalculate from corrected authored input before inspecting dependent
+      // filters or publishing. Reuse the same clock/random and Pivot inputs.
+    }
+    finally {imported.runtime.dispose();}
+  }
 }

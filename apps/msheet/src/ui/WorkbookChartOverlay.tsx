@@ -78,7 +78,7 @@ function ChartObject({object, frame, applyAnchor, displayLanguage, selectObject,
         if (event.key === "Delete" || event.key === "Backspace") {event.preventDefault(); if (object.deleteCommand) {deleteObject(object.deleteCommand); returnFocusToGrid();}}
       }}>
       {object.readError ? <p role="alert" className="p-3 text-xs text-red-700">{object.readError}</p>
-        : <ChartSheetObjectContentView object={object} displayLanguage={displayLanguage} dispatchCommand={() => {}} />}
+        : <ChartSheetObjectContentView object={object} displayLanguage={displayLanguage} />}
       {object.pivotFieldsError ? <p role="alert" className="p-2 text-xs text-red-700">{object.pivotFieldsError}</p> : null}
       {object.pivotFields ? <div role="toolbar" aria-label={t("pivotChart.editorTitle")} data-testid={`pivot-chart-fields-${object.id}`}
         className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-t border-blue-100 bg-blue-50 px-1.5">

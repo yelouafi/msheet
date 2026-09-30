@@ -566,7 +566,7 @@ export function stateTableToCore(
     hasHeaders: table.hasHeaders,
     showTotals: table.showTotals === true,
     showFilterButtons: table.hasHeaders && style.showFilterButtons,
-    ...(table.hasHeaders && style.showFilterButtons
+    ...(table.hasHeaders && (style.showFilterButtons || table.filter)
       ? {
           autoFilter: table.filter
             ? stateAutoFilterToCore(

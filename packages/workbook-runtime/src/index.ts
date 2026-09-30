@@ -66,3 +66,5 @@ export type {WorkbookCommandFeedback, WorkbookDuplicateRemovalResult} from "./co
 export type {WorkbookRowHeightResolver, WorkbookResolvedRowHeights, WorkbookAutomaticRowHeight} from "./row-height-resolver";
 
 export type {WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";
+
+export type {WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";

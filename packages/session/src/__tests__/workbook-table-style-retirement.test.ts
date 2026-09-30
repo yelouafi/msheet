@@ -6,7 +6,7 @@ async function setup(){const s=createWorkbookSession({rows:20,cols:10},error=>{t
 it("dispatches original table style options and conversion with exact history and copy dismissal",async()=>{
  const s=await setup();try{
   const initial=getWorkbookToolbarTableReadModel(s.snapshot()),convert=initial.convertToRangeCommand!;
-  expect(initial.activeTable?.id).toBe("table-1");expect(convert).toEqual({kind:"table.delete",tableIds:["table-1"]});
+  expect(initial.activeTable?.id).toBe("table-1");expect(convert).toEqual({kind:"table.convertToRange",tableId:"table-1",hiddenHeaderPolicy:"reveal"});
   expect(initial.styleOptions!.options.map(o=>[o.id,o.checked,o.enabled])).toEqual([["headerRow",true,true],["totalRow",false,true],["bandedRows",true,true],["bandedColumns",false,true],["firstColumn",false,true],["lastColumn",false,true],["filterButton",true,true]]);
   for(const id of ["bandedColumns","totalRow","headerRow","convert"]){
    s.goTo("A2");const read=getWorkbookToolbarTableReadModel(s.snapshot());

@@ -29,7 +29,7 @@ import {
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
-import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
+import { compileDisplayFormat, inferTemporalInputKindFromDisplayFormat, selectDisplayFormatSection } from "@msheet/formula";
 import {normalizeCellCommentThread} from "@msheet/core/threaded-comments";
 import type {XlsxBridgeDocument} from "./xlsx-bridge-document";
 import {
@@ -77,8 +77,10 @@ function isKnownError(value: string): value is ErrorType {
 }
 
 
-function isPercentFormat(format: string | undefined): boolean {
-  return !!format && /(^|[^\\])%/.test(format);
+function isPercentFormat(format: string | undefined, value: number): boolean {
+  if (!format) return false;
+  const selected = selectDisplayFormatSection(compileDisplayFormat(format), value);
+  return selected?.section.parts.some(part => part.kind === "number" && part.raw.includes("%")) ?? false;
 }
 
 
@@ -487,9 +489,11 @@ export function coreCellToCellData(
   const inferredTemporalKind = rawNumber === undefined
     ? undefined
     : inferTemporalInputKindFromDisplayFormat(style.numberFormat, rawNumber);
+  // Date-system epochs apply to calendar dates, not time-only fractions.
+  const hasCalendarDate = inferredTemporalKind === "date" || inferredTemporalKind === "date-time";
   const temporalKind = inferredTemporalKind !== undefined
     && rawNumber !== undefined
-    && isIsoRepresentableSerial(normalizeExcelSerial(rawNumber, dateSystem))
+    && isIsoRepresentableSerial(hasCalendarDate ? normalizeExcelSerial(rawNumber, dateSystem) : rawNumber)
     ? inferredTemporalKind
     : undefined;
   const value = coreValueToCellValue(
@@ -497,7 +501,7 @@ export function coreCellToCellData(
     warnings,
     sheetName,
     dateSystem,
-    temporalKind !== undefined,
+    temporalKind !== undefined && hasCalendarDate,
   );
   const format = coreStyleToCellFormat(style);
   if (cell.formula) {
@@ -548,7 +552,7 @@ function coreLiteralToCellData(
           ...(format ? { format } : {}),
         };
       }
-      const percent = isPercentFormat(format?.displayFormat);
+      const percent = isPercentFormat(format?.displayFormat, sourceValue.value);
       return {
         input: String(sourceValue.value),
         value,
@@ -695,6 +699,13 @@ export function cellToCoreStyle(
   sheetName: string,
 ): XlsxCoreStyleRecord {
   const format = cell?.format;
+  if (format?.displayFormatSource === "auto") {
+    warnings.add(
+      "unsupported-cell-style",
+      "Automatically inferred number formats are exported as explicit formats; later cell edits may retain them instead of clearing them.",
+      sheetName,
+    );
+  }
   const font = format && (
     format.bold
     || format.italic
@@ -1107,7 +1118,8 @@ export function stateCellToCore(
     };
   }
   const trimmedInput = cell.input.trimStart();
-  const isFormula = cell.source?.kind === "formula" || trimmedInput.startsWith("=");
+  const isFormula = cell.source?.kind === "formula"
+    || cell.source === undefined && trimmedInput.startsWith("=");
   if (isFormula) {
     if (!trimmedInput.startsWith("=")) {
       throw new XlsxWorkbookFormatError(

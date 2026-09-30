@@ -118,3 +118,42 @@ it.each(["storage", "serialization"] as const)("recovers copied insertion %s fai
     await session.redo(); await f.owner.flush(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document()); expect(reportCells(session.snapshot())).toEqual(cellsBefore);
   } finally {f.owner.dispose(); await f.owner.flush();}
 });
+
+it.each(["down", "right"] as const)("retains and retries the original cross-sheet copied insertion after a %s save failure", async shift => {
+  const f = await fixture("storage", 10, 10), session = f.owner.session, sourceSheetId = "sheet-1", target = {row: 3, col: 3};
+  try {
+    await commit(session, {kind: "cells.write", sheetId: sourceSheetId, writes: [{row: 0, col: 0, input: "persisted copy"}]});
+    await session.createSheet("Target"); const targetSheetId = session.snapshot().activeSheetId;
+    await commit(session, {kind: "cells.write", sheetId: targetSheetId, writes: [{...target, input: "target"}]});
+    session.selectCell(sourceSheetId, {row: 0, col: 0}); expect(session.copySelection()).toMatchObject({status: "copied"});
+    session.selectCell(targetSheetId, target); await f.owner.flush(); f.backend.save.mockClear();
+    const before = session.snapshot(), savedBefore = f.saved(), capture = session.exportClipboardDocuments();
+    const publications: number[] = []; let observed = before.workbook.revision;
+    const stop = session.subscribe(snapshot => {
+      if (snapshot.workbook.revision !== observed) {observed = snapshot.workbook.revision; publications.push(observed);}
+    });
+    try {
+      f.fail(true); await commit(session, {kind: "session.insertCopiedCells", shift});
+      const after = session.snapshot(); await f.owner.flush();
+      expect(publications).toEqual([before.workbook.revision + 1]);
+      expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+      expect(after.workbook.cell(sourceSheetId, {row: 0, col: 0})?.input).toBe("persisted copy");
+      expect(after.workbook.cell(targetSheetId, target)?.input).toBe("persisted copy");
+      expect(after.workbook.cell(targetSheetId, shift === "down" ? {row: 4, col: 3} : {row: 3, col: 4})?.input).toBe("target");
+      expect(after.clipboard).toBe(before.clipboard); expect(after.clipboardOverlayVisible).toBe(false);
+      expect(session.exportClipboardDocuments()).toEqual(capture);
+      expect(f.backend.save).toHaveBeenCalledTimes(1); expect(f.saved()).toBe(savedBefore);
+      expect(f.states.at(-1)).toBe("error"); expect(f.onError).toHaveBeenCalledExactlyOnceWith(f.error);
+      expect(session.snapshot()).toBe(after);
+      f.fail(false); f.backend.save.mockClear(); f.owner.retry(); f.owner.retry(); await f.owner.flush();
+      expect(f.backend.save).toHaveBeenCalledTimes(1); expect(f.states.at(-1)).toBe("saved");
+      expect(session.snapshot()).toBe(after); expect(publications).toEqual([before.workbook.revision + 1]);
+      const reopened = await f.reopen();
+      try {expect(reopened.session.snapshot().workbook.document()).toEqual(after.workbook.document());}
+      finally {reopened.dispose(); await reopened.flush();}
+      await session.undo(); await f.owner.flush(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+      await session.redo(); await f.owner.flush(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+      expect(session.snapshot().clipboard).toBe(before.clipboard); expect(session.exportClipboardDocuments()).toEqual(capture);
+    } finally {stop();}
+  } finally {f.owner.dispose(); await f.owner.flush();}
+});

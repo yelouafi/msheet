@@ -134,6 +134,10 @@ describe("SpreadsheetML PivotTable codec", () => {
         { name: "Sales", sharedItems: [] },
       ],
       refreshOnLoad: true,
+      records: [
+        ["East", "Q1", "Online", 10], ["East", "Q2", "Retail", 20],
+        ["West", "Q1", "Online", 30], ["West", "Q2", "Retail", 40],
+      ].map(row => row.map(value => typeof value === "number" ? {kind: "number", value} : {kind: "string", value})),
     }]);
     expect(decoded.workbook.sheets[1]?.pivotTables?.[0]).toMatchObject({
       name: "Sales Pivot",
@@ -153,6 +157,28 @@ describe("SpreadsheetML PivotTable codec", () => {
       reportLayout: "tabular",
       style: { styleId: "lightGreen", bandedRows: true },
     });
+  });
+
+  it("retains typed and blank cache records independently of live source cells through re-export", () => {
+    const parts = new Map(pivotPackage().parts);
+    replaceXml(parts, "xl/pivotCache/pivotCacheRecords1.xml", () =>
+      `<pivotCacheRecords xmlns="${MAIN_NS}" count="4"><r><s v="Cached"/><b v="1"/><d v="2026-01-02T00:00:00"/><n v="99"/></r><r><m/><s v=""/><e v="#DIV/0!"/><b v="0"/></r><r><x v="1"/><x v="0"/><x v="1"/><n v="-2.5"/></r><r><m/><m/><m/><m/></r></pivotCacheRecords>`);
+    const decoded = decodeXlsxCoreWorkbook(createOoxmlPackage(parts)).workbook;
+    const expected = [
+      [{kind: "string", value: "Cached"}, {kind: "boolean", value: true}, {kind: "date", value: "2026-01-02T00:00:00"}, {kind: "number", value: 99}],
+      [undefined, {kind: "string", value: ""}, {kind: "error", value: "#DIV/0!"}, {kind: "boolean", value: false}],
+      [{kind: "string", value: "West"}, {kind: "string", value: "Q1"}, {kind: "string", value: "Retail"}, {kind: "number", value: -2.5}],
+      [undefined, undefined, undefined, undefined],
+    ];
+    expect(decoded.pivotCaches![0].records).toEqual(expected);
+    expect(decoded.sheets[0].cells.find(cell => cell.row === 1 && cell.col === 3)?.value).toEqual({kind: "number", value: 10});
+    expect(decodeXlsxCoreWorkbook(encodeXlsxCoreWorkbook(decoded)).workbook.pivotCaches![0].records).toEqual(expected);
+  });
+
+  it.each(['<x v="8"/>', '<n v="NaN"/>', '<b v="bad"/>', '<d v="bad"/>', '<s/>', '<e/>', '<unknown/>'])("rejects malformed cached values %s", value => {
+    const parts = new Map(pivotPackage().parts);
+    replaceXml(parts, "xl/pivotCache/pivotCacheRecords1.xml", xml => xml.replace('<n v="10"/>', value));
+    expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(parts))).toThrowError(XlsxWorkbookFormatError);
   });
 
   it("rejects mismatched PivotTable-cache relationships", () => {

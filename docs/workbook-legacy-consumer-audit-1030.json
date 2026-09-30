@@ -1,0 +1,74 @@
+{
+  "scope": "Direct source import/export syntax and package manifests; value syntax is not proof of runtime reachability after bundling.",
+  "exclusions": "Hidden directories, node_modules, dist and coverage. Test classifications are path-based and include fixtures, not only differential oracles.",
+  "manifests": [],
+  "imports": [
+    {
+      "file": "packages/workbook/src/__tests__/cell-shifts.test.ts",
+      "line": 11,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "PersistedState",
+          "kind": "type"
+        },
+        {
+          "name": "PersistenceAdapter",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook/src/__tests__/data-validation.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "cloneDataValidationRule",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "normalizeDataValidationRule",
+          "kind": "value"
+        },
+        {
+          "name": "rewriteDataValidationConditionFormulas",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook/src/__tests__/trim-whitespace.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "PersistedState",
+          "kind": "type"
+        }
+      ]
+    }
+  ]
+}

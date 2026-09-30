@@ -740,6 +740,7 @@ export interface XlsxCoreTableRecord {
   readonly range: XlsxCoreMergeRecord;
   readonly hasHeaders: boolean;
   readonly showTotals: boolean;
+  /** False may coexist with an active autoFilter: every column button is hidden. */
   readonly showFilterButtons: boolean;
   readonly autoFilter?: XlsxCoreAutoFilterRecord;
   readonly columns: readonly XlsxCoreTableColumnRecord[];
@@ -795,7 +796,8 @@ export interface XlsxCorePivotCacheRecord {
   readonly source?: XlsxCorePivotCacheSourceRecord;
   readonly fields: readonly XlsxCorePivotCacheFieldRecord[];
   readonly refreshOnLoad: boolean;
-  /** Export-only source snapshot. Import never treats these cached values as authoritative. */
+  /** Retained source snapshot, distinct from current worksheet values. Consumers
+   * decide whether to retain it or refresh from the source. Absence means no records part. */
   readonly records?: readonly (readonly (XlsxCoreCellValue | undefined)[])[];
 }
 

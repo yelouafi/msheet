@@ -1,0 +1,23 @@
+{
+  "recordedInIncrement": 1048,
+  "validationThroughIncrement": 1046,
+  "command": "VITEST_MAX_WORKERS=1 npm test",
+  "exitCode": 0,
+  "builds": 36,
+  "workspaceSuites": 36,
+  "testFiles": 1738,
+  "tests": 10662,
+  "log": ".tmp/product1045-repository-test.log",
+  "logSha256": "7e651aff6eb9ef8473676aae99aa99968fea286a4decca739734c31a063a1bcb",
+  "qualifications": [
+    "Concurrency explicitly limited to one Vitest worker; no timeouts, assertions or budgets changed.",
+    "The 1046 XLSX diagnostic fix was made after the root build but before the bridge suite. Its affected bridge build and root checks were rerun separately and passed.",
+    "1048 added conversion chart variants and a duplicate-label correction after the relevant root runtime suite had completed. Those changes require separate validation and are not covered by this aggregate pass."
+  ],
+  "supplementalLogs": [
+    ".tmp/product1046-build.log",
+    ".tmp/product1046-check.log"
+  ],
+  "compiledBrowserEvidence": "workbook-browser-acceptance-1047.json",
+  "goalStatus": "active"
+}

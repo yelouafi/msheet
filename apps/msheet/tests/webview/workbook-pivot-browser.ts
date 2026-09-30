@@ -10,6 +10,7 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
       if (!button || button.disabled) throw Error('Missing enabled button ' + ${JSON.stringify(label)}); button.click();})()`);
   };
   const input = async (selector: string, value: string) => {
+    await ui.wait(`!!document.querySelector(${JSON.stringify(selector)}) && !document.querySelector(${JSON.stringify(selector)}).matches(':disabled')`);
     await view.evaluate(`(() => {const input = document.querySelector(${JSON.stringify(selector)}); input.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
       input.dispatchEvent(new Event('input', {bubbles: true}));})()`);

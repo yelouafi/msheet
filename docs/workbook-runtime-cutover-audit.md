@@ -1,5 +1,24 @@
 # Production cutover audit
 
+## Retirement checkpoint — 1053
+
+The obsolete workbook package is physically absent and its exact source archive
+is intact. The retirement guard now rejects reintroducing the old directory even
+without consumers, or restoring its package identity under another directory.
+Four guard tests run as part of `npm run check`. All 871 baseline declarations
+retain reviewed mappings. Fresh app/native-worker/Pivot-worker inventories exclude
+the old workbook and app entry; the native export worker also excludes mutable
+runtime/coordinator code.
+
+Four disconnected global UI preference models were still present, used only by
+their historical tests. They and eight unused persistence wrappers are now
+removed. Current React/renderer ownership and stored preference behavior are
+verified by 25 focused settings/workspace-shell tests and a production app build.
+Original files are archived in `workbook-ui-preference-retirement-1053.json`;
+the hash-checked evidence is in `workbook-retirement-audit-1053.json`.
+This closes the legacy-workbook retirement gate, not the remaining product,
+adapter or broader architecture gates. Performance optimization remains deferred.
+
 ## Scope update — 2026-09-23
 
 The user has deferred performance optimization until after product completion and
@@ -6121,3 +6140,22 @@ retirement; source cleanup and final schema/adapter/architecture review remain
 open. Bundle measurement is 4,297,821 raw / 1,109,312 gzip bytes, 1,362 above the
 unchanged gzip ceiling (166 above checkpoint 853); other limits pass. The gap is
 recorded for later performance review, with no budget relaxation or optimization.
+
+
+## Increment 892 — full workspace and compiled-browser acceptance
+
+Full npm test passes all builds/root checks and 11,644 tests / 1,710 files across
+37 workspaces, including 976 app tests / 145 files. All 193 compiled-browser
+cases in 12 sequential groups pass with 3,005 assertions and no retries against
+the completed build. Source/config/test digest covers 3,576 files and is
+unchanged throughout. Evidence: workbook-acceptance-892.json,
+.tmp/full-workspace-892.log and .tmp/release892-browser.log. This checkpoint
+covers migrations and legacy API/text-paste/history cleanup through 891,
+including old insert-copy suite/harness and cut rejection-suite retirement.
+The transient worker/test timeouts from increment 888 do not recur.
+
+Six legacy facets and 21 non-test session files importing the old workbook
+remain. Test-harness retirement does not establish implementation retirement;
+source cleanup and final schema/adapter/architecture review remain open.
+Bundle size remains 4,297,821 raw / 1,109,312 gzip bytes, 1,362 above the unchanged
+gzip ceiling; other limits pass. No optimization or budget relaxation performed.

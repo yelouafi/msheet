@@ -17,6 +17,7 @@ it("places slicers beside reports and avoids existing sheet objects", async () =
   const session = await fixture(); session.activateSheet("sheet-2");
   const first = createWorkbookSlicerInsertionViewModel(session.snapshot(), "pivot-1");
   expect(first.fields[0].command?.definition.anchor.cell).toEqual({row: 0, col: 2});
+  expect(first.fields[0].command?.definition.anchor).toMatchObject({width: 230, height: 260, offsetX: 16, offsetY: 12});
   await session.execute(first.fields[0].command!);
   await session.execute(createWorkbookSlicerInsertionViewModel(session.snapshot(), "pivot-1").fields[0].command!);
   const objects = createWorkbookGridFrame(session.snapshot(), {width: 1500, height: 1200, scrollLeft: 0, scrollTop: 0}).slicers.objects;

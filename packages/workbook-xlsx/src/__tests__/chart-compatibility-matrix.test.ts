@@ -6,12 +6,38 @@ import {
   type XlsxCoreChartRecord,
   type XlsxCoreWorkbookRecord,
 } from "@msheet/xlsx";
-import {
-  createPivotRangeSource,
-  SpreadsheetEngine,
-} from "@msheet/workbook";
-import { describe, expect, it } from "vitest";
-import { parseXlsxWorkbook, serializeXlsxWorkbook } from "../index";
+import {createPivotRangeSource} from "@msheet/pivot";
+import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
+import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { parseXlsxWorkbook } from "../index";
+
+vi.mock("@msheet/workbook", () => {throw Error("Chart matrix must use current runtime commands.");});
+type Runtime = ReturnType<typeof createWorkbookRuntime>;
+const runtimes: Runtime[] = [];
+function create(options = {}) {const runtime = createWorkbookRuntime(options, error => {throw error;}); runtimes.push(runtime); return runtime;}
+async function commit(runtime: Runtime, command: WorkbookCommand) {
+  expect(await runtime.execute(command)).toMatchObject({status: "committed"});
+}
+async function exportFixture(runtime: Runtime) {
+  const before = runtime.snapshot(), document = before.document();
+  const exported = await serializeRuntimeXlsxWorkbook(document);
+  expect(runtime.snapshot()).toBe(before);
+  expect(runtime.snapshot().document()).toEqual(document);
+  return exported;
+}
+async function parseFixture(bytes: Uint8Array) {
+  const original = bytes.slice(), parsed = await parseXlsxWorkbook(bytes);
+  const current = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  expect(current.warnings).toEqual(parsed.warnings);
+  const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {expect(loaded.runtime.snapshot().document()).toEqual(current.document);}
+  finally {loaded.runtime.dispose();}
+  expect(bytes).toEqual(original);
+  return parsed;
+}
 
 type CompatibilityDisposition =
   | "preserved"
@@ -60,42 +86,28 @@ function classifyArtifact(present: boolean, unchanged: boolean): CompatibilityDi
   return unchanged ? "preserved" : "normalized-with-warning";
 }
 
-function rangeChartFixture(options: {
+async function rangeChartFixture(options: {
   readonly categories: readonly string[];
   readonly chart?: Omit<ChartSheetObjectSpec, "source" | "type">;
   readonly series: readonly { name: string; values: readonly string[] }[];
   readonly type: ChartType;
-}): SpreadsheetEngine {
-  const engine = new SpreadsheetEngine({ persistence: null });
-  const sheetId = engine.getState().sheetOrder[0]!;
-  engine.setCellInput(sheetId, 0, 0, "Category");
-  options.categories.forEach((category, row) => {
-    engine.setCellInput(sheetId, row + 1, 0, category);
-  });
-  options.series.forEach((series, seriesIndex) => {
-    engine.setCellInput(sheetId, 0, seriesIndex + 1, series.name);
-    series.values.forEach((value, row) => {
-      engine.setCellInput(sheetId, row + 1, seriesIndex + 1, value);
-    });
-  });
-  const created = engine.createChartSheetObject(sheetId, {
-    anchor: { cell: { row: 0, col: options.series.length + 2 } },
-    chart: {
-      source: {
-        kind: "range",
-        orientation: "columns",
-        range: {
-          start: { row: 0, col: 0 },
-          end: { row: options.categories.length, col: options.series.length },
-        },
-        sheetId,
-      },
-      type: options.type,
-      ...options.chart,
-    },
-  });
-  if (!created) throw new Error(`Expected ${options.type} chart fixture creation.`);
-  return engine;
+}) {
+  const runtime = create(), sheetId = "sheet-1";
+  await commit(runtime, {kind: "cells.write", sheetId, writes: [
+    {row: 0, col: 0, input: "Category"},
+    ...options.categories.map((input, row) => ({row: row + 1, col: 0, input})),
+    ...options.series.flatMap((series, seriesIndex) => [
+      {row: 0, col: seriesIndex + 1, input: series.name},
+      ...series.values.map((input, row) => ({row: row + 1, col: seriesIndex + 1, input})),
+    ]),
+  ]});
+  await commit(runtime, {kind: "chart.create", definition: {sheetId, name: "Chart 1", zIndex: 0,
+    anchor: {cell: {row: 0, col: options.series.length + 2}, offsetX: 0, offsetY: 0, width: 420, height: 260},
+    chart: {source: {kind: "range", orientation: "columns", range: {
+      start: {row: 0, col: 0}, end: {row: options.categories.length, col: options.series.length}}, sheetId},
+      type: options.type, ...options.chart},
+  }});
+  return runtime;
 }
 
 function coreChartWorkbook(chart: XlsxCoreChartRecord): XlsxCoreWorkbookRecord {
@@ -152,49 +164,29 @@ function twoSeriesCoreChart(type: "pie" | "doughnut"): XlsxCoreChartRecord {
   };
 }
 
-function pivotChartFixture(type: ChartType): SpreadsheetEngine {
-  const engine = new SpreadsheetEngine({ cols: 14, persistence: null, rows: 30 });
-  const sourceSheetId = engine.getState().sheetOrder[0]!;
-  const reportSheetId = engine.addSheet();
-  [
-    ["Region", "Product", "Sales"],
-    ["East", "Apples", "10"],
-    ["East", "Pears", "20"],
-    ["West", "Apples", "5"],
-  ].forEach((values, row) => values.forEach((value, col) => {
-    engine.setCellInput(sourceSheetId, row, col, value);
-  }));
-  const sourceId = "compatibility-pivot-source";
-  engine.addPivotSource(createPivotRangeSource({
-    id: sourceId,
-    range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
-    sheetId: sourceSheetId,
-  }));
-  const created = engine.createPivotTable({
-    anchor: { row: 2, col: 0 },
-    definition: {
-      columnFieldIds: [`${sourceId}:field:2`],
-      filters: [],
-      measures: [{
-        caption: "Sum of Sales",
-        id: "sales-sum",
-        sourceFieldId: `${sourceId}:field:3`,
-        summarizeBy: "sum",
-      }],
-      repeatItemLabels: false,
-      rowFieldIds: [`${sourceId}:field:1`],
-    },
-    sheetId: reportSheetId,
-    sourceId,
-  });
-  if (!created.ok) throw new Error("Expected compatibility PivotTable fixture creation.");
-  const chart = engine.createPivotChartSheetObject(reportSheetId, {
-    anchor: { cell: { row: 2, col: 6 } },
-    pivotTableId: created.pivotTable.id,
-    type,
-  });
-  if (!chart) throw new Error(`Expected ${type} PivotChart fixture creation.`);
-  return engine;
+async function pivotChartFixture(type: ChartType) {
+  let runtime = create({cols: 14, rows: 30});
+  const sourceSheetId = "sheet-1", reportSheetId = "sheet-2", sourceId = "compatibility-pivot-source";
+  await commit(runtime, {kind: "sheet.create", name: "Sheet2"});
+  await commit(runtime, {kind: "cells.write", sheetId: sourceSheetId, writes: [
+    ["Region", "Product", "Sales"], ["East", "Apples", "10"], ["East", "Pears", "20"], ["West", "Apples", "5"],
+  ].flatMap((row, r) => row.map((input, col) => ({row: r, col, input})))});
+  const document = JSON.parse(JSON.stringify(runtime.snapshot().document()));
+  document.pivotSources[sourceId] = createPivotRangeSource({id: sourceId, sheetId: sourceSheetId,
+    range: {start: {row: 0, col: 0}, end: {row: 3, col: 2}}});
+  const loaded = loadWorkbookRuntime(document, {}, error => {throw error;});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  runtime = loaded.runtime; runtimes.push(runtime);
+  await commit(runtime, {kind: "pivot.create", name: "PivotTable1", sheetId: reportSheetId, anchor: {row: 2, col: 0},
+    source: {kind: "existing", sourceId}, definition: {columnFieldIds: [sourceId + ":field:2"], filters: [],
+      measures: [{caption: "Sum of Sales", id: "sales-sum", sourceFieldId: sourceId + ":field:3", summarizeBy: "sum"}],
+      repeatItemLabels: false, rowFieldIds: [sourceId + ":field:1"]}});
+  const pivotTableId = Object.keys(runtime.snapshot().document().pivotTables)[0];
+  await commit(runtime, {kind: "chart.create", definition: {sheetId: reportSheetId, name: "PivotChart 1", zIndex: 0,
+    anchor: {cell: {row: 2, col: 6}, offsetX: 0, offsetY: 0, width: 420, height: 260},
+    chart: {type, pivotChart: true, source: {kind: "pivotTableResult", pivotTableId, orientation: "columns"}}}});
+  return runtime;
 }
 
 const compatibilityMatrix: readonly CompatibilityFixture[] = [{
@@ -214,7 +206,7 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     warnings: [],
   },
   run: async () => {
-    const engine = rangeChartFixture({
+    const runtime = await rangeChartFixture({
       categories: ["A", "B"],
       chart: {
         categoryStyles: [
@@ -228,10 +220,10 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
       ],
       type: "doughnut",
     });
-    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
+    const exported = await exportFixture(runtime);
     const archive = await readOoxmlArchive(exported.bytes);
     const xml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
-    const imported = await parseXlsxWorkbook(exported.bytes);
+    const imported = await parseFixture(exported.bytes);
     const chart = Object.values(imported.state.sheetObjects ?? {})[0]?.chart;
     const seriesCount = chart?.series?.length ?? 0;
     const categoryStyles = chart?.categoryStyles ?? [];
@@ -270,7 +262,7 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     }],
   },
   run: async () => {
-    const engine = rangeChartFixture({
+    const runtime = await rangeChartFixture({
       categories: ["A", "B"],
       series: [
         { name: "First", values: ["10", "20"] },
@@ -278,8 +270,8 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
       ],
       type: "pie",
     });
-    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
-    const imported = await parseXlsxWorkbook(exported.bytes);
+    const exported = await exportFixture(runtime);
+    const imported = await parseFixture(exported.bytes);
     const chart = Object.values(imported.state.sheetObjects ?? {})[0]?.chart;
     const seriesCount = chart?.series?.length ?? 0;
     return {
@@ -307,7 +299,7 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
   },
   run: async () => {
     const source = coreChartWorkbook(twoSeriesCoreChart("pie"));
-    const imported = await parseXlsxWorkbook(
+    const imported = await parseFixture(
       await writeOoxmlArchive(encodeXlsxCoreWorkbook(source)),
     );
     const chart = Object.values(imported.state.sheetObjects ?? {})[0]?.chart;
@@ -328,13 +320,13 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     warnings: [],
   },
   run: async () => {
-    const engine = rangeChartFixture({
+    const runtime = await rangeChartFixture({
       categories: ["1", "2"],
       series: [{ name: "Y", values: ["10", "20"] }],
       type: "scatter",
     });
-    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
-    const imported = await parseXlsxWorkbook(exported.bytes);
+    const exported = await exportFixture(runtime);
+    const imported = await parseFixture(exported.bytes);
     const chart = Object.values(imported.state.sheetObjects ?? {})[0]?.chart;
     const seriesCount = chart?.series?.length ?? 0;
     const xColumn = chart?.series?.[0]?.xValuesSource?.range.start.col;
@@ -362,12 +354,12 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     }],
   },
   run: async () => {
-    const engine = rangeChartFixture({
+    const runtime = await rangeChartFixture({
       categories: ["North", "South"],
       series: [{ name: "Y", values: ["10", "20"] }],
       type: "scatter",
     });
-    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
+    const exported = await exportFixture(runtime);
     const archive = await readOoxmlArchive(exported.bytes);
     const chartPartPresent = archive.parts.has("xl/charts/chart1.xml");
     return {
@@ -391,14 +383,14 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     }],
   },
   run: async () => {
-    const engine = rangeChartFixture({
+    const runtime = await rangeChartFixture({
       categories: ["A", "B"],
       chart: { axes: { primaryValue: { logarithmic: true, logBase: 1.5 } } },
       series: [{ name: "Value", values: ["1", "10"] }],
       type: "line",
     });
-    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
-    const imported = await parseXlsxWorkbook(exported.bytes);
+    const exported = await exportFixture(runtime);
+    const imported = await parseFixture(exported.bytes);
     const chart = Object.values(imported.state.sheetObjects ?? {})[0]?.chart;
     const logBase = chart?.axes?.primaryValue?.logBase;
     return {
@@ -423,14 +415,14 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     const logBases: number[] = [];
     const warnings: WarningSnapshot[] = [];
     for (const original of [2, 1_000]) {
-      const engine = rangeChartFixture({
+      const runtime = await rangeChartFixture({
         categories: ["A", "B"],
         chart: { axes: { primaryValue: { logarithmic: true, logBase: original } } },
         series: [{ name: "Value", values: ["1", "10"] }],
         type: "line",
       });
-      const exported = await serializeXlsxWorkbook(engine.createPersistedState());
-      const imported = await parseXlsxWorkbook(exported.bytes);
+      const exported = await exportFixture(runtime);
+      const imported = await parseFixture(exported.bytes);
       logBases.push(
         Object.values(imported.state.sheetObjects ?? {})[0]?.chart
           ?.axes?.primaryValue?.logBase ?? Number.NaN,
@@ -456,10 +448,10 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     warnings: [],
   },
   run: async () => {
-    const engine = pivotChartFixture("column");
-    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
+    const runtime = await pivotChartFixture("column");
+    const exported = await exportFixture(runtime);
     const decoded = decodeXlsxCoreWorkbook(await readOoxmlArchive(exported.bytes));
-    const imported = await parseXlsxWorkbook(exported.bytes);
+    const imported = await parseFixture(exported.bytes);
     const chart = Object.values(imported.state.sheetObjects ?? {})
       .find((object) => object.kind === "chart")?.chart;
     const details = {
@@ -495,8 +487,8 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     }],
   },
   run: async () => {
-    const engine = pivotChartFixture("scatter");
-    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
+    const runtime = await pivotChartFixture("scatter");
+    const exported = await exportFixture(runtime);
     const decoded = decodeXlsxCoreWorkbook(await readOoxmlArchive(exported.bytes));
     const chartCount = decoded.workbook.sheets[1]?.charts?.length ?? 0;
     return {
@@ -508,6 +500,7 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
 }];
 
 describe("XLSX chart compatibility matrix", () => {
+  afterEach(() => {for (const runtime of runtimes.splice(0)) runtime.dispose();});
   for (const fixture of compatibilityMatrix) {
     it(`${fixture.family} | ${fixture.direction} | ${fixture.expected.disposition} | ${fixture.boundary}`, async () => {
       expect(await fixture.run()).toEqual(fixture.expected);

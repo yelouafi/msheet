@@ -430,6 +430,13 @@ function stateChartAxisToCore(
     );
   }
   const mappedTitle = stateChartTextToCore(title, state);
+  if (title?.source && title.text) {
+    warnings.add(
+      "charts",
+      "An axis title with both literal text and a cell reference was exported using its cell reference; the literal text was not preserved.",
+      sheetName,
+    );
+  }
   return {
     ...rest,
     ...(logBase !== undefined

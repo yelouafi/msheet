@@ -40,6 +40,9 @@ export interface WorkbookDocument extends Omit<AuthoredWorkbook, "sheets"> {
 export interface WorkbookImportDocument {
   readonly authored: Omit<WorkbookDocument, "results">;
   readonly retainedPivots: WorkbookDocument["results"]["pivots"];
+  /** Captured source inputs keyed by report identity. Calculate these reports
+   * using their authored definitions and the imported workbook locale. */
+  readonly capturedPivotSources?: Immutable<Record<string, CalculatedPivot["sourceSnapshot"]>>;
   /** Explicitly initialize these reports when the source format has no captures. */
   readonly rebuildPivots?: readonly string[];
   readonly evaluation: WorkbookDocument["results"]["evaluation"];

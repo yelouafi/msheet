@@ -1,4 +1,5 @@
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
+import {equalData} from "./internal/equal-data";
 import type {WorkbookCommandEffects} from "./model/command-effects";
 import type {WorkbookPreparationScheduler} from "./preparation-scheduler";
 import type {PivotComputationExecutor} from "@msheet/pivot";
@@ -21,7 +22,8 @@ type Pending = BackgroundPreparation<WorkbookState, WorkbookCommandFeedback, Wor
  * branches must retain their identities, including every worksheet's geometry,
  * names, settings and rules. Compare shared roots, never traverse cell storage.
  * Definition edits and slicer selections select unchanged report definitions/captures,
- * allowing independent authored edits. Current placement, generated regions,
+ * allowing independent authored edits. Definition edits may also follow automatic
+ * value refreshes with unchanged source configuration and schema. Current placement, generated regions,
  * formulas and validation are always prepared again. */
 export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookState>,
   command: Immutable<WorkbookCommand>,
@@ -67,8 +69,18 @@ export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookSt
       const previous = document.pivotTables[pivotId], current = base.state.document.pivotTables[pivotId];
       const before = initialBase.state.calculation.pivots[pivotId], after = base.state.calculation.pivots[pivotId];
       if (!previous || !current || !before || !after || current.sourceId !== previous.sourceId
-        || current.definition !== previous.definition || after.resultRevision !== before.resultRevision
-        || after.sourceSnapshot !== before.sourceSnapshot) return false;
+        || current.definition !== previous.definition) return false;
+      if (after.resultRevision !== before.resultRevision || after.sourceSnapshot !== before.sourceSnapshot) {
+        // An automatic value refresh does not invalidate a captured definition.
+        // Recalculate it against the new capture, but never reinterpret fields
+        // after schema/source changes or overwrite a competing definition edit.
+        const oldSource = document.pivotSources[previous.sourceId], newSource = base.state.document.pivotSources[current.sourceId];
+        if (command.kind !== "pivot.setDefinitions" || oldSource?.refreshPolicy !== "onSourceChange"
+          || newSource?.refreshPolicy !== "onSourceChange" || after.sourceRevision <= before.sourceRevision
+          || !equalData({...oldSource, revision: 0}, {...newSource, revision: 0})) return false;
+        budget.charge("maxCellReads", before.sourceSnapshot.fields.length + after.sourceSnapshot.fields.length);
+        if (!equalData(before.sourceSnapshot.fields, after.sourceSnapshot.fields)) return false;
+      }
     }
     return true;
   };

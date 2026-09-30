@@ -39,7 +39,7 @@ test("replacement toolbar creates a table with rendered filter headers", async (
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'B'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-table-controls-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-table-controls"] button')).find(button => button.textContent === 'Convert to range').click()`);
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls"]') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 0`, "true");
+    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls"]') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2 && document.querySelector('[data-testid="workbook-table-filter-0"]')?.dataset.sorted === 'true'`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-table-controls"] summary')?.textContent === 'Sales' && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2`, "true");
   } catch (error) {await captureFailure(view, "workbook-create-table"); throw error;}

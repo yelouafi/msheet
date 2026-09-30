@@ -1,0 +1,53 @@
+{
+  "checkpoint": 1068,
+  "scope": "Production file workflow acceptance after XLSX visibility and parser ownership fixes",
+  "result": {
+    "browserTests": 7,
+    "assertions": 117,
+    "failed": 0,
+    "productionBuild": "passed",
+    "repositoryChecks": "passed"
+  },
+  "coverage": [
+    "XLSX dependent-filter manual hiding through browser file selection, autosave and exact native reload",
+    "Existing native download/open/rejected-open preservation",
+    "XLSX feature export/warnings/reopen/rejected-open preservation",
+    "Repeated autosave and IndexedDB recovery",
+    "Scoped names and safe hyperlinks"
+  ],
+  "qualifications": [
+    "Only the compiled file group was run at this checkpoint; this is not full browser or repository acceptance.",
+    "The XLSX fixture is authored in a test-side runtime; import, autosave and reload use the normal compiled app without runtime injection.",
+    "No performance budgets changed; production chunk-size warnings remain."
+  ],
+  "files": [
+    {
+      "path": "apps/msheet/tests/webview/runtime-release-files.test.ts",
+      "sha256": "1d139bc8e377eca8e638faa6a4c775334c8e4e67df83a2e718ffc7ed73f250bb"
+    },
+    {
+      "path": "apps/msheet/tests/webview/workbook-xlsx-hidden-rows-behavior.ts",
+      "sha256": "a030bb13ced7a336d89b71b098bc39b1e89abc4ed28d571e9ca173e773c98d9d"
+    },
+    {
+      "path": "packages/workbook-xlsx/src/runtime-xlsx-import.ts",
+      "sha256": "ecd5477b0880e58d6eef110446d4a52acba09b7eb91afcc258c04f7966fe6eda"
+    },
+    {
+      "path": ".tmp/product1068-build.log",
+      "sha256": "6630432960d09c3990cffdfe1d831d7169b9fd30c257264ef254f8d69cfa6ba5"
+    },
+    {
+      "path": ".tmp/product1068-check.log",
+      "sha256": "4347ff0286b27088cca933e37402a654a94eb25aa25a996ecda49e48531b0055"
+    },
+    {
+      "path": ".tmp/product1068-browser-files.log",
+      "sha256": "c5a82b9396dfb3b5e617a2e3994020699273a6cd9dfb391a47b4b4225a1c0526"
+    },
+    {
+      "path": "apps/msheet/dist/index.html",
+      "sha256": "053c891a75b241a033c28ed013299e703212d90f0579f67dc9ad0c4e4ea8381d"
+    }
+  ]
+}

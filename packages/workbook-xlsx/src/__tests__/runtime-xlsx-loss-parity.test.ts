@@ -1,9 +1,11 @@
-import {expect, it} from "vitest";
-import {SpreadsheetEngine} from "@msheet/workbook";
+import {expect, it, vi} from "vitest";
+import oracle from "./fixtures/chart-loss-oracle.json";
+import {decodeBase64} from "../binary-base64";
+vi.mock("@msheet/workbook", () => {throw Error("Runtime chart-loss tests must not load the old engine.");});
 import {createWorkbookRuntime, type ChartDefinition} from "@msheet/workbook-runtime";
 import {readOoxmlArchive} from "@msheet/ooxml";
 import {serializeRuntimeXlsxWorkbook} from "../runtime";
-import {parseXlsxWorkbook, serializeXlsxWorkbook} from "../index";
+import {parseXlsxWorkbook} from "../index";
 
 const sheetId = "sheet-1";
 const range = (col: number) => ({sheetId, range: {start: {row: 1, col}, end: {row: 2, col}}});
@@ -24,24 +26,23 @@ const cases: {name: string; chart: NonNullable<ChartDefinition["chart"]>; warnin
 ];
 
 it.each(cases)("matches authored export loss and warnings for $name", async ({name, chart, warning, chartCount}) => {
-  const legacy = new SpreadsheetEngine({persistence: null});
-  const legacySheetId = legacy.getState().sheetOrder[0];
+  expect(oracle.map(item => item.name)).toEqual(cases.map(item => item.name));
+  const expected = oracle.find(item => item.name === name)!;
+  expect(expected).toMatchObject({name, chart, chartCount});
+  const expectedBytes = decodeBase64(expected.base64);
+  expect(expectedBytes).not.toBeNull();
   const runtime = createWorkbookRuntime({}, () => {});
   try {
     const rows = [["Category", "X", "Y", "Size"], ["North", "1", "10", "25"], ["South", "2", "20", "100"]];
     const writes = rows.flatMap((values, row) => values.map((input, col) => ({row, col, input})));
-    for (const cell of writes) legacy.setCellInput(legacySheetId, cell.row, cell.col, cell.input);
     expect((await runtime.execute({kind: "cells.write", sheetId, writes})).status).toBe("committed");
     const definition = {name, sheetId, zIndex: 0, anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 320, height: 220}, chart};
-    const legacyChart = JSON.parse(JSON.stringify(chart, (key, value) => key === "sheetId" ? legacySheetId : value));
-    expect(legacy.createChartSheetObject(legacySheetId, {name, anchor: definition.anchor, chart: legacyChart})).not.toBeNull();
     expect((await runtime.execute({kind: "chart.create", definition})).status).toBe("committed");
     const before = runtime.snapshot(), document = before.document();
-    const expected = await serializeXlsxWorkbook(legacy.createWorkbookDocument());
     const actual = await serializeRuntimeXlsxWorkbook(document);
     expect(expected.warnings).toEqual([{code: "charts", message: warning, sheetName: "Sheet1"}]);
     expect(actual.warnings).toEqual(expected.warnings);
-    const decoded = await parseXlsxWorkbook(actual.bytes), reference = await parseXlsxWorkbook(expected.bytes);
+    const decoded = await parseXlsxWorkbook(actual.bytes), reference = await parseXlsxWorkbook(expectedBytes!);
     expect(decoded.document).toEqual(reference.document);
     expect(decoded.warnings).toEqual(reference.warnings);
     if (chart.type === "pie") expect(Object.values(decoded.document.sheetObjects!)[0].chart?.series).toHaveLength(1);

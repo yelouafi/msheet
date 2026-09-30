@@ -17,7 +17,7 @@ function host() {
   }};
   return {state, executor};
 }
-async function setup(withExecutor = true) {
+async function setup(withExecutor = true, refreshPolicy: "manual" | "onSourceChange" = "manual") {
   const {state, executor} = host();
   const runtime = createWorkbookRuntime({rows: 30, cols: 12, ...(withExecutor ? {pivotComputationExecutor: executor} : {})}, () => {});
   for (const command of [
@@ -26,7 +26,7 @@ async function setup(withExecutor = true) {
       {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "3"}, {row: 2, col: 0, input: "7"},
     ]},
     {kind: "pivot.create", name: "First", sheetId: reportSheet, anchor: {row: 0, col: 0}, definition,
-      source: {kind: "range", sheetId: sourceSheet, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, fieldIds: ["amount"], refreshPolicy: "manual"}},
+      source: {kind: "range", sheetId: sourceSheet, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, fieldIds: ["amount"], refreshPolicy}},
     {kind: "pivot.create", name: "Second", sheetId: reportSheet, anchor: {row: 8, col: 0}, definition,
       source: {kind: "existing", sourceId: "pivot-source-1"}},
   ] satisfies WorkbookCommand[]) expect((await runtime.execute(command)).status).toBe("committed");
@@ -181,4 +181,36 @@ it("publishes the new definition and result together only after computation comp
   expect(runtime.snapshot().pivotEditor("pivot-1")?.report.definition.grandTotalMode).toBe("off");
   expect(runtime.snapshot().document().results.pivots["pivot-1"].resultRevision).toBe(before.document().results.pivots["pivot-1"].resultRevision + 1);
   await assertHistory(runtime, result); runtime.dispose();
+});
+
+it.each(["value", "header", "kind"] as const)("revalidates pending definitions across automatic source %s updates", async change => {
+  const {runtime, state} = await setup(true, "onSourceChange");
+  let pending: ReturnType<typeof runtime.execute> | undefined;
+  try {
+    state.hold = true;
+    pending = runtime.execute(edit("pivot-1"));
+    await vi.waitFor(() => expect(state.releases).toHaveLength(1));
+    state.hold = false;
+    expect(await runtime.execute({kind: "cells.write", sheetId: sourceSheet, writes: [
+      change === "header" ? {row: 0, col: 0, input: "Renamed"}
+        : {row: 1, col: 0, input: change === "kind" ? "text" : "33"},
+    ]})).toMatchObject({status: "committed"});
+    const refreshed = runtime.snapshot();
+    state.releases[0]();
+    const outcome = await pending;
+    if (change !== "value") {
+      expect(outcome).toMatchObject({status: "rejected", code: "stale"});
+      expect(runtime.snapshot()).toBe(refreshed);
+    } else {
+      expect(outcome).toMatchObject({status: "committed"});
+      if (outcome.status !== "committed") throw Error(outcome.status);
+      expect(outcome.commit.before).toBe(refreshed);
+      const result = runtime.snapshot().document().results.pivots["pivot-1"];
+      expect(result.sourceSnapshot).toEqual(refreshed.document().results.pivots["pivot-1"].sourceSnapshot);
+      expect(result.sourceSnapshot.records[0].amount).toEqual({kind: "number", value: 33});
+      expect(runtime.snapshot().cell(reportSheet, {row: 1, col: 1})?.value).toEqual({kind: "number", value: 40});
+      expect(runtime.snapshot().pivotEditor("pivot-1")?.report.definition.grandTotalMode).toBe("off");
+      await assertHistory(runtime, outcome);
+    }
+  } finally {state.hold = false; state.releases.forEach(release => release()); runtime.cancelPendingCommands(); await pending; runtime.dispose();}
 });

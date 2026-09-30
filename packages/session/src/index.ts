@@ -5,23 +5,11 @@ export {
   formatCellRange,
   parseCellRangeText,
 } from "./conditional-format-ranges";
-export {
-  SpreadsheetSession,
-  type SessionListener,
-  type SessionState,
-  type SpreadsheetSessionOptions,
-} from "./SpreadsheetSession";
-export type {
-  SpreadsheetDataValidationFeedbackReadModel,
-} from "./legacy-data-validation-read-models";
 export type {
   DataValidationComparisonOperator,
   DataValidationListSource,
   DataValidationNumericMode,
 } from "@msheet/core/types";
-export type {
-  DataValidationMessageCode,
-} from "@msheet/workbook";
 export type {
   DataValidationSourceError,
   DataValidationSourceErrorCode,
@@ -48,11 +36,6 @@ export type {
   SpreadsheetPrintSheetReadModel,
 } from "./print-read-model";
 export type {
-  PersistedState,
-  WorkbookDocument,
-  CellWriteResult,
-} from "@msheet/workbook";
-export type {
   PrintMargins,
   PrintOrientation,
   PrintPaperSize,
@@ -64,9 +47,6 @@ export type {
   WorksheetPrintTitleRange,
 } from "@msheet/core/types";
 export {DelimitedTextParseError, parseDelimitedText} from "@msheet/core/delimited-text";
-export type {
-  SpreadsheetPivotTableAxisFieldReadModel,
-} from "./pivot-table-axis-field-read-model";
 export type {DelimitedTextDelimiter, DelimitedTextParseErrorCode, DelimitedTextParseOptions, DelimitedTextSerializeOptions} from "@msheet/core/delimited-text";
 export type {
   FormulaAutocompleteResult,
@@ -77,116 +57,8 @@ export type {
 
 export { isSupportedExternalHyperlinkUrl } from "./hyperlink-url";
 export type { MergeSelectionMode } from "@msheet/core/merges";
-export type {
-  SpreadsheetClipboardOverlayModel,
-  SpreadsheetClipboardSessionApi,
-} from "./clipboard-session";
-export type {
-  SpreadsheetClipboardPasteResult,
-} from "./clipboard-actions";
 export {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError} from "@msheet/core/text-to-columns";
 export type {SpreadsheetTextToColumnsQuote, SpreadsheetTextToColumnsParseOptions, SpreadsheetTextToColumnsParseErrorCode} from "@msheet/core/text-to-columns";
-export type {
-  SpreadsheetCreatePivotTableCommand,
-  SpreadsheetCreatePivotTableResult,
-  SpreadsheetPivotTableAggregationCommandOption,
-  SpreadsheetPivotTableAreaCommandOption,
-  SpreadsheetPivotTableDateGroupingCommandOption,
-  SpreadsheetPivotTableDateGroupingPresetId,
-  SpreadsheetPivotTableDateGroupingReadModel,
-  SpreadsheetPivotTableNumericGroupingReadModel,
-  SpreadsheetPivotTableManualGroupingReadModel,
-  SpreadsheetPivotTableManualGroupingSettingsReadModel,
-  SpreadsheetPivotTableSortCommandOption,
-  SpreadsheetPivotTableSubtotalCommandOption,
-  SpreadsheetPivotTableSubtotalReadModel,
-  SpreadsheetPivotTableShowItemsWithNoDataReadModel,
-  SpreadsheetPivotTableShowDetailsReadModel,
-  SpreadsheetPivotTableSelectionReadModel,
-  SpreadsheetPivotTableRefreshPolicyReadModel,
-  SpreadsheetPivotTableSelectionTarget,
-  SpreadsheetPivotTableCommand,
-  SpreadsheetPivotTableCommandErrorCode,
-  SpreadsheetPivotTableCommandResult,
-  SpreadsheetPivotTableDestinationInput,
-  SpreadsheetPivotTableDestinationSheetReadModel,
-  SpreadsheetPivotTableExistingDestinationInput,
-  SpreadsheetPivotTableRangeSourceInput,
-  SpreadsheetPivotTableFieldArea,
-  SpreadsheetPivotTableFieldAreaItemReadModel,
-  SpreadsheetPivotTableFieldCommand,
-  SpreadsheetPivotTableFieldCommandErrorCode,
-  SpreadsheetPivotTableFieldCommandResult,
-  SpreadsheetPivotTableFieldListReadModel,
-  SpreadsheetPivotTableFieldReadModel,
-  SpreadsheetPivotTableGrandTotalOption,
-  SpreadsheetPivotTableGrandTotalsReadModel,
-  SpreadsheetPivotTableInsertErrorCode,
-  SpreadsheetPivotTableInsertFieldReadModel,
-  SpreadsheetPivotTableInsertReadModel,
-  SpreadsheetPivotTableInitialFieldPlacement,
-  SpreadsheetPivotTableItemLabelOption,
-  SpreadsheetPivotTableItemLabelsReadModel,
-  SpreadsheetPivotTableLabelFilterReadModel,
-  SpreadsheetPivotTableRankFilterReadModel,
-  SpreadsheetPivotTableReportLayoutOption,
-  SpreadsheetPivotTableReportLayoutReadModel,
-  SpreadsheetPivotTableSessionApi,
-  SpreadsheetPivotTableStyleOptionId,
-  SpreadsheetPivotTableStyleOptionReadModel,
-  SpreadsheetPivotTableStylePresetReadModel,
-  SpreadsheetPivotTableStyleReadModel,
-  SpreadsheetPivotTableValueFilterMeasureReadModel,
-  SpreadsheetPivotTableValueFilterReadModel,
-  SpreadsheetPivotTableValueCalculationBaseFieldReadModel,
-  SpreadsheetPivotTableValueCalculationBaseItemReadModel,
-  SpreadsheetPivotTableValueCalculationReadModel,
-} from "./pivot-table-session";
-export type {
-  SpreadsheetPivotTableAxisItemFilterReadModel,
-  SpreadsheetPivotTableFilterMemberReadModel,
-  SpreadsheetPivotTableFilterReadModel,
-} from "./pivot-table-filter-read-model";
-export type {
-  SpreadsheetPivotTableGridCellReadModel,
-  SpreadsheetPivotTableGridFilterMenuReadModel,
-  SpreadsheetPivotTableGridFilterMenuTarget,
-  SpreadsheetPivotTableGridFilterReadModel,
-  SpreadsheetPivotTableGridMemberExpansionReadModel,
-  SpreadsheetPivotTableGridHeaderReadModel,
-  SpreadsheetPivotTableGridHeaderRole,
-  SpreadsheetPivotTableGridOverlayQuery,
-  SpreadsheetPivotTableGridOverlayReadModel,
-} from "./pivot-table-grid-read-model";
-export type {
-  SpreadsheetPivotSlicerConnectionReadModel,
-  SpreadsheetPivotSlicerConnectionOptionReadModel,
-  SpreadsheetPivotSlicerInsertFieldReadModel,
-  SpreadsheetPivotSlicerInsertReadModel,
-  SpreadsheetPivotSlicerMemberReadModel,
-  SpreadsheetPivotSlicerReadModel,
-  SpreadsheetPivotTimelineBucketReadModel,
-  SpreadsheetPivotTimelineInsertFieldReadModel,
-  SpreadsheetPivotTimelineInsertReadModel,
-  SpreadsheetPivotTimelineLevelOptionReadModel,
-  SpreadsheetPivotTimelineReadModel,
-  SpreadsheetSheetObjectCommand,
-  SpreadsheetSheetObjectCommandResult,
-  SpreadsheetSheetObjectReadModel,
-  SpreadsheetSheetObjectSessionApi,
-} from "./sheet-object-session";
-export type {
-  SpreadsheetCellShiftOptionReadModel,
-  SpreadsheetCellShiftReadModel,
-  SpreadsheetStructuralCommand,
-  SpreadsheetStructuralSessionApi,
-} from "./structural-session";
-export type {
-  SpreadsheetSelectionSessionApi,
-} from "./selection-session";
-export type {
-  SpreadsheetSheetsSessionApi,
-} from "./sheet-session";
 export type {
   SpreadsheetStatusBarReadModel,
   SpreadsheetStatusBarSelectionReadModel,
@@ -232,50 +104,20 @@ export {
   type DisplayFormatLabelKey,
   type DisplayFormatMenuOption,
   type SpreadsheetSettingsPreview,
+  type SpreadsheetSettings,
 } from "./display-format-menu";
 export type {
   AutofillPlan,
 } from "./autofill";
 export type {
-  SpreadsheetClipboardCell,
-  SpreadsheetClipboardInsertShift,
-  SpreadsheetClipboardMaterializedValue,
-  SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
   SpreadsheetPasteSpecialOperation,
   SpreadsheetPasteSpecialOptions,
-} from "./clipboard";
+} from "./paste-special-options";
 export {
   DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS,
-  isSpreadsheetClipboardPayload,
   normalizeSpreadsheetPasteSpecialOptions,
-} from "./clipboard";
-export type {
-  SpreadsheetSettings,
-  CreateSpreadsheetTableOptions,
-  SpreadsheetRangeRemoveDuplicatesOptions,
-  SpreadsheetRangeRemoveDuplicatesResult,
-  SpreadsheetTableRemoveDuplicatesResult,
-  SpreadsheetTableSortKey,
-  SpreadsheetTableSortResult,
-  SpreadsheetFindErrorCode,
-  SpreadsheetFindLookIn,
-  SpreadsheetFindMatch,
-  SpreadsheetFindNextResult,
-  SpreadsheetFindOptions,
-  SpreadsheetFindSearchBy,
-  SpreadsheetFindStart,
-  SpreadsheetFindWithin,
-  SpreadsheetGoToErrorCode,
-  SpreadsheetGoToNamedRangeTarget,
-  SpreadsheetGoToReferenceTarget,
-  SpreadsheetGoToResult,
-  SpreadsheetGoToSpecialTarget,
-  SpreadsheetGoToTarget,
-  SpreadsheetSpecialCellKind,
-  SpreadsheetSpecialCellOptions,
-  SpreadsheetSpecialCellValueType,
-} from "@msheet/workbook";
+} from "./paste-special-options";
 export {
   DEFAULT_CELL_FONT_SIZE,
   MAX_CELL_FONT_SIZE,

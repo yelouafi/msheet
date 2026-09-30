@@ -163,12 +163,12 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/async-pivot-definition-parity.test.ts",
           "title": "publishes the new definition and result together only after computation completes",
-          "sourceSha256": "f6b8038997db98af4f5030172aba5cdf6fd822fcbcd0b37c62a2be991b695729",
+          "sourceSha256": "4fa064db1270b49048e26a7f5b90537d9fba75e323e93ec724dbd59646fc46fc",
           "bodySha256": "f71f921198dfb266a645a85de5676b12855e68ee7483015db35aabf769e5b06b"
         }
       ],
       "disposition": "equivalent",
-      "assertions": "A held executor leaves the exact public snapshot and publication count unchanged. Completion publishes the authored definition and incremented result revision together once, followed by exact JSON reload and undo/redo.",
+      "assertions": "A held executor leaves the exact public snapshot and publication count unchanged. Completion publishes the authored definition and incremented result revision together once, followed by exact JSON reload and undo/redo. Increment 960 review: the shared setup now accepts an optional refresh policy, defaulting to the same manual policy; existing assertion bodies and history/reload helper are unchanged.",
       "helpers": []
     },
     {
@@ -182,12 +182,12 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/async-pivot-definition-parity.test.ts",
           "title": "commits independent concurrent definition edits without losing either result",
-          "sourceSha256": "f6b8038997db98af4f5030172aba5cdf6fd822fcbcd0b37c62a2be991b695729",
+          "sourceSha256": "4fa064db1270b49048e26a7f5b90537d9fba75e323e93ec724dbd59646fc46fc",
           "bodySha256": "37a710bf122a839943024d4bea4ce4b11b2b92975b305c216033936c2528efc0"
         }
       ],
       "disposition": "equivalent",
-      "assertions": "Two reports sharing a source receive different concurrent edits (grand totals off and average aggregation). Both commit, the second starts from the first publication, both definitions and the average result are asserted, and the second reuses its validated computation. Exact reload/history preserve both edits.",
+      "assertions": "Two reports sharing a source receive different concurrent edits (grand totals off and average aggregation). Both commit, the second starts from the first publication, both definitions and the average result are asserted, and the second reuses its validated computation. Exact reload/history preserve both edits. Increment 960 review: the shared setup now accepts an optional refresh policy, defaulting to the same manual policy; existing assertion bodies and history/reload helper are unchanged.",
       "helpers": []
     },
     {
@@ -201,12 +201,12 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/async-pivot-definition-parity.test.ts",
           "title": "keeps pending definition edits on their published source while live cells change",
-          "sourceSha256": "f6b8038997db98af4f5030172aba5cdf6fd822fcbcd0b37c62a2be991b695729",
+          "sourceSha256": "4fa064db1270b49048e26a7f5b90537d9fba75e323e93ec724dbd59646fc46fc",
           "bodySha256": "f499d3288ff9b081caac662ef90f953bf589fe25dcfaeca2859c1255f47ddc35"
         }
       ],
       "disposition": "equivalent",
-      "assertions": "While a manual definition computation is held, source cell 3 changes to 33. The definition then commits against the edited version with its original source snapshot/revision and preserves the new live cell. JSON reload and exact history are verified. Additional synchronous/executor and batch cases cover retained data versus explicit refresh.",
+      "assertions": "While a manual definition computation is held, source cell 3 changes to 33. The definition then commits against the edited version with its original source snapshot/revision and preserves the new live cell. JSON reload and exact history are verified. Additional synchronous/executor and batch cases cover retained data versus explicit refresh. Increment 960 review: the shared setup now accepts an optional refresh policy, defaulting to the same manual policy; existing assertion bodies and history/reload helper are unchanged.",
       "helpers": []
     },
     {
@@ -220,12 +220,12 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/async-pivot-definition-parity.test.ts",
           "title": "rejects a pending definition after a conflicting %s change",
-          "sourceSha256": "f6b8038997db98af4f5030172aba5cdf6fd822fcbcd0b37c62a2be991b695729",
+          "sourceSha256": "4fa064db1270b49048e26a7f5b90537d9fba75e323e93ec724dbd59646fc46fc",
           "bodySha256": "979f79691085d9302880453e6307674cab01d786de98f66265c3550174f2b74d"
         }
       ],
       "disposition": "equivalent",
-      "assertions": "The locale variant of this parameterized case changes locale while the definition is held. Completion rejects stale, the current snapshot is unchanged, and the target authored report and retained calculation remain exactly equal to their original values. The same case also checks competing definitions, refresh and deletion.",
+      "assertions": "The locale variant of this parameterized case changes locale while the definition is held. Completion rejects stale, the current snapshot is unchanged, and the target authored report and retained calculation remain exactly equal to their original values. The same case also checks competing definitions, refresh and deletion. Increment 960 review: the shared setup now accepts an optional refresh policy, defaulting to the same manual policy; existing assertion bodies and history/reload helper are unchanged.",
       "helpers": []
     },
     {
@@ -2530,8 +2530,8 @@
         },
         {
           "file": "apps/msheet/src/browser-persistence/workbook-session-persistence.ts",
-          "sourceSha256": "65526c6b1aca79e18e2c6100e1b16281b81d300c17d4aab72e8d2c14114fff67",
-          "review": "Reviewed host observes workbook revision changes, serializes native documents through RuntimeMsheetFormatAdapter, and drains a serialized save queue via flush. The test exercises this production observer and serializer. Session-local changes are excluded by revision comparison. Re-reviewed after optional host scheduling: default observer still starts saving immediately; flush drains scheduled work too. Full browser-persistence suite, including the original bulk-validation one-save/native-reload/undo fixture, passes. Re-reviewed pending-command status reporting: revision comparison still exclusively controls save scheduling; unchanged revisions only refresh the deduplicated visible state. Pending work cannot display a previous saved revision as settled, and cancellation restores its prior state. The unchanged bulk-validation fixture still proves one save, exact native reload, and persisted undo in the passing 828-test app suite. Re-reviewed New workbook ownership: shared replaceOwned retains the previous validated replacement/save-queue sequence; createNewWorkbook constructs a fresh session before transfer, and undefined is rejected by replaceDocument. The unchanged bulk-validation fixture still proves one save, exact reload and persisted undo in the passing 834-test app suite; new host regressions cover old-write ordering, fresh history and construction failure. Re-reviewed removal of obsolete autosave migration per user scope: current backend loading, revision observation, serialized saving, retry and flush are unchanged. The original bulk-validation one-save/native-reload/persisted-undo fixture passes in the 119-test persistence/mount run. Corrupt obsolete records no longer participate in startup; current-save failures still reject rather than autosaving blank content. Re-reviewed asynchronous document preparation: the optional host scheduler materializes a retained snapshot and skips superseded preparation before serialization; the default synchronous path and revision-based publication/save ordering remain unchanged. The original bulk-validation one-save, exact native reload and persisted-undo fixture passes in the 120-test persistence/mount run. A paused-preparation regression verifies coalescing to the latest captured document and draining after disposal."
+          "sourceSha256": "54789a91e4e7608b408aeab481b41c2daf32234b57e7a9314386f38d95baed46",
+          "review": "Reviewed host observes workbook revision changes, serializes native documents through RuntimeMsheetFormatAdapter, and drains a serialized save queue via flush. The test exercises this production observer and serializer. Session-local changes are excluded by revision comparison. Re-reviewed after optional host scheduling: default observer still starts saving immediately; flush drains scheduled work too. Full browser-persistence suite, including the original bulk-validation one-save/native-reload/undo fixture, passes. Re-reviewed pending-command status reporting: revision comparison still exclusively controls save scheduling; unchanged revisions only refresh the deduplicated visible state. Pending work cannot display a previous saved revision as settled, and cancellation restores its prior state. The unchanged bulk-validation fixture still proves one save, exact native reload, and persisted undo in the passing 828-test app suite. Re-reviewed New workbook ownership: shared replaceOwned retains the previous validated replacement/save-queue sequence; createNewWorkbook constructs a fresh session before transfer, and undefined is rejected by replaceDocument. The unchanged bulk-validation fixture still proves one save, exact reload and persisted undo in the passing 834-test app suite; new host regressions cover old-write ordering, fresh history and construction failure. Re-reviewed removal of obsolete autosave migration per user scope: current backend loading, revision observation, serialized saving, retry and flush are unchanged. The original bulk-validation one-save/native-reload/persisted-undo fixture passes in the 119-test persistence/mount run. Corrupt obsolete records no longer participate in startup; current-save failures still reject rather than autosaving blank content. Re-reviewed asynchronous document preparation: the optional host scheduler materializes a retained snapshot and skips superseded preparation before serialization; the default synchronous path and revision-based publication/save ordering remain unchanged. The original bulk-validation one-save, exact native reload and persisted-undo fixture passes in the 120-test persistence/mount run. A paused-preparation regression verifies coalescing to the latest captured document and draining after disposal. Re-reviewed 1063: runtime options are captured before backend.load so the session and adapter use the same formula/numeric environment across startup, replacement and New. Save scheduling, revision observation and serialization ordering are unchanged. All 150 persistence/file-host tests pass, including the unchanged original bulk-validation one-save, native-reload and undo fixture. Exact prior helper retained in workbook-persistence-options-review-1063.json."
         }
       ]
     },
@@ -2974,7 +2974,7 @@
     {
       "legacy": {
         "file": "packages/workbook/src/__tests__/SpreadsheetEngine.facade.test.ts",
-        "title": "SpreadsheetEngine façade > binds every public operation while keeping kernel helpers internal",
+        "title": "SpreadsheetEngine fa\u00e7ade > binds every public operation while keeping kernel helpers internal",
         "sourceSha256": "fc508558db3c106ea0a4f1e19292a1d2177ce051aba0a97a8e091d3d45d6dcae",
         "bodySha256": "bab9e4673bb44f0ef04d05a87051c12f3d2b78a5d0381769cf68eb295877ec3f"
       },
@@ -4117,14 +4117,14 @@
       },
       "replacement": [
         {
-          "file": "packages/msheet-format/src/__tests__/runtime-legacy-partial-table-style.test.ts",
-          "title": "migrates partial boolean table styles in native version %s without coercing invalid flags",
-          "sourceSha256": "acb5678d8726b01c2417216bc8f3bc2e228a8bb9b4626a57215d5181675cf326",
-          "bodySha256": "dcc0fb1dd5d37ad2e5f2913084b4446200610fbe30d43e2eb6b8cd733ac7d83f"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "Historical partial styles are decoded by the native v0/v1 adapter rather than the format-neutral runtime constructor. Both versions preserve explicit bandedRows=false and showFilterButtons=true with showTotals=false, fill missing booleans from the established table-style defaults, and round-trip the migrated v2 document exactly. Nonboolean flags, unknown keys and invalid style containers reject. The local legacy createTableDocument helper only supplies valid table owners; the replacement builds valid owners through the legacy engine and submits the unnormalized JSON envelope directly to the public adapter.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json.",
       "helpers": []
     },
     {
@@ -4136,14 +4136,14 @@
       },
       "replacement": [
         {
-          "file": "packages/msheet-format/src/__tests__/runtime-legacy-border-owners.test.ts",
-          "title": "migrates legacy border owners using effective worksheet grids in native version %s",
-          "sourceSha256": "ddea063894eb04e8f3105d3d4b5f1befd2e8332a436d2b0287fce8edf4b0711b",
-          "bodySha256": "9af8c6cfbd24c5c023fd65931ae5eed948cf6f4eac8c756de72a1a7db018d7a2"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "All four original perimeter keys use sheet overrides of 4x5 over workbook defaults 9x8; top/left edges retain only end ownership and bottom/right only start ownership, with exact style and order zero. Both native v0/v1 adapters now own this historical encoding migration. Each scenario preserves the input and round-trips the entire migrated v2 document exactly. Malformed styles remain rejected. Original helpers only create a blank valid engine document and clone it; replacement constructs the same unnormalized JSON fixture locally.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json.",
       "helpers": []
     },
     {
@@ -4155,14 +4155,14 @@
       },
       "replacement": [
         {
-          "file": "packages/msheet-format/src/__tests__/runtime-legacy-border-owners.test.ts",
-          "title": "migrates legacy border owners using effective worksheet grids in native version %s",
-          "sourceSha256": "ddea063894eb04e8f3105d3d4b5f1befd2e8332a436d2b0287fce8edf4b0711b",
-          "bodySha256": "9af8c6cfbd24c5c023fd65931ae5eed948cf6f4eac8c756de72a1a7db018d7a2"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "The original internal horizontal edge retains the exact double-line style in both start and end contributions at order zero. Both native v0/v1 adapters now own this historical encoding migration. Each scenario preserves the input and round-trips the entire migrated v2 document exactly. Malformed styles remain rejected. Original helpers only create a blank valid engine document and clone it; replacement constructs the same unnormalized JSON fixture locally.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json.",
       "helpers": []
     },
     {
@@ -4174,14 +4174,14 @@
       },
       "replacement": [
         {
-          "file": "packages/msheet-format/src/__tests__/runtime-legacy-border-owners.test.ts",
-          "title": "migrates legacy border owners using effective worksheet grids in native version %s",
-          "sourceSha256": "ddea063894eb04e8f3105d3d4b5f1befd2e8332a436d2b0287fce8edf4b0711b",
-          "bodySha256": "9af8c6cfbd24c5c023fd65931ae5eed948cf6f4eac8c756de72a1a7db018d7a2"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "When sheet dimensions are absent, workbook defaults 5x6 assign the original bottom/right edges only to their start owner. Both native v0/v1 adapters now own this historical encoding migration. Each scenario preserves the input and round-trips the entire migrated v2 document exactly. Malformed styles remain rejected. Original helpers only create a blank valid engine document and clone it; replacement constructs the same unnormalized JSON fixture locally.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json.",
       "helpers": []
     },
     {
@@ -4193,14 +4193,14 @@
       },
       "replacement": [
         {
-          "file": "packages/msheet-format/src/__tests__/runtime-legacy-validation-defaults.test.ts",
-          "title": "migrates numeric operands and omitted validation defaults with directional ranges in native version %s",
-          "sourceSha256": "8ecd54251e00a7799907192f8ea1926910c891400db9b045d85ca00bb28f952c",
-          "bodySha256": "84465b984da1db86ca080536a714eabfb0740db32c9429a8dc4d5fc2b0437714"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "The native v0/v1 adapter owns historical numeric operand/default migration. Both versions preserve the original reversed CF and DV ranges, wrap operand 1 as a literal, supply allowBlank=true and invalidBehavior=reject, and retain the flat internal border as two order-zero contributions. Entire migrated documents round-trip through v2 exactly. Explicit false/warn and a second numeric operand survive; invalid present behavior flags reject. Legacy helpers and replacement fixtures only create valid documents locally before applying the exact historical encoding changes.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json.",
       "helpers": []
     },
     {
@@ -4212,14 +4212,14 @@
       },
       "replacement": [
         {
-          "file": "packages/msheet-format/src/__tests__/runtime-legacy-chart-defaults.test.ts",
-          "title": "retains omitted Pivot refresh and sparse ordinary-chart defaults in native version %s",
-          "sourceSha256": "785fd7c71c2929d542bcb70eea5868d17e9fbadd859360db77ad82b8ae623e18",
-          "bodySha256": "a446365f96b44ae1a5e3adb68c41a7776194543bb83b18d2d958fba725906731"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "An absent Pivot source refreshPolicy becomes manual. The original sparse ordinary bubble chart with an unresolved Pivot-result source loads while preserving its chart source and type. Both native v0/v1 adapter imports are exercised and migrated documents round-trip exactly through v2. Historical format defaults/discards live in the native adapter. Fixtures use real legacy Pivot and chart creation locally; no external helper changes the asserted encoding.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json.",
       "helpers": []
     },
     {
@@ -4231,14 +4231,14 @@
       },
       "replacement": [
         {
-          "file": "packages/msheet-format/src/__tests__/runtime-legacy-chart-defaults.test.ts",
-          "title": "discards legacy PivotChart range overrides while preserving presentation in native version %s",
-          "sourceSha256": "785fd7c71c2929d542bcb70eea5868d17e9fbadd859360db77ad82b8ae623e18",
-          "bodySha256": "2448c1b78fbf7fb8c2fe3db9fcef81db1ed9501cf1c844da9fac081221b401d2"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "The original missing-sheet category/value overrides are discarded only for PivotCharts, together with historical x/bubble/name overrides; the sourceIndex and display name survive and the Pivot-result source remains exact. Malformed presentation, unknown fields and ordinary-chart missing-sheet overrides reject. Both native v0/v1 adapter imports are exercised and migrated documents round-trip exactly through v2. Historical format defaults/discards live in the native adapter. Fixtures use real legacy Pivot and chart creation locally; no external helper changes the asserted encoding.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json.",
       "helpers": []
     },
     {
@@ -10492,8 +10492,8 @@
       "helpers": [
         {
           "file": "packages/workbook-runtime/src/read-chart-series-definitions.ts",
-          "sourceSha256": "f2683737514fe7205d59a1387d159330854c72a1dcc8270209fb5bfc51331daa",
-          "review": "Read sourceSeries nameSource/valuesSource and sourceCategorySource derivation; public source vectors carry the label origins and data boundaries previously exposed in the aggregate mapping."
+          "sourceSha256": "0018742dfbe28aa6fd5690d7afa211e308df868c877f01088e2ff2a706bf9730",
+          "review": "Read sourceSeries nameSource/valuesSource and sourceCategorySource derivation; public source vectors carry the label origins and data boundaries previously exposed in the aggregate mapping. Follow-up 1043: reviewed the opt-in includeSource flag used only by table conversion. Public snapshot calls retain the default behavior. Existing range/table parity assertions are unchanged and pass in the full 3,906-test runtime suite; three new conversion regressions preserve inherited labels, exact history and strict reload for Column, Scatter and Bubble charts."
         },
         {
           "file": "packages/workbook-runtime/src/read-workbook-chart-data.ts",
@@ -10522,8 +10522,8 @@
       "helpers": [
         {
           "file": "packages/workbook-runtime/src/read-chart-series-definitions.ts",
-          "sourceSha256": "f2683737514fe7205d59a1387d159330854c72a1dcc8270209fb5bfc51331daa",
-          "review": "Read sourceSeries nameSource derivation from actual matrix label origin: headerless table has no header-cell label reference."
+          "sourceSha256": "0018742dfbe28aa6fd5690d7afa211e308df868c877f01088e2ff2a706bf9730",
+          "review": "Read sourceSeries nameSource derivation from actual matrix label origin: headerless table has no header-cell label reference. Follow-up 1043: reviewed the opt-in includeSource flag used only by table conversion. Public snapshot calls retain the default behavior. Existing range/table parity assertions are unchanged and pass in the full 3,906-test runtime suite; three new conversion regressions preserve inherited labels, exact history and strict reload for Column, Scatter and Bubble charts."
         }
       ]
     },
@@ -13134,14 +13134,14 @@
           "bodySha256": "8bb567833a9f1ba037db03cf7178bd09c4fcc2befa9a90fe8069ed5ce503b6fc"
         },
         {
-          "file": "packages/msheet-format/src/__tests__/runtime-legacy-print-settings.test.ts",
-          "title": "preserves per-sheet printing and restores absent settings in native version %s",
-          "sourceSha256": "2d1556a535ddabac6fb8cdc7661f743f53482e84132784815149e49153af1030",
-          "bodySha256": "84afb3f0ad57a0013e56656bf7d34391d575addf10c04af56558738a12b7422f"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "Original second-sheet landscape/letter/narrow/fit-width, default false printHeadings, exact area/breaks/titles/header/footer retained. Public session patch publishes complete per-sheet settings; exact undo/redo and detached JSON session reload replace engine-owned persistence. Missing printSettings returns defaults. Separate fixed historical two-sheet native v0/v1 imports preserve the same settings and missing-sheet defaults and round-trip exact v2 output without requiring the legacy engine.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json. Retained session evidence still verifies per-sheet print settings, absent-setting defaults, undo/redo and JSON reload independently of historical native files.",
       "helpers": []
     },
     {
@@ -14639,8 +14639,8 @@
         {
           "file": "packages/workbook-runtime/src/__tests__/workbook-snapshot.test.ts",
           "title": "returns immutable plain errors and nested metadata without exposing storage",
-          "sourceSha256": "2b293b401ae91ae5e663eb96123d6c3536706882f222f4fff69891280857d142",
-          "bodySha256": "6296a916aacd3a1b831e2e40966d6294add580aea3bcf2fcc272fff2910a1439"
+          "sourceSha256": "d1402d25d0a2da9732634e9791ef9177910fb954afa9ca59bdd795b0771c8375",
+          "bodySha256": "30993e084fe1ee8fe0500f15a263f39387de99762bb503bda2e88f3a781be4fc"
         },
         {
           "file": "packages/workbook-runtime/src/__tests__/adjacent-numeric-ranges.test.ts",
@@ -14650,7 +14650,7 @@
         }
       ],
       "disposition": "api-migration",
-      "assertions": "The legacy engine getter ownership catalog is replaced by an exhaustive public factory/facade inventory and explicit snapshot-key inventory. Mutation authority stays behind the frozen semantic facade; raw read/prepare, registry, numeric-backend and runtime-identity getters do not escape. The original 8x8 A3=42, OwnedValue range and A1:B1 merge fixture verifies statically read-only and runtime-frozen merge/name models, mutation rejection and zero publication. Later A3=9 updates the current name while the retained snapshot still reads 42. Companion snapshot tests cover immutable error/format metadata. This is an API ownership migration, not preservation of the old method names or exposed registry/backend tokens. Re-reviewed the new validateWorkbookDocument export: it validates and returns owned canonical data using the loader preparation, without creating mutation/history/subscription capabilities. Existing runtime method keys, detached calls and private parser assertions are unchanged. Re-reviewed adjacentNumericRanges and localizeFormula: they expose frozen owned coordinate ranges and primitive localized text from retained settings, with no stores or registry access. The numeric-range regression asserts nested freezing, rejected coordinate mutation, repeat-read stability and retained localization; existing error/format ownership assertions remain unchanged. Re-reviewed the pivotSelectedMembers snapshot addition: the existing exhaustive key assertion includes the new semantic query; all immutable error/format checks remain unchanged. Focused selected-member tests verify frozen retained identities, rejected mixed/value/header selections, placement and snapshot stability, and bounded cached reads. Re-reviewed the explicitly enumerated attachRowHeightResolver host lease. It accepts a trusted dimension-only preparation service, not a serializable command or publication handle. Existing export/privacy, detached mutation, retained snapshots and exact restore assertions remain intact; the new row-height-resolver suite separately verifies one publication, cancellation, stale re-preparation, invalid-result rollback and lease replacement. Re-reviewed the explicit refreshRowHeights and composeHistory facade members: refresh is a cancellable trusted dimension-only operation; history composition combines existing exact capabilities without publishing or rewriting their original endpoints. No construction, privacy, ownership, detached-call or restoration assertions were removed. Dedicated refresh tests cover no-op publication, cancellation, forged requests, cell revision guards and session undo/redo composition. Reviewed restoreWithRowHeightRefresh as a distinct host operation: plain restore and all existing exact-capability assertions remain unchanged. Session restoration validates a sealed target, measures dimensions and publishes once; explicit history-refresh metadata connects adjacent timeline capabilities. Tests cover target ownership, one publication, cancellation, malformed measurement and stale rejection. Re-reviewed captureWorkbookDocument and documentAsync: the exact export/snapshot inventories explicitly add these owned-data operations. They expose no mutable state or publication authority; existing privacy, frozen metadata, detached command and retained-read assertions remain unchanged. New tests verify capture isolation, retained-version asynchronous materialization, scheduler rejection and unchanged read-budget enforcement.",
+      "assertions": "The legacy engine getter ownership catalog is replaced by an exhaustive public factory/facade inventory and explicit snapshot-key inventory. Mutation authority stays behind the frozen semantic facade; raw read/prepare, registry, numeric-backend and runtime-identity getters do not escape. The original 8x8 A3=42, OwnedValue range and A1:B1 merge fixture verifies statically read-only and runtime-frozen merge/name models, mutation rejection and zero publication. Later A3=9 updates the current name while the retained snapshot still reads 42. Companion snapshot tests cover immutable error/format metadata. This is an API ownership migration, not preservation of the old method names or exposed registry/backend tokens. Re-reviewed the new validateWorkbookDocument export: it validates and returns owned canonical data using the loader preparation, without creating mutation/history/subscription capabilities. Existing runtime method keys, detached calls and private parser assertions are unchanged. Re-reviewed adjacentNumericRanges and localizeFormula: they expose frozen owned coordinate ranges and primitive localized text from retained settings, with no stores or registry access. The numeric-range regression asserts nested freezing, rejected coordinate mutation, repeat-read stability and retained localization; existing error/format ownership assertions remain unchanged. Re-reviewed the pivotSelectedMembers snapshot addition: the existing exhaustive key assertion includes the new semantic query; all immutable error/format checks remain unchanged. Focused selected-member tests verify frozen retained identities, rejected mixed/value/header selections, placement and snapshot stability, and bounded cached reads. Re-reviewed the explicitly enumerated attachRowHeightResolver host lease. It accepts a trusted dimension-only preparation service, not a serializable command or publication handle. Existing export/privacy, detached mutation, retained snapshots and exact restore assertions remain intact; the new row-height-resolver suite separately verifies one publication, cancellation, stale re-preparation, invalid-result rollback and lease replacement. Re-reviewed the explicit refreshRowHeights and composeHistory facade members: refresh is a cancellable trusted dimension-only operation; history composition combines existing exact capabilities without publishing or rewriting their original endpoints. No construction, privacy, ownership, detached-call or restoration assertions were removed. Dedicated refresh tests cover no-op publication, cancellation, forged requests, cell revision guards and session undo/redo composition. Reviewed restoreWithRowHeightRefresh as a distinct host operation: plain restore and all existing exact-capability assertions remain unchanged. Session restoration validates a sealed target, measures dimensions and publishes once; explicit history-refresh metadata connects adjacent timeline capabilities. Tests cover target ownership, one publication, cancellation, malformed measurement and stale rejection. Re-reviewed captureWorkbookDocument and documentAsync: the exact export/snapshot inventories explicitly add these owned-data operations. They expose no mutable state or publication authority; existing privacy, frozen metadata, detached command and retained-read assertions remain unchanged. New tests verify capture isolation, retained-version asynchronous materialization, scheduler rejection and unchanged read-budget enforcement. Follow-up 1049 reviews the added ruleFormulaInstances read capability: the exhaustive key inventory includes it, all existing immutable-error/metadata assertions remain, and the dedicated read-model test verifies bounded output, immutable instances and retained-snapshot stability. No mutation or storage capability is exposed. Follow-up 1056 adds only definedNameFormula to the exhaustive snapshot key inventory. Original assertions are archived in workbook-name-formula-review-1056.json; all privacy and immutable-data checks remain unchanged. Dedicated tests cover exact name identities, relative bases, previously empty callers, historical/live table contexts and retained snapshots. This read capability exposes no mutation authority.",
       "helpers": []
     },
     {
@@ -15850,12 +15850,12 @@
         {
           "file": "apps/msheet/src/browser-persistence/__tests__/legacy-parity/insert-copied-failure.test.ts",
           "title": "recovers copied insertion %s failure with coherent Pivot and comment state",
-          "sourceSha256": "84a2ad8d4661404a7b6f4d1e8712586ef7a4146f97599f2c9116bd1a122ece80",
+          "sourceSha256": "3558c21eeec970833ac56a86fceaca5714b032360f6df0dc7dc86624e0b98284",
           "bodySha256": "8a15c4a4843d5ae1d09ed88e6a7135f2023e52125291e8af365e20e65b5ee7e9"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "Explicit persistence architecture migration: original 20x12 Sheet1 A1 new then overwritten Review/rich two-person threaded comment, B1 new-2, E5:F7 Region/Sales East10 West20, onSourceChange range Pivot with original field identities and sales-sum measure at A13 are retained. A1:B1 is captured and inserted down at E5:F5. Old synchronous persistence threw and rolled back before publication; the host-owned async contract keeps the successful atomic edit/history, reports a disk-unavailable error, retains old saved bytes, and retries the immutable completed document. Both storage and serialization failures verify one publication/revision/history entry, unchanged committed snapshot after failure, shifted source E6:F8, identical Pivot report/result cells, untouched original thread, fresh exact copied comment/mention IDs and reply links. Two retry requests produce one save and no workbook mutation; reopening restores the exact document/report, and undo/redo preserve exact documents and Pivot cells. Source identity allocation is an implementation detail (new runtime allocates the source ID); original field IDs/definition/data/coordinates remain exact. This is reviewed API migration, not evidence of retaining the old rollback-on-save-error behavior. All local original thread fixtures, persistence helper and report enumeration reviewed and fingerprinted.",
+      "assertions": "Explicit persistence architecture migration: original 20x12 Sheet1 A1 new then overwritten Review/rich two-person threaded comment, B1 new-2, E5:F7 Region/Sales East10 West20, onSourceChange range Pivot with original field identities and sales-sum measure at A13 are retained. A1:B1 is captured and inserted down at E5:F5. Old synchronous persistence threw and rolled back before publication; the host-owned async contract keeps the successful atomic edit/history, reports a disk-unavailable error, retains old saved bytes, and retries the immutable completed document. Both storage and serialization failures verify one publication/revision/history entry, unchanged committed snapshot after failure, shifted source E6:F8, identical Pivot report/result cells, untouched original thread, fresh exact copied comment/mention IDs and reply links. Two retry requests produce one save and no workbook mutation; reopening restores the exact document/report, and undo/redo preserve exact documents and Pivot cells. Source identity allocation is an implementation detail (new runtime allocates the source ID); original field IDs/definition/data/coordinates remain exact. This is reviewed API migration, not evidence of retaining the old rollback-on-save-error behavior. All local original thread fixtures, persistence helper and report enumeration reviewed and fingerprinted. Increment 888 review: original source prefix, local helpers and mapped test body remain byte-identical; only two independent down/right host-save migration tests were appended. Those additions preserve 10x10 cross-sheet A1 persisted copy and D4 target fixtures and verify session insertion, failed save, retry/reload and persisted undo/redo. Existing mapped contract and assertions are unchanged.",
       "helpers": []
     },
     {
@@ -17635,14 +17635,14 @@
           "bodySha256": "2fc46da2322719daaca077d2d05ec39e902080bd6f81eda3d2eafb6069deeec2"
         },
         {
-          "file": "packages/msheet-format/src/__tests__/pivot-definition-legacy-parity.test.ts",
-          "title": "removes legacy definition metadata while owning every original nested field",
-          "sourceSha256": "d3897fc5ded4edd24875d2606e5573faf1366a02a6b9918a4383a3ca651fa16e",
-          "bodySha256": "69f7ac5c754b7f78afe96d5cf8aec4e302cfe1242a70bd8e3a61aebbd2cb4972"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "Original full emitter/restore declaration and helper reviewed. Domain emitter preserves schema6 and original percentDifferenceFrom baseRegion/North, collapse region:north, descendinglabelsort, amountgroup0/100/10, manualRegionGroupsGroup1East/North and normalizeddefaults with explicitshapeassertions. Newnativeadapter owns legacy metadata removal rather than retiredrestorePersistedSpreadsheetPivotTable. Adapterfixture contains same complete versioned definition and ownerpivot1/PivotTable1/source1/sheet1/anchor0/result1, adds a sourcecatalog required by migrationcontext. Restoreddefinitionexactminusversion, detachedcollapsedarray/sortrule/by/valueCalculation/numericrule/start/manualrule/itemsallchecked, plusmutationisolation. Adapterreturnsrebuildpivot1/nohistoricalcapture because legacyfiles lacknativecalculationcapture; this boundarytestdoesnotclaimstandalonefixtureisacompletecalculableworkbook. Bothlocalfixtureclosuresreviewed.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json. Retained domain evidence still verifies the schema-6 definition emitter and nested grouping/value-calculation shape; historical native metadata stripping is excluded.",
       "helpers": []
     },
     {
@@ -17654,14 +17654,14 @@
       },
       "replacement": [
         {
-          "file": "packages/msheet-format/src/__tests__/pivot-definition-legacy-parity.test.ts",
-          "title": "rejects the original missing and unknown legacy definition versions",
-          "sourceSha256": "d3897fc5ded4edd24875d2606e5573faf1366a02a6b9918a4383a3ca651fa16e",
-          "bodySha256": "8a913e6fff4cbde57870134b1e3cd271eddbadc178c88b58e66a411f7a7389f5"
+          "file": "packages/msheet-format/src/__tests__/runtime-native-version.test.ts",
+          "title": "rejects unsupported native version %s before interpreting its document",
+          "sourceSha256": "799a05bea4cf426dbef2707c6daef8ade56d25d65389a3d5c90ca0fcb3acc2f5",
+          "bodySha256": "440365d91d4806b68aeb02ca5aa426d8f093d14d1851a525027ebe9b746070e7"
         }
       ],
       "disposition": "api-migration",
-      "assertions": "Original full missing/unknownversion declaration and sparseDefinition/createPersistedTable helpers reviewed. Legacyadapter nowrejectsunversionedandversion7definitions with NativeWorkbookFormatError unsupported-version; exactcurrentmessageassertedandinputJSONunchanged. Olderrorincludedoffendingversionnumber, currenttypedadaptererrorhasgenericlegacyversionmessage explicitlydifferent. Newvalidcompleteversion6fixture includesadvancedgroupingmetadataalreadytestedbyrestorationcase; only version is removed/changed. No acceptance of invalidversion or fallback normalization. Inlineowner/sourcecatalogfixture andcatchchecksreviewed.",
+      "assertions": "Scope correction 1001: the user explicitly excluded native v0/v1 compatibility (requirements scope clarification 2026-09-12). The current native adapter rejects both envelope versions with unsupported-version before interpreting historical document fields. This intentionally retires the historical normalization/migration behavior; it is not an equivalence claim. Original mappings and removed tests are archived in workbook-native-evidence-removal-1001.json and workbook-native-migration-removal-1001.json.",
       "helpers": []
     },
     {

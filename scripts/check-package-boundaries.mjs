@@ -1,3 +1,4 @@
+import {publicationBoundaryIssues} from "./workbook-publication-boundary.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -197,20 +198,6 @@ const sourceRules = [
     forbiddenText: browserGlobalPatterns,
   },
   {
-    name: "@msheet/workbook",
-    root: "packages/workbook/src",
-    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
-      "@msheet/charts",
-      "@msheet/data-validation",
-      "@msheet/pivot",
-      "@msheet/conditional-formatting",
-      "@msheet/core",
-      "@msheet/formula",
-      "@msheet/formula-language",
-    ]),
-    forbiddenText: browserGlobalPatterns,
-  },
-  {
     name: "@msheet/session",
     root: "packages/session/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/session", [
@@ -221,7 +208,6 @@ const sourceRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/workbook",
       "@msheet/workbook-runtime",
     ]),
   },
@@ -383,20 +369,6 @@ const manifestRules = [
     allowedExports: [".", "./package.json"],
   },
   {
-    name: "@msheet/workbook",
-    manifest: "packages/workbook/package.json",
-    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
-      "@msheet/charts",
-      "@msheet/data-validation",
-      "@msheet/pivot",
-      "@msheet/conditional-formatting",
-      "@msheet/core",
-      "@msheet/formula",
-      "@msheet/formula-language",
-    ]),
-    allowedExports: [".", "./package.json"],
-  },
-  {
     name: "@msheet/session",
     manifest: "packages/session/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/session", [
@@ -407,7 +379,6 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/workbook",
       "@msheet/workbook-runtime",
     ]),
     allowedExports: [".", "./package.json", "./runtime"],
@@ -488,10 +459,6 @@ const importSurfaceRules = [
     allowedSpecifiers: ["@msheet/formula-language"],
   },
   {
-    packageName: "@msheet/workbook",
-    allowedSpecifiers: ["@msheet/workbook"],
-  },
-  {
     packageName: "@msheet/session",
     allowedSpecifiers: ["@msheet/session", "@msheet/session/runtime"],
   },
@@ -511,29 +478,6 @@ const reexportSurfaceRules = [
     packageName: "@msheet/session/runtime",
     reason: "the replacement session entry must explicitly expose its own and shared APIs, without forwarding the legacy session root.",
     forbiddenSpecifiers: ["./index", "./SpreadsheetSession", "@msheet/session", "@msheet/workbook"],
-  },
-  {
-    file: "packages/workbook/src/index.ts",
-    packageName: "@msheet/workbook",
-    reason: "@msheet/workbook root should expose workbook-owned APIs instead of lower-layer passthroughs.",
-    forbiddenSpecifiers: [
-      "@msheet/core",
-      "@msheet/formula",
-      "@msheet/formula-language",
-      "@msheet/grid-layout",
-      "./autofill",
-      "./cell-source",
-      "./clipboard",
-      "./conditional-formatting",
-      "./config",
-      "./display-format",
-      "./display-format-compiler",
-      "./display-format-parser",
-      "./filters",
-      "./formatting",
-      "./formula",
-      "./merge-model",
-    ],
   },
 ];
 
@@ -1075,6 +1019,9 @@ checkReexportSurfaceRules(reexportSurfaceRules, issues);
 checkExplicitFileImportRules(appUiFacadeRules, issues);
 checkAppStoreAllowlist(issues);
 checkWorkbookRuntimeFeatureBoundaries(issues);
+for (const file of collectSourceFiles(repoPath("packages/workbook-runtime/src"))) {
+  issues.push(...publicationBoundaryIssues(repoRoot, file, fs.readFileSync(file, "utf8")));
+}
 
 if (issues.length > 0) {
   console.error("Package boundary check failed:");

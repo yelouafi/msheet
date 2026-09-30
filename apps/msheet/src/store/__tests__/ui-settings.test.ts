@@ -1,37 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadPersistedDisplayLanguage,
-  loadPersistedShowFormulaBar,
-  loadPersistedShowFormulas,
-  loadPersistedShowHeadings,
   loadPersistedUiSettings,
-  loadPersistedWorksheetViewMode,
   savePersistedDisplayLanguage,
-  savePersistedShowFormulaBar,
-  savePersistedShowFormulas,
-  savePersistedShowHeadings,
-  savePersistedWorksheetViewMode,
+  updatePersistedUiSettings,
 } from "../display-language-persistence";
-import {
-  getShowFormulaBar,
-  resetShowFormulaBar,
-  setShowFormulaBar,
-} from "../../ui/formula-bar-visibility-model";
-import {
-  getShowHeadings,
-  resetShowHeadings,
-} from "../../ui/worksheet-headings-visibility-model";
-import {
-  getShowFormulas,
-  resetShowFormulas,
-} from "../../ui/show-formulas-model";
-import {
-  getWorksheetViewMode,
-  resetWorksheetViewMode,
-  setWorksheetViewMode,
-} from "../../ui/worksheet-view-mode-model";
 
-describe("formula bar UI preference", () => {
+describe("browser UI preference record", () => {
   beforeEach(() => {
     vi.stubGlobal("localStorage", {
       getItem: vi.fn(() => null),
@@ -39,31 +14,25 @@ describe("formula bar UI preference", () => {
       removeItem: vi.fn(),
       clear: vi.fn(),
     });
-    resetShowFormulaBar();
-    resetShowFormulas();
-    resetShowHeadings();
-    resetWorksheetViewMode();
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to visible and normalizes invalid persisted values", () => {
-    expect(loadPersistedShowFormulaBar()).toBe(true);
-    expect(getShowFormulaBar()).toBe(true);
+  it("omits unset and invalid formula-bar preferences and preserves valid values", () => {
+    expect(loadPersistedUiSettings().showFormulaBar).toBeUndefined();
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
       showFormulaBar: "false",
     }));
-    expect(loadPersistedShowFormulaBar()).toBe(true);
+    expect(loadPersistedUiSettings().showFormulaBar).toBeUndefined();
     expect(loadPersistedUiSettings()).toEqual({});
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
       showFormulaBar: false,
     }));
-    expect(resetShowFormulaBar()).toBe(false);
-    expect(getShowFormulaBar()).toBe(false);
+    expect(loadPersistedUiSettings().showFormulaBar).toBe(false);
   });
 
   it("shares the UI settings record without overwriting display language", () => {
@@ -74,8 +43,8 @@ describe("formula bar UI preference", () => {
     });
 
     savePersistedDisplayLanguage("fr");
-    savePersistedShowFormulaBar(false);
-    savePersistedShowFormulas(true);
+    updatePersistedUiSettings({showFormulaBar: false});
+    updatePersistedUiSettings({showFormulas: true});
 
     expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
       displayLanguage: "fr",
@@ -83,8 +52,8 @@ describe("formula bar UI preference", () => {
       showFormulas: true,
     });
     expect(loadPersistedDisplayLanguage()).toBe("fr");
-    expect(loadPersistedShowFormulaBar()).toBe(false);
-    expect(loadPersistedShowFormulas()).toBe(true);
+    expect(loadPersistedUiSettings().showFormulaBar).toBe(false);
+    expect(loadPersistedUiSettings().showFormulas).toBe(true);
 
     savePersistedDisplayLanguage("en");
     expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
@@ -93,7 +62,7 @@ describe("formula bar UI preference", () => {
       showFormulas: true,
     });
 
-    setShowFormulaBar(true);
+    updatePersistedUiSettings({showFormulaBar: true});
     expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
       displayLanguage: "en",
       showFormulaBar: true,
@@ -101,14 +70,13 @@ describe("formula bar UI preference", () => {
     });
   });
 
-  it("defaults worksheet headings to visible and persists them with UI settings", () => {
-    expect(loadPersistedShowHeadings()).toBe(true);
-    expect(getShowHeadings()).toBe(true);
+  it("normalizes worksheet-heading preferences and persists them with UI settings", () => {
+    expect(loadPersistedUiSettings().showHeadings).toBeUndefined();
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
       showHeadings: "false",
     }));
-    expect(loadPersistedShowHeadings()).toBe(true);
+    expect(loadPersistedUiSettings().showHeadings).toBeUndefined();
     expect(loadPersistedUiSettings()).toEqual({});
 
     const values = new Map<string, string>();
@@ -118,43 +86,38 @@ describe("formula bar UI preference", () => {
     });
 
     savePersistedDisplayLanguage("fr");
-    savePersistedShowFormulaBar(false);
-    savePersistedShowHeadings(false);
+    updatePersistedUiSettings({showFormulaBar: false});
+    updatePersistedUiSettings({showHeadings: false});
 
     expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
       displayLanguage: "fr",
       showFormulaBar: false,
       showHeadings: false,
     });
-    expect(resetShowHeadings()).toBe(false);
-    expect(getShowHeadings()).toBe(false);
   });
 
-  it("defaults Show Formulas off and normalizes persisted values", () => {
-    expect(loadPersistedShowFormulas()).toBe(false);
-    expect(getShowFormulas()).toBe(false);
+  it("normalizes persisted Show Formulas values", () => {
+    expect(loadPersistedUiSettings().showFormulas).toBeUndefined();
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
       showFormulas: "true",
     }));
-    expect(loadPersistedShowFormulas()).toBe(false);
+    expect(loadPersistedUiSettings().showFormulas).toBeUndefined();
     expect(loadPersistedUiSettings()).toEqual({});
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
       showFormulas: true,
     }));
-    expect(resetShowFormulas()).toBe(true);
-    expect(getShowFormulas()).toBe(true);
+    expect(loadPersistedUiSettings().showFormulas).toBe(true);
   });
 
-  it("defaults to Normal view and persists only supported page-layout modes", () => {
-    expect(loadPersistedWorksheetViewMode()).toBe("normal");
-    expect(getWorksheetViewMode()).toBe("normal");
+  it("persists only supported page-layout modes", () => {
+    expect(loadPersistedUiSettings().worksheetViewMode).toBeUndefined();
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
       worksheetViewMode: "draft",
     }));
-    expect(loadPersistedWorksheetViewMode()).toBe("normal");
+    expect(loadPersistedUiSettings().worksheetViewMode).toBeUndefined();
     expect(loadPersistedUiSettings()).toEqual({});
 
     const values = new Map<string, string>();
@@ -164,15 +127,13 @@ describe("formula bar UI preference", () => {
     });
 
     savePersistedDisplayLanguage("fr");
-    savePersistedWorksheetViewMode("page-break-preview");
-    expect(resetWorksheetViewMode()).toBe("page-break-preview");
-    expect(getWorksheetViewMode()).toBe("page-break-preview");
+    updatePersistedUiSettings({worksheetViewMode: "page-break-preview"});
     expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
       displayLanguage: "fr",
       worksheetViewMode: "page-break-preview",
     });
 
-    setWorksheetViewMode("page-layout");
-    expect(loadPersistedWorksheetViewMode()).toBe("page-layout");
+    updatePersistedUiSettings({worksheetViewMode: "page-layout"});
+    expect(loadPersistedUiSettings().worksheetViewMode).toBe("page-layout");
   });
 });

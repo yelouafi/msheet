@@ -1,3 +1,5 @@
+import {readRuleFormulaInstances, type WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";
+import {readDefinedNameFormula} from "./read-defined-name-formula";
 import type {WorkbookPreparationScheduler} from "./preparation-scheduler";
 import {createNonBlankCellFilter, type WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";
 import {readPivotSelectedMembers} from "./read-pivot-selected-members";
@@ -99,6 +101,7 @@ export interface WorkbookSnapshot {
   /** Immediate numeric runs above and left; one shared budget for both scans. */
   adjacentNumericRanges(sheetId: string, cell: Readonly<CellCoord>): Readonly<{column: Immutable<CellRange> | null; row: Immutable<CellRange> | null}>;
   dataValidation(sheetId: string, cell: Readonly<CellCoord>): ReturnType<typeof readDataValidation>;
+  ruleFormulaInstances(query: WorkbookRuleFormulaQuery): ReturnType<typeof readRuleFormulaInstances>;
   conditionalFormatFormulaInput(input: string, source?: "authored" | "draft"): ReturnType<typeof readConditionalFormatFormulaInput>;
   conditionalFormatPivotScope(query: ConditionalFormatPivotScopeQuery): ReturnType<typeof readConditionalFormatPivotScope>;
   formulaReferences(sheetId: string, cell: Readonly<CellCoord>, input: string): WorkbookFormulaReferences;
@@ -134,6 +137,9 @@ export interface WorkbookSnapshot {
    * relative names return an explicit unresolved result; no cell evaluation. */
   /** Exact stored name identity, evaluated at this caller on the retained version. */
   definedNameValue(key: string, sheetId: string, cell: Readonly<CellCoord>): WorkbookDefinedNameValue | null;
+  /** Exact formula and its reference worksheet at a caller, without evaluation.
+   * Missing names and static range definitions return null. */
+  definedNameFormula(key: string, sheetId: string, cell: Readonly<CellCoord>): ReturnType<typeof readDefinedNameFormula>;
   staticNamedReference(sheetId: string, name: string, scope?: Immutable<NamedRangeScope>): Immutable<StaticNamedReference>;
   /** Owned object metadata from this version; no renderer geometry is derived. */
   object(objectId: string): WorkbookObjectSnapshot | undefined;
@@ -242,6 +248,9 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     dataValidation(sheetId: string, cell: Readonly<CellCoord>) {
       validateCoordinate(sheetId, cell);
       return readDataValidation(state, sheetId, cell, registry, limits, createCalculationBudget(limits));
+    },
+    ruleFormulaInstances(query: WorkbookRuleFormulaQuery) {
+      return readRuleFormulaInstances(state, query, registry, createCalculationBudget(limits));
     },
     conditionalFormatFormulaInput(input: string, source?: "authored" | "draft") {
       return readConditionalFormatFormulaInput(state, input, registry, createCalculationBudget(limits), source);
@@ -392,6 +401,10 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     definedNameValue(key: string, sheetId: string, cell: Readonly<CellCoord>) {
       validateCoordinate(sheetId, cell);
       return readDefinedNameValue(state, key, sheetId, cell, registry, limits, createCalculationBudget(limits));
+    },
+    definedNameFormula(key: string, sheetId: string, cell: Readonly<CellCoord>) {
+      validateCoordinate(sheetId, cell);
+      return readDefinedNameFormula(state, key, sheetId, cell, registry, createCalculationBudget(limits));
     },
     staticNamedReference(sheetId: string, name: string, scope?: Immutable<NamedRangeScope>) {
       return resolveStaticNamedReference(state.document.namedRanges, state.document.sheets, sheetId, name, createCalculationBudget(limits), undefined, null, scope);

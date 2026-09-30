@@ -21,7 +21,6 @@
     "@msheet/formula": "1.0.0",
     "@msheet/formula-language": "1.0.0",
     "@msheet/pivot": "1.0.0",
-    "@msheet/workbook": "1.0.0",
     "@msheet/workbook-runtime": "1.0.0"
   },
   "devDependencies": {

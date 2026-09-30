@@ -17,15 +17,13 @@
   "dependencies": {
     "@msheet/core": "1.0.0",
     "@msheet/workbook-runtime": "1.0.0",
-    "@msheet/workbook-io": "1.0.0",
-    "@msheet/formula": "1.0.0",
-    "@msheet/pivot": "1.0.0"
+    "@msheet/workbook-io": "1.0.0"
   },
   "devDependencies": {
     "@msheet/formula-language": "1.0.0",
     "@msheet/formula-packs-full-preset": "1.0.0",
     "typescript": "^6.0.2",
     "vitest": "^4.1.3",
-    "@msheet/workbook": "1.0.0"
+    "@msheet/pivot": "1.0.0"
   }
 }

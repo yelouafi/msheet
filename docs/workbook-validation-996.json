@@ -1,0 +1,447 @@
+{
+  "increment": 996,
+  "recordedAt": "2026-09-29T21:17:54.815187+00:00",
+  "status": "All 37 workspace suites and compiled-browser release checks passed across recorded runs. Initial default-concurrency npm test was interrupted after reported runtime failures; this is not a clean default npm test pass. Goal remains active.",
+  "sourceBefore": {
+    "head": "6bf8e4fa23f2318830b0479da88debada41111f1",
+    "digest": "017dda1978cf20beb23fcc01e12918ed8c946bd53a8ed6da2564fd71fa119270",
+    "fileCount": 3630
+  },
+  "sourceStages": {
+    "after-first-run": {
+      "head": "6bf8e4fa23f2318830b0479da88debada41111f1",
+      "digest": "017dda1978cf20beb23fcc01e12918ed8c946bd53a8ed6da2564fd71fa119270",
+      "fileCount": 3630
+    },
+    "after-workspaces": {
+      "head": "6bf8e4fa23f2318830b0479da88debada41111f1",
+      "digest": "017dda1978cf20beb23fcc01e12918ed8c946bd53a8ed6da2564fd71fa119270",
+      "fileCount": 3630
+    },
+    "after-browser": {
+      "head": "6bf8e4fa23f2318830b0479da88debada41111f1",
+      "digest": "017dda1978cf20beb23fcc01e12918ed8c946bd53a8ed6da2564fd71fa119270",
+      "fileCount": 3630
+    }
+  },
+  "builds": {
+    "count": 37,
+    "result": "passed in initial npm test before test phase"
+  },
+  "rootChecks": "passed in initial npm test before test phase",
+  "initialAttempt": {
+    "command": "PATH=/Users/yelouafi/.nvm/versions/node/v24.13.1/bin:$PATH npm test",
+    "exitCode": 130,
+    "disposition": "Interrupted the verified Vitest process after reported failures and rising machine load; completed first 12 workspace suites retained.",
+    "reportedFailingFiles": [
+      "src/__tests__/array-projection-recovery-legacy-parity.test.ts",
+      "src/__tests__/calculation.test.ts",
+      "src/__tests__/cell-shift-projection.test.ts",
+      "src/__tests__/construction-merges-legacy-parity.test.ts",
+      "src/__tests__/count-confidence-ets-legacy-parity.test.ts",
+      "src/__tests__/formula-move-scale.test.ts",
+      "src/__tests__/lifted-binary-math-legacy-parity.test.ts",
+      "src/__tests__/lifted-depreciation-tvm-legacy-parity.test.ts",
+      "src/__tests__/lifted-discrete-date-legacy-parity.test.ts",
+      "src/__tests__/lifted-financial-legacy-parity.test.ts",
+      "src/__tests__/lifted-lookup-legacy-parity.test.ts",
+      "src/__tests__/lifted-significance-legacy-parity.test.ts",
+      "src/__tests__/lifted-statistical-number-legacy-parity.test.ts",
+      "src/__tests__/lifted-trig-text-legacy-parity.test.ts",
+      "src/__tests__/pivot-cycle-recovery-legacy-parity.test.ts",
+      "src/__tests__/table-resize-sequences.test.ts"
+    ]
+  },
+  "failureRecheck": {
+    "maxWorkers": 1,
+    "files": 16,
+    "tests": 54,
+    "exitCode": 0,
+    "note": "No source edits or timeout/budget changes."
+  },
+  "remainingCommands": [
+    {
+      "command": "npm --workspace @msheet/workbook-runtime run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/workbook-io run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/msheet-format run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/workbook-xlsx run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/session run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/interaction run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-aggregates run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-array run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-array-reducers run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-conversion run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-database run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-date run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-engineering run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-financial run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-formatting run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-information run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-logical run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-lookup run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-math run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-matrix-algebra run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-reference run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-statistics run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-pack-text run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/formula-packs-full-preset run test",
+      "maxWorkers": 2,
+      "exitCode": 0
+    },
+    {
+      "command": "npm --workspace @msheet/app run test",
+      "maxWorkers": 1,
+      "exitCode": 0
+    }
+  ],
+  "workspaces": {
+    "count": 37,
+    "tests": 11742,
+    "files": 1782,
+    "results": [
+      {
+        "workspace": "@msheet/core",
+        "tests": 131,
+        "files": 28,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/charts",
+        "tests": 59,
+        "files": 5,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/grid-layout",
+        "tests": 13,
+        "files": 4,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/renderer",
+        "tests": 397,
+        "files": 89,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/conditional-formatting",
+        "tests": 59,
+        "files": 4,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/formula",
+        "tests": 224,
+        "files": 18,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/formula-language",
+        "tests": 139,
+        "files": 16,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/data-validation",
+        "tests": 6,
+        "files": 2,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/ooxml",
+        "tests": 125,
+        "files": 8,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/xlsx",
+        "tests": 128,
+        "files": 8,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/pivot",
+        "tests": 153,
+        "files": 21,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/workbook",
+        "tests": 1120,
+        "files": 58,
+        "log": ".tmp/acceptance996-workspaces.log"
+      },
+      {
+        "workspace": "@msheet/workbook-runtime",
+        "tests": 3893,
+        "files": 806,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/workbook-io",
+        "tests": 1,
+        "files": 1,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/msheet-format",
+        "tests": 93,
+        "files": 28,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/workbook-xlsx",
+        "tests": 171,
+        "files": 31,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/session",
+        "tests": 1836,
+        "files": 413,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/interaction",
+        "tests": 96,
+        "files": 15,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-aggregates",
+        "tests": 229,
+        "files": 4,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-array",
+        "tests": 106,
+        "files": 5,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-array-reducers",
+        "tests": 10,
+        "files": 2,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-conversion",
+        "tests": 125,
+        "files": 4,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-database",
+        "tests": 34,
+        "files": 2,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-date",
+        "tests": 109,
+        "files": 3,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-engineering",
+        "tests": 116,
+        "files": 6,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-financial",
+        "tests": 203,
+        "files": 10,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-formatting",
+        "tests": 12,
+        "files": 3,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-information",
+        "tests": 78,
+        "files": 2,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-logical",
+        "tests": 80,
+        "files": 2,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-lookup",
+        "tests": 53,
+        "files": 3,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-math",
+        "tests": 373,
+        "files": 9,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-matrix-algebra",
+        "tests": 7,
+        "files": 2,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-reference",
+        "tests": 76,
+        "files": 4,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-statistics",
+        "tests": 274,
+        "files": 10,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-pack-text",
+        "tests": 197,
+        "files": 3,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/formula-packs-full-preset",
+        "tests": 22,
+        "files": 2,
+        "log": ".tmp/acceptance996-remaining.log"
+      },
+      {
+        "workspace": "@msheet/app",
+        "tests": 994,
+        "files": 151,
+        "log": ".tmp/acceptance996-remaining.log"
+      }
+    ]
+  },
+  "browser": {
+    "command": "for test_file in tests/webview/runtime-release*.test.ts; do /Users/yelouafi/.bun/bin/bun test \"$test_file\" || exit 1; done",
+    "cwd": "apps/msheet",
+    "exitCode": 0,
+    "groups": 12,
+    "tests": 194,
+    "assertions": 3055,
+    "failures": 0,
+    "retries": 0
+  },
+  "logs": [
+    {
+      "path": ".tmp/acceptance996-workspaces.log",
+      "sha256": "13f729b61237fa24cff3226cf2f6c7cddd120f7786ea6c32dd28f843be47fc98"
+    },
+    {
+      "path": ".tmp/acceptance996-failure-recheck.log",
+      "sha256": "fb241e9c596afcdb621040221dff43d29b5b830575583cf768507eae82cf9740"
+    },
+    {
+      "path": ".tmp/acceptance996-remaining.log",
+      "sha256": "3abe8c585afb933fe81e296b30b2ab900ba352474063d78c290f5daf512755c6"
+    },
+    {
+      "path": ".tmp/acceptance996-browser.log",
+      "sha256": "19377a6083ef14e4010314b85870d777790e2cf0391f8f4fa8f2993b64ec2cea"
+    }
+  ],
+  "remaining": "Legacy workbook consumers/API retirement, nested adapter/dynamic-reference and architecture/product audit. Performance optimization remains deferred with unchanged targets."
+}

@@ -1,6 +1,6 @@
 import {createWorkbookObjectResizeHandles} from "./workbook-object-resize-handles";
 import {resolveGridSheetObjectDragPreviewRect, type GridSheetObjectDragPreview} from "./sheet-object-drag-view-model";
-import {createGridSheetObjectAnchorFromSheetRect} from "./sheet-object-overlay-view-model";
+import {createGridSheetObjectAnchorFromSheetRect} from "./sheet-object-anchor";
 import type {createWorkbookGridFrame} from "./workbook-grid-frame";
 export function resolveWorkbookObjectDrag(frame: ReturnType<typeof createWorkbookGridFrame>, object: {
   rect: {left: number; top: number}; sheetRect: {left: number; top: number; width: number; height: number};
