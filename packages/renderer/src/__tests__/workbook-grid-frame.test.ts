@@ -2,6 +2,28 @@ import { expect, it } from "vitest";
 import { createWorkbookSession } from "@msheet/session";
 import { createWorkbookGridFrame } from "../workbook-grid-frame";
 const sheetId = "sheet-1", viewport = {width: 600, height: 300, scrollLeft: 0, scrollTop: 0};
+it("reuses foreground content across selection and invalidates editing, display, layout and revisions", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    await session.pasteText("=1+2");
+    const first = createWorkbookGridFrame(session.snapshot(), viewport);
+    await session.selectCell(sheetId, {row: 1, col: 1});
+    const selected = createWorkbookGridFrame(session.snapshot(), viewport);
+    expect(selected.foregroundCacheKey).toBe(first.foregroundCacheKey);
+    expect(selected.frame.cellPanes[0].cells[0]).toBe(first.frame.cellPanes[0].cells[0]);
+    session.beginEdit();
+    expect(createWorkbookGridFrame(session.snapshot(), viewport).foregroundCacheKey).not.toBe(first.foregroundCacheKey);
+    session.cancelEdit();
+    expect(createWorkbookGridFrame(session.snapshot(), viewport).foregroundCacheKey).toBe(first.foregroundCacheKey);
+    expect(createWorkbookGridFrame(session.snapshot(), viewport, {showFormulas: true}).foregroundCacheKey).not.toBe(first.foregroundCacheKey);
+    expect(createWorkbookGridFrame(session.snapshot(), viewport, {zoom: 2}).foregroundCacheKey).not.toBe(first.foregroundCacheKey);
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "=4+5"}]});
+    const edited = createWorkbookGridFrame(session.snapshot(), viewport);
+    expect(edited.foregroundCacheKey).not.toBe(first.foregroundCacheKey);
+    expect(edited.frame.cellPanes[0].cells[0].displayValue).toBe("9");
+    expect(first.frame.cellPanes[0].cells[0].displayValue).toBe("3");
+  } finally {session.dispose();}
+});
 it("renders split chart drafts as separate dashed outlines and suppresses the selection overlay", async () => {
   const session = createWorkbookSession({rows: 30, cols: 10}, () => {});
   await session.execute({kind: "chart.create", definition: {sheetId, name: "Chart", zIndex: 0,

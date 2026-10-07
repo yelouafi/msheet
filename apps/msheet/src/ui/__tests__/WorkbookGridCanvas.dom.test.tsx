@@ -22,6 +22,14 @@ it("paints captured replacement frames and resizes backing pixels across updates
   expect(canvas.width).toBe(1000); expect(canvas.height).toBe(500);
   expect(fillText.mock.calls.some(call => call[0] === "first")).toBe(true);
   fillText.mockClear();
+  await session.selectCell("sheet-1", {row: 1, col: 1});
+  const navigated = createWorkbookGridFrame(session.snapshot(), viewport);
+  rerender(<StrictMode><WorkbookGridCanvas model={navigated} pixelRatio={2} /></StrictMode>);
+  expect(fillText.mock.calls.some(call => call[0] === "first")).toBe(false);
+  rerender(<StrictMode><WorkbookGridCanvas model={navigated} pixelRatio={2} paintCacheKey="fonts-loaded" /></StrictMode>);
+  expect(fillText.mock.calls.some(call => call[0] === "first")).toBe(true);
+  fillText.mockClear();
+  await session.selectCell("sheet-1", {row: 0, col: 0});
   await session.pasteText("second");
   const second = createWorkbookGridFrame(session.snapshot(), {...viewport, width: 600});
   rerender(<StrictMode><WorkbookGridCanvas model={second} pixelRatio={1} /></StrictMode>);

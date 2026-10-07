@@ -11,7 +11,7 @@ export interface CellInputWrite { readonly row: number; readonly col: number; re
 
 /** Authored-cell preparation only. The dispatcher must derive calculation from
  * the returned actual changes before publication. No workbook is accessible. */
-export function* planCellInputs(
+function* planCellInputEditor(
   cells: CellStore<AuthoredCell>,
   writes: readonly CellInputWrite[],
   settings: Immutable<WorkbookSettings>,
@@ -19,7 +19,7 @@ export function* planCellInputs(
 ) {
   const entries = ownData(writes);
   const editor = new CellEditor<AuthoredCell>(cells);
-  const unformattedInputs = new Map<string, Immutable<AuthoredCell>>();
+  const unformattedInputs = new Map<string, Map<string, Immutable<AuthoredCell>>>();
   let workSinceCheckpoint = 0;
   let requiredRows = 0;
   let requiredCols = 0;
@@ -42,10 +42,16 @@ export function* planCellInputs(
       editor.delete(entry.row, entry.col);
       continue;
     }
-    const options = {...settings, numericBackend: readEnvironmentNumeric(functionRegistry), formulaMode: entry.formulaMode, format: previous.present ? previous.value.format : undefined, functionRegistry};
-    const cacheKey = `${entry.interpretation ?? "auto"}\0${entry.formulaMode ?? "user"}\0${entry.input}`;
-    let parsedCell = options.format === undefined ? unformattedInputs.get(cacheKey) : undefined;
+    const format = previous.present ? previous.value.format : undefined;
+    let cache: Map<string, Immutable<AuthoredCell>> | undefined;
+    if (format === undefined) {
+      const policy = `${entry.interpretation ?? "auto"}:${entry.formulaMode ?? "user"}`;
+      cache = unformattedInputs.get(policy);
+      if (!cache) {cache = new Map(); unformattedInputs.set(policy, cache);}
+    }
+    let parsedCell = cache?.get(entry.input);
     if (!parsedCell) {
+      const options = {...settings, numericBackend: readEnvironmentNumeric(functionRegistry), formulaMode: entry.formulaMode, format, functionRegistry};
       const parsed = entry.interpretation === "text" && entry.input !== ""
         ? {input: entry.input.startsWith("'") || isFormulaInput(entry.input)
             || createCellDataFromInput(entry.input, options).source?.kind !== "text" ? `'${entry.input}` : entry.input,
@@ -58,7 +64,7 @@ export function* planCellInputs(
         : {kind: "literal", input: parsed.input, value: storeValue(parsed.value),
             ...(parsed.source ? {source: parsed.source} : {})};
       parsedCell = ownData({content, ...(parsed.format ? {format: parsed.format} : {})});
-      if (options.format === undefined) unformattedInputs.set(cacheKey, parsedCell);
+      cache?.set(entry.input, parsedCell);
     }
     // Share only owned, coordinate-independent parsed data. Destination metadata
     // stays separate, and an inferred format removed by parsing must stay removed.
@@ -77,7 +83,17 @@ export function* planCellInputs(
     editor.set(entry.row, entry.col, original.present && equalData(original.value, owned)
       ? original.value : owned);
   }
-  return Object.freeze({ ...(yield* editor.planFinish()), requiredRows, requiredCols });
+  return {editor, requiredRows, requiredCols};
+}
+
+export function* planCellInputs(...args: Parameters<typeof planCellInputEditor>) {
+  const {editor, requiredRows, requiredCols} = yield* planCellInputEditor(...args);
+  return Object.freeze({...(yield* editor.planFinish()), requiredRows, requiredCols});
+}
+
+export function* planCellInputProjection(...args: Parameters<typeof planCellInputEditor>) {
+  const {editor, requiredRows, requiredCols} = yield* planCellInputEditor(...args);
+  return {...(yield* editor.planFinishProjection()), requiredRows, requiredCols};
 }
 
 /** Synchronous hosts consume the same preparation without scheduling pauses. */

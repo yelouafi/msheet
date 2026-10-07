@@ -34,7 +34,8 @@ test("replacement search, navigation and settings survive real browser focus and
     await input('[role="dialog"] input[type="text"]', "C4");
     await button("OK", "document.querySelector('[role=dialog]')");
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C4'`, "true");
-    await button("Settings");
+    if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full' && document.querySelector('[data-testid="workbook-command-toolbar-more"]').getAttribute('aria-expanded') !== 'true'`)) await view.click('[data-testid="workbook-command-toolbar-more"]');
+    await view.click('button[aria-label="Settings"]');
     await waitForExpression(view, `document.activeElement?.tagName === 'SELECT' && !!document.querySelector('[role=dialog]')`, "true");
     await view.evaluate(`(() => {const selects = document.querySelectorAll('[role="dialog"] select'); selects[0].value = 'fr-FR'; selects[0].dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await view.evaluate(`(() => {const select = document.querySelectorAll('[role="dialog"] select')[1]; select.value = 'fr'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
@@ -54,7 +55,8 @@ test("settings remain reachable in a short narrow window", async () => {
   try {
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Settings').click()`);
+    if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full' && document.querySelector('[data-testid="workbook-command-toolbar-more"]').getAttribute('aria-expanded') !== 'true'`)) await view.click('[data-testid="workbook-command-toolbar-more"]');
+    await view.click('button[aria-label="Settings"]');
     await waitForExpression(view, `(() => {const dialog = document.querySelector('[role=dialog]'); if (!dialog) return false; const rect = dialog.getBoundingClientRect(); return rect.top >= 15 && rect.bottom <= innerHeight - 15 && dialog.scrollHeight > dialog.clientHeight;})()`, "true");
     await view.evaluate(`(() => {const dialog = document.querySelector('[role=dialog]'); dialog.scrollTop = dialog.scrollHeight;})()`);
     await waitForExpression(view, `(() => {const button = document.querySelector('[role=dialog] button.bg-blue-600'); const rect = button.getBoundingClientRect(); return rect.top >= 0 && rect.bottom <= innerHeight;})()`, "true");

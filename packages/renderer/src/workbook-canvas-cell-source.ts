@@ -12,6 +12,21 @@ export interface WorkbookCanvasCellSourceOptions {
   readonly showFormulas?: boolean;
 }
 
+const scopes = new WeakMap<WorkbookSessionSnapshot["workbook"], Map<string, object>>();
+
+function canvasContentScope(snapshot: WorkbookSessionSnapshot, sheetId: string, scale: number, showFormulas: boolean) {
+  let variants = scopes.get(snapshot.workbook);
+  if (!variants) {variants = new Map(); scopes.set(snapshot.workbook, variants);}
+  const editing = snapshot.editing?.sheetId === sheetId ? snapshot.editing.cell : null;
+  const key = JSON.stringify([sheetId, scale, showFormulas, editing?.row, editing?.col]);
+  let scope = variants.get(key);
+  if (!scope) {
+    if (variants.size >= 64) variants.clear();
+    scope = {}; variants.set(key, scope);
+  }
+  return scope;
+}
+
 export function buildWorkbookCanvasCells(snapshot: WorkbookSessionSnapshot, layout: GridLayoutMetrics, window: GridWindow, options: WorkbookCanvasCellSourceOptions = {}) {
   const sheetId = options.sheetId ?? snapshot.activeSheetId;
   return buildCanvasCellModelsForWindow({...createWorkbookCanvasCellSource(snapshot, layout, options), layout, window,
@@ -34,7 +49,8 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
   };
   const displayText = (model: WorkbookCellReadModel) => model.isEditing || model.hidden || model.checkbox && model.checkbox.state !== "invalid" ? ""
     : showFormulas && /^[=+]/.test(model.cell?.input.trimStart() ?? "") ? model.cell!.input : model.display.text;
-  return createCanvasCellSourceProvider({layout, scale, cacheScope: cache, renderKey: snapshot,
+  const scope = canvasContentScope(snapshot, sheetId, scale, showFormulas);
+  return createCanvasCellSourceProvider({layout, scale, cacheScope: scope, renderKey: scope,
     reader: {
       createReadContext: () => undefined,
       getCellReadModel: (row, col) => cache.get(`${row}:${col}`) ?? retain(getWorkbookCellReadModel(snapshot, {row, col}, sheetId)),

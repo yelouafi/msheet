@@ -1,4 +1,6 @@
-import {captureWorkbookDocument} from "@msheet/workbook-runtime";
+import {captureWorkbookDocument, isCommittedWorkbookDocument, captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
+import {validateWorkbookDocument} from "@msheet/workbook-runtime/validation";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import type {RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 
 import {planNativeExportTransfer} from "./native-export-transfer";
@@ -11,6 +13,7 @@ export function createNativeWorkbookExporter(
   createWorker: () => Worker = () => new Worker(new URL("./native-export.worker.ts", import.meta.url),
     {type: "module", name: "msheet-native-export"})) {
   let worker: Worker | undefined, disposed = false, sequence = 0;
+  let capturedFormulaFunctionPacks: ReturnType<typeof captureWorkbookFormulaFunctionPacks> | undefined;
   const pending = new Map<number, (bytes?: Uint8Array, error?: unknown) => void>();
   const reset = (error: unknown) => {
     if (worker) {
@@ -42,7 +45,13 @@ export function createNativeWorkbookExporter(
       if (disposed) return Promise.reject(new Error("Native export worker is disposed."));
       return new Promise((resolve, reject) => {
         try {
-          const captured = captureWorkbookDocument(document);
+          let captured = captureWorkbookDocument(document);
+          if (!isCommittedWorkbookDocument(captured)) {
+            capturedFormulaFunctionPacks ??= captureWorkbookFormulaFunctionPacks(FORMULA_FUNCTION_PACKS);
+            const validated = validateWorkbookDocument(captured, {capturedFormulaFunctionPacks});
+            if (validated.status !== "validated") throw new Error(validated.message);
+            captured = validated.document;
+          }
           const current = worker ?? start(), id = ++sequence;
           const timer = setTimeout(() => reset(new Error("Native export worker timed out.")), 60_000);
           pending.set(id, (bytes, error) => {
@@ -60,7 +69,7 @@ export function createNativeWorkbookExporter(
             } catch (error) {if (worker === current && pending.has(id)) reset(error);}
           };
           void send();
-        } catch (error) {reset(error); reject(error);}
+        } catch (error) {reject(error);}
       });
     },
     dispose() {if (disposed) return; disposed = true; reset(new Error("Native export worker is disposed."));},

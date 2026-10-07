@@ -84,7 +84,7 @@ async function probe(view: Bun.WebView, kind: InteractionSample["kind"], index: 
     } else {
       const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]'), rect = canvas.getBoundingClientRect();
       const target = ${index % 4 === 1 ? 2 : 4};
-      const options = {bubbles: true, cancelable: true, pointerId: 17, pointerType: 'mouse', button: 0,
+      const options = {bubbles: true, cancelable: true, pointerId: 17, pointerType: 'mouse', isPrimary: true, button: 0,
         clientX: rect.left + 50 + target * 100 + 50, clientY: rect.top + 24 + target * 24 + 12};
       event = new PointerEvent('pointerdown', {...options, buttons: 1}); canvas.dispatchEvent(event);
       root.dispatchEvent(new PointerEvent('pointerup', {...options, buttons: 0}));

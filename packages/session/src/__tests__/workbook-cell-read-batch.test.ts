@@ -57,3 +57,24 @@ it("carries the same checkbox semantics through merged individual and batch read
   expect(batch[0].checkbox).toEqual(single.checkbox);
   session.dispose();
 });
+
+it("reuses content across navigation and editing while updating decorations and invalidating edits", async () => {
+  const session = createWorkbookSession({rows: 4, cols: 4}, () => {});
+  try {
+    await session.pasteText("first\tsecond");
+    const bounds = {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}};
+    const before = getWorkbookCellReadModels(session.snapshot(), bounds);
+    await session.selectCell(sheetId, {row: 0, col: 1});
+    const navigated = getWorkbookCellReadModels(session.snapshot(), bounds);
+    expect(navigated[0].cell).toBe(before[0].cell);
+    expect(navigated[0].display).toBe(before[0].display);
+    expect(navigated[0].isActive).toBe(false);
+    expect(navigated[1].isActive).toBe(true);
+    session.beginEdit();
+    expect(getWorkbookCellReadModels(session.snapshot(), bounds)[1].isEditing).toBe(true);
+    session.cancelEdit();
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "updated"}]});
+    expect(getWorkbookCellReadModels(session.snapshot(), bounds)[0].display.text).toBe("updated");
+    expect(before[0].display.text).toBe("first");
+  } finally {session.dispose();}
+});

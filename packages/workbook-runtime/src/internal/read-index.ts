@@ -10,6 +10,8 @@ export interface ReadIndexNode {
   readonly entry: ReadIndexEntry;
   readonly height: number;
   readonly maximumBottom: number;
+  readonly minimumLeft: number;
+  readonly maximumRight: number;
   readonly left: ReadIndexTree;
   readonly right: ReadIndexTree;
 }
@@ -23,7 +25,9 @@ function compare(a: ReadIndexEntry, b: ReadIndexEntry): number {
 }
 function node(entry: ReadIndexEntry, left: ReadIndexTree, right: ReadIndexTree): Immutable<ReadIndexNode> {
   return ownData({ entry, left, right, height: 1 + Math.max(height(left), height(right)),
-    maximumBottom: Math.max(entry.bottom, left?.maximumBottom ?? -Infinity, right?.maximumBottom ?? -Infinity) });
+    maximumBottom: Math.max(entry.bottom, left?.maximumBottom ?? -Infinity, right?.maximumBottom ?? -Infinity),
+    minimumLeft: Math.min(entry.left, left?.minimumLeft ?? Infinity, right?.minimumLeft ?? Infinity),
+    maximumRight: Math.max(entry.right, left?.maximumRight ?? -Infinity, right?.maximumRight ?? -Infinity) });
 }
 function rotateLeft(root: Immutable<ReadIndexNode>): Immutable<ReadIndexNode> {
   const right = root.right!;
@@ -73,11 +77,12 @@ export function removeRead(root: ReadIndexTree, entry: ReadIndexEntry): ReadInde
   while (successor.left) successor = successor.left;
   return balance(node(successor.entry, root.left, removeRead(root.right, successor.entry)));
 }
-export function* intersectingReads(root: ReadIndexTree, range: CalculationRangeRead): Generator<ReadIndexEntry> {
+export function* intersectingReads(root: ReadIndexTree, range: CalculationRangeRead, onVisit?: () => void): Generator<ReadIndexEntry> {
   const stack = root ? [root] : [];
   while (stack.length) {
     const current = stack.pop()!;
-    if (current.maximumBottom < range.top) continue;
+    onVisit?.();
+    if (current.maximumBottom < range.top || current.minimumLeft > range.right || current.maximumRight < range.left) continue;
     if (current.left) stack.push(current.left);
     if (current.entry.top > range.bottom) continue;
     const entry = current.entry;

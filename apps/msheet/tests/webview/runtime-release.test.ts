@@ -55,7 +55,12 @@ beforeAll(async () => {
   server = Bun.serve({hostname: "127.0.0.1", port: 0, async fetch(request) {
     const path = new URL(request.url).pathname;
     requests.push(path);
-    if (path === "/") return new Response(html, {headers: {"content-type": "text/html"}});
+    if (path === "/") {
+      const temporalProbe = `<script>window.__temporalText = []; const temporalFillText = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function(...args) {window.__temporalText.push(String(args[0])); return temporalFillText.apply(this, args);};</script>`;
+      return new Response(new URL(request.url).searchParams.has("temporalTextProbe") ? html.replace("<head>", "<head>" + temporalProbe) : html,
+        {headers: {"content-type": "text/html"}});
+    }
     if (path === "/fixtures/row-reflow.woff") {
       await Bun.sleep(75); // Exercise a real asynchronous FontFaceSet completion.
       return new Response(Bun.file(resolve(import.meta.dir, "fixtures/row-reflow.woff")), {headers: {"content-type": "font/woff"}});
@@ -100,11 +105,11 @@ test("compiled app pastes external quoted text with formulas and exact saved his
     expect(snapshot.cell("sheet-1", {row: 1, col: 2})?.value).toEqual({kind: "number", value: 10});
     expect(snapshot.cell("sheet-1", {row: 2, col: 2})?.value).toEqual({kind: "number", value: 8});
   } finally {loaded.runtime.dispose();}
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
   await settled("");
   const undone = await savedDocument();
   expect(undone.sheets["sheet-1"].cells).toEqual([]);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
   await settled("Label");
   expect(await savedDocument()).toEqual(after);
   await view.navigate(origin);
@@ -237,7 +242,7 @@ test("compiled command finder dispatches session edits, split controls and host 
   await view.click('[role="dialog"] input[value="entireRow"]');
   await view.evaluate(`document.querySelector('form[role="dialog"]').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
   await wait(view, `!document.querySelector('[role="dialog"]') && document.querySelector('[aria-label^="Bold"]')?.getAttribute('aria-pressed') === 'false'`);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
   await wait(view, `document.querySelector('[aria-label^="Bold"]')?.getAttribute('aria-pressed') === 'true'`);
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
     grid.dispatchEvent(new KeyboardEvent('keydown', {key: '=', code: 'Equal', altKey: true, bubbles: true, cancelable: true}));})()`);
@@ -263,7 +268,7 @@ test("compiled command finder dispatches session edits, split controls and host 
       {bubbles:true,cancelable:true,pointerId:10,pointerType:"mouse",isPrimary:true,button:0,buttons:type === "pointerup" ? 0 : 1,clientX:rect.left+300,clientY:rect.top+84}));})()`);
   await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C3'`);
   expect(await view.evaluate(`document.querySelector('[aria-label^="Bold"]')?.getAttribute('aria-pressed')`)).toBe("true");
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
   await wait(view, `document.querySelector('[aria-label^="Bold"]')?.getAttribute('aria-pressed') === 'false'`);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-format-painter"]')?.getAttribute('aria-pressed')`)).toBe("false");
 }, 35_000);
@@ -437,9 +442,9 @@ test("compiled default app previews Text to Columns and preserves overwrite undo
   await view.click('[data-testid="text-to-columns-allow-overwrite"]');
   await view.click('[data-testid="text-to-columns-apply"]');
   await wait(view, `!document.querySelector('[data-testid="text-to-columns-dialog"]') && document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Tea'`);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Tea,12'`);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Tea'`);
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'B1');
@@ -465,6 +470,7 @@ test("compiled default app imports and exports CSV/TSV and cancels a file read o
   const exportText = async (kind: "csv" | "tsv", count: number) => {
     await wait(view, `document.querySelector('[data-testid="delimited-text-menu-button"]')?.disabled === false`);
     await clickToolbarControl(view, '[data-testid="delimited-text-menu-button"]');
+    await view.evaluate(`document.querySelector('[data-testid="delimited-text-export-${kind}"]').scrollIntoView({block: 'nearest'})`);
     await view.click(`[data-testid="delimited-text-export-${kind}"]`);
     await wait(view, `window.__textDownloads.length === ${count}`);
   };
@@ -778,14 +784,14 @@ test("compiled application menus navigate by keyboard and insert rows with undo"
   await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true}))`);
   await wait(view, `document.activeElement?.getAttribute('data-command-id') === 'undo'`);
   await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
-  await wait(view, `document.activeElement?.textContent === 'Edit' && !document.querySelector('[role="menu"]')`);
+  await wait(view, `document.activeElement?.textContent === 'Edit' && !document.querySelector('[role="menu"]:not([hidden])')`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menubar"] > div > button')).find(button => button.textContent === 'Insert').click()`);
   await wait(view, `!!document.querySelector('[data-testid="app-menu-submenu-insert-rows"]')`);
   await view.evaluate(`document.querySelector('[data-testid="app-menu-submenu-insert-rows"]').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}))`);
   await wait(view, `document.activeElement?.getAttribute('data-command-id') === 'insert-rows-above'`);
   await Bun.write(resolve(artifacts, "workbook-app-menu-browser.png"), await view.screenshot({format: "png"}));
   await view.evaluate(`document.activeElement.click()`);
-  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && !document.querySelector('[role="menu"]')`);
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && !document.querySelector('[role="menu"]:not([hidden])')`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menubar"] > div > button')).find(button => button.textContent === 'Edit').click()`);
   await wait(view, `!!document.querySelector('[data-command-id="undo"]')`);
   await view.evaluate(`document.querySelector('[data-command-id="undo"]').click()`);
@@ -799,14 +805,14 @@ test("compiled toolbars traverse visible controls without taking input navigatio
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   await view.evaluate(`(() => {const first = document.querySelector('[data-testid="workbook-command-finder-open"]'); first.focus();
     first.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}));})()`);
-  expect(await view.evaluate(`document.activeElement.getAttribute('aria-label')`)).toBe("More tools");
+  expect(await view.evaluate(`document.activeElement.getAttribute('aria-label')`)).toBe("Copy");
   await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Home', bubbles:true}))`);
-  expect(await view.evaluate(`document.activeElement.getAttribute('data-testid')`)).toBe("workbook-command-finder-open");
+  expect(await view.evaluate(`document.activeElement.getAttribute('aria-label')`)).toBe("Copy");
   await view.evaluate(`(() => {const bold = document.querySelector('[data-testid="workbook-formatting-toolbar"] button[aria-label="Bold (Ctrl+B)"]'); bold.focus();
     bold.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}));})()`);
   expect(await view.evaluate(`document.activeElement.getAttribute('aria-label')`)).toBe("Italic (Ctrl+I)");
-  await revealToolbarControl(view, 'select[aria-label="Text wrapping"]');
-  expect(await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Text wrapping"]'); select.focus();
+  await revealToolbarControl(view, 'select[aria-label="Font family"]');
+  expect(await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Font family"]'); select.focus();
     const allowed = select.dispatchEvent(new KeyboardEvent('keydown', {key:'Home', bubbles:true, cancelable:true}));
     return allowed && document.activeElement === select;})()`)).toBe(true);
 }, 35_000);
@@ -917,7 +923,7 @@ test("compiled sheet context commands target inactive tabs and show accessible m
     await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.trim() === ${JSON.stringify(label)}).click()`);
   };
   await view.click(source, {button: "right"});
-  await wait(view, `!!document.querySelector('[role="menu"]')`);
+  await wait(view, `!!document.querySelector('[role="menu"]:not([hidden])')`);
   expect(await view.evaluate(`document.querySelector('[role="tab"][aria-selected="true"]').textContent`)).toBe("Sheet2");
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.includes('Rename sheet')).click()`);
   await wait(view, `document.activeElement?.getAttribute('aria-label') === 'Rename sheet'`);
@@ -927,7 +933,7 @@ test("compiled sheet context commands target inactive tabs and show accessible m
   expect(await view.evaluate(`document.querySelector('[role="tab"][aria-selected="true"]').textContent`)).toBe("Sheet2");
   await view.resize(360, 760);
   await view.click(source, {button: "right"});
-  await wait(view, `!!document.querySelector('[role="menu"]')`);
+  await wait(view, `!!document.querySelector('[role="menu"]:not([hidden])')`);
   await Bun.write(resolve(artifacts, "workbook-sheet-menu-mobile-browser.png"), await view.screenshot({format: "png"}));
   await menuItem("Tab color…");
   await wait(view, `document.activeElement?.getAttribute('aria-label') === 'No tab color'`);
@@ -983,7 +989,7 @@ test("compiled all-sheets navigation reveals overflowed tabs and announces creat
   expect(await view.evaluate(`document.activeElement.textContent.trim().endsWith('Sheet6')`)).toBe(true);
   await Bun.write(resolve(artifacts, "workbook-all-sheets-mobile-browser.png"), await view.screenshot({format: "png"}));
   await view.press("Home"); await view.press("Enter");
-  await wait(view, `document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'Sheet1' && !document.querySelector('[role="menu"]')`);
+  await wait(view, `document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'Sheet1' && !document.querySelector('[role="menu"]:not([hidden])')`);
   await wait(view, `document.querySelector('[role="tablist"]').scrollLeft < 1`);
   await wait(view, `document.activeElement?.getAttribute('data-sheet-id') === 'sheet-1'`);
   expect(await view.evaluate(`document.activeElement?.getAttribute('data-sheet-id')`)).toBe("sheet-1");
@@ -1039,9 +1045,9 @@ test("compiled wrapping expands the row in one save and restores exact dimension
   };
   const before = await saved(), saves = await view.evaluate(`window.__releaseWorkers.saves`);
   expect(before.sheets["sheet-1"].rowHeights[0]).toBeUndefined();
-  await revealToolbarControl(view, 'select[aria-label="Text wrapping"]');
-  await view.evaluate(`(() => {const control = document.querySelector('select[aria-label="Text wrapping"]'); control.value = 'wrap'; control.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await wait(view, `document.querySelector('select[aria-label="Text wrapping"]')?.value === 'wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally' && window.__releaseWorkers.saves > ${saves}`);
+  await clickToolbarControl(view, 'summary[aria-label="Text wrapping"]');
+  await view.evaluate(`Array.from(document.querySelector('[role="menu"][aria-label="Text wrapping"]').querySelectorAll('button')).find(button => button.textContent.trim() === 'Wrap').click()`);
+  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally' && window.__releaseWorkers.saves > ${saves}`);
   const wrapped = await saved();
   await Bun.write(resolve(artifacts, "workbook-automatic-row-height-browser.png"), await view.screenshot({format: "png"}));
   expect(wrapped.sheets["sheet-1"].rowHeights[0]).toBeGreaterThan(24);
@@ -1052,14 +1058,14 @@ test("compiled wrapping expands the row in one save and restores exact dimension
   expect(await view.evaluate(`Number.parseFloat(document.querySelector('textarea[aria-label="Cell editor"]').style.height)`)).toBe(wrapped.sheets["sheet-1"].rowHeights[0]);
   await view.evaluate(`document.querySelector('textarea[aria-label="Cell editor"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
   await wait(view, `!document.querySelector('textarea[aria-label="Cell editor"]')`);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
-  await wait(view, `document.querySelector('select[aria-label="Text wrapping"]')?.value === 'overflow' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
+  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Overflow' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   expect(await saved()).toEqual(before);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
-  await wait(view, `document.querySelector('select[aria-label="Text wrapping"]')?.value === 'wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
+  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   expect(await saved()).toEqual(wrapped);
   await view.navigate(origin);
-  await wait(view, `document.querySelector('select[aria-label="Text wrapping"]')?.value === 'wrap'`);
+  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap'`);
   expect(await saved()).toEqual(wrapped);
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
 }, 30_000);
@@ -1080,7 +1086,7 @@ test("compiled initial and font-loaded row reflow saves geometry without adding 
   const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
   const initial = await saved(), height = initial.sheets["sheet-1"].rowHeights[0];
   expect(height).toBeGreaterThan(24);
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`)).toBe(true);
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
   const saves = await view.evaluate(`window.__releaseWorkers.saves`);
   await view.evaluate(`(async () => {
     const style = document.createElement('style'); style.textContent = '@font-face {font-family: ReflowBrowserFixture; src: url(/fixtures/row-reflow.woff)}';
@@ -1094,7 +1100,7 @@ test("compiled initial and font-loaded row reflow saves geometry without adding 
   await wait(view, `window.__releaseWorkers.saves > ${saves} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   const reflowed = await saved();
   expect(reflowed.sheets["sheet-1"].rowHeights[0]).toBeGreaterThan(height!);
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`)).toBe(true);
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
   expect(await view.evaluate(`window.__releaseWorkers.saves`)).toBe(Number(saves) + 1);
   await Bun.write(resolve(artifacts, "workbook-font-reflow-browser.png"), await view.screenshot({format: "png"}));
   // One actual edit is still one undo step after both lifecycle refreshes.
@@ -1103,11 +1109,11 @@ test("compiled initial and font-loaded row reflow saves geometry without adding 
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'short' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   const edited = await saved();
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   expect(await saved()).toEqual(reflowed);
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`)).toBe(true);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'short' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   expect(await saved()).toEqual(edited);
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
@@ -1142,16 +1148,16 @@ test("compiled undo remeasures older font geometry in one save and preserves red
   })()`);
   await wait(view, `window.__releaseWorkers.saves > ${beforeFontSaves}`); await settled(shorter);
   const edited = await saved(), beforeUndoSaves = await view.evaluate(`window.__releaseWorkers.saves`);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
   await settled(original);
   const undone = await saved(), newHeight = undone.sheets["sheet-1"].rowHeights[0];
   expect(newHeight).toBeGreaterThan(initial.sheets["sheet-1"].rowHeights[0]!);
   expect(undone).toEqual({...initial, results: {...initial.results, automaticRows: [{sheetId: "sheet-1", row: 0, baseSize: null, size: newHeight}]}, sheets: {...initial.sheets, "sheet-1": {...initial.sheets["sheet-1"], rowHeights: {0: newHeight}}}});
   expect(await view.evaluate(`window.__releaseWorkers.saves`)).toBe(Number(beforeUndoSaves) + 1);
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`)).toBe(true);
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
   await Bun.write(resolve(artifacts, "workbook-undo-font-reflow-browser.png"), await view.screenshot({format: "png"}));
   const beforeRedoSaves = await view.evaluate(`window.__releaseWorkers.saves`);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
   await settled(shorter); expect(await saved()).toEqual(edited);
   expect(await view.evaluate(`window.__releaseWorkers.saves`)).toBe(Number(beforeRedoSaves) + 1);
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
@@ -1184,10 +1190,10 @@ test("compiled native reload retains automatic row minimum through shrink undo a
   const shrunk = await saved(); expect(shrunk.sheets["sheet-1"].rowHeights[0]).toBe(40);
   expect(shrunk.results.automaticRows).toBeUndefined();
   expect(Number(await view.evaluate(`window.__releaseWorkers.saves`))).toBe(beforeEdit + 1);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
   await settled(original); expect(await saved()).toEqual(expanded);
   expect(Number(await view.evaluate(`window.__releaseWorkers.saves`))).toBe(beforeEdit + 2);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
   await settled(shorter); expect(await saved()).toEqual(shrunk);
   expect(Number(await view.evaluate(`window.__releaseWorkers.saves`))).toBe(beforeEdit + 3);
 }, 30_000);
@@ -1215,7 +1221,7 @@ test("compiled color pickers apply presets remember custom colors and reset", as
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   expect((await saved()).sheets["sheet-1"].cells[0].data.format?.bgColor).toBe("#123456");
   await clickToolbarControl(view, 'button[aria-label="Background color"]');
-  await wait(view, `!!document.querySelector('[role="menu"]')`);
+  await wait(view, `!!document.querySelector('[role="menu"]:not([hidden])')`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menu"] button')).find(button => button.textContent === 'Reset').click()`);
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   expect((await saved()).sheets["sheet-1"].cells[0].data.format?.bgColor).toBeUndefined();
@@ -1301,11 +1307,11 @@ test("compiled Ctrl and Command drags preserve disjoint cell and header ranges t
       if (restored.runtime.snapshot().format("sheet-1", {row, col}).format?.bold) styled.push(`${row},${col}`);
     expect(styled.sort()).toEqual([...expected].sort());
   } finally {restored.runtime.dispose();}
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect((await saved()).sheets["sheet-1"].cells).toEqual([]);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(after);
 }, 20_000);
 
@@ -1324,19 +1330,19 @@ test("compiled selected-column resize previews before one saved undoable commit"
   }
   await pointer("pointerdown", 450); await pointer("pointermove", 470);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-resize-preview"]')?.style.left`)).toBe("470px");
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`)).toBe(true);
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-resize-size"]')?.textContent`)).toBe("120px");
   await Bun.write(resolve(artifacts, "workbook-selected-resize.png"), await view.screenshot({format: "png"}));
   await pointer("pointerup", 470);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
   const after = await saved();
   expect(after.sheets["sheet-1"].columnWidths).toEqual({1: 120, 3: 120});
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect((await saved()).sheets["sheet-1"].columnWidths).toEqual({});
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(after);
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   expect(await saved()).toEqual(after);
@@ -1359,17 +1365,17 @@ test("compiled header double-click auto-fits disjoint columns and multiline rows
     await event("pointerdown", x, 12, add); await event("pointerup", x, 12, add);
   }
   await event("dblclick", 310, 12);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
   const columns = await saved();
   expect(columns.sheets["sheet-1"].columnWidths[0]).toBe(30);
   expect(columns.sheets["sheet-1"].columnWidths[2]).toBeGreaterThan(100);
   expect(columns.sheets["sheet-1"].columnWidths[2]).toBeLessThan(260);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect((await saved()).sheets["sheet-1"].columnWidths).toEqual({0: 260, 2: 260});
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(columns);
   await event("dblclick", 25, 152);
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
@@ -1378,11 +1384,11 @@ test("compiled header double-click auto-fits disjoint columns and multiline rows
   for (let attempt = 0; after.sheets["sheet-1"].rowHeights[2] !== 44 && attempt < 100; attempt++) {await Bun.sleep(20); after = await saved();}
   expect(after.sheets["sheet-1"].rowHeights[2]).toBe(44);
   await Bun.write(resolve(artifacts, "workbook-header-auto-fit.png"), await view.screenshot({format: "png"}));
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(columns);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(after);
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   expect(await saved()).toEqual(after);
@@ -1409,7 +1415,7 @@ test("compiled rapid off-grid selection and formula autofill preserve validation
   };
   await drag([60, 30], [1600, 1000]); // All events precede the next animation frame.
   await clickToolbarControl(view, 'button[aria-label="Bold (Ctrl+B)"]');
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const selected = loadWorkbookRuntime(await saved(), {}, () => {});
   expect(selected.status).toBe("loaded"); if (selected.status !== "loaded") throw Error(selected.message);
   try {
@@ -1417,12 +1423,12 @@ test("compiled rapid off-grid selection and formula autofill preserve validation
     for (let row = 0; row < 20; row++) for (let col = 0; col < 10; col++) if (selected.runtime.snapshot().format("sheet-1", {row, col}).format?.bold) count++;
     expect(count).toBe(200);
   } finally {selected.runtime.dispose();}
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect(await saved()).toEqual(before);
   await drag([60, 30], [60, 30]);
   await drag([149, 47], [149, 54]);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const after = await saved(), loaded = loadWorkbookRuntime(after, {}, () => {});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
@@ -1431,11 +1437,11 @@ test("compiled rapid off-grid selection and formula autofill preserve validation
     expect(loaded.runtime.snapshot().dataValidation("sheet-1", {row: 1, col: 0})?.rule.condition).toEqual({kind: "customFormula", formula: "=A2=B2", formulaAnchor: {row: 1, col: 0}});
   } finally {loaded.runtime.dispose();}
   await Bun.write(resolve(artifacts, "workbook-formula-autofill.png"), await view.screenshot({format: "png"}));
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect(await saved()).toEqual(before);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').disabled`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
+  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(after);
 }, 20_000);
 
@@ -1457,7 +1463,7 @@ test("compiled spill-child selection shows localized values in the formula bar w
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}));})()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '3,5'`);
   expect(await view.evaluate(`document.querySelector('[data-testid="active-cell-label"]')?.value`)).toBe("A2");
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`)).toBe(true);
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
   expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBe(before);
 }, 20_000);
 
@@ -1468,11 +1474,9 @@ test("compiled temporal cells retain localized canvas text and grid pointers dis
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin);
+  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin + "?temporalTextProbe");
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   const before = await readRecord(view, "workbook-runtime-v2-autosave");
-  await view.evaluate(`(() => {window.__temporalText = []; const fillText = CanvasRenderingContext2D.prototype.fillText;
-    CanvasRenderingContext2D.prototype.fillText = function(...args) {window.__temporalText.push(String(args[0])); return fillText.apply(this, args);};})()`);
   for (const pointerType of ["mouse", "touch"]) {
     await clickToolbarControl(view, '[data-testid="workbook-number-format"]');
     await wait(view, `!!document.querySelector('[role="menu"][aria-label="Number format options"]')`);
@@ -1499,6 +1503,8 @@ test("compiled context menu opens the full paste dialog and restores grid focus"
     grid.dispatchEvent(new ClipboardEvent('copy', {bubbles: true, cancelable: true, clipboardData: new DataTransfer()}));
     const rect = grid.getBoundingClientRect();
     grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 60, clientY: rect.top + 34}));})()`);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-context-pasteSpecial-trigger"]')`);
+  await view.click('[data-testid="workbook-context-pasteSpecial-trigger"]');
   await wait(view, `!!document.querySelector('[data-testid="workbook-context-pasteSpecial.dialog"]')`);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-context-pasteSpecial.dialog"]').disabled`)).toBe(false);
   await view.click('[data-testid="workbook-context-pasteSpecial.dialog"]');

@@ -58,3 +58,46 @@ export function planCellMerge(input: CellMergeInput, range: Immutable<CellRange>
   }
   return {targets, covered};
 }
+
+/** Availability reads retain no mutation plan. Target geometry is implicit in
+ * the mode, so both overlap checks and covered-content scans visit their
+ * respective stored catalogs once instead of once per target. */
+export function inspectCellMerge(input: CellMergeInput, range: Immutable<CellRange>, mode: MergeSelectionMode, budget: CalculationBudget) {
+  const bounds = validateCellMergeRange(range, input.grid), {topLeft, bottomRight} = bounds;
+  const count = mode === "all" ? 1 : mode === "horizontal" ? bottomRight.row - topLeft.row + 1 : bottomRight.col - topLeft.col + 1;
+  budget.charge("maxMaterializedCells", count);
+  if (mode === "all" ? topLeft.row === bottomRight.row && topLeft.col === bottomRight.col
+    : mode === "horizontal" ? topLeft.col === bottomRight.col : topLeft.row === bottomRight.row)
+    throw new TypeError("Merge requires more than one cell per target.");
+  for (const blocked of input.blocked) {
+    budget.charge("maxDependencyEdges", 1);
+    if (doBoundsIntersect(bounds, normalizeBounds(blocked))) throw new TypeError("Merge intersects a table or generated result.");
+  }
+  for (const [, , cell] of storedCellsInRange(input.calculated, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)) {
+    budget.charge("maxCellReads", 1);
+    if (cell.spill) throw new TypeError("Merge intersects a spilled formula.");
+  }
+  const existing = new Set<number>();
+  for (const id in input.merges) {
+    if (!Object.hasOwn(input.merges, id)) continue;
+    budget.charge("maxDependencyEdges", 1);
+    const previous = normalizeBounds(input.merges[id]);
+    if (!doBoundsIntersect(bounds, previous)) continue;
+    const target = mode === "all" ? bounds : mode === "horizontal"
+      ? {topLeft: {row: previous.topLeft.row, col: topLeft.col}, bottomRight: {row: previous.topLeft.row, col: bottomRight.col}}
+      : {topLeft: {row: topLeft.row, col: previous.topLeft.col}, bottomRight: {row: bottomRight.row, col: previous.topLeft.col}};
+    if (!areBoundsEqual(target, previous)) throw new TypeError("Merge overlaps an existing merge.");
+    budget.charge("maxMaterializedCells", 1);
+    existing.add(mode === "all" ? 0 : mode === "horizontal" ? previous.topLeft.row : previous.topLeft.col);
+  }
+  let requiresDiscard = false;
+  for (const [row, col] of storedCellsInRange(input.cells, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)) {
+    if (existing.has(mode === "all" ? 0 : mode === "horizontal" ? row : col)) continue;
+    budget.charge("maxCellReads", 1);
+    if (mode === "all" ? row === topLeft.row && col === topLeft.col : mode === "horizontal" ? col === topLeft.col : row === topLeft.row) continue;
+    budget.charge("maxMaterializedCells", 1);
+    requiresDiscard = true;
+  }
+  budget.charge("maxMaterializedCells", count - existing.size);
+  return {changed: count > existing.size, requiresDiscard};
+}

@@ -84,7 +84,7 @@ export async function exerciseFilterScrollAlignment(view: Bun.WebView, origin: s
 export async function exerciseFilterToolbarToggle(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, [["Status", "Amount"], ["Open", "10"], ["Closed", "20"], ["Open", "30"]], 0, 0, false);
   await ui.goTo("B3"); const before = await ui.document();
-  const button = (label: string) => `Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => button.textContent.trim() === '${label}')`;
+  const button = (label: string) => `Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => (button.textContent.trim() === '${label}' || button.getAttribute('aria-label') === '${label}'))`;
   await view.evaluate(`(() => {const button = ${button("Create filter")}; if (!button) throw Error('Missing Create filter'); const toolbar = button.closest('[role="toolbar"]'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
   await view.evaluate(`(${button("Create filter")}).click()`); await ui.wait(`!!document.querySelector('${header}') && !!document.querySelector('[data-testid="workbook-table-filter-1"]')`);
   const created = await state(ui); expect(Object.values(created.filters)).toHaveLength(1);

@@ -15,13 +15,13 @@ import { CalculationLimitError, type CalculationLimits, type CalculationBudget }
  * candidate version without publishing or modifying its authored input. */
 export function* planCalculatedState(
   candidate: Immutable<WorkbookState>,
-  changes: Readonly<Record<string, readonly CellChange<AuthoredCell>[]>>,
+  changes: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>,
   registry: FormulaFunctionRegistryReadView,
   limits: CalculationLimits,
   now: Date,
   budget: CalculationBudget,
   incremental = false,
-  options: {readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>} = {},
+  options: {readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>; readonly initialLiteralProjectionSheets?: readonly string[]} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
   let document = candidate.document;
   let calculation: ReturnType<typeof prepareCalculation>;
@@ -43,6 +43,7 @@ export function* planCalculatedState(
       sheets: document.sheets, names: document.namedRanges, previousCells: candidate.calculation.cells,
       previousVolatileFormulas: candidate.calculation.volatileFormulas, previousSpillAnchors: candidate.calculation.spillAnchors,
       previousReadIndex: candidate.calculation.readIndex, previousPrograms: candidate.calculation.programs, previousDependencies: candidate.calculation.dependencies, changes,
+      initialLiteralProjectionSheets: options.initialLiteralProjectionSheets,
       generated, previousGenerated: candidate.calculation.generated,
       settings: document.settings, registry, now, limits, budget, full: !incremental || namesChanged, includeVolatile: options.includeVolatile,
       createRandomSource: (sheetId, row, col) => createEvaluationRandom(candidate.evaluation.randomSeed, ["cell", sheetId, row, col]),

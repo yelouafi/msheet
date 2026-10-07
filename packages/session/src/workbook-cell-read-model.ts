@@ -22,14 +22,26 @@ export function getWorkbookCellReadModel(snapshot: WorkbookSessionSnapshot, coor
 
 function deriveWorkbookCellReadModel(snapshot: WorkbookSessionSnapshot, coord: Readonly<CellCoord>, sheetId: string,
   bounds: RectBounds, stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot, pivotTableStyle?: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotCellStyles"]>[number]["pivotTableStyle"], checkbox?: WorkbookCheckboxReadModel | null) {
-  const workbook = snapshot.workbook, anchor = bounds.topLeft;
+  return decorateWorkbookCellReadModel(snapshot, deriveWorkbookCellContentReadModel(snapshot.workbook, coord, sheetId, bounds, stored, presentation, pivotTableStyle, checkbox));
+}
+
+function deriveWorkbookCellContentReadModel(workbook: WorkbookSnapshot, coord: Readonly<CellCoord>, sheetId: string, bounds: RectBounds,
+  stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot,
+  pivotTableStyle?: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotCellStyles"]>[number]["pivotTableStyle"], checkbox?: WorkbookCheckboxReadModel | null) {
+  const anchor = bounds.topLeft;
   const {cell, display, textAlign, textColor} = deriveWorkbookCellText(workbook, stored, presentation);
   const isAnchor = anchor.row === coord.row && anchor.col === coord.col;
   return ownData({sheetId, coord: {...coord}, anchor, bounds, cell,
-    ...(pivotTableStyle ? {pivotTableStyle} : {}), ...(checkbox ? {checkbox: {...checkbox, canToggle: snapshot.editing === null}} : {}),
+    ...(pivotTableStyle ? {pivotTableStyle} : {}), ...(checkbox ? {checkbox} : {}),
     hidden: presentation.hidden, display, textAlign, textColor,
     isAnchor, isCovered: !isAnchor,
-    isMerged: bounds.topLeft.row !== bounds.bottomRight.row || bounds.topLeft.col !== bounds.bottomRight.col,
+    isMerged: bounds.topLeft.row !== bounds.bottomRight.row || bounds.topLeft.col !== bounds.bottomRight.col});
+}
+
+function decorateWorkbookCellReadModel(snapshot: WorkbookSessionSnapshot, model: ReturnType<typeof deriveWorkbookCellContentReadModel>) {
+  const {sheetId, anchor, bounds} = model;
+  const {checkbox, ...content} = model;
+  return ownData({...content, ...(checkbox ? {checkbox: {...checkbox, canToggle: snapshot.editing === null}} : {}),
     isActive: sheetId === snapshot.activeSheetId && snapshot.selection.activeCell.row === anchor.row && snapshot.selection.activeCell.col === anchor.col,
     isSelected: sheetId === snapshot.activeSheetId && snapshot.selection.ranges.some(range => isBoundsContained(normalizeBounds(range), bounds)),
     isEditing: snapshot.editing?.sheetId === sheetId && snapshot.editing.cell.row === anchor.row && snapshot.editing.cell.col === anchor.col});
@@ -48,6 +60,7 @@ export function getWorkbookSelectionSpillReadModel(snapshot: WorkbookSessionSnap
 
 const MAX_CACHED_CELLS = 50_000;
 const MAX_CACHED_BATCHES = 128;
+const contentBatchCaches = new WeakMap<WorkbookSnapshot, {cells: number; batches: Map<string, readonly ReturnType<typeof deriveWorkbookCellContentReadModel>[]>}>();
 const batchCaches = new WeakMap<WorkbookSessionSnapshot, {cells: number; batches: Map<string, readonly WorkbookCellReadModel[]>}>();
 
 /** Dense region reads share workbook budgets and conditional-format evaluation.
@@ -63,18 +76,31 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
   let cache = batchCaches.get(snapshot);
   const cached = cache?.batches.get(key);
   if (cached) return cached;
-  const range = {start: bounds.topLeft, end: bounds.bottomRight};
-  const cells = snapshot.workbook.referenceCells([{sheetId, range}])[0].cells;
-  const formats = snapshot.workbook.formats(sheetId, range);
-  const pivotStyles = new Map(snapshot.workbook.pivotCellStyles(sheetId, range).map(entry => [`${entry.row}:${entry.col}`, entry.pivotTableStyle]));
-  const models: WorkbookCellReadModel[] = [];
-  for (let index = 0; index < cells.length; index++) {
-    const entry = cells[index], coord = {row: entry.row, col: entry.col}, merge = getMergeBounds(sheet, coord);
-    if (merge.topLeft.row !== coord.row || merge.topLeft.col !== coord.col) continue;
-    models.push(deriveWorkbookCellReadModel(snapshot, coord, sheetId, merge, entry.cell ?? undefined, formats[index], pivotStyles.get(`${entry.row}:${entry.col}`),
-      deriveWorkbookCheckboxReadModel(sheet.dataValidationRules ?? [], sheetId, coord, entry.cell ?? undefined)));
+  let contentCache = contentBatchCaches.get(snapshot.workbook);
+  let content = contentCache?.batches.get(key);
+  if (!content) {
+    const range = {start: bounds.topLeft, end: bounds.bottomRight};
+    const cells = snapshot.workbook.referenceCells([{sheetId, range}])[0].cells;
+    const formats = snapshot.workbook.formats(sheetId, range);
+    const pivotStyles = new Map(snapshot.workbook.pivotCellStyles(sheetId, range).map(entry => [`${entry.row}:${entry.col}`, entry.pivotTableStyle]));
+    const models: ReturnType<typeof deriveWorkbookCellContentReadModel>[] = [];
+    for (let index = 0; index < cells.length; index++) {
+      const entry = cells[index], coord = {row: entry.row, col: entry.col}, merge = getMergeBounds(sheet, coord);
+      if (merge.topLeft.row !== coord.row || merge.topLeft.col !== coord.col) continue;
+      models.push(deriveWorkbookCellContentReadModel(snapshot.workbook, coord, sheetId, merge, entry.cell ?? undefined, formats[index], pivotStyles.get(`${entry.row}:${entry.col}`),
+        deriveWorkbookCheckboxReadModel(sheet.dataValidationRules ?? [], sheetId, coord, entry.cell ?? undefined)));
+    }
+    content = Object.freeze(models);
+    if (content.length <= MAX_CACHED_CELLS) {
+      if (!contentCache) {contentCache = {cells: 0, batches: new Map()}; contentBatchCaches.set(snapshot.workbook, contentCache);}
+      while (contentCache.batches.size >= MAX_CACHED_BATCHES || contentCache.cells + content.length > MAX_CACHED_CELLS) {
+        const oldest = contentCache.batches.entries().next().value!;
+        contentCache.cells -= oldest[1].length; contentCache.batches.delete(oldest[0]);
+      }
+      contentCache.batches.set(key, content); contentCache.cells += content.length;
+    }
   }
-  const result = Object.freeze(models);
+  const result = Object.freeze(content.map(model => decorateWorkbookCellReadModel(snapshot, model)));
   if (result.length <= MAX_CACHED_CELLS) {
     if (!cache) {cache = {cells: 0, batches: new Map()}; batchCaches.set(snapshot, cache);}
     while (cache.batches.size >= MAX_CACHED_BATCHES || cache.cells + result.length > MAX_CACHED_CELLS) {

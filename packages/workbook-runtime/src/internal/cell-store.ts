@@ -93,6 +93,24 @@ export class CellEditor<Value> {
     return (function* () {return (yield* plan).cells;})();
   }
 
+  /** Private preparation can replay net effects without copying an owned effect
+   * vector. Every payload was captured by set() or read from the immutable base;
+   * wrapper records belong exclusively to this editor and are sealed on replay. */
+  planFinishProjection(): Generator<void, {readonly cells: CellStore<Value>; readonly changes: Iterable<CellChange<Value>>; readonly changed: boolean}, unknown> {
+    const plan = this.#planFinish(false), changes = this.#changes, changed = changes.size > 0;
+    return (function* () {
+      const result = yield* plan;
+      return {cells: result.cells, changed, changes: {
+        *[Symbol.iterator]() {
+          for (const change of changes.values()) {
+            Object.freeze(change.before); Object.freeze(change.after);
+            yield Object.freeze(change);
+          }
+        },
+      }};
+    })();
+  }
+
   #planFinish(captureChanges: boolean): Generator<void, { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] }, unknown> {
     if (this.#finished) throw new Error("Cell editor is closed.");
     this.#finished = true;

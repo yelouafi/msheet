@@ -47,8 +47,8 @@ async function history(view: Bun.WebView, ui: Browser, before: Awaited<ReturnTyp
 async function nameBox(ui: Browser, label: string) {await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, label);}
 async function focus(view: Bun.WebView, ui: Browser) {await view.evaluate(`document.querySelector('${ui.grid}').focus()`);}
 async function openCreate(view: Bun.WebView, ui: Browser) {
-  await view.evaluate(`(() => {const toolbar = document.querySelector('[data-testid="workbook-formatting-toolbar"]'); const button = Array.from(toolbar.querySelectorAll('button')).find(button => button.textContent.trim() === 'Create table'); if (!button) throw Error('Missing Create table'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
-  await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => button.textContent.trim() === 'Create table').click()`);
+  await view.evaluate(`(() => {const toolbar = document.querySelector('[data-testid="workbook-formatting-toolbar"]'); const button = Array.from(toolbar.querySelectorAll('button')).find(button => (button.textContent.trim() === 'Create table' || button.getAttribute('aria-label') === 'Create table')); if (!button) throw Error('Missing Create table'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => (button.textContent.trim() === 'Create table' || button.getAttribute('aria-label') === 'Create table')).click()`);
   await ui.wait(`!!document.querySelector('[data-testid="workbook-create-table-range"]')`);
 }
 async function copied(view: Bun.WebView, ui: Browser) {
@@ -122,6 +122,8 @@ export async function exerciseTableContextEdit(view: Bun.WebView, origin: string
   await ui.goTo("B2"); const before = await ui.document();
   await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
     grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 60 + ${DEFAULT_COL_WIDTH}, clientY: rect.top + 34 + ${DEFAULT_ROW_HEIGHT}}));})()`);
+  await ui.wait(`!!document.querySelector('[data-testid="workbook-context-table-trigger"]')`);
+  await view.click('[data-testid="workbook-context-table-trigger"]');
   const entry = '[data-testid="workbook-context-table.column.insertBefore"]';
   await ui.wait(`!!document.querySelector('${entry}')`);
   await view.evaluate(`document.querySelector('${entry}').scrollIntoView({block: 'nearest'})`);

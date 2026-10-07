@@ -46,6 +46,7 @@ import { readFormulaReferences, type WorkbookFormulaReferences } from "./read-fo
 import { readCandidateCell, readCandidateDomainCell } from "./features/candidate-cell";
 import { createCandidateFormatReader } from "./create-candidate-format-reader";
 import { exportWorkbookDocument, planExportWorkbookDocument } from "./export-workbook-document";
+import {markCommittedWorkbookDocument} from "./internal/committed-document";
 import type { WorkbookDocument } from "./workbook-document";
 import { type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -189,7 +190,7 @@ export interface WorkbookSnapshot {
 
 /** Read authority over one published version. No stores, editors, calculation
  * caches, identity allocators or command preparation capabilities escape. */
-export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView, copyOrigins?: WorksheetCopyOrigins): WorkbookSnapshot {
+export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView, copyOrigins?: WorksheetCopyOrigins, committed = false): WorkbookSnapshot {
   const {state, revision} = version;
   const sheetViews = new Map<string, WorkbookSheetDetails>();
   // Share repeated toolbar queries without retaining unbounded navigation history.
@@ -375,13 +376,16 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       mergeInspections.set(key, result);
       return result;
     },
-    document: () => exportWorkbookDocument(state, createCalculationBudget(limits)),
+    document: () => {
+      const document = exportWorkbookDocument(state, createCalculationBudget(limits));
+      return committed ? markCommittedWorkbookDocument(document) : document;
+    },
     async documentAsync(schedule: WorkbookPreparationScheduler) {
       const plan = planExportWorkbookDocument(state, createCalculationBudget(limits));
       try {
         let step = plan.next();
         while (!step.done) {await schedule(); step = plan.next();}
-        return step.value;
+        return committed ? markCommittedWorkbookDocument(step.value) : step.value;
       } finally {plan.return(undefined as never);}
     },
     settings: state.document.settings, customColors: state.document.customColors,

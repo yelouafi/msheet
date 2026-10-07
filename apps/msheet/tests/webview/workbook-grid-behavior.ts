@@ -353,7 +353,7 @@ function emptyGridHasCrispHorizontalLinesExpression(
 async function gridScenario0(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, []);
   const before = await ui.document();
-    await clickButtonByLabel(view, "Conditional formatting");
+    await view.evaluate(`document.querySelector('[data-testid="workbook-conditional-format-open"]').click()`);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[role="complementary"][aria-label="Conditional formatting"]'))`,

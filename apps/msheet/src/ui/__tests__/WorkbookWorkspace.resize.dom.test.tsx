@@ -50,7 +50,9 @@ describe("current workspace header resizing", () => {
     expect(within(container).getByTestId("workbook-resize-preview").style[axis === "column" ? "left" : "top"]).toBe(axis === "column" ? "190px" : "66px");
     expect(within(container).getByTestId("workbook-resize-size").textContent).toBe(axis === "column" ? "140px" : "42px");
     await act(async () => {fireEvent.pointerUp(grid, {...pointer, ...end, buttons: 0});});
-    expect(dimensions()[0]).toBe(axis === "column" ? 140 : 42);
+    // The pointer handler submits a scheduled command; React's act does not
+    // guarantee that preparation has finished at its next task checkpoint.
+    await waitFor(() => expect(dimensions()[0]).toBe(axis === "column" ? 140 : 42));
     expect(session.snapshot().history.undoDepth).toBe(1);
     expect(within(container).queryByTestId("workbook-resize-preview")).toBeNull();
     expect(within(container).queryByTestId("workbook-resize-size")).toBeNull();

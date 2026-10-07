@@ -16,7 +16,7 @@ export interface WorkbookNonBlankCellFilter {
   readonly multilineDisplayFormat?: boolean;
   readonly includeRanges?: readonly CellRange[];
 }
-interface MatchCache {rows: WeakMap<object, boolean>; columns: WeakMap<object, boolean>}
+interface MatchCache {rows: WeakMap<object, boolean>; columns: WeakMap<object, boolean>; values: WeakMap<object, boolean>}
 // Values are booleans only: cached queries never retain workbook trees. Bound the
 // query-policy cache too; immutable unchanged subtrees can skip repeated scans.
 const caches = new Map<string, readonly MatchCache[]>();
@@ -24,7 +24,7 @@ function queryCaches(key: string) {
   let result = caches.get(key);
   if (!result) {
     if (caches.size >= 16) caches.delete(caches.keys().next().value!);
-    result = Array.from({length: 3}, () => ({rows: new WeakMap<object, boolean>(), columns: new WeakMap<object, boolean>()}));
+    result = Array.from({length: 3}, () => ({rows: new WeakMap<object, boolean>(), columns: new WeakMap<object, boolean>(), values: new WeakMap<object, boolean>()}));
     caches.set(key, result);
   }
   return result;
@@ -56,11 +56,18 @@ export function createNonBlankCellFilter(source: Parameters<typeof readCandidate
   };
 
   function iterator<Value>(tree: CellStore<Value>, matches: (value: Immutable<Value>) => boolean, cache: MatchCache) {
+    function matchesValue(value: Immutable<Value>): boolean {
+      if (value === null || typeof value !== "object") return matches(value);
+      const retained = cache.values.get(value);
+      if (retained !== undefined) return retained;
+      const result = matches(value);
+      cache.values.set(value, result); return result;
+    }
     function containsColumns(node: NumericTree<Value>): boolean {
       if (!node) return false;
       budget.charge("maxExpressionSteps", 1);
       const retained = cache.columns.get(node); if (retained !== undefined) return retained;
-      const result = node.kind === "leaf" ? matches(node.value) : node.children.some(containsColumns);
+      const result = node.kind === "leaf" ? matchesValue(node.value) : node.children.some(containsColumns);
       cache.columns.set(node, result); return result;
     }
     function containsRows(node: CellStore<Value>): boolean {

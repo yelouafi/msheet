@@ -1,9 +1,52 @@
 import type { CellCoord, CellRange } from "@msheet/core/types";
-import { CellEditor, readStoredCell, type CellStore } from "../internal/cell-store";
+import { CellEditor, readStoredCell, storedCellsInRange, type CellStore, type CellChange } from "../internal/cell-store";
+import type { RectBounds } from "@msheet/core/bounds";
 import type { Immutable } from "../internal/owned-data";
 import type { AuthoredCell, CalculatedCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
 import type { CellInputWrite } from "./cell-input";
+
+/** Ordinary unmerged, unprotected selections retain rectangles for validation.
+ * Content edits visit only stored cells; blank selected cells still belong to
+ * the retained command even though they need no input write. */
+export function* planSparseClearCells(cells: CellStore<AuthoredCell>, bounds: readonly RectBounds[], budget: CalculationBudget) {
+  const editor = new CellEditor<AuthoredCell>(cells);
+  let changed = false;
+  let work = 0;
+  for (const range of bounds) for (const [row, col, cell] of storedCellsInRange(cells,
+    range.topLeft.row, range.topLeft.col, range.bottomRight.row, range.bottomRight.col)) {
+    if (++work % 128 === 0) yield;
+    budget.charge("maxCellReads", 1);
+    if (cell.content.kind !== "formula" && cell.content.input === "" && cell.content.value === null && cell.content.source === undefined) continue;
+    changed = true;
+    // The editor deduplicates overlapping rectangles and retains destination
+    // metadata verbatim, including number formats inferred from prior content.
+    budget.charge("maxMaterializedCells", 1);
+    if (Object.keys(cell).every(key => key === "content")) editor.delete(row, col);
+    else editor.set(row, col, {...cell, content: {kind: "literal", input: "", value: null}});
+  }
+  const next = yield* editor.planFinishCells();
+  // History retains the two immutable stores. Calculation can replay actual
+  // effects from those stores instead of retaining 100,000 owned presence and
+  // change records solely to traverse them a few times during preparation.
+  const changes: Iterable<CellChange<AuthoredCell>> = {
+    *[Symbol.iterator]() {
+      const seen = bounds.length > 1 ? new Set<string>() : undefined;
+      for (const range of bounds) for (const [row, col, cell] of storedCellsInRange(cells,
+        range.topLeft.row, range.topLeft.col, range.bottomRight.row, range.bottomRight.col)) {
+        if (cell.content.kind !== "formula" && cell.content.input === "" && cell.content.value === null && cell.content.source === undefined) continue;
+        if (seen) {
+          const key = `${row}:${col}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        budget.charge("maxMaterializedCells", 1);
+        yield {row, col, before: {present: true, value: cell}, after: readStoredCell(next, row, col)};
+      }
+    },
+  };
+  return {cells: next, changes, changed};
+}
 
 export class SpillClearError extends TypeError {
   constructor(readonly coord: Immutable<CellCoord>, readonly anchor: Immutable<CellCoord>, readonly range: Immutable<CellRange>) {

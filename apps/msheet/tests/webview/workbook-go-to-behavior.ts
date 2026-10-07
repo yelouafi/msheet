@@ -56,7 +56,7 @@ async function selected(view: Bun.WebView, ui: Browser, label: string, ranges: s
   await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
   if (input !== undefined) await ui.value(input);
   // This existing form displays selection.ranges verbatim, preserving area boundaries.
-  await clickText(view, "Conditional formatting");
+  await view.evaluate(`document.querySelector('[data-testid="workbook-conditional-format-open"]').click()`);
   await ui.wait(`!!document.querySelector('[role="complementary"][aria-label="Conditional formatting"]')`);
   await clickText(view, "New rule", `document.querySelector('[role="complementary"][aria-label="Conditional formatting"]')`);
   await ui.wait(`document.querySelector('input[aria-label="Apply to range"]')?.value`, ranges);

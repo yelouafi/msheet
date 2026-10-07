@@ -12,6 +12,7 @@ export function createWorkbookBrowserHeaderAutoFitResolver(document: Document) {
 function createWorkbookBrowserTextMeasurementHost(document: Document) {
   return {
     yieldExecution: () => new Promise<void>(resolve => setTimeout(resolve, 0)),
+    now: () => performance.now(),
     measureText(model: WorkbookTextMeasurementViewModel) {
       const element = document.createElement("div"), content = document.createElement("div");
       element.dataset.autofitMeasure = "true";

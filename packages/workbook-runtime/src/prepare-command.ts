@@ -34,8 +34,8 @@ import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import {prepareGridGrowth} from "./features/grid-growth";
 import { prepareTrimWhitespace } from "./features/trim-whitespace";
 import { prepareClearRangeMetadata } from "./prepare-clear-range-metadata";
-import { prepareRangeTargets } from "./features/range-targets";
-import { prepareClearContent, retainClearedCellFormats, SpillClearError } from "./features/clear-content";
+import { prepareRangeTargets, prepareRangeBounds } from "./features/range-targets";
+import { prepareClearContent, planSparseClearCells, retainClearedCellFormats, SpillClearError } from "./features/clear-content";
 import { prepareSlicerPresentation } from "./prepare-slicer-presentation";
 import { planSheetCopy } from "./prepare-sheet-copy";
 import { prepareRangeFormatting } from "./features/range-formatting";
@@ -80,7 +80,7 @@ import { prepareSheetObjectRemoval } from "./features/sheet-object-removal";
 import { writeTableHeaderCells } from "./features/table-headers";
 import { equalData } from "./internal/equal-data";
 import { prepareTableName } from "./features/table-name";
-import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
+import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import { prepareName } from "./features/names";
 import { getNamedRangeStorageKey } from "@msheet/core/named-ranges";
 import { prepareTableCreation } from "./features/table-creation";
@@ -97,7 +97,7 @@ import { prepareSheetCreation, prepareSheetOrder, prepareSheetPresentation } fro
 import { prepareSheetDimensions } from "./features/sheet-dimensions";
 import { prepareCellBorders } from "./features/cell-borders";
 import { prepareCellFormatting } from "./features/cell-formatting";
-import { planCellInputs } from "./features/cell-input";
+import { planCellInputs, planCellInputProjection } from "./features/cell-input";
 import { preparePivotName } from "./features/pivot-name";
 import { planPivotSourceEdit } from "./prepare-pivot-source-edit";
 import {planPivotMovement} from "./prepare-pivot-movement";
@@ -256,6 +256,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const validationSteps = [...initial.validationSteps ?? []];
       const retainedPivots = {...initial.retainedPivots};
       const sheet = state.document.sheets[command.sheetId], tables = Object.values(state.document.tables);
+      if (!tables.some(table => table.sheetId === sheet.id)) return initial;
       budget.charge("maxMaterializedCells", tables.length);
       const expansion = prepareTableCellEditExpansions(sheet, tables, state.calculation.cells[sheet.id] ?? null,
         state.calculation.generated[sheet.id], command.writes, budget);
@@ -1063,6 +1064,25 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       try {
         const sheet = document.sheets[command.sheetId];
+        // Merges, protection, spills and tables retain their complete-target
+        // policies. Ordinary clears can carry rectangular validation coverage
+        // without allocating a write for every selected blank cell.
+        if (!sheet.protection && !Object.keys(sheet.merges).length && !base.state.calculation.spillAnchors[sheet.id]
+          && !Object.values(document.tables).some(table => table.sheetId === sheet.id)) {
+          const bounds = prepareRangeBounds(command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
+          for (const range of bounds) for (const region of base.state.calculation.generated[sheet.id]?.regions ?? []) {
+            budget.charge("maxCellReads", 1);
+            if (doBoundsIntersect(range, normalizeBounds(region.range)))
+              return {status: "rejected", code: "pivotResultCell", message: "Edit the PivotTable definition or source to change generated results."};
+          }
+          const prepared = yield* planSparseClearCells(sheet.cells, bounds, budget);
+          const validationSteps = ownData([{command}]);
+          if (!prepared.changed) return {status: "unchanged", validationSteps};
+          const operation = yield* planCalculatedState({...base.state, document: {...document,
+            sheets: {...document.sheets, [sheet.id]: {...sheet, cells: prepared.cells}}}}, {[sheet.id]: prepared.changes}, registry, limits, now, budget, true,
+            {initialLiteralProjectionSheets: prepared.cells === null ? [sheet.id] : []});
+          return {...operation, validationSteps};
+        }
         const targets = prepareRangeTargets(command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, sheet.merges);
         for (const target of targets) for (const region of base.state.calculation.generated[sheet.id]?.regions ?? []) {
           budget.charge("maxCellReads", 1);
@@ -1070,7 +1090,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
             return {status: "rejected", code: "pivotResultCell", message: "Edit the PivotTable definition or source to change generated results."};
         }
         const writes = ownData(prepareClearContent(targets, base.state.calculation.cells[sheet.id] ?? null, budget));
-        const protection = checkCellCommandProtection(sheet.protection, sheet.cells, {kind: "cells.write", sheetId: sheet.id,
+        const protection = sheet.protection && checkCellCommandProtection(sheet.protection, sheet.cells, {kind: "cells.write", sheetId: sheet.id,
           writes: targets.map(target => {budget.charge("maxMaterializedCells", 1); return {...target, input: ""};})}, budget);
         if (protection) return protection;
         // Cell preparation and retained validation both capture this list.
@@ -1147,6 +1167,16 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         // Range operations retain their separate partial-spill protections.
       }
       const sheet = document.sheets[command.sheetId];
+      if (!Object.values(document.tables).some(table => table.sheetId === sheet.id)) {
+        const prepared = yield* planCellInputProjection(sheet.cells, command.writes, document.settings, registry);
+        if (!prepared.changed) return {status: "unchanged"};
+        const sheets = {...document.sheets, [sheet.id]: {...sheet, cells: prepared.cells,
+          gridRows: Math.max(sheet.gridRows, prepared.requiredRows), gridCols: Math.max(sheet.gridCols, prepared.requiredCols)}};
+        const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
+        return yield* planCalculatedState({...base.state, document: {...document, sheets, namedRanges}},
+          {[sheet.id]: prepared.changes}, registry, limits, now, budget, true,
+          {initialLiteralProjectionSheets: sheet.cells === null ? [sheet.id] : []});
+      }
       const prepared = yield* planCellInputs(sheet.cells, command.writes, document.settings, registry);
       if (prepared.changes.length === 0) return { status: "unchanged" };
       return yield* planAuthoredCellChanges(base.state, command.sheetId, prepared, registry, limits, now, budget);

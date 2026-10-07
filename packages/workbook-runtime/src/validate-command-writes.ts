@@ -101,13 +101,21 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
         }
       }
     }
-    if (member.kind !== "range.pasteSpecial" && member.kind !== "cells.write" && member.kind !== "range.copy" && member.kind !== "range.paste" && member.kind !== "range.move" && member.kind !== "range.fill" && member.kind !== "range.autofill") continue;
-    const sheetId = (member.kind === "cells.write" || (member.kind === "range.fill" || member.kind === "range.autofill")) ? member.sheetId : member.targetSheetId;
+    if (member.kind !== "range.pasteSpecial" && member.kind !== "cells.write" && member.kind !== "cells.clearContent" && member.kind !== "range.copy" && member.kind !== "range.paste" && member.kind !== "range.move" && member.kind !== "range.fill" && member.kind !== "range.autofill") continue;
+    const sheetId = (member.kind === "cells.write" || member.kind === "cells.clearContent" || (member.kind === "range.fill" || member.kind === "range.autofill")) ? member.sheetId : member.targetSheetId;
     const sheet = state.document.sheets[sheetId];
     if (!sheet?.dataValidationRules?.length) continue;
     let cells = targets.get(sheetId);
     if (!cells) targets.set(sheetId, cells = new Map());
     const coordinates = member.kind === "cells.write" ? member.writes : (function* () {
+      if (member.kind === "cells.clearContent") {
+        for (const range of member.ranges) {
+          const bounds = normalizeBounds(range);
+          for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row++)
+            for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) yield {row, col};
+        }
+        return;
+      }
       if (member.kind === "range.pasteSpecial") {
         if (!step.pasteTargets) throw new TypeError("Paste Special validation requires prepared target coverage.");
         yield* step.pasteTargets;

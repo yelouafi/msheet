@@ -35,9 +35,12 @@ export function startPivotCalculationPlan<Result>(plan: PivotCalculationPlan<Res
         if (cancelled) throw new Error("Pivot calculation cancelled.");
         if (step.value === undefined) {
           if (schedule) {
-            const pause = startPreparationPause(schedule);
-            active = pause;
-            try {await pause.result;} finally {active = undefined;}
+            const scheduled = schedule();
+            if (scheduled) {
+              const pause = startPreparationPause(() => scheduled);
+              active = pause;
+              try {await pause.result;} finally {active = undefined;}
+            }
             if (cancelled) throw new Error("Workbook preparation canceled.");
           }
           step = plan.next(); continue;

@@ -236,10 +236,10 @@ export class WorkbookRuntime {
     return this.#coordinator.subscribe(wrapped);
   }
 
-  #snapshot(version: Version<WorkbookState>): WorkbookSnapshot {
+  #snapshot(version: Version<WorkbookState>, committed = true): WorkbookSnapshot {
     let snapshot = this.#snapshots.get(version);
     if (!snapshot) {
-      snapshot = createWorkbookSnapshot(version, this.#limits, this.#environment(version.state), this.#copyOrigins.read(version.state));
+      snapshot = createWorkbookSnapshot(version, this.#limits, this.#environment(version.state), this.#copyOrigins.read(version.state), committed);
       this.#snapshots.set(version, snapshot);
     }
     return snapshot;
@@ -278,7 +278,7 @@ export class WorkbookRuntime {
       if (cancellation.isCanceled() || prepared === null) return canceledOutcome;
       if (prepared.status !== "prepared") return prepared;
       const state = ownData(prepared.state);
-      const candidate = this.#snapshot(Object.freeze({state, revision: base.revision}));
+      const candidate = this.#snapshot(Object.freeze({state, revision: base.revision}), false);
       const measured = await Promise.race([resolver({before: this.#snapshot(base), candidate, command,
         structure: prepared.effects?.structure ?? [], automaticRows: (prepared.restoration ? provenanceState : state).automaticRows ?? [], isCanceled: cancellation.isCanceled}), cancellation.promise]);
       if (cancellation.isCanceled()) return canceledOutcome;

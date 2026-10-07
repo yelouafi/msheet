@@ -56,3 +56,17 @@ it("invalidates transitive readers of changed literals without requiring a chang
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 2})?.value).toEqual({kind: "number", value: 0});
   } finally {runtime.dispose();}
 });
+
+it("keeps unrelated metadata-only cells out of a first literal edit's projection", async () => {
+  const runtime = createWorkbookRuntime({rows: 512, cols: 3}, () => {});
+  try {
+    await runtime.execute({kind: "cells.format", sheetId, writes: Array.from({length: 512}, (_, row) => ({row, col: 0, format: {bold: true}}))});
+    expect(runtime.snapshot().document().results.cells[sheetId]).toHaveLength(0);
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 1, input: "first value"}]})).status).toBe("committed");
+    const document = runtime.snapshot().document();
+    expect(document.results.cells[sheetId]).toHaveLength(1);
+    const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(document)), {}, () => {});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status === "loaded") {try {expect(loaded.runtime.snapshot().document()).toEqual(document);} finally {loaded.runtime.dispose();}}
+  } finally {runtime.dispose();}
+});

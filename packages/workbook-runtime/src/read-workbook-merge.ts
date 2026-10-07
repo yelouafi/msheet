@@ -1,7 +1,7 @@
 import type { CellRange } from "@msheet/core/types";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import type { MergeSelectionMode } from "@msheet/core/merges";
-import { planCellMerge, validateCellMergeRange } from "./features/cell-merge-plan";
+import { inspectCellMerge, validateCellMergeRange } from "./features/cell-merge-plan";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { WorkbookState } from "./model/workbook";
 import { CalculationLimitError, type CalculationBudget } from "./model/calculation-limits";
@@ -29,7 +29,7 @@ export function readWorkbookMergeOptions(state: Immutable<WorkbookState>, sheetI
   const read = (mode: MergeSelectionMode): WorkbookMergeAvailability => {
     if (sheet.protection) return {status: "unavailable", requiresDiscard: false, code: "worksheetProtected"};
     try {
-      const plan = planCellMerge({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null, merges: sheet.merges, grid,
+      const inspection = inspectCellMerge({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null, merges: sheet.merges, grid,
         blocked: (function* () {
           for (const table of Object.values(state.document.tables)) {
             budget.charge("maxCellReads", 1);
@@ -37,7 +37,7 @@ export function readWorkbookMergeOptions(state: Immutable<WorkbookState>, sheetI
           }
           for (const region of state.calculation.generated[sheetId]?.regions ?? []) yield region.range;
         })()}, range, mode, budget);
-      return {status: plan.targets.length ? "available" : "unchanged", requiresDiscard: plan.covered.length > 0};
+      return {status: inspection.changed ? "available" : "unchanged", requiresDiscard: inspection.requiresDiscard};
     } catch (error) {
       if (error instanceof CalculationLimitError) return {status: "unavailable", requiresDiscard: false, code: "calculationLimit"};
       if (error instanceof TypeError) return {status: "unavailable", requiresDiscard: false, code: "invalidMerge"};

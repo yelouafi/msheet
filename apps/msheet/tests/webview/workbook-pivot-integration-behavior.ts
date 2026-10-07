@@ -54,7 +54,7 @@ export async function exerciseFloatingPivotTimeline(view: Bun.WebView, origin: s
   const ui = await openPivotBrowser(view,origin);
   await ui.paste("Date\tProduct\tSales\n2024-01-05\tApples\t10\n2024-02-10\tPears\t20\n2024-04-02\tApples\t30\n2025-01-10\tPears\t40");
   await ui.goTo('A2:A5');
-  await view.click('[data-testid="workbook-custom-number-format"] summary');
+  await view.click('[data-testid="workbook-number-format"]'); await view.evaluate(`document.querySelector('[role="menu"][aria-label="Number format options"] [role="menuitem"]').scrollIntoView({block: 'nearest'})`); await view.click('[role="menu"][aria-label="Number format options"] [role="menuitem"]');
   await ui.input('[data-testid="workbook-number-format-pattern"]','yyyy-mm-dd');
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-number-format-preview"]').textContent`)).toBe('2024-01-05');
   await ui.button('Apply','[data-testid="workbook-custom-number-format"]'); await ui.saved();
@@ -171,7 +171,7 @@ export async function exercisePivotResultConsumers(view: Bun.WebView, origin: st
 export async function exercisePivotAcceptance(view: Bun.WebView, origin: string) {
   const ui = await openPivotBrowser(view,origin); await ui.settings({'Date order':'ymd'});
   await ui.paste('Date\tRegion\tProduct\tUnits\tSales\tRaw Date\n=F2\tEast\tA\t2\t20\t2026-01-01\n=F3\tEast\tB\t4\t40\t2026-01-02\n=F4\tWest\tA\t6\t60\t2026-01-03\n=F5\tWest\tB\t8\t80\t2026-01-04');
-  await ui.goTo('A2:A5'); await view.click('[data-testid="workbook-custom-number-format"] summary');
+  await ui.goTo('A2:A5'); await view.click('[data-testid="workbook-number-format"]'); await view.evaluate(`document.querySelector('[role="menu"][aria-label="Number format options"] [role="menuitem"]').scrollIntoView({block: 'nearest'})`); await view.click('[role="menu"][aria-label="Number format options"] [role="menuitem"]');
   await ui.input('[data-testid="workbook-number-format-pattern"]','yyyy-mm-dd'); await ui.button('Apply','[data-testid="workbook-custom-number-format"]'); await ui.saved();
   await ui.goTo('A1:E5'); await ui.create();
   const initial = await ui.document(), report = Object.values(initial.pivotTables)[0]!, sourceSheetId = initial.sheetOrder[0];

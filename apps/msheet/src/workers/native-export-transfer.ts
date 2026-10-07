@@ -8,7 +8,7 @@ export type NativeExportRequest = {id: number; document: RuntimeWorkbookDocument
 const CHUNK_SIZE = 256;
 
 /** Keep sparse cell vectors out of a single blocking structured clone. Other
- * document metadata is preserved verbatim and still validated by the worker. */
+ * document metadata is preserved verbatim after host provenance/validation. */
 export function* planNativeExportTransfer(id: number, document: RuntimeWorkbookDocument): Generator<NativeExportRequest> {
   const targets: Target[] = [], arrays: (readonly unknown[])[] = [];
   const capture = (sheetId: string, kind: Target["kind"], records: readonly unknown[]) => {
@@ -32,7 +32,7 @@ export function* planNativeExportTransfer(id: number, document: RuntimeWorkbookD
 }
 
 /** Each worker-owned assembly is detached by structured clone. Never pass a
- * partial document to semantic validation or retain a rejected assembly. */
+ * partial document to serialization or retain a rejected assembly. */
 export function createNativeExportAssembler() {
   const pending = new Map<number, {document: RuntimeWorkbookDocument; targets: {records: unknown[]; length: number}[]}>();
   return (request: NativeExportRequest): RuntimeWorkbookDocument | undefined => {

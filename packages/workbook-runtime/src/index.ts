@@ -68,3 +68,4 @@ export type {WorkbookRowHeightResolver, WorkbookResolvedRowHeights, WorkbookAuto
 export type {WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";
 
 export type {WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";
+export {isCommittedWorkbookDocument} from "./internal/committed-document";

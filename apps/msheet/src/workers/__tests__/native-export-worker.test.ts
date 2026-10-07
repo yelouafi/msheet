@@ -51,6 +51,18 @@ it("preserves validation rejection while keeping a healthy serializer available"
   expect(workers[0].terminate).not.toHaveBeenCalled();
   const retry = run(); receive(2); await retry; expect(workers).toHaveLength(1);
 });
+
+it("validates arbitrary captured documents before sending them to serialization", async () => {
+  const {exporter, workers, document, receive} = fixture();
+  const copied = structuredClone(document);
+  const pending = exporter.exportDocument(copied);
+  expect(workers[0].postMessage).toHaveBeenCalledWith({id: 1, document: copied});
+  receive(1);
+  await expect(pending).resolves.toBeInstanceOf(Uint8Array);
+  Object.defineProperty(copied, "sheetOrder", {value: ["missing"]});
+  await expect(exporter.exportDocument(copied)).rejects.toThrow();
+  expect(workers[0].postMessage).toHaveBeenCalledTimes(1);
+});
 it.each(["post", "error", "decode", "timeout"])("rejects affected saves and recovers after a %s failure", async failure => {
   vi.useFakeTimers();
   const {workers, run, receive} = fixture(), first = run();
@@ -74,12 +86,13 @@ it("settles unavailable and disposed serializers without leaving timers", async 
 
 it("captures caller input before yielding and stops posting after disposal", async () => {
   vi.useFakeTimers();
-  const {exporter, workers, document} = fixture();
-  const source = structuredClone(document);
-  const cells = Array.from({length: 600}, (_, row) => ({row, col: 0, data: {content: {input: "retained"}}}));
-  Object.defineProperty(source.sheets["sheet-1"], "cells", {value: cells});
+  const {exporter, workers} = fixture();
+  const runtime = createWorkbookRuntime({rows: 600, cols: 1}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: Array.from({length: 600}, (_, row) => ({row, col: 0, input: "retained"}))});
+  const source = structuredClone(runtime.snapshot().document()); runtime.dispose();
+  const cells = source.sheets["sheet-1"].cells;
   const pending = exporter.exportDocument(source), rejected = expect(pending).rejects.toThrow("disposed");
-  cells[400].data.content.input = "changed";
+  Object.defineProperty(cells[400].data, "content", {value: {kind: "literal", input: "changed", value: "changed"}});
   await Promise.resolve();
   const posted = vi.mocked(workers[0].postMessage).mock.calls.map(([request]) => request);
   const input = posted.flatMap(request => request.kind === "append" ? request.records : []).find(record => record.row === 400);

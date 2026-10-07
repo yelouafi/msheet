@@ -23,7 +23,8 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
     const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
     grid.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));})()`); await saved();};
   const settings = async (values: Record<string, string>) => {
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Settings').click()`);
+    if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full' && document.querySelector('[data-testid="workbook-command-toolbar-more"]').getAttribute('aria-expanded') !== 'true'`)) await view.click('[data-testid="workbook-command-toolbar-more"]');
+    await view.click('button[aria-label="Settings"]');
     await wait(`!!document.querySelector('[role="dialog"][aria-label="Global settings"]')`);
     for (const [label, value] of Object.entries(values)) {
       await view.evaluate(`(() => {const dialog = document.querySelector('[role="dialog"]');
@@ -34,6 +35,7 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
     }
     await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => ['Apply', 'Appliquer'].includes(button.textContent.trim())).click()`);
     await wait(`!document.querySelector('[role="dialog"]')`);
+    await view.evaluate(`(() => {const more = document.querySelector('[data-testid="workbook-command-toolbar-more"]'); if (more.getAttribute('aria-expanded') === 'true') more.click();})()`);
   };
   const document = async () => {
     await saved();

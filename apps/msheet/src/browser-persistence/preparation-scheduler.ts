@@ -5,7 +5,7 @@ import type {WorkbookPreparationScheduler} from "@msheet/workbook-runtime";
 export function createWorkbookPreparationScheduler(): WorkbookPreparationScheduler {
   let lastYield = performance.now();
   return () => {
-    if (performance.now() - lastYield < 8) return Promise.resolve();
+    if (performance.now() - lastYield < 8) return;
     return new Promise(resolve => setTimeout(() => {lastYield = performance.now(); resolve();}, 0));
   };
 }

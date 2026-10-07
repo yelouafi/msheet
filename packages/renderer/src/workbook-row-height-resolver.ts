@@ -18,6 +18,7 @@ export interface WorkbookTextMeasurementViewModel {
 export interface WorkbookRowHeightMeasurementHost {
   measureText(model: WorkbookTextMeasurementViewModel): {readonly height: number} | null;
   yieldExecution(): Promise<void>;
+  now?(): number;
 }
 
 /** Propose durable dimensions for a candidate, without publishing or dispatching.
@@ -40,9 +41,16 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
       }
       const conditionalRanges = (sheet.conditionalFormats ?? []).filter(rule => mayRequireHeight(rule.format))
         .flatMap(rule => rule.ranges.map(normalizeBounds));
+      const scanStarted = host.now?.();
       const cells = candidate.nonBlankCells(sheet.id, [{start: {row: 0, col: 0}, end: {row: sheet.rows - 1, col: sheet.columns - 1}}], undefined,
         {formatFields: ["wrapStyle", "fontSize"], multilineText: true, multilineDisplayFormat: true,
           includeRanges: conditionalRanges.map(bounds => ({start: bounds.topLeft, end: bounds.bottomRight}))});
+      // A cold sparse-filter scan must not extend the following measurement
+      // and publication task. Let input and an observed frame run between them.
+      if (scanStarted !== undefined && host.now!() - scanStarted >= 8) {
+        await host.yieldExecution();
+        if (isCanceled()) return {updates: [], automaticRows: []};
+      }
       for (const entry of cells) {
         if (isCanceled()) return {updates: [], automaticRows: []};
         if (++traversed % 2048 === 0) {await host.yieldExecution(); if (isCanceled()) return {updates: [], automaticRows: []};}

@@ -150,7 +150,9 @@ export async function exercisePivotConditionalScope(view: Bun.WebView, origin: s
 export async function exercisePivotRegionSelection(view: Bun.WebView, origin: string) {
   const ui = await nestedPivot(view, origin), before = await ui.document();
   const selected = async (row:number,col:number,target:string,ranges:string, value?: string) => {
-    await cellMenu(view,row,col); await ui.wait(`!!document.querySelector('[data-testid="workbook-context-pivot.select.${target}"]')`);
+    await cellMenu(view,row,col); await ui.wait(`!!document.querySelector('[data-testid="workbook-context-pivotSelection-trigger"]')`);
+    await view.click('[data-testid="workbook-context-pivotSelection-trigger"]');
+    await ui.wait(`!!document.querySelector('[data-testid="workbook-context-pivot.select.${target}"]')`);
     await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.select.${target}"]').scrollIntoView({block:'nearest'})`);
     await view.click(`[data-testid="workbook-context-pivot.select.${target}"]`);
     await ui.wait(`!document.querySelector('[data-testid="workbook-context-menu"]')`);

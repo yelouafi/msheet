@@ -8,15 +8,17 @@ requirements.
 
 ## Current priority
 
-The user reaffirmed this ordering on 2026-09-30: finish product correctness and
-legacy cleanup first, then review performance gaps together. Continue recording
-newly discovered performance gaps here; do not start optimization experiments or
-make timing targets completion gates for the current correctness phase. Existing
-benchmark targets remain available for the later review.
+The user resumed performance work on 2026-10-06 after the correctness refactor.
+The original bulk-edit, autosave and bundle acceptance targets are now the gates
+for that work. See [the measured performance pass](workbook-performance-2026-10-07.md)
+for retained changes, original-scale samples, source identity and validation.
+The entries below preserve historical observations and additional profiling leads;
+their former correctness-phase deferral does not override the resumed request.
+No timing or resource target has been relaxed.
 
-## Compiled bulk editing
+## Historical compiled bulk editing
 
-Latest retained-source run: `.tmp/bulk-after-608.log`, original VLRP fixture with
+Historical correctness-phase run: `.tmp/bulk-after-608.log`, original VLRP fixture with
 9,989 rows, 13 fields, 9,936,616 text characters and 107,384 stored cells.
 
 | Measurement | Observed | Existing target |
@@ -40,7 +42,12 @@ Reproduce with `npm run bench:bulk-edit` on an otherwise idle machine. Use the
 repository Bun.WebView skill and ephemeral storage. Separate correctness from
 timing when investigating failures; retain the original fixture and thresholds.
 
-## Other outstanding measurements
+## Historical measurements and additional profiling leads
+
+Bulk editing, autosave and bundle gates are now covered by the passing final
+samples in the 2026-10-07 report. Their older results below remain historical.
+Formula fanout, broader retained-memory attribution and the other unmeasured
+workbook shapes remain profiling leads rather than new acceptance thresholds.
 
 - **XLSX hidden-row recovery (1064–1065):** when a hidden row inside an active filter
   passes the recalculated criteria, import restores manual hiding and performs

@@ -15,10 +15,12 @@ export function WorkbookGridCanvas({model, paintCacheKey, pixelRatio = globalThi
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const painter = useRef<ReturnType<typeof createGridViewportCanvasSurfaceController> | null>(null);
   const ratio = useRef(pixelRatio); ratio.current = pixelRatio;
-  const canvasModel = useMemo(() => createGridViewportCanvasModel({frameModel: model.frame, scrollbarModel: model.scrollbarModel}), [model]);
+  const canvasModel = useMemo(() => createGridViewportCanvasModel({frameModel: model.frame, scrollbarModel: model.scrollbarModel,
+    foregroundCacheKey: model.foregroundCacheKey}), [model]);
   useLayoutEffect(() => {
     if (!canvasRef.current) return;
-    painter.current = createGridViewportCanvasSurfaceController({canvas: canvasRef.current, getPixelRatio: () => ratio.current});
+    painter.current = createGridViewportCanvasSurfaceController({canvas: canvasRef.current, getPixelRatio: () => ratio.current,
+      createCacheCanvas: () => document.createElement("canvas")});
     return () => {painter.current = null;};
   }, []);
   useLayoutEffect(() => {

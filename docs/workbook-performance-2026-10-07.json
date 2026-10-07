@@ -1,0 +1,948 @@
+{
+  "date": "2026-10-07",
+  "source": {
+    "branch": "rust",
+    "baseCommit": "6d97ee3d680c53b09ef293b7fb3173c396308942",
+    "worktree": "uncommitted retained performance changes",
+    "changedCodeSha256": "2de07506c569933cc732325552fdc73347b439a3048c211417ba6daa84e476c1",
+    "files": [
+      {
+        "path": "apps/msheet/src/browser-persistence/preparation-scheduler.ts",
+        "sha256": "3542e39211200dbb67eed7f1fb771e7e1ce96d0b0d76e56ab6d9b09202345228"
+      },
+      {
+        "path": "apps/msheet/src/ui/WorkbookGridCanvas.tsx",
+        "sha256": "939ab1fdc74c9e421913dbec35cb56008253369c458976c4e390e96f043114a4"
+      },
+      {
+        "path": "apps/msheet/src/ui/__tests__/WorkbookGridCanvas.dom.test.tsx",
+        "sha256": "2ea468eb237ca40865fd540024b11f6a5e4fbfbf07b9a0128bf25d7b4b208b5d"
+      },
+      {
+        "path": "apps/msheet/src/ui/__tests__/WorkbookWorkspace.resize.dom.test.tsx",
+        "sha256": "4f9d9ddfb5253572a53cb0a25e4e13143e335e0a7f90bf097b3d652de9d5bbcc"
+      },
+      {
+        "path": "apps/msheet/src/ui/workbook-row-height-measurement.ts",
+        "sha256": "c8b9dcd22fc1f800826f8462675d90e532c415b8f75b314fa37be342f35dfb8e"
+      },
+      {
+        "path": "apps/msheet/src/workers/__tests__/native-export-worker.test.ts",
+        "sha256": "f0559fda2050f100a7256f78840f926c1ab84385400fd708a2d71a3c8b76f77f"
+      },
+      {
+        "path": "apps/msheet/src/workers/native-export-transfer.ts",
+        "sha256": "b3abfc461cefb49b0682be42fad65be40760982416dc7025f0a231413069c876"
+      },
+      {
+        "path": "apps/msheet/src/workers/native-export-worker.ts",
+        "sha256": "0f540a2a077d4c6084b5b3a4cb4afb23aac04acfdb5bb9726a27f8273c08c504"
+      },
+      {
+        "path": "apps/msheet/src/workers/native-export.worker.ts",
+        "sha256": "1219cbc08274a3d0f3115534f3b00ebefaab0fb8d6af623d57ff29f9cb9eeef3"
+      },
+      {
+        "path": "apps/msheet/tests/webview/bulk-edit-performance.test.ts",
+        "sha256": "5f6a23ba60c7705f977b9782678d27da3aa5b0c7702c3aaf97339678fc2fd217"
+      },
+      {
+        "path": "apps/msheet/tests/webview/runtime-release.test.ts",
+        "sha256": "44243aa3260e8c7166f1c7a81252989c41e83b7ad6af6dc65581775acaa02e5e"
+      },
+      {
+        "path": "apps/msheet/tests/webview/smoke-workbook-navigation.test.ts",
+        "sha256": "d223c5c065425f97943eb21bc23723a4e938cfddf4d41fd979c9a13970c1350f"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-browser.ts",
+        "sha256": "2b0d6652ae44e62b295a1c202c980e4e047156125d954428fa505ee0a2d743db"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-cleanup-behavior.ts",
+        "sha256": "fcc364b9424655f26ecad9a80a7d219735fc4ed9aa93f1012c9f87570235db3e"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-file-lifecycle.ts",
+        "sha256": "e5ffdbaf1facefc03b3e292ed0baf0da8cb028475e661918500a4bacfa12c3b2"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-filter-behavior.ts",
+        "sha256": "b47d4b0dccbe169e5ca9b7ba49bf770570139b2de2ada803471159f349f5539d"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-go-to-behavior.ts",
+        "sha256": "b3a131271f6c3daf7fbc385c9dd75bd1de2a0f93dec1d2122d690f34916ebcf6"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-grid-behavior.ts",
+        "sha256": "d61a63e9a0c3b6bcd26405ce3b82bec20922a881d796dfa3f23a2f9949372b6c"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-navigation-basics-behavior.ts",
+        "sha256": "c51f005271ccad3a66ff416248f4b444362a1cebfcfe02ad834a23ce16f2eb22"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-pivot-basics-behavior.ts",
+        "sha256": "2fb2fb8850409e4272f7544c1ac4160cef68f5cce7bba9a47af1ce91afeef9b5"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-pivot-integration-behavior.ts",
+        "sha256": "f6ce60fb19a6b9e86d655e20a6fdc688d334361602424e918ae26e78be270541"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-scoped-name-behavior.ts",
+        "sha256": "9dc2400c35fbad72041e85d4cade180c20cef4e50ed231eecd610a8d2b627619"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-table-behavior.ts",
+        "sha256": "c1408e834cd6fc487543ed5f580402bb253bcaa73ce5343c9754bb81caf3d7fc"
+      },
+      {
+        "path": "apps/msheet/tests/webview/workbook-view-behavior.ts",
+        "sha256": "4658ac29d8f52c2fad6b188dc96772f09129cdd5650edd34d1a5ed52b6f436e3"
+      },
+      {
+        "path": "packages/msheet-format/src/export-runtime-msheet.ts",
+        "sha256": "5e16aec4ffeeb306dee1e4f1b6ec4073f2d90a97dd0a616e90b1487fa284b8c5"
+      },
+      {
+        "path": "packages/msheet-format/src/native-envelope.ts",
+        "sha256": "0da4b589310f112a474e3378751ad0421f09ea01f8cfe5156684ff7896bfa03a"
+      },
+      {
+        "path": "packages/renderer/src/__tests__/workbook-grid-frame.test.ts",
+        "sha256": "23097ca02cd684599551deb7494d1b693522ca5fac2f96e6c642122a7555bb71"
+      },
+      {
+        "path": "packages/renderer/src/__tests__/workbook-row-height-yield.test.ts",
+        "sha256": "af1e709f902078d1abf7a30a761f849a8b5d392e53b8d7599451daad3c61673e"
+      },
+      {
+        "path": "packages/renderer/src/workbook-canvas-cell-source.ts",
+        "sha256": "20cd7ff93537065fe5ce99c32c7b3a44d6f3d867e66864a1ebb6168ba5da388f"
+      },
+      {
+        "path": "packages/renderer/src/workbook-grid-frame.ts",
+        "sha256": "193ddd3fe041d386dbc143d6febcf1da2456942cd0ea80b61f0f27dd771b2dc6"
+      },
+      {
+        "path": "packages/renderer/src/workbook-row-height-resolver.ts",
+        "sha256": "e5f88abbb7b2b75b6c162d283aea5751e4d17690b99f11698ed56d0e6672ad4e"
+      },
+      {
+        "path": "packages/session/src/__tests__/clipboard-text.test.ts",
+        "sha256": "dc87961cb30503b208237fafa62ce3e24440faa905e5f051f74a4cb36e1d4d2a"
+      },
+      {
+        "path": "packages/session/src/__tests__/workbook-cell-read-batch.test.ts",
+        "sha256": "64c4b1aed4298c1284b0e9a671c8492d6511e6caffe2f096963cf7460e029f49"
+      },
+      {
+        "path": "packages/session/src/clipboard-text.ts",
+        "sha256": "f25ccdaa8b8cc1596586499efa5483d035484173594d59650d763c593449cf27"
+      },
+      {
+        "path": "packages/session/src/workbook-cell-read-model.ts",
+        "sha256": "032a42b1620e1621435e89edb616a3e49889b69ca572ca236daabce1cfa1e6a0"
+      },
+      {
+        "path": "packages/workbook-runtime/src/WorkbookRuntime.ts",
+        "sha256": "1a439f5c54f88a312187f87bcfca1f6207de95d858af19218ca435c58c8f0988"
+      },
+      {
+        "path": "packages/workbook-runtime/src/__tests__/calculation-projection-sharing.test.ts",
+        "sha256": "7f99cf5b5dc13d26d90ae8606d424057acf2b75ec8743f5ddd0c4ad10836cc28"
+      },
+      {
+        "path": "packages/workbook-runtime/src/__tests__/cell-store-effect-replay.test.ts",
+        "sha256": "cf99e8b849bcf2e47fb341772f2952fb3caccdaab29af93c8314f26a93cb26a0"
+      },
+      {
+        "path": "packages/workbook-runtime/src/__tests__/committed-document.test.ts",
+        "sha256": "2d94326ec9365c43436ed97511885c3ec0663adcabfa94967f588fd0614de5c7"
+      },
+      {
+        "path": "packages/workbook-runtime/src/__tests__/literal-dirty-projection.test.ts",
+        "sha256": "613a151daa25d4c2d78b5af70f03db03c5275f9ee665ecf6a057ae809249857b"
+      },
+      {
+        "path": "packages/workbook-runtime/src/__tests__/merge-inspection.test.ts",
+        "sha256": "dee237ff2f7a1d83f94c4592c353760e8666a7d840b2a51d078ae28981f9759a"
+      },
+      {
+        "path": "packages/workbook-runtime/src/__tests__/public-api.test.ts",
+        "sha256": "e3eba0f75dcfe50dce8a382ceda43915d66224f1e402e71850b8a517ac344bca"
+      },
+      {
+        "path": "packages/workbook-runtime/src/__tests__/read-index.test.ts",
+        "sha256": "290e797a8775fc5ae84933c272e0039b3292aca8769fa9d21ac3556546b3ec91"
+      },
+      {
+        "path": "packages/workbook-runtime/src/__tests__/scheduled-calculation.test.ts",
+        "sha256": "c26e4e8c7f3f0f7dcec01411e3f5ace7e7afeaf60d86b9dd85a3f6827814b933"
+      },
+      {
+        "path": "packages/workbook-runtime/src/create-workbook-snapshot.ts",
+        "sha256": "d3d44ed4e021f44ff6c899c311942d2303d263d405587618e207921c27fc0e1a"
+      },
+      {
+        "path": "packages/workbook-runtime/src/features/calculation.ts",
+        "sha256": "d38401e16fb4ce1d9e73b300fb4a2278ccdfdd6d4c0a7bf1cf9d568416f5e8ad"
+      },
+      {
+        "path": "packages/workbook-runtime/src/features/cell-input.ts",
+        "sha256": "18a95fb87aabe89f27bd8a79ac0c2e77587dcbb0591545fcc7fff86816006eb2"
+      },
+      {
+        "path": "packages/workbook-runtime/src/features/cell-merge-plan.ts",
+        "sha256": "bbc2cb219152806113c2943d451dbd681dd2445dd106dda32a9cdf28a7fe59a3"
+      },
+      {
+        "path": "packages/workbook-runtime/src/features/clear-content.ts",
+        "sha256": "f555e588a0df9cacd73758585f95c49c7f188c923a97a0e8aa3c1f75017c97d2"
+      },
+      {
+        "path": "packages/workbook-runtime/src/features/literal-projection.ts",
+        "sha256": "195d6c6382df95321d309edbb62e84bdbb279ba3875a7f45e3f08e1831be4549"
+      },
+      {
+        "path": "packages/workbook-runtime/src/features/range-targets.ts",
+        "sha256": "68b67a2d45a3fd605f2c2b11161033c78173078275a8d3b9d7b3e6a57071e572"
+      },
+      {
+        "path": "packages/workbook-runtime/src/index.ts",
+        "sha256": "ba06e790ace4196060aa9bae18ce83a4635476c11aff7b856c40717383722c8b"
+      },
+      {
+        "path": "packages/workbook-runtime/src/internal/cell-store.ts",
+        "sha256": "9200d27484c8bd535e6f44aab5f743ac1b24dd4696bbf0bf310aac519c17bed5"
+      },
+      {
+        "path": "packages/workbook-runtime/src/internal/committed-document.ts",
+        "sha256": "034b47a4a00b3d7595bc7a804f93f107d7e573d907e58cbe361b7948e87dd1e4"
+      },
+      {
+        "path": "packages/workbook-runtime/src/internal/pivot-calculation-plan.ts",
+        "sha256": "bd393732bafc4f0948bcc0c0c92f2fd43525cc3751fc7c66d7da1007ad1e1a07"
+      },
+      {
+        "path": "packages/workbook-runtime/src/internal/read-index.ts",
+        "sha256": "4cd86bf224cf54da81e62d05018559cb477fd401b6c3b45f2813c93484daabb7"
+      },
+      {
+        "path": "packages/workbook-runtime/src/nonblank-cell-filter.ts",
+        "sha256": "db394285f8f6aaa12d9f0a3540eaeb08aadabd916b8c856ca55d884d7ebf5e19"
+      },
+      {
+        "path": "packages/workbook-runtime/src/preparation-scheduler.ts",
+        "sha256": "441d21def4d5330cfae8d9e168f72991e0e5e00f25d6ef337a659fd100fa1a4d"
+      },
+      {
+        "path": "packages/workbook-runtime/src/prepare-calculated-state.ts",
+        "sha256": "0cea39690f4decd8b435cb51973f4d01ee787f2cd0cadf66e2ff0603e3982a4d"
+      },
+      {
+        "path": "packages/workbook-runtime/src/prepare-command.ts",
+        "sha256": "f024d49e13663c60357cfe66c2c1c549c3222af735e24ff722cb21d7e66d8ce9"
+      },
+      {
+        "path": "packages/workbook-runtime/src/read-workbook-merge.ts",
+        "sha256": "2d0453db782591910d9909fa503fc33bd465825a3d10989905a96a0a97efe151"
+      },
+      {
+        "path": "packages/workbook-runtime/src/validate-command-writes.ts",
+        "sha256": "11a84e10f6a7148412f34da686eb7d458e45d4a3de930df5938a13e786f68e1e"
+      }
+    ]
+  },
+  "environment": {
+    "os": "macOS 26.2 (25C56)",
+    "architecture": "arm64",
+    "node": "24.13.1",
+    "bun": "1.3.12 (700fc117)",
+    "vite": "8.0.7",
+    "browser": "Bun.WebView, ephemeral storage, compiled production assets"
+  },
+  "fixture": {
+    "rows": 9989,
+    "fields": 13,
+    "textCharacters": 9936616,
+    "storedCells": 107384,
+    "selectedPositions": 129857
+  },
+  "acceptance": {
+    "pasteMs": 1000,
+    "clearMs": 500,
+    "undoClearMs": 500,
+    "redoClearMs": 500,
+    "maxPasteMainThreadGapMs": 200,
+    "maxInteractionLatencyMs": 200,
+    "maxInteractionHandlerMs": 16,
+    "maxInteractionPaintMs": 100,
+    "autosaveMs": 1500,
+    "comparison": "strictly less than original limits",
+    "maxAutosaveMainThreadGapMs": 75
+  },
+  "baseline": {
+    "bulk": {
+      "log": ".tmp/perf-baseline-bulk-browser.log",
+      "passed": false,
+      "metrics": {
+        "textLength": 9936616.0,
+        "pasteResponsivenessSamples": 73.0,
+        "maxPasteMainThreadGapMs": 187.0,
+        "gapFromMs": 1172.0,
+        "gapToMs": 1359.0,
+        "pasteMs": 1359.0,
+        "handlerMs": 0.0,
+        "paintMs": 1014.0,
+        "latencyMs": 1014.0190840000005,
+        "clearMs": 1191.0000000000018,
+        "undoClearMs": 246.0,
+        "redoClearMs": 52.99999999999636,
+        "storedCellsAfterPaste": 107384.0,
+        "storedCellsAfterClear": 0.0,
+        "baselineInteractionP95Ms": 1016.6265840000001,
+        "interactionProbeCount": 2.0,
+        "keyboardInteractionChanges": 1.0,
+        "pointerInteractionsHandled": 0.0,
+        "maxInteractionLatencyMs": 1177.158916,
+        "maxInteractionHandlerMs": 1.0,
+        "maxInteractionPaintMs": 1171.0
+      },
+      "assertions": 129865
+    },
+    "autosave": {
+      "log": ".tmp/perf-baseline-persistence.log",
+      "passed": false,
+      "metrics": {
+        "autosaveMs": 2192.999999999998,
+        "autosaveResponsivenessSamples": 222.0,
+        "maxAutosaveMainThreadGapMs": 71.0,
+        "gapFromMs": 2083.999999999998,
+        "gapToMs": 2154.999999999998,
+        "inputPublishedMs": 71.99999999999818,
+        "transferFinishedMs": 622.9999999999982,
+        "storageStartedMs": 2162.999999999998,
+        "beforeWorkerMs": 349.9999999999982,
+        "workerMs": 1806.0,
+        "postMessageMs": 167.0,
+        "maxPostMessageMs": 1.000000000001819,
+        "transferMessages": 842.0,
+        "indexedDbPutMs": 11.0
+      },
+      "assertions": 5
+    },
+    "notes": "Original baseline synthetic pointer omitted isPrimary and was ignored. Do not compare interaction values as valid pointer timings; paste/clear/history work and persistence restoration were exercised."
+  },
+  "precedingRetainedBuild": {
+    "bulk": [
+      {
+        "log": ".tmp/perf-bulk-oct7-1.log",
+        "passed": true,
+        "metrics": {
+          "textLength": 9936616.0,
+          "pasteResponsivenessSamples": 56.0,
+          "maxPasteMainThreadGapMs": 141.0,
+          "gapFromMs": 0.0,
+          "gapToMs": 141.0,
+          "pasteMs": 939.0,
+          "handlerMs": 0.0,
+          "paintMs": 24.0,
+          "latencyMs": 24.00287500000013,
+          "clearMs": 297.0,
+          "undoClearMs": 197.0,
+          "redoClearMs": 44.0,
+          "storedCellsAfterPaste": 107384.0,
+          "storedCellsAfterClear": 0.0,
+          "baselineInteractionP95Ms": 74.56254100000001,
+          "interactionProbeCount": 24.0,
+          "keyboardInteractionChanges": 12.0,
+          "pointerInteractionsHandled": 12.0,
+          "maxInteractionLatencyMs": 88.08350000000019,
+          "maxInteractionHandlerMs": 2.0,
+          "maxInteractionPaintMs": 76.0
+        },
+        "assertions": 129877
+      },
+      {
+        "log": ".tmp/perf-bulk-oct7-2.log",
+        "passed": true,
+        "metrics": {
+          "textLength": 9936616.0,
+          "pasteResponsivenessSamples": 55.0,
+          "maxPasteMainThreadGapMs": 141.0,
+          "gapFromMs": 0.0,
+          "gapToMs": 141.0,
+          "pasteMs": 905.0,
+          "handlerMs": 0.0,
+          "paintMs": 54.0,
+          "latencyMs": 54.437000000000126,
+          "clearMs": 279.0,
+          "undoClearMs": 167.0000000000009,
+          "redoClearMs": 44.00000000000182,
+          "storedCellsAfterPaste": 107384.0,
+          "storedCellsAfterClear": 0.0,
+          "baselineInteractionP95Ms": 100.162916,
+          "interactionProbeCount": 22.0,
+          "keyboardInteractionChanges": 11.0,
+          "pointerInteractionsHandled": 11.0,
+          "maxInteractionLatencyMs": 86.74337500000001,
+          "maxInteractionHandlerMs": 2.0,
+          "maxInteractionPaintMs": 75.0
+        },
+        "assertions": 129877
+      },
+      {
+        "log": ".tmp/perf-bulk-oct7-3.log",
+        "passed": true,
+        "metrics": {
+          "textLength": 9936616.0,
+          "pasteResponsivenessSamples": 54.0,
+          "maxPasteMainThreadGapMs": 141.0,
+          "gapFromMs": 0.0,
+          "gapToMs": 141.0,
+          "pasteMs": 915.0,
+          "handlerMs": 0.0,
+          "paintMs": 26.0,
+          "latencyMs": 26.157875000000104,
+          "clearMs": 283.0,
+          "undoClearMs": 169.0,
+          "redoClearMs": 43.0,
+          "storedCellsAfterPaste": 107384.0,
+          "storedCellsAfterClear": 0.0,
+          "baselineInteractionP95Ms": 63.49354099999982,
+          "interactionProbeCount": 23.0,
+          "keyboardInteractionChanges": 12.0,
+          "pointerInteractionsHandled": 11.0,
+          "maxInteractionLatencyMs": 78.18887499999983,
+          "maxInteractionHandlerMs": 1.9999999999999432,
+          "maxInteractionPaintMs": 66.0
+        },
+        "assertions": 129877
+      }
+    ],
+    "autosave": [
+      {
+        "log": ".tmp/perf-persistence-oct7-1.log",
+        "passed": true,
+        "metrics": {
+          "autosaveMs": 772.0,
+          "autosaveResponsivenessSamples": 46.0,
+          "maxAutosaveMainThreadGapMs": 66.0,
+          "gapFromMs": 0.0,
+          "gapToMs": 66.0,
+          "inputPublishedMs": 58.0,
+          "transferFinishedMs": 714.0,
+          "storageStartedMs": 745.0,
+          "beforeWorkerMs": 339.0,
+          "workerMs": 400.0,
+          "postMessageMs": 173.0,
+          "maxPostMessageMs": 1.0000000000009095,
+          "transferMessages": 842.0,
+          "indexedDbPutMs": 10.0
+        },
+        "assertions": 7
+      },
+      {
+        "log": ".tmp/perf-persistence-oct7-2.log",
+        "passed": true,
+        "metrics": {
+          "autosaveMs": 726.0,
+          "autosaveResponsivenessSamples": 46.0,
+          "maxAutosaveMainThreadGapMs": 64.99999999999909,
+          "gapFromMs": 592.0000000000009,
+          "gapToMs": 657.0,
+          "inputPublishedMs": 56.0,
+          "transferFinishedMs": 664.0,
+          "storageStartedMs": 697.0,
+          "beforeWorkerMs": 299.0,
+          "workerMs": 389.0,
+          "postMessageMs": 177.00000000000273,
+          "maxPostMessageMs": 1.0000000000009095,
+          "transferMessages": 842.0,
+          "indexedDbPutMs": 10.0
+        },
+        "assertions": 7
+      },
+      {
+        "log": ".tmp/perf-persistence-oct7-3.log",
+        "passed": true,
+        "metrics": {
+          "autosaveMs": 705.0,
+          "autosaveResponsivenessSamples": 47.0,
+          "maxAutosaveMainThreadGapMs": 65.99999999999909,
+          "gapFromMs": 0.0,
+          "gapToMs": 65.99999999999909,
+          "inputPublishedMs": 57.99999999999909,
+          "transferFinishedMs": 638.9999999999991,
+          "storageStartedMs": 676.9999999999991,
+          "beforeWorkerMs": 325.9999999999991,
+          "workerMs": 343.0,
+          "postMessageMs": 165.9999999999991,
+          "maxPostMessageMs": 1.0000000000009095,
+          "transferMessages": 842.0,
+          "indexedDbPutMs": 10.0
+        },
+        "assertions": 7
+      }
+    ],
+    "notes": "Before final format-only-first-edit eligibility regression fix; this fix retains the empty-base mapping used by bulk fixture."
+  },
+  "finalBuildInitialSamples": [
+    {
+      "log": ".tmp/perf-bulk-final-source-1.log",
+      "passed": true,
+      "metrics": {
+        "textLength": 9936616.0,
+        "pasteResponsivenessSamples": 58.0,
+        "maxPasteMainThreadGapMs": 144.0,
+        "gapFromMs": 0.0,
+        "gapToMs": 144.0,
+        "pasteMs": 964.0,
+        "handlerMs": 0.9999999999997726,
+        "paintMs": 24.999999999999773,
+        "latencyMs": 25.773333999999977,
+        "clearMs": 323.0,
+        "undoClearMs": 181.0,
+        "redoClearMs": 46.0,
+        "storedCellsAfterPaste": 107384.0,
+        "storedCellsAfterClear": 0.0,
+        "baselineInteractionP95Ms": 59.51641699999982,
+        "interactionProbeCount": 24.0,
+        "keyboardInteractionChanges": 12.0,
+        "pointerInteractionsHandled": 12.0,
+        "maxInteractionLatencyMs": 79.10304200000019,
+        "maxInteractionHandlerMs": 2.0,
+        "maxInteractionPaintMs": 67.0
+      },
+      "assertions": 129877
+    },
+    {
+      "log": ".tmp/perf-bulk-final-source-2.log",
+      "passed": false,
+      "metrics": {
+        "textLength": 9936616.0,
+        "pasteResponsivenessSamples": 63.0,
+        "maxPasteMainThreadGapMs": 149.0,
+        "gapFromMs": 0.0,
+        "gapToMs": 149.0,
+        "pasteMs": 1071.0,
+        "handlerMs": 0.9999999999997726,
+        "paintMs": 26.999999999999773,
+        "latencyMs": 27.340666000000056,
+        "clearMs": 318.0000000000009,
+        "undoClearMs": 178.0,
+        "redoClearMs": 47.0,
+        "storedCellsAfterPaste": 107384.0,
+        "storedCellsAfterClear": 0.0,
+        "baselineInteractionP95Ms": 52.281124999999975,
+        "interactionProbeCount": 23.0,
+        "keyboardInteractionChanges": 12.0,
+        "pointerInteractionsHandled": 11.0,
+        "maxInteractionLatencyMs": 78.51699999999983,
+        "maxInteractionHandlerMs": 2.0,
+        "maxInteractionPaintMs": 66.99999999999977
+      },
+      "assertions": 129866
+    }
+  ],
+  "bundle": {
+    "budgets": {
+      "largestJavaScriptBytes": 1650000,
+      "largestJavaScriptGzipBytes": 400000,
+      "totalJavaScriptBytes": 4300000,
+      "totalJavaScriptGzipBytes": 1107950,
+      "largestCssBytes": 75000
+    },
+    "measured": {
+      "largestCss": {
+        "name": "index-mTbdNrHS.css",
+        "bytes": 58121
+      },
+      "largestJavaScript": {
+        "name": "msheet-runtime-DlpuhUwd.js",
+        "bytes": 1465799
+      },
+      "largestGzippedJavaScript": {
+        "name": "msheet-runtime-DlpuhUwd.js",
+        "bytes": 387597
+      },
+      "totalJavaScriptBytes": 3602377,
+      "totalJavaScriptGzipBytes": 934133
+    }
+  },
+  "compiledAssets": [
+    {
+      "path": "apps/msheet/dist/assets/grid-renderer-BdXIBOm4.js",
+      "sha256": "b2259d22e814e378421afda739fa303fb0776e1203b5170569f520eb984e6973",
+      "bytes": 144684
+    },
+    {
+      "path": "apps/msheet/dist/assets/index-jTIryG3m.js",
+      "sha256": "fcee2e3b329fd895c7455d575061b96c0afbc559684e85e48834d9fe4743aa45",
+      "bytes": 1750
+    },
+    {
+      "path": "apps/msheet/dist/assets/index-mTbdNrHS.css",
+      "sha256": "5fcb50f91df3538bd5a74b05776352577334581ed0370a8420f6f9437af95d36",
+      "bytes": 58121
+    },
+    {
+      "path": "apps/msheet/dist/assets/lib-70NqZZ7G.js",
+      "sha256": "3539def68c39cc7ba6fbfb7ae3018eaf3cb3eb026a8b2f073603e4d5c5297c45",
+      "bytes": 47249
+    },
+    {
+      "path": "apps/msheet/dist/assets/mount-workbook-workspace-C5DnLcOp.js",
+      "sha256": "010744c79a6d964158087eb01f24162e37c2425085452af1e7b77d840fd055ee",
+      "bytes": 1015583
+    },
+    {
+      "path": "apps/msheet/dist/assets/msheet-runtime-DlpuhUwd.js",
+      "sha256": "54248046214ef77a95ac3ce5ad27b199a9230f78ccae188f91aa0b5c0af046aa",
+      "bytes": 1465799
+    },
+    {
+      "path": "apps/msheet/dist/assets/native-export.worker-YDaOvwBK.js",
+      "sha256": "f4bbb0784fc9f0e5507122e71708445023b11739b5a8a7198c276ba2c230e896",
+      "bytes": 11638
+    },
+    {
+      "path": "apps/msheet/dist/assets/pako-B1qPn4hO.js",
+      "sha256": "ecdcf944d1d3c1a629d5e6c553bfaf071ec0a5a2b54bdab089bfcbf7c874d5bc",
+      "bytes": 45218
+    },
+    {
+      "path": "apps/msheet/dist/assets/pivot-computation.worker-Dw42oTMS.js",
+      "sha256": "e6b9a70af1b86348bf9325c6840ba035e685599ada04510d9faa443a26e07197",
+      "bytes": 59884
+    },
+    {
+      "path": "apps/msheet/dist/assets/preload-helper-D4M6sveU.js",
+      "sha256": "0c88c6aaef07b19239a2eac9faef82584f9e733114f85dc190e98dcea60b1753",
+      "bytes": 1193
+    },
+    {
+      "path": "apps/msheet/dist/assets/react-vendor-DMB1vyNd.js",
+      "sha256": "54c38404f412ea442edd2ea9f853cdf10bc9aeeaa6482979f2c29989dea0df0b",
+      "bytes": 189644
+    },
+    {
+      "path": "apps/msheet/dist/assets/rolldown-runtime-DF2fYuay.js",
+      "sha256": "03a76345c69f8bd751dac18894f65c0918f1690fbbb661f38052819cd5ae8209",
+      "bytes": 558
+    },
+    {
+      "path": "apps/msheet/dist/assets/runtime-Dj8bkARt.js",
+      "sha256": "b6ae948f1170aa0d5451504f8967da769847873d88a0b933f3578ef97f6c9e94",
+      "bytes": 448036
+    },
+    {
+      "path": "apps/msheet/dist/assets/ui-locales-Dc9yaDuf.js",
+      "sha256": "e83257fe871ebbf706e150bfcf57f32c86d93d9fc0af88fef3f449638edbb756",
+      "bytes": 171024
+    },
+    {
+      "path": "apps/msheet/dist/assets/xlsx-workbook-D5DSiyf5.js",
+      "sha256": "0c76558e2858cbd560ffa4ae2d5493a5dd5f33ef40b913c1434747a7af7aa944",
+      "bytes": 117
+    }
+  ],
+  "validation": {
+    "runtime": {
+      "files": 824,
+      "tests": 3938,
+      "log": ".tmp/perf-runtime-final-tests-3.log"
+    },
+    "session": {
+      "files": 415,
+      "tests": 1841,
+      "log": ".tmp/perf-session-final-tests.log"
+    },
+    "renderer": {
+      "files": 89,
+      "tests": 398,
+      "log": ".tmp/perf-renderer-final-tests.log"
+    },
+    "rendererFinalHostClock": {
+      "files": 2,
+      "tests": 17,
+      "log": ".tmp/perf-row-height-final-tests.log"
+    },
+    "app": {
+      "files": 154,
+      "tests": 1006,
+      "log": ".tmp/perf-app-final-tests-2.log"
+    },
+    "nativeFormat": {
+      "files": 26,
+      "tests": 77,
+      "log": ".tmp/perf-format-tests.log"
+    },
+    "build": ".tmp/perf-final-build-4.log",
+    "repositoryChecks": ".tmp/perf-repo-final-check-5.log",
+    "bundle": ".tmp/perf-final-bundle-2.log",
+    "compiledRelease": {
+      "files": 12,
+      "tests": 198,
+      "results": [
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-charts.test.ts",
+          "tests": 4,
+          "log": ".tmp/perf-browser-release-final-3.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-commands.test.ts",
+          "tests": 28,
+          "log": ".tmp/perf-browser-release-final-3.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-files.test.ts",
+          "tests": 7,
+          "log": ".tmp/perf-browser-release-final-3.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-grid.test.ts",
+          "tests": 11,
+          "log": ".tmp/perf-browser-release-final-3.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-navigation.test.ts",
+          "tests": 15,
+          "log": ".tmp/perf-browser-release-final-rest.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-pivot-basics.test.ts",
+          "tests": 11,
+          "log": ".tmp/perf-browser-release-final-remaining.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-pivot-calculations.test.ts",
+          "tests": 5,
+          "log": ".tmp/perf-browser-release-final-remaining.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-pivot-formatting.test.ts",
+          "tests": 9,
+          "log": ".tmp/perf-browser-release-final-remaining.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-pivot-integration.test.ts",
+          "tests": 6,
+          "log": ".tmp/perf-browser-release-final-last-2.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-print.test.ts",
+          "tests": 7,
+          "log": ".tmp/perf-browser-release-final-last-2.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release-shell.test.ts",
+          "tests": 13,
+          "log": ".tmp/perf-browser-release-final-last-2.log"
+        },
+        {
+          "file": "apps/msheet/tests/webview/runtime-release.test.ts",
+          "tests": 82,
+          "log": ".tmp/perf-browser-release-final-main.log"
+        }
+      ],
+      "note": "All 12 suites passed against the same production build. Retained logs also contain earlier failures from obsolete UI selectors; per-file entries identify the passing segments."
+    },
+    "navigationSmoke": {
+      "tests": 2,
+      "log": ".tmp/perf-smoke-navigation-final.log"
+    },
+    "browserHelperReview": "Updated icon labels, compact toolbar trigger/content hooks, current font select and wrap menus, nested table/Pivot/Paste Special menus, and explicit scrolling to offscreen options. Kept saved values, exact history, focus, geometry, validation and reload assertions. Closed-menu checks now exclude mounted hidden menus. The temporal text probe starts before first paint because foreground caching deliberately removes later duplicate fillText calls."
+  },
+  "diagnostics": {
+    "indexNodes": {
+      "count": 1024,
+      "baselineHorizontal": 1049600,
+      "horizontal": 18455,
+      "vertical": 14860,
+      "log": ".tmp/perf-index-visits.log"
+    },
+    "formulaBeforeFinalEligibilityFix": {
+      "fanoutMeanMs": 407.4,
+      "chainMeanMs": 174.79,
+      "samplesEach": 10,
+      "log": ".tmp/perf-formula-oct7.log",
+      "note": "Original value checks, no new formula acceptance target."
+    },
+    "formulaFinalSource": {
+      "fanoutMeanMs": 474.34,
+      "fanoutMinMs": 383.44,
+      "fanoutMaxMs": 1134.24,
+      "fanoutRmePercent": 35.04,
+      "chainMeanMs": 173.64,
+      "chainMinMs": 170.86,
+      "chainMaxMs": 176.86,
+      "samplesEach": 10,
+      "log": ".tmp/perf-formula-final-source.log",
+      "note": "All original numerical guards pass. Fanout has a large outlier and does not establish an improvement; no new formula acceptance target is introduced."
+    }
+  },
+  "caveats": [
+    "Sequential samples do not establish a universal latency bound. All observations, including the final-build 1071ms paste miss, are retained.",
+    "Bulk paint measures input-to-observed-frame latency. Autosave workerMs includes transfer/queue time.",
+    "October 6 late samples were contended by a high-CPU unrelated process; logs .tmp/perf-bulk-accepted-{1,2,3}.log remain available.",
+    "Historical XLSX/Pivot/startup and broad memory attribution remain separate unmeasured backlog entries."
+  ],
+  "finalBuildSamples": {
+    "bulk": [
+      {
+        "log": ".tmp/perf-bulk-quiet-final-1.log",
+        "passed": true,
+        "metrics": {
+          "textLength": 9936616.0,
+          "pasteResponsivenessSamples": 58.0,
+          "maxPasteMainThreadGapMs": 139.99999999999997,
+          "gapFromMs": 0.0,
+          "gapToMs": 139.99999999999997,
+          "pasteMs": 943.0,
+          "handlerMs": 0.0,
+          "paintMs": 13.999999999999773,
+          "latencyMs": 14.099791999999752,
+          "clearMs": 300.0,
+          "undoClearMs": 178.0,
+          "redoClearMs": 41.99999999999818,
+          "storedCellsAfterPaste": 107384.0,
+          "storedCellsAfterClear": 0.0,
+          "baselineInteractionP95Ms": 56.5295000000001,
+          "interactionProbeCount": 22.0,
+          "keyboardInteractionChanges": 11.0,
+          "pointerInteractionsHandled": 11.0,
+          "maxInteractionLatencyMs": 83.84366699999987,
+          "maxInteractionHandlerMs": 1.0,
+          "maxInteractionPaintMs": 73.0
+        },
+        "assertions": 129877
+      },
+      {
+        "log": ".tmp/perf-bulk-quiet-final-2.log",
+        "passed": true,
+        "metrics": {
+          "textLength": 9936616.0,
+          "pasteResponsivenessSamples": 60.0,
+          "maxPasteMainThreadGapMs": 141.0,
+          "gapFromMs": 0.0,
+          "gapToMs": 141.0,
+          "pasteMs": 933.0,
+          "handlerMs": 0.0,
+          "paintMs": 28.0,
+          "latencyMs": 28.829833999999664,
+          "clearMs": 298.9999999999991,
+          "undoClearMs": 197.0,
+          "redoClearMs": 41.99999999999818,
+          "storedCellsAfterPaste": 107384.0,
+          "storedCellsAfterClear": 0.0,
+          "baselineInteractionP95Ms": 52.81904200000008,
+          "interactionProbeCount": 21.0,
+          "keyboardInteractionChanges": 11.0,
+          "pointerInteractionsHandled": 10.0,
+          "maxInteractionLatencyMs": 86.84445800000003,
+          "maxInteractionHandlerMs": 2.0,
+          "maxInteractionPaintMs": 76.0
+        },
+        "assertions": 129877
+      },
+      {
+        "log": ".tmp/perf-bulk-quiet-final-3.log",
+        "passed": true,
+        "metrics": {
+          "textLength": 9936616.0,
+          "pasteResponsivenessSamples": 59.0,
+          "maxPasteMainThreadGapMs": 142.0,
+          "gapFromMs": 0.0,
+          "gapToMs": 142.0,
+          "pasteMs": 965.0,
+          "handlerMs": 0.0,
+          "paintMs": 56.0,
+          "latencyMs": 56.28058299999998,
+          "clearMs": 305.0,
+          "undoClearMs": 179.0,
+          "redoClearMs": 43.0,
+          "storedCellsAfterPaste": 107384.0,
+          "storedCellsAfterClear": 0.0,
+          "baselineInteractionP95Ms": 56.28058299999998,
+          "interactionProbeCount": 23.0,
+          "keyboardInteractionChanges": 12.0,
+          "pointerInteractionsHandled": 11.0,
+          "maxInteractionLatencyMs": 76.78008399999999,
+          "maxInteractionHandlerMs": 1.9999999999999432,
+          "maxInteractionPaintMs": 65.0
+        },
+        "assertions": 129877
+      }
+    ],
+    "autosave": [
+      {
+        "log": ".tmp/perf-persistence-quiet-final-1.log",
+        "passed": true,
+        "metrics": {
+          "autosaveMs": 709.0,
+          "autosaveResponsivenessSamples": 46.0,
+          "maxAutosaveMainThreadGapMs": 68.0,
+          "gapFromMs": 0.0,
+          "gapToMs": 68.0,
+          "inputPublishedMs": 60.0,
+          "transferFinishedMs": 645.0,
+          "storageStartedMs": 681.0,
+          "beforeWorkerMs": 327.0,
+          "workerMs": 347.0000000000009,
+          "postMessageMs": 165.99999999999818,
+          "maxPostMessageMs": 1.0000000000009095,
+          "transferMessages": 842.0,
+          "indexedDbPutMs": 10.0
+        },
+        "assertions": 7
+      },
+      {
+        "log": ".tmp/perf-persistence-quiet-final-2.log",
+        "passed": true,
+        "metrics": {
+          "autosaveMs": 800.0,
+          "autosaveResponsivenessSamples": 50.0,
+          "maxAutosaveMainThreadGapMs": 72.0,
+          "gapFromMs": 489.0,
+          "gapToMs": 561.0,
+          "inputPublishedMs": 56.0,
+          "transferFinishedMs": 736.0,
+          "storageStartedMs": 773.0,
+          "beforeWorkerMs": 349.0,
+          "workerMs": 415.0,
+          "postMessageMs": 176.9999999999991,
+          "maxPostMessageMs": 1.0000000000009095,
+          "transferMessages": 842.0,
+          "indexedDbPutMs": 10.0
+        },
+        "assertions": 7
+      },
+      {
+        "log": ".tmp/perf-persistence-quiet-final-3.log",
+        "passed": true,
+        "metrics": {
+          "autosaveMs": 738.0,
+          "autosaveResponsivenessSamples": 49.0,
+          "maxAutosaveMainThreadGapMs": 65.0,
+          "gapFromMs": 0.0,
+          "gapToMs": 65.0,
+          "inputPublishedMs": 56.00000000000091,
+          "transferFinishedMs": 677.0,
+          "storageStartedMs": 710.0,
+          "beforeWorkerMs": 384.0,
+          "workerMs": 319.0,
+          "postMessageMs": 175.00000000000182,
+          "maxPostMessageMs": 1.0000000000009095,
+          "transferMessages": 842.0,
+          "indexedDbPutMs": 11.00000000000091
+        },
+        "assertions": 7
+      }
+    ],
+    "method": "Three fresh Bun processes per workload; sequential, no repository builds/suites or large tool output alongside timing."
+  }
+}

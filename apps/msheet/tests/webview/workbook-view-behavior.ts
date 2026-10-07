@@ -116,9 +116,9 @@ export async function exerciseFormulaBarVisibility(view: Bun.WebView, origin: st
   expect(Number(await height())).toBe(originalHeight); await ui.active("A1");
   expect(await ui.selectionText()).toBe(originalSelection); await ui.preference("showFormulaBar", true);
   // Display toggles must add no undo entries: one undo removes the only edit.
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
-  await ui.wait(`document.querySelector('${ui.formula}')?.value === '' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo')?.disabled === true`);
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo')).click()`);
+  await ui.wait(`document.querySelector('${ui.formula}')?.value === '' && Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo'))?.disabled === true`);
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Redo' || button.getAttribute('aria-label') === 'Redo')).click()`);
   await ui.wait(`document.querySelector('${ui.formula}')?.value`, "=1+2");
   expect(await ui.document()).toEqual(ui.before);
   await view.click(ui.formula); await ui.wait(`document.activeElement?.getAttribute('aria-label')`, "Formula bar");

@@ -94,3 +94,31 @@ it("settles scheduler failure without publication and leaves later commands usab
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "recovered"}]})).status).toBe("committed");
   runtime.dispose();
 });
+
+it("continues synchronous checkpoints and still cancels an actual host pause", async () => {
+  let resume!: () => void;
+  const schedule = vi.fn<() => void | Promise<void>>()
+    .mockReturnValueOnce(undefined)
+    .mockReturnValueOnce(undefined)
+    .mockImplementationOnce(() => new Promise<void>(resolve => {resume = resolve;}))
+    .mockReturnValue(undefined);
+  const runtime = createWorkbookRuntime({rows: 600, cols: 2, preparationScheduler: schedule}, () => {});
+  try {
+    const before = runtime.snapshot();
+    const pending = runtime.submit({kind: "cells.write", sheetId: "sheet-1", writes:
+      Array.from({length: 512}, (_, row) => ({row, col: 0, input: String(row + 1)})),
+    });
+    await vi.waitFor(() => expect(schedule).toHaveBeenCalledTimes(3));
+    expect(runtime.snapshot()).toBe(before);
+    expect(pending.cancel()).toBe(true);
+    expect(await pending.result).toMatchObject({status: "rejected", code: "canceled"});
+    resume();
+    await Promise.resolve();
+    expect(runtime.snapshot()).toBe(before);
+    const committed = await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes:
+      Array.from({length: 512}, (_, row) => ({row, col: 0, input: String(row + 1)})),
+    });
+    expect(committed.status).toBe("committed");
+    expect(runtime.snapshot().cell("sheet-1", {row: 511, col: 0})?.value).toEqual({kind: "number", value: 512});
+  } finally {runtime.dispose();}
+});

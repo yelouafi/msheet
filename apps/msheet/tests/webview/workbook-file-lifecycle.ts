@@ -26,7 +26,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   };
   const newWorkbook = async () => {
     await key("n");
-    await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1' && Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo')?.disabled === true`);
+    await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1' && Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo'))?.disabled === true`);
     await saved();
   };
   const openCopy = async (index: number, name: string) => {
@@ -106,5 +106,5 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await newWorkbook();
   await view.navigate(origin); await wait(`!!document.querySelector('[data-testid="workbook-grid"]')`);
   await saved(); await inputAt("A1", "");
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').disabled`)).toBe(true);
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo')).disabled`)).toBe(true);
 }

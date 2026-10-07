@@ -27,3 +27,12 @@ it("bounds parsed fields without counting an ignored final host newline", () => 
   expect(parseTSV("a\tb\r\n", 2)).toEqual([["a", "b"]]);
   expect(() => parseTSV("a\tb\tc", 2)).toThrow(ClipboardTextLimitError);
 });
+
+it("scans long quoted segments while preserving embedded delimiters and incomplete final quotes", () => {
+  const long = 'publication metadata '.repeat(1000);
+  const rows = [[`${long}\t\r\n"quote"${long}`, "", "tail"]];
+  expect(parseTSV(stringifyTSV(rows), 3)).toEqual(rows);
+  expect(() => parseTSV(stringifyTSV(rows), 2)).toThrow(ClipboardTextLimitError);
+  expect(parseTSV(`"${long}\tunterminated`)).toEqual([[`${long}\tunterminated`]]);
+  expect(parseTSV('"escaped""unterminated')).toEqual([['escaped"unterminated']]);
+});

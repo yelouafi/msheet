@@ -32,7 +32,7 @@ export async function exerciseTrimWhitespace(view: Bun.WebView, origin: string, 
   const before = await ui.document();
   const toolbar = '[data-testid="workbook-formatting-toolbar"]';
   await ui.wait(`document.querySelector('${toolbar}')?.getAttribute('data-layout-mode') ${compact ? "!==" : "==="} 'full'`);
-  if (compact) await ui.wait(`(() => {const content = document.querySelector('[data-testid="workbook-formatting-toolbar-content"]');
+  if (compact) await ui.wait(`(() => {const content = document.querySelector('[data-testid="workbook-command-toolbar-content"]');
     const more = document.querySelector('${toolbar} button[aria-label="More tools"]')?.getBoundingClientRect();
     const search = document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label^="Search commands"]')?.getBoundingClientRect();
     return content.scrollWidth <= content.clientWidth + 1 && more && more.right <= innerWidth && search && search.right <= innerWidth
@@ -55,8 +55,8 @@ export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string
   await ui.goTo(table ? "E4" : "E5"); await ui.paste("outside"); await ui.value("outside");
   await select(view, ui, 5, 3);
   if (table) {
-    await view.evaluate(`(() => {const toolbar = document.querySelector('[data-testid="workbook-formatting-toolbar"]'); const button = Array.from(toolbar.querySelectorAll('button')).find(button => button.textContent.trim() === 'Create table'); if (!button) throw Error('Missing Create table'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
-    await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => button.textContent.trim() === 'Create table').click()`);
+    await view.evaluate(`(() => {const toolbar = document.querySelector('[data-testid="workbook-formatting-toolbar"]'); const button = Array.from(toolbar.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Create table'); if (!button) throw Error('Missing Create table'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
+    await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => button.getAttribute('aria-label') === 'Create table').click()`);
     await ui.wait(`document.querySelector('[data-testid="workbook-create-table-range"]')?.value`, "=$A$1:$C$5");
     await view.click('[role="dialog"] button[type="submit"]'); await ui.wait(`!document.querySelector('[role="dialog"]')`);
     await ui.goTo("A2");

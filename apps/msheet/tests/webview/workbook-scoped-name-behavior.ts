@@ -34,7 +34,7 @@ export async function exerciseScopedNamedRange(view: Bun.WebView, origin: string
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "BrowserBlock");
   await ui.value("Named destination");
   // The inspector exposes exact selection areas even when the name box shows a name.
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Conditional formatting').click()`);
+  await view.evaluate(`document.querySelector('[data-testid="workbook-conditional-format-open"]').click()`);
   await ui.wait(`!!document.querySelector('[role="complementary"][aria-label="Conditional formatting"]')`);
   await view.evaluate(`Array.from(document.querySelector('[role="complementary"]').querySelectorAll('button')).find(button => button.textContent.trim() === 'New rule').click()`);
   await ui.wait(`document.querySelector('input[aria-label="Apply to range"]')?.value`, "F6:G7");

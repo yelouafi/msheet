@@ -40,6 +40,15 @@ import { createWorkbookEditorOverlay } from "./workbook-editor-overlay";
 import { createWorkbookTableTotalOverlay } from "./workbook-table-total-overlay";
 import { createWorkbookTableFilterOverlays } from "./workbook-table-filter-overlay";
 
+const sheetTables = new WeakMap<WorkbookSessionSnapshot["workbook"], Map<string, readonly WorkbookSessionSnapshot["workbook"]["tables"][string][]>>();
+function tablesForSheet(workbook: WorkbookSessionSnapshot["workbook"], sheetId: string) {
+  let sheets = sheetTables.get(workbook);
+  if (!sheets) {sheets = new Map(); sheetTables.set(workbook, sheets);}
+  let tables = sheets.get(sheetId);
+  if (!tables) {tables = Object.values(workbook.tables).filter(table => table.sheetId === sheetId); sheets.set(sheetId, tables);}
+  return tables;
+}
+
 /** Capture once at the host boundary so every pane and overlay agrees. */
 export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewport: GridViewportState,
   options: WorkbookGridWindowOptions & {readonly showFormulas?: boolean; readonly pageViewMode?: GridPageViewMode} = {}, tableResizePreview: TableResizePreview | null = null, autofillPreview: WorkbookAutofillPreview | null = null) {
@@ -48,14 +57,15 @@ export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewp
   const selection = {activeCell: {...snapshot.selection.activeCell}, ranges: snapshot.selection.ranges.map(range =>
     ({start: {...range.start}, end: {...range.end}}))};
   const editingCell = snapshot.editing?.sheetId === sheet.id ? {...snapshot.editing.cell} : null;
-  const tables = Object.values(workbook.tables).filter(table => table.sheetId === sheet.id);
+  const tables = tablesForSheet(workbook, sheet.id);
+  const cellSource = createWorkbookCanvasCellSource(snapshot, input.layout, {scale: options.zoom, showFormulas: options.showFormulas});
   const references = getWorkbookReferenceHighlightsReadModel(snapshot);
   const autofill = snapshot.formatPainter ? null : getWorkbookAutofillReadModel(snapshot);
   const tableResize = snapshot.formatPainter ? null : getWorkbookTableResizeReadModel(snapshot);
   const frame = createGridFrameModel({layout: input.layout, renderTransaction: window.renderTransaction, visibleWindow: window.visibleWindow,
     pageLayout: pageLayout(snapshot, input.layout, options.pageViewMode),
     showGridlines: sheet.showGridlines, headerSelection: selection,
-    cellModel: {sourceProvider: createWorkbookCanvasCellSource(snapshot, input.layout, {scale: options.zoom, showFormulas: options.showFormulas}), tables},
+    cellModel: {sourceProvider: cellSource, tables},
     borderState: {borderEdges: sheet.borderEdges ?? {}, merges: sheet.merges ?? {},
       hiddenRows: {}, hiddenColumns: {}, visibilityFromLayout: true},
     fillModel: {autofillEnabled: !!autofill, selection, editingCell, spillAnchor: getWorkbookSelectionSpillReadModel(snapshot)},
@@ -70,7 +80,7 @@ export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewp
       formulaRefs: references.status === "available" ? references.refs.map(ref => ({...ref, cells: ref.cells.map(cell => ({...cell}))})) : []},
   });
   const focusedCell = getWorkbookCellReadModel(snapshot, snapshot.selectionFocus);
-  return {tableSelectionTables: snapshot.formatPainter || canPickWorkbookFormulaReference(snapshot) ? [] : tables, headerResize: getWorkbookHeaderResizeReadModel(snapshot), resizeSelection: snapshot.selection, autofill, tableResize, revision: workbook.revision, sheetId: snapshot.activeSheetId, zoom: options.zoom ?? 1, canResize: snapshot.editing === null && !snapshot.formatPainter,
+  return {foregroundCacheKey: cellSource.renderKey, tableSelectionTables: snapshot.formatPainter || canPickWorkbookFormulaReference(snapshot) ? [] : tables, headerResize: getWorkbookHeaderResizeReadModel(snapshot), resizeSelection: snapshot.selection, autofill, tableResize, revision: workbook.revision, sheetId: snapshot.activeSheetId, zoom: options.zoom ?? 1, canResize: snapshot.editing === null && !snapshot.formatPainter,
     selectionCursor: snapshot.formatPainter ? "crosshair" as const : undefined,
     sheetIds: Object.freeze(snapshot.workbook.sheets.map(sheet => sheet.id)), selectionFocus: snapshot.selectionFocus,
     selectionFocusRect: getBoundsLayoutRect(input.layout, focusedCell.bounds), frame, scrollbarModel: window.scrollbarModel,

@@ -49,18 +49,21 @@ export function parseTSV(text: string, maxFields = Infinity): string[][] {
     const ch = text[i];
 
     if (inQuotes) {
-      if (ch === "\"") {
-        if (i + 1 < text.length && text[i + 1] === "\"") {
-          appendSegment(i);
-          (fieldParts ??= []).push("\"");
-          fieldIsEmpty = false;
-          i++;
-          segmentStart = i + 1;
-        } else {
-          appendSegment(i);
-          inQuotes = false;
-          segmentStart = i + 1;
-        }
+      // Quoted fields may contain long text and embedded delimiters. Only the
+      // next quote can change parser state; scan that segment in native code.
+      const quote = text.indexOf('"', i);
+      if (quote === -1) break;
+      i = quote;
+      if (i + 1 < text.length && text[i + 1] === "\"") {
+        appendSegment(i);
+        (fieldParts ??= []).push("\"");
+        fieldIsEmpty = false;
+        i++;
+        segmentStart = i + 1;
+      } else {
+        appendSegment(i);
+        inQuotes = false;
+        segmentStart = i + 1;
       }
       continue;
     }
