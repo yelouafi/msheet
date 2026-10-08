@@ -20,6 +20,30 @@ export function ownData<T>(input: T): Immutable<T> {
     return input as Immutable<T>;
   }
   if (owned.has(input)) return input as Immutable<T>;
+  // Projection/document records usually contain scalars and already owned data.
+  // Such a record cannot introduce aliases or cycles requiring a traversal map.
+  // Capture descriptors exactly as in visit(); a fresh nested graph falls back
+  // to the complete traversal below without publishing the partial copy.
+  if (!Array.isArray(input)) {
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype === null || prototype === Object.prototype) {
+      let copy: Record<string, unknown> | undefined;
+      let shallow = true;
+      for (const key of Reflect.ownKeys(input)) {
+        if (typeof key === "symbol") throw new TypeError("Owned data cannot contain symbol keys.");
+        const descriptor = Object.getOwnPropertyDescriptor(input, key)!;
+        if (!("value" in descriptor)) throw new TypeError("Owned data cannot contain accessors.");
+        const value: unknown = descriptor.value;
+        if (typeof value === "function" || typeof value === "symbol") throw new TypeError("Owned data contain data only.");
+        if (value !== null && typeof value === "object" && !owned.has(value)) {shallow = false; break;}
+        (copy ??= Object.create(null))[key] = value;
+      }
+      if (shallow) {
+        const captured = copy ?? Object.create(null);
+        Object.freeze(captured); owned.add(captured); return captured as Immutable<T>;
+      }
+    }
+  }
   // A null entry marks an active traversal; completed entries preserve aliases.
   const copies = new WeakMap<object, object | null>();
   function visit(value: unknown): unknown {
@@ -39,6 +63,10 @@ export function ownData<T>(input: T): Immutable<T> {
       throw new TypeError("Owned data require plain records and arrays.");
     }
     const copy: object = array ? [] : Object.create(null);
+    // The copy is private until sealed. A temporary null prototype lets normal
+    // assignment create array entries without inherited setters or a descriptor
+    // allocation per entry; publication restores the ordinary array prototype.
+    if (array) Object.setPrototypeOf(copy, null);
     copies.set(value, null);
     for (const key of Reflect.ownKeys(value)) {
       if (typeof key === "symbol") throw new TypeError("Owned data cannot contain symbol keys.");
@@ -46,14 +74,12 @@ export function ownData<T>(input: T): Immutable<T> {
       if (!("value" in descriptor)) throw new TypeError("Owned data cannot contain accessors.");
       if (array && key === "length") continue;
       const captured = visit(descriptor.value);
-      if (array) Object.defineProperty(copy, key, {
-        value: captured, enumerable: true, configurable: false, writable: false,
-      });
-      // Record copies have no prototype, so assignment cannot invoke an
-      // inherited setter (including __proto__). Freeze seals all fields below.
-      else (copy as Record<string, unknown>)[key] = captured;
+      (copy as Record<string, unknown>)[key] = captured;
     }
-    if (array) Object.defineProperty(copy, "length", { value: (value as unknown[]).length });
+    if (array) {
+      Object.defineProperty(copy, "length", {value: (value as unknown[]).length});
+      Object.setPrototypeOf(copy, Array.prototype);
+    }
     copies.set(value, copy);
     Object.freeze(copy);
     owned.add(copy);
@@ -70,13 +96,17 @@ export function createOwnedArrayBuilder<T>() {
     append(value: T | Immutable<T>): void {
       if (!draft) throw new Error("Owned array builder is closed.");
       const captured = ownData(value) as Immutable<T>;
-      // Define an own element without invoking inherited numeric setters.
-      Object.defineProperty(draft, draft.length, {value: captured, enumerable: true, writable: true, configurable: true});
+      // Seal entries as they arrive, without invoking inherited index setters.
+      // Document planners already yield between append batches; finish must not
+      // revisit a whole large array in one synchronous Object.freeze traversal.
+      Object.defineProperty(draft, draft.length, {value: captured, enumerable: true, writable: false, configurable: false});
     },
     finish(): readonly Immutable<T>[] {
       if (!draft) throw new Error("Owned array builder is closed.");
       const result = draft;
-      Object.freeze(result); owned.add(result); draft = null;
+      Object.defineProperty(result, "length", {writable: false});
+      Object.preventExtensions(result);
+      owned.add(result); draft = null;
       return result;
     },
   };

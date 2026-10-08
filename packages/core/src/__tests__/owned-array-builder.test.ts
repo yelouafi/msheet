@@ -8,6 +8,13 @@ it("captures each entry at append time and publishes only a frozen owned array",
   const result = builder.finish(); source.nested.value = 3;
   expect(result).toEqual([{nested: {value: 1}}, {nested: {value: 2}}]);
   expect(Object.isFrozen(result)).toBe(true); expect(Object.isFrozen(result[0].nested)).toBe(true);
+  expect(Object.getPrototypeOf(result)).toBe(Array.prototype);
+  expect(Object.getOwnPropertyDescriptor(result, "0")).toMatchObject({writable: false, configurable: false});
+  expect(Object.getOwnPropertyDescriptor(result, "length")).toMatchObject({writable: false, configurable: false});
+  expect(Reflect.set(result, "0", source)).toBe(false);
+  expect(Reflect.set(result, "2", source)).toBe(false);
+  expect(Reflect.set(result, "length", 0)).toBe(false);
+  expect(Reflect.deleteProperty(result, "0")).toBe(false);
   expect(ownData(result)).toBe(result);
   expect(() => builder.append(source)).toThrow("closed");
   expect(() => builder.finish()).toThrow("closed");

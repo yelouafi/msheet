@@ -63,3 +63,36 @@ it("preserves the exact edge-budget failure after suspension", () => {
   expect(pauses).toBeGreaterThan(0);
   expect(plan.next().done).toBe(true);
 });
+
+it("prunes disjoint columns in range ordering instead of scanning all formula rows for every reference", () => {
+  const locations = Array.from({length: 1000}, (_, row) => ({sheetId: "s", row, col: 0}));
+  let edges = 0, pauses = 0;
+  const plan = planFormulaOrder({locations, aliases: new Map(), resolveSheet: () => undefined,
+    references: () => [{sheet: null, top: 0, bottom: 999, left: 99, right: 100}],
+    chargeEdge: () => {edges++;},
+  });
+  let step = plan.next();
+  while (!step.done) {pauses++; step = plan.next();}
+  expect(step.value.order).toEqual(locations);
+  expect(edges).toBe(0);
+  // Checkpoints account for candidates: the former million-candidate scan
+  // yielded thousands of times. Linear setup/traversal stays below this bound.
+  expect(pauses).toBeLessThan(100);
+});
+
+it("orders a narrow-column range with spill aliases, overridden aliases and large coordinates", () => {
+  const source = {sheetId: "s", row: 2 ** 34, col: 2 ** 35};
+  const reader = {sheetId: "s", row: 1, col: 1};
+  const override = {sheetId: "s", row: 2 ** 34 + 1, col: 2 ** 35};
+  const unrelated = Array.from({length: 100}, (_, row) => ({sheetId: "s", row: row * 2 ** 29, col: 0}));
+  let edges = 0;
+  const plan = planFormulaOrder({locations: [reader, ...unrelated, source, override],
+    aliases: new Map([[JSON.stringify(["s", 2 ** 34 + 2, 2 ** 35]), source],
+      [JSON.stringify(["s", override.row, override.col]), source]]), resolveSheet: () => undefined,
+    references: location => location === reader ? [{sheet: null, top: 0, bottom: 2 ** 36, left: 2 ** 35, right: 2 ** 35}] : [],
+    chargeEdge: () => {edges++;},
+  });
+  let step = plan.next(); while (!step.done) step = plan.next();
+  expect(step.value.order.slice(0, 3)).toEqual([source, override, reader]);
+  expect(edges).toBe(2);
+});

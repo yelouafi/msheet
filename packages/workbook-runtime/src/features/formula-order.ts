@@ -11,6 +11,9 @@ export function collectFormulaReferences(ast: Immutable<ASTNode>): readonly Form
 }
 
 export function collectFormulaDependencies(ast: Immutable<ASTNode>) {
+  // Only these nodes keep the AST inside the evaluator. Extension functions,
+  // names and reference resolvers may receive mutable nodes and still need a copy.
+  let canEvaluateOwnedAst = true;
   const structuredReferences: Immutable<StructuredReferenceNode>[] = [];
   const names = new Map<string, FormulaNameReference>();
   const references = new Map<string, FormulaReference>();
@@ -28,11 +31,12 @@ export function collectFormulaDependencies(ast: Immutable<ASTNode>) {
     const push = (child: Immutable<ASTNode>, names = bound) => pending.push({ node: child, bound: names });
     switch (node.type) {
       case "cellRef": add(node.ref); break;
-      case "range": add(node.start, node.end); break;
-      case "referenceRange": add(node.start); push(node.end); break;
+      case "range": canEvaluateOwnedAst = false; add(node.start, node.end); break;
+      case "referenceRange": canEvaluateOwnedAst = false; add(node.start); push(node.end); break;
       case "binaryOp": push(node.left); push(node.right); break;
       case "unaryOp": case "postfixOp": push(node.operand); break;
       case "functionCall": {
+        canEvaluateOwnedAst = false;
         if (node.functionId === "lambda" && node.args.length) {
           const local = new Set(bound);
           for (const parameter of node.args.slice(0, -1)) if (parameter.type === "name" && !parameter.qualifier) local.add(parameter.name.toUpperCase());
@@ -40,16 +44,16 @@ export function collectFormulaDependencies(ast: Immutable<ASTNode>) {
         } else for (const arg of node.args) push(arg);
         break;
       }
-      case "call": push(node.callee); for (const arg of node.args) push(arg); break;
-      case "arrayConstant": for (const row of node.rows) for (const child of row) push(child); break;
-      case "union": for (const area of node.areas) push(area); break;
+      case "call": canEvaluateOwnedAst = false; push(node.callee); for (const arg of node.args) push(arg); break;
+      case "arrayConstant": canEvaluateOwnedAst = false; for (const row of node.rows) for (const child of row) push(child); break;
+      case "union": canEvaluateOwnedAst = false; for (const area of node.areas) push(area); break;
       case "number": case "string": case "boolean": case "error": case "omitted": break;
-      case "structuredReference": structuredReferences.push(node); break;
-      case "name": { if (!node.qualifier && bound.has(node.name.toUpperCase())) break; const reference = { name: node.name, ...(node.qualifier === undefined ? {} : { qualifier: node.qualifier }) }; names.set(JSON.stringify(reference), reference); break; }
+      case "structuredReference": canEvaluateOwnedAst = false; structuredReferences.push(node); break;
+      case "name": { canEvaluateOwnedAst = false; if (!node.qualifier && bound.has(node.name.toUpperCase())) break; const reference = { name: node.name, ...(node.qualifier === undefined ? {} : { qualifier: node.qualifier }) }; names.set(JSON.stringify(reference), reference); break; }
       default: { const exhaustive: never = node; throw new Error(`Unknown formula node: ${String(exhaustive)}`); }
     }
   }
-  return { references: [...references.values()], names: [...names.values()], structuredReferences };
+  return { references: [...references.values()], names: [...names.values()], structuredReferences, canEvaluateOwnedAst };
 }
 
 /** Order static dependencies using an explicit stack. Range references query
@@ -69,26 +73,45 @@ export function* planFormulaOrder(input: {
     locations.set(formulaLocationKey(location), location);
   }
   type Point = { row: number; col: number; target: string };
-  const points = new Map<string, Point[]>();
+  type PointIndex = {rows: Point[]; columns: Point[]};
+  let points: Map<string, PointIndex> | undefined;
   const direct = new Map<string, string>();
-  function addPoint(sheetId: string, row: number, col: number, target: string) {
-    if (!locations.has(target)) return;
-    let sheet = points.get(sheetId);
-    if (!sheet) { sheet = []; points.set(sheetId, sheet); }
-    sheet.push({ row, col, target });
-    direct.set(formulaLocationKey({ sheetId, row, col }), target);
-  }
-  for (const [key, location] of locations) {
+  for (const key of locations.keys()) {
     if (checkpoint()) yield;
-    addPoint(location.sheetId, location.row, location.col, key);
+    direct.set(key, key);
   }
   for (const [key, target] of input.aliases) {
     if (checkpoint()) yield;
-    const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
     // A newly authored formula overrides an old spill alias at that coordinate.
-    if (!locations.has(key)) addPoint(sheetId, row, col, formulaLocationKey(target));
+    const targetKey = formulaLocationKey(target);
+    if (!locations.has(key) && locations.has(targetKey)) direct.set(key, targetKey);
   }
-  for (const sheet of points.values()) sheet.sort((a, b) => a.row - b.row || a.col - b.col);
+  function* rangePoints() {
+    if (points) return points;
+    const result = new Map<string, PointIndex>();
+    for (const [key, target] of direct) {
+      if (checkpoint()) yield;
+      const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+      let sheet = result.get(sheetId);
+      if (!sheet) { sheet = {rows: [], columns: []}; result.set(sheetId, sheet); }
+      const point = {row, col, target};
+      sheet.rows.push(point); sheet.columns.push(point);
+    }
+    for (const sheet of result.values()) {
+      sheet.rows.sort((a, b) => a.row - b.row || a.col - b.col);
+      sheet.columns.sort((a, b) => a.col - b.col || a.row - b.row);
+    }
+    points = result;
+    return points;
+  }
+  function interval(points: readonly Point[], axis: "row" | "col", minimum: number, maximum: number) {
+    let low = 0, high = points.length;
+    while (low < high) {const middle = Math.floor((low + high) / 2); if (points[middle][axis] < minimum) low = middle + 1; else high = middle;}
+    const start = low;
+    high = points.length;
+    while (low < high) {const middle = Math.floor((low + high) / 2); if (points[middle][axis] <= maximum) low = middle + 1; else high = middle;}
+    return {start, end: low};
+  }
 
   function* dependencies(location: FormulaLocation): Generator<void, string[], unknown> {
     const result = new Set<string>();
@@ -102,12 +125,24 @@ export function* planFormulaOrder(input: {
         if (target) add(target);
         continue;
       }
-      const sheet = points.get(sheetId) ?? [];
-      let low = 0, high = sheet.length;
-      while (low < high) { const middle = Math.floor((low + high) / 2); if (sheet[middle].row < reference.top) low = middle + 1; else high = middle; }
-      for (let index = low; index < sheet.length && sheet[index].row <= reference.bottom; index++) {
+      const sheet = (yield* rangePoints()).get(sheetId);
+      if (!sheet) continue;
+      const rows = interval(sheet.rows, "row", reference.top, reference.bottom);
+      const columns = interval(sheet.columns, "col", reference.left, reference.right);
+      if (columns.end - columns.start < rows.end - rows.start) {
+        // Query the narrower axis, then retain row/column dependency order.
+        // Disjoint columns must not scan every formula in the row interval.
+        const matches: Point[] = [];
+        for (let index = columns.start; index < columns.end; index++) {
+          if (checkpoint()) yield;
+          const point = sheet.columns[index];
+          if (point.row >= reference.top && point.row <= reference.bottom) matches.push(point);
+        }
+        matches.sort((a, b) => a.row - b.row || a.col - b.col);
+        for (const point of matches) {if (checkpoint()) yield; add(point.target);}
+      } else for (let index = rows.start; index < rows.end; index++) {
         if (checkpoint()) yield;
-        const point = sheet[index];
+        const point = sheet.rows[index];
         if (point.col >= reference.left && point.col <= reference.right) add(point.target);
       }
     }

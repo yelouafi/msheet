@@ -1,37 +1,86 @@
 import type { CalculationDependencies, CalculationRangeRead } from "../model/calculation-dependencies";
 import { ownData } from "../internal/owned-data";
-import { equalData } from "../internal/equal-data";
+type Reads<T> = T | Map<string, T> | undefined;
+type Visibility = CalculationDependencies["visibility"][number];
+type Table = CalculationDependencies["tables"][number];
+type FunctionRead = CalculationDependencies["functions"][number];
+type Name = CalculationDependencies["names"][number];
+const empty = ownData([]);
+const rangeEqual = (a: CalculationRangeRead, b: CalculationRangeRead) => a.sheet === b.sheet
+  && a.top === b.top && a.bottom === b.bottom && a.left === b.left && a.right === b.right;
+const visibilityEqual = (a: Visibility, b: Visibility) => a.sheet === b.sheet && a.row === b.row && a.kind === b.kind;
+const tableEqual = (a: Table, b: Table) => a.name === b.name && a.sheetId === b.sheetId;
+const functionEqual = (a: FunctionRead, b: FunctionRead) => a.id === b.id && a.volatile === b.volatile;
+const functionKeyEqual = (a: FunctionRead, b: FunctionRead) => a.id === b.id;
+const functionKey = (a: FunctionRead) => a.id;
+const nameEqual = (a: Name, b: Name) => a.name === b.name && a.qualifier === b.qualifier && a.sheetId === b.sheetId;
+
+/** The common single read needs neither a deduplication map nor a serialized
+ * key. Promotion preserves insertion order and last-write function metadata. */
+function add<T>(reads: Reads<T>, read: T, equal: (a: T, b: T) => boolean, key: (read: T) => string = JSON.stringify): Reads<T> {
+  if (reads === undefined) return read;
+  if (reads instanceof Map) { reads.set(key(read), read); return reads; }
+  if (equal(reads, read)) return read;
+  return new Map([[key(reads), reads], [key(read), read]]);
+}
+
+function finish<T>(reads: Reads<T>, previous: readonly T[] | undefined, equal: (a: T, b: T) => boolean): readonly T[] {
+  if (reads === undefined) return previous?.length === 0 ? previous : empty;
+  if (!(reads instanceof Map)) {
+    if (previous?.length === 1 && equal(reads, previous[0])) return previous;
+    return ownData([reads]) as readonly T[];
+  }
+  let index = 0, matches = previous?.length === reads.size;
+  if (matches) for (const read of reads.values()) {
+    if (!equal(read, previous![index++])) { matches = false; break; }
+  }
+  if (matches) return previous!;
+  // Reuse owned entries when just one observation changes. Fresh records are
+  // captured here so subsequent collector writes cannot alter a finished trace.
+  index = 0;
+  return ownData([...reads.values()].map(read => {
+    const retained = previous?.[index++];
+    return retained && equal(read, retained) ? retained : read;
+  })) as readonly T[];
+}
 
 /** One evaluation's read collector, with no state or publication authority. */
 export class CalculationReads {
-  readonly #visibility = new Map<string, CalculationDependencies["visibility"][number]>();
+  #visibility: Reads<Visibility>;
+  #tables: Reads<Table>;
+  #functions: Reads<FunctionRead>;
+  #occupancy: Reads<CalculationRangeRead>;
+  #values: Reads<CalculationRangeRead>;
+  #inputs: Reads<CalculationRangeRead>;
+  #names: Reads<Name>;
   visibility(sheet: string, row: number, kind: "filtered" | "hidden"): void {
-    const read = ownData({sheet: sheet.toUpperCase(), row, kind});
-    this.#visibility.set(JSON.stringify(read), read);
+    this.#visibility = add(this.#visibility, {sheet: sheet.toUpperCase(), row, kind}, visibilityEqual);
   }
-  readonly #tables = new Map<string, CalculationDependencies["tables"][number]>();
-  readonly #functions = new Map<string, { readonly id: string; readonly volatile: boolean }>();
-  readonly #occupancy = new Map<string, CalculationRangeRead>();
-  readonly #values = new Map<string, CalculationRangeRead>();
-  readonly #inputs = new Map<string, CalculationRangeRead>();
-  readonly #names = new Map<string, CalculationDependencies["names"][number]>();
 
   range(kind: "values" | "inputs" | "occupancy", range: CalculationRangeRead): void {
-    const owned = ownData({ ...range, sheet: range.sheet.toUpperCase() });
-    (kind === "values" ? this.#values : kind === "inputs" ? this.#inputs : this.#occupancy).set(JSON.stringify(owned), owned);
+    const read = {sheet: range.sheet.toUpperCase(), top: range.top, bottom: range.bottom, left: range.left, right: range.right};
+    if (kind === "values") this.#values = add(this.#values, read, rangeEqual);
+    else if (kind === "inputs") this.#inputs = add(this.#inputs, read, rangeEqual);
+    else this.#occupancy = add(this.#occupancy, read, rangeEqual);
   }
   name(name: string, qualifier: string | undefined, sheetId: string): void {
-    const owned = ownData({ name: name.trim().toUpperCase(), qualifier: qualifier?.toUpperCase() ?? null, sheetId });
-    this.#names.set(JSON.stringify(owned), owned);
+    this.#names = add(this.#names, {name: name.trim().toUpperCase(), qualifier: qualifier?.toUpperCase() ?? null, sheetId}, nameEqual);
   }
   table(name: string | undefined, sheetId: string): void {
-    const read = ownData({name: name?.toUpperCase() ?? null, sheetId});
-    this.#tables.set(JSON.stringify(read), read);
+    this.#tables = add(this.#tables, {name: name?.toUpperCase() ?? null, sheetId}, tableEqual);
   }
-  function(id: string, volatile: boolean): void { this.#functions.set(id, ownData({ id, volatile })); }
+  function(id: string, volatile: boolean): void { this.#functions = add(this.#functions, {id, volatile}, functionKeyEqual, functionKey); }
   finish(previous?: CalculationDependencies): CalculationDependencies {
-    const reads = { visibility: [...this.#visibility.values()], tables: [...this.#tables.values()], occupancy: [...this.#occupancy.values()], functions: [...this.#functions.values()], values: [...this.#values.values()], inputs: [...this.#inputs.values()], names: [...this.#names.values()] };
     const retained = previous && ownData(previous);
-    return retained && equalData(retained, reads) ? retained : ownData(reads);
+    const visibility = finish(this.#visibility, retained?.visibility, visibilityEqual);
+    const tables = finish(this.#tables, retained?.tables, tableEqual);
+    const functions = finish(this.#functions, retained?.functions, functionEqual);
+    const occupancy = finish(this.#occupancy, retained?.occupancy, rangeEqual);
+    const values = finish(this.#values, retained?.values, rangeEqual);
+    const inputs = finish(this.#inputs, retained?.inputs, rangeEqual);
+    const names = finish(this.#names, retained?.names, nameEqual);
+    if (retained && visibility === retained.visibility && tables === retained.tables && functions === retained.functions
+      && occupancy === retained.occupancy && values === retained.values && inputs === retained.inputs && names === retained.names) return retained;
+    return ownData({visibility, tables, functions, occupancy, values, inputs, names});
   }
 }

@@ -9,6 +9,7 @@ import { updateReadIndex, type ReadIndex } from "../internal/read-index";
 import { createDirtyFormulaSelection } from "./dirty-formulas";
 import {planInitialLiteralProjection} from "./literal-projection";
 import { CalculationReads } from "./calculation-reads";
+import { FormulaEvaluationEditor } from "./formula-evaluation-editor";
 import type { CalculationDependencies } from "../model/calculation-dependencies";
 import { expandNameDependencies } from "./name-dependencies";
 import type { EvalContext } from "@msheet/formula/eval-context";
@@ -547,7 +548,9 @@ export function* planCalculation(input: {
       activePath.push(key);
       const value = program.value.kind === "invalid"
         ? new SpreadsheetError(ErrorType.NAME, program.value.message)
-        : evaluate(detachData<ASTNode>(program.value.ast), makeContext(location));
+        // Eligibility excludes all paths that expose AST nodes to extensions.
+        : evaluate(program.value.canEvaluateOwnedAst ? program.value.ast as ASTNode
+          : detachData<ASTNode>(program.value.ast), makeContext(location));
       if (fatal) throw fatal; // The evaluator converts thrown errors to spreadsheet values.
       project(location, cycleKeys.has(key) ? new SpreadsheetError(ErrorType.CYCLE) : value);
       activePath.pop();
@@ -608,7 +611,9 @@ export function* planCalculation(input: {
       const cells: Record<string, CellStore<CalculatedCell>> = {};
       for (const [id, editor] of editors) cells[id] = (yield* editor.planFinishCells());
       let readIndex = input.previousReadIndex;
-      const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null)]));
+      const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, input.evaluation && !input.replayEvaluations
+        ? new FormulaEvaluationEditor(input.previousEvaluations?.[id] ?? null, input.evaluation)
+        : new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null)]));
       const dependencyEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<CalculationDependencies>(input.previousDependencies[id] ?? null)]));
       const volatileEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<true>(input.previousVolatileFormulas[id] ?? null)]));
       const spillEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<{ readonly height: number; readonly width: number }>(input.previousSpillAnchors[id] ?? null)]));

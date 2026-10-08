@@ -91,6 +91,18 @@ export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable
         single = leaf;
       }
       if (!multiple) return single;
+      // New compact rows commonly place each leaf in a distinct radix slot.
+      // Assemble that branch directly instead of allocating one singleton Map
+      // per leaf. Null writes cannot change an empty tree; collisions retain
+      // the general grouped path below, including its depth/compaction rules.
+      const distinct: NumericTree<Value>[] = [];
+      let collision = false;
+      for (const leaf of writes.values()) if (leaf) {
+        const slot = digit(leaf.key, depth);
+        if (distinct[slot]) {collision = true; break;}
+        distinct[slot] = leaf;
+      }
+      if (!collision) return ownData({kind: "branch", children: distinct}) as Branch<Value>;
     }
     const children: NumericTree<Value>[] = node?.kind === "branch" ? [...node.children] : [];
     let pending = writes;

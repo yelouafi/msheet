@@ -16,6 +16,14 @@ The entries below preserve historical observations and additional profiling lead
 their former correctness-phase deferral does not override the resumed request.
 No timing or resource target has been relaxed.
 
+The [2026-10-08 formula pass](workbook-formula-performance-2026-10-08.md) follows
+the investigation at `994080c7`. It reduces AST copying, observed-read allocation,
+exact replay-record storage work and formula ordering costs, including disjoint
+column ranges. Three paired control processes distinguish unchanged results,
+changing results and changed dependency traces. Formula outliers and broader
+allocation/retained-history attribution remain open; no new formula timing gate
+has been inferred from the historical legacy observations.
+
 ## Historical compiled bulk editing
 
 Historical correctness-phase run: `.tmp/bulk-after-608.log`, original VLRP fixture with

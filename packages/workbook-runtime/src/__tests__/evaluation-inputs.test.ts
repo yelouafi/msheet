@@ -84,6 +84,28 @@ it("removes evaluation ownership when a formula or its sheet is removed", async 
   expect(runtime.read().state.calculation.formulaEvaluations).not.toHaveProperty("sheet-1");
 });
 
+it("refreshes exact stamps for unchanged arithmetic results while retaining unrelated formulas and replaying history", async () => {
+  const runtime = new WorkbookRuntime({}, error => {throw error;});
+  try {
+    await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "1"}, {row: 1, col: 0, input: "=A1+1"},
+      {row: 2, col: 0, input: "=A2+1"}, {row: 3, col: 0, input: "=7"},
+    ]});
+    const before = runtime.snapshot().document(), old = runtime.read().state.evaluation;
+    const result = await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "=(A1)+1"}]});
+    if (result.status !== "committed") throw Error("Expected edit");
+    const current = runtime.read().state;
+    for (const row of [1, 2]) expect(readStoredCell(current.calculation.formulaEvaluations["sheet-1"], row, 0)).toMatchObject({value: current.evaluation});
+    expect(readStoredCell(current.calculation.formulaEvaluations["sheet-1"], 3, 0)).toMatchObject({value: old});
+    const after = runtime.snapshot().document();
+    const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(after)), {}, () => {});
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    try {expect(loaded.runtime.snapshot().document()).toEqual(after);} finally {loaded.runtime.dispose();}
+    await runtime.restore(result.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before);
+    await runtime.restore(result.commit.history, "redo"); expect(runtime.snapshot().document()).toEqual(after);
+  } finally {runtime.dispose();}
+});
+
 it("replays scoped named formulas with the originating cell's captured time and entropy", async () => {
   const runtime = new WorkbookRuntime({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
   await runtime.execute({kind: "sheet.create", name: "Report"});

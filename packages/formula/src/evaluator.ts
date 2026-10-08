@@ -257,6 +257,7 @@ function compareValues(
   right: FormulaResult,
   ctx: EvalContext,
 ): FormulaResult {
+  if (!isArrayLikeValue(left) && !isArrayLikeValue(right)) return compareScalarValues(op, left, right, ctx);
   return liftBinary(
     left,
     right,
@@ -306,6 +307,7 @@ function evaluateLiftedBinaryOp(
   right: FormulaResult,
   ctx: EvalContext,
 ): FormulaResult {
+  if (!isArrayLikeValue(left) && !isArrayLikeValue(right)) return evaluateScalarBinaryOp(op, left, right, ctx);
   return liftBinary(
     left,
     right,

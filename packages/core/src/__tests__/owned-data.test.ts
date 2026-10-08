@@ -11,6 +11,19 @@ it("owns nested aliases and reuses only graphs sealed by this boundary", () => {
   expect(ownData(captured)).toBe(captured);
 });
 
+it("captures flat records sharing owned children and falls back for fresh nested data", () => {
+  const data = ownData({value: 1});
+  const source = {row: 1, col: 2, data}, captured = ownData(source);
+  source.row = 9;
+  expect(captured).not.toBe(source); expect(captured.row).toBe(1);
+  expect(captured.data).toBe(data); expect(Object.isFrozen(captured)).toBe(true);
+  const fresh = {value: 2};
+  const mixed = ownData({data, first: fresh, second: fresh});
+  fresh.value = 10;
+  expect(mixed.data).toBe(data);
+  expect(mixed.first).toBe(mixed.second); expect(mixed.first.value).toBe(2);
+});
+
 it("rejects accessors without evaluating them and rejects mutable instances and cycles", () => {
   let called = false;
   expect(() => ownData({get value() {called = true; return 1;}})).toThrow("accessors");
