@@ -45,10 +45,17 @@ for (const shape of shapes.filter(shape => selected.includes(shape))) {
         : changing ? `=A${mid}+${step % 2 ? 2 : 1}` : String(source);
       const editRow = equivalent || changing ? mid : 0;
       const before = runtime.read().state.calculation;
-      globalThis.__calcProbe = {phases:{},counts:{}};
+      const probe = {phases:{},counts:{}};
+      const registrationsBefore = globalThis.__ownershipProbe?.registrationCalls;
+      globalThis.__calcProbe = probe;
       const start = performance.now();
-      const result = await runtime.execute({kind: "cells.write", sheetId, writes: [{row: editRow, col: 0, input}]});
-      const ms = performance.now() - start;
+      let result, end;
+      try {
+        result = await runtime.execute({kind: "cells.write", sheetId, writes: [{row: editRow, col: 0, input}]});
+        end = performance.now();
+      } finally {globalThis.__calcProbe = undefined;}
+      const ms = end - start;
+      const registrationsAfter = globalThis.__ownershipProbe?.registrationCalls;
       assert.equal(result.status, "committed");
       const state = runtime.read().state, calculation = state.calculation;
       let changedTraces = 0, changedValues = 0, stamped = 0;
@@ -84,7 +91,7 @@ for (const shape of shapes.filter(shape => selected.includes(shape))) {
       assert.equal(changedValues, branch || equivalent ? 0 : changing ? size - mid + 1 : size);
       assert.equal(calculation.readIndex === before.readIndex, shape !== "branch-switch");
       if (equivalent) assert.equal(calculation.cells[sheetId], before.cells[sheetId]);
-      if (step > warmups) samples.push({ms, startMs:start, endMs:start+ms, phases:globalThis.__calcProbe.phases, counts:globalThis.__calcProbe.counts, budgetCharges:globalThis.__calcProbe.budgetCharges, ownershipStalls:globalThis.__calcProbe.ownershipStalls, changedTraces, changedValues, stamped});
+      if (step > warmups) samples.push({ms, startMs:start, endMs:end, phases:probe.phases, counts:probe.counts, budgetCharges:probe.budgetCharges, ownershipStalls:probe.ownershipStalls, registrationsBefore, registrationsAfter, changedTraces, changedValues, stamped});
     }
     const profile=await post('Profiler.stop');
     if(process.env.PROBE_PROFILE)fs.writeFileSync(process.env.PROBE_PROFILE+'-'+shape+'.cpuprofile',JSON.stringify(profile.profile));
@@ -96,6 +103,7 @@ for (const shape of shapes.filter(shape => selected.includes(shape))) {
 await new Promise(resolve=>setTimeout(resolve,10));observer.disconnect();session.disconnect();
 for(const result of results)for(const sample of result.samples)sample.gc=gc.filter(event=>event.startMs>=sample.startMs&&event.startMs<sample.endMs);
 const output={measuredCommit:process.env.PROBE_COMMIT??'worktree', sourceRoot:process.env.MSHEET_SOURCE_ROOT, runtime: process.version, platform: process.platform, arch: process.arch,
+  ownershipTotals: globalThis.__ownershipProbe,
   scope: "public execute; checks outside timing; sequential single-workbook controls", results};
 if(process.env.PROBE_OUTPUT)fs.writeFileSync(process.env.PROBE_OUTPUT,JSON.stringify(output,null,2)+"\n");
 console.log(JSON.stringify({...output,results:results.map(({samples,...result})=>result)},null,2));

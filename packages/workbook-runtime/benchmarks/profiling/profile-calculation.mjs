@@ -19,9 +19,11 @@ function content(input){return input.startsWith('=')?{content:{kind:'formula',fo
 function derive(writes){const editor=new CellEditor(authored);for(const w of writes)editor.set(w.row,0,content(w.input));const edit=consume(editor.planFinishProjection());authored=edit.cells;
  const old=previous;
  const input={sheets:{[sheetId]:{name:'Sheet1',cells:authored,merges:{}}},names:{},previousCells:previous.cells,previousVolatileFormulas:previous.volatileFormulas,previousSpillAnchors:previous.spillAnchors,previousReadIndex:previous.readIndex,previousDependencies:previous.dependencies,previousPrograms:previous.programs,previousEvaluations:previous.formulaEvaluations,evaluation,changes:{[sheetId]:edit.changes},settings,registry,now:new Date(evaluation.time),createRandomSource:(id,row,col)=>createEvaluationRandom(evaluation.randomSeed,['cell',id,row,col]),limits:DEFAULT_CALCULATION_LIMITS,budget:createCalculationBudget(DEFAULT_CALCULATION_LIMITS),full:false};
- globalThis.__calcProbe={phases:{},counts:{}};
- const start=performance.now();previous=prepareCalculation(input);const duration=performance.now()-start;
- return {ms:duration,startMs:start,endMs:start+duration,phases:globalThis.__calcProbe.phases,counts:globalThis.__calcProbe.counts,indexUnchanged:previous.readIndex===old.readIndex,dependencyRootUnchanged:previous.dependencies[sheetId]===old.dependencies[sheetId],valueRootUnchanged:previous.cells[sheetId]===old.cells[sheetId],evaluationRootUnchanged:previous.formulaEvaluations[sheetId]===old.formulaEvaluations[sheetId],budgets:Object.fromEntries(['maxFormulaEvaluations','maxExpressionSteps','maxCellReads','maxDependencyEdges','maxMaterializedCells'].map(k=>[k,DEFAULT_CALCULATION_LIMITS[k]-input.budget.remaining(k)]))};}
+ const probe={phases:{},counts:{}};globalThis.__calcProbe=probe;
+ const registrationsBefore=globalThis.__ownershipProbe?.registrationCalls;
+ const start=performance.now();let end;
+ try {previous=prepareCalculation(input);end=performance.now();} finally {globalThis.__calcProbe=undefined;}
+ return {ms:end-start,startMs:start,endMs:end,phases:probe.phases,counts:probe.counts,ownershipStalls:probe.ownershipStalls,registrationsBefore,registrationsAfter:globalThis.__ownershipProbe?.registrationCalls,indexUnchanged:previous.readIndex===old.readIndex,dependencyRootUnchanged:previous.dependencies[sheetId]===old.dependencies[sheetId],valueRootUnchanged:previous.cells[sheetId]===old.cells[sheetId],evaluationRootUnchanged:previous.formulaEvaluations[sheetId]===old.formulaEvaluations[sheetId],budgets:Object.fromEntries(['maxFormulaEvaluations','maxExpressionSteps','maxCellReads','maxDependencyEdges','maxMaterializedCells'].map(k=>[k,DEFAULT_CALCULATION_LIMITS[k]-input.budget.remaining(k)]))};}
 function read(store,row){const cell=readStoredCell(store,row,0);assert(cell.present);return cell.value;}
 derive([{row:0,input:'1'},...Array.from({length:count},(_,i)=>({row:i+1,input:shape.startsWith('fanout')?`=A1+${i+1}`:`=A${i+1}+1`}))]);
 for(let row=0;row<=count;row++)assert.equal(read(previous.cells[sheetId],row).value.value,row+1);
@@ -50,5 +52,6 @@ fs.writeFileSync(process.env.PROBE_PROFILE,JSON.stringify(profile.profile));
 for(const sample of samples)sample.gc=gc.filter(event=>event.startMs>=sample.startMs&&event.startMs<sample.endMs);
 const sorted=samples.map(x=>x.ms).sort((a,b)=>a-b),mean=samples.reduce((a,b)=>a+b.ms,0)/samples.length;
 const output={measuredCommit:process.env.PROBE_COMMIT??'worktree',sourceLabel:process.env.PROBE_LABEL,runtime:process.version,platform:process.platform,arch:process.arch,scope:'isolated prepareCalculation, current-source Node transform; authored editing outside timing; full-result, dependency identity and per-formula replay-stamp guards outside timing; not original Vitest execute benchmark or browser acceptance',shape,count,warmups,iterations,variant:process.env.PROBE_VARIANT??'baseline',summary:{meanMs:mean,medianMs:sorted[Math.floor(sorted.length/2)],minMs:sorted[0],maxMs:sorted.at(-1)},samples};
+output.ownershipTotals=globalThis.__ownershipProbe;
 if(process.env.PROBE_OUTPUT)fs.writeFileSync(process.env.PROBE_OUTPUT,JSON.stringify(output,null,2)+'\n');
 console.log(JSON.stringify({...output,samples:undefined}));

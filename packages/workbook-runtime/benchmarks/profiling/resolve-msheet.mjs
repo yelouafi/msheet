@@ -3,6 +3,7 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
 import {instrumentCalculationSource,instrumentReadIndexSource} from './instrument-calculation.mjs';
+import {instrumentOwnershipSource} from './instrument-ownership.mjs';
 const root=process.env.MSHEET_SOURCE_ROOT;
 if(!root) throw Error('Set MSHEET_SOURCE_ROOT to the checkout being profiled.');
 registerHooks({resolve(specifier,context,nextResolve){
@@ -18,16 +19,7 @@ registerHooks({resolve(specifier,context,nextResolve){
   if(url.endsWith('/workbook-runtime/src/features/calculation.ts')&&process.env.PROBE_INSTRUMENT==='1')input=instrumentCalculationSource(input);
   if(url.endsWith('/workbook-runtime/src/internal/read-index.ts')&&process.env.PROBE_INSTRUMENT==='1')input=instrumentReadIndexSource(input);
   if(url.endsWith('/core/src/owned-data.ts') && process.env.PROBE_OWNERSHIP==='1') {
-   input=input.replaceAll('owned.add(', '__trackedOwnedAdd(');
-   input+=`
-function __trackedOwnedAdd(value: object) {
-    const probe=globalThis.__calcProbe;
-    if(!probe)return owned.add(value);
-    const started=performance.now();const result=owned.add(value);const ms=performance.now()-started;
-    probe.counts.ownershipAddCalls=(probe.counts.ownershipAddCalls??0)+1;
-    if(ms>=1)(probe.ownershipStalls??=[]).push({startMs:started,ms,arrayLength:Array.isArray(value)?value.length:undefined});
-    return result;
-   }`;
+   input=instrumentOwnershipSource(input, process.env.PROBE_REGISTRY === 'partitioned', process.env.PROBE_DEBUG_REGISTRATIONS);
   }
   let source=stripTypeScriptTypes(input,{mode:'transform'});
   const imports=/\bimport\s*\{([^}]+)\}\s*from\s*(['"])([^'"]+)\2\s*;?/g;

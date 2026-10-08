@@ -26,7 +26,11 @@ node --disable-warning=ExperimentalWarning --experimental-transform-types \
 Set `PROBE_SHAPES=fanout` for the outlier control. Add `PROBE_OWNERSHIP=1`
 to time individual ownership-registry `WeakSet.add` calls; calls exceeding 1 ms
 are retained in `ownershipStalls`. This adds instrumentation overhead and does
-not change ownership, freezing or production code. The other supported shapes match
+not change ownership, freezing or production code. Registration calls are also
+counted from module setup onward in `ownershipTotals`, including time outside the
+active transaction. These cumulative calls are neither unique objects nor a live
+object count. Transaction hooks are cleared before assertions, even on failure.
+The other supported shapes match
 `formula-recalc-matrix.ts`. `FORMULA_COUNT` defaults to 10,000. CPU profiles are
 written with a shape suffix. Values, selected dependency branches, trace/index
 identities and every formula's exact replay stamp are checked outside timers.
@@ -78,4 +82,87 @@ PROBE_PROFILE=.tmp/calculation.cpuprofile PROBE_OUTPUT=.tmp/calculation.json \
 node --disable-warning=ExperimentalWarning --experimental-transform-types \
   --import ./packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs \
   packages/workbook-runtime/benchmarks/profiling/profile-calculation.mjs
+```
+
+## Ownership retention and churn
+
+`ownership-workload.mjs` keeps the same 10,000-formula fanout workbook and alternates
+the source value. It checks every result/stamp and dependency/index identity after
+ending each transaction probe. Samples retain diagnostic numbers, never workbook
+snapshots. `PROBE_HISTORY=0`, `5` or `all` controls deliberately retained history;
+`PROBE_CYCLES` controls repeated workbook creation/disposal in one process.
+Cumulative registrations include setup for every cycle, so lifecycle controls
+perform more allocation activity than a single workbook with the same edit count.
+Compare their per-cycle sequence with fresh processes rather than equating totals.
+
+```sh
+MSHEET_SOURCE_ROOT="$PWD" PROBE_INSTRUMENT=1 PROBE_OWNERSHIP=1 \
+FORMULA_COUNT=10000 PROBE_STEPS=40 PROBE_CYCLES=1 PROBE_HISTORY=0 \
+PROBE_COMMIT=worktree PROBE_OUTPUT=.tmp/ownership-node.json \
+PROBE_PROFILE=.tmp/ownership-node.cpuprofile \
+node --experimental-transform-types --disable-warning=ExperimentalWarning \
+  --import ./packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs \
+  packages/workbook-runtime/benchmarks/profiling/profile-ownership.mjs
+
+PROBE_BROWSER=webkit FORMULA_COUNT=10000 PROBE_STEPS=40 PROBE_HISTORY=0 \
+PROBE_OUTPUT=.tmp/ownership-webkit.json \
+bun packages/workbook-runtime/benchmarks/profiling/profile-ownership-webview.ts
+```
+
+Repeat with five/all retained handles, then four cycles of ten edits, and finally
+three fresh processes of ten edits. No forced GC, outlier rejection, registry
+replacement or production-source edits occur. Heap observations are allocation
+and collection snapshots, not measurements of exact live ownership. Node captures
+CPU/GC and V8/process heap stages. Set `PROBE_BROWSER=chrome` plus `PROBE_PROFILE`
+and `PROBE_TRACE` for Chrome browser CPU, GC trace and CDP heap stages. WKWebView
+uses the system JavaScriptCore engine; its Bun API has no inspector bridge, so
+heap/CPU/GC fields are explicitly unavailable rather than supplied by the Bun
+host process. Both browser fixtures bundle the same runtime and diagnostic hooks;
+they measure browser execution of the headless transaction, not app painting.
+Timers have engine-specific resolution and instrumentation overhead.
+
+`PROBE_REGISTRY=partitioned` selects the diagnostic-only three-WeakSet prototype:
+arrays, records with an own `kind` key, and other records. It retains private weak
+membership and all original capture/freezing behavior. This is an experiment,
+not the production registry; no source file is modified. Compare fresh processes
+in P1/O1/O2/P2 order, retaining throughput and tail samples from both variants.
+
+For a separate heap-release diagnostic, set `PROBE_COLLECT_ENDPOINTS=1` (and Node
+`--expose-gc`). Only the final history-retained, history-released and disposed
+heap stages force collection. This happens after all timed edits and is explicitly
+marked in the output. It establishes retention/release observations, not a
+production latency improvement. Chrome uses CDP collection; WKWebView has no such
+bridge and cannot provide this diagnostic. Use an uncollected control for timings.
+
+For native V8 ticks, set `PROBE_NATIVE_ONLY=1` and use `node --prof
+--no-logfile-per-isolate --logfile=.tmp/ownership.v8.log ...`. This disables the
+inspector CPU sampler; running both samplers loses most native ticks. Process the
+log with `node --prof-process`. Native symbol resolution varies by binary; the
+installed release binary does not identify the relevant V8 internal functions,
+so its nearest-symbol names must not be used to establish a rehash mechanism.
+
+For a narrowly targeted native-table diagnostic, set
+`PROBE_DEBUG_REGISTRATIONS=START:END` and pass Node `--allow-natives-syntax`.
+The loader prints the original private WeakSet immediately before/after those
+registrations using V8 `%DebugPrint`; output is outside the call timer. This is an
+engine-specific diagnostic with additional overhead, never an acceptance run.
+Registration positions vary with collection and workload; the recorded short
+control uses `739153:739155` with six edits. A changed backing-table pointer
+establishes replacement in that run, not its exact growth/rehash mechanism or
+the cause of an unrelated outlier. The partition prototype does not support this
+dump.
+
+`node .../summarize-ownership.mjs .tmp/probe.json` matches Chrome long-call timers
+to CPU frames and renderer GC events using the saved user-timing clock marker.
+It reports conservative clock bounds and the union of top-level MinorGC/MajorGC
+intervals, avoiding nested/background-event double counting. CPU weights are
+sampled wall-time attribution, not a substitute for resolved native symbols.
+
+Run the probe boundary regressions separately from measurements:
+
+```sh
+MSHEET_SOURCE_ROOT="$PWD" PROBE_INSTRUMENT=1 PROBE_OWNERSHIP=1 \
+node --experimental-transform-types --disable-warning=ExperimentalWarning \
+  --import ./packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs \
+  --test packages/workbook-runtime/benchmarks/profiling/probe-boundary.test.mjs
 ```
