@@ -294,3 +294,13 @@ by timing proximity alone. Native thread clocks and wall clocks have different
 resolution, so tiny negative wall-minus-CPU values can be rounding noise. No
 recorded GC overlap excludes only recorded events within the conservative clock
 bounds. It does not establish the absence of every engine activity.
+
+
+The payload-read allocation candidate is **experimental**, because its Chrome
+post-branch range tail regressed despite the fanout median/p95 improvement. The
+production runtime remains the baseline. Candidate source is pinned at
+`dccbd8eaaa76838789598af9fd14df3df6f08a70`; archive its `packages` for comparisons.
+`allocation-read-value-experiment.patch` preserves the candidate and owning-layer
+test for applying to the original `5370c701` source. Do not apply it to production
+as a demonstrated tail-latency fix. The negative mixed-control evidence is part
+of the allocation report.

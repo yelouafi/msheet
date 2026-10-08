@@ -1,0 +1,79 @@
+diff --git a/packages/workbook-runtime/src/__tests__/cell-store.test.ts b/packages/workbook-runtime/src/__tests__/cell-store.test.ts
+index f4a61937..b2bec912 100644
+--- a/packages/workbook-runtime/src/__tests__/cell-store.test.ts
++++ b/packages/workbook-runtime/src/__tests__/cell-store.test.ts
+@@ -93,6 +93,38 @@ describe("scoped cell edits", () => {
+     expect(Reflect.set(next.changes[0]!.after, "present", false)).toBe(false);
+   });
+
++  it("reads owned payloads through pending writes, deletion and cancellation", () => {
++    const initial = new CellEditor<{nested: {text: string}}>(null);
++    initial.set(2, 3, {nested: {text: "base"}});
++    const base = initial.finish().cells;
++    const editor = new CellEditor(base);
++    const retained = editor.readValue(2, 3)!;
++    const input = {nested: {text: "pending"}};
++    editor.set(2, 3, input);
++    const pending = editor.readValue(2, 3)!;
++    input.nested.text = "caller mutation";
++    expect(pending.nested.text).toBe("pending");
++    expect(Object.isFrozen(pending.nested)).toBe(true);
++    expect(editor.readValue(2, 3)).toBe(pending);
++    expect(editor.read(2, 3)).toEqual({present: true, value: pending});
++    editor.delete(2, 3);
++    expect(editor.readValue(2, 3)).toBeUndefined();
++    editor.set(2, 3, retained);
++    expect(editor.readValue(2, 3)).toBe(retained);
++    expect(editor.finish().cells).toBe(base);
++    expect(pending.nested.text).toBe("pending");
++    expect(retained.nested.text).toBe("base");
++    expect(() => editor.readValue(-1, 0)).toThrow();
++    expect(() => editor.readValue(0, 0.5)).toThrow();
++    const scalar = new CellEditor<number | undefined>(null);
++    scalar.set(0, 0, 0);
++    scalar.set(0, 1, undefined);
++    expect(scalar.readValue(0, 0)).toBe(0);
++    expect(scalar.readValue(0, 1)).toBeUndefined();
++    expect(scalar.read(0, 1).present).toBe(true);
++    expect(scalar.read(0, 2).present).toBe(false);
++  });
++
+   it("records net effects and collapses fully canceled edits to the base version", () => {
+     const initial = new CellEditor<number>(null);
+     initial.set(0, 0, 1);
+diff --git a/packages/workbook-runtime/src/features/calculation.ts b/packages/workbook-runtime/src/features/calculation.ts
+index 81466a1a..84934076 100644
+--- a/packages/workbook-runtime/src/features/calculation.ts
++++ b/packages/workbook-runtime/src/features/calculation.ts
+@@ -279,8 +279,8 @@ export function* planCalculation(input: {
+         if (cell.present) return restoreValue(cell.value.value);
+         if (generated.regions.some(region => isCoordInBounds(normalizeBounds(region.range), location))) return null;
+       }
+-      const value = editors.get(location.sheetId)!.read(location.row, location.col);
+-      return value.present ? restoreValue(value.value.value) : null;
++      const value = editors.get(location.sheetId)!.readValue(location.row, location.col);
++      return value ? restoreValue(value.value) : null;
+     }
+
+     function read(sheet: string, row: number, col: number, record = true): CellValue {
+diff --git a/packages/workbook-runtime/src/internal/cell-store.ts b/packages/workbook-runtime/src/internal/cell-store.ts
+index b8556e73..72dd8f76 100644
+--- a/packages/workbook-runtime/src/internal/cell-store.ts
++++ b/packages/workbook-runtime/src/internal/cell-store.ts
+@@ -50,6 +50,16 @@ export class CellEditor<Value> {
+
+   constructor(base: CellStore<Value>) { this.#base = base; }
+
++  /** Read an owned payload without publishing a provisional presence wrapper.
++   * Callers needing to distinguish an absent cell from a stored undefined use read(). */
++  readValue(row: number, col: number): Immutable<Value> | undefined {
++    assertIndex(row);
++    assertIndex(col);
++    const pending = this.#changes.get(`${row}:${col}`);
++    const presence = pending?.after ?? readStoredCell(this.#base, row, col);
++    return presence.present ? presence.value : undefined;
++  }
++
+   read(row: number, col: number): CellPresence<Value> {
+     assertIndex(row);
+     assertIndex(col);

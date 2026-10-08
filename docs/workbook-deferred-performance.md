@@ -48,6 +48,17 @@ Raw profiles and reproduction switches
 are committed; the next pass needs mechanism attribution and a browser tail gain
 without sacrificing the existing throughput and acceptance gates.
 
+The [allocation/native replacement follow-up](workbook-allocation-performance-2026-10-08.md)
+attributes 77,533 registrations per fanout edit and captures the complete private
+ownership-table replacement path in a source-matched Node build. Population
+accounts for 53.3 ms of a 56.8 ms call; old-table clearing takes 0.7 ms in that
+capture. The larger Chrome pause remains unexplained by native phases. Removing
+10,001 temporary presence wrappers improves browser fanout median/p95 but also
+reproduces a Chrome range-tail regression after branch churn (30.4 → 133.5 ms
+worst). The candidate is retained as an experiment and production behavior is
+restored. Original app gates pass on the candidate; no thresholds change. A future
+allocation optimization must measure this mixed/churn control as well as fanout.
+
 ## Historical compiled bulk editing
 
 Historical correctness-phase run: `.tmp/bulk-after-608.log`, original VLRP fixture with

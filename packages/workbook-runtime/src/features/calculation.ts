@@ -279,8 +279,8 @@ export function* planCalculation(input: {
         if (cell.present) return restoreValue(cell.value.value);
         if (generated.regions.some(region => isCoordInBounds(normalizeBounds(region.range), location))) return null;
       }
-      const value = editors.get(location.sheetId)!.readValue(location.row, location.col);
-      return value ? restoreValue(value.value) : null;
+      const value = editors.get(location.sheetId)!.read(location.row, location.col);
+      return value.present ? restoreValue(value.value.value) : null;
     }
 
     function read(sheet: string, row: number, col: number, record = true): CellValue {

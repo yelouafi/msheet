@@ -1,0 +1,4317 @@
+{
+  "baselineCommit": "5370c701",
+  "candidateCommit": "dccbd8eaaa76838789598af9fd14df3df6f08a70",
+  "decision": "Experimental candidate rejected as a production tail fix; final production files restored to baseline.",
+  "restoredProductionSha256": {
+    "packages/core/src/owned-data.ts": "69ffe20b9bf3e382f46e45a047888100a43fc435804a6654da132f3a9079eaf1",
+    "packages/workbook-runtime/src/internal/cell-store.ts": "9200d27484c8bd535e6f44aab5f743ac1b24dd4696bbf0bf310aac519c17bed5",
+    "packages/workbook-runtime/src/features/calculation.ts": "f033b386572556ce1bbb110df4e79682937b34df729610a9756f8d2d2339480b"
+  },
+  "date": "2026-10-08",
+  "sourceSha256": {
+    "packages/core/src/owned-data.ts": "69ffe20b9bf3e382f46e45a047888100a43fc435804a6654da132f3a9079eaf1",
+    "packages/workbook-runtime/src/internal/cell-store.ts": "d3d29255e5ef02cb5f1b68643bc235e5b8bdc989400749161ef5ecedc38babee",
+    "packages/workbook-runtime/src/features/calculation.ts": "b4eb366eaac239d540729d5320f7d7d33e6f105abf8d811b981d2992a9c8cd46",
+    "packages/workbook-runtime/benchmarks/profiling/README.md": "2c7d0a20a5806ec7e2a6a79576f9b13e9f5eb95aace671d5e30cc58000384059",
+    "packages/workbook-runtime/benchmarks/profiling/allocation-read-value-experiment.patch": "63da14c42325c3284a1ad5917930b41f4259e4dc4ddab9cfaf6f105ffb721ca9",
+    "packages/workbook-runtime/benchmarks/profiling/instrument-calculation.mjs": "d335b077efb530f0bd0218fba2ece2d787d52f49efd520a51005ff2373587a4c",
+    "packages/workbook-runtime/benchmarks/profiling/instrument-ownership.mjs": "9424be22f800448655cf654295556d93d0e864dc042f8e73a869b79f71db4bf2",
+    "packages/workbook-runtime/benchmarks/profiling/instrument-v8-weak-tables.py": "d5a89ec8dff672fecdef4582aa7a5cfd31b01ed30663df10d966a5817fad0922",
+    "packages/workbook-runtime/benchmarks/profiling/native-weak-tables.test.mjs": "ba4c7a149029a20801cb2a3b92d852d9a6d3956a3996aa18cbf6600bb9c7470e",
+    "packages/workbook-runtime/benchmarks/profiling/ownership-workload.mjs": "dd2a55fc88f7e817fd9deb4670e4e9e4c4a0203d174911ac99c3aa939119ffaa",
+    "packages/workbook-runtime/benchmarks/profiling/probe-boundary.test.mjs": "5bc9e11dca5616a898f8a40dc1daa52c6a765265f388c7e745085ffdc0833cd2",
+    "packages/workbook-runtime/benchmarks/profiling/profile-calculation.mjs": "4847c2635a00dbf46969e76f78a2869ab0d7033aa7c35a41e9e9e87cebd38955",
+    "packages/workbook-runtime/benchmarks/profiling/profile-execute.mjs": "dd990daf635bfc3163e71b14bf855455c99b168fa30439f81354a013b2da897b",
+    "packages/workbook-runtime/benchmarks/profiling/profile-formula-matrix-webview.ts": "40b8b36d3b2f720bdb232d101ae0a9d82120a6533be47bec5e2eb4d0c4995bbd",
+    "packages/workbook-runtime/benchmarks/profiling/profile-ownership-webview.ts": "71c89aeaf31f05a793f4f43048ef811d65cdac387e97afc7036c0aaef5fb6ef9",
+    "packages/workbook-runtime/benchmarks/profiling/profile-ownership.mjs": "9c8dffe22cf8e4fb7b8039b474a66cb2112a34507459c7fdecabba2700e38107",
+    "packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs": "def05e25ce59e95672d241b4f49d715fb7f440d5e43ff526e6273479c6f07030",
+    "packages/workbook-runtime/benchmarks/profiling/summarize-native-weak-tables.mjs": "035696be658a85312b5c95fc094011297dcb1be679bd21e3047a86c2db16f8cd",
+    "packages/workbook-runtime/benchmarks/profiling/summarize-ownership.mjs": "4eb934ba764e1cb17e324b3638bba24f8919f716eb89c02c2a939d219e72ac1e"
+  },
+  "nativeEngine": {
+    "nodeRelease": "v24.13.1",
+    "v8": "13.6.233.17-node.40",
+    "tarSha256": "b227bc868fb5e9ec8670620e2b25530eb12c17d43e6c7bc51bb38a660684192d",
+    "nodeOriginalObjectsSha256": "81e1d4edfce90bc1409ddf1b16966f2931e8dc947bf7429dfed6959708211bfc",
+    "nodeInstrumentedObjectsSha256": "0892f62cbea6d656e5cd1eb75eeb5d155dafc2b1840d0d7aabb3676a1063407a",
+    "nodeBinarySha256": "fa8e5fe9cb7766d77b26f284cba25277196a01291042dbe96b2f8481f404bd6a",
+    "chromeV8": "15.4.80.20",
+    "chromeOriginalObjectsSha256": "fc9c4884fc06e0e4353591dd0dc3c8bf547635a7c9f7aed57c2090f28e1bc807",
+    "chromeGeneratedObjectsSha256": "bfa5bb3712caf3e2bd510a93e42c6d9af13b093474efa0a8191b5027a26d20c3",
+    "chromeNativeCapture": false,
+    "configure": "--without-npm --without-corepack --without-node-snapshot --without-node-code-cache",
+    "build": "make -j8; Apple clang 21 / Python 3.13.3 / macOS arm64",
+    "earlierDiscoveryCaptures": {
+      "files": [
+        "allocation-native-table",
+        "allocation-native-table-targeted"
+      ],
+      "nodeBinarySha256": "a5a34350797192eb07a29a5ec38132612b7388f332ee19a24d9906c21b34aace",
+      "nodeInstrumentedObjectsSha256": "6a1eb0d42553c293c0382909805f348c92ac12b6728cf2a62ff469c37e2c4a97",
+      "scope": "Earlier verbose instrumented build; dump windows missed the slow call. Discovery only, no strict ownership-call association."
+    }
+  },
+  "aggregation": "Each process median uses the two middle samples; p95 uses nearest rank ceil(.95*n)-1. Headline medians/p95/max are medians of three process statistics, not pooled percentiles. All raw samples retained.",
+  "controls": {
+    "final-history5": [
+      {
+        "file": "allocation-focused-5-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 236.80000001192093,
+        "p95Ms": 345.4000000357628,
+        "maxMs": 635.8999999761581,
+        "minMs": 222.4000000357628,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 227.25000002980232,
+        "p95Ms": 316.69999998807907,
+        "maxMs": 702.1999999880791,
+        "minMs": 214.10000002384186,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 229.60000002384186,
+        "p95Ms": 323.2999999523163,
+        "maxMs": 761,
+        "minMs": 214.30000001192093,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 225.75,
+        "p95Ms": 269.5999999642372,
+        "maxMs": 706.8999999761581,
+        "minMs": 211.39999997615814,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 218.19999998807907,
+        "p95Ms": 267.39999997615814,
+        "maxMs": 628.7000000476837,
+        "minMs": 204.10000002384186,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 221.30000001192093,
+        "p95Ms": 262.89999997615814,
+        "maxMs": 596.3000000119209,
+        "minMs": 209.69999998807907,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 177.5,
+        "p95Ms": 202,
+        "maxMs": 209.0000000000009,
+        "minMs": 159,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 189.5,
+        "p95Ms": 214,
+        "maxMs": 220,
+        "minMs": 162,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 186.49999999999977,
+        "p95Ms": 224.0000000000009,
+        "maxMs": 260,
+        "minMs": 159,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 167.0,
+        "p95Ms": 188,
+        "maxMs": 192.9999999999991,
+        "minMs": 148.9999999999991,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 186.0,
+        "p95Ms": 226,
+        "maxMs": 237,
+        "minMs": 165.99999999999818,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-5-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 180.50000000000045,
+        "p95Ms": 204.9999999999991,
+        "maxMs": 221,
+        "minMs": 161,
+        "samples": 40
+      }
+    ],
+    "final-history0": [
+      {
+        "file": "allocation-focused-0-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 226.5499999821186,
+        "p95Ms": 316.5,
+        "maxMs": 447.80000001192093,
+        "minMs": 215,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 231.30000001192093,
+        "p95Ms": 365.89999997615814,
+        "maxMs": 479.5,
+        "minMs": 215.39999997615814,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 248.10000002384186,
+        "p95Ms": 383.10000002384186,
+        "maxMs": 502.80000001192093,
+        "minMs": 220.80000001192093,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 211.25,
+        "p95Ms": 318.69999998807907,
+        "maxMs": 418.0999999642372,
+        "minMs": 201,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 213.80000001192093,
+        "p95Ms": 306.60000002384186,
+        "maxMs": 441.5,
+        "minMs": 200.19999998807907,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 247.44999998807907,
+        "p95Ms": 354.80000001192093,
+        "maxMs": 470.5,
+        "minMs": 221.69999998807907,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 181.0,
+        "p95Ms": 199,
+        "maxMs": 207,
+        "minMs": 162.9999999999991,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 223.99999999999955,
+        "p95Ms": 247,
+        "maxMs": 254.00000000000182,
+        "minMs": 180,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 216.5,
+        "p95Ms": 251.9999999999991,
+        "maxMs": 256,
+        "minMs": 192,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 168.5,
+        "p95Ms": 178.99999999999955,
+        "maxMs": 181,
+        "minMs": 154,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 172.50000000000023,
+        "p95Ms": 195,
+        "maxMs": 200.0000000000009,
+        "minMs": 156,
+        "samples": 40
+      },
+      {
+        "file": "allocation-focused-0-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 183.5,
+        "p95Ms": 223.0000000000009,
+        "maxMs": 224,
+        "minMs": 156,
+        "samples": 40
+      }
+    ],
+    "final-browser-matrix": [
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 95.55000001192093,
+        "p95Ms": 101.69999998807907,
+        "maxMs": 131.60000002384186,
+        "minMs": 89,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 502.15000000596046,
+        "p95Ms": 522,
+        "maxMs": 724.3000000119209,
+        "minMs": 479.4000000357628,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 28.299999982118607,
+        "p95Ms": 30.399999976158142,
+        "maxMs": 30.399999976158142,
+        "minMs": 26,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 90.75,
+        "p95Ms": 98.20000004768372,
+        "maxMs": 130.5,
+        "minMs": 86.89999997615814,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 490.7999999821186,
+        "p95Ms": 498.69999998807907,
+        "maxMs": 868.8999999761581,
+        "minMs": 476,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 26.450000017881393,
+        "p95Ms": 28.399999976158142,
+        "maxMs": 30.100000023841858,
+        "minMs": 25.099999964237213,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 91.25000002980232,
+        "p95Ms": 101,
+        "maxMs": 129.20000004768372,
+        "minMs": 87.90000003576279,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 490.14999997615814,
+        "p95Ms": 748.9000000357628,
+        "maxMs": 952.0999999642372,
+        "minMs": 476.7999999523163,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 27.650000005960464,
+        "p95Ms": 30.099999964237213,
+        "maxMs": 30.19999998807907,
+        "minMs": 25.5,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 92.15000000596046,
+        "p95Ms": 97.09999996423721,
+        "maxMs": 131.5999999642372,
+        "minMs": 86.80000001192093,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 494.5,
+        "p95Ms": 514.8999999761581,
+        "maxMs": 992.6999999880791,
+        "minMs": 476.9000000357628,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 26.5,
+        "p95Ms": 28.80000001192093,
+        "maxMs": 130.39999997615814,
+        "minMs": 24.5,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 94.9500000178814,
+        "p95Ms": 98.40000003576279,
+        "maxMs": 132.5,
+        "minMs": 88.39999997615814,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 491.0,
+        "p95Ms": 512.7000000476837,
+        "maxMs": 872.4000000357628,
+        "minMs": 471,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 26.549999982118607,
+        "p95Ms": 28.899999976158142,
+        "maxMs": 133.5,
+        "minMs": 24.400000035762787,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 92.59999999403954,
+        "p95Ms": 96.09999996423721,
+        "maxMs": 135.5,
+        "minMs": 87.59999996423721,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 488.10000002384186,
+        "p95Ms": 501.5,
+        "maxMs": 967.7999999523163,
+        "minMs": 473.5,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 26.150000005960464,
+        "p95Ms": 28,
+        "maxMs": 129.5,
+        "minMs": 23.80000001192093,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 63.0,
+        "p95Ms": 73.99999999999977,
+        "maxMs": 75,
+        "minMs": 56,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 362.0,
+        "p95Ms": 400,
+        "maxMs": 405,
+        "minMs": 330,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 21.00000000000091,
+        "p95Ms": 23,
+        "maxMs": 70,
+        "minMs": 17,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 62.0,
+        "p95Ms": 71,
+        "maxMs": 73,
+        "minMs": 56,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 364.5,
+        "p95Ms": 399.9999999999991,
+        "maxMs": 426,
+        "minMs": 317,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 20.0,
+        "p95Ms": 24,
+        "maxMs": 58.99999999999818,
+        "minMs": 18,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 62.0,
+        "p95Ms": 72,
+        "maxMs": 72,
+        "minMs": 58,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 372.0,
+        "p95Ms": 422,
+        "maxMs": 448,
+        "minMs": 337,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 17.50000000000091,
+        "p95Ms": 66.00000000000182,
+        "maxMs": 93,
+        "minMs": 16,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 61.500000000000114,
+        "p95Ms": 75.99999999999977,
+        "maxMs": 76,
+        "minMs": 57,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 362.49999999999955,
+        "p95Ms": 396,
+        "maxMs": 447,
+        "minMs": 328,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 17.0,
+        "p95Ms": 20.99999999999818,
+        "maxMs": 41,
+        "minMs": 15,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 61.99999999999994,
+        "p95Ms": 73,
+        "maxMs": 74,
+        "minMs": 56,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 364.5,
+        "p95Ms": 405,
+        "maxMs": 438.0000000000018,
+        "minMs": 333,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 17.0,
+        "p95Ms": 18.00000000000182,
+        "maxMs": 39,
+        "minMs": 16,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 63.5,
+        "p95Ms": 74.99999999999977,
+        "maxMs": 76,
+        "minMs": 60,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 369.5,
+        "p95Ms": 421,
+        "maxMs": 422,
+        "minMs": 344.0000000000009,
+        "samples": 20
+      },
+      {
+        "file": "allocation-focused-matrix-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 20.0,
+        "p95Ms": 22.00000000000182,
+        "maxMs": 69.99999999999818,
+        "minMs": 16,
+        "samples": 20
+      }
+    ],
+    "v1-history5": [
+      {
+        "file": "allocation-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 215.90000000596046,
+        "p95Ms": 312.19999998807907,
+        "maxMs": 670.6000000238419,
+        "minMs": 206,
+        "samples": 40
+      },
+      {
+        "file": "allocation-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 216.25,
+        "p95Ms": 304.10000002384186,
+        "maxMs": 631.2999999523163,
+        "minMs": 204.5,
+        "samples": 40
+      },
+      {
+        "file": "allocation-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 215.55000004172325,
+        "p95Ms": 309.69999998807907,
+        "maxMs": 572.6999999880791,
+        "minMs": 201.69999998807907,
+        "samples": 40
+      },
+      {
+        "file": "allocation-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 203.5,
+        "p95Ms": 256.10000002384186,
+        "maxMs": 664.9000000357628,
+        "minMs": 192.5,
+        "samples": 40
+      },
+      {
+        "file": "allocation-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 206.2000000178814,
+        "p95Ms": 251.69999998807907,
+        "maxMs": 534.5,
+        "minMs": 195.10000002384186,
+        "samples": 40
+      },
+      {
+        "file": "allocation-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 205.40000000596046,
+        "p95Ms": 250.0999999642372,
+        "maxMs": 529.1999999880791,
+        "minMs": 192.10000002384186,
+        "samples": 40
+      },
+      {
+        "file": "allocation-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 166.00000000000045,
+        "p95Ms": 189,
+        "maxMs": 195,
+        "minMs": 146,
+        "samples": 40
+      },
+      {
+        "file": "allocation-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 165.0,
+        "p95Ms": 190,
+        "maxMs": 194.9999999999991,
+        "minMs": 146,
+        "samples": 40
+      },
+      {
+        "file": "allocation-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 162.5,
+        "p95Ms": 187,
+        "maxMs": 201,
+        "minMs": 147,
+        "samples": 40
+      },
+      {
+        "file": "allocation-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 159.0000000000001,
+        "p95Ms": 173,
+        "maxMs": 185,
+        "minMs": 139,
+        "samples": 40
+      },
+      {
+        "file": "allocation-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 160.0,
+        "p95Ms": 174,
+        "maxMs": 180.0000000000009,
+        "minMs": 138,
+        "samples": 40
+      },
+      {
+        "file": "allocation-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 153.5,
+        "p95Ms": 178,
+        "maxMs": 186,
+        "minMs": 140,
+        "samples": 40
+      }
+    ],
+    "v1-history0": [
+      {
+        "file": "allocation-drop-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 217.94999998807907,
+        "p95Ms": 313.19999998807907,
+        "maxMs": 425.5,
+        "minMs": 205.10000002384186,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 215.05000001192093,
+        "p95Ms": 310.5,
+        "maxMs": 395.89999997615814,
+        "minMs": 204.89999997615814,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 217.90000000596046,
+        "p95Ms": 311.39999997615814,
+        "maxMs": 400.89999997615814,
+        "minMs": 208.10000002384186,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 207.7000000178814,
+        "p95Ms": 297.30000001192093,
+        "maxMs": 387.5,
+        "minMs": 196.9000000357628,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 207.30000001192093,
+        "p95Ms": 299.2000000476837,
+        "maxMs": 400.39999997615814,
+        "minMs": 199.39999997615814,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 218.90000000596046,
+        "p95Ms": 319.0999999642372,
+        "maxMs": 460.19999998807907,
+        "minMs": 203.10000002384186,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 165.50000000000045,
+        "p95Ms": 193,
+        "maxMs": 199,
+        "minMs": 147.99999999999955,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 163.0,
+        "p95Ms": 191,
+        "maxMs": 194,
+        "minMs": 145,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 165.0,
+        "p95Ms": 184,
+        "maxMs": 206,
+        "minMs": 151,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 158.00000000000023,
+        "p95Ms": 175.0000000000001,
+        "maxMs": 178,
+        "minMs": 131,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 158.99999999999977,
+        "p95Ms": 173.0000000000009,
+        "maxMs": 175,
+        "minMs": 141,
+        "samples": 40
+      },
+      {
+        "file": "allocation-drop-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 158.49999999999955,
+        "p95Ms": 173,
+        "maxMs": 177,
+        "minMs": 143,
+        "samples": 40
+      }
+    ],
+    "v1-bun-matrix": [
+      {
+        "file": "allocation-matrix-baseline-1.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 199.31491700000004,
+        "p95Ms": 300.833208,
+        "maxMs": 489.98295899999994,
+        "minMs": 172.06337499999972,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-1.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 76.60877100000016,
+        "p95Ms": 107.29366700000173,
+        "maxMs": 129.40916600000128,
+        "minMs": 65.85291599999982,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-1.json",
+        "variant": "baseline",
+        "shape": "chain-source",
+        "medianMs": 199.13754199999948,
+        "p95Ms": 350.49333300000035,
+        "maxMs": 436.36104200000045,
+        "minMs": 158.6585840000007,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-1.json",
+        "variant": "baseline",
+        "shape": "chain-changing",
+        "medianMs": 126.72235449999971,
+        "p95Ms": 172.82837500000096,
+        "maxMs": 185.2647079999988,
+        "minMs": 104.02129200000127,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-1.json",
+        "variant": "baseline",
+        "shape": "branch-same",
+        "medianMs": 262.9031249999989,
+        "p95Ms": 559.0114170000015,
+        "maxMs": 585.8476660000015,
+        "minMs": 224.66645900000003,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-1.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 442.25433350000094,
+        "p95Ms": 650.1462080000056,
+        "maxMs": 764.2834579999981,
+        "minMs": 363.90741700000217,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-1.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 22.509417000001122,
+        "p95Ms": 26.36766699999862,
+        "maxMs": 26.723166000003403,
+        "minMs": 21.150625000002037,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-4.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 203.19208349999985,
+        "p95Ms": 226.15137499999946,
+        "maxMs": 258.4747499999994,
+        "minMs": 167.53495799999996,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-4.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 73.00566650000019,
+        "p95Ms": 97.38491599999998,
+        "maxMs": 97.73962500000016,
+        "minMs": 65.83683299999939,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-4.json",
+        "variant": "baseline",
+        "shape": "chain-source",
+        "medianMs": 189.38447950000045,
+        "p95Ms": 221.15366600000016,
+        "maxMs": 252.5002919999988,
+        "minMs": 176.23704200000066,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-4.json",
+        "variant": "baseline",
+        "shape": "chain-changing",
+        "medianMs": 111.86766599999828,
+        "p95Ms": 134.1621669999986,
+        "maxMs": 147.2905000000028,
+        "minMs": 99.81066600000122,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-4.json",
+        "variant": "baseline",
+        "shape": "branch-same",
+        "medianMs": 262.6054795,
+        "p95Ms": 288.25570799999696,
+        "maxMs": 308.6383339999993,
+        "minMs": 237.15550000000076,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-4.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 421.6032500000001,
+        "p95Ms": 470.486625000005,
+        "maxMs": 491.9786249999961,
+        "minMs": 377.4461250000022,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-4.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 22.08439549999821,
+        "p95Ms": 30.704375000001164,
+        "maxMs": 94.02641700000095,
+        "minMs": 19.778832999996666,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-5.json",
+        "variant": "baseline",
+        "shape": "fanout",
+        "medianMs": 200.81097950000003,
+        "p95Ms": 236.16612499999997,
+        "maxMs": 244.95579199999975,
+        "minMs": 170.52287500000057,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-5.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 74.62837500000023,
+        "p95Ms": 87.50424999999996,
+        "maxMs": 89.80012499999975,
+        "minMs": 63.79150000000118,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-5.json",
+        "variant": "baseline",
+        "shape": "chain-source",
+        "medianMs": 195.39279200000055,
+        "p95Ms": 217.51004199999988,
+        "maxMs": 231.72462500000074,
+        "minMs": 172.92020799999955,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-5.json",
+        "variant": "baseline",
+        "shape": "chain-changing",
+        "medianMs": 108.53170800000044,
+        "p95Ms": 125.41049999999814,
+        "maxMs": 130.74133299999812,
+        "minMs": 98.0804160000007,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-5.json",
+        "variant": "baseline",
+        "shape": "branch-same",
+        "medianMs": 251.7581879999998,
+        "p95Ms": 271.95641700000124,
+        "maxMs": 295.01408300000185,
+        "minMs": 225.03525000000081,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-5.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 432.8921040000023,
+        "p95Ms": 484.47112500000367,
+        "maxMs": 488.8084999999992,
+        "minMs": 382.3274999999994,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-baseline-5.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 25.049041500002204,
+        "p95Ms": 27.45037500000035,
+        "maxMs": 91.96170800000255,
+        "minMs": 19.25770900000498,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-2.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 190.0270415,
+        "p95Ms": 222.01508300000023,
+        "maxMs": 241.94120899999962,
+        "minMs": 172.06537499999968,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-2.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 75.97927049999998,
+        "p95Ms": 109.81854200000089,
+        "maxMs": 121.32487500000025,
+        "minMs": 70.99204199999986,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-2.json",
+        "variant": "candidate",
+        "shape": "chain-source",
+        "medianMs": 174.18577099999948,
+        "p95Ms": 233.08274999999958,
+        "maxMs": 236.03549999999996,
+        "minMs": 164.27387500000077,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-2.json",
+        "variant": "candidate",
+        "shape": "chain-changing",
+        "medianMs": 102.51910400000088,
+        "p95Ms": 169.51837499999965,
+        "maxMs": 216.76379100000122,
+        "minMs": 86.07954199999949,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-2.json",
+        "variant": "candidate",
+        "shape": "branch-same",
+        "medianMs": 235.70631200000025,
+        "p95Ms": 258.7079589999994,
+        "maxMs": 268.5314999999973,
+        "minMs": 204.09158300000126,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-2.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 422.8640000000014,
+        "p95Ms": 452.0472910000026,
+        "maxMs": 458.5337500000023,
+        "minMs": 373.2541249999995,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-2.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 23.479395999998815,
+        "p95Ms": 59.18733300000167,
+        "maxMs": 60.20675000000483,
+        "minMs": 21.082000000002154,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-3.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 204.3934999999999,
+        "p95Ms": 241.97662500000024,
+        "maxMs": 249.48458300000038,
+        "minMs": 180.85304099999985,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-3.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 77.10483349999959,
+        "p95Ms": 99.87070900000072,
+        "maxMs": 106.39166599999953,
+        "minMs": 65.97870800000055,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-3.json",
+        "variant": "candidate",
+        "shape": "chain-source",
+        "medianMs": 188.63677050000024,
+        "p95Ms": 221.25562499999978,
+        "maxMs": 249.97654200000034,
+        "minMs": 159.2017080000005,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-3.json",
+        "variant": "candidate",
+        "shape": "chain-changing",
+        "medianMs": 108.91881250000006,
+        "p95Ms": 138.84266699999716,
+        "maxMs": 141.74862500000017,
+        "minMs": 97.96329199999673,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-3.json",
+        "variant": "candidate",
+        "shape": "branch-same",
+        "medianMs": 293.59741699999904,
+        "p95Ms": 352.7966250000027,
+        "maxMs": 359.2171669999989,
+        "minMs": 248.36166700000103,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-3.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 453.2709374999977,
+        "p95Ms": 517.0990420000016,
+        "maxMs": 520.1163329999981,
+        "minMs": 413.640833999998,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-3.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 23.456167000000278,
+        "p95Ms": 26.55408300000272,
+        "maxMs": 55.54937500000233,
+        "minMs": 21.22358399999939,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-6.json",
+        "variant": "candidate",
+        "shape": "fanout",
+        "medianMs": 190.5206880000003,
+        "p95Ms": 222.56004099999973,
+        "maxMs": 233.23816700000043,
+        "minMs": 169.4127080000003,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-6.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 74.30960400000095,
+        "p95Ms": 101.30370799999946,
+        "maxMs": 106.13875000000007,
+        "minMs": 66.03141599999981,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-6.json",
+        "variant": "candidate",
+        "shape": "chain-source",
+        "medianMs": 184.02524950000134,
+        "p95Ms": 240.02979200000118,
+        "maxMs": 249.62316600000122,
+        "minMs": 169.34037499999977,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-6.json",
+        "variant": "candidate",
+        "shape": "chain-changing",
+        "medianMs": 103.85812449999867,
+        "p95Ms": 132.8199999999997,
+        "maxMs": 133.80404199999975,
+        "minMs": 89.50016599999799,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-6.json",
+        "variant": "candidate",
+        "shape": "branch-same",
+        "medianMs": 241.16143750000083,
+        "p95Ms": 255.43466600000102,
+        "maxMs": 267.8576659999999,
+        "minMs": 212.88774999999805,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-6.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 444.39858300000014,
+        "p95Ms": 523.6677080000009,
+        "maxMs": 559.6581250000017,
+        "minMs": 399.57266700000037,
+        "samples": 20
+      },
+      {
+        "file": "allocation-matrix-candidate-6.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 23.412875499998336,
+        "p95Ms": 25.805249999997613,
+        "maxMs": 53.6327089999977,
+        "minMs": 20.42937499999971,
+        "samples": 20
+      }
+    ],
+    "v1-browser-matrix": [
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 96.09999999403954,
+        "p95Ms": 104.39999997615814,
+        "maxMs": 146.89999997615814,
+        "minMs": 88,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 500.4500000178814,
+        "p95Ms": 529.1999999880791,
+        "maxMs": 946.5,
+        "minMs": 482.7999999523163,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 28.400000005960464,
+        "p95Ms": 31.19999998807907,
+        "maxMs": 31.200000047683716,
+        "minMs": 26.69999998807907,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 95.80000001192093,
+        "p95Ms": 108.09999996423721,
+        "maxMs": 132.89999997615814,
+        "minMs": 90.90000003576279,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 502.65000000596046,
+        "p95Ms": 561.1999999880791,
+        "maxMs": 974.6000000238419,
+        "minMs": 488,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 27.599999994039536,
+        "p95Ms": 30.5,
+        "maxMs": 30.80000001192093,
+        "minMs": 25.600000023841858,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 93.15000000596046,
+        "p95Ms": 101.80000001192093,
+        "maxMs": 133.69999998807907,
+        "minMs": 87.80000001192093,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 519.9499999880791,
+        "p95Ms": 568.5,
+        "maxMs": 953.1999999880791,
+        "minMs": 492.7999999523163,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 28.349999994039536,
+        "p95Ms": 30.19999998807907,
+        "maxMs": 30.899999976158142,
+        "minMs": 26.80000001192093,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 96.2999999821186,
+        "p95Ms": 116,
+        "maxMs": 139.20000004768372,
+        "minMs": 89.40000003576279,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 495.84999999403954,
+        "p95Ms": 524.5,
+        "maxMs": 923.5,
+        "minMs": 481.2999999523163,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 27.200000017881393,
+        "p95Ms": 33.80000001192093,
+        "maxMs": 128.19999998807907,
+        "minMs": 25.099999964237213,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 95.34999999403954,
+        "p95Ms": 107.19999998807907,
+        "maxMs": 151.89999997615814,
+        "minMs": 91.10000002384186,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 508.69999998807907,
+        "p95Ms": 581,
+        "maxMs": 1141.6000000238419,
+        "minMs": 484.30000001192093,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 27.399999976158142,
+        "p95Ms": 29.80000001192093,
+        "maxMs": 122.5,
+        "minMs": 24.5,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 93.80000001192093,
+        "p95Ms": 99.39999997615814,
+        "maxMs": 140.5,
+        "minMs": 89.19999998807907,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 512.6500000059605,
+        "p95Ms": 532,
+        "maxMs": 899,
+        "minMs": 497.19999998807907,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 27.900000035762787,
+        "p95Ms": 29.80000001192093,
+        "maxMs": 134.89999997615814,
+        "minMs": 25,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 65.5,
+        "p95Ms": 73.99999999999977,
+        "maxMs": 76,
+        "minMs": 61,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 393.00000000000045,
+        "p95Ms": 424,
+        "maxMs": 460,
+        "minMs": 325.9999999999982,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 21.50000000000091,
+        "p95Ms": 27.99999999999818,
+        "maxMs": 63,
+        "minMs": 18,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 79.0,
+        "p95Ms": 90,
+        "maxMs": 94,
+        "minMs": 67.99999999999977,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 413.0,
+        "p95Ms": 446.9999999999991,
+        "maxMs": 449.9999999999991,
+        "minMs": 370.9999999999982,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 20.50000000000182,
+        "p95Ms": 77.99999999999818,
+        "maxMs": 113.99999999999636,
+        "minMs": 18,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "chain-equivalent",
+        "medianMs": 68.99999999999994,
+        "p95Ms": 80,
+        "maxMs": 80.00000000000023,
+        "minMs": 62.99999999999977,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "branch-switch",
+        "medianMs": 392.5,
+        "p95Ms": 432.9999999999982,
+        "maxMs": 462,
+        "minMs": 362,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 21.50000000000091,
+        "p95Ms": 26.00000000000182,
+        "maxMs": 74,
+        "minMs": 19,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 64.0,
+        "p95Ms": 82,
+        "maxMs": 91,
+        "minMs": 59,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 392.99999999999955,
+        "p95Ms": 434.9999999999982,
+        "maxMs": 440,
+        "minMs": 338,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 21.0,
+        "p95Ms": 25,
+        "maxMs": 101,
+        "minMs": 18.99999999999818,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 67.5,
+        "p95Ms": 80,
+        "maxMs": 89.99999999999977,
+        "minMs": 62,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 397.5,
+        "p95Ms": 469,
+        "maxMs": 514.0000000000018,
+        "minMs": 343,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 24.0,
+        "p95Ms": 26,
+        "maxMs": 87,
+        "minMs": 21,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "chain-equivalent",
+        "medianMs": 67.0,
+        "p95Ms": 80,
+        "maxMs": 85,
+        "minMs": 58.99999999999977,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "branch-switch",
+        "medianMs": 422.49999999999955,
+        "p95Ms": 517,
+        "maxMs": 528,
+        "minMs": 358,
+        "samples": 20
+      },
+      {
+        "file": "allocation-browser-matrix-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 25.50000000000182,
+        "p95Ms": 28,
+        "maxMs": 81,
+        "minMs": 22,
+        "samples": 20
+      }
+    ],
+    "v1-fresh-range": [
+      {
+        "file": "allocation-fresh-range-chrome-baseline-1.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 26.849999994039536,
+        "p95Ms": 29.700000047683716,
+        "maxMs": 48.5,
+        "minMs": 24.399999976158142,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-chrome-baseline-4.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 26.80000001192093,
+        "p95Ms": 32.5,
+        "maxMs": 45,
+        "minMs": 24.80000001192093,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-chrome-baseline-5.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 27.650000005960464,
+        "p95Ms": 30.400000035762787,
+        "maxMs": 46,
+        "minMs": 25.099999964237213,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-chrome-candidate-2.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 28.0,
+        "p95Ms": 32.19999998807907,
+        "maxMs": 46.60000002384186,
+        "minMs": 25,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-chrome-candidate-3.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 26.30000001192093,
+        "p95Ms": 34.69999998807907,
+        "maxMs": 48.700000047683716,
+        "minMs": 23.69999998807907,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-chrome-candidate-6.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 26.400000005960464,
+        "p95Ms": 32.30000001192093,
+        "maxMs": 47,
+        "minMs": 24.80000001192093,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-webkit-baseline-1.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 17.0,
+        "p95Ms": 22.000000000000114,
+        "maxMs": 25,
+        "minMs": 15.999999999999943,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-webkit-baseline-4.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 16.999999999999915,
+        "p95Ms": 22,
+        "maxMs": 29,
+        "minMs": 14,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-webkit-baseline-5.json",
+        "variant": "baseline",
+        "shape": "range-disjoint",
+        "medianMs": 17.0,
+        "p95Ms": 22,
+        "maxMs": 23.999999999999943,
+        "minMs": 15.999999999999886,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-webkit-candidate-2.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 17.0,
+        "p95Ms": 22,
+        "maxMs": 24,
+        "minMs": 14.999999999999886,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-webkit-candidate-3.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 16.50000000000003,
+        "p95Ms": 20.000000000000114,
+        "maxMs": 23,
+        "minMs": 14,
+        "samples": 40
+      },
+      {
+        "file": "allocation-fresh-range-webkit-candidate-6.json",
+        "variant": "candidate",
+        "shape": "range-disjoint",
+        "medianMs": 17.0,
+        "p95Ms": 22,
+        "maxMs": 24,
+        "minMs": 15,
+        "samples": 40
+      }
+    ]
+  },
+  "summaries": {
+    "final-history5": [
+      {
+        "engine": "chrome",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 229.60000002384186,
+        "p95Ms": 323.2999999523163,
+        "maxMs": 702.1999999880791,
+        "processMedianRangeMs": [
+          227.25000002980232,
+          236.80000001192093
+        ],
+        "processP95RangeMs": [
+          316.69999998807907,
+          345.4000000357628
+        ],
+        "worstMs": 761,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "chrome",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 221.30000001192093,
+        "p95Ms": 267.39999997615814,
+        "maxMs": 628.7000000476837,
+        "processMedianRangeMs": [
+          218.19999998807907,
+          225.75
+        ],
+        "processP95RangeMs": [
+          262.89999997615814,
+          269.5999999642372
+        ],
+        "worstMs": 706.8999999761581,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 186.49999999999977,
+        "p95Ms": 214,
+        "maxMs": 220,
+        "processMedianRangeMs": [
+          177.5,
+          189.5
+        ],
+        "processP95RangeMs": [
+          202,
+          224.0000000000009
+        ],
+        "worstMs": 260,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 180.50000000000045,
+        "p95Ms": 204.9999999999991,
+        "maxMs": 221,
+        "processMedianRangeMs": [
+          167.0,
+          186.0
+        ],
+        "processP95RangeMs": [
+          188,
+          226
+        ],
+        "worstMs": 237,
+        "processes": 3,
+        "samples": 120
+      }
+    ],
+    "final-history0": [
+      {
+        "engine": "chrome",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 231.30000001192093,
+        "p95Ms": 365.89999997615814,
+        "maxMs": 479.5,
+        "processMedianRangeMs": [
+          226.5499999821186,
+          248.10000002384186
+        ],
+        "processP95RangeMs": [
+          316.5,
+          383.10000002384186
+        ],
+        "worstMs": 502.80000001192093,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "chrome",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 213.80000001192093,
+        "p95Ms": 318.69999998807907,
+        "maxMs": 441.5,
+        "processMedianRangeMs": [
+          211.25,
+          247.44999998807907
+        ],
+        "processP95RangeMs": [
+          306.60000002384186,
+          354.80000001192093
+        ],
+        "worstMs": 470.5,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 216.5,
+        "p95Ms": 247,
+        "maxMs": 254.00000000000182,
+        "processMedianRangeMs": [
+          181.0,
+          223.99999999999955
+        ],
+        "processP95RangeMs": [
+          199,
+          251.9999999999991
+        ],
+        "worstMs": 256,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 172.50000000000023,
+        "p95Ms": 195,
+        "maxMs": 200.0000000000009,
+        "processMedianRangeMs": [
+          168.5,
+          183.5
+        ],
+        "processP95RangeMs": [
+          178.99999999999955,
+          223.0000000000009
+        ],
+        "worstMs": 224,
+        "processes": 3,
+        "samples": 120
+      }
+    ],
+    "final-browser-matrix": [
+      {
+        "engine": "chrome",
+        "shape": "chain-equivalent",
+        "variant": "baseline",
+        "medianMs": 91.25000002980232,
+        "p95Ms": 101,
+        "maxMs": 130.5,
+        "processMedianRangeMs": [
+          90.75,
+          95.55000001192093
+        ],
+        "processP95RangeMs": [
+          98.20000004768372,
+          101.69999998807907
+        ],
+        "worstMs": 131.60000002384186,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "branch-switch",
+        "variant": "baseline",
+        "medianMs": 490.7999999821186,
+        "p95Ms": 522,
+        "maxMs": 868.8999999761581,
+        "processMedianRangeMs": [
+          490.14999997615814,
+          502.15000000596046
+        ],
+        "processP95RangeMs": [
+          498.69999998807907,
+          748.9000000357628
+        ],
+        "worstMs": 952.0999999642372,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "range-disjoint",
+        "variant": "baseline",
+        "medianMs": 27.650000005960464,
+        "p95Ms": 30.099999964237213,
+        "maxMs": 30.19999998807907,
+        "processMedianRangeMs": [
+          26.450000017881393,
+          28.299999982118607
+        ],
+        "processP95RangeMs": [
+          28.399999976158142,
+          30.399999976158142
+        ],
+        "worstMs": 30.399999976158142,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "chain-equivalent",
+        "variant": "candidate",
+        "medianMs": 92.59999999403954,
+        "p95Ms": 97.09999996423721,
+        "maxMs": 132.5,
+        "processMedianRangeMs": [
+          92.15000000596046,
+          94.9500000178814
+        ],
+        "processP95RangeMs": [
+          96.09999996423721,
+          98.40000003576279
+        ],
+        "worstMs": 135.5,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "branch-switch",
+        "variant": "candidate",
+        "medianMs": 491.0,
+        "p95Ms": 512.7000000476837,
+        "maxMs": 967.7999999523163,
+        "processMedianRangeMs": [
+          488.10000002384186,
+          494.5
+        ],
+        "processP95RangeMs": [
+          501.5,
+          514.8999999761581
+        ],
+        "worstMs": 992.6999999880791,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "range-disjoint",
+        "variant": "candidate",
+        "medianMs": 26.5,
+        "p95Ms": 28.80000001192093,
+        "maxMs": 130.39999997615814,
+        "processMedianRangeMs": [
+          26.150000005960464,
+          26.549999982118607
+        ],
+        "processP95RangeMs": [
+          28,
+          28.899999976158142
+        ],
+        "worstMs": 133.5,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "chain-equivalent",
+        "variant": "baseline",
+        "medianMs": 62.0,
+        "p95Ms": 72,
+        "maxMs": 73,
+        "processMedianRangeMs": [
+          62.0,
+          63.0
+        ],
+        "processP95RangeMs": [
+          71,
+          73.99999999999977
+        ],
+        "worstMs": 75,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "branch-switch",
+        "variant": "baseline",
+        "medianMs": 364.5,
+        "p95Ms": 400,
+        "maxMs": 426,
+        "processMedianRangeMs": [
+          362.0,
+          372.0
+        ],
+        "processP95RangeMs": [
+          399.9999999999991,
+          422
+        ],
+        "worstMs": 448,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "range-disjoint",
+        "variant": "baseline",
+        "medianMs": 20.0,
+        "p95Ms": 24,
+        "maxMs": 70,
+        "processMedianRangeMs": [
+          17.50000000000091,
+          21.00000000000091
+        ],
+        "processP95RangeMs": [
+          23,
+          66.00000000000182
+        ],
+        "worstMs": 93,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "chain-equivalent",
+        "variant": "candidate",
+        "medianMs": 61.99999999999994,
+        "p95Ms": 74.99999999999977,
+        "maxMs": 76,
+        "processMedianRangeMs": [
+          61.500000000000114,
+          63.5
+        ],
+        "processP95RangeMs": [
+          73,
+          75.99999999999977
+        ],
+        "worstMs": 76,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "branch-switch",
+        "variant": "candidate",
+        "medianMs": 364.5,
+        "p95Ms": 405,
+        "maxMs": 438.0000000000018,
+        "processMedianRangeMs": [
+          362.49999999999955,
+          369.5
+        ],
+        "processP95RangeMs": [
+          396,
+          421
+        ],
+        "worstMs": 447,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "range-disjoint",
+        "variant": "candidate",
+        "medianMs": 17.0,
+        "p95Ms": 20.99999999999818,
+        "maxMs": 41,
+        "processMedianRangeMs": [
+          17.0,
+          20.0
+        ],
+        "processP95RangeMs": [
+          18.00000000000182,
+          22.00000000000182
+        ],
+        "worstMs": 69.99999999999818,
+        "processes": 3,
+        "samples": 60
+      }
+    ],
+    "v1-history5": [
+      {
+        "engine": "chrome",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 215.90000000596046,
+        "p95Ms": 309.69999998807907,
+        "maxMs": 631.2999999523163,
+        "processMedianRangeMs": [
+          215.55000004172325,
+          216.25
+        ],
+        "processP95RangeMs": [
+          304.10000002384186,
+          312.19999998807907
+        ],
+        "worstMs": 670.6000000238419,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "chrome",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 205.40000000596046,
+        "p95Ms": 251.69999998807907,
+        "maxMs": 534.5,
+        "processMedianRangeMs": [
+          203.5,
+          206.2000000178814
+        ],
+        "processP95RangeMs": [
+          250.0999999642372,
+          256.10000002384186
+        ],
+        "worstMs": 664.9000000357628,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 165.0,
+        "p95Ms": 189,
+        "maxMs": 195,
+        "processMedianRangeMs": [
+          162.5,
+          166.00000000000045
+        ],
+        "processP95RangeMs": [
+          187,
+          190
+        ],
+        "worstMs": 201,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 159.0000000000001,
+        "p95Ms": 174,
+        "maxMs": 185,
+        "processMedianRangeMs": [
+          153.5,
+          160.0
+        ],
+        "processP95RangeMs": [
+          173,
+          178
+        ],
+        "worstMs": 186,
+        "processes": 3,
+        "samples": 120
+      }
+    ],
+    "v1-history0": [
+      {
+        "engine": "chrome",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 217.90000000596046,
+        "p95Ms": 311.39999997615814,
+        "maxMs": 400.89999997615814,
+        "processMedianRangeMs": [
+          215.05000001192093,
+          217.94999998807907
+        ],
+        "processP95RangeMs": [
+          310.5,
+          313.19999998807907
+        ],
+        "worstMs": 425.5,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "chrome",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 207.7000000178814,
+        "p95Ms": 299.2000000476837,
+        "maxMs": 400.39999997615814,
+        "processMedianRangeMs": [
+          207.30000001192093,
+          218.90000000596046
+        ],
+        "processP95RangeMs": [
+          297.30000001192093,
+          319.0999999642372
+        ],
+        "worstMs": 460.19999998807907,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 165.0,
+        "p95Ms": 191,
+        "maxMs": 199,
+        "processMedianRangeMs": [
+          163.0,
+          165.50000000000045
+        ],
+        "processP95RangeMs": [
+          184,
+          193
+        ],
+        "worstMs": 206,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 158.49999999999955,
+        "p95Ms": 173.0000000000009,
+        "maxMs": 177,
+        "processMedianRangeMs": [
+          158.00000000000023,
+          158.99999999999977
+        ],
+        "processP95RangeMs": [
+          173,
+          175.0000000000001
+        ],
+        "worstMs": 178,
+        "processes": 3,
+        "samples": 120
+      }
+    ],
+    "v1-bun-matrix": [
+      {
+        "engine": "bun",
+        "shape": "fanout",
+        "variant": "baseline",
+        "medianMs": 200.81097950000003,
+        "p95Ms": 236.16612499999997,
+        "maxMs": 258.4747499999994,
+        "processMedianRangeMs": [
+          199.31491700000004,
+          203.19208349999985
+        ],
+        "processP95RangeMs": [
+          226.15137499999946,
+          300.833208
+        ],
+        "worstMs": 489.98295899999994,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "chain-equivalent",
+        "variant": "baseline",
+        "medianMs": 74.62837500000023,
+        "p95Ms": 97.38491599999998,
+        "maxMs": 97.73962500000016,
+        "processMedianRangeMs": [
+          73.00566650000019,
+          76.60877100000016
+        ],
+        "processP95RangeMs": [
+          87.50424999999996,
+          107.29366700000173
+        ],
+        "worstMs": 129.40916600000128,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "chain-source",
+        "variant": "baseline",
+        "medianMs": 195.39279200000055,
+        "p95Ms": 221.15366600000016,
+        "maxMs": 252.5002919999988,
+        "processMedianRangeMs": [
+          189.38447950000045,
+          199.13754199999948
+        ],
+        "processP95RangeMs": [
+          217.51004199999988,
+          350.49333300000035
+        ],
+        "worstMs": 436.36104200000045,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "chain-changing",
+        "variant": "baseline",
+        "medianMs": 111.86766599999828,
+        "p95Ms": 134.1621669999986,
+        "maxMs": 147.2905000000028,
+        "processMedianRangeMs": [
+          108.53170800000044,
+          126.72235449999971
+        ],
+        "processP95RangeMs": [
+          125.41049999999814,
+          172.82837500000096
+        ],
+        "worstMs": 185.2647079999988,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "branch-same",
+        "variant": "baseline",
+        "medianMs": 262.6054795,
+        "p95Ms": 288.25570799999696,
+        "maxMs": 308.6383339999993,
+        "processMedianRangeMs": [
+          251.7581879999998,
+          262.9031249999989
+        ],
+        "processP95RangeMs": [
+          271.95641700000124,
+          559.0114170000015
+        ],
+        "worstMs": 585.8476660000015,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "branch-switch",
+        "variant": "baseline",
+        "medianMs": 432.8921040000023,
+        "p95Ms": 484.47112500000367,
+        "maxMs": 491.9786249999961,
+        "processMedianRangeMs": [
+          421.6032500000001,
+          442.25433350000094
+        ],
+        "processP95RangeMs": [
+          470.486625000005,
+          650.1462080000056
+        ],
+        "worstMs": 764.2834579999981,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "range-disjoint",
+        "variant": "baseline",
+        "medianMs": 22.509417000001122,
+        "p95Ms": 27.45037500000035,
+        "maxMs": 91.96170800000255,
+        "processMedianRangeMs": [
+          22.08439549999821,
+          25.049041500002204
+        ],
+        "processP95RangeMs": [
+          26.36766699999862,
+          30.704375000001164
+        ],
+        "worstMs": 94.02641700000095,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "fanout",
+        "variant": "candidate",
+        "medianMs": 190.5206880000003,
+        "p95Ms": 222.56004099999973,
+        "maxMs": 241.94120899999962,
+        "processMedianRangeMs": [
+          190.0270415,
+          204.3934999999999
+        ],
+        "processP95RangeMs": [
+          222.01508300000023,
+          241.97662500000024
+        ],
+        "worstMs": 249.48458300000038,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "chain-equivalent",
+        "variant": "candidate",
+        "medianMs": 75.97927049999998,
+        "p95Ms": 101.30370799999946,
+        "maxMs": 106.39166599999953,
+        "processMedianRangeMs": [
+          74.30960400000095,
+          77.10483349999959
+        ],
+        "processP95RangeMs": [
+          99.87070900000072,
+          109.81854200000089
+        ],
+        "worstMs": 121.32487500000025,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "chain-source",
+        "variant": "candidate",
+        "medianMs": 184.02524950000134,
+        "p95Ms": 233.08274999999958,
+        "maxMs": 249.62316600000122,
+        "processMedianRangeMs": [
+          174.18577099999948,
+          188.63677050000024
+        ],
+        "processP95RangeMs": [
+          221.25562499999978,
+          240.02979200000118
+        ],
+        "worstMs": 249.97654200000034,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "chain-changing",
+        "variant": "candidate",
+        "medianMs": 103.85812449999867,
+        "p95Ms": 138.84266699999716,
+        "maxMs": 141.74862500000017,
+        "processMedianRangeMs": [
+          102.51910400000088,
+          108.91881250000006
+        ],
+        "processP95RangeMs": [
+          132.8199999999997,
+          169.51837499999965
+        ],
+        "worstMs": 216.76379100000122,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "branch-same",
+        "variant": "candidate",
+        "medianMs": 241.16143750000083,
+        "p95Ms": 258.7079589999994,
+        "maxMs": 268.5314999999973,
+        "processMedianRangeMs": [
+          235.70631200000025,
+          293.59741699999904
+        ],
+        "processP95RangeMs": [
+          255.43466600000102,
+          352.7966250000027
+        ],
+        "worstMs": 359.2171669999989,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "branch-switch",
+        "variant": "candidate",
+        "medianMs": 444.39858300000014,
+        "p95Ms": 517.0990420000016,
+        "maxMs": 520.1163329999981,
+        "processMedianRangeMs": [
+          422.8640000000014,
+          453.2709374999977
+        ],
+        "processP95RangeMs": [
+          452.0472910000026,
+          523.6677080000009
+        ],
+        "worstMs": 559.6581250000017,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "bun",
+        "shape": "range-disjoint",
+        "variant": "candidate",
+        "medianMs": 23.456167000000278,
+        "p95Ms": 26.55408300000272,
+        "maxMs": 55.54937500000233,
+        "processMedianRangeMs": [
+          23.412875499998336,
+          23.479395999998815
+        ],
+        "processP95RangeMs": [
+          25.805249999997613,
+          59.18733300000167
+        ],
+        "worstMs": 60.20675000000483,
+        "processes": 3,
+        "samples": 60
+      }
+    ],
+    "v1-browser-matrix": [
+      {
+        "engine": "chrome",
+        "shape": "chain-equivalent",
+        "variant": "baseline",
+        "medianMs": 95.80000001192093,
+        "p95Ms": 104.39999997615814,
+        "maxMs": 133.69999998807907,
+        "processMedianRangeMs": [
+          93.15000000596046,
+          96.09999999403954
+        ],
+        "processP95RangeMs": [
+          101.80000001192093,
+          108.09999996423721
+        ],
+        "worstMs": 146.89999997615814,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "branch-switch",
+        "variant": "baseline",
+        "medianMs": 502.65000000596046,
+        "p95Ms": 561.1999999880791,
+        "maxMs": 953.1999999880791,
+        "processMedianRangeMs": [
+          500.4500000178814,
+          519.9499999880791
+        ],
+        "processP95RangeMs": [
+          529.1999999880791,
+          568.5
+        ],
+        "worstMs": 974.6000000238419,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "range-disjoint",
+        "variant": "baseline",
+        "medianMs": 28.349999994039536,
+        "p95Ms": 30.5,
+        "maxMs": 30.899999976158142,
+        "processMedianRangeMs": [
+          27.599999994039536,
+          28.400000005960464
+        ],
+        "processP95RangeMs": [
+          30.19999998807907,
+          31.19999998807907
+        ],
+        "worstMs": 31.200000047683716,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "chain-equivalent",
+        "variant": "candidate",
+        "medianMs": 95.34999999403954,
+        "p95Ms": 107.19999998807907,
+        "maxMs": 140.5,
+        "processMedianRangeMs": [
+          93.80000001192093,
+          96.2999999821186
+        ],
+        "processP95RangeMs": [
+          99.39999997615814,
+          116
+        ],
+        "worstMs": 151.89999997615814,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "branch-switch",
+        "variant": "candidate",
+        "medianMs": 508.69999998807907,
+        "p95Ms": 532,
+        "maxMs": 923.5,
+        "processMedianRangeMs": [
+          495.84999999403954,
+          512.6500000059605
+        ],
+        "processP95RangeMs": [
+          524.5,
+          581
+        ],
+        "worstMs": 1141.6000000238419,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "chrome",
+        "shape": "range-disjoint",
+        "variant": "candidate",
+        "medianMs": 27.399999976158142,
+        "p95Ms": 29.80000001192093,
+        "maxMs": 128.19999998807907,
+        "processMedianRangeMs": [
+          27.200000017881393,
+          27.900000035762787
+        ],
+        "processP95RangeMs": [
+          29.80000001192093,
+          33.80000001192093
+        ],
+        "worstMs": 134.89999997615814,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "chain-equivalent",
+        "variant": "baseline",
+        "medianMs": 68.99999999999994,
+        "p95Ms": 80,
+        "maxMs": 80.00000000000023,
+        "processMedianRangeMs": [
+          65.5,
+          79.0
+        ],
+        "processP95RangeMs": [
+          73.99999999999977,
+          90
+        ],
+        "worstMs": 94,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "branch-switch",
+        "variant": "baseline",
+        "medianMs": 393.00000000000045,
+        "p95Ms": 432.9999999999982,
+        "maxMs": 460,
+        "processMedianRangeMs": [
+          392.5,
+          413.0
+        ],
+        "processP95RangeMs": [
+          424,
+          446.9999999999991
+        ],
+        "worstMs": 462,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "range-disjoint",
+        "variant": "baseline",
+        "medianMs": 21.50000000000091,
+        "p95Ms": 27.99999999999818,
+        "maxMs": 74,
+        "processMedianRangeMs": [
+          20.50000000000182,
+          21.50000000000091
+        ],
+        "processP95RangeMs": [
+          26.00000000000182,
+          77.99999999999818
+        ],
+        "worstMs": 113.99999999999636,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "chain-equivalent",
+        "variant": "candidate",
+        "medianMs": 67.0,
+        "p95Ms": 80,
+        "maxMs": 89.99999999999977,
+        "processMedianRangeMs": [
+          64.0,
+          67.5
+        ],
+        "processP95RangeMs": [
+          80,
+          82
+        ],
+        "worstMs": 91,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "branch-switch",
+        "variant": "candidate",
+        "medianMs": 397.5,
+        "p95Ms": 469,
+        "maxMs": 514.0000000000018,
+        "processMedianRangeMs": [
+          392.99999999999955,
+          422.49999999999955
+        ],
+        "processP95RangeMs": [
+          434.9999999999982,
+          517
+        ],
+        "worstMs": 528,
+        "processes": 3,
+        "samples": 60
+      },
+      {
+        "engine": "webkit",
+        "shape": "range-disjoint",
+        "variant": "candidate",
+        "medianMs": 24.0,
+        "p95Ms": 26,
+        "maxMs": 87,
+        "processMedianRangeMs": [
+          21.0,
+          25.50000000000182
+        ],
+        "processP95RangeMs": [
+          25,
+          28
+        ],
+        "worstMs": 101,
+        "processes": 3,
+        "samples": 60
+      }
+    ],
+    "v1-fresh-range": [
+      {
+        "engine": "chrome",
+        "shape": "range-disjoint",
+        "variant": "baseline",
+        "medianMs": 26.849999994039536,
+        "p95Ms": 30.400000035762787,
+        "maxMs": 46,
+        "processMedianRangeMs": [
+          26.80000001192093,
+          27.650000005960464
+        ],
+        "processP95RangeMs": [
+          29.700000047683716,
+          32.5
+        ],
+        "worstMs": 48.5,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "chrome",
+        "shape": "range-disjoint",
+        "variant": "candidate",
+        "medianMs": 26.400000005960464,
+        "p95Ms": 32.30000001192093,
+        "maxMs": 47,
+        "processMedianRangeMs": [
+          26.30000001192093,
+          28.0
+        ],
+        "processP95RangeMs": [
+          32.19999998807907,
+          34.69999998807907
+        ],
+        "worstMs": 48.700000047683716,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "range-disjoint",
+        "variant": "baseline",
+        "medianMs": 17.0,
+        "p95Ms": 22,
+        "maxMs": 25,
+        "processMedianRangeMs": [
+          16.999999999999915,
+          17.0
+        ],
+        "processP95RangeMs": [
+          22,
+          22.000000000000114
+        ],
+        "worstMs": 29,
+        "processes": 3,
+        "samples": 120
+      },
+      {
+        "engine": "webkit",
+        "shape": "range-disjoint",
+        "variant": "candidate",
+        "medianMs": 17.0,
+        "p95Ms": 22,
+        "maxMs": 24,
+        "processMedianRangeMs": [
+          16.50000000000003,
+          17.0
+        ],
+        "processP95RangeMs": [
+          20.000000000000114,
+          22
+        ],
+        "worstMs": 24,
+        "processes": 3,
+        "samples": 120
+      }
+    ]
+  },
+  "callerAttribution": {
+    "baseline": {
+      "groups": {
+        "Other records/arrays": 42,
+        "Stored scalar values": 10001,
+        "Numeric leaves": 30005,
+        "Numeric branches and child arrays": 17484,
+        "Temporary pending-presence wrappers": 10001,
+        "Calculated-cell projection records": 10000
+      },
+      "callsPerEdit": [
+        77533,
+        77533
+      ],
+      "budgetCharges": [
+        {
+          "maxFormulaEvaluations": 10000,
+          "maxExpressionSteps": 30000,
+          "maxCellReads": 10000,
+          "maxDependencyEdges": 0,
+          "maxMaterializedCells": 0
+        },
+        {
+          "maxFormulaEvaluations": 10000,
+          "maxExpressionSteps": 30000,
+          "maxCellReads": 10000,
+          "maxDependencyEdges": 0,
+          "maxMaterializedCells": 0
+        }
+      ],
+      "scope": "Expensive stack attribution; no latency claims."
+    },
+    "candidate": {
+      "groups": {
+        "Other records/arrays": 42,
+        "Stored scalar values": 10001,
+        "Numeric leaves": 30005,
+        "Numeric branches and child arrays": 17484,
+        "Calculated-cell projection records": 10000
+      },
+      "callsPerEdit": [
+        67532,
+        67532
+      ],
+      "budgetCharges": [
+        {
+          "maxFormulaEvaluations": 10000,
+          "maxExpressionSteps": 30000,
+          "maxCellReads": 10000,
+          "maxDependencyEdges": 0,
+          "maxMaterializedCells": 0
+        },
+        {
+          "maxFormulaEvaluations": 10000,
+          "maxExpressionSteps": 30000,
+          "maxCellReads": 10000,
+          "maxDependencyEdges": 0,
+          "maxMaterializedCells": 0
+        }
+      ],
+      "scope": "Expensive stack attribution; no latency claims."
+    }
+  },
+  "nativePrivateTableCapture": {
+    "clockBoundMs": 17.361625000000004,
+    "associatedOwnershipCalls": [
+      {
+        "registration": 739152,
+        "jsCallMs": 56.840000000000146,
+        "eventIndex": 30063,
+        "oldTable": "2c5511d80011",
+        "newTable": "32b09f180011",
+        "replaced": true,
+        "oldCapacity": 1048576,
+        "oldLive": 699051,
+        "oldDeleted": 40093,
+        "oldLiveAfterPut": 699051,
+        "oldDeletedAfterPut": 40093,
+        "newCapacity": 2097152,
+        "newLive": 699052,
+        "newDeleted": 0,
+        "phases": {
+          "put": {
+            "wallMs": 56.083,
+            "threadCpuMs": 56.06,
+            "wallMinusThreadCpuMs": 0.023,
+            "possibleRecordedGC": []
+          },
+          "allocate": {
+            "wallMs": 2.792,
+            "threadCpuMs": 2.771,
+            "wallMinusThreadCpuMs": 0.021,
+            "possibleRecordedGC": []
+          },
+          "populate": {
+            "wallMs": 53.291,
+            "threadCpuMs": 53.277,
+            "wallMinusThreadCpuMs": 0.014,
+            "possibleRecordedGC": []
+          },
+          "cleanup": {
+            "wallMs": 0,
+            "threadCpuMs": 0.001,
+            "wallMinusThreadCpuMs": -0.001,
+            "possibleRecordedGC": []
+          },
+          "clear": {
+            "wallMs": 0.709,
+            "threadCpuMs": 0.679,
+            "wallMinusThreadCpuMs": 0.03,
+            "possibleRecordedGC": []
+          },
+          "total": {
+            "wallMs": 56.792,
+            "threadCpuMs": 56.741,
+            "wallMinusThreadCpuMs": 0.051,
+            "possibleRecordedGC": []
+          }
+        }
+      }
+    ],
+    "scope": "Native phase diagnostics from a custom source-matched engine; not production browser latency. Allocation/population/cleanup are nested inside Put. Thread CPU excludes other threads; wall minus CPU does not identify a wait cause. Address matching requires adjacent before/after dumps and can fail when GC moves a table."
+  },
+  "nativeEventCount": 30073,
+  "acceptanceGates": [
+    {
+      "run": 1,
+      "pasteMs": 990.0,
+      "clearMs": 328.0,
+      "undoClearMs": 207.0,
+      "redoClearMs": 46.0,
+      "autosaveMs": 695.0,
+      "maxAutosaveMainThreadGapMs": 65.0,
+      "maxPasteMainThreadGapMs": 133.0,
+      "maxInteractionLatencyMs": 97.93520899999999,
+      "maxInteractionHandlerMs": 2.0,
+      "maxInteractionPaintMs": 91.0
+    },
+    {
+      "run": 2,
+      "pasteMs": 948.0,
+      "clearMs": 342.0,
+      "undoClearMs": 211.0,
+      "redoClearMs": 48.99999999999818,
+      "autosaveMs": 708.0,
+      "maxAutosaveMainThreadGapMs": 68.0,
+      "maxPasteMainThreadGapMs": 127.0,
+      "maxInteractionLatencyMs": 89.70887499999981,
+      "maxInteractionHandlerMs": 2.0,
+      "maxInteractionPaintMs": 76.99999999999977
+    },
+    {
+      "run": 3,
+      "pasteMs": 861.0,
+      "clearMs": 332.0,
+      "undoClearMs": 197.9999999999991,
+      "redoClearMs": 46.0,
+      "autosaveMs": 717.0,
+      "maxAutosaveMainThreadGapMs": 70.0,
+      "maxPasteMainThreadGapMs": 120.0,
+      "maxInteractionLatencyMs": 93.54491600000006,
+      "maxInteractionHandlerMs": 2.0,
+      "maxInteractionPaintMs": 80.0
+    }
+  ],
+  "environmentLimitations": "Fresh alternating B/C/C/B/B/C processes. Other user jobs were observed consuming CPU during the final rerun; not stopped. No exact isolated causal percentage or universal tail fix claimed.",
+  "rawFiles": [
+    {
+      "path": "allocation-archived-node-smoke.json",
+      "sha256": "d91ce2e110918e41155166d16c3b5ce3cebc4a6c9c4bfac0bb09dfdcfd9e8aa9",
+      "bytes": 9566
+    },
+    {
+      "path": "allocation-archived-node-smoke.log",
+      "sha256": "50f3a5a75e1b79d6ce07512c5951ab96af8847e1e82a490f924a2a6ec1f6bb8a",
+      "bytes": 373
+    },
+    {
+      "path": "allocation-boundary-tests.log",
+      "sha256": "aa57d498431b217407528fb08d025c391a3051ba9d407d13e4634c43ce110040",
+      "bytes": 482
+    },
+    {
+      "path": "allocation-browser-gates-1.log",
+      "sha256": "c53c45cc180edac57d86627ee7870041ec277e14eea2386f9114d4d807f19804",
+      "bytes": 3435
+    },
+    {
+      "path": "allocation-browser-gates-2.log",
+      "sha256": "7fdd16d66e83e1d3bdab586366263586688988a941f0ef57225bbac1b1693102",
+      "bytes": 3562
+    },
+    {
+      "path": "allocation-browser-gates-3.log",
+      "sha256": "b440f437889ddfaf1d27680e6a0aa0f80c924771fd587ebfb384c209a7f995e1",
+      "bytes": 3461
+    },
+    {
+      "path": "allocation-browser-matrix-build.log",
+      "sha256": "e6a52c1ff07bb4ea161ca945083d9a638a3dbbc26fa7c9c07d6d27f02d065258",
+      "bytes": 80
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-baseline-1.json",
+      "sha256": "466691f4d9bd5d0de7b3470efedc616c90ef9626ae382e10a8000b86b253328d",
+      "bytes": 10114
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-baseline-1.log",
+      "sha256": "352c820a94c5027445faa348023de4a2e3535164335747330ae7c3264c8403e3",
+      "bytes": 270
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-baseline-4.json",
+      "sha256": "80d1b0ed632b2796a0c001a743cb2bf4af2be3151fd329f28e8bc186b78a2364",
+      "bytes": 10134
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-baseline-4.log",
+      "sha256": "bbd3c809268d15f1b12b84e4f6d3ef04a5fb88b969a7ebf651ce0f7fa5c867d2",
+      "bytes": 282
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-baseline-5.json",
+      "sha256": "5280cd9bd419c7b0d5f262b1fd7cd0b10eb20efc184917236b0ad89a8aaa1fa1",
+      "bytes": 10225
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-baseline-5.log",
+      "sha256": "dd71e0aa87abfa836ae018cea4a06abd3835af80cc42b1f46e8adf128d8c6735",
+      "bytes": 282
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-candidate-2.json",
+      "sha256": "cc557b89f36b79a1b7b27dd991ace6f3ebb8ec4d9fab1c27103b78b59be2f341",
+      "bytes": 10089
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-candidate-2.log",
+      "sha256": "8687a346fa2936fc53bfd3c500a817cc9fb5e668f2e696b0749e7e023d9d6463",
+      "bytes": 270
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-candidate-3.json",
+      "sha256": "3243537ac770aed5170df2d3d471b9d37f1380df6325045035d3abc12fa78808",
+      "bytes": 10138
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-candidate-3.log",
+      "sha256": "2197a844a1ba9f12616c3b504ca36a15e22477b4a3b3c566bea2f4083bcc3f13",
+      "bytes": 271
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-candidate-6.json",
+      "sha256": "4b07ee83c7db4923d1bb6060bbdaaade4ff502f87096c26dd028786d02e3bfb2",
+      "bytes": 10123
+    },
+    {
+      "path": "allocation-browser-matrix-chrome-candidate-6.log",
+      "sha256": "039eca806f4577bed6d4c8e052ecb213b02ed60a69ad0e4f4dd9aa3cd26b3d4e",
+      "bytes": 255
+    },
+    {
+      "path": "allocation-browser-matrix-smoke.json",
+      "sha256": "c1bf5100c5b1653ee03ab049df0bb6d209ec5d7af2c92740cdc0e2cd5bda37e1",
+      "bytes": 2028
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-baseline-1.json",
+      "sha256": "365a34d8269ccaa7ed1ed3b47c1a3cc75145262d7c164faccb22ca94f3c042da",
+      "bytes": 9186
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-baseline-1.log",
+      "sha256": "94d088353533ef3791b636f0a801e503b237c91c25a69ad8da7cdb29fbb7f159",
+      "bytes": 223
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-baseline-4.json",
+      "sha256": "cd42a49435e1b6723053a455ace7a2fcaca1d4526cf0719cfc406fb6f56f58e6",
+      "bytes": 9332
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-baseline-4.log",
+      "sha256": "135486bfe9624d1390fb9ab2f9e99ee905fba5db659cfa605cec604774248e5d",
+      "bytes": 236
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-baseline-5.json",
+      "sha256": "f0790cd6ed54de681845bf8bcc32d152722df496c69d91364104dc95653b7ee2",
+      "bytes": 9295
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-baseline-5.log",
+      "sha256": "baa78827a6fff3ec54b8ecc2cbd78a55eeb891026120347f3bfcea2c1104c734",
+      "bytes": 238
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-candidate-2.json",
+      "sha256": "49c55336abfe6e0f522c3b6ba63038a57d4562f228133f5531d035e909ac4f72",
+      "bytes": 9197
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-candidate-2.log",
+      "sha256": "29e11bdca110309408e60886613c373814934b06203002ec0c68e6d3d96123f5",
+      "bytes": 207
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-candidate-3.json",
+      "sha256": "e93db04dfd41742b950b83a628c39c93ea09f2b3e64bbfe4baf3ee42eb11127e",
+      "bytes": 9171
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-candidate-3.log",
+      "sha256": "b1e626dc4c987e9125af957da9a1786700e17c30b09ff75e4b1fa83eb14e9efb",
+      "bytes": 224
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-candidate-6.json",
+      "sha256": "65246c3be17a7de19416ae9f14656ef4f7c5998657929ffa74f464cd69f7b2c2",
+      "bytes": 9227
+    },
+    {
+      "path": "allocation-browser-matrix-webkit-candidate-6.log",
+      "sha256": "821baf74dd0b898b5540768ab84b39471241d8d36d5b2ca3d7460d0a38cef19e",
+      "bytes": 221
+    },
+    {
+      "path": "allocation-browser-release.log",
+      "sha256": "39934cd93e43f6029188e3dd5fd7514ee7a9583d6b056c7a1f18fd7afeada8b8",
+      "bytes": 22011
+    },
+    {
+      "path": "allocation-build.log",
+      "sha256": "21bb181ff203efafd0bcd590b16f85c85f7eef24168e6609adf6174945813ba1",
+      "bytes": 7450
+    },
+    {
+      "path": "allocation-bundle.log",
+      "sha256": "221acf5634fa2756641e1a55cabed3a505725f3b3dda4dd3d5c2ce18f3774f3d",
+      "bytes": 716
+    },
+    {
+      "path": "allocation-check.log",
+      "sha256": "568d4f29c48ddfd18685b71670a59fdda050e8bf5f88792b5a289c5842add385",
+      "bytes": 4892
+    },
+    {
+      "path": "allocation-chrome-baseline-1.json",
+      "sha256": "67369433fc082f79b1aa412cf9b3541e39f3535cc7a02a71dd5aa467afbcb8e3",
+      "bytes": 15549
+    },
+    {
+      "path": "allocation-chrome-baseline-1.log",
+      "sha256": "244350acc9321682f5660d4ff0b6d8d29dc1a0962e3d2f54689c81924db626d3",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-chrome-baseline-4.json",
+      "sha256": "10ebec00cf3bd9cd5aaff3a0949dc5e172f6915f657fc064f4a14e0a475c2c21",
+      "bytes": 15467
+    },
+    {
+      "path": "allocation-chrome-baseline-4.log",
+      "sha256": "81c462b508c47d1174314bf020ae319bdd1b8cbf82e80c0659332ecb39f0d40f",
+      "bytes": 167
+    },
+    {
+      "path": "allocation-chrome-baseline-5.json",
+      "sha256": "5e66f1c1b0287fddf37e9ae09ae033d83cdd1953aab6ddd5adfdd33ea5ead39e",
+      "bytes": 15544
+    },
+    {
+      "path": "allocation-chrome-baseline-5.log",
+      "sha256": "3d447bff732925177efb44fce68584f892f1ef1550f656d876c9b9c94810af6c",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-chrome-candidate-2.json",
+      "sha256": "2686eb4e940b91f0b8bbc7f43314c8481919c2480c88d03cf63b68eed92d1e4a",
+      "bytes": 15480
+    },
+    {
+      "path": "allocation-chrome-candidate-2.log",
+      "sha256": "725d958ae494a04f236414e1019f6314b181a716d3de841ea4d12cdace8d137b",
+      "bytes": 166
+    },
+    {
+      "path": "allocation-chrome-candidate-3.json",
+      "sha256": "16dab29570756f169077f9ec05dfbd7e7798ffd602e306812d43e4e0371c034b",
+      "bytes": 15434
+    },
+    {
+      "path": "allocation-chrome-candidate-3.log",
+      "sha256": "c95ddf96210633f90c7c560d050089b8c0f537ac92e0a935cace471bdc653bdd",
+      "bytes": 166
+    },
+    {
+      "path": "allocation-chrome-candidate-6.json",
+      "sha256": "b3a372c44d3fbc391ffe7d231f736373834f7dbb83e41c385518d3814e625ac2",
+      "bytes": 15523
+    },
+    {
+      "path": "allocation-chrome-candidate-6.log",
+      "sha256": "b1bec8d52ee916be8f0189055385bd586964e181b5b6d6fa33ab5783d57c29fe",
+      "bytes": 178
+    },
+    {
+      "path": "allocation-chrome-matrix-ownership-baseline.json",
+      "sha256": "f2f172dc9742470bdcd5967b642de0705aeccc4687a6cd2a09f1d48cdd2a79e8",
+      "bytes": 16712
+    },
+    {
+      "path": "allocation-chrome-matrix-ownership-baseline.log",
+      "sha256": "3c30f513d6f7aca88b50cff9ddb13b7ca069db458b29926ae13e899d15649372",
+      "bytes": 283
+    },
+    {
+      "path": "allocation-chrome-matrix-ownership-candidate.json",
+      "sha256": "50ddae6144ebea8a59feffbce498ebaf03a40f56c881a2787348f95416d7ff97",
+      "bytes": 16799
+    },
+    {
+      "path": "allocation-chrome-matrix-ownership-candidate.log",
+      "sha256": "b8691b7127c0c5cc59f9c7e13cf1d0161f71bb70d1f4d4efa2bf41bf17f68882",
+      "bytes": 253
+    },
+    {
+      "path": "allocation-current-node-smoke.json",
+      "sha256": "57b1cfbe236b30ef5c1d0c52210e986953de2f57a0d10a230fd0f72e38b59cfc",
+      "bytes": 9074
+    },
+    {
+      "path": "allocation-current-node-smoke.log",
+      "sha256": "26358c84a8dbf051b5e966dff01e48fdac08f70f2e4a968b59959bec753cc16c",
+      "bytes": 373
+    },
+    {
+      "path": "allocation-drop-chrome-baseline-1.json",
+      "sha256": "b5f50bbef6e9a81cc34bb2aef6ea3657d4999d25f13817df164281dff406db06",
+      "bytes": 15491
+    },
+    {
+      "path": "allocation-drop-chrome-baseline-1.log",
+      "sha256": "157ce8b48263ea181d678d1647e7835e24d59f6104ba140cd9e6fc812f465189",
+      "bytes": 167
+    },
+    {
+      "path": "allocation-drop-chrome-baseline-4.json",
+      "sha256": "676d4ac6d0fb81f833269bd4a14ccec3605dc36d81a04cb21ce183f208b5af25",
+      "bytes": 15390
+    },
+    {
+      "path": "allocation-drop-chrome-baseline-4.log",
+      "sha256": "f7106ff9e53958073218f64a9d60b25e0cc535545d1f25d4b37dbe91cf965b70",
+      "bytes": 167
+    },
+    {
+      "path": "allocation-drop-chrome-baseline-5.json",
+      "sha256": "87b8193047c7380a75b8e34bd711e748cdeb8190b7246c512103e2ba4ef0746d",
+      "bytes": 15549
+    },
+    {
+      "path": "allocation-drop-chrome-baseline-5.log",
+      "sha256": "3a76a9531bf60eb9cc8ae79ad0321db01536726669de48f2d2bce2c7ff68f0ef",
+      "bytes": 180
+    },
+    {
+      "path": "allocation-drop-chrome-candidate-2.json",
+      "sha256": "9fd1ce01012a120efb86b2abf2119be605110b5f6d9958482e0b8b6332f84567",
+      "bytes": 15357
+    },
+    {
+      "path": "allocation-drop-chrome-candidate-2.log",
+      "sha256": "06284ad7e6818bb0fdf492b981b702f05f86c479b4d4a3eb987b9d15291c1799",
+      "bytes": 166
+    },
+    {
+      "path": "allocation-drop-chrome-candidate-3.json",
+      "sha256": "a4f1c83c475a0914db4112fd91392df1d89562f118f7c626c7f8f455bf3ac6f5",
+      "bytes": 15513
+    },
+    {
+      "path": "allocation-drop-chrome-candidate-3.log",
+      "sha256": "0e36536bde24d6c28345d92e14fc4a19e3caf2d60c4eee803e9b3dab5df1a3da",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-drop-chrome-candidate-6.json",
+      "sha256": "96bc1fcd8a5d19c882160b0395d0dbf1bc0e21950b3a5ed099f0aa619668575b",
+      "bytes": 15569
+    },
+    {
+      "path": "allocation-drop-chrome-candidate-6.log",
+      "sha256": "aae41b21016c0b46d76e801a1950b8a2ff8041a54f19a6afdee8afeaacfa7c64",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-drop-webkit-baseline-1.json",
+      "sha256": "9f82061138f5beb6cfaa15b5fd181fd994d0e4dda5e60cc1a671a631de67f1bb",
+      "bytes": 12652
+    },
+    {
+      "path": "allocation-drop-webkit-baseline-1.log",
+      "sha256": "51c9e5bbe6bb37f2778cdac6e38eb68ac697b3245fc37fa3be1304a1b035da1b",
+      "bytes": 165
+    },
+    {
+      "path": "allocation-drop-webkit-baseline-4.json",
+      "sha256": "79a3b08966564df8aa7b204b1dc64dab96f764efa8fed2925c12679f7871796f",
+      "bytes": 12514
+    },
+    {
+      "path": "allocation-drop-webkit-baseline-4.log",
+      "sha256": "917d21ce118821c8b7b96f662a38dfcf096632bc9aeda725b2c89b8de4adc33d",
+      "bytes": 150
+    },
+    {
+      "path": "allocation-drop-webkit-baseline-5.json",
+      "sha256": "c571b2e352b5f6caf3c03f19672b3fb247faa352cfbdd8048afb020de5cde681",
+      "bytes": 12541
+    },
+    {
+      "path": "allocation-drop-webkit-baseline-5.log",
+      "sha256": "969b6e851a06220f61fcaa63af8cbb2c5662c8061c502d03f58b0c49c92f38b4",
+      "bytes": 150
+    },
+    {
+      "path": "allocation-drop-webkit-candidate-2.json",
+      "sha256": "4e6b5d3769473bc6ff0a109e407ead3f1a3a62c5e7439973b29f6cc8037fd85e",
+      "bytes": 12638
+    },
+    {
+      "path": "allocation-drop-webkit-candidate-2.log",
+      "sha256": "7a56b0592e9828fa295537c323a27a50e0232e7a77344b9a5987c6064cd1370e",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-drop-webkit-candidate-3.json",
+      "sha256": "aec4dbf4089c7b422d28c3f7a42f1a370589cbc0308d65f9e8452349b8e3d912",
+      "bytes": 12678
+    },
+    {
+      "path": "allocation-drop-webkit-candidate-3.log",
+      "sha256": "7e0ee6d8f2db8d0700bd3e436b17421da8cf912b499676569ab68e9d59a5c32b",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-drop-webkit-candidate-6.json",
+      "sha256": "b2b87784a965c391aedd192b99a335c93285db31537360ab88883a6a608b86d8",
+      "bytes": 12728
+    },
+    {
+      "path": "allocation-drop-webkit-candidate-6.log",
+      "sha256": "87b61bd3e9373366343672237b09d1c26e1c847a0d0aa61071085db2cd22bc3c",
+      "bytes": 165
+    },
+    {
+      "path": "allocation-focused-0-chrome-baseline-1.json",
+      "sha256": "04a60c7f85f3aca1fe99a6e47a7e641dcc9b42a1385b92422abf4d459d54b553",
+      "bytes": 15406
+    },
+    {
+      "path": "allocation-focused-0-chrome-baseline-1.log",
+      "sha256": "00a1290407efd4f4998300ab0087e4e75bba3ed9bb77b79cd010f0bbbc3eb43a",
+      "bytes": 166
+    },
+    {
+      "path": "allocation-focused-0-chrome-baseline-4.json",
+      "sha256": "7fa0315875623b75774a9ad03c354826254aa55ed4a937b251cf45a7d7224eff",
+      "bytes": 15552
+    },
+    {
+      "path": "allocation-focused-0-chrome-baseline-4.log",
+      "sha256": "9e6a38ec1e2e22c7e9b7876fc4da14dc275bfde8d6929f298a28d50770399511",
+      "bytes": 167
+    },
+    {
+      "path": "allocation-focused-0-chrome-baseline-5.json",
+      "sha256": "d3d6be93dfe00500449c3ee1c140662bdb855ada2a4777c4478223e43773ecfd",
+      "bytes": 15534
+    },
+    {
+      "path": "allocation-focused-0-chrome-baseline-5.log",
+      "sha256": "1a86e6cefdf4a9878353276013976d22f7f8f7dfede5fabbcbbec062a9a33176",
+      "bytes": 180
+    },
+    {
+      "path": "allocation-focused-0-chrome-candidate-2.json",
+      "sha256": "4c147dceb3ebe81df8bd3358801586864c65d723e8a77805e31517efa7158314",
+      "bytes": 15450
+    },
+    {
+      "path": "allocation-focused-0-chrome-candidate-2.log",
+      "sha256": "cf64573c28d8f70e4d18706a516851b8e276eaf75e327fa4c0da7abd26dc604d",
+      "bytes": 167
+    },
+    {
+      "path": "allocation-focused-0-chrome-candidate-3.json",
+      "sha256": "8da83f7a8046927130dcef9e0705c3f6af404652a35cd0841a585285537838e2",
+      "bytes": 15435
+    },
+    {
+      "path": "allocation-focused-0-chrome-candidate-3.log",
+      "sha256": "27651041d8e42598a5408afaf5c44d7c761c5ad437138bf90233a414287b3eac",
+      "bytes": 167
+    },
+    {
+      "path": "allocation-focused-0-chrome-candidate-6.json",
+      "sha256": "92843d82d3d39b6915a083e2eadacb2674ec9c80ef7913f60d9230677135c898",
+      "bytes": 15343
+    },
+    {
+      "path": "allocation-focused-0-chrome-candidate-6.log",
+      "sha256": "94294d2efb747a7b0d17ee56a467a0e6e6a83e3ba11a13bd741e88aa9d6b220d",
+      "bytes": 167
+    },
+    {
+      "path": "allocation-focused-0-webkit-baseline-1.json",
+      "sha256": "0587b070a850f2963fcde49eaf1f5d664af49a7d568cc44e0ce581c92ebd2107",
+      "bytes": 12625
+    },
+    {
+      "path": "allocation-focused-0-webkit-baseline-1.log",
+      "sha256": "b87697cf83735205ca3198c02e106b62c844c197736c2cda2c36e70b66e311ee",
+      "bytes": 150
+    },
+    {
+      "path": "allocation-focused-0-webkit-baseline-4.json",
+      "sha256": "28c4dbc9d61ac794f467471bbd2d72cb19236dcaa815c6b43a7f3ed6f70104a8",
+      "bytes": 12659
+    },
+    {
+      "path": "allocation-focused-0-webkit-baseline-4.log",
+      "sha256": "d76f25c8edc886a10c8ada8dc0d05c724fe08551062182ba73beeedd11d682e8",
+      "bytes": 180
+    },
+    {
+      "path": "allocation-focused-0-webkit-baseline-5.json",
+      "sha256": "b703f4c317f5a4f337e7ac720f9755cdd438c5880d95ca1c39984672babc6494",
+      "bytes": 12734
+    },
+    {
+      "path": "allocation-focused-0-webkit-baseline-5.log",
+      "sha256": "df5e02c18d7d7046c8bc9f4f232e5ba9b92f03f3f971e7b0229e89834cd8e836",
+      "bytes": 166
+    },
+    {
+      "path": "allocation-focused-0-webkit-candidate-2.json",
+      "sha256": "4b67e1d229d31a2cdaf08d8983f19ee8b53ded8daf464595ef348e63938cf611",
+      "bytes": 12532
+    },
+    {
+      "path": "allocation-focused-0-webkit-candidate-2.log",
+      "sha256": "a26ee491f8c9344014f17233737a655e67375daf4d01b33f0bc7026b214f9cff",
+      "bytes": 167
+    },
+    {
+      "path": "allocation-focused-0-webkit-candidate-3.json",
+      "sha256": "87c0fc4eb4cf18b90b3b43596786418f0538918396e20930d84951e54218ebab",
+      "bytes": 12653
+    },
+    {
+      "path": "allocation-focused-0-webkit-candidate-3.log",
+      "sha256": "811f2590c85a5316cd30445d204a29165ec621de454550e3cda654ec8e3a711e",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-focused-0-webkit-candidate-6.json",
+      "sha256": "5af2e41976a65085eb7ea1922c60532fb9798237e4f7ebd5c5bf3ac0ac61db55",
+      "bytes": 12738
+    },
+    {
+      "path": "allocation-focused-0-webkit-candidate-6.log",
+      "sha256": "23904a0b9a30f8a18d9154d192c3b6c5b27c611a95a0c5b752a7f16c5b8ac258",
+      "bytes": 166
+    },
+    {
+      "path": "allocation-focused-5-chrome-baseline-1.json",
+      "sha256": "a08c67443500c70f213791b861a89d7eec95f4bbf5cc76e7b18743c7492d14c6",
+      "bytes": 15493
+    },
+    {
+      "path": "allocation-focused-5-chrome-baseline-1.log",
+      "sha256": "c5b4cc4675c70b692875499207023016a286b3b29c5437e643201e76089c454a",
+      "bytes": 178
+    },
+    {
+      "path": "allocation-focused-5-chrome-baseline-4.json",
+      "sha256": "2abd73a8971771a28d48b77833f23ae7fc7b819972ec1922b0051f9488e02fd0",
+      "bytes": 15598
+    },
+    {
+      "path": "allocation-focused-5-chrome-baseline-4.log",
+      "sha256": "d432690dcccc2f40cf8b43b44528d4b694c8cecf8481689e320303d10f0b7f3e",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-focused-5-chrome-baseline-5.json",
+      "sha256": "bb91c2f5847cc381aeb70ecf415417855318112ce4839e35fe284919444bdf7e",
+      "bytes": 15411
+    },
+    {
+      "path": "allocation-focused-5-chrome-baseline-5.log",
+      "sha256": "5a55ff7f900578367269ee24bda3594f06dc53ab3e85776550728f1c77bee964",
+      "bytes": 164
+    },
+    {
+      "path": "allocation-focused-5-chrome-candidate-2.json",
+      "sha256": "ab6ea2d2e736784dd8768abf46927609756eb674f630b298d4bbee8a9da738b2",
+      "bytes": 15455
+    },
+    {
+      "path": "allocation-focused-5-chrome-candidate-2.log",
+      "sha256": "aa9206631e3d8b531b8a90206e8575974771ff6f7b051ed7e4f86d87fb19d205",
+      "bytes": 166
+    },
+    {
+      "path": "allocation-focused-5-chrome-candidate-3.json",
+      "sha256": "2f0715c0742b0bc58b01c2fbc27295c82453e2ad827e1ff7dc8c51d84d46ab43",
+      "bytes": 15423
+    },
+    {
+      "path": "allocation-focused-5-chrome-candidate-3.log",
+      "sha256": "9cc6400a114ed728f95f601bfa245c465af5d59741d8bc8c3d4b7d9df8ae89b8",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-focused-5-chrome-candidate-6.json",
+      "sha256": "ff128656b08c0d13858afe1f911c8459d2ecb89f9e0d9896b7847bbaa0f99919",
+      "bytes": 15471
+    },
+    {
+      "path": "allocation-focused-5-chrome-candidate-6.log",
+      "sha256": "6723dd64b9ccddab12baba596fa439d9575affa81fcf638be561b4f2ed1cae46",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-focused-5-webkit-baseline-1.json",
+      "sha256": "711d091113e9049476f4e6278daaab02914932876f0aacf98740bb7d2c0141d4",
+      "bytes": 12662
+    },
+    {
+      "path": "allocation-focused-5-webkit-baseline-1.log",
+      "sha256": "815faa01d8dba5b894a9e129aa63ba1c29a0f40efbf614c430035ea58e75aeab",
+      "bytes": 166
+    },
+    {
+      "path": "allocation-focused-5-webkit-baseline-4.json",
+      "sha256": "6c3ba9816f082ecbca3e8614328343faf4f1dfc976e2590dcc75c76abab8f333",
+      "bytes": 12612
+    },
+    {
+      "path": "allocation-focused-5-webkit-baseline-4.log",
+      "sha256": "bed24660370202e67ce08de45e2c52a2e153ce72cb7cdc290408b81e415ecadd",
+      "bytes": 152
+    },
+    {
+      "path": "allocation-focused-5-webkit-baseline-5.json",
+      "sha256": "cf93771ecaa7a8dc617f1abd4b675012a3abaa417e4667c566ff63982521c6da",
+      "bytes": 12640
+    },
+    {
+      "path": "allocation-focused-5-webkit-baseline-5.log",
+      "sha256": "94d928829ea34481846f5f626426c32003a6e2468d5985d9f81f9b4239d85811",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-focused-5-webkit-candidate-2.json",
+      "sha256": "f2a59ebf418f0d65d2c1e6bf8b9defa53799173d56cdca17fcefbaa854d05291",
+      "bytes": 12739
+    },
+    {
+      "path": "allocation-focused-5-webkit-candidate-2.log",
+      "sha256": "bbaaefb5fbc5d3ce83d54423d9721aa78316b01a24d717f9881d72f382853190",
+      "bytes": 164
+    },
+    {
+      "path": "allocation-focused-5-webkit-candidate-3.json",
+      "sha256": "4b09198d4c8774d6c6b2e73a07a82b04341fbc87af9838e7a80bfda9b1937388",
+      "bytes": 12589
+    },
+    {
+      "path": "allocation-focused-5-webkit-candidate-3.log",
+      "sha256": "1438f38899bb088805e242427584e5025b353fad24689e20b0911c020b1f06a1",
+      "bytes": 150
+    },
+    {
+      "path": "allocation-focused-5-webkit-candidate-6.json",
+      "sha256": "9a348b3460ab178bc3ac778db3385206c7e815305d4c991a7ad41fb790238c2b",
+      "bytes": 12766
+    },
+    {
+      "path": "allocation-focused-5-webkit-candidate-6.log",
+      "sha256": "c22072b2278f19fd2ac7edd2ca40a64db5318a1f2439c4f4aeef37202520acbf",
+      "bytes": 179
+    },
+    {
+      "path": "allocation-focused-build.log",
+      "sha256": "1ee8c23317c6bf4377aa28ec40e79ad87a6e954a6ab6acc09614f0fba5febe57",
+      "bytes": 2994
+    },
+    {
+      "path": "allocation-focused-bundle.log",
+      "sha256": "c5610720665fcbe51fb31467776e9e8154251f20611106d22a4cbad5db84e089",
+      "bytes": 716
+    },
+    {
+      "path": "allocation-focused-check.log",
+      "sha256": "f4f18bca97ccf7b6e6d6e32f76fac4e7c0354a6e45afbd5bd84a0ec5430653e2",
+      "bytes": 4891
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-baseline-1.json",
+      "sha256": "9e97f00160a2552445b09840f11a3a759061ca0fe29de0ab8cc10538aadc76ae",
+      "bytes": 10166
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-baseline-1.log",
+      "sha256": "7526e9d322e73b4ccf751b5b0f8d48ce1731ba261a94b95741ded6d0dd237b78",
+      "bytes": 283
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-baseline-4.json",
+      "sha256": "456d1302001a81a483294bc5fc65b3e1d897456a504893346e25cd79581879c7",
+      "bytes": 10144
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-baseline-4.log",
+      "sha256": "857e02710132baa300149f0790b4966d6dde35aa4bdb5232bb4c2e14d223abbe",
+      "bytes": 257
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-baseline-5.json",
+      "sha256": "54448228c8ad897affcedeeac6af47b35fc99d7a4d2345d9a9dd63378bb615c5",
+      "bytes": 10120
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-baseline-5.log",
+      "sha256": "2c5ad3806eebb877e310332948ee3db65fed1450d1ddeba075997adc2c0369b9",
+      "bytes": 282
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-candidate-2.json",
+      "sha256": "e9d36606881bbe739757156e8a5fe05c44ad2d38d864d1567f6771e18797d0bf",
+      "bytes": 10161
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-candidate-2.log",
+      "sha256": "6fc16c7134403a862cd8394b6714cf8d0ee2aaac5b814175f43ded0f3f901424",
+      "bytes": 255
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-candidate-3.json",
+      "sha256": "f7901568e3277493446d5aefc68baf918e1a7b9899e207fb74b62102e6e94058",
+      "bytes": 9995
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-candidate-3.log",
+      "sha256": "74a110e9f753a300554eb2a208b9e5287f4d6b1143124a93c98cf57b4dbd6dfd",
+      "bytes": 241
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-candidate-6.json",
+      "sha256": "a21f6b8d00805db7f12973c4e638e33a0e9eed52c81881c5af1f563abcef90ec",
+      "bytes": 10050
+    },
+    {
+      "path": "allocation-focused-matrix-chrome-candidate-6.log",
+      "sha256": "ddfe75269f27050f476e69fbd45e04e085c9cbde59dcf5db75dc8e7ff546585f",
+      "bytes": 257
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-baseline-1.json",
+      "sha256": "1714be8e20920a4c271972017ad3168eaf479d386cd63d54645dad071a5c20fe",
+      "bytes": 9142
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-baseline-1.log",
+      "sha256": "110397d0214e27aba7efc9592c06516c83d0e8264fb34f9666de2acfa79d4a97",
+      "bytes": 206
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-baseline-4.json",
+      "sha256": "d1feb43dbae9b705fc83426e2c57444a51d5b3d5dadd7b10ca560ea8b2373d2b",
+      "bytes": 9145
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-baseline-4.log",
+      "sha256": "d0e5de6ec27e25c1c064d8e6d396b3dc38f563f8c251b140948c5756a1d2f39e",
+      "bytes": 208
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-baseline-5.json",
+      "sha256": "9bb3c24a38da8db6bbc6e399b52049b50094002030c29ff4c0914ba708748d49",
+      "bytes": 9144
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-baseline-5.log",
+      "sha256": "21b67c54c533890c31b5d9926c34b7749b7b426bf5a2e5bc88b7bcc136633bbf",
+      "bytes": 206
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-candidate-2.json",
+      "sha256": "63548bfb1b6d99319fb337ad4e971884a6c26983c6c491ae5d8b7bc0a1077fa6",
+      "bytes": 9234
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-candidate-2.log",
+      "sha256": "2ee81725ff0022ceac453ecc25e903ef45abc57c8bb0990aaa06902485d52e94",
+      "bytes": 222
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-candidate-3.json",
+      "sha256": "4947ca6a185bf10420e79a73b29d2787828c3a0d09f9bbe2b01229a9e9f88093",
+      "bytes": 9102
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-candidate-3.log",
+      "sha256": "2a02a21c07a50aa9b596caa17ef0e168b271058bbf91526eecac0d549923ad11",
+      "bytes": 222
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-candidate-6.json",
+      "sha256": "8f28559cf545ac7db5e1a0e43aa0cca8ac1aa446110fa701c9fb9df338f50d3a",
+      "bytes": 9078
+    },
+    {
+      "path": "allocation-focused-matrix-webkit-candidate-6.log",
+      "sha256": "a6e28cfcbbc131c9233d89f0d2a12c8eeb28d5323e7ce27863b643552df026d3",
+      "bytes": 210
+    },
+    {
+      "path": "allocation-focused-registration-counts.json",
+      "sha256": "c7099a9deb61d4f0b29d69adb6fc4cb4ec5706e3a8ab5fb2223a550080ad71b6",
+      "bytes": 17344
+    },
+    {
+      "path": "allocation-focused-registration-counts.log",
+      "sha256": "8eeb98fdf37cfc1db5ee5b89752a73fe3c4efd6893dee43c75982b6c0bb7f1ca",
+      "bytes": 366
+    },
+    {
+      "path": "allocation-focused-runtime-tests.log",
+      "sha256": "7154aafcc91e640deb0945ff0a407a67957a197e2d810c23a81fb6d02fc9644f",
+      "bytes": 326
+    },
+    {
+      "path": "allocation-focused-tests.log",
+      "sha256": "cdd5f223372ead6dca2c08d8a244338a4d7debc2df7426b9243809f98826f41d",
+      "bytes": 224
+    },
+    {
+      "path": "allocation-fresh-range-chrome-baseline-1.json",
+      "sha256": "22bcbb41c0aa845730eefee08f892364ef70562c04f83410788a17518ad1e1e2",
+      "bytes": 6751
+    },
+    {
+      "path": "allocation-fresh-range-chrome-baseline-1.log",
+      "sha256": "266ec15c289d1ecca13983aa4e132c4e98300787ea72dfb625591579a14c6dd9",
+      "bytes": 102
+    },
+    {
+      "path": "allocation-fresh-range-chrome-baseline-4.json",
+      "sha256": "e04c9ea83335fc08c923caafa66a5db42b32b27847de36606d30b72614d159d1",
+      "bytes": 6747
+    },
+    {
+      "path": "allocation-fresh-range-chrome-baseline-4.log",
+      "sha256": "ce607814cec65d96d4e53767136747bbd34b77391affa115b63c96b39aa830bc",
+      "bytes": 99
+    },
+    {
+      "path": "allocation-fresh-range-chrome-baseline-5.json",
+      "sha256": "7df2c2a4fe764b192781f45e37ed4a27bf3068079b7c0c2ccbf2d8aed3cce22e",
+      "bytes": 6802
+    },
+    {
+      "path": "allocation-fresh-range-chrome-baseline-5.log",
+      "sha256": "a9dd81ab9de728026979e87f2a6564168c1f3d5cd3478e6d0c665638414f9885",
+      "bytes": 100
+    },
+    {
+      "path": "allocation-fresh-range-chrome-candidate-2.json",
+      "sha256": "e83abf01adf4be8ed01775db1ac9c210a09bc757f002cd6d4500fb2e4d1972d2",
+      "bytes": 6680
+    },
+    {
+      "path": "allocation-fresh-range-chrome-candidate-2.log",
+      "sha256": "e02e15d2b148dc31858fe4ce87eae63ed3c0141d93db5581767d07f6d13aa0c1",
+      "bytes": 99
+    },
+    {
+      "path": "allocation-fresh-range-chrome-candidate-3.json",
+      "sha256": "84bdc722c5273399112a1e4375921ccc8f9af7beb3eb75a5363c66e78a111f83",
+      "bytes": 6789
+    },
+    {
+      "path": "allocation-fresh-range-chrome-candidate-3.log",
+      "sha256": "fdeca655ef9921a1d6a5b11bf46695f6e0bc56b00e674335ab1afea3bd2a4431",
+      "bytes": 115
+    },
+    {
+      "path": "allocation-fresh-range-chrome-candidate-6.json",
+      "sha256": "8c7a47dffc22762de03f3d27b6d78137d877369fe22ad572f8441df3744cba7c",
+      "bytes": 6668
+    },
+    {
+      "path": "allocation-fresh-range-chrome-candidate-6.log",
+      "sha256": "7598a59d5262c9314166e6137d585387f875df99f9c44ec66a9511b275316356",
+      "bytes": 100
+    },
+    {
+      "path": "allocation-fresh-range-webkit-baseline-1.json",
+      "sha256": "55c94f1f6730a0e271549190c8124798833675b40788c9b65a1477fadfc54c67",
+      "bytes": 6071
+    },
+    {
+      "path": "allocation-fresh-range-webkit-baseline-1.log",
+      "sha256": "8520f35e0210ebde61fb09f364e2d10234d62bd0538e3d19a1032585caf14102",
+      "bytes": 84
+    },
+    {
+      "path": "allocation-fresh-range-webkit-baseline-4.json",
+      "sha256": "65e37118e2b10051ca0c2ed603e61623895ab4401f764453e37cf8e5974c595d",
+      "bytes": 6074
+    },
+    {
+      "path": "allocation-fresh-range-webkit-baseline-4.log",
+      "sha256": "b659b9542b0262cbb8871fcadf373e48d99ba13a12a3feb2a31c1677ab8d06f5",
+      "bytes": 100
+    },
+    {
+      "path": "allocation-fresh-range-webkit-baseline-5.json",
+      "sha256": "201543d36e5cd1181c70eb7b774df111097c6ad082e6cbc3d5f4b2a1fa7088a1",
+      "bytes": 6071
+    },
+    {
+      "path": "allocation-fresh-range-webkit-baseline-5.log",
+      "sha256": "c61caf8f3708b11051debf658ccbe647c8bf1fc251c5799b612c303ca8b80b7b",
+      "bytes": 100
+    },
+    {
+      "path": "allocation-fresh-range-webkit-candidate-2.json",
+      "sha256": "8f221dfd7bd01601477a1449919ee09394784823bff4bca4b1bf1ad55a50d25f",
+      "bytes": 5947
+    },
+    {
+      "path": "allocation-fresh-range-webkit-candidate-2.log",
+      "sha256": "8caab84ed7bf6c9a5e41ec136660cd260c4745bf1868f6430bbbcb500e9a0d63",
+      "bytes": 84
+    },
+    {
+      "path": "allocation-fresh-range-webkit-candidate-3.json",
+      "sha256": "22a5a2255d0334c8b595e1deff5b78978c9d2ddc0530e658a3fcd9783fcd95e4",
+      "bytes": 6006
+    },
+    {
+      "path": "allocation-fresh-range-webkit-candidate-3.log",
+      "sha256": "2a88696c0d72639c53777cbf3633187077f25ac575fe35338645c36e435aaaa7",
+      "bytes": 99
+    },
+    {
+      "path": "allocation-fresh-range-webkit-candidate-6.json",
+      "sha256": "85a008171aa965782f0a8adc75b4752891280550fc72880c84883a48ea2e6acd",
+      "bytes": 5959
+    },
+    {
+      "path": "allocation-fresh-range-webkit-candidate-6.log",
+      "sha256": "8caab84ed7bf6c9a5e41ec136660cd260c4745bf1868f6430bbbcb500e9a0d63",
+      "bytes": 84
+    },
+    {
+      "path": "allocation-load-observations.jsonl",
+      "sha256": "7f6aa99db72f323aebfb0a1e4fe5b1dc3ba3248dd6de6ea716366da08d1385db",
+      "bytes": 2020
+    },
+    {
+      "path": "allocation-matrix-baseline-1.json",
+      "sha256": "a3b4d026ecbd2f5ca871304d6d3bc7efb628dc70f9b06a17a1cafec01576b826",
+      "bytes": 22512
+    },
+    {
+      "path": "allocation-matrix-baseline-1.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "allocation-matrix-baseline-4.json",
+      "sha256": "f9376e74130c2eb6d6ebd87626201950659b5e08ef9d0a7d3cd6638d8b187714",
+      "bytes": 22489
+    },
+    {
+      "path": "allocation-matrix-baseline-4.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "allocation-matrix-baseline-5.json",
+      "sha256": "fac0601f93198b92d5d0a8020285abe4c5d5da382a1493655ca385e597b0568d",
+      "bytes": 22499
+    },
+    {
+      "path": "allocation-matrix-baseline-5.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "allocation-matrix-candidate-2.json",
+      "sha256": "9197ca10fcce2fb3dd08925a0bc2bf795f214ef4ea26d3f59482d4ae457f98a1",
+      "bytes": 22491
+    },
+    {
+      "path": "allocation-matrix-candidate-2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "allocation-matrix-candidate-3.json",
+      "sha256": "ab39552a0ff00d432db9cad8299e220195bff364a343562c2d0730de98c481d7",
+      "bytes": 22499
+    },
+    {
+      "path": "allocation-matrix-candidate-3.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "allocation-matrix-candidate-6.json",
+      "sha256": "202599f179d6dbc74c51ec832a3dae646029f66930b112ee09b1e87c62c626f9",
+      "bytes": 22491
+    },
+    {
+      "path": "allocation-matrix-candidate-6.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "allocation-native-build-incremental.log",
+      "sha256": "55542c5b55e8f8074fc93235156b9a66be0dcd3fae4e07d81e63d6d6ad59e721",
+      "bytes": 539911
+    },
+    {
+      "path": "allocation-native-build.log",
+      "sha256": "2df32bc74cc9cfdf4408b1d6472566b98857a3bd97e496b6b2a9b0f8e788a3d5",
+      "bytes": 12793014
+    },
+    {
+      "path": "allocation-native-configure.log",
+      "sha256": "1cfd27afab7e2e07120e3edf68f6d903259b3c460d1604d1930a2df03181f9e1",
+      "bytes": 81
+    },
+    {
+      "path": "allocation-native-table-bracketed.cpuprofile",
+      "sha256": "d3074afdd69c8062e83e263ddc8d4b7a4dbe9f3fd292f4b2f70a385f2e510c8b",
+      "bytes": 155028
+    },
+    {
+      "path": "allocation-native-table-bracketed.json",
+      "sha256": "1a2e134f7a9a24784da3a03acfcc50c5eb36c1d8e5bed892ec507f122b5d6673",
+      "bytes": 23090
+    },
+    {
+      "path": "allocation-native-table-bracketed.log",
+      "sha256": "8e812a5be5bfc164e2a9a2a3d24a6ce964c71c054d9d96542fb8f7c24eb447ec",
+      "bytes": 24441807
+    },
+    {
+      "path": "allocation-native-table-bracketed.summary.json",
+      "sha256": "4f939eb10c55f281c6d6baf8146e2f3a02476304840bdf8f8b385cee36fc0b1c",
+      "bytes": 29639436
+    },
+    {
+      "path": "allocation-native-table-targeted.cpuprofile",
+      "sha256": "b49d81c8b8ab471b1758b7228b4eb07c3067803014722d165fab0b29380bc224",
+      "bytes": 156682
+    },
+    {
+      "path": "allocation-native-table-targeted.json",
+      "sha256": "4d79e3a34fb2c039954a5197a00a48e12c82f6c7021a466bef983ceeff87f7c3",
+      "bytes": 23904
+    },
+    {
+      "path": "allocation-native-table-targeted.log",
+      "sha256": "4b4cd998331fbb873989ce81518a5d674255643778063a3879a971b489b4b3a1",
+      "bytes": 22979848
+    },
+    {
+      "path": "allocation-native-table-targeted.summary.json",
+      "sha256": "0bd5c088af5fedda093c357e0c6d7c1eed51b28e379380cfaaf47db55f49a04f",
+      "bytes": 27907008
+    },
+    {
+      "path": "allocation-native-table.cpuprofile",
+      "sha256": "7715bf8fe7c80180a220155fa529a2e1aaca32f230e81c44535294bc49a5657f",
+      "bytes": 151872
+    },
+    {
+      "path": "allocation-native-table.json",
+      "sha256": "029349fca405f35853a87a493d08ad782a794271b00004ab84a3acfba3a1325c",
+      "bytes": 23106
+    },
+    {
+      "path": "allocation-native-table.log",
+      "sha256": "d3f80e07d6e77536aa17a07b6c174704978b1ad605245c9662701a2552d7d21c",
+      "bytes": 22984268
+    },
+    {
+      "path": "allocation-native-table.summary.json",
+      "sha256": "d5b026b1928a37d88251556d291db9f3af285b05b91b4b4e0b496d0a2d4532c9",
+      "bytes": 27911400
+    },
+    {
+      "path": "allocation-native-tests.log",
+      "sha256": "5e1e332b2ad38eca73c3ec4a04888bacf94b902ee2dc037ae83da713593447f4",
+      "bytes": 309
+    },
+    {
+      "path": "allocation-probe-tests.log",
+      "sha256": "e2f2191d9590727d0a08593f229400eea0f587ba3c439d4cb2ab1dbb59e170ef",
+      "bytes": 577
+    },
+    {
+      "path": "allocation-prototype-v1.patch",
+      "sha256": "b03b978ca8b46c878c9762aebb18477b85f0cd5738d9165afe66ed19056371a8",
+      "bytes": 2011
+    },
+    {
+      "path": "allocation-restored-check.log",
+      "sha256": "19ed09519b7ea336c45afb744f2d1a7e08a270c0b447b0b3ee960a6ca47360a6",
+      "bytes": 4887
+    },
+    {
+      "path": "allocation-runtime-tests.log",
+      "sha256": "49bc0b65c6a61b4cead26d0d9d3871f2bcd228b8c8ba4e0ec36ef9750ec83c5c",
+      "bytes": 326
+    },
+    {
+      "path": "allocation-session-tests.log",
+      "sha256": "628244cf53882190e0b06a5604cdd8c8b8dba81e16ac6d97a38f698dc18f5be0",
+      "bytes": 310
+    },
+    {
+      "path": "allocation-webkit-baseline-1.json",
+      "sha256": "2db7250b88abaae9f130937282fadb2913de3e39e889019d10acd6a3c01bd133",
+      "bytes": 12751
+    },
+    {
+      "path": "allocation-webkit-baseline-1.log",
+      "sha256": "72bf116492bff8a689ac1b0ec99b64eef350c3deefc6c09654a24a46735021b2",
+      "bytes": 165
+    },
+    {
+      "path": "allocation-webkit-baseline-4.json",
+      "sha256": "efd434b688cf619ff40ba84f52cf495b0974e8b6af1d3ff531aac2641d3640fd",
+      "bytes": 12722
+    },
+    {
+      "path": "allocation-webkit-baseline-4.log",
+      "sha256": "3a92cabb1d21a8b3aa4ca733a2a06142109f2aea9782a98cb1b6fd30346a37f1",
+      "bytes": 164
+    },
+    {
+      "path": "allocation-webkit-baseline-5.json",
+      "sha256": "319d9ad614ef20b2d116260c8947ffe649a8e31dda8fd6fbaa819599585c1bf9",
+      "bytes": 12631
+    },
+    {
+      "path": "allocation-webkit-baseline-5.log",
+      "sha256": "34ba787e6bb8b3a871312471ada49d359d65b7848a1d847befa35480275cf65a",
+      "bytes": 152
+    },
+    {
+      "path": "allocation-webkit-candidate-2.json",
+      "sha256": "b858e377ffda05cc9cea3adb264b7774953042a5a0513fc7f4809e94ad294df6",
+      "bytes": 12665
+    },
+    {
+      "path": "allocation-webkit-candidate-2.log",
+      "sha256": "f941338a89abc9236b5eb5ad48d2b9aa6dc2f2add8a06268471904a96ad0e294",
+      "bytes": 164
+    },
+    {
+      "path": "allocation-webkit-candidate-3.json",
+      "sha256": "8aeb548419bb98f4b068aa40ef69fae924499295867ab0df82b0b2c8685ab22f",
+      "bytes": 12774
+    },
+    {
+      "path": "allocation-webkit-candidate-3.log",
+      "sha256": "f4a5e152069152a247361697121ad987042836934205cd5f6cb73f642acf2426",
+      "bytes": 164
+    },
+    {
+      "path": "allocation-webkit-candidate-6.json",
+      "sha256": "e886df572057809f0d0252173b165988fdb416520128ac5581ca731b90a7c8cb",
+      "bytes": 12686
+    },
+    {
+      "path": "allocation-webkit-candidate-6.log",
+      "sha256": "5c1dc3db9c08395adf8378093ef53e6d993ad5bddc629ab41e2c405449c448fc",
+      "bytes": 152
+    },
+    {
+      "path": "ownership-callers-baseline.json",
+      "sha256": "2ca78522bf8a4b509549629a7f106e6b89a6e52aa5739df627734b692403ea25",
+      "bytes": 153738
+    },
+    {
+      "path": "ownership-callers-candidate.json",
+      "sha256": "e51f64d246a692e9f2ac5741c06e6b2daaa6634b2d4a1cb21e89b1f737c738e0",
+      "bytes": 149812
+    },
+    {
+      "path": "ownership-callers-candidate.log",
+      "sha256": "85b0a5b6ebd30487bdeefe7997c37476b57de54f2e39f36a35ea58405b3e055c",
+      "bytes": 368
+    },
+    {
+      "path": "run-allocation-browser-gates.sh",
+      "sha256": "6db3893ac50ca726ecf3f7b880e7aed49db9e8379815e469b062db2ce89d319b",
+      "bytes": 411
+    },
+    {
+      "path": "run-allocation-browser-matrix.sh",
+      "sha256": "ab320692772aebc3cd6ec79c80c6e49efff8a39803885b12f6838ebb993aa61e",
+      "bytes": 651
+    },
+    {
+      "path": "run-allocation-controls.sh",
+      "sha256": "a4c32a9b50aca549f17508939638b55bb3e08493afe44b71f1f523284a98444e",
+      "bytes": 659
+    },
+    {
+      "path": "run-allocation-drop-controls.sh",
+      "sha256": "bd8be0f7b4249140876cb10807c58a06886d5d836286c971ceece55111a540f2",
+      "bytes": 674
+    },
+    {
+      "path": "run-allocation-focused-controls.sh",
+      "sha256": "0e5ccec88a1b5808f2bda9b06533129802de52ef4692061a08c67df62faaa1ab",
+      "bytes": 1429
+    },
+    {
+      "path": "run-allocation-matrix.sh",
+      "sha256": "2622797189ed518f81152a1e362355cc2b6467b8c4f803fd47def00084d405ca",
+      "bytes": 367
+    },
+    {
+      "path": "run-allocation-range-controls.sh",
+      "sha256": "45e97b827fffbd96854f5d294a3a2240b61f294dbba40b13dd4913cd67bd9446",
+      "bytes": 1132
+    },
+    {
+      "path": "node-v24.13.1.SHASUMS256.txt",
+      "sha256": "496b662fcf38fca596f8d1dd2e95245ac1597dd49e0c3c60235b0b6f2c072900",
+      "bytes": 2967
+    },
+    {
+      "path": "v8-node-objects.cc",
+      "sha256": "81e1d4edfce90bc1409ddf1b16966f2931e8dc947bf7429dfed6959708211bfc",
+      "bytes": 272859
+    },
+    {
+      "path": "v8-chrome-objects.cc",
+      "sha256": "fc9c4884fc06e0e4353591dd0dc3c8bf547635a7c9f7aed57c2090f28e1bc807",
+      "bytes": 273867
+    },
+    {
+      "path": "v8-chrome-instrumented.cc",
+      "sha256": "bfa5bb3712caf3e2bd510a93e42c6d9af13b093474efa0a8191b5027a26d20c3",
+      "bytes": 279395
+    },
+    {
+      "path": "node-native-build/node-v24.13.1/deps/v8/src/objects/objects.cc",
+      "sha256": "0892f62cbea6d656e5cd1eb75eeb5d155dafc2b1840d0d7aabb3676a1063407a",
+      "bytes": 278387
+    },
+    {
+      "path": "node-native-build/node-v24.13.1/config.gypi",
+      "sha256": "c30854fc4c91fd6bfe6f9fa9097ada2d018e3a4ef0da9047ab8ea740e646b55e",
+      "bytes": 19025
+    }
+  ]
+}
