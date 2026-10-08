@@ -9,6 +9,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
+import {activeStoredWorkbook, seedLibrary} from "../../__tests__/workbook-library-test-storage";
 import {mountWorkbookWorkspace} from "../../mount-workbook-workspace";
 import type {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
@@ -25,7 +26,7 @@ describe("current workspace files and hyperlinks", () => {
     vi.stubGlobal("TextEncoder", class {encode(value?: string) {return new Uint8Array(encoder.encode(value));}});
     const runtime = createWorkbookRuntime({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
     const seed = await native.export(runtime.snapshot().document()); runtime.dispose();
-    localStorage.setItem("workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes));
+    await seedLibrary(new TextDecoder().decode(seed.bytes));
   });
   afterEach(async () => {await act(async () => {dispose?.();}); dispose = undefined; element?.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
   const mount = async () => {
@@ -68,24 +69,22 @@ describe("current workspace files and hyperlinks", () => {
     expect(snapshot().workbook.settings.workbookName).toBe("Q3 Planning");
     expect(snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
     expect(snapshot().selection).toEqual(before.selection);
-    expect(localStorage.getItem("msheet-workbook-name")).toBe("Q3 Planning");
+    await waitFor(() => expect(activeStoredWorkbook().entry.name).toBe("Q3 Planning"));
     const renamed = snapshot().workbook.document();
     await waitFor(async () => {
-      const raw = localStorage.getItem("workbook-runtime-v2-autosave")!;
+      const raw = activeStoredWorkbook().document;
       expect((await native.import(new TextEncoder().encode(raw))).document).toEqual(renamed);
       expect(within(container).getByText("Saved locally")).toBeTruthy();
     });
     await act(async () => {dispose!();});
     dispose = undefined; element.remove();
-    // The durable document must win over a stale host display-name cache.
-    localStorage.setItem("msheet-workbook-name", "Stale cached name");
     const reopened = await mount();
     expect(props.session).not.toBe(previousSession);
     expect(within(reopened.container).getByTestId("workbook-name").textContent).toBe("Q3 Planning");
     expect(within(reopened.container).getByText("Saved locally")).toBeTruthy();
     expect(snapshot().workbook.document()).toEqual(renamed);
     expect(snapshot().history.undoDepth).toBe(0);
-    expect(localStorage.getItem("msheet-workbook-name")).toBe("Q3 Planning");
+    await waitFor(() => expect(activeStoredWorkbook().entry.name).toBe("Q3 Planning"));
   });
 
   it("restores persisted formulas with the host formula preset and recalculates dependencies", async () => {
@@ -97,7 +96,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(cell(0, 1)?.value).toEqual({kind: "number", value: 3});
     const saved = snapshot().workbook.document(), previous = props.session;
     await waitFor(async () => {
-      expect((await native.import(new TextEncoder().encode(localStorage.getItem("workbook-runtime-v2-autosave")!))).document).toEqual(saved);
+      expect((await native.import(new TextEncoder().encode(activeStoredWorkbook().document))).document).toEqual(saved);
       expect(within(container).getByText("Saved locally")).toBeTruthy();
     });
     await act(async () => {dispose!();});
@@ -126,7 +125,7 @@ describe("current workspace files and hyperlinks", () => {
       columns: [{name: "Product", index: 0}, {name: "Qty", index: 1}]});
     expect(cell(3, 0)?.value).toEqual({kind: "number", value: 3});
     await waitFor(async () => {
-      expect((await native.import(new TextEncoder().encode(localStorage.getItem("workbook-runtime-v2-autosave")!))).document).toEqual(saved);
+      expect((await native.import(new TextEncoder().encode(activeStoredWorkbook().document))).document).toEqual(saved);
       expect(within(container).getByText("Saved locally")).toBeTruthy();
     });
     await act(async () => {dispose!();});
@@ -141,14 +140,14 @@ describe("current workspace files and hyperlinks", () => {
     expect(snapshot().workbook.document()).toEqual(saved);
   });
 
-  it("clears split view preferences when creating a new workbook", async () => {
+  it("uses separate split view preferences when creating a new workbook", async () => {
     const user = userEvent.setup(), {container} = await mount();
-    const oldSession = props.session;
+    const oldSession = props.session, oldId = props.workbookId!;
     await act(async () => {await setCellInput(0, 0, "old workbook");});
     const menu = openAppSubmenu(container, "View", "Split");
     await user.click(within(menu).getByRole("menuitemcheckbox", {name: "Split vertically"}));
     expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem("msheet-split-pane-preferences")!)[sheetId()].verticalRatio).toBe(0.5);
+    expect(JSON.parse(localStorage.getItem(`msheet-split-pane-preferences:${props.workbookId}`)!)[sheetId()].verticalRatio).toBe(0.5);
     await user.click(within(container).getByRole("menuitem", {name: "File"}));
     await user.click(within(container).getByRole("menuitem", {name: /^New workbook/}));
     await waitFor(() => {
@@ -156,14 +155,17 @@ describe("current workspace files and hyperlinks", () => {
       expect(within(container).queryByTestId("grid-vertical-split-bar")).toBeNull();
       expect(within(container).queryByTestId("grid-horizontal-split-bar")).toBeNull();
     });
-    expect(JSON.parse(localStorage.getItem("msheet-split-pane-preferences")!)).toEqual({});
+    expect(JSON.parse(localStorage.getItem(`msheet-split-pane-preferences:${props.workbookId}`)!)).toEqual({});
     expect(cell(0, 0)).toBeUndefined();
     expect(snapshot().history.undoDepth).toBe(0);
     expect(snapshot().selection.activeCell).toEqual({row: 0, col: 0});
     const blank = snapshot().workbook.document();
     await waitFor(async () => {
-      expect((await native.import(new TextEncoder().encode(localStorage.getItem("workbook-runtime-v2-autosave")!))).document).toEqual(blank);
+      expect((await native.import(new TextEncoder().encode(activeStoredWorkbook().document))).document).toEqual(blank);
     });
+    await act(async () => {await props.library!.open(oldId);});
+    expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
+    expect(cell(0, 0)?.input).toBe("old workbook");
   });
 
   it("imports CSV files through the toolbar and reports invalid delimited text", async () => {
@@ -337,13 +339,13 @@ describe("current workspace files and hyperlinks", () => {
         expect(props.displayLanguage).toBe("fr");
         expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
       });
-      expect(localStorage.getItem("msheet-workbook-file-name")).toBe("Quarterly plan.msheet");
+      expect(activeStoredWorkbook().entry.fileName).toBe("Quarterly plan.msheet");
       await waitFor(async () => {
-        const saved = await native.import(new TextEncoder().encode(localStorage.getItem("workbook-runtime-v2-autosave")!));
+        const saved = await native.import(new TextEncoder().encode(activeStoredWorkbook().document));
         expect(saved.document.sheets[saved.document.sheetOrder[0]!]!.cells.find(cell => cell.row === 0 && cell.col === 0)?.data.content)
           .toMatchObject({kind: "literal", input: "Native value"});
       });
-      const recovery = (await native.import(new TextEncoder().encode(localStorage.getItem("workbook-runtime-v2-autosave")!))).document;
+      const recovery = (await native.import(new TextEncoder().encode(activeStoredWorkbook().document))).document;
       expect(recovery.sheets[recovery.sheetOrder[0]!]!.cells.find(cell => cell.row === 0 && cell.col === 0)?.data.content).toMatchObject({kind: "literal", input: "Native value"});
       expect(JSON.stringify(recovery)).not.toContain("displayLanguage");
     } finally {
@@ -377,7 +379,7 @@ describe("current workspace files and hyperlinks", () => {
     });
     expect(props.session).toBe(identity);
     expect(cell(0, 0)?.input).toBe("Keep me");
-    expect(localStorage.getItem("msheet-workbook-file-name")).toBeNull();
+    expect(activeStoredWorkbook().entry.fileName).toBeNull();
   });
 
   it("downloads and safely reopens the XLSX workbook-semantics baseline", async () => {
@@ -481,7 +483,7 @@ describe("current workspace files and hyperlinks", () => {
         expect(current.workbook.sheet(current.activeSheetId).tabColor).toBe("#7c3aed");
         expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
       });
-      expect(localStorage.getItem("msheet-workbook-file-name")).toBe("Quarterly plan.xlsx");
+      expect(activeStoredWorkbook().entry.fileName).toBe("Quarterly plan.xlsx");
     } finally {
       Object.defineProperty(URL, "createObjectURL", {
         configurable: true,

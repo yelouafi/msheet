@@ -19,7 +19,7 @@ it("coalesces delayed host exports, retries failures and finishes captured saves
   expect(states.at(-1)).toBe("error"); expect(onError).toHaveBeenCalledOnce();
   owner.retry(); expect(jobs).toHaveLength(3);
   owner.dispose(); jobs[2].resolve(new TextEncoder().encode("latest"));
-  await owner.flush(); expect(backend.save).toHaveBeenCalledExactlyOnceWith("latest");
+  await owner.flush(); expect(backend.save).toHaveBeenCalledExactlyOnceWith("latest", undefined);
   expect(exportDocument.mock.calls).toHaveLength(3);
 });
 

@@ -1,3 +1,4 @@
+import {readActiveLibraryDocument, readActiveLibraryRecord, readActiveSplitPreferences, writeActiveLibraryDocument} from "./workbook-library-storage";
 import {afterAll, beforeAll, expect, test} from "bun:test";
 import {resolve} from "node:path";
 import {readdir} from "node:fs/promises";
@@ -360,7 +361,7 @@ test("compiled split controls scroll independently, drag dividers and restore pr
   await wait(view, `Number(document.querySelector('[data-testid="grid-vertical-split-bar"]')?.getAttribute('aria-valuenow')) === 65 && !!document.querySelector('[data-testid="grid-horizontal-split-bar"]')`);
   await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Freeze panes"]'); select.value = 'freeze-top-row'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
   await wait(view, `!document.querySelector('[data-testid="grid-vertical-split-bar"]') && !document.querySelector('[data-testid="grid-horizontal-split-bar"]')`);
-  expect(JSON.parse(String(await view.evaluate(`localStorage.getItem('msheet-split-pane-preferences')`)))).toEqual({});
+  expect(JSON.parse(String(await view.evaluate(readActiveSplitPreferences)))).toEqual({});
 }, 30_000);
 
 test("compiled split commands preserve the active editor and its draft", async () => {
@@ -588,6 +589,7 @@ async function seedBytes() {
 }
 
 async function readRecord(view: Bun.WebView, key: string): Promise<string | null> {
+  if (key === "workbook-runtime-v2-autosave") return await view.evaluate(readActiveLibraryDocument) as string | null;
   return await view.evaluate(`new Promise((resolve, reject) => {
     const open = indexedDB.open('msheet-persistence', 1);
     open.onerror = () => reject(open.error);
@@ -599,8 +601,10 @@ async function readRecord(view: Bun.WebView, key: string): Promise<string | null
 }
 
 async function writeRecord(view: Bun.WebView, key: string, raw: string) {
+  if (key === "workbook-runtime-v2-autosave") {await view.evaluate(writeActiveLibraryDocument(raw)); return;}
   await view.evaluate(`new Promise((resolve, reject) => {
     const open = indexedDB.open('msheet-persistence', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('workbooks');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {const db = open.result, transaction = db.transaction('workbooks', 'readwrite');
       transaction.objectStore('workbooks').put(${JSON.stringify(raw)}, ${JSON.stringify(key)});
@@ -703,7 +707,7 @@ test("compiled startup ignores obsolete autosaves and reopens current native sav
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]')`);
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
-  expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBeNull();
+  expect(JSON.parse((await readRecord(view, "workbook-runtime-v2-autosave"))!).document.sheets["sheet-1"].cells).toHaveLength(0);
   expect(await readRecord(view, "autosave")).toBe(obsolete);
   const current = new TextDecoder().decode(new Uint8Array(await seedBytes()));
   await writeRecord(view, "workbook-runtime-v2-autosave", current);
@@ -849,10 +853,10 @@ test("compiled workbook header persists renames, follows undo and names download
     await wait(view, `document.querySelector('[data-testid="workbook-name"]')?.textContent === ${JSON.stringify(name)}`);
   };
   await rename("Q3 Planning");
-  expect(await view.evaluate(`localStorage.getItem('msheet-workbook-name')`)).toBe("Q3 Planning");
+  expect(await view.evaluate(`(${readActiveLibraryRecord}).then(record => record.entry.name)`)).toBe("Q3 Planning");
   await clickToolbarControl(view, '[data-testid="workbook-command-toolbar"] button[aria-label="Undo"]');
   await wait(view, `document.querySelector('[data-testid="workbook-name"]')?.textContent === 'Untitled spreadsheet'`);
-  expect(await view.evaluate(`localStorage.getItem('msheet-workbook-name')`)).toBeNull();
+  expect(await view.evaluate(`(${readActiveLibraryRecord}).then(record => record.entry.name)`)).toBeNull();
   await rename("Annual Budget");
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   const saved = await readRecord(view, "workbook-runtime-v2-autosave");

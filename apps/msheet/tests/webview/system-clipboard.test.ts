@@ -1,3 +1,4 @@
+import {readActiveLibraryDocument} from "./workbook-library-storage";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {expect, test} from "bun:test";
@@ -80,14 +81,7 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
     await target.navigate(`${fixtureOrigin}/tests/webview/fixtures/system-clipboard.html?role=target&marker=${marker}`);
     for (const view of [source, target]) await waitForExpression(view, `document.querySelector('[data-testid="status"]')?.textContent`, "ready");
     const savedDocument = async () => {
-      const raw = await application.evaluate(`new Promise((resolve, reject) => {
-        const open = indexedDB.open('msheet-persistence', 1);
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {const db = open.result, transaction = db.transaction('workbooks', 'readonly');
-          const request = transaction.objectStore('workbooks').get('workbook-runtime-v2-autosave');
-          request.onsuccess = () => resolve(request.result ?? null); request.onerror = () => reject(request.error);
-          transaction.oncomplete = () => db.close();};
-      })`);
+      const raw = await application.evaluate(readActiveLibraryDocument);
       if (typeof raw !== "string") throw new Error("Expected a persisted native workbook after paste.");
       return (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document;
     };

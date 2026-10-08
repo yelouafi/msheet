@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {afterEach, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import type {ReactElement} from "react";
 import type {Root} from "react-dom/client";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
@@ -7,6 +7,8 @@ import {WorkbookInteractionController} from "@msheet/interaction";
 import {createPivotComputationWorkerExecutor} from "../workers/pivot-computation-worker-executor";
 import {createWorkbookPreparationScheduler} from "../browser-persistence/preparation-scheduler";
 import {mountWorkbookWorkspace} from "../mount-workbook-workspace";
+
+beforeEach(() => {const encoder = new TextEncoder(); vi.stubGlobal("TextEncoder", class {encode(value?: string) {return new Uint8Array(encoder.encode(value));}});});
 
 afterEach(() => {vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 

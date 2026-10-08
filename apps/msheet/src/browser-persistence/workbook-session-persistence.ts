@@ -83,7 +83,7 @@ export async function openPersistedWorkbookSession(options: {
           // A newer commit can supersede serialization, but writes already in
           // progress must settle before the next write starts.
           if (pending) continue;
-          await backend.save(new TextDecoder().decode(bytes));
+          await backend.save(new TextDecoder().decode(bytes), snapshot.settings.workbookName ?? undefined);
           if (!pending) reportState("saved");
         } catch (error) {
           if (!pending) reportState("error");
@@ -134,6 +134,7 @@ export async function openPersistedWorkbookSession(options: {
   };
   return {
     get session() {return session;},
+    get state() {return state;},
     /** Validate first, then switch ownership in one synchronous host operation.
      * The existing save pump serializes old in-flight writes before this version. */
     replaceDocument(document: RuntimeWorkbookDocument): WorkbookSession {

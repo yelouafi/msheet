@@ -1,3 +1,4 @@
+import {readActiveLibraryDocument} from "./workbook-library-storage";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
@@ -52,13 +53,7 @@ async function select(view: Bun.WebView, address: string) {
 
 async function storedCells(view: Bun.WebView) {
   await wait(view, saved);
-  const raw = await view.evaluate(`new Promise((resolve, reject) => {
-    const open = indexedDB.open('msheet-persistence', 1); open.onerror = () => reject(open.error);
-    open.onsuccess = () => {const db = open.result, transaction = db.transaction('workbooks', 'readonly');
-      const request = transaction.objectStore('workbooks').get('workbook-runtime-v2-autosave');
-      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-      transaction.oncomplete = () => db.close();};
-  })`) as string;
+  const raw = await view.evaluate(readActiveLibraryDocument) as string;
   const document = (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document;
   return document.sheets[document.sheetOrder[0]!]!.cells;
 }

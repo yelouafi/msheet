@@ -1,6 +1,6 @@
 import {exerciseXlsxHiddenRows} from "./workbook-xlsx-hidden-rows-behavior";
 import {exerciseXlsxWorkbookSemantics} from "./workbook-xlsx-semantics-behavior";
-import {exerciseRepeatedAutosave, exerciseIndexedDbReopen} from "./workbook-autosave-behavior";
+import {exerciseRepeatedAutosave, exerciseDeletedLibrary} from "./workbook-autosave-behavior";
 import {exerciseScopedNamedRange} from "./workbook-scoped-name-behavior";
 import {exerciseSafeHyperlinks} from "./workbook-safe-hyperlink-behavior";
 import {afterAll, beforeAll, test} from "bun:test";
@@ -33,9 +33,9 @@ test("compiled XLSX semantics, compatibility warning and rejected-open preservat
   await exerciseXlsxWorkbookSemantics(view, server.origin);
 }, 30_000);
 
-test("compiled autosave reopens after an external IndexedDB version change", async () => {
+test("compiled autosave preserves local edits after library deletion without resurrecting deleted records", async () => {
   await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
-  await exerciseIndexedDbReopen(view, server.origin);
+  await exerciseDeletedLibrary(view, server.origin);
 }, 20_000);
 
 

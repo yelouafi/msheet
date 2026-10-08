@@ -1,3 +1,4 @@
+import {readActiveLibraryDocument} from "./workbook-library-storage";
 import {afterAll, beforeAll, expect, test} from "bun:test";
 import {resolve} from "node:path";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
@@ -127,13 +128,7 @@ test("keeps VLRP-scale autosave responsive and restores it from IndexedDB", asyn
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));
     })`))) as {autosaveMs: number; autosaveResponsivenessSamples: number; maxAutosaveMainThreadGapMs: number};
     console.log("Compiled VLRP-scale persistence benchmark", result);
-    const raw = await view.evaluate(`new Promise((resolve, reject) => {
-      const open = indexedDB.open('msheet-persistence', 1); open.onerror = () => reject(open.error);
-      open.onsuccess = () => {const db = open.result, transaction = db.transaction('workbooks', 'readonly');
-        const request = transaction.objectStore('workbooks').get('workbook-runtime-v2-autosave');
-        request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-        transaction.oncomplete = () => db.close();};
-    })`) as string;
+    const raw = await view.evaluate(readActiveLibraryDocument) as string;
     const document = (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document;
     const cells = document.sheets[document.sheetOrder[0]!]!.cells;
     expect(cells.length).toBeGreaterThan(90_000);

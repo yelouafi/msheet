@@ -126,6 +126,7 @@ const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
   "submenu:data:data-cleanup": tabler(IconSparkles),
 
   "file-new-workbook": tabler(IconFilePlus),
+  "file-workbooks": tabler(IconFolderOpen),
   "file-open-workbook": tabler(IconFolderOpen),
   "file-import-delimited": <DelimitedTextImportIcon />,
   "file-save-copy": tabler(IconDeviceFloppy),

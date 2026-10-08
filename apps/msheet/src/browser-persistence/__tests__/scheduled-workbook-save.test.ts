@@ -12,7 +12,7 @@ it.each(["flush", "dispose"] as const)("coalesces scheduled saves and %s drains 
     expect(callbacks).toHaveLength(1); expect(exportDocument).not.toHaveBeenCalled(); expect(save).not.toHaveBeenCalled();
     await owner[operation](); await owner.flush();
     expect(cancel).toHaveBeenCalledOnce(); expect(exportDocument).toHaveBeenCalledOnce();
-    expect(save).toHaveBeenCalledExactlyOnceWith("saved");
+    expect(save).toHaveBeenCalledExactlyOnceWith("saved", undefined);
     expect(exportDocument.mock.calls[0][0].sheets["sheet-1"].cells).toMatchObject([{row: 0, col: 0, data: {content: {input: "latest"}}}]);
     callbacks[0](); await owner.flush(); expect(save).toHaveBeenCalledOnce();
   } finally {owner.dispose(); await owner.flush();}

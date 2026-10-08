@@ -155,9 +155,10 @@ export async function clearSpreadsheetStorage(view: Bun.WebView): Promise<void> 
   await view.evaluate(`(async () => {
       localStorage.removeItem('msheet-data');
       localStorage.removeItem('msheet-ui-settings');
+      localStorage.removeItem('msheet-workbook-library');
       if (typeof indexedDB === 'undefined') return;
       await new Promise((resolve, reject) => {
-        const request = indexedDB.deleteDatabase('msheet-persistence');
+        const request = indexedDB.deleteDatabase('msheet-workbook-library');
         request.onerror = () => reject(
           request.error ?? new Error('Unable to clear spreadsheet IndexedDB storage.'),
         );

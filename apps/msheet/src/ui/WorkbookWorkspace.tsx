@@ -1,5 +1,6 @@
 import {InspectorRailView} from "./InspectorRailView";
 import {WorkbookIdentityHeader} from "./WorkbookIdentityHeader";
+import {WorkbookLibraryDialog, type WorkbookLibraryControls} from "./WorkbookLibraryDialog";
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
@@ -55,8 +56,10 @@ import type {WorkbookPersistenceState} from "../browser-persistence/workbook-ses
 
 const directionLabels = {down: "fill.down", up: "fill.up", left: "fill.left", right: "fill.right"} as const satisfies Record<string, UiMessageKey>;
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, onDisplayLanguageChange, onNewWorkbook, workbookName}: {
-  onNewWorkbook?: () => void;
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, onDisplayLanguageChange, onNewWorkbook, workbookName, workbookId, library}: {
+  onNewWorkbook?: () => void | Promise<void>;
+  workbookId?: string;
+  library?: WorkbookLibraryControls;
   workbookName?: string;
   onDisplayLanguageChange?: (language: DisplayLanguageSetting) => void;
   persistenceState?: WorkbookPersistenceState;
@@ -84,6 +87,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [validationOpen, setValidationOpen] = useState(false);
   const [conditionalFormatOpen, setConditionalFormatOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [hyperlinkOpen, setHyperlinkOpen] = useState(false);
   const [namedRangesOpen, setNamedRangesOpen] = useState(false);
@@ -91,7 +95,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [findMode, setFindMode] = useState<"find" | "replace">();
   const [formulaBarFocused, setFormulaBarFocused] = useState(false);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
-  const {view, model: viewModel, showFormulaBar, setShowFormulaBar} = useWorkbookGridView(onError, snapshot);
+  const {view, model: viewModel, showFormulaBar, setShowFormulaBar} = useWorkbookGridView(onError, snapshot, workbookId);
   const delimitedText = useWorkbookDelimitedTextControls(session, displayLanguage);
   const objectDuplication = getWorkbookObjectDuplicationReadModel(snapshot);
   const [chartEditorObjectId, setChartEditorObjectId] = useState<string | null>(null);
@@ -196,6 +200,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       requestAnimationFrame(() => {if (root.current && workspaceSession.current === session) setFinderOpen(true);});
     }, "Alt+/");
     if (onNewWorkbook) add("file-new-workbook", "file", "file.newWorkbook", editable, () => newButton.current?.click(), "Ctrl+N");
+    if (library) add("file-workbooks", "file", "library.title", editable, () => setLibraryOpen(true));
     if (onOpenFile) add("file-open-workbook", "file", "file.openWorkbook", editable, () => openButton.current?.click(), "Ctrl+O");
     if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", editable, () => saveButton.current?.click(), "Ctrl+Shift+S");
     if (onDownloadXlsx) add("file-download-xlsx", "file", "file.downloadXlsx", editable, () => downloadButton.current?.click());
@@ -233,7 +238,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("remove-split-panes", "view", "view.removeSplit", viewModel.splitPreference.horizontalRatio !== null || viewModel.splitPreference.verticalRatio !== null,
       () => {view.removeSplit(session.snapshot().activeSheetId);});
   }
-  return <div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace"
+  return <div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
       if (printOpen || hyperlinkOpen || validationOpen || settingsOpen || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
       const target = event.target;
@@ -281,9 +286,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         {snapshot.pendingCommandCount > 0 ? <ToolButton testId="workbook-cancel-calculation" title={t("workbook.cancelCalculation")} onClick={() => session.cancelPendingCommands()}>×</ToolButton> : null}
         <Separator />
       </>}>
-      {onNewWorkbook ? <button ref={newButton} type="button" data-testid="workbook-new" disabled={!!snapshot.editing}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => {
-          try {onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}
+      {library ? <button type="button" data-testid="workbook-library-button" disabled={!!snapshot.editing || snapshot.pendingCommandCount > 0}
+        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => setLibraryOpen(true)}>{t("library.title")}</button> : null}
+      {onNewWorkbook ? <button ref={newButton} type="button" data-testid="workbook-new" disabled={!!snapshot.editing || snapshot.pendingCommandCount > 0}
+        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={async () => {
+          try {await onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}
         }}>{t("file.newWorkbook")}</button> : null}
       {onOpenFile ? <WorkbookOpenButton buttonRef={openButton} disabled={!!snapshot.editing} openFile={onOpenFile} displayLanguage={displayLanguage} /> : null}
       {onSaveCopy ? <WorkbookSaveCopyButton buttonRef={saveButton} disabled={!!snapshot.editing} saveCopy={onSaveCopy} displayLanguage={displayLanguage} /> : null}
@@ -357,6 +364,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {pasteSpecialOpen ? <WorkbookPasteSpecialDialog session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} onClose={() => setPasteSpecialOpen(false)} /> : null}
     {pivotCreationOpen ? <WorkbookCreatePivotDialog session={session} displayLanguage={displayLanguage} onClose={() => setPivotCreationOpen(false)} returnFocusToGrid={focusGrid} /> : null}
     {validationOpen ? <WorkbookDataValidationDialog session={session} displayLanguage={displayLanguage} onClose={() => setValidationOpen(false)} returnFocusToGrid={focusGrid} /> : null}
+    {libraryOpen && library && onNewWorkbook ? <WorkbookLibraryDialog library={library} displayLanguage={displayLanguage} onClose={() => setLibraryOpen(false)} onNewWorkbook={onNewWorkbook} onImport={() => openButton.current?.click()} onRetrySave={onRetrySave} /> : null}
     {settingsOpen && onDisplayLanguageChange ? <WorkbookSettingsDialog session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => setSettingsOpen(false)} returnFocusToGrid={focusSheet} onError={onError} /> : null}
     {printOpen ? <WorkbookPrintPreview returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => setPrintOpen(false)} /> : null}
     {hyperlinkOpen ? <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage} onClose={() => setHyperlinkOpen(false)} returnFocusToGrid={focusGrid} /> : null}

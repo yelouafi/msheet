@@ -15,7 +15,7 @@ export function createWorkbookFileDownload(session: WorkbookSession, options: Ru
   };
 }
 
-function downloadBytes(bytes: Uint8Array, fileName: string, mimeType: string): void {
+export function downloadBytes(bytes: Uint8Array, fileName: string, mimeType: string): void {
   const url = URL.createObjectURL(new Blob([bytes.slice().buffer], {type: mimeType}));
   const link = document.createElement("a");
   try {

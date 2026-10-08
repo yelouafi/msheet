@@ -14,7 +14,7 @@ it("supersedes paused snapshot preparation and drains the latest captured save a
   expect(schedule).toHaveBeenCalledOnce(); expect(exportDocument).not.toHaveBeenCalled();
   await owner.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "after"}]});
   owner.dispose(); release(); await owner.flush();
-  expect(exportDocument).toHaveBeenCalledOnce(); expect(save).toHaveBeenCalledExactlyOnceWith("latest");
+  expect(exportDocument).toHaveBeenCalledOnce(); expect(save).toHaveBeenCalledExactlyOnceWith("latest", undefined);
   expect(exportDocument.mock.calls[0][0].sheets["sheet-1"].cells.find(cell => cell.row === 0 && cell.col === 0)?.data.content).toMatchObject({input: "after"});
   expect(onError).not.toHaveBeenCalled();
 });

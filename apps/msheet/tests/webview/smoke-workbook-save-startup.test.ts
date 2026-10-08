@@ -1,3 +1,4 @@
+import {readActiveLibraryDocument, writeActiveLibraryDocument} from "./workbook-library-storage";
 import {expect, test} from "bun:test";
 import {origin, waitForExpression} from "./harness";
 
@@ -28,15 +29,9 @@ test("a non-text native record blocks startup without overwriting saved data", a
   await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
   await view.navigate(origin + "/");
   await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
-  await view.evaluate(`(async () => {
-    const database = await new Promise((resolve, reject) => {const request = indexedDB.open('msheet-persistence', 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);});
-    await new Promise((resolve, reject) => {const tx = database.transaction('workbooks', 'readwrite'); tx.objectStore('workbooks').put({unexpected: true}, 'workbook-runtime-v2-autosave'); tx.oncomplete = resolve; tx.onerror = reject;}); database.close();
-  })()`);
+  await view.evaluate(writeActiveLibraryDocument({unexpected: true}));
   await view.navigate(origin + "/");
   await waitForExpression(view, `document.querySelector('[role="alert"]')?.textContent.includes('Unable to load spreadsheet')`, "true");
   expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-grid"]')`)).toBe(false);
-  expect(await view.evaluate(`(async () => {
-    const database = await new Promise(resolve => {const request = indexedDB.open('msheet-persistence', 1); request.onsuccess = () => resolve(request.result);});
-    const value = await new Promise(resolve => {const request = database.transaction('workbooks').objectStore('workbooks').get('workbook-runtime-v2-autosave'); request.onsuccess = () => resolve(request.result);}); database.close(); return value.unexpected;
-  })()`)).toBe(true);
+  expect(await view.evaluate(readActiveLibraryDocument)).toEqual({unexpected: true});
 }, 30_000);

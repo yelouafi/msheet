@@ -1,7 +1,7 @@
 /** Durable browser storage used by the app-owned autosave coordinator. */
 export interface BrowserPersistenceBackend {
   load(): Promise<string | null>;
-  save(serializedState: string): Promise<void>;
+  save(serializedState: string, workbookName?: string): Promise<void>;
 }
 
 const DATABASE_NAME = "msheet-persistence";

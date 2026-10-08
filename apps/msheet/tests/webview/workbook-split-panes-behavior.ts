@@ -1,3 +1,4 @@
+import {readActiveSplitPreferences} from "./workbook-library-storage";
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
 
@@ -58,5 +59,5 @@ export async function exerciseCombinedSplitPanes(view: Bun.WebView, origin: stri
   await ui.wait(`!!document.querySelector('[data-command-id="file-new-workbook"]')`);
   await view.click('[data-command-id="file-new-workbook"]');
   await ui.wait(`!document.querySelector('${horizontal}') && !document.querySelector('${vertical}')`);
-  await ui.wait(`localStorage.getItem('msheet-split-pane-preferences')`, "{}");
+  await ui.wait(readActiveSplitPreferences, "{}");
 }

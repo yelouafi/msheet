@@ -41,6 +41,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
     category: "file",
     items: [
       command("file-new-workbook"),
+      command("file-workbooks"),
       command("file-open-workbook"),
       separator(),
       command("file-import-delimited"),
