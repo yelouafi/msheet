@@ -3,7 +3,7 @@
   "source": {
     "branch": "rust",
     "baseCommit": "994080c7d8e923d6fda5c386b0cf4132a45ea3b7",
-    "worktree": "uncommitted formula performance changes",
+    "worktree": "measured performance source committed as 2fe8a56f1044e94e21347b28c41d0a2c18f4a9cc",
     "changedCodeSha256": "29fb989675cad8ebcca49237451c020a3fa0bc7d3f50f0c2e92bb571ea225fb5",
     "files": [
       {
@@ -80,7 +80,8 @@
       }
     ],
     "investigationArchiveSha256": "baef652b5f9f55bf65dd4886909a3efdbf4e94f9f025151f48d4e628d64b14c8",
-    "archiveSourceManifestVerified": true
+    "archiveSourceManifestVerified": true,
+    "measuredCommit": "2fe8a56f1044e94e21347b28c41d0a2c18f4a9cc"
   },
   "environment": {
     "platform": "darwin",

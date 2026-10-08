@@ -91,18 +91,19 @@ export function* intersectingReads(root: ReadIndexTree, range: CalculationRangeR
   }
 }
 
+function traceEntries(owner: ReadIndexEntry["owner"], reads: Immutable<CalculationDependencies> | undefined) {
+  const result = new Map<string, ReadIndexEntry>();
+  if (reads) for (const kind of ["values", "inputs", "occupancy"] as const) for (const range of reads[kind]) {
+    result.set(JSON.stringify([kind, range.sheet, range.top, range.left, range.bottom, range.right]), { ...range, owner, kind });
+  }
+  return result;
+}
+
 /** Apply one formula's actual trace delta while preserving untouched subtrees. */
 export function updateReadIndex(index: ReadIndex, owner: ReadIndexEntry["owner"], before: Immutable<CalculationDependencies> | undefined,
   after: Immutable<CalculationDependencies> | undefined): ReadIndex {
   if (before === after) return index;
-  function entries(reads: Immutable<CalculationDependencies> | undefined) {
-    const result = new Map<string, ReadIndexEntry>();
-    if (reads) for (const kind of ["values", "inputs", "occupancy"] as const) for (const range of reads[kind]) {
-      result.set(JSON.stringify([kind, range.sheet, range.top, range.left, range.bottom, range.right]), { ...range, owner, kind });
-    }
-    return result;
-  }
-  const oldEntries = entries(before), newEntries = entries(after);
+  const oldEntries = traceEntries(owner, before), newEntries = traceEntries(owner, after);
   let next: Record<string, ReadIndexTree> | undefined;
   for (const [source, target, change] of [[oldEntries, newEntries, removeRead], [newEntries, oldEntries, insertRead]] as const) {
     for (const [key, entry] of source) {
@@ -115,4 +116,146 @@ export function updateReadIndex(index: ReadIndex, owner: ReadIndexEntry["owner"]
     }
   }
   return next ? ownData(next) : index;
+}
+
+
+type WorkingTree = ReadIndexTree | WorkingNode;
+interface WorkingNode {
+  entry: Immutable<ReadIndexEntry>;
+  height: number;
+  maximumBottom: number;
+  minimumLeft: number;
+  maximumRight: number;
+  left: WorkingTree;
+  right: WorkingTree;
+}
+
+/** One calculation's private AVL edits. Published nodes are copied only when
+ * their path changes; subsequent edits reuse those copies. Finish freezes the
+ * reachable drafts bottom-up, retaining every untouched published subtree. */
+export class ReadIndexEditor {
+  readonly #base: ReadIndex;
+  readonly #roots = new Map<string, WorkingTree>();
+  readonly #drafts = new WeakSet<object>();
+  #closed = false;
+  constructor(base: ReadIndex) {this.#base = base;}
+
+  #mutable(root: NonNullable<WorkingTree>): WorkingNode {
+    if (this.#drafts.has(root)) return root as WorkingNode;
+    const draft = {...root};
+    this.#drafts.add(draft);
+    return draft;
+  }
+  #refresh(root: WorkingNode): WorkingNode {
+    root.height = 1 + Math.max(root.left?.height ?? 0, root.right?.height ?? 0);
+    root.maximumBottom = Math.max(root.entry.bottom, root.left?.maximumBottom ?? -Infinity, root.right?.maximumBottom ?? -Infinity);
+    root.minimumLeft = Math.min(root.entry.left, root.left?.minimumLeft ?? Infinity, root.right?.minimumLeft ?? Infinity);
+    root.maximumRight = Math.max(root.entry.right, root.left?.maximumRight ?? -Infinity, root.right?.maximumRight ?? -Infinity);
+    return root;
+  }
+  #rotateLeft(root: WorkingNode): WorkingNode {
+    const right = this.#mutable(root.right!);
+    root.right = right.left;
+    right.left = this.#refresh(root);
+    return this.#refresh(right);
+  }
+  #rotateRight(root: WorkingNode): WorkingNode {
+    const left = this.#mutable(root.left!);
+    root.left = left.right;
+    left.right = this.#refresh(root);
+    return this.#refresh(left);
+  }
+  #balance(root: WorkingNode): WorkingNode {
+    this.#refresh(root);
+    if ((root.left?.height ?? 0) > (root.right?.height ?? 0) + 1) {
+      if ((root.left!.right?.height ?? 0) > (root.left!.left?.height ?? 0)) root.left = this.#rotateLeft(this.#mutable(root.left!));
+      return this.#rotateRight(root);
+    }
+    if ((root.right?.height ?? 0) > (root.left?.height ?? 0) + 1) {
+      if ((root.right!.left?.height ?? 0) > (root.right!.right?.height ?? 0)) root.right = this.#rotateRight(this.#mutable(root.right!));
+      return this.#rotateLeft(root);
+    }
+    return root;
+  }
+  #insert(root: WorkingTree, entry: Immutable<ReadIndexEntry>): WorkingTree {
+    if (!root) {
+      const draft: WorkingNode = {entry, left: null, right: null, height: 1, maximumBottom: entry.bottom, minimumLeft: entry.left, maximumRight: entry.right};
+      this.#drafts.add(draft);
+      return draft;
+    }
+    const order = compare(entry, root.entry);
+    if (!order) return root;
+    const side = order < 0 ? "left" : "right", child = this.#insert(root[side], entry);
+    if (child === root[side] && !this.#drafts.has(root)) return root;
+    const draft = this.#mutable(root);
+    draft[side] = child;
+    return this.#balance(draft);
+  }
+  #remove(root: WorkingTree, entry: ReadIndexEntry): WorkingTree {
+    if (!root) return root;
+    const order = compare(entry, root.entry);
+    if (order) {
+      const side = order < 0 ? "left" : "right", child = this.#remove(root[side], entry);
+      if (child === root[side] && !this.#drafts.has(root)) return root;
+      const draft = this.#mutable(root);
+      draft[side] = child;
+      return this.#balance(draft);
+    }
+    if (!root.left) return root.right;
+    if (!root.right) return root.left;
+    let successor = root.right;
+    while (successor.left) successor = successor.left;
+    const draft = this.#mutable(root);
+    draft.entry = successor.entry;
+    draft.right = this.#remove(root.right, successor.entry);
+    return this.#balance(draft);
+  }
+  update(owner: ReadIndexEntry["owner"], before: Immutable<CalculationDependencies> | undefined, after: Immutable<CalculationDependencies> | undefined): void {
+    if (this.#closed) throw Error("Read index editor is closed.");
+    if (before === after) return;
+    const oldEntries = traceEntries(owner, before), newEntries = traceEntries(owner, after);
+    let capturedOwner: Immutable<ReadIndexEntry["owner"]> | undefined;
+    for (const [source, target, inserting] of [[oldEntries, newEntries, false], [newEntries, oldEntries, true]] as const) {
+      for (const [key, entry] of source) {
+        if (target.has(key)) continue;
+        let tree: WorkingTree = null;
+        if (this.#roots.has(entry.sheet)) tree = this.#roots.get(entry.sheet)!;
+        else if (Object.hasOwn(this.#base, entry.sheet)) tree = this.#base[entry.sheet];
+        let updated: WorkingTree;
+        if (inserting) updated = this.#insert(tree, ownData({...entry, owner: capturedOwner ??= ownData(owner)}));
+        else updated = this.#remove(tree, entry);
+        if (updated !== tree || updated && this.#drafts.has(updated)) this.#roots.set(entry.sheet, updated);
+      }
+    }
+  }
+  planFinish(): Generator<void, ReadIndex> {
+    if (this.#closed) throw Error("Read index editor is closed.");
+    this.#closed = true;
+    const roots = this.#roots, drafts = this.#drafts, base = this.#base;
+    return (function* () {
+      if (!roots.size) return base;
+      const next: Record<string, ReadIndexTree> = Object.assign(Object.create(null), base);
+      let work = 0;
+      for (const [sheet, root] of roots) {
+        const sealed = new Map<WorkingNode, ReadIndexTree>();
+        const pending: {root: WorkingTree; visited: boolean}[] = [{root, visited: false}];
+        while (pending.length) {
+          if (++work % 128 === 0) yield;
+          const current = pending.pop()!;
+          if (!current.root || !drafts.has(current.root)) continue;
+          const draft = current.root as WorkingNode;
+          if (!current.visited) {
+            pending.push({root: draft, visited: true}, {root: draft.right, visited: false}, {root: draft.left, visited: false});
+          } else {
+            const left = draft.left && drafts.has(draft.left) ? sealed.get(draft.left as WorkingNode)! : draft.left as ReadIndexTree;
+            const right = draft.right && drafts.has(draft.right) ? sealed.get(draft.right as WorkingNode)! : draft.right as ReadIndexTree;
+            sealed.set(draft, node(draft.entry, left, right));
+          }
+        }
+        const tree = root && drafts.has(root) ? sealed.get(root as WorkingNode)! : root as ReadIndexTree;
+        if (tree) next[sheet] = tree; else delete next[sheet];
+      }
+      return ownData(next);
+    })();
+  }
 }

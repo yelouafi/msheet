@@ -20,7 +20,7 @@ before editing. Its prose and experiments were reviewed as evidence; its fixture
 AST-copy bypass was not applied universally. The original six October 7 groups
 remain in place.
 
-Candidate: the current uncommitted source. Changed TypeScript source/test/benchmark
+Measured candidate: commit `2fe8a56f1044e94e21347b28c41d0a2c18f4a9cc`. Changed TypeScript source/test/benchmark
 fingerprint: `29fb989675cad8ebcca49237451c020a3fa0bc7d3f50f0c2e92bb571ea225fb5`. Individual file hashes, all 840 primary
 matrix samples, original benchmark aggregates and private phase/GC samples are in
 [the evidence JSON](workbook-formula-performance-2026-10-08.json).
@@ -217,8 +217,9 @@ npm run test:webview:release
 
 The matrix supports `FORMULA_COUNT`, `FORMULA_WARMUPS` and `FORMULA_ITERATIONS`;
 the reported run uses defaults. The private probe uses the uploaded archive loader
-and instrumented calculation boundaries; its adapted harness/profiles remain in
-`.tmp/formula-investigation` and `.tmp/formula-cpu-*` for local inspection.
+and instrumented calculation boundaries; the adapted harness is saved in
+[`benchmarks/profiling`](../packages/workbook-runtime/benchmarks/profiling/README.md).
+Raw profiles remain under `.tmp/formula-cpu-*` for local inspection.
 
 Large public fanout outliers and broader allocation/retained-history attribution
 remain open. The range fix searches the narrower sorted axis; it is not a general

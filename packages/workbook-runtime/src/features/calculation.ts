@@ -5,7 +5,7 @@ import type { AuthoredName as NamedRange } from "../model/workbook";
 import { createEvaluationRandom } from "../internal/evaluation-random";
 import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type { WorksheetOutlineGroup } from "@msheet/core/types";
-import { updateReadIndex, type ReadIndex } from "../internal/read-index";
+import { ReadIndexEditor, type ReadIndex } from "../internal/read-index";
 import { createDirtyFormulaSelection } from "./dirty-formulas";
 import {planInitialLiteralProjection} from "./literal-projection";
 import { CalculationReads } from "./calculation-reads";
@@ -610,7 +610,7 @@ export function* planCalculation(input: {
       // cancel provisional deletions and retain the original persistent branches.
       const cells: Record<string, CellStore<CalculatedCell>> = {};
       for (const [id, editor] of editors) cells[id] = (yield* editor.planFinishCells());
-      let readIndex = input.previousReadIndex;
+      const readIndexEditor = new ReadIndexEditor(input.previousReadIndex);
       const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, input.evaluation && !input.replayEvaluations
         ? new FormulaEvaluationEditor(input.previousEvaluations?.[id] ?? null, input.evaluation)
         : new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null)]));
@@ -652,7 +652,7 @@ export function* planCalculation(input: {
         const finished = yield* editor.planFinish();
         for (const change of finished.changes) {
           if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
-          readIndex = updateReadIndex(readIndex, { sheetId, row: change.row, col: change.col },
+          readIndexEditor.update({ sheetId, row: change.row, col: change.col },
             change.before.present ? change.before.value : undefined, change.after.present ? change.after.value : undefined);
           const volatile = volatileEditors.get(sheetId)!;
           if (change.after.present && change.after.value.functions.some(fn => fn.volatile)) volatile.set(change.row, change.col, true);
@@ -660,6 +660,7 @@ export function* planCalculation(input: {
         }
         dependencies[sheetId] = finished.cells;
       }
+      const readIndex = yield* readIndexEditor.planFinish();
       const volatileFormulas: Record<string, CellStore<true>> = {};
       for (const [id, editor] of volatileEditors) volatileFormulas[id] = (yield* editor.planFinishCells());
       const spillAnchors: Record<string, CellStore<{ readonly height: number; readonly width: number }>> = {};
