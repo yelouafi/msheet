@@ -42,8 +42,9 @@ these samples. A clock-matched Chrome capture has no recorded renderer GC overla
 during its longest registration calls, and a targeted Node native dump observes
 backing-table replacement across one slow call. The mechanism of larger stalls
 and the unprofiled Vitest outlier remain open. A partitioned private-WeakSet
-prototype reduces individual-call maxima but worsens browser median/p95 samples,
-so production ownership stays unchanged. Raw profiles and reproduction switches
+prototype reduces individual-call maxima but has no demonstrated net benefit in
+the two browser processes per variant, so production ownership stays unchanged.
+Raw profiles and reproduction switches
 are committed; the next pass needs mechanism attribution and a browser tail gain
 without sacrificing the existing throughput and acceptance gates.
 

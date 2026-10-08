@@ -8,8 +8,9 @@ separate targeted Node native dump observes backing-table replacement across a
 path; they do not establish the mechanism of every larger pause or explain the
 previous unprofiled 931.08 ms Vitest sample.
 
-The partitioned WeakSet prototype is **not retained in production**. It lowers
-individual-call maxima and some transaction maxima, but slightly worsens Chrome
+The partitioned WeakSet prototype has **no demonstrated net benefit** and is
+**not retained in production**. It lowers individual-call maxima and some
+transaction maxima, but slightly worsens Chrome
 and WKWebView median/p95 timings and leaves substantial tails. Ownership proof,
 freezing, runtime code, dependency batching and all acceptance gates are unchanged.
 

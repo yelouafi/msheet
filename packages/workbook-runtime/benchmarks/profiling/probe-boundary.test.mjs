@@ -11,6 +11,13 @@ test('post-transaction guards increment lifetime activity without contaminating 
   assert.equal(sample.counts.ownershipAddCalls, 1);
   assert.equal(sample.registrationsBefore, start);
   assert.equal(sample.registrationsAfter, start + 1);
+  if (process.env.PROBE_OWNERSHIP_CALLERS === '1') {
+    const entries = Object.entries(sample.ownershipCallers);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0][1], 1);
+    assert.match(entries[0][0], /^phase\n/);
+    assert.match(entries[0][0], /probe-boundary.test.mjs/);
+  }
   const saved = JSON.stringify(sample);
   ownData({phase: 'assertion'});
   assert.equal(globalThis.__ownershipProbe.registrationCalls, start + 2);

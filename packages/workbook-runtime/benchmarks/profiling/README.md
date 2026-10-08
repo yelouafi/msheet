@@ -142,7 +142,7 @@ installed release binary does not identify the relevant V8 internal functions,
 so its nearest-symbol names must not be used to establish a rehash mechanism.
 
 For a narrowly targeted native-table diagnostic, set
-`PROBE_DEBUG_REGISTRATIONS=START:END` and pass Node `--allow-natives-syntax`.
+`PROBE_DEBUG_REGISTRATIONS=START:END[,START:END]` and pass Node `--allow-natives-syntax`.
 The loader prints the original private WeakSet immediately before/after those
 registrations using V8 `%DebugPrint`; output is outside the call timer. This is an
 engine-specific diagnostic with additional overhead, never an acceptance run.
@@ -166,3 +166,131 @@ node --experimental-transform-types --disable-warning=ExperimentalWarning \
   --import ./packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs \
   --test packages/workbook-runtime/benchmarks/profiling/probe-boundary.test.mjs
 ```
+
+## Caller attribution and uninstrumented browser comparisons
+
+`PROBE_OWNERSHIP_CALLERS=1` on the Node loader adds a shape/caller histogram to
+`ownershipTotals.callers` and each transaction's `ownershipCallers`. It records
+strings and counts, never the registered object. Stack capture is intentionally
+expensive: use one or two edits, and **do not use these transaction timings as
+latency evidence**. The ordinary timed `WeakSet.add` span excludes stack capture,
+but stack capture still affects GC, scheduling and the whole transaction.
+
+```sh
+MSHEET_SOURCE_ROOT="$PWD" PROBE_INSTRUMENT=1 PROBE_OWNERSHIP=1 \
+PROBE_OWNERSHIP_CALLERS=1 PROBE_STEPS=2 PROBE_OUTPUT=.tmp/callers.json \
+node --import ./packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs \
+  packages/workbook-runtime/benchmarks/profiling/profile-ownership.mjs
+```
+
+The browser runner now supports `MSHEET_SOURCE_ROOT` for pinned archived source;
+all relative fixture imports and `@msheet/*` aliases resolve to that root. Set
+`PROBE_INSTRUMENT=0` to disable all source hooks, CPU sampling and tracing. It still
+checks every formula value, stamp and dependency/index identity after execution.
+Run Chrome and WKWebView separately, alternating baseline/candidate processes,
+and retain every sample; no forced collection or outlier rejection is needed.
+
+```sh
+PROBE_BROWSER=chrome MSHEET_SOURCE_ROOT="$PWD/.tmp/allocation-baseline-source" \
+PROBE_COMMIT=5370c701 PROBE_INSTRUMENT=0 PROBE_STEPS=40 PROBE_HISTORY=5 \
+PROBE_OUTPUT=.tmp/browser-baseline.json \
+bun packages/workbook-runtime/benchmarks/profiling/profile-ownership-webview.ts
+```
+
+## Native weak-table phase instrumentation
+
+`instrument-v8-weak-tables.py INPUT_OBJECTS_CC OUTPUT_OBJECTS_CC` generates native
+instrumentation only for the verified source fingerprints from Node **v24.13.1**
+(V8 **13.6.233.17-node.40**) and Chrome's V8 **15.4.80.20**. Fetch the corresponding
+pinned `src/objects/objects.cc`, generate a separate file, review its diff, then
+apply it in a matching engine checkout. **A matching engine build is required;
+the installed release binaries have not executed this instrumentation.**
+
+The `MSHEET_WEAK_TABLE` JSON log records old/new table addresses, actual handle
+equality (`replaced`, distinct from address changes during GC), capacities,
+live/deleted counts before Put, old counts after Put, and native wall/thread CPU
+microseconds for Put, replacement allocation, population/rehash, old-table
+clearing, cleanup (in-place rehash/explicit full-table GC), and total Set. Allocation,
+population and cleanup are nested inside Put; do not sum nested spans. CPU=-1
+means unavailable. Wall minus thread CPU can suggest descheduling, not its cause;
+thread-clock migration/availability limitations still apply. No phase logs are
+emitted until the total timing ends. Logs include **all native weak collections** when a table is actually replaced
+or a Set takes at least 1 ms;
+use adjacent `PROBE_DEBUG_REGISTRATIONS` dumps to correlate the ownership table.
+Object addresses may move during GC, so adjacency and GC evidence are necessary.
+
+Both verified implementations install the replacement and call
+`FillEntriesWithHoles` on the old table. The prototype covers that disposal pass
+rather than assuming all replacement time belongs to allocation/rehashing. It
+also covers the distinct in-place cleanup path. Generation succeeds against both
+pinned sources. The Node probe was compiled and captured; the Chrome variant has
+only been generated and reviewed, not compiled or captured.
+This native artifact must not be presented as explaining the previous 406 ms
+Chrome pause or as validating an application performance change.
+
+`profile-formula-matrix-webview.ts` bundles the unchanged matrix transaction and
+value/stamp/trace assertions for Chrome or WKWebView. It defaults to the equivalent
+chain, branch switch and disjoint range controls; `PROBE_SHAPES` selects any matrix
+shapes. Formula count, warmups and iterations use the matrix's existing environment
+options. Its small browser assertion shim is limited to the matrix's booleans,
+strict scalar/identity equality, and plain fixed-field-order trace arrays; it is
+not a general Node assertion implementation. Sources/aliases honor
+`MSHEET_SOURCE_ROOT`. Run with the default **uninstrumented** mode for throughput.
+
+Set `PROBE_OWNERSHIP=1` only for a separate diagnostic capture of registration
+counts and long calls in those controls. The transformed execute boundary clears
+the active probe in finally before guards. Diagnostic hooks change GC timing and
+must not replace the uninstrumented samples. A range control after the branch
+workbook is a churn control; a fresh range-only process checks a different scope.
+
+The Node runner selects its shared workload through the loader's `msheet-source:`
+alias too: running the current harness against an archive must load that archive's
+runtime, not a relative import back into the current checkout. A 1,000-formula
+archived/current smoke check verifies the expected 1,001-registration difference.
+
+Native wall timestamps use `base::TimeTicks`, the same source clock as
+`CpuProfile::GetStartTime`; each phase includes start/end timestamps. The
+`summarize-native-weak-tables.mjs PROBE.json NATIVE.log [OUTPUT.json]` reader requires
+adjacent before/after ownership dumps and matching old/new table addresses before
+attributing a native event to a registration. It reports conservative possible
+GC overlap using the CPU-start request/ack clock bounds. Address movement can
+prevent association; it must not be interpreted as evidence that no replacement
+occurred. Entry counts are the table's occupied/deleted counts, not independently
+measured reachability: unreachable keys can remain occupied until collection.
+
+
+The [allocation follow-up](../../../../docs/workbook-allocation-performance-2026-10-08.md)
+records engine/source/binary hashes, matched uninstrumented browser controls,
+caller attribution and the complete captured native path. To reproduce the Node
+native diagnostic, verify the official v24.13.1 tarball against its SHASUMS256.txt,
+unpack it separately, and generate the pinned source into its
+`deps/v8/src/objects/objects.cc`. In that checkout run:
+
+```sh
+./configure --without-npm --without-corepack --without-node-snapshot --without-node-code-cache
+make -j8
+```
+
+Then from the msheet root run the instrumented executable (never for acceptance):
+
+```sh
+MSHEET_SOURCE_ROOT="$PWD/.tmp/allocation-baseline-source" PROBE_COMMIT=5370c701 \
+PROBE_INSTRUMENT=1 PROBE_OWNERSHIP=1 PROBE_STEPS=6 PROBE_HISTORY=0 \
+PROBE_DEBUG_REGISTRATIONS=729130:729180,739135:739180 \
+PROBE_OUTPUT=.tmp/native.json PROBE_PROFILE=.tmp/native.cpuprofile \
+.tmp/node-native-build/node-v24.13.1/out/Release/node --allow-natives-syntax \
+  --import ./packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs \
+  packages/workbook-runtime/benchmarks/profiling/profile-ownership.mjs \
+  > .tmp/native.log 2>&1
+node packages/workbook-runtime/benchmarks/profiling/summarize-native-weak-tables.mjs \
+  .tmp/native.json .tmp/native.log .tmp/native.summary.json
+node --test packages/workbook-runtime/benchmarks/profiling/native-weak-tables.test.mjs
+```
+
+Dump windows are cumulative registration positions and may miss growth in another
+run. The native timers exclude their eventual JSON output; the outer application
+call includes it. Other collections also emit native logs. Do not attribute them
+by timing proximity alone. Native thread clocks and wall clocks have different
+resolution, so tiny negative wall-minus-CPU values can be rounding noise. No
+recorded GC overlap excludes only recorded events within the conservative clock
+bounds. It does not establish the absence of every engine activity.

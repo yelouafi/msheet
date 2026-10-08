@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import {Session} from 'node:inspector';
 import {PerformanceObserver} from 'node:perf_hooks';
 import {getHeapStatistics} from 'node:v8';
-import {runOwnershipWorkload} from './ownership-workload.mjs';
+import {runOwnershipWorkload} from 'msheet-source:packages/workbook-runtime/benchmarks/profiling/ownership-workload.mjs';
 
 const session = new Session(); session.connect();
 const post = method => new Promise((resolve, reject) => session.post(method, (error, result) => error ? reject(error) : resolve(result)));
@@ -29,6 +29,8 @@ const profile = captureCPU ? (await post('Profiler.stop')).profile : null; sessi
 await new Promise(resolve => setTimeout(resolve, 10)); observer.disconnect();
 for (const sample of workload.samples) sample.gc = gc.filter(e => e.startMs >= sample.startMs && e.startMs < sample.endMs);
 const output = {measuredCommit: process.env.PROBE_COMMIT ?? 'worktree', registry: process.env.PROBE_REGISTRY ?? 'original', runtime: process.version,
+  sourceRoot: process.env.MSHEET_SOURCE_ROOT, v8: process.versions.v8,
+  callerAttribution: process.env.PROBE_OWNERSHIP_CALLERS === '1',
   endpointCollection: process.env.PROBE_COLLECT_ENDPOINTS === '1',
   engine: 'Node/V8', profileOrigin: profile && {beforeMs, afterMs, startUs: profile.startTime}, gc, ...workload};
 if (profile && process.env.PROBE_PROFILE) fs.writeFileSync(process.env.PROBE_PROFILE, JSON.stringify(profile));

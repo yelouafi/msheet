@@ -19,7 +19,7 @@ registerHooks({resolve(specifier,context,nextResolve){
   if(url.endsWith('/workbook-runtime/src/features/calculation.ts')&&process.env.PROBE_INSTRUMENT==='1')input=instrumentCalculationSource(input);
   if(url.endsWith('/workbook-runtime/src/internal/read-index.ts')&&process.env.PROBE_INSTRUMENT==='1')input=instrumentReadIndexSource(input);
   if(url.endsWith('/core/src/owned-data.ts') && process.env.PROBE_OWNERSHIP==='1') {
-   input=instrumentOwnershipSource(input, process.env.PROBE_REGISTRY === 'partitioned', process.env.PROBE_DEBUG_REGISTRATIONS);
+   input=instrumentOwnershipSource(input, process.env.PROBE_REGISTRY === 'partitioned', process.env.PROBE_DEBUG_REGISTRATIONS, process.env.PROBE_OWNERSHIP_CALLERS === '1');
   }
   let source=stripTypeScriptTypes(input,{mode:'transform'});
   const imports=/\bimport\s*\{([^}]+)\}\s*from\s*(['"])([^'"]+)\2\s*;?/g;

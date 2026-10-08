@@ -50,6 +50,16 @@ export class CellEditor<Value> {
 
   constructor(base: CellStore<Value>) { this.#base = base; }
 
+  /** Read an owned payload without publishing a provisional presence wrapper.
+   * Callers needing to distinguish an absent cell from a stored undefined use read(). */
+  readValue(row: number, col: number): Immutable<Value> | undefined {
+    assertIndex(row);
+    assertIndex(col);
+    const pending = this.#changes.get(`${row}:${col}`);
+    const presence = pending?.after ?? readStoredCell(this.#base, row, col);
+    return presence.present ? presence.value : undefined;
+  }
+
   read(row: number, col: number): CellPresence<Value> {
     assertIndex(row);
     assertIndex(col);

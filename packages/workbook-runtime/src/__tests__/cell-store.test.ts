@@ -93,6 +93,38 @@ describe("scoped cell edits", () => {
     expect(Reflect.set(next.changes[0]!.after, "present", false)).toBe(false);
   });
 
+  it("reads owned payloads through pending writes, deletion and cancellation", () => {
+    const initial = new CellEditor<{nested: {text: string}}>(null);
+    initial.set(2, 3, {nested: {text: "base"}});
+    const base = initial.finish().cells;
+    const editor = new CellEditor(base);
+    const retained = editor.readValue(2, 3)!;
+    const input = {nested: {text: "pending"}};
+    editor.set(2, 3, input);
+    const pending = editor.readValue(2, 3)!;
+    input.nested.text = "caller mutation";
+    expect(pending.nested.text).toBe("pending");
+    expect(Object.isFrozen(pending.nested)).toBe(true);
+    expect(editor.readValue(2, 3)).toBe(pending);
+    expect(editor.read(2, 3)).toEqual({present: true, value: pending});
+    editor.delete(2, 3);
+    expect(editor.readValue(2, 3)).toBeUndefined();
+    editor.set(2, 3, retained);
+    expect(editor.readValue(2, 3)).toBe(retained);
+    expect(editor.finish().cells).toBe(base);
+    expect(pending.nested.text).toBe("pending");
+    expect(retained.nested.text).toBe("base");
+    expect(() => editor.readValue(-1, 0)).toThrow();
+    expect(() => editor.readValue(0, 0.5)).toThrow();
+    const scalar = new CellEditor<number | undefined>(null);
+    scalar.set(0, 0, 0);
+    scalar.set(0, 1, undefined);
+    expect(scalar.readValue(0, 0)).toBe(0);
+    expect(scalar.readValue(0, 1)).toBeUndefined();
+    expect(scalar.read(0, 1).present).toBe(true);
+    expect(scalar.read(0, 2).present).toBe(false);
+  });
+
   it("records net effects and collapses fully canceled edits to the base version", () => {
     const initial = new CellEditor<number>(null);
     initial.set(0, 0, 1);
