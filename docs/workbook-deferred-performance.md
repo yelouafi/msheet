@@ -34,6 +34,19 @@ Fanout outliers remain open: optional diagnostics capture long ownership-registr
 the original benchmark's outlier. Investigate retention/churn with matching traces;
 the ownership implementation and all acceptance thresholds remain unchanged.
 
+The [ownership tail-latency investigation](workbook-ownership-performance-2026-10-08.md)
+isolates transaction probes from assertions and records cumulative registration
+activity from setup. Fixed-size retention/churn controls reproduce long calls in
+Node and Chrome; WKWebView has no comparable hundreds-of-milliseconds call in
+these samples. A clock-matched Chrome capture has no recorded renderer GC overlap
+during its longest registration calls, and a targeted Node native dump observes
+backing-table replacement across one slow call. The mechanism of larger stalls
+and the unprofiled Vitest outlier remain open. A partitioned private-WeakSet
+prototype reduces individual-call maxima but worsens browser median/p95 samples,
+so production ownership stays unchanged. Raw profiles and reproduction switches
+are committed; the next pass needs mechanism attribution and a browser tail gain
+without sacrificing the existing throughput and acceptance gates.
+
 ## Historical compiled bulk editing
 
 Historical correctness-phase run: `.tmp/bulk-after-608.log`, original VLRP fixture with
