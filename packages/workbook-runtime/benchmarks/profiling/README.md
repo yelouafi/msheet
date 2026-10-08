@@ -304,3 +304,80 @@ production runtime remains the baseline. Candidate source is pinned at
 test for applying to the original `5370c701` source. Do not apply it to production
 as a demonstrated tail-latency fix. The negative mixed-control evidence is part
 of the allocation report.
+
+
+## V2 range spike: sequence and preceding-churn controls
+
+`PROBE_SEQUENCE=1` extends the existing matrix in memory and preserves its input,
+formula/value/stamp/trace/index assertions. Each result records setup execute,
+setup including construction/write preparation, every warmup/measured edit,
+guard time, disposal, shape elapsed and full sequence elapsed. Samples contain
+numbers/counters only, with transaction ordinals and both total/measured step
+positions. Guards are outside execute timers but inside sequence elapsed. Module
+loading/bundle generation/page launch are outside sequence elapsed. No history is
+retained between shapes, but they share a page and the same module ownership
+registry. Runtime disposal is not forced garbage collection.
+
+`PROBE_SHAPES` sets the order. The three primary controls are `range-disjoint`,
+`chain-equivalent,branch-switch,range-disjoint`, and
+`chain-equivalent,range-disjoint,branch-switch`. With `PROBE_BRANCH_STEPS=N`, N
+counts **all** branch updates including warmups; the branch uses min(5,N) warmups
+and the rest as measured edits. Range remains 1,000 formulas, five warmups and
+twenty measured edits; chain/branch remain 10,000 formulas. Even N=0 still seeds
+and disposes the branch workbook, so it is not a no-churn control.
+
+Prepare exact baseline/candidate packages once, before measurements:
+
+```sh
+mkdir -p .tmp/allocation-baseline-source .tmp/sequence-v2-source
+git archive 5370c701 packages | tar -x -C .tmp/allocation-baseline-source
+git archive dccbd8ea packages | tar -x -C .tmp/sequence-v2-source
+python3 packages/workbook-runtime/benchmarks/profiling/run-matrix-sequence-controls.py
+```
+
+The runner alternates B1/C2/C3/B4/B5/C6 in fresh Chrome processes. It requires
+three quiet preflight snapshots, samples external load once per second and
+retains/retries contaminated attempts. Its load rule flags external build tools
+at >=5% CPU or any external process at >=50% CPU, excluding the current browser
+process tree. This is a scheduling rule, not a latency gate. OS snapshots cannot
+exclude every short burst. `PROBE_CASES=alone,current,before,churn0,churn5,churn10`
+selects cases. There is no forced collection, source hook, tracing, concurrent
+build or timing-based outlier rejection in decision runs. Do not start a test or
+build suite alongside them.
+
+For **separate** diagnostic runs add `PROBE_OWNERSHIP=1`, `PROBE_TRACE` and
+`PROBE_PROFILE`. The page delays starting the matrix until Chrome trace/CPU
+capture and the user-timing clock marker are installed, so setup is included in
+diagnostics. Registration activity is counted from module initialization onward,
+not just timed edits; counts are not live objects. Setup/edit probes are cleared
+in finally before assertions. Instrumentation may move a pause and must not be
+used for decision latency.
+
+```sh
+PROBE_BROWSER=chrome PROBE_SEQUENCE=1 PROBE_OWNERSHIP=1 \
+PROBE_SHAPES=chain-equivalent,branch-switch,range-disjoint \
+MSHEET_SOURCE_ROOT="$PWD/.tmp/sequence-v2-source" PROBE_COMMIT=dccbd8ea \
+PROBE_OUTPUT=.tmp/sequence-diag.json PROBE_TRACE=.tmp/sequence-diag.trace.json \
+PROBE_PROFILE=.tmp/sequence-diag.cpuprofile \
+bun packages/workbook-runtime/benchmarks/profiling/profile-formula-matrix-webview.ts
+node packages/workbook-runtime/benchmarks/profiling/summarize-matrix-sequence.mjs \
+  .tmp/sequence-diag.json .tmp/sequence-diag.summary.json
+node --test packages/workbook-runtime/benchmarks/profiling/matrix-sequence*.test.mjs
+```
+
+The summarizer retains setup/warmup/measured positions and separately matches
+whole slow transactions and long ownership calls to conservative trace-clock
+bounds. It unions only top-level renderer MinorGC/MajorGC intervals and never
+sums overlapping/nested/background events. Its >=75 ms slow-span threshold is a
+report selection, not a new range acceptance budget; raw samples remain intact.
+CPU weights do not identify native table growth/cleanup or OS waits. A moved
+maintenance event can change a per-workload worst while full sequence totals
+remain similar; neither fewer registrations nor improved p95 alone establishes
+an acceptable cross-workload tail tradeoff.
+
+
+The matrix boundary integration test executes the actual transformed matrix on a
+small real runtime. A deliberate ownership allocation in each guard must increase
+lifetime activity without entering setup/edit counters. It checks zero/short
+branch prefixes and both setup/edit exception cleanup. These are integrity tests,
+not timing measurements.
