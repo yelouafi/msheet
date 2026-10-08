@@ -24,6 +24,16 @@ changing results and changed dependency traces. Formula outliers and broader
 allocation/retained-history attribution remain open; no new formula timing gate
 has been inferred from the historical legacy observations.
 
+The [changed-dependency follow-up](workbook-dependency-performance-2026-10-08.md)
+profiles trace construction, dependency-store finalization and reverse-index edits
+separately. A private transaction editor reduces branch-switch control medians
+from 623 to 407 ms while preserving frozen snapshots and exact budget/replay
+accounting. The phase/CPU harness and raw captures are committed with the report.
+Fanout outliers remain open: optional diagnostics capture long ownership-registry
+`WeakSet.add` calls, without establishing their engine mechanism or the cause of
+the original benchmark's outlier. Investigate retention/churn with matching traces;
+the ownership implementation and all acceptance thresholds remain unchanged.
+
 ## Historical compiled bulk editing
 
 Historical correctness-phase run: `.tmp/bulk-after-608.log`, original VLRP fixture with
