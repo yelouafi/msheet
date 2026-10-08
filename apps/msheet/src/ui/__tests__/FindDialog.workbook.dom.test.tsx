@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { createWorkbookSession, executeWorkbookFindCommand, type WorkbookFindCommand, type WorkbookFindCommandResult } from "@msheet/session";
+import { FindDialogContent } from "../FindDialogView";
+afterEach(cleanup);
+it("finds results, selects a result and awaits replacement through the actual dialog", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "old"}, {row: 2, col: 2, input: "old"}]});
+  const {container} = render(<FindDialogContent displayLanguage="en" onClose={() => {}} returnFocusToGrid={() => {}} model={{actions: {
+    dispatchCommand: command => executeWorkbookFindCommand(session, command),
+  }}} />), ui = within(container);
+  fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "old"}});
+  fireEvent.click(ui.getByRole("button", {name: "Find All"}));
+  await waitFor(() => expect(ui.getByTestId("find-results")).toBeTruthy());
+  fireEvent.click(ui.getByRole("button", {name: /Sheet1!B2/}));
+  await waitFor(() => expect(session.snapshot().selection.activeCell).toEqual({row: 1, col: 1}));
+  fireEvent.click(ui.getByRole("button", {name: "Replace"}));
+  fireEvent.change(ui.getByTestId("find-replacement-input"), {target: {value: "new"}});
+  fireEvent.submit(ui.getByRole("dialog"));
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 1})?.input).toBe("new"));
+  expect(session.snapshot().selection.activeCell).toEqual({row: 2, col: 2}); session.dispose();
+});
+it("ignores late query results after criteria changes and blocks duplicate requests", async () => {
+  let settle!: (value: unknown) => void;
+  const promise = new Promise<unknown>(resolve => {settle = resolve;}), dispatch = vi.fn(() => promise);
+  const port = async <T extends WorkbookFindCommand,>(_command: T): Promise<WorkbookFindCommandResult<T>> => await dispatch() as WorkbookFindCommandResult<T>;
+  const {container} = render(<FindDialogContent displayLanguage="en" onClose={() => {}} returnFocusToGrid={() => {}} model={{actions: {dispatchCommand: port}}} />), ui = within(container);
+  fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "old"}});
+  fireEvent.submit(ui.getByRole("dialog")); fireEvent.submit(ui.getByRole("dialog")); expect(dispatch).toHaveBeenCalledTimes(1);
+  fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "new"}});
+  await act(async () => {settle({ok: false, code: "noMatch"}); await promise;});
+  expect(ui.queryByText("No matching cells found.")).toBeNull();
+  expect((ui.getByRole("button", {name: "Find Next"}) as HTMLButtonElement).disabled).toBe(false);
+});
+it("renders replacement runtime errors and ignores settlements after closing", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10, calculationLimits: {maxExpressionSteps: 2}}, () => {});
+  const close = vi.fn(), focus = vi.fn();
+  const {container} = render(<FindDialogContent displayLanguage="en" onClose={close} returnFocusToGrid={focus} model={{actions: {
+    dispatchCommand: command => executeWorkbookFindCommand(session, command),
+  }}} />), ui = within(container);
+  fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "long"}});
+  fireEvent.click(ui.getByRole("button", {name: "Find All"}));
+  await waitFor(() => expect(ui.getByText(/selection exceeds the calculation limit/)).toBeTruthy());
+  fireEvent.submit(ui.getByRole("dialog")); fireEvent.keyDown(document, {key: "Escape"});
+  await act(async () => {}); expect(close).toHaveBeenCalledTimes(1); expect(focus).toHaveBeenCalledTimes(1); session.dispose();
+});
+
+it("does not reclaim browser focus after a delayed result when the user leaves the panel", async () => {
+  let settle!: (value: unknown) => void;
+  const promise = new Promise<unknown>(resolve => {settle = resolve;});
+  const dispatchCommand = async <T extends WorkbookFindCommand,>(_command: T): Promise<WorkbookFindCommandResult<T>> => await promise as WorkbookFindCommandResult<T>;
+  const {container} = render(<><button data-testid="outside">Outside</button><FindDialogContent displayLanguage="en" onClose={() => {}} returnFocusToGrid={() => {}}
+    model={{actions: {dispatchCommand}}} /></>), ui = within(container);
+  fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "old"}});
+  fireEvent.submit(ui.getByRole("dialog")); ui.getByTestId("outside").focus();
+  await act(async () => {settle({ok: false, code: "noMatch"}); await promise;});
+  expect(document.activeElement).toBe(ui.getByTestId("outside"));
+  expect(ui.queryByText("No matching cells found.")).toBeNull();
+});

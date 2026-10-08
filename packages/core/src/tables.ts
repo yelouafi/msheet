@@ -134,16 +134,17 @@ export function getSpreadsheetTableFilterBounds(
 export function getSpreadsheetTableDataBodyBounds(
   table: Pick<SpreadsheetTable, "range" | "hasHeaders" | "showTotals">,
 ): RectBounds | null {
-  const filterBounds = getSpreadsheetTableFilterBounds(table);
-  const topRow = table.hasHeaders ? filterBounds.topLeft.row + 1 : filterBounds.topLeft.row;
-  if (topRow > filterBounds.bottomRight.row) return null;
+  const bounds = getSpreadsheetTableBounds(table);
+  const topRow = bounds.topLeft.row + (table.hasHeaders ? 1 : 0);
+  const bottomRow = bounds.bottomRight.row - (table.showTotals ? 1 : 0);
+  if (topRow > bottomRow) return null;
 
   return {
     topLeft: {
       row: topRow,
-      col: filterBounds.topLeft.col,
+      col: bounds.topLeft.col,
     },
-    bottomRight: { ...filterBounds.bottomRight },
+    bottomRight: {row: bottomRow, col: bounds.bottomRight.col},
   };
 }
 

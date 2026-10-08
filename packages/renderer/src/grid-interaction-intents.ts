@@ -6,8 +6,8 @@ import {
 import type {
   CellCoord,
   SelectionState,
-  SpreadsheetTable,
 } from "@msheet/core/types";
+import type { GridReadTable } from "./grid-read-types";
 import type { GridInteractionBodyOverlayHit } from "./grid-interaction-hit-testing";
 import type { GridHeaderHit } from "./header-hit-testing";
 import type {
@@ -40,7 +40,7 @@ export type GridHeaderContextMenuIntent =
 
 export type GridBodyOverlayPointerDownIntent =
   | { kind: "fill-drag" }
-  | { kind: "table-resize-drag"; table: SpreadsheetTable };
+  | { kind: "table-resize-drag"; table: GridReadTable };
 
 export interface GridTableSelectionPointerDownIntent {
   cursor: string;

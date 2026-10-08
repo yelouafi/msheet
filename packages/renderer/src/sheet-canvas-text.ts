@@ -79,8 +79,7 @@ function getWrappedLines(
   const cached = cache.get(cacheKey);
   if (cached) return cached;
 
-  const wrapped = text
-    .split(/\r?\n/)
+  const wrapped = splitCanvasTextLines(text)
     .flatMap((line) => wrapCanvasLine(ctx, line, maxWidth));
 
   if (cache.size > 2_000) {
@@ -90,8 +89,8 @@ function getWrappedLines(
   return wrapped;
 }
 
-function getPlainLines(text: string): string[] {
-  return text.split(/\r?\n/);
+export function splitCanvasTextLines(text: string): string[] {
+  return text.split(/\r\n|[\r\n]/);
 }
 
 export function getDisplayLines(
@@ -104,7 +103,7 @@ export function getDisplayLines(
 ): string[] {
   return wrapStyle === "wrap"
     ? getWrappedLines(ctx, cache, font, text, maxWidth)
-    : getPlainLines(text);
+    : splitCanvasTextLines(text);
 }
 
 export function getFontVerticalMetrics(

@@ -1,0 +1,27 @@
+{
+  "observations": [
+    {
+      "mode": "edit",
+      "bun": "1.3.12",
+      "hostPromiseStillPending": true,
+      "cancellationProbeRetained": true,
+      "runtimeReachableAfter20GC": false,
+      "method": "Retain an unresolved host promise and its cancellation probe after canceling and disposing the implementation. Request 20 full Bun collections across task boundaries; observe the implementation WeakRef. This checks this cancellation path only, not overall application leak freedom."
+    },
+    {
+      "mode": "restore",
+      "bun": "1.3.12",
+      "hostPromiseStillPending": true,
+      "cancellationProbeRetained": true,
+      "runtimeReachableAfter20GC": false,
+      "method": "Retain an unresolved host promise and its cancellation probe after canceling and disposing the implementation. Request 20 full Bun collections across task boundaries; observe the implementation WeakRef. This checks this cancellation path only, not overall application leak freedom."
+    }
+  ],
+  "sourceSha256": {
+    "packages/workbook-runtime/benchmarks/row-height-cancellation.ts": "98b7c351eb4d0da749cf0cb0e53d76ffa13a70b7e0b0b2791e1df87cd0927a0b",
+    "packages/workbook-runtime/src/WorkbookRuntime.ts": "5020977c286e8fffaa62d19f0b5be198fbd4cbc8a51730ed2658d99665bba176",
+    "packages/workbook-runtime/src/internal/command-coordinator.ts": "17b1d227ec8a69aefd167a49fd86ef0f031e0fd0b650ab7b60e4ec2f58e6cc3c",
+    "packages/workbook-runtime/src/internal/version-store.ts": "55191db11947561c978494af7a4fed460b437a327ae681c5d1c115f9adfaff25",
+    "packages/workbook-runtime/src/prepare-resolved-row-heights.ts": "32a9184f69c3246cf66285c9be915d3660a061eea7367e8180b22e0c6677f204"
+  }
+}

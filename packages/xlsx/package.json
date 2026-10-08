@@ -1,0 +1,24 @@
+{
+  "name": "@msheet/xlsx",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./format": "./src/xlsx-workbook.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src/__tests__ external-tests/xlsx-corpus.test.ts external-tests/xlsx-corpus-details.test.ts",
+    "test:xlsx:corpus": "vitest run external-tests/xlsx-corpus.test.ts external-tests/xlsx-corpus-details.test.ts",
+    "test:xlsx:external": "vitest run external-tests/xlsx-external-interop.test.ts"
+  },
+  "dependencies": {
+    "@msheet/ooxml": "1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3"
+  }
+}

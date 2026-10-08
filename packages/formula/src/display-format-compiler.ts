@@ -69,7 +69,7 @@ function hasAdjacentTimeContext(parts: DisplayFormatPart[], index: number): bool
 function rawFromPart(part: DisplayFormatPart): string {
   switch (part.kind) {
     case "literal":
-      return part.text;
+      return part.raw ?? part.text;
     case "text":
     case "number":
     case "date":

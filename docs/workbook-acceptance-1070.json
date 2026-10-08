@@ -1,0 +1,202 @@
+{
+  "checkpoint": 1070,
+  "command": "VITEST_MAX_WORKERS=1 npm test",
+  "exitCode": 0,
+  "builds": 36,
+  "workspaceSuites": 36,
+  "testFiles": 1756,
+  "tests": 10711,
+  "sourceFiles": 3521,
+  "sourceFingerprintSha256": "7ccb322581b769c840897672d89ee11425e7874d42afe302aba1d971bfb38566",
+  "sourceUnchanged": true,
+  "log": ".tmp/product1070-repository-test.log",
+  "logSha256": "933d3f182358485910fb2f851b5678a8f714414a164c25efb316967869861acf",
+  "suites": [
+    {
+      "workspace": "@msheet/core@1.0.0",
+      "files": 28,
+      "tests": 131
+    },
+    {
+      "workspace": "@msheet/charts@1.0.0",
+      "files": 5,
+      "tests": 59
+    },
+    {
+      "workspace": "@msheet/grid-layout@1.0.0",
+      "files": 4,
+      "tests": 13
+    },
+    {
+      "workspace": "@msheet/renderer@1.0.0",
+      "files": 89,
+      "tests": 397
+    },
+    {
+      "workspace": "@msheet/conditional-formatting@1.0.0",
+      "files": 4,
+      "tests": 59
+    },
+    {
+      "workspace": "@msheet/formula@1.0.0",
+      "files": 18,
+      "tests": 224
+    },
+    {
+      "workspace": "@msheet/formula-language@1.0.0",
+      "files": 16,
+      "tests": 139
+    },
+    {
+      "workspace": "@msheet/data-validation@1.0.0",
+      "files": 2,
+      "tests": 6
+    },
+    {
+      "workspace": "@msheet/ooxml@1.0.0",
+      "files": 8,
+      "tests": 125
+    },
+    {
+      "workspace": "@msheet/xlsx@1.0.0",
+      "files": 8,
+      "tests": 136
+    },
+    {
+      "workspace": "@msheet/pivot@1.0.0",
+      "files": 21,
+      "tests": 153
+    },
+    {
+      "workspace": "@msheet/workbook-runtime@1.0.0",
+      "files": 818,
+      "tests": 3922
+    },
+    {
+      "workspace": "@msheet/workbook-io@1.0.0",
+      "files": 1,
+      "tests": 1
+    },
+    {
+      "workspace": "@msheet/msheet-format@1.0.0",
+      "files": 21,
+      "tests": 69
+    },
+    {
+      "workspace": "@msheet/workbook-xlsx@1.0.0",
+      "files": 53,
+      "tests": 234
+    },
+    {
+      "workspace": "@msheet/session@1.0.0",
+      "files": 415,
+      "tests": 1839
+    },
+    {
+      "workspace": "@msheet/interaction@1.0.0",
+      "files": 15,
+      "tests": 96
+    },
+    {
+      "workspace": "@msheet/formula-pack-aggregates@1.0.0",
+      "files": 4,
+      "tests": 229
+    },
+    {
+      "workspace": "@msheet/formula-pack-array@1.0.0",
+      "files": 5,
+      "tests": 106
+    },
+    {
+      "workspace": "@msheet/formula-pack-array-reducers@1.0.0",
+      "files": 2,
+      "tests": 10
+    },
+    {
+      "workspace": "@msheet/formula-pack-conversion@1.0.0",
+      "files": 4,
+      "tests": 125
+    },
+    {
+      "workspace": "@msheet/formula-pack-database@1.0.0",
+      "files": 2,
+      "tests": 34
+    },
+    {
+      "workspace": "@msheet/formula-pack-date@1.0.0",
+      "files": 3,
+      "tests": 109
+    },
+    {
+      "workspace": "@msheet/formula-pack-engineering@1.0.0",
+      "files": 6,
+      "tests": 116
+    },
+    {
+      "workspace": "@msheet/formula-pack-financial@1.0.0",
+      "files": 10,
+      "tests": 203
+    },
+    {
+      "workspace": "@msheet/formula-pack-formatting@1.0.0",
+      "files": 3,
+      "tests": 12
+    },
+    {
+      "workspace": "@msheet/formula-pack-information@1.0.0",
+      "files": 2,
+      "tests": 78
+    },
+    {
+      "workspace": "@msheet/formula-pack-logical@1.0.0",
+      "files": 2,
+      "tests": 80
+    },
+    {
+      "workspace": "@msheet/formula-pack-lookup@1.0.0",
+      "files": 3,
+      "tests": 53
+    },
+    {
+      "workspace": "@msheet/formula-pack-math@1.0.0",
+      "files": 9,
+      "tests": 373
+    },
+    {
+      "workspace": "@msheet/formula-pack-matrix-algebra@1.0.0",
+      "files": 2,
+      "tests": 7
+    },
+    {
+      "workspace": "@msheet/formula-pack-reference@1.0.0",
+      "files": 4,
+      "tests": 76
+    },
+    {
+      "workspace": "@msheet/formula-pack-statistics@1.0.0",
+      "files": 10,
+      "tests": 274
+    },
+    {
+      "workspace": "@msheet/formula-pack-text@1.0.0",
+      "files": 3,
+      "tests": 197
+    },
+    {
+      "workspace": "@msheet/formula-packs-full-preset@1.0.0",
+      "files": 2,
+      "tests": 22
+    },
+    {
+      "workspace": "@msheet/app@1.0.0",
+      "files": 154,
+      "tests": 1004
+    }
+  ],
+  "qualifications": [
+    "One uninterrupted root run; concurrency limited to one Vitest worker. No timeouts, assertions, calculation limits or budgets changed.",
+    "This root command includes every workspace build, repository checks and workspace test suite. It does not run Bun.WebView release groups, external XLSX consumers or deferred performance benchmarks.",
+    "Latest compiled file group evidence is workbook-file-acceptance-1068.json. Broader browser and requirement-level acceptance remain open."
+  ],
+  "goalStatus": "active"
+}

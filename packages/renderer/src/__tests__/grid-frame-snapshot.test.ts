@@ -11,15 +11,10 @@ import {
   createGridFrameSnapshotSourceFromSections,
   type GridFrameSnapshotSource,
 } from "../grid-frame-snapshot";
-import { createGridFrameModelsFromRendererInput } from "../grid-frame-models";
 import type {
   CanvasCellSourceProvider,
-  CanvasCellSourceReadModel,
 } from "../sheet-canvas-cell-model";
-import {
-  createGridRendererInput,
-  type GridRendererCellSource,
-} from "../grid-renderer-input";
+
 import {
   buildGridRenderTransaction,
   type GridRenderTransaction,
@@ -39,25 +34,6 @@ const selection: SelectionState = {
 const emptyCellSourceProvider: CanvasCellSourceProvider<{ bounds: RectBounds }> = {
   createSource: () => null,
   getReadModels: () => [],
-};
-const emptyRendererCellSource: GridRendererCellSource<CanvasCellSourceReadModel, null> = {
-  cacheScope: {},
-  renderKey: "empty",
-  reader: {
-    createReadContext: () => null,
-    getCellReadModel: (row, col) => ({
-      bounds: createBounds(row, col, row, col),
-      cell: undefined,
-      isActive: false,
-      isEditing: false,
-      isSelected: false,
-    }),
-    getCellReadModels: () => [],
-  },
-  resolveDisplayText: () => "",
-  resolveTextAlign: () => "left",
-  resolveTextClipRect: ({ rect }) => rect,
-  resolveTextColorOverride: () => null,
 };
 
 describe("grid frame snapshot", () => {
@@ -199,36 +175,7 @@ describe("grid frame snapshot", () => {
     )).toBe(true);
   });
 
-  it("creates visual and interaction frame models from a renderer input", () => {
-    const layout = createLayout();
-    const renderTransaction = createTransaction(layout);
-    const source = createSource();
 
-    const rendererInput = createGridRendererInput({
-      borderOverlayKeys: source.borderOverlayKeys,
-      cells: {
-        cellSource: emptyRendererCellSource,
-      },
-      clipboard: source.clipboardModel,
-      fill: source.fillModel,
-      fillPreview: null,
-      freeze: renderTransaction.freeze,
-      headers: source.headerSelection,
-      gridWindow: {
-        renderTransaction,
-        visibleWindow: getVisibleWindow(renderTransaction),
-      },
-      layout,
-      referenceHighlights: source.refHighlightModel,
-      tables: source.tableModel,
-      tableResizePreview: null,
-    });
-    const models = createGridFrameModelsFromRendererInput(rendererInput);
-
-    expect(models.frameModel.renderTransaction).toBe(renderTransaction);
-    expect(models.interactionFrameModel.renderTransaction).toBe(renderTransaction);
-    expect(models.frameModel.layout).toBe(models.interactionFrameModel.layout);
-  });
 });
 
 function createLayout() {

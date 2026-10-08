@@ -1,0 +1,25 @@
+{
+  "capturedBeforeIncrement": 653,
+  "source": "packages/renderer/src/__tests__/grid-surface-body-overlay-controller.test.ts",
+  "sourceSha256": "f45633e440e26dc2d42fb4a25abda7e1e8d4bbef7380239e71a39541c3ed3503",
+  "implementation": "packages/renderer/src/grid-surface-body-overlay-controller.ts",
+  "implementationSha256": "502bc852a0806cecb40a8537c61c09ecd2fd0bc1cb677d7e786e17011c0f4399",
+  "cases": [
+    {
+      "title": "updates and clears the body overlay cursor",
+      "line": 72
+    },
+    {
+      "title": "starts fill drag from a primary fill-handle pointer down",
+      "line": 92
+    },
+    {
+      "title": "starts table resize drag from a primary table-resize pointer down",
+      "line": 110
+    },
+    {
+      "title": "ignores non-primary, secondary mouse, and empty overlay pointer downs",
+      "line": 126
+    }
+  ]
+}

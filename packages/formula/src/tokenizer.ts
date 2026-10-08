@@ -1,6 +1,8 @@
 import { Token, TokenType } from "./tokens";
+import { isStructuredReferenceEscape } from "./structured-reference-syntax";
 import { resolveFormulaDialect, type FormulaDialectOptions } from "./dialect";
 import { resolveBooleanLiteral } from "./localization";
+import {CURRENT_WORKBOOK_NAME_QUALIFIER} from "@msheet/core/named-ranges";
 
 const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)/i;
 const ERROR_LITERAL_RE = /^(#REF!|#DIV\/0!|#NUM!|#VALUE!|#CALC!|#SPILL!|#N\/A|#NAME\?|#NULL!|#CYCLE!)/i;
@@ -62,7 +64,7 @@ export function tokenize(
             continue;
           }
           pos++;
-          tokens.push({ type: TokenType.Identifier, value, position: start });
+          tokens.push({ type: TokenType.Identifier, value, position: start, sourceLength: pos - start });
           closed = true;
           break;
         }
@@ -122,9 +124,17 @@ export function tokenize(
 
     // Excel structured references, e.g. Table1[Amount], [@Amount], [[#Data],[Amount]].
     if (ch === "[") {
+      // SpreadsheetML's book index zero explicitly selects the current workbook.
+      // Only recognize it before !; a table column named 0 remains structured.
+      if (input.startsWith(CURRENT_WORKBOOK_NAME_QUALIFIER, pos) && /^\s*!/.test(input.slice(pos + 3))) {
+        tokens.push({type: TokenType.Identifier, value: CURRENT_WORKBOOK_NAME_QUALIFIER, position: pos});
+        pos += 3;
+        continue;
+      }
       const start = pos;
       let depth = 0;
       while (pos < input.length) {
+        if (isStructuredReferenceEscape(input, pos)) { pos += 2; continue; }
         if (input[pos] === "[") {
           depth++;
         } else if (input[pos] === "]") {
@@ -163,11 +173,11 @@ export function tokenize(
       throw new Error(`Unexpected character '$' at position ${pos}`);
     }
 
-    if (isAlpha(ch)) {
+    if (isAlpha(ch) || ch === "\\") {
       const start = pos;
       // Try cell reference first: letters followed by digits, NOT followed by alphanumeric or !
       const remaining = input.slice(pos);
-      const cellMatch = remaining.match(CELL_REF_RE);
+      const cellMatch = ch === "\\" ? null : remaining.match(CELL_REF_RE);
       if (cellMatch && cellMatch.index === 0) {
         const fullMatch = cellMatch[0];
         const afterMatch = pos + fullMatch.length;
@@ -188,6 +198,7 @@ export function tokenize(
       }
 
       // Identifier: letters, digits, underscores, dots
+      pos++;
       while (pos < input.length && isIdentifierContinue(input[pos])) pos++;
       const word = input.slice(start, pos);
       const nextNonWhitespace = skipFormulaWhitespace(input, pos);

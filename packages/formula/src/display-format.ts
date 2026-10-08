@@ -1,5 +1,6 @@
 import { isError } from "@msheet/core/errors";
 import type { CellData, CellFormat, CellValue } from "@msheet/core/types";
+import type { DeepReadonly } from "@msheet/core/readonly";
 import {
   compileDisplayFormat,
   selectDisplayFormatSection,
@@ -9,6 +10,7 @@ import {
 import { parseDisplayFormat } from "./display-format-parser";
 import {
   formatNumericForDisplay,
+  protectNumericFormatLiterals,
   isNumericValue,
   numberBackend,
 } from "@msheet/core/numeric";
@@ -164,7 +166,14 @@ function getCompiledDisplayFormat(
   if (cached) return cached;
 
   const compiled = compileDisplayFormat(trimmed);
-  compiledDisplayFormatCache.set(trimmed, compiled);
+  // Bound process-wide retention across opened workbooks. Oversized custom
+  // formats remain supported, but are compiled on demand without caching.
+  if (trimmed.length <= 4096) {
+    if (compiledDisplayFormatCache.size >= 128) {
+      compiledDisplayFormatCache.delete(compiledDisplayFormatCache.keys().next().value!);
+    }
+    compiledDisplayFormatCache.set(trimmed, compiled);
+  }
   return compiled;
 }
 
@@ -242,7 +251,10 @@ function stepSectionFractionDigits(body: string, delta: number): string {
     return body;
   }
 
-  return stepNumericPatternFractionDigits(compiled.sections[0].numericPattern ?? body, delta);
+  const pattern = compiled.sections[0].numericPattern ?? body;
+  if (!pattern.includes('"')) return stepNumericPatternFractionDigits(pattern, delta);
+  const literals = protectNumericFormatLiterals(pattern);
+  return literals.restore(stepNumericPatternFractionDigits(literals.pattern, delta));
 }
 
 export function stepDisplayFormatFractionDigits(
@@ -546,7 +558,7 @@ export function formatCellScalarValue(
 }
 
 export function formatCellDisplay(
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
@@ -590,13 +602,13 @@ export function formatCellDisplay(
 }
 
 export function getCellDisplayTextColor(
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
 ): string | undefined {
   return formatCellDisplay(cell).color;
 }
 
 export function formatCellDisplayValue(
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",

@@ -1,0 +1,46 @@
+{
+  "increment": 812,
+  "removed": [
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  rename(tableIdOrName: string, name: string): boolean {\n    return this.context.withDocumentHistoryResult(\n      () => this.context.engine.renameTable(tableIdOrName, name),\n      (renamed) => renamed,\n    );\n  }",
+      "sha256": "566501ab6344be9eba289bf49af721291df111de3effa61d57807456c60e3db5"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  remove(tableIdOrName: string): boolean {\n    return this.context.withDocumentHistoryResult(\n      () => this.context.engine.removeTable(tableIdOrName),\n      (removed) => removed,\n    );\n  }",
+      "sha256": "e7e24e8060678d2a6cae731e45aca4592c4ff2c00e4ebed152985ea59bb69960"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  createFromCurrentRegion(\n    options: CreateSpreadsheetTableOptions = {},\n  ): SpreadsheetTable | null {\n    const state = this.context.getState();\n    const bounds = this.context.engine.getCurrentRegion(\n      state.activeSheetId,\n      state.selection.activeCell,\n    );\n    if (!bounds) return null;\n\n    return this.createFromBounds(state.activeSheetId, bounds, options);\n  }",
+      "sha256": "b1d1bea196d32ee0d7ac7b0c805d6fc3e55715d9591caf8b7f9c9884fb024ae3"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  rename(tableIdOrName: string, name: string): boolean;",
+      "sha256": "defa9468f54e3f835a2bc791eaaf08d9025609ed65f0992b76c6a891cc97020d"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  remove(tableIdOrName: string): boolean;",
+      "sha256": "8878a667bd5e12450aa82ab6c5615d228f13c50251ba87208b793ac8da99de3c"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  createFromCurrentRegion(options?: CreateSpreadsheetTableOptions): SpreadsheetTable | null;",
+      "sha256": "5125551497b7ad050edbd01d151a540737f76e3eae6e1f371b8091cda1495ab9"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"renames and removes tables through document history\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"Status\");\n    engine.setCellInput(sheetId, 0, 1, \"Amount\");\n    engine.setCellInput(sheetId, 1, 0, \"Open\");\n    engine.setCellInput(sheetId, 1, 1, \"10\");\n    engine.setCellInput(sheetId, 2, 0, \"Closed\");\n    engine.setCellInput(sheetId, 2, 1, \"20\");\n\n    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });\n    const table = session.tables.createFromSelection({ name: \"SalesData\" });\n    expect(table).not.toBeNull();\n    const undoDepth = session.getState().undoStack.length;\n\n    expect(session.tables.rename(table!.id, \"A1\")).toBe(false);\n    expect(session.getState().undoStack).toHaveLength(undoDepth);\n\n    expect(session.tables.rename(table!.id, \"Q1Sales\")).toBe(true);\n    expect(engine.getTable(\"Q1Sales\")?.id).toBe(table!.id);\n\n    session.undo();\n    expect(engine.getTable(\"SalesData\")?.id).toBe(table!.id);\n    expect(engine.getTable(\"Q1Sales\")).toBeUndefined();\n\n    session.redo();\n    expect(engine.getTable(\"Q1Sales\")?.id).toBe(table!.id);\n\n    expect(engine.setFilterTargetColumnCriterion(\n      { kind: \"table\", sheetId, tableId: table!.id },\n      0,\n      { type: \"equals\", value: \"Open\" },\n    )).toBe(true);\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });\n\n    expect(session.tables.remove(table!.id)).toBe(true);\n    expect(engine.getTable(table!.id)).toBeUndefined();\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});\n\n    session.undo();\n    expect(engine.getTable(\"Q1Sales\")?.filter?.criteria[0]).toEqual({\n      type: \"equals\",\n      value: \"Open\",\n    });\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });\n\n    session.redo();\n    expect(engine.getTable(table!.id)).toBeUndefined();\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});\n  });",
+      "sha256": "4eacda6be5d50fc30bff8094213c01fbe225c91075dc72602335809e0373d88a"
+    }
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-table-rename-remove-integration-retirement.test.ts",
+  "notes": [
+    "Preserves original invalid rename, rename undo/redo, filtered table removal, filter restoration and redo assertions; adds exact document history and retained cell assertions.",
+    "createFromCurrentRegion had no callers. Rename and remove had only the migrated integration caller.",
+    "Current table.delete uses tableIds, an array. No production behavior change."
+  ]
+}

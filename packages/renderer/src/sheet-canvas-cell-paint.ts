@@ -16,9 +16,17 @@ import {
   getTextWidth,
   type FontVerticalMetrics,
 } from "./sheet-canvas-text";
+import {
+  getConditionalFormatIconViewModel,
+  type ConditionalFormatIconPrimitive,
+} from "./conditional-format-icon";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
+const LEADING_GRID_SIDES = [
+  "top",
+  "left",
+] as const;
 
 export interface SheetCanvasCellPaintCaches {
   fontMetrics: Map<string, FontVerticalMetrics>;
@@ -85,6 +93,93 @@ export function drawCellDataBar(
   }
 }
 
+export function getCanvasCellIconSlotWidth(cell: CanvasCell): number {
+  return cell.iconSet ? Math.min(20, Math.max(14, cell.rect.height - 2)) : 0;
+}
+
+export function drawCellIconSet(
+  ctx: GridCanvasContext2D,
+  cell: CanvasCell,
+  scrollLeft: number,
+  scrollTop: number,
+) {
+  if (!cell.iconSet) return;
+  const viewModel = getConditionalFormatIconViewModel(cell.iconSet);
+  const size = Math.min(14, Math.max(10, cell.rect.height - 6));
+  const left = cell.rect.left - scrollLeft + 3;
+  const top = cell.rect.top - scrollTop + ((cell.rect.height - size) / 2);
+  const scale = size / viewModel.viewBoxSize;
+
+  ctx.save();
+  for (const primitive of viewModel.primitives) {
+    drawConditionalFormatIconPrimitive(ctx, primitive, left, top, scale);
+  }
+  ctx.restore();
+}
+
+function drawConditionalFormatIconPrimitive(
+  ctx: GridCanvasContext2D,
+  primitive: ConditionalFormatIconPrimitive,
+  left: number,
+  top: number,
+  scale: number,
+) {
+  const x = (value: number) => left + (value * scale);
+  const y = (value: number) => top + (value * scale);
+
+  ctx.beginPath();
+  if (primitive.kind === "polygon") {
+    ctx.moveTo(x(primitive.points[0]![0]), y(primitive.points[0]![1]));
+    for (const [pointX, pointY] of primitive.points.slice(1)) {
+      ctx.lineTo(x(pointX), y(pointY));
+    }
+  } else if (primitive.kind === "circle") {
+    ctx.arc(
+      x(primitive.centerX),
+      y(primitive.centerY),
+      primitive.radius * scale,
+      0,
+      Math.PI * 2,
+    );
+  } else {
+    drawRoundedRectPath(ctx, {
+      height: primitive.height * scale,
+      radius: primitive.cornerRadius * scale,
+      width: primitive.width * scale,
+      x: x(primitive.x),
+      y: y(primitive.y),
+    });
+  }
+  ctx.closePath();
+
+  ctx.fillStyle = primitive.fill;
+  ctx.fill();
+  if (primitive.stroke && primitive.strokeWidth) {
+    ctx.strokeStyle = primitive.stroke;
+    ctx.lineWidth = primitive.strokeWidth * scale;
+    ctx.stroke();
+  }
+}
+
+function drawRoundedRectPath(
+  ctx: GridCanvasContext2D,
+  rect: { height: number; radius: number; width: number; x: number; y: number },
+) {
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  const radius = Math.min(rect.radius, rect.width / 2, rect.height / 2);
+
+  ctx.moveTo(rect.x + radius, rect.y);
+  ctx.lineTo(right - radius, rect.y);
+  ctx.quadraticCurveTo(right, rect.y, right, rect.y + radius);
+  ctx.lineTo(right, bottom - radius);
+  ctx.quadraticCurveTo(right, bottom, right - radius, bottom);
+  ctx.lineTo(rect.x + radius, bottom);
+  ctx.quadraticCurveTo(rect.x, bottom, rect.x, bottom - radius);
+  ctx.lineTo(rect.x, rect.y + radius);
+  ctx.quadraticCurveTo(rect.x, rect.y, rect.x + radius, rect.y);
+}
+
 export function drawCellGrid(
   ctx: GridCanvasContext2D,
   layout: GridLayoutMetrics,
@@ -119,6 +214,58 @@ export function drawCellGrid(
   }
 }
 
+export function drawCellLeadingGrid(
+  ctx: GridCanvasContext2D,
+  layout: GridLayoutMetrics,
+  cell: CanvasCell,
+  scrollLeft: number,
+  scrollTop: number,
+  pixelRatio: number,
+) {
+  ctx.fillStyle = GRID_STROKE_COLOR;
+
+  for (const side of LEADING_GRID_SIDES) {
+    const rect = getBoundsSideLayoutRect(layout, cell.bounds, side, GRID_STROKE_WIDTH);
+    if (!rect) continue;
+
+    const axis = side === "top" ? "horizontal" : "vertical";
+    const snapped = snapThinStrokeRect(
+      coverGridSeamStrokeRect(rect, axis, pixelRatio),
+      axis,
+      pixelRatio,
+    );
+    const clipped = intersectRects(snapped, cell.rect);
+    if (!clipped) continue;
+
+    ctx.fillRect(
+      clipped.left - scrollLeft,
+      clipped.top - scrollTop,
+      clipped.width,
+      clipped.height,
+    );
+  }
+}
+
+function intersectRects(
+  left: CanvasCell["rect"],
+  right: CanvasCell["rect"],
+): CanvasCell["rect"] | null {
+  const intersectionLeft = Math.max(left.left, right.left);
+  const intersectionTop = Math.max(left.top, right.top);
+  const intersectionRight = Math.min(left.left + left.width, right.left + right.width);
+  const intersectionBottom = Math.min(left.top + left.height, right.top + right.height);
+  if (intersectionRight <= intersectionLeft || intersectionBottom <= intersectionTop) {
+    return null;
+  }
+
+  return {
+    height: intersectionBottom - intersectionTop,
+    left: intersectionLeft,
+    top: intersectionTop,
+    width: intersectionRight - intersectionLeft,
+  };
+}
+
 export function drawCellText(
   ctx: GridCanvasContext2D,
   cache: Map<string, string[]>,
@@ -135,15 +282,18 @@ export function drawCellText(
   const indentWidth = cell.textAlign === "left"
     ? (cell.indentLevel ?? 0) * SHEET_CELL_INDENT_WIDTH
     : 0;
+  const iconSlotWidth = getCanvasCellIconSlotWidth(cell);
   const maxTextWidth = Math.max(
     0,
-    cell.rect.width - (SHEET_CELL_PADDING_X * 2) - indentWidth,
+    cell.rect.width - (SHEET_CELL_PADDING_X * 2) - indentWidth - iconSlotWidth,
   );
-  const clipLeft = cell.textClipRect.left - scrollLeft;
+  const unclippedLeft = cell.textClipRect.left - scrollLeft;
+  const clipLeft = Math.max(unclippedLeft, left + iconSlotWidth);
+  const clipRight = cell.textClipRect.left - scrollLeft + cell.textClipRect.width;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(clipLeft, top, cell.textClipRect.width, cell.rect.height);
+  ctx.rect(clipLeft, top, Math.max(0, clipRight - clipLeft), cell.rect.height);
   ctx.clip();
 
   ctx.font = cell.font;
@@ -181,6 +331,7 @@ export function drawCellText(
       left,
       cell.rect.width,
       indentWidth,
+      iconSlotWidth,
     );
 
     ctx.textAlign = textAlign;
@@ -261,10 +412,11 @@ function getTextLineAnchorX(
   left: number,
   width: number,
   indentWidth: number,
+  iconSlotWidth: number,
 ) {
-  if (textAlign === "center") return left + (width / 2);
+  if (textAlign === "center") return left + iconSlotWidth + ((width - iconSlotWidth) / 2);
   if (textAlign === "right") return left + width - SHEET_CELL_PADDING_X;
-  return left + SHEET_CELL_PADDING_X + indentWidth;
+  return left + SHEET_CELL_PADDING_X + indentWidth + iconSlotWidth;
 }
 
 function getPaintTextAlign(

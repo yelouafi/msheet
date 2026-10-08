@@ -76,8 +76,14 @@ export function cloneSheetObject(object: SheetObject): SheetObject {
           pivotTableIds: [...object.slicer.pivotTableIds],
           ...(object.slicer.selectedMemberKeys
             ? { selectedMemberKeys: [...object.slicer.selectedMemberKeys] }
-            : {}),
+          : {}),
         },
+      };
+    case "image":
+      return {
+        ...object,
+        anchor: cloneSheetObjectAnchor(object.anchor),
+        image: { ...object.image },
       };
   }
 }

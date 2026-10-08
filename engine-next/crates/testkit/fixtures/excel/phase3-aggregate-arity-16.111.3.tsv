@@ -1,0 +1,10 @@
+# Focused real-Excel UI witness; not an engine-generated oracle.
+# observed_at=2026-08-31
+# application=Microsoft Excel 16.111.3 (26080215), License Not Activated
+# probe_input=two disposable OOXML workbooks with identical structure and forced full calculation
+# zero_case=COUNT(), COUNTA(), MIN(), MAX(), AVERAGE()
+# control_case=COUNT(1), COUNTA(1), MIN(1), MAX(1), AVERAGE(1)
+# caveat=the zero-argument workbook was tested as one combined case; the 1-to-255 arity is also sourced from audited Microsoft Support syntax
+case_id	formulas	excel_observation	result_status
+aggregate-zero-group	=COUNT(); =COUNTA(); =MIN(); =MAX(); =AVERAGE()	Excel required recovery before opening	rejected
+aggregate-one-control	=COUNT(1); =COUNTA(1); =MIN(1); =MAX(1); =AVERAGE(1)	Opened without repair; all formulas retained; all results displayed 1	control_match

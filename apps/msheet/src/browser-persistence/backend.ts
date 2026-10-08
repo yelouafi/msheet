@@ -12,17 +12,19 @@ const AUTOSAVE_KEY = "autosave";
 export class IndexedDbPersistenceBackend implements BrowserPersistenceBackend {
   private databasePromise: Promise<IDBDatabase> | null = null;
 
-  constructor(private readonly factory: IDBFactory) {}
+  constructor(private readonly factory: IDBFactory, private readonly key = AUTOSAVE_KEY) {}
 
   async load(): Promise<string | null> {
     const database = await this.getDatabase();
     return await new Promise<string | null>((resolve, reject) => {
       const transaction = database.transaction(OBJECT_STORE_NAME, "readonly");
-      const request = transaction.objectStore(OBJECT_STORE_NAME).get(AUTOSAVE_KEY);
+      const request = transaction.objectStore(OBJECT_STORE_NAME).get(this.key);
       request.onerror = () => reject(request.error ?? new Error("IndexedDB read failed."));
-      request.onsuccess = () => resolve(
-        typeof request.result === "string" ? request.result : null,
-      );
+      request.onsuccess = () => {
+        if (request.result === undefined) resolve(null);
+        else if (typeof request.result === "string") resolve(request.result);
+        else reject(new Error("The saved workbook record is not serialized text."));
+      };
     });
   }
 
@@ -37,12 +39,13 @@ export class IndexedDbPersistenceBackend implements BrowserPersistenceBackend {
         transaction.error ?? new Error("IndexedDB write failed."),
       );
       transaction.oncomplete = () => resolve();
-      transaction.objectStore(OBJECT_STORE_NAME).put(serializedState, AUTOSAVE_KEY);
+      transaction.objectStore(OBJECT_STORE_NAME).put(serializedState, this.key);
     });
   }
 
   private getDatabase(): Promise<IDBDatabase> {
-    this.databasePromise ??= new Promise<IDBDatabase>((resolve, reject) => {
+    if (this.databasePromise) return this.databasePromise;
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const request = this.factory.open(DATABASE_NAME, DATABASE_VERSION);
       request.onerror = () => reject(
         request.error ?? new Error("Unable to open the workbook database."),
@@ -53,11 +56,21 @@ export class IndexedDbPersistenceBackend implements BrowserPersistenceBackend {
         }
       };
       request.onsuccess = () => {
-        request.result.onversionchange = () => request.result.close();
-        resolve(request.result);
+        const database = request.result;
+        const forget = () => {
+          // A late event from a closed connection must not evict its replacement.
+          if (this.databasePromise === opening) this.databasePromise = null;
+        };
+        database.onversionchange = () => {forget(); database.close();};
+        database.onclose = forget;
+        resolve(database);
       };
     });
-    return this.databasePromise;
+    this.databasePromise = opening;
+    // Keep this attempt shared, but allow a later operation to retry an open
+    // failure. Do not retry transactions automatically or report them as saved.
+    void opening.catch(() => {if (this.databasePromise === opening) this.databasePromise = null;});
+    return opening;
   }
 }
 

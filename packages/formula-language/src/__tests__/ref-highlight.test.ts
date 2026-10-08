@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CellCoord } from "@msheet/core/types";
 import { extractFormulaRefs } from "../ref-highlight";
+import { createFormulaFunctionRegistry } from "../function-registry";
+import { FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 
 function cellsForRange(start: CellCoord, end: CellCoord = start): CellCoord[] {
   const cells: CellCoord[] = [];
@@ -40,6 +42,54 @@ function extract(formula: string) {
 }
 
 describe("extractFormulaRefs", () => {
+  it("keeps named areas separate while sharing the source occurrence color", () => {
+    const areas = [
+      {sheet: "Input", cells: [{row: 0, col: 0}, {row: 2, col: 0}]},
+      {sheet: "Input", cells: [{row: 9, col: 3}]},
+      {sheet: "Other", cells: [{row: 4, col: 1}]},
+      {sheet: "Empty", cells: []},
+    ];
+    for (const formula of ["SUM(Sales)+B2", "SUM(Sales,B2,"]) {
+      const refs = extractFormulaRefs(formula, {resolveDefinedName: name => name === "Sales" ? areas : null});
+      expect(refs.map(ref => ref.label)).toEqual(["Sales", "Sales", "Sales", "B2"]);
+      expect(refs.slice(0, 3).map(ref => ({sheet: ref.sheet, cells: ref.cells}))).toEqual(areas.slice(0, 3));
+      expect(new Set(refs.slice(0, 3).map(ref => ref.color)).size).toBe(1);
+      expect(refs[3].color).not.toBe(refs[0].color);
+      refs[0].cells[0].row = 99;
+      expect(areas[0].cells[0].row).toBe(0);
+    }
+  });
+
+  it("supports multiple structured-reference areas in complete and incomplete formulas", () => {
+    const areas = [
+      {sheet: "Input", cells: [{row: 1, col: 0}]},
+      {sheet: "Input", cells: [{row: 1, col: 2}]},
+    ];
+    for (const formula of ["SUM(Data[Amount])+A1", "SUM(Data[Amount],A1,"]) {
+      const refs = extractFormulaRefs(formula, {resolveStructuredReference: () => areas});
+      expect(refs.map(ref => ref.label)).toEqual(["Data[Amount]", "Data[Amount]", "A1"]);
+      expect(refs[0]).toMatchObject({start: 4, end: 16, ...areas[0]});
+      expect(refs[1]).toMatchObject({start: 4, end: 16, ...areas[1], color: refs[0].color});
+      expect(refs[2].color).not.toBe(refs[0].color);
+    }
+  });
+
+  it("uses the supplied function registry to distinguish lambda bindings from defined names", () => {
+    const emptyRegistry = createFormulaFunctionRegistry([], { includeDefaultPacks: false });
+    const fullRegistry = createFormulaFunctionRegistry(FULL_PRESET_FORMULA_FUNCTION_PACKS, {
+      includeDefaultPacks: false,
+    });
+    const resolveDefinedName = (name: string) => name === "Sales"
+      ? { cells: [{ row: 0, col: 0 }], sheet: "Input" }
+      : undefined;
+    expect(extractFormulaRefs("LAMBDA(Sales,Sales)", {
+      functionRegistry: emptyRegistry, resolveDefinedName,
+    }).map((ref) => ref.label)).toEqual(["Sales", "Sales"]);
+    expect(extractFormulaRefs("LAMBDA(Sales,Sales)", {
+      functionRegistry: fullRegistry, resolveDefinedName,
+    })).toEqual([]);
+  });
+
   it("resolves workbook-scoped named cells into highlightable refs", () => {
     const refs = extract("Revenue*2");
 
@@ -112,4 +162,18 @@ describe("extractFormulaRefs", () => {
       ],
     });
   });
+});
+
+it("represents worksheet-sized ranges by corners in complete and incomplete formulas", () => {
+  for (const formula of ["SUM(A1:XFD1048576)", "SUM(A1:XFD1048576,"] ) {
+    const refs = extractFormulaRefs(formula, {compactRanges: true});
+    expect(refs).toHaveLength(1);
+    expect(refs[0].label).toBe("A1:XFD1048576");
+    expect(refs[0].cells).toEqual([{row: 0, col: 0}, {row: 1048575, col: 16383}]);
+  }
+  expect(extractFormulaRefs("'Other Sheet'!B2:A1+", {compactRanges: true})[0]).toMatchObject({
+    sheet: "Other Sheet", cells: [{row: 0, col: 0}, {row: 1, col: 1}],
+  });
+  expect(extractFormulaRefs("A1:A1", {compactRanges: true})[0].cells).toEqual([{row: 0, col: 0}]);
+  expect(extractFormulaRefs("A1:B2")[0].cells).toHaveLength(4);
 });

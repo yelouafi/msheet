@@ -1,0 +1,212 @@
+{
+  "source": "packages/renderer/src/__tests__/grid-runtime.test.ts",
+  "sourceSha256": "a5ec958ef636d4a59f17cc5ffbfca7b342b718eaebb5f8c33fa7e31e9c7e80c7",
+  "capturedBeforeIncrement": 624,
+  "cases": [
+    {
+      "title": "tracks host handles and updates the renderer runtime model",
+      "line": 70,
+      "bodySha256": "f1265afcef157d0572ad2a5ae96f477b6146436eb30322d6581a1502a612e35f"
+    },
+    {
+      "title": "uses the synced window scrollbar model when updating the renderer model",
+      "line": 109,
+      "bodySha256": "0b66996abf9dfafad4a155821c3d798749816a676a31775b90ca2d4f88257d60"
+    },
+    {
+      "title": "creates the default point host from the mounted root and renderer viewport",
+      "line": 144,
+      "bodySha256": "6f0e328c0e8490bbc0f21cb45d56eac96c98aebc9956adf6e492749cec7b6321"
+    },
+    {
+      "title": "derives the renderer model from session and runtime window state",
+      "line": 174,
+      "bodySha256": "5f12c342d524bd1a067b1eb3620a6cb7511ee90963dc9ddc13d903d63eedd82e"
+    },
+    {
+      "title": "restores split-pane active lane and scroll positions per worksheet",
+      "line": 249,
+      "bodySha256": "99b3c9e93bf19232b295640d63f3555ec32e34c620ac4d8e5eb0f51d111fc588"
+    },
+    {
+      "title": "refreshes session-derived renderer models from session invalidation",
+      "line": 341,
+      "bodySha256": "58daead4e0b5ef8993653da346387dbf5db61046898175d80e1b49ed4a2efd6f"
+    },
+    {
+      "title": "recomputes automatic row heights only when the document changes",
+      "line": 440,
+      "bodySha256": "80b9a198a801ff43230475ed06c567b4c3add02ab7b7a426e25fd4c5f96130af"
+    },
+    {
+      "title": "coalesces arrow-key session refreshes to the interaction frame",
+      "line": 515,
+      "bodySha256": "2eecb3145b0a2cb18410a1b000a9dd571f292985daa6facdd3785847f9f2a84a"
+    },
+    {
+      "title": "detaches old session invalidation when rebinding or disposing",
+      "line": 614,
+      "bodySha256": "3c6ae2b80c38848acfee131482f7b0e209e31239106c60f77f3e6cfceefc9029"
+    },
+    {
+      "title": "publishes sheet overlay model updates",
+      "line": 649,
+      "bodySha256": "d746b7ddcf9be621d78e63b80fa0ed0e7ae16440fdcc6f460f784394c3eb1ec9"
+    },
+    {
+      "title": "owns context menu state and publishes it through the renderer model",
+      "line": 702,
+      "bodySha256": "b666feb3e6e22c440de9a4db67eb5046486d4a09b48552706ff8d0f1c2cf7d05"
+    },
+    {
+      "title": "schedules runtime-owned paints",
+      "line": 780,
+      "bodySha256": "c89887d9217442c4c6ac85d93852de11c37ef0a94bf762cc72d5bbb77304c652"
+    },
+    {
+      "title": "owns table resize preview and refreshes the renderer model",
+      "line": 829,
+      "bodySha256": "60fb81ef3ebcfb262a03440708d53599cbe8a25aa1031393e0f98c75b8577e73"
+    },
+    {
+      "title": "owns fill preview and refreshes the renderer model",
+      "line": 870,
+      "bodySha256": "0c36e85dd4dcc2ccb8d8473851c4a46d224bc730c96e3e45f5f0ddae4e7cead6"
+    },
+    {
+      "title": "owns scrollbar overlay visibility timing",
+      "line": 904,
+      "bodySha256": "9905174588962d25d9d6c246a2e2a1b8b5b1d07060e7f572cc9a335d8ce666e0"
+    },
+    {
+      "title": "scrolls the active cell into view through the runtime",
+      "line": 950,
+      "bodySha256": "8e5dd3e5703537c3b1cff7eb35374dd69106cfcd8dde143a2dd2e2a999fdd41c"
+    },
+    {
+      "title": "scrolls the session active cell into view through the runtime",
+      "line": 1008,
+      "bodySha256": "1074c66621043ce8f2fc5be7f1640898337436ebc42297a32e0c24eeb1b0676f"
+    },
+    {
+      "title": "follows the selection focus while shift navigation keeps the active cell anchored",
+      "line": 1064,
+      "bodySha256": "f23999478f376237c7dd0eedeabff42965e52195a9e6e0b5d2b62f4d4ba06152"
+    },
+    {
+      "title": "does not scroll the active cell into view from a zero-sized measurement",
+      "line": 1175,
+      "bodySha256": "20ed00efa637b45d6d0cd95f7e36a8ec7b57ea25e1d9a7761a7911b488c00959"
+    },
+    {
+      "title": "binds canvas surface events and cursor through the runtime",
+      "line": 1214,
+      "bodySha256": "26034f33a813753a5680e0eec9a3cf89b12e3c54cf4718f214571d229adc0eaf"
+    },
+    {
+      "title": "binds root and global interaction events through the runtime",
+      "line": 1267,
+      "bodySha256": "cd936cc979f3ce37f6b0f08cefb83ea0b32e31bee4a15f7d941358328eb87c39"
+    },
+    {
+      "title": "binds root scroll and scrollbar events through the runtime",
+      "line": 1364,
+      "bodySha256": "560b219addb1807204e614ab508caf58d303ff17e82c17cb819b50c74e3d5ca1"
+    },
+    {
+      "title": "binds root keyboard and clipboard events through the runtime",
+      "line": 1424,
+      "bodySha256": "789a6f59d541d5e33f4e1f92c2174343cc2edeed53457440ada3b5b4b06509e3"
+    },
+    {
+      "title": "creates root keyboard and clipboard handlers from the renderer session",
+      "line": 1490,
+      "bodySha256": "bce1714a8ad99d78851ca08028323dbe8cbe0c44c896dfd0f6e384c54e6def70"
+    },
+    {
+      "title": "measures viewport size and binds resize through the window controller",
+      "line": 1604,
+      "bodySha256": "26cc2d2805cb597e4324cd40829a791b52491a6ce36106e6f7d37d543db3c3e5"
+    },
+    {
+      "title": "syncs host state through the runtime",
+      "line": 1693,
+      "bodySha256": "1fe7e2be427762f70818bbd0f16f38a4d83d0d45884f60e390f993166eee5c2a"
+    },
+    {
+      "title": "creates and syncs the interaction system from the runtime renderer model",
+      "line": 1805,
+      "bodySha256": "9b6573da71b39ae7f794e06f65b42c0c7fe01deac7cc813310ad57b2993c6989"
+    },
+    {
+      "title": "assembles and syncs the interaction system from host actions",
+      "line": 1875,
+      "bodySha256": "3df26290e5439aa1eaf247e3c0d9928f0ca6b900eb0509e01f874d0eab3dcb1c"
+    },
+    {
+      "title": "owns body overlay cursor updates through runtime handlers",
+      "line": 1945,
+      "bodySha256": "aaeb5c1e968907ee501b29b03b8b6bb954345c80745abfc77d9e6db64b2d0d0b"
+    },
+    {
+      "title": "owns autofill drag preview and commit through runtime handlers",
+      "line": 1976,
+      "bodySha256": "b6588a79f168ec4a299fba44302e4d47640fe0f4b8b617af96fb1d5ab3effda6"
+    },
+    {
+      "title": "owns table resize drag preview and commit through runtime handlers",
+      "line": 2056,
+      "bodySha256": "137c1dd041b212c83fe47bc278a975ebfdb35084c763dad208fcc4315713dfda"
+    },
+    {
+      "title": "owns body double click and context menu target derivation through runtime handlers",
+      "line": 2136,
+      "bodySha256": "88668408425f1f9c2c6df411a1824912ffc9df25a24d4d29bba15c58b73c8200"
+    },
+    {
+      "title": "suppresses body double clicks on runtime-owned table selection hits",
+      "line": 2210,
+      "bodySha256": "21a741c2a974d98f68db79df0ff5313884fc2a209e31f0f7f6c6a2ce784dd274"
+    },
+    {
+      "title": "owns table selection cursor and pointer down handling through runtime handlers",
+      "line": 2246,
+      "bodySha256": "ceacc5048adae17ac7dc5ceeed1e206c708e9a07f9439bb0296a799735e9ce8b"
+    },
+    {
+      "title": "owns cell pointer drag lifecycle through runtime handlers",
+      "line": 2309,
+      "bodySha256": "8535054facc3457e3aefacc5f0667c8f49334484126e2c809e362d1c2d788fd3"
+    },
+    {
+      "title": "coalesces cell pointer invalidations to the interaction frame",
+      "line": 2390,
+      "bodySha256": "912ddcf7e3da5541e4b800920ad01967a4a83a106593171f0fd9242dbd967af2"
+    },
+    {
+      "title": "restores editor focus from renderer-owned formula reference drags",
+      "line": 2475,
+      "bodySha256": "968c6a9e2d63ad4e4b32a7203873946776d60e1602f602d5c5c9ea445b4e2d80"
+    },
+    {
+      "title": "owns header cursor and selection drag through runtime handlers",
+      "line": 2544,
+      "bodySha256": "9d1189b4c7fd4b123de2a54232f46d7e2b2f4dbd3b524e6d84ba698f27ab421e"
+    },
+    {
+      "title": "owns header resize drag preview and publishes it through sheet overlays",
+      "line": 2628,
+      "bodySha256": "456a418f437f2870a2a2acb9f515ba1dd5e78b0b18e8ebd70a1fd494fd90fb5f"
+    },
+    {
+      "title": "owns header autofit measurement and commits through session",
+      "line": 2750,
+      "bodySha256": "099c15037b9f3753414f39d4ab16edfd64c8022cedcfc2b10d791aa68388d32d"
+    },
+    {
+      "title": "clears handles on dispose and rejects further updates",
+      "line": 2807,
+      "bodySha256": "00f12128111c2b06494f4db06827a8f433fae3c73ac9b036efdb52b65a8e3fea"
+    }
+  ]
+}

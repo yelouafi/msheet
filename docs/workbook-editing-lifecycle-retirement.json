@@ -1,0 +1,24 @@
+{
+  "increment": 766,
+  "removedTests": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "describe(\"SpreadsheetSession editing lifecycle\", () => {\n  let engine: SpreadsheetEngine;\n  let session: SpreadsheetSession;\n\n  beforeEach(() => {\n    ({ engine, session } = createHarness());\n  });\n\n  it(\"starts editing when text is inserted into the active cell\", () => {\n    session.editor.insertText(\"5\");\n    session.editor.insertText(\"0\");\n\n    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });\n    expect(session.getState().editValue).toBe(\"50\");\n    expect(session.getState()).toMatchObject({\n      editorSelectionStart: 2,\n      editorSelectionEnd: 2,\n    });\n\n    session.editor.commitEdit();\n    expect(cellValue(engine, session, 0, 0)).toBe(50);\n  });\n\n  it(\"replaces the selected editor range when inserting text\", () => {\n    session.editor.startEditing(\"=SUM()\");\n    session.editor.setEditorSelection(5, 5);\n    session.editor.insertText(\"A1\");\n\n    expect(session.getState().editValue).toBe(\"=SUM(A1)\");\n    expect(session.getState()).toMatchObject({\n      editorSelectionStart: 7,\n      editorSelectionEnd: 7,\n    });\n  });\n\n  it(\"commits multiline text as a literal string value\", () => {\n    session.editor.startEditing(\"hello\");\n    session.editor.insertText(\"\\nworld\");\n\n    expect(session.getState().editValue).toBe(\"hello\\nworld\");\n    expect(session.getState()).toMatchObject({\n      editorSelectionStart: 11,\n      editorSelectionEnd: 11,\n    });\n\n    session.editor.commitEdit();\n\n    const cell = engine.getCellData(activeSheetId(session), 0, 0);\n    expect(cell?.input).toBe(\"hello\\nworld\");\n    expect(unwrapCellValue(cell?.value ?? null)).toBe(\"hello\\nworld\");\n  });\n\n  it(\"finishes active formula ref insertion before accepting more typed text\", () => {\n    session.editor.startEditing(\"=\");\n    session.editor.insertFormulaRef({ row: 0, col: 0 });\n    expect(session.getState().formulaRefAnchor).toEqual({ row: 0, col: 0 });\n\n    session.editor.insertText(\"+\");\n    expect(session.getState().formulaRefAnchor).toBeNull();\n    expect(session.getState().editValue).toBe(\"=A1+\");\n    expect(session.getState()).toMatchObject({\n      editorSelectionStart: 4,\n      editorSelectionEnd: 4,\n    });\n  });\n\n  it(\"resets logical editor selection when editing is cancelled\", () => {\n    session.editor.startEditing(\"hello\");\n    session.editor.setEditorSelection(1, 4);\n\n    session.editor.cancelEdit();\n\n    expect(session.getState().editingCell).toBeNull();\n    expect(session.getState()).toMatchObject({\n      editorSelectionStart: 0,\n      editorSelectionEnd: 0,\n    });\n  });\n\n\n});\n\n",
+      "sha256": "3f17ea367c2bef16df98b0d549ee1a6e64cebf8b0e801a848e9351c6927204f5"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"replaces the selected editor range when inserting text\", () => {\n    session.editor.startEditing(\"=SUM()\");\n    session.editor.setEditorSelection(5, 5);\n    session.editor.insertText(\"A1\");\n\n    expect(session.getState()).toMatchObject({\n      editValue: \"=SUM(A1)\",\n      editorSelectionStart: 7,\n      editorSelectionEnd: 7,\n    });\n  });\n\n",
+      "sha256": "ea464eb9ab53e2f931cc44a1d2e9ffff21d34dfabd2314833163ed2627ac2451"
+    }
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-editing-lifecycle-retirement.test.ts",
+  "existingCoverage": "packages/session/src/__tests__/workbook-editor-command-retirement.test.ts retains numeric 50 from successive typed input",
+  "coverage": [
+    "Caret insertion and nonempty selection replacement, immutable captured draft",
+    "Multiline literal commit and exact document undo/redo",
+    "Typing finishes active formula reference picking",
+    "Cancel clears draft and selection; reopening starts fresh without workbook/history changes"
+  ],
+  "migration": "Current session begins editing explicitly before insertEditText; cancellation removes the whole nullable draft instead of resetting legacy top-level caret fields. Six legacy cases are replaced by four current cases plus existing typed-text coverage."
+}

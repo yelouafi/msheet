@@ -8,11 +8,11 @@ import {
 } from "./spreadsheet-ui-session";
 import { ConditionalFormatRegularStylePreview } from "./conditional-format-regular-style-preview";
 import { ConditionalFormatRegularStyleToolbar } from "./conditional-format-regular-style-toolbar";
-import { useUiStrings } from "./ui-i18n";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 interface ConditionalFormatRegularStyleFieldsProps {
   currencySymbol: string;
-  customColors: string[];
+  customColors: readonly string[];
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: string;
   displayFormat: string | undefined;
@@ -83,7 +83,7 @@ export function ConditionalFormatRegularStyleFields({
   toggleHorizontalAlign,
   toggleVerticalAlign,
 }: ConditionalFormatRegularStyleFieldsProps) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
   const previewDisplay = displayFormat
     ? formatDisplayFormatPreview(
         getPreviewCellForDisplayFormat(

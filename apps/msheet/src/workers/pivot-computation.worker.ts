@@ -3,7 +3,7 @@ import {
   type PivotComputationTransportDatasetCache,
   type PivotComputationTransportRequest,
   type PivotComputationTransportResponse,
-} from "@msheet/workbook";
+} from "@msheet/pivot";
 
 interface PivotComputationWorkerRequest {
   evictDatasetIds?: readonly string[];

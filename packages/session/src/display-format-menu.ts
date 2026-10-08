@@ -1,3 +1,5 @@
+import type {WorkbookDocument} from "@msheet/workbook-runtime";
+import type { DeepReadonly } from "@msheet/core/readonly";
 import type { CellData } from "@msheet/core/types";
 import {
   buildCurrencyDisplayFormat,
@@ -12,19 +14,18 @@ import {
   stepDisplayFormatFractionDigits,
 } from "@msheet/formula/display-format";
 import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
-import type { SpreadsheetSettings } from "@msheet/workbook";
-import {
-  resolveCurrencySymbol,
-  resolveDefaultCurrencySymbol,
-} from "@msheet/workbook";
+
+import {resolveCurrencySymbol, resolveDefaultCurrencySymbol} from "@msheet/core/locale-settings";
 import {
   buildDateSerial,
   buildTimeSerial,
+  type DateOrderPreference,
   resolveTemporalLocale,
 } from "@msheet/core/temporal";
 import {
   resolveFormulaLocale,
   type SupportedFormulaLocale,
+  type FormulaLanguageSetting,
 } from "@msheet/formula/formula-locale";
 import { formatCellDisplay } from "./cell-display";
 
@@ -50,6 +51,9 @@ export type DisplayFormatMenuOption = {
   previewKind?: "number" | "percent" | "date" | "time" | "date-time" | "duration";
   kind?: "preset" | "custom";
 };
+
+/** Formatting and input preferences exposed by the current workbook contract. */
+export type SpreadsheetSettings = Omit<WorkbookDocument["settings"], "workbookName">;
 
 export interface SpreadsheetSettingsPreview {
   resolvedFunctionLanguage: SupportedFormulaLocale;
@@ -95,7 +99,7 @@ export const DISPLAY_FORMAT_PERCENT_VALUE = DISPLAY_FORMAT_PERCENT;
 
 function getDateDisplayFormat(
   locale: string | undefined,
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  dateOrderPreference: DateOrderPreference,
 ): string {
   const localeInfo = resolveTemporalLocale(locale);
   const separator = localeInfo.dateSeparator || "/";
@@ -120,7 +124,7 @@ function getTimeDisplayFormat(locale: string | undefined): string {
 
 function getDateTimeDisplayFormat(
   locale: string | undefined,
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  dateOrderPreference: DateOrderPreference,
 ): string {
   return `${getDateDisplayFormat(locale, dateOrderPreference)} ${getTimeDisplayFormat(locale)}`;
 }
@@ -145,10 +149,13 @@ export function stepDisplayFormatDecimalPlaces(
 }
 
 export function getSpreadsheetSettingsPreview(
-  settings: Pick<
-    SpreadsheetSettings,
-    "locale" | "functionLanguage" | "dateOrderPreference" | "decimalSeparator" | "thousandsSeparator"
-  >,
+  settings: {
+    readonly locale: string;
+    readonly functionLanguage: FormulaLanguageSetting;
+    readonly dateOrderPreference: DateOrderPreference;
+    readonly decimalSeparator: string;
+    readonly thousandsSeparator: string;
+  },
 ): SpreadsheetSettingsPreview {
   const resolvedFunctionLanguage = resolveFormulaLocale({
     locale: settings.locale,
@@ -174,7 +181,7 @@ export function getSpreadsheetSettingsPreview(
 export function getBuiltinDisplayFormatValues(
   currencySymbol: string,
   locale: string | undefined,
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  dateOrderPreference: DateOrderPreference,
 ): Set<string> {
   return new Set([
     DISPLAY_FORMAT_PLAIN_TEXT,
@@ -201,7 +208,7 @@ export function getDisplayFormatMenuSections({
 }: {
   currencySymbol: string;
   locale: string | undefined;
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
+  dateOrderPreference: DateOrderPreference;
   includeCustom?: boolean;
 }): DisplayFormatMenuOption[][] {
   const sections: DisplayFormatMenuOption[][] = [
@@ -302,13 +309,13 @@ function normalizePreviewWhitespace(
 }
 
 export function formatDisplayFormatPreview(
-  cell: CellData,
+  cell: DeepReadonly<CellData>,
   displayFormat: string,
   locale: string | undefined,
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  dateOrderPreference: DateOrderPreference,
   decimalSeparator: string,
   thousandsSeparator: string,
-  functionLanguage: SpreadsheetSettings["functionLanguage"] | undefined,
+  functionLanguage: FormulaLanguageSetting | undefined,
 ) {
   const display = formatCellDisplay(
     {
@@ -334,10 +341,10 @@ export function formatDisplayFormatPreview(
 export function getDisplayFormatPreview(
   option: DisplayFormatMenuOption,
   locale: string | undefined,
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  dateOrderPreference: DateOrderPreference,
   decimalSeparator: string,
   thousandsSeparator: string,
-  functionLanguage: SpreadsheetSettings["functionLanguage"] | undefined,
+  functionLanguage: FormulaLanguageSetting | undefined,
 ): string {
   const previewCell = getDisplayFormatPreviewCell(option.previewKind);
   if (!previewCell || !option.displayFormat) return "";
@@ -362,7 +369,7 @@ export function getDisplayFormatUiLabel(
   displayFormat: string | undefined,
   currencySymbol: string,
   locale: string | undefined,
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  dateOrderPreference: DateOrderPreference,
   t: (key: DisplayFormatLabelKey, values?: Record<string, string | number>) => string,
 ): string {
   if (isSimplePercentDisplayFormatValue(displayFormat)) {
@@ -402,7 +409,7 @@ export function isCustomDisplayFormatValue(
   value: string | undefined,
   currencySymbol: string,
   locale: string | undefined,
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  dateOrderPreference: DateOrderPreference,
 ): value is string {
   return !!value
     && !getBuiltinDisplayFormatValues(currencySymbol, locale, dateOrderPreference).has(value);
@@ -412,7 +419,7 @@ export function getPreviewCellForDisplayFormat(
   displayFormat: string,
   currencySymbol: string,
   locale: string | undefined,
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],
+  dateOrderPreference: DateOrderPreference,
 ): CellData {
   if (isSimplePercentDisplayFormatValue(displayFormat)) {
     return DISPLAY_FORMAT_PERCENT_PREVIEW_CELL;

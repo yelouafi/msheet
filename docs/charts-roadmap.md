@@ -1,6 +1,10 @@
 # Charts Roadmap
 
-Updated: 2026-07-27
+Updated: 2026-08-20
+
+Status: Core milestones 0-3 and the PivotChart path are substantially
+implemented; Bubble v1 is implemented, while the remaining advanced chart
+types, analysis features, and sparklines remain open.
 
 ## Scope
 
@@ -157,6 +161,19 @@ Domain foundation implemented:
 - Backward-compatible legacy title/visibility/color fields remain normalized and persisted.
 - The chart editor exposes the durable source choices, independent series ranges, combo/axis assignment, per-series fill, outline, line, dash, transparency, and marker settings, value-axis bounds, number formats, logarithmic scales, crossing rules, category-axis settings, legend/data-label settings, data policies, and palette presets.
 - Rendering consumes mixed column/line/area series, horizontal bar/line combinations, secondary-axis scatter overlays, dual-axis scatter series with independent numeric X and Y scales, straight scatter-series lines, per-series fill/line/marker presentation, independent primary/secondary value and category axes, explicit axis min/max/major unit, axis number formats, logarithmic scaling, explicit crossing baselines, category reversal/rotation, explicit scatter X values, positioned and overlay legends with plot-space reservation, composed and formatted data labels with per-chart positions, legend keys, percentages, and pie/doughnut callouts, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
+- The canonical XLSX codec preserves the supported per-series combinations,
+  original series order, and primary/secondary axis pairs through multiple
+  OOXML chart groups; Microsoft SDK and LibreOffice fixtures cover the same
+  matrix.
+- XLSX export regenerates formula-linked string/numeric chart caches from the
+  current worksheet snapshot; import validates those caches but keeps formula
+  references authoritative.
+- Workbook-theme-linked, system, and preset solid chart colors plus DrawingML
+  tint, shade, luminance-modulation, and luminance-offset transforms normalize
+  to durable concrete-RGB chart styles with an explicit warning.
+- DrawingML gradient fills normalize to midpoint RGB/transparency and percentage
+  patterns normalize by deterministic foreground/background blending; both
+  re-export as solid fills until native durable fill definitions are added.
 
 Deliverables:
 
@@ -199,6 +216,11 @@ Implemented:
 - Straight scatter-series lines controlled by the per-series line style.
 - Secondary value axes with independent automatic or explicit scaling.
 - Optional top secondary category axes with independent ordering and label rotation.
+- Bubble charts with independent X, Y, and size ranges, area-proportional
+  radii, live cell updates, print rendering, native persistence, and classic
+  SpreadsheetML import/export. Blank, nonnumeric, zero, and negative sizes are
+  intentionally omitted; 3D, negative-bubble, custom-scale, and width-sized
+  XLSX options normalize with compatibility warnings.
 
 Priority order:
 
@@ -207,11 +229,10 @@ Priority order:
 3. Waterfall
 4. Funnel
 5. Box and whisker
-6. Bubble
-7. Radar
-8. Stock
-9. Treemap
-10. Sunburst
+6. Radar
+7. Stock
+8. Treemap
+9. Sunburst
 
 Likely late or explicitly scoped:
 
@@ -238,7 +259,7 @@ Deliverables:
 
 ## Milestone 6: PivotChart Path
 
-Do not start here. PivotCharts should follow a pivot/data-source milestone.
+Status: durable PivotCharts and the supported native OOXML binding are complete.
 
 The PivotTable foundation and sequencing are tracked in the
 [PivotTables Roadmap](./pivot-tables-roadmap.md).
@@ -252,10 +273,19 @@ Required foundations:
 
 PivotChart deliverables:
 
-- Create chart from pivot output.
-- Preserve chart relationship to pivot source.
-- Update chart when pivot fields, filters, or refresh results change.
-- Future slicer-like controls as sheet objects.
+- [x] Create chart from pivot output.
+- [x] Preserve chart relationship to pivot source, including workbook-owned
+  `c:pivotSource` import/export for supported semantic PivotTables.
+- [x] Update chart when pivot fields, filters, or refresh results change.
+- [x] Add slicer and timeline controls as sheet objects.
+
+The OOXML writer regenerates category/value references from the current
+totals-free PivotChart projection, but those formulas are only a display
+snapshot. Import binds by PivotTable identity and ignores stale formula
+overrides. Scatter, non-contiguous, or semantically flattened PivotCharts remain
+outside the export subset and warn. Microsoft Open XML SDK validation passes;
+LibreOffice currently removes PivotCharts while retaining PivotTables on XLSX
+resave.
 
 ## Sparklines
 

@@ -1,9 +1,41 @@
-import type { CellFormat, CellFormatDataBar, Worksheet } from "./types";
+import type {
+  CellFormat,
+  CellFormatDataBar,
+  CellFormatIconSet,
+  Worksheet,
+} from "./types";
 
 export const DEFAULT_CELL_FONT_SIZE = 13;
 export const MIN_CELL_FONT_SIZE = 6;
 export const MAX_CELL_FONT_SIZE = 72;
 export const MAX_CELL_INDENT = 15;
+
+/**
+ * Canonical patch for removing every durable cell-format field.
+ *
+ * The mapped type is intentionally exhaustive: adding a field to `CellFormat`
+ * fails compilation until its clear behavior is represented here.
+ */
+export const CLEAR_CELL_FORMAT_PATCH = Object.freeze({
+  bold: undefined,
+  italic: undefined,
+  underline: undefined,
+  strikethrough: undefined,
+  fontFamily: undefined,
+  fontSize: undefined,
+  textColor: undefined,
+  bgColor: undefined,
+  align: undefined,
+  verticalAlign: undefined,
+  wrapStyle: undefined,
+  indent: undefined,
+  displayFormat: undefined,
+  displayFormatSource: undefined,
+  locked: undefined,
+  hiddenFormula: undefined,
+  dataBar: undefined,
+  iconSet: undefined,
+} satisfies Record<keyof CellFormat, void>);
 
 function setFormatValue<K extends keyof CellFormat>(
   target: CellFormat,
@@ -55,6 +87,79 @@ function normalizeDataBarFormat(
   };
 }
 
+const ICON_SET_IDS = new Set<CellFormatIconSet["iconSet"]>([
+  "3Arrows",
+  "3ArrowsGray",
+  "3TrafficLights1",
+  "3TrafficLights2",
+]);
+
+function normalizeIconSetFormat(
+  iconSet: Partial<CellFormatIconSet> | undefined,
+): CellFormatIconSet | undefined {
+  if (!iconSet || !ICON_SET_IDS.has(iconSet.iconSet as CellFormatIconSet["iconSet"])) {
+    return undefined;
+  }
+  if (iconSet.iconIndex !== 0 && iconSet.iconIndex !== 1 && iconSet.iconIndex !== 2) {
+    return undefined;
+  }
+  return {
+    iconSet: iconSet.iconSet as CellFormatIconSet["iconSet"],
+    iconIndex: iconSet.iconIndex,
+    showValue: iconSet.showValue !== false,
+  };
+}
+
+type CellFormatFieldNormalizers = {
+  [Field in keyof CellFormat]-?: (
+    format: Partial<CellFormat>,
+  ) => CellFormat[Field] | undefined;
+};
+
+/** Runtime normalization policy, exhaustive over every durable format field. */
+const CELL_FORMAT_FIELD_NORMALIZERS = {
+  bold: (format) => format.bold,
+  italic: (format) => format.italic,
+  underline: (format) => format.underline,
+  strikethrough: (format) => format.strikethrough,
+  fontFamily: (format) => normalizeFontFamily(format),
+  fontSize: (format) => normalizeCellFontSize(format.fontSize),
+  textColor: (format) => format.textColor,
+  bgColor: (format) => format.bgColor,
+  align: (format) => format.align,
+  verticalAlign: (format) => format.verticalAlign,
+  wrapStyle: (format) => format.wrapStyle,
+  indent: (format) => normalizeCellIndent(format.indent),
+  displayFormat: (format) => normalizeDisplayFormat(format),
+  displayFormatSource: (format) => normalizeDisplayFormat(format)
+    ? normalizeDisplayFormatSource(format)
+    : undefined,
+  locked: (format) => typeof format.locked === "boolean"
+    ? format.locked
+    : undefined,
+  hiddenFormula: (format) => typeof format.hiddenFormula === "boolean"
+    ? format.hiddenFormula
+    : undefined,
+  dataBar: (format) => normalizeDataBarFormat(format.dataBar),
+  iconSet: (format) => normalizeIconSetFormat(format.iconSet),
+} satisfies CellFormatFieldNormalizers;
+
+type CellFormatField = keyof typeof CELL_FORMAT_FIELD_NORMALIZERS;
+
+const CELL_FORMAT_FIELDS = Object.keys(
+  CELL_FORMAT_FIELD_NORMALIZERS,
+) as CellFormatField[];
+
+function normalizeCellFormatField<Field extends CellFormatField>(
+  field: Field,
+  format: Partial<CellFormat>,
+): CellFormat[Field] | undefined {
+  const normalize = CELL_FORMAT_FIELD_NORMALIZERS[field] as (
+    candidate: Partial<CellFormat>,
+  ) => CellFormat[Field] | undefined;
+  return normalize(format);
+}
+
 export function normalizeCellFontSize(fontSize: number | undefined): number | undefined {
   if (fontSize === undefined || !Number.isFinite(fontSize)) return undefined;
   return Math.min(MAX_CELL_FONT_SIZE, Math.max(MIN_CELL_FONT_SIZE, Math.round(fontSize)));
@@ -71,23 +176,8 @@ export function normalizeCellFormat(
   if (!format) return undefined;
 
   const normalized: CellFormat = {};
-  const displayFormat = normalizeDisplayFormat(format);
-  setFormatValue(normalized, "bold", format.bold);
-  setFormatValue(normalized, "italic", format.italic);
-  setFormatValue(normalized, "underline", format.underline);
-  setFormatValue(normalized, "strikethrough", format.strikethrough);
-  setFormatValue(normalized, "fontFamily", normalizeFontFamily(format));
-  setFormatValue(normalized, "fontSize", normalizeCellFontSize(format.fontSize));
-  setFormatValue(normalized, "textColor", format.textColor);
-  setFormatValue(normalized, "bgColor", format.bgColor);
-  setFormatValue(normalized, "align", format.align);
-  setFormatValue(normalized, "verticalAlign", format.verticalAlign);
-  setFormatValue(normalized, "wrapStyle", format.wrapStyle);
-  setFormatValue(normalized, "indent", normalizeCellIndent(format.indent));
-  setFormatValue(normalized, "displayFormat", displayFormat);
-  setFormatValue(normalized, "dataBar", normalizeDataBarFormat(format.dataBar));
-  if (displayFormat) {
-    setFormatValue(normalized, "displayFormatSource", normalizeDisplayFormatSource(format));
+  for (const field of CELL_FORMAT_FIELDS) {
+    setFormatValue(normalized, field, normalizeCellFormatField(field, format));
   }
 
   return Object.keys(normalized).length > 0 ? normalized : undefined;

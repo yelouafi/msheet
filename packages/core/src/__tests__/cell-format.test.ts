@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Worksheet } from "../types";
+import type { CellFormat, Worksheet } from "../types";
 import {
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
@@ -82,6 +82,42 @@ describe("cell format", () => {
       { displayFormat: "0.00", displayFormatSource: "auto" },
       { displayFormat: "0%" },
     )).toEqual({ displayFormat: "0%" });
+  });
+
+  it("clones every declared format field through the runtime normalizers", () => {
+    const format: Required<CellFormat> = {
+      bold: true,
+      italic: false,
+      underline: true,
+      strikethrough: false,
+      fontFamily: "Inter",
+      fontSize: 14,
+      textColor: "#112233",
+      bgColor: "#ddeeff",
+      align: "center",
+      verticalAlign: "middle",
+      wrapStyle: "wrap",
+      indent: 2,
+      displayFormat: "0.00",
+      displayFormatSource: "auto",
+      locked: false,
+      hiddenFormula: true,
+      dataBar: {
+        color: "#336699",
+        ratio: 0.75,
+        axisRatio: 0.25,
+        axisColor: "#000000",
+        direction: "positive",
+        showValue: false,
+      },
+      iconSet: { iconSet: "3Arrows", iconIndex: 2, showValue: false },
+    };
+
+    const clone = cloneCellFormat(format);
+    expect(clone).toEqual(format);
+    expect(clone).not.toBe(format);
+    expect(clone?.dataBar).not.toBe(format.dataBar);
+    expect(clone?.iconSet).not.toBe(format.iconSet);
   });
 
   it("normalizes every sheet cell format in place", () => {

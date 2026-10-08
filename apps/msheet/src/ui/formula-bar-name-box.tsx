@@ -1,95 +1,80 @@
-import { useEffect, useState } from "react";
-import type { SpreadsheetNameBoxCommitResult } from "./spreadsheet-ui-session";
+import { useEffect, useRef, useState } from "react";
+import type { WorkbookNameBoxCommitResult } from "./spreadsheet-ui-session";
 
 interface FormulaBarNameBoxProps {
-  commitNameBoxValue: (value: string) => SpreadsheetNameBoxCommitResult;
+  commitNameBoxValue: (value: string) => WorkbookNameBoxCommitResult | Promise<WorkbookNameBoxCommitResult>;
   isEditing: boolean;
   nameBoxDisplay: string;
 }
 
-export function FormulaBarNameBox({
-  commitNameBoxValue: commitNameBoxCommand,
-  isEditing,
-  nameBoxDisplay,
-}: FormulaBarNameBoxProps) {
+export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay}: FormulaBarNameBoxProps) {
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
   const [isNameBoxInvalid, setIsNameBoxInvalid] = useState(false);
   const [nameBoxValue, setNameBoxValue] = useState(nameBoxDisplay);
-
+  const inputRef = useRef<HTMLInputElement>(null), epoch = useRef(0), mounted = useRef(true), suppressBlur = useRef(false);
+  const latestDisplay = useRef(nameBoxDisplay); latestDisplay.current = nameBoxDisplay;
+  const pending = useRef<{value: string; result: Promise<WorkbookNameBoxCommitResult>} | null>(null);
+  useEffect(() => {mounted.current = true; return () => {mounted.current = false; epoch.current++;};}, []);
   useEffect(() => {
     if (isNameBoxFocused) return;
-    setNameBoxValue(nameBoxDisplay);
-    setIsNameBoxInvalid(false);
+    setNameBoxValue(nameBoxDisplay); setIsNameBoxInvalid(false);
   }, [isNameBoxFocused, nameBoxDisplay]);
 
-  const resetNameBox = () => {
-    setNameBoxValue(nameBoxDisplay);
-    setIsNameBoxInvalid(false);
+  const resetNameBox = () => {setNameBoxValue(latestDisplay.current); setIsNameBoxInvalid(false);};
+  const submit = (value: string) => {
+    if (pending.current?.value === value) return pending.current.result;
+    let result: Promise<WorkbookNameBoxCommitResult>;
+    // Invoke synchronously so session captures the selection before a blur's
+    // subsequent pointer/focus events can navigate to another cell.
+    try {result = Promise.resolve(commitNameBoxValue(value)).catch(() => ({ok: false as const, code: "invalidReference"}));}
+    catch {result = Promise.resolve({ok: false as const, code: "invalidReference"});}
+    const entry = {value, result}; pending.current = entry;
+    void result.then(() => {if (pending.current === entry) pending.current = null;});
+    return result;
   };
-
-  const commitDraftValue = (
-    nextValue: string,
-    preserveInvalidState: boolean,
-  ): boolean => {
-    const result = commitNameBoxCommand(nextValue);
+  const commitDraftValue = async (value: string, preserveInvalidState: boolean) => {
+    const id = ++epoch.current, result = await submit(value);
+    if (!mounted.current || id !== epoch.current) return;
     if (result.ok) {
       setIsNameBoxInvalid(false);
-      return true;
-    }
-
-    if (preserveInvalidState) {
+      if (preserveInvalidState && document.activeElement === inputRef.current) {
+        suppressBlur.current = true; inputRef.current?.blur();
+      }
+    } else if (preserveInvalidState) {
       setIsNameBoxInvalid(true);
-      return false;
-    }
-
-    resetNameBox();
-    return false;
+      requestAnimationFrame(() => {if (mounted.current && id === epoch.current && document.activeElement === inputRef.current) inputRef.current?.select();});
+    } else resetNameBox();
   };
 
-  return (
-    <input
-      data-testid="active-cell-label"
-      aria-label="Name box"
-      aria-invalid={isNameBoxInvalid ? "true" : undefined}
-      className={`h-7 w-[96px] self-start border-r bg-gray-50 px-2 text-center text-[13px] font-medium outline-none transition-colors ${
-        isNameBoxInvalid ? "border-red-400 text-red-700" : "border-gray-300 focus:bg-white"
-      } ${isEditing ? "cursor-default text-gray-400" : "text-gray-700"}`}
-      disabled={isEditing}
-      spellCheck={false}
-      title={isEditing ? "Finish editing before using the name box" : "Type a cell reference, range, or name"}
-      value={nameBoxValue}
-      onChange={(event) => {
-        setNameBoxValue(event.target.value);
-        setIsNameBoxInvalid(false);
-      }}
-      onFocus={(event) => {
-        setIsNameBoxFocused(true);
-        setIsNameBoxInvalid(false);
-        requestAnimationFrame(() => event.currentTarget.select());
-      }}
-      onBlur={(event) => {
-        setIsNameBoxFocused(false);
-        if (nameBoxValue !== nameBoxDisplay) {
-          commitDraftValue(event.currentTarget.value, false);
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          if (commitDraftValue(event.currentTarget.value, true)) {
-            event.currentTarget.blur();
-          } else {
-            requestAnimationFrame(() => event.currentTarget.select());
-          }
-          return;
-        }
-
-        if (event.key === "Escape") {
-          event.preventDefault();
-          resetNameBox();
-          event.currentTarget.blur();
-        }
-      }}
-    />
-  );
+  return <input
+    ref={inputRef}
+    data-testid="active-cell-label"
+    aria-label="Name box"
+    aria-invalid={isNameBoxInvalid ? "true" : undefined}
+    className={`h-7 w-[96px] self-start border-r bg-gray-50 px-2 text-center text-[13px] font-medium outline-none transition-colors ${
+      isNameBoxInvalid ? "border-red-400 text-red-700" : "border-gray-300 focus:bg-white"
+    } ${isEditing ? "cursor-default text-gray-400" : "text-gray-700"}`}
+    disabled={isEditing}
+    spellCheck={false}
+    title={isEditing ? "Finish editing before using the name box" : "Type a cell reference, range, or name"}
+    value={nameBoxValue}
+    onChange={event => {epoch.current++; setNameBoxValue(event.target.value); setIsNameBoxInvalid(false);}}
+    onFocus={event => {
+      setIsNameBoxFocused(true); setIsNameBoxInvalid(false);
+      const input = event.currentTarget;
+      requestAnimationFrame(() => {if (document.activeElement === input) input.select();});
+    }}
+    onBlur={event => {
+      setIsNameBoxFocused(false);
+      if (suppressBlur.current) {suppressBlur.current = false; return;}
+      if (event.currentTarget.value !== latestDisplay.current) void commitDraftValue(event.currentTarget.value, false);
+      else epoch.current++;
+    }}
+    onKeyDown={event => {
+      if (event.key === "Enter") {event.preventDefault(); void commitDraftValue(event.currentTarget.value, true);}
+      if (event.key === "Escape") {
+        event.preventDefault(); epoch.current++; resetNameBox(); suppressBlur.current = true; event.currentTarget.blur();
+      }
+    }}
+  />;
 }

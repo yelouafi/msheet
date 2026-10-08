@@ -1,0 +1,130 @@
+{
+  "scope": "Retired app-chrome messages only; current labels and language semantics are unchanged.",
+  "removedKeys": [
+    "pivotTable.moveDialogLabel",
+    "pivotTable.moveDescription",
+    "pivotTable.movePivotTable",
+    "pivotTable.duplicateDialogLabel",
+    "pivotTable.duplicateDescription",
+    "pivotTable.duplicatePivotTable",
+    "pivotTable.changeSourceDialogLabel",
+    "pivotTable.changeSourceDescription",
+    "pivotTable.gridSelectField",
+    "pivotTable.gridFieldMenuButton",
+    "pivotTable.gridFieldMenuTitle",
+    "pivotTable.toggleField",
+    "pivotTable.noMatchingFields",
+    "pivotTable.refreshing",
+    "slicer.chooseField",
+    "slicer.items",
+    "slicer.memberLabelOne",
+    "slicer.memberLabelMany",
+    "slicer.incompatible",
+    "slicer.updating",
+    "slicer.updateFailed",
+    "timeline.chooseField",
+    "timeline.bucketLabelOne",
+    "timeline.bucketLabelMany",
+    "pivotTable.moveField",
+    "pivotTable.moveFieldUp",
+    "pivotTable.moveFieldDown"
+  ],
+  "review": "No exact key occurrences in app/package source outside dictionaries/contract; current Pivot/slicer/timeline components reviewed. Template expressions beginning with these namespaces were conservatively matched and none could generate the removed keys. Typed contract/build and app/browser regression checks supplement this static evidence.",
+  "templateExpressionsReviewed": [
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotAxisFilterControls.tsx",
+      "template": "`pivotTable.rankFilter.${direction}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotAxisFilterControls.tsx",
+      "template": "`pivotTable.${edit.kind === \"label\" ? \"labelFilter\" : \"valueFilter\"}.${operator}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotAxisPresentationControls.tsx",
+      "template": "`pivotTable.sort.${option.kind}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotAxisPresentationControls.tsx",
+      "template": "`pivotTable.subtotal.${option.mode}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.labelFilter.${operator}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.valueFilter.${operator}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.labelFilter.${filter.label.operator}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.valueFilter.${filter.value.operator}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.rankFilter.${filter.rank.direction}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.${kind}FilterTitle`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.${kind}FilterTitle`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.rankFilter.${direction}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx",
+      "template": "`pivotTable.${kind}Filter.${operator}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotMeasureControls.tsx",
+      "template": "`pivotTable.aggregation.${option.summarizeBy}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotNumericGroupingControls.tsx",
+      "template": "`pivotTable.numericGrouping.${key}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotPresentationControls.tsx",
+      "template": "`pivotTable.grandTotals.${option.mode}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotPresentationControls.tsx",
+      "template": "`pivotTable.reportLayout.${option.layout}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotPresentationControls.tsx",
+      "template": "`pivotTable.style.${option.styleId}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotPresentationControls.tsx",
+      "template": "`pivotTable.style.${option.id}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotTablePanel.tsx",
+      "template": "`pivotTable.dateGrouping.${option.key}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookPivotValueCalculationControls.tsx",
+      "template": "`pivotTable.showValuesAs.${option.kind}`"
+    },
+    {
+      "file": "apps/msheet/src/ui/WorkbookSlicerOverlay.tsx",
+      "template": "`timeline.level.${option.level}`"
+    }
+  ],
+  "valueVerification": "Both final dictionaries are exactly the previous dictionary minus the listed keys, including all surviving French and English values.",
+  "bundle": {
+    "beforeGzip": 1108546,
+    "afterGzip": 1107876,
+    "ceilingUnchanged": 1107950,
+    "savedGzipBytes": 670
+  }
+}

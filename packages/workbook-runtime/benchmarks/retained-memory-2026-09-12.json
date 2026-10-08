@@ -1,0 +1,331 @@
+{
+  "date": "2026-09-12",
+  "command": "bun packages/workbook-runtime/benchmarks/retained-memory.ts",
+  "sourceSha256": "f2a0448d3d9679ee7b3ca5ac5ee9fc1579e0490d1026b7c787930a5405ac7a9e",
+  "sampling": "One fresh process per population; sequential runs with no competing build/test workload. Final benchmark includes an extra 20 GC cycles and a second workbook lifecycle.",
+  "scope": "Headless runtime with literal cells and dependent formulas. Direct history handle ownership; no session, renderer, browser, table, Pivot, chart, imported document or serialized snapshot population.",
+  "limitations": "JSC heapSize is process memory, not exact retained workbook size. GC requests and WeakRef results do not prove all internal state is released. The 10,000-formula process retains 32\u201334 MiB after additional GC; cause remains unproven. RSS includes allocator reservations and does not track reclaimed live JS objects. This does not close memory acceptance.",
+  "samples": [
+    {
+      "population": 1000,
+      "occupiedCells": 2000,
+      "formulas": 1000,
+      "platform": "darwin",
+      "arch": "arm64",
+      "bun": "1.3.12",
+      "method": "Fresh process per population; four full GC requests separated by task boundaries per stage. No exported documents, serialized fixtures or strong retained snapshots. Three complete value-replacement commands, a second create/dispose cycle, and undo/redo checked at first/middle/last formula. Heap statistics are JSC process observations, not exact workbook ownership sizes; RSS includes allocator reservations. WeakRef reachability is observed, not assumed from GC requests.",
+      "observations": [
+        {
+          "stage": "modules-loaded",
+          "heapSize": 4452137,
+          "heapCapacity": 5967001,
+          "extraMemorySize": 924665,
+          "objectCount": 39569,
+          "heapUsed": 2715399,
+          "rss": 92307456,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": null
+        },
+        {
+          "stage": "one-live-workbook",
+          "heapSize": 19093474,
+          "heapCapacity": 36991106,
+          "extraMemorySize": 8208258,
+          "objectCount": 219409,
+          "heapUsed": 19111209,
+          "rss": 172949504,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "three-history-handles",
+          "heapSize": 29518880,
+          "heapCapacity": 48526864,
+          "extraMemorySize": 12256624,
+          "objectCount": 382477,
+          "heapUsed": 29519120,
+          "rss": 228769792,
+          "historyHandles": 3,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "history-released",
+          "heapSize": 18511386,
+          "heapCapacity": 40922954,
+          "extraMemorySize": 8437418,
+          "objectCount": 202625,
+          "heapUsed": 29520606,
+          "rss": 228769792,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "runtime-disposed-and-released",
+          "heapSize": 9155598,
+          "heapCapacity": 11461182,
+          "extraMemorySize": 5222814,
+          "objectCount": 43940,
+          "heapUsed": 18522888,
+          "rss": 228769792,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        },
+        {
+          "stage": "released-after-extra-gc",
+          "heapSize": 9158335,
+          "heapCapacity": 11469423,
+          "extraMemorySize": 5231055,
+          "objectCount": 43891,
+          "heapUsed": 9158575,
+          "rss": 228769792,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        },
+        {
+          "stage": "second-live-workbook",
+          "heapSize": 18727931,
+          "heapCapacity": 35711051,
+          "extraMemorySize": 8648619,
+          "objectCount": 202710,
+          "heapUsed": 23527859,
+          "rss": 229588992,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "second-runtime-released",
+          "heapSize": 9396254,
+          "heapCapacity": 11697134,
+          "extraMemorySize": 5458766,
+          "objectCount": 44029,
+          "heapUsed": 9396222,
+          "rss": 229588992,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        }
+      ]
+    },
+    {
+      "population": 10000,
+      "occupiedCells": 20000,
+      "formulas": 10000,
+      "platform": "darwin",
+      "arch": "arm64",
+      "bun": "1.3.12",
+      "method": "Fresh process per population; four full GC requests separated by task boundaries per stage. No exported documents, serialized fixtures or strong retained snapshots. Three complete value-replacement commands, a second create/dispose cycle, and undo/redo checked at first/middle/last formula. Heap statistics are JSC process observations, not exact workbook ownership sizes; RSS includes allocator reservations. WeakRef reachability is observed, not assumed from GC requests.",
+      "observations": [
+        {
+          "stage": "modules-loaded",
+          "heapSize": 4452650,
+          "heapCapacity": 5967514,
+          "extraMemorySize": 925178,
+          "objectCount": 39569,
+          "heapUsed": 2713626,
+          "rss": 93716480,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": null
+        },
+        {
+          "stage": "one-live-workbook",
+          "heapSize": 102379639,
+          "heapCapacity": 247842039,
+          "extraMemorySize": 34608167,
+          "objectCount": 1675249,
+          "heapUsed": 102379879,
+          "rss": 708116480,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "three-history-handles",
+          "heapSize": 215583088,
+          "heapCapacity": 365201488,
+          "extraMemorySize": 72882048,
+          "objectCount": 3561523,
+          "heapUsed": 215583328,
+          "rss": 1011826688,
+          "historyHandles": 3,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "history-released",
+          "heapSize": 119531707,
+          "heapCapacity": 305692683,
+          "extraMemorySize": 51810107,
+          "objectCount": 1674694,
+          "heapUsed": 120064613,
+          "rss": 1011826688,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "runtime-disposed-and-released",
+          "heapSize": 34552344,
+          "heapCapacity": 78875336,
+          "extraMemorySize": 13621752,
+          "objectCount": 459638,
+          "heapUsed": 34552584,
+          "rss": 1011826688,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        },
+        {
+          "stage": "released-after-extra-gc",
+          "heapSize": 33308187,
+          "heapCapacity": 77607323,
+          "extraMemorySize": 12452043,
+          "objectCount": 458805,
+          "heapUsed": 33308426,
+          "rss": 1011843072,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        },
+        {
+          "stage": "second-live-workbook",
+          "heapSize": 136433240,
+          "heapCapacity": 278771000,
+          "extraMemorySize": 52659304,
+          "objectCount": 2091649,
+          "heapUsed": 136433480,
+          "rss": 1013252096,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "second-runtime-released",
+          "heapSize": 35671252,
+          "heapCapacity": 80091940,
+          "extraMemorySize": 14723668,
+          "objectCount": 460009,
+          "heapUsed": 35671220,
+          "rss": 1013252096,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        }
+      ]
+    },
+    {
+      "population": 50000,
+      "occupiedCells": 100000,
+      "formulas": 50000,
+      "platform": "darwin",
+      "arch": "arm64",
+      "bun": "1.3.12",
+      "method": "Fresh process per population; four full GC requests separated by task boundaries per stage. No exported documents, serialized fixtures or strong retained snapshots. Three complete value-replacement commands, a second create/dispose cycle, and undo/redo checked at first/middle/last formula. Heap statistics are JSC process observations, not exact workbook ownership sizes; RSS includes allocator reservations. WeakRef reachability is observed, not assumed from GC requests.",
+      "observations": [
+        {
+          "stage": "modules-loaded",
+          "heapSize": 4450686,
+          "heapCapacity": 5967006,
+          "extraMemorySize": 924670,
+          "objectCount": 39556,
+          "heapUsed": 2711918,
+          "rss": 91324416,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": null
+        },
+        {
+          "stage": "one-live-workbook",
+          "heapSize": 492290149,
+          "heapCapacity": 1177389733,
+          "extraMemorySize": 192126533,
+          "objectCount": 7670328,
+          "heapUsed": 492290389,
+          "rss": 2516598784,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "three-history-handles",
+          "heapSize": 1056545714,
+          "heapCapacity": 1813485298,
+          "extraMemorySize": 414608018,
+          "objectCount": 16156255,
+          "heapUsed": 1056545954,
+          "rss": 4261199872,
+          "historyHandles": 3,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "history-released",
+          "heapSize": 492002825,
+          "heapCapacity": 1419463433,
+          "extraMemorySize": 191848105,
+          "objectCount": 7670225,
+          "heapUsed": 492003065,
+          "rss": 4261199872,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "runtime-disposed-and-released",
+          "heapSize": 5653603,
+          "heapCapacity": 8513795,
+          "extraMemorySize": 1375395,
+          "objectCount": 37593,
+          "heapUsed": 139894054,
+          "rss": 4261199872,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        },
+        {
+          "stage": "released-after-extra-gc",
+          "heapSize": 5672204,
+          "heapCapacity": 8513260,
+          "extraMemorySize": 1391244,
+          "objectCount": 37614,
+          "heapUsed": 5672442,
+          "rss": 4261199872,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        },
+        {
+          "stage": "second-live-workbook",
+          "heapSize": 492396339,
+          "heapCapacity": 1172724915,
+          "extraMemorySize": 192229459,
+          "objectCount": 7670381,
+          "heapUsed": 492396622,
+          "rss": 4262543360,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": true
+        },
+        {
+          "stage": "second-runtime-released",
+          "heapSize": 6442504,
+          "heapCapacity": 9360472,
+          "extraMemorySize": 2074616,
+          "objectCount": 38602,
+          "heapUsed": 6436772,
+          "rss": 4262543360,
+          "historyHandles": 0,
+          "reachableOldSnapshots": 0,
+          "reachableRuntime": false
+        }
+      ]
+    }
+  ]
+}

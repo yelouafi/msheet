@@ -12,8 +12,12 @@ import {
 } from "./coercion";
 import {
   createArrayValue,
+  createMultiAreaReferenceValue,
   createReferenceValue,
+  isArrayLikeValue,
   isReferenceValue,
+  isMultiAreaReferenceValue,
+  type FormulaReferenceValue,
   type FormulaResult,
 } from "./reference-value";
 
@@ -61,6 +65,7 @@ function resolveReferenceEndpoint(
 
 export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
   try {
+    ctx.resources?.step?.();
     switch (node.type) {
       case "number":
         return ctx.numeric.parseFormulaLiteral(node.literal)
@@ -81,9 +86,12 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       case "name":
       {
         const normalized = node.name.trim().toUpperCase();
-        return ctx.names?.[normalized]
-          ?? ctx.resolveDefinedName?.(normalized)
-          ?? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`);
+        const value = node.qualifier ? undefined : ctx.names?.[normalized];
+        if (value !== undefined) return value;
+        const resolved = ctx.resolveDefinedName?.(normalized, node.qualifier);
+        return resolved === undefined
+          ? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`)
+          : resolved;
       }
 
       case "structuredReference":
@@ -164,7 +172,13 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       }
 
       case "call": {
-        const lambda = extractLambdaDefinition(node.callee);
+        const resolved = node.callee.type === "name"
+          ? ctx.resolveDefinedNameExpression?.(node.callee.name, node.callee.qualifier)
+          : undefined;
+        if (node.callee.type === "name" && !resolved) {
+          return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.callee.name}`);
+        }
+        const lambda = extractLambdaDefinition(resolved?.node ?? node.callee);
         if (lambda === null) return new SpreadsheetError(ErrorType.VALUE);
         if (isError(lambda)) return lambda;
 
@@ -174,20 +188,18 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
           if (isError(value)) return value;
           args.push(value);
         }
-        return invokeLambda(lambda, args, ctx, evaluate);
+        const invocationContext = resolved ? Object.create(ctx) as EvalContext : ctx;
+        if (resolved?.currentSheet) invocationContext.currentSheet = resolved.currentSheet;
+        if (resolved?.currentCell) invocationContext.currentCell = resolved.currentCell;
+        return invokeLambda(lambda, args, invocationContext, evaluate);
       }
 
       case "arrayConstant": {
+        ctx.resources?.reserveArray?.(node.rows.length, node.rows[0]?.length ?? 0);
         const values: CellValue[][] = node.rows.map((row) =>
           row.map((element) => {
             const result = evaluate(element, ctx);
-            if (
-              result !== null &&
-              typeof result === "object" &&
-              "kind" in result &&
-              ((result as { kind: unknown }).kind === "array" ||
-                (result as { kind: unknown }).kind === "reference")
-            ) {
+            if (isArrayLikeValue(result)) {
               return new SpreadsheetError(ErrorType.VALUE);
             }
             return result as CellValue;
@@ -196,6 +208,20 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         const height = values.length;
         const width = height > 0 ? values[0].length : 0;
         return createArrayValue({ height, width, values });
+      }
+
+      case "union": {
+        const areas: FormulaReferenceValue[] = [];
+        for (const area of node.areas) {
+          const result = area.type === "cellRef"
+            ? createReferenceFromCellRef(area.ref, ctx)
+            : evaluate(area, ctx);
+          if (isError(result)) return result;
+          if (isReferenceValue(result)) areas.push(result);
+          else if (isMultiAreaReferenceValue(result)) areas.push(...result.areas);
+          else return new SpreadsheetError(ErrorType.VALUE);
+        }
+        return createMultiAreaReferenceValue(areas);
       }
     }
   } catch {
@@ -231,10 +257,12 @@ function compareValues(
   right: FormulaResult,
   ctx: EvalContext,
 ): FormulaResult {
+  if (!isArrayLikeValue(left) && !isArrayLikeValue(right)) return compareScalarValues(op, left, right, ctx);
   return liftBinary(
     left,
     right,
     (leftValue, rightValue) => compareScalarValues(op, leftValue, rightValue, ctx),
+    { resources: ctx.resources },
   );
 }
 
@@ -279,10 +307,12 @@ function evaluateLiftedBinaryOp(
   right: FormulaResult,
   ctx: EvalContext,
 ): FormulaResult {
+  if (!isArrayLikeValue(left) && !isArrayLikeValue(right)) return evaluateScalarBinaryOp(op, left, right, ctx);
   return liftBinary(
     left,
     right,
     (leftValue, rightValue) => evaluateScalarBinaryOp(op, leftValue, rightValue, ctx),
+    { resources: ctx.resources },
   );
 }
 

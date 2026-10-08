@@ -1,0 +1,71 @@
+export {captureWorkbookDocument} from "./capture-workbook-document";
+// Development replacement surface. Storage, preparation and implementation
+// classes deliberately remain package-private; consumer migration is ongoing.
+export {captureWorkbookFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
+/** Capture host numeric methods before deferring runtime or adapter creation. */
+export {createOwnedNumericBackend as captureWorkbookNumericBackend} from "@msheet/core/numeric";
+export type {WorkbookRangeCopySource} from "./range-copy-source";
+export { createWorkbookRuntime, loadWorkbookRuntime, importWorkbookRuntime } from "./create-workbook-runtime";
+export {validateWorkbookDocument} from "./validate-workbook-document";
+export type { WorkbookRuntime, WorkbookLoadOutcome } from "./create-workbook-runtime";
+export type { WorkbookRuntimeOptions, WorkbookLoadOptions, WorkbookCommit, WorkbookCommandOutcome, WorkbookCommandSubmission } from "./WorkbookRuntime";
+export type { WorkbookPasteSpecialOptions, WorkbookFillOptions, WorkbookCommand, SingleWorkbookCommand, WorkbookFilterTarget, PivotCreationSource, PivotSourceDefinition, DataValidationDefinition, ImageDefinition, ChartDefinition, SlicerCreationDefinition, SlicerPresentationDefinition } from "./commands";
+export type {WorkbookPivotReport} from "./read-pivot-reports";
+export type {WorkbookPivotEditorData} from "./read-pivot-editor";
+export type { WorkbookSnapshot, WorkbookObjectSnapshot, WorkbookSheetSnapshot, WorkbookSheetDetails, WorkbookCellSnapshot,
+  WorkbookCellEntry, WorkbookCellFormatSnapshot, WorkbookCellFormatEntry } from "./create-workbook-snapshot";
+export type { ReversibleChange as WorkbookHistoryChange, CommitOrigin as WorkbookCommitOrigin } from "./internal/version-store";
+export type { CommandRejection } from "./command-rejection";
+export type { WorkbookValidationIssue } from "./validation-issue";
+export type { CellAnnotationWrite } from "./features/cell-annotations";
+export type { CellFormattingPatch } from "./model/authored-cell-format";
+export type { WorkbookMergeOptions, WorkbookMergeAvailability } from "./read-workbook-merge";
+export type { WorksheetProtectionDefinition } from "./features/sheet-protection";
+export { CalculationLimitError } from "./model/calculation-limits";
+export type { CalculationLimits } from "./model/calculation-limits";
+export type { WorkbookImportDocument, WorkbookDocument, WorkbookDocumentSheet, WorkbookDocumentCell, WorkbookDocumentResultCell } from "./workbook-document";
+
+export type { SlicerMembersSnapshot, SlicerMemberSnapshot } from "./features/slicer-members";
+
+export type { ChartRangeReference, ChartDataSource, ChartSeriesSpec, ChartSheetObjectSpec, ChartSheetObject } from "./model/chart";
+
+export type { CellHyperlink } from "./model/cell";
+
+export type { StaticNamedReference } from "./features/static-named-reference";
+
+export type { WorkbookReferenceArea, WorkbookReferenceCells } from "./read-reference-cells";
+
+export type { WorkbookChartData, WorkbookChartProjection, WorkbookChartCategory, WorkbookChartSeries, WorkbookChartSample, WorkbookChartCellReference } from "./model/chart-read";
+
+export type { WorkbookStructuralChange } from "./model/structural-change";
+
+export type { WorkbookSpecialCellKind, WorkbookSpecialCellValueType, WorkbookSpecialCellOptions } from "./read-special-cell-ranges";
+
+export type { WorkbookFindOptions, WorkbookFindMatch } from "./read-find-cells";
+
+export type { WorkbookReplacementOptions, WorkbookFindReplacement } from "./read-find-replacements";
+export type { WorkbookFormulaAssist } from "./read-formula-assist";
+export type { WorkbookFormulaReferences } from "./read-formula-references";
+
+export type {WorkbookChartSeriesDefinitions} from "./read-chart-series-definitions";
+
+export type {WorkbookPivotSourceReadModel, WorkbookPivotSourceInput} from "./read-pivot-source";
+
+export type {WorkbookPivotMembers} from "./read-pivot-members";
+export {exportWorkbookRangeDocument, createWorkbookRangeDocumentImportTask, importWorkbookRangeDocument, importWorkbookRangeDocuments, type WorkbookRangeDocument, type WorkbookRangeDocumentExportOptions} from "./workbook-range-document";
+
+export type {WorkbookDefinedNameValue} from "./read-defined-name-value";
+
+export type {CommandIdentity as WorkbookCommandIdentity} from "./internal/version-store";
+
+export type {WorkbookPreparationScheduler} from "./preparation-scheduler";
+export type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell-shift-availability";
+
+export type {WorkbookCommandFeedback, WorkbookDuplicateRemovalResult} from "./command-feedback";
+
+export type {WorkbookRowHeightResolver, WorkbookResolvedRowHeights, WorkbookAutomaticRowHeight} from "./row-height-resolver";
+
+export type {WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";
+
+export type {WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";
+export {isCommittedWorkbookDocument} from "./internal/committed-document";

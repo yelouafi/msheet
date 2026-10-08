@@ -1,0 +1,261 @@
+{
+  "date": "2026-09-10",
+  "change": "Sorted cell clearing/placement yields every 128 visits and uses existing CellEditor finalization; ordering/comparison algorithm unchanged.",
+  "phaseCommand": "bun packages/workbook-runtime/benchmarks/sort-phases.ts 50000",
+  "beforePhases": {
+    "count": 50000,
+    "orderMs": 141.18450000000007,
+    "cellsMs": 829.712417,
+    "note": "Synchronous sort phases; every permuted record checked outside timing; no scheduler or recalculation."
+  },
+  "browserCommand": "MSHEET_REPORT_SCHEDULING=1 MSHEET_SCHEDULING_FORMULAS=50000 bun test apps/msheet/tests/webview/scheduled-calculation.test.ts",
+  "sampling": "One observed browser run per revision. No competing test/build jobs; a short read-only dependency inventory overlapped part of the after run. No statistical speedup or guaranteed latency claim.",
+  "before": {
+    "formulaCount": 50000,
+    "results": [
+      {
+        "kind": "workbook.recalculate",
+        "ticks": 283,
+        "maximumTaskGap": 324,
+        "executionElapsed": 2652,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 284,
+        "finalSegment": 116,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 3636
+      },
+      {
+        "kind": "sheet.spliceAxis",
+        "ticks": 532,
+        "maximumTaskGap": 741.0000000000018,
+        "executionElapsed": 5772.999999999998,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 724.9999999999982,
+        "finalSegment": 125,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 6813.999999999998
+      },
+      {
+        "kind": "range.move",
+        "ticks": 712,
+        "maximumTaskGap": 584.0000000000036,
+        "executionElapsed": 6669,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 569,
+        "finalSegment": 148,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 7580
+      },
+      {
+        "kind": "cells.write",
+        "ticks": 595,
+        "maximumTaskGap": 555.0000000000036,
+        "executionElapsed": 5232,
+        "submissionElapsed": 45,
+        "maximumCheckpointGap": 545.0000000000036,
+        "finalSegment": 125,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 6182
+      },
+      {
+        "kind": "range.copy",
+        "ticks": 710,
+        "maximumTaskGap": 577,
+        "executionElapsed": 6936,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 570.0000000000073,
+        "finalSegment": 201.99999999999272,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8572
+      },
+      {
+        "kind": "range.fill",
+        "ticks": 729,
+        "maximumTaskGap": 677,
+        "executionElapsed": 6653.999999999993,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 668,
+        "finalSegment": 189,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8581.999999999993
+      },
+      {
+        "kind": "range.sort",
+        "ticks": 575,
+        "maximumTaskGap": 1358,
+        "executionElapsed": 6610,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 1347,
+        "finalSegment": 123,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8763.000000000007
+      }
+    ]
+  },
+  "after": {
+    "formulaCount": 50000,
+    "results": [
+      {
+        "kind": "workbook.recalculate",
+        "ticks": 283,
+        "maximumTaskGap": 379,
+        "executionElapsed": 2752,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 378,
+        "finalSegment": 122.99999999999818,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 3736
+      },
+      {
+        "kind": "sheet.spliceAxis",
+        "ticks": 489,
+        "maximumTaskGap": 657.9999999999982,
+        "executionElapsed": 5466,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 641,
+        "finalSegment": 118.99999999999636,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 6473
+      },
+      {
+        "kind": "range.move",
+        "ticks": 667,
+        "maximumTaskGap": 610,
+        "executionElapsed": 6348,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 591,
+        "finalSegment": 144,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50000
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 7216
+      },
+      {
+        "kind": "cells.write",
+        "ticks": 555,
+        "maximumTaskGap": 705,
+        "executionElapsed": 4802,
+        "submissionElapsed": 50,
+        "maximumCheckpointGap": 698,
+        "finalSegment": 127,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 5707
+      },
+      {
+        "kind": "range.copy",
+        "ticks": 695,
+        "maximumTaskGap": 503,
+        "executionElapsed": 6521,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 495,
+        "finalSegment": 195,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 50001
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8108
+      },
+      {
+        "kind": "range.fill",
+        "ticks": 703,
+        "maximumTaskGap": 678,
+        "executionElapsed": 6901,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 678,
+        "finalSegment": 186,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8850.000000000007
+      },
+      {
+        "kind": "range.sort",
+        "ticks": 745,
+        "maximumTaskGap": 684,
+        "executionElapsed": 6578,
+        "submissionElapsed": 0,
+        "maximumCheckpointGap": 678,
+        "finalSegment": 122.99999999999272,
+        "partial": false,
+        "value": {
+          "kind": "number",
+          "value": 2
+        },
+        "undoExact": true,
+        "redoExact": true,
+        "elapsed": 8521
+      }
+    ]
+  }
+}

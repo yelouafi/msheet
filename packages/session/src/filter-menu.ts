@@ -1,18 +1,15 @@
-import type { RectBounds } from "@msheet/core/bounds";
 import {
   formatTemporalInput,
   parseTemporalInput,
   type DateOrderPreference,
 } from "@msheet/core/temporal";
 import type {
-  CellData,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
-  WorksheetFilterTarget,
   WorksheetFilterLeafCriterion,
-  WorksheetFilterSort,
   WorksheetFilterValue,
 } from "@msheet/core/types";
+
 import {
   getWorksheetFilterCriterionKey,
   getWorksheetFilterValueKey,
@@ -21,22 +18,6 @@ import {
 import { resolveBooleanLiteral } from "@msheet/formula/localization";
 
 export type FilterColumnValueType = "text" | "number" | "date" | "boolean";
-
-export type FilterCellDisplayResolver = (cell: CellData | undefined) => string;
-
-export interface FilterHeaderColumnModel {
-  col: number;
-  headerLabel: string;
-  filtered: boolean;
-  sorted: boolean;
-  sort?: WorksheetFilterSort;
-}
-
-export interface FilterHeaderModel {
-  target: WorksheetFilterTarget;
-  bounds: RectBounds;
-  columns: FilterHeaderColumnModel[];
-}
 
 export interface FilterHeaderOption {
   key: string;
@@ -49,17 +30,6 @@ export interface FilterHeaderColorOption {
   key: string;
   target: WorksheetColorTarget;
   color: string;
-}
-
-export interface FilterHeaderMenuBaseModel {
-  target: WorksheetFilterTarget;
-  col: number;
-  options: FilterHeaderOption[];
-  sortColorOptions: FilterHeaderColorOption[];
-  filterColorOptions: FilterHeaderColorOption[];
-  columnValueType: FilterColumnValueType;
-  activeCriterion?: WorksheetFilterCriterion;
-  activeSort?: WorksheetFilterSort;
 }
 
 export type FilterMenuMode = "values" | "conditions" | "color";
@@ -104,69 +74,6 @@ export interface FilterMenuDraftInput {
 
 export interface FilterMenuDraftState extends Omit<FilterMenuDraftInput, "selectedKeys"> {
   selectedKeys: Set<string>;
-}
-
-export interface FilterMenuConditionOperatorModel {
-  operator: FilterMenuConditionOperator;
-  needsValue: boolean;
-}
-
-export interface FilterHeaderMenuDraftModel {
-  areCriteriaEqual: (
-    left: WorksheetFilterCriterion | null | undefined,
-    right: WorksheetFilterCriterion | null | undefined,
-  ) => boolean;
-  buildCriterion: (
-    draftInput: FilterMenuDraftInput,
-  ) => WorksheetFilterCriterion | null | undefined;
-  conditionOperators: FilterMenuConditionOperatorModel[];
-  defaultConditionValueOperator: FilterMenuConditionOperator;
-  defaultSelectedKeys: Set<string>;
-  initialDraftState: FilterMenuDraftState;
-}
-
-export type FilterHeaderMenuCommand =
-  | {
-      kind: "clearFilterColumn";
-      filterTarget: WorksheetFilterTarget;
-      col: number;
-    }
-  | {
-      kind: "setFilterCriterion";
-      filterTarget: WorksheetFilterTarget;
-      col: number;
-      criterion: WorksheetFilterCriterion;
-    }
-  | {
-      kind: "sortByColumn";
-      filterTarget: WorksheetFilterTarget;
-      col: number;
-      order: "asc" | "desc";
-    }
-  | {
-      kind: "sortByColor";
-      filterTarget: WorksheetFilterTarget;
-      col: number;
-      colorTarget: WorksheetColorTarget;
-      color?: string;
-    };
-
-export interface FilterHeaderMenuCommandModel {
-  clearFilter: FilterHeaderMenuCommand;
-  createApplyCriterionCommand: (
-    criterion: WorksheetFilterCriterion | null,
-  ) => FilterHeaderMenuCommand;
-  createSortByColorCommand: (
-    target: WorksheetColorTarget,
-    color?: string,
-  ) => FilterHeaderMenuCommand;
-  sortAscending: FilterHeaderMenuCommand;
-  sortDescending: FilterHeaderMenuCommand;
-}
-
-export interface FilterHeaderMenuModel extends FilterHeaderMenuBaseModel {
-  commands: FilterHeaderMenuCommandModel;
-  draft: FilterHeaderMenuDraftModel;
 }
 
 type EmptyFilterMenuConditionOperator = Extract<FilterMenuConditionOperatorKey, "blank" | "nonBlank">;
@@ -815,4 +722,59 @@ export function areFilterCriteriaEqual(
   right: WorksheetFilterCriterion | null | undefined,
 ): boolean {
   return worksheetFilterCriteriaEqual(left ?? undefined, right ?? undefined);
+}
+
+export function inferFilterTypeFromCriterion(
+  criterion: WorksheetFilterCriterion | undefined,
+): FilterColumnValueType | null {
+  if (!criterion) return null;
+
+  switch (criterion.type) {
+    case "dateEquals":
+    case "dateNotEquals":
+    case "dateBefore":
+    case "dateOnOrBefore":
+    case "dateAfter":
+    case "dateOnOrAfter":
+      return "date";
+    case "greaterThan":
+    case "greaterThanOrEqual":
+    case "lessThan":
+    case "lessThanOrEqual":
+      return "number";
+    case "equals":
+    case "notEquals":
+      if (typeof criterion.value === "number") return "number";
+      if (typeof criterion.value === "boolean") return "boolean";
+      return "text";
+    case "oneOf": {
+      if (criterion.values.length === 0) return null;
+      const valueKinds = new Set(criterion.values.map((value) => typeof value));
+      if (valueKinds.size !== 1) return "text";
+      if (valueKinds.has("number")) return "number";
+      if (valueKinds.has("boolean")) return "boolean";
+      return "text";
+    }
+    case "compound": {
+      const childTypes = criterion.criteria
+        .map((child) => inferFilterTypeFromCriterion(child))
+        .filter((value): value is FilterColumnValueType => value !== null);
+      if (childTypes.length === 0) return null;
+      if (childTypes.every((type) => type === "date")) return "date";
+      if (childTypes.every((type) => type === "number")) return "number";
+      if (childTypes.every((type) => type === "boolean")) return "boolean";
+      return "text";
+    }
+    case "blank":
+    case "nonBlank":
+    case "color":
+      return null;
+    case "beginsWith":
+    case "notBeginsWith":
+    case "endsWith":
+    case "notEndsWith":
+    case "contains":
+    case "notContains":
+      return "text";
+  }
 }

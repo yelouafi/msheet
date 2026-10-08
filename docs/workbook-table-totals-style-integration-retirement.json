@@ -1,0 +1,127 @@
+{
+  "increment": 813,
+  "removed": [
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  setTotalRow(tableIdOrName: string, showTotals: boolean): SpreadsheetTable | null {\n    return this.context.withDocumentHistoryResult(\n      () => this.context.engine.setTableTotalRow(tableIdOrName, showTotals),\n      (table) => table !== null,\n    );\n  }",
+      "sha256": "5432f6c8400d5cff0d2b3b8e5d2d36786ef0056b9924d312b84efb65524cc602"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  setStyleOptions(\n    tableIdOrName: string,\n    options: Partial<SpreadsheetTableStyleOptions>,\n  ): SpreadsheetTable | null {\n    return this.context.withDocumentHistoryResult(\n      () => this.context.engine.setTableStyleOptions(tableIdOrName, options),\n      (table) => table !== null,\n    );\n  }",
+      "sha256": "8f7b1459c942d8703beee728c14174a29769250b779a75916f757a28e72c8d07"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  setColumnTotal(\n    tableIdOrName: string,\n    columnIdOrIndex: string | number,\n    totalFunction: SpreadsheetTableTotalFunction,\n  ): SpreadsheetTable | null {\n    return this.context.withDocumentHistoryResult(\n      () => this.context.engine.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction),\n      (table) => table !== null,\n    );\n  }",
+      "sha256": "0ccd4d4ff5d1aea75d95508e7c9a5aa34069bd5199efc8bb2c46c1353aaa263e"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  dispatchTotalRowCommand(command: SpreadsheetTableTotalRowCommand): boolean {\n    const table = this.executeTotalRowCommand(command);\n    if (table) {\n      this.context.dismissClipboardOverlay();\n    }\n    return table !== null;\n  }",
+      "sha256": "352348a16bf9d5db8cb60fca901975416a6573c5b67f316a7f5bb0ab5c982448"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  executeTotalRowCommand(command: SpreadsheetTableTotalRowCommand): SpreadsheetTable | null {\n    switch (command.kind) {\n      case \"setTableColumnTotal\":\n        return this.setColumnTotal(\n          command.tableId,\n          command.columnIndex,\n          command.totalFunction,\n        );\n    }\n  }",
+      "sha256": "af30df815750aaf4349856a73c32c920a7cbb25a14627176b94182678d539631"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  createSetColumnTotalCommand(\n    tableId: string,\n    columnIndex: number,\n    totalFunction: SpreadsheetTableTotalFunction,\n  ): SpreadsheetTableTotalRowCommand {\n    return {\n      kind: \"setTableColumnTotal\",\n      tableId,\n      columnIndex,\n      totalFunction,\n    };\n  }",
+      "sha256": "89fea10d202511066687d8e882e034c78a6a1cbd13f1f75b6a36535c1571fa92"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  setTotalRow(tableIdOrName: string, showTotals: boolean): SpreadsheetTable | null;",
+      "sha256": "6199725dea813f3e1f5fb3a6a5909ed9845a6c6c48cd0d982f4503f1d10db6a0"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  setStyleOptions(\n    tableIdOrName: string,\n    options: Partial<SpreadsheetTableStyleOptions>,\n  ): SpreadsheetTable | null;",
+      "sha256": "86b92e4d25dcaba6ee314326e44b0d2ca84f001df28db08c4f9d355c21bd56cc"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  setColumnTotal(\n    tableIdOrName: string,\n    columnIdOrIndex: string | number,\n    totalFunction: SpreadsheetTableTotalFunction,\n  ): SpreadsheetTable | null;",
+      "sha256": "f591fab9147ee50e217dde021fa3654e7303a10f7d0aa148a2aa940fcf1de162"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  executeTotalRowCommand(command: SpreadsheetTableTotalRowCommand): SpreadsheetTable | null;",
+      "sha256": "2dda9e8285d0817f890c871d1aecd7616b27c0f56b9d60cf06a501edd1ddfea7"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  dispatchTotalRowCommand(command: SpreadsheetTableTotalRowCommand): boolean;",
+      "sha256": "5408cc6e89c1f7ad1bcff998bb58caf33eb36d47fb677ec30dbebea7deed0667"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  createSetColumnTotalCommand(\n    tableId: string,\n    columnIndex: number,\n    totalFunction: SpreadsheetTableTotalFunction,\n  ): SpreadsheetTableTotalRowCommand;",
+      "sha256": "9e30352d0659b2c4a58b99da63fca3695e2554cd07e5e60fdf78e642e5c1fd83"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  SpreadsheetTableStyleOptions,\n",
+      "sha256": "20a96bad16b3dfaf2ebb4b0eb1ee707232acf32264d30cc5e1b85673f16e1cc5"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  SpreadsheetTableTotalFunction,\n",
+      "sha256": "66a3ff7f4ac7642599e0ff024fef906b3b2a3e5e75759e47cb6d8204de634782"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  SpreadsheetTableTotalRowCommand,\n",
+      "sha256": "073c49d83ff910e782c2ece992abc3b9e0ad9a6f6b9ac400507eb16b0d36fed6"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"clears table filters when hiding the header row through document history\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"Product\");\n    engine.setCellInput(sheetId, 0, 1, \"Amount\");\n    engine.setCellInput(sheetId, 1, 0, \"Tea\");\n    engine.setCellInput(sheetId, 1, 1, \"10\");\n    engine.setCellInput(sheetId, 2, 0, \"Coffee\");\n    engine.setCellInput(sheetId, 2, 1, \"20\");\n\n    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });\n    const table = session.tables.createFromSelection({ name: \"SalesData\" });\n    expect(table).not.toBeNull();\n\n    const target = { kind: \"table\" as const, sheetId, tableId: table!.id };\n    expect(session.filters.setFilterTargetColumnCriterion(target, 0, { type: \"equals\", value: \"Tea\" })).toBe(true);\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });\n\n    expect(session.tables.setStyleOptions(table!.id, {\n      showHeaderRow: false,\n      showFilterButtons: true,\n    })?.style).toMatchObject({\n      showHeaderRow: false,\n      showFilterButtons: false,\n    });\n    expect(engine.getTable(table!.id)?.filter).toBeUndefined();\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});\n\n    session.undo();\n    expect(engine.getTable(table!.id)?.style).toMatchObject({\n      showHeaderRow: true,\n      showFilterButtons: true,\n    });\n    expect(engine.getTable(table!.id)?.filter?.criteria[0]).toEqual({ type: \"equals\", value: \"Tea\" });\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });\n\n    session.redo();\n    expect(engine.getTable(table!.id)?.style).toMatchObject({\n      showHeaderRow: false,\n      showFilterButtons: false,\n    });\n    expect(engine.getTable(table!.id)?.filter).toBeUndefined();\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});\n    expect(session.filters.setFilterTargetColumnCriterion(target, 0, { type: \"equals\", value: \"Tea\" })).toBe(false);\n    expect(session.filters.sortFilterTargetByColumn(target, 0, \"asc\")).toBe(false);\n    expect(engine.getTable(table!.id)?.filter).toBeUndefined();\n    expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});\n  });",
+      "sha256": "311c846d5000d9a7173a9816b89a1c3354c377019175f514b762ac8c680d058d"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"updates table style options through document history\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"Product\");\n    engine.setCellInput(sheetId, 0, 1, \"Amount\");\n    engine.setCellInput(sheetId, 1, 0, \"Tea\");\n    engine.setCellInput(sheetId, 1, 1, \"10\");\n\n    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });\n    const table = session.tables.createFromSelection({ name: \"SalesData\" });\n    expect(table).not.toBeNull();\n\n    expect(session.tables.setStyleOptions(table!.id, {\n      showFilterButtons: false,\n      bandedRows: false,\n      firstColumn: true,\n    })).toMatchObject({\n      style: {\n        showFilterButtons: false,\n        bandedRows: false,\n        firstColumn: true,\n      },\n    });\n    expect(engine.getTable(table!.id)?.style?.firstColumn).toBe(true);\n\n    session.undo();\n    expect(engine.getTable(table!.id)?.style).toMatchObject({\n      showFilterButtons: true,\n      bandedRows: true,\n      firstColumn: false,\n    });\n\n    session.redo();\n    expect(engine.getTable(table!.id)?.style).toMatchObject({\n      showFilterButtons: false,\n      bandedRows: false,\n      firstColumn: true,\n    });\n  });",
+      "sha256": "11399f164bb32994e22b3ba168eddaf400734d46663b04fdb68a0d5c020dbf64"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"updates table totals through document history\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"Status\");\n    engine.setCellInput(sheetId, 0, 1, \"Amount\");\n    engine.setCellInput(sheetId, 1, 0, \"Open\");\n    engine.setCellInput(sheetId, 1, 1, \"10\");\n    engine.setCellInput(sheetId, 2, 0, \"Closed\");\n    engine.setCellInput(sheetId, 2, 1, \"20\");\n\n    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });\n    const table = session.tables.createFromSelection({ name: \"SalesData\" });\n    expect(table).not.toBeNull();\n\n    expect(session.tables.setTotalRow(table!.id, true)).toMatchObject({\n      showTotals: true,\n      range: {\n        start: { row: 0, col: 0 },\n        end: { row: 3, col: 1 },\n      },\n    });\n    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe(\"Total\");\n\n    const setTotalCommand = session.tables.createSetColumnTotalCommand(\n      table!.id,\n      1,\n      \"sum\",\n    );\n    expect(setTotalCommand).toEqual({\n      kind: \"setTableColumnTotal\",\n      tableId: table!.id,\n      columnIndex: 1,\n      totalFunction: \"sum\",\n    });\n\n    expect(session.tables.dispatchTotalRowCommand(setTotalCommand)).toBe(true);\n    expect(engine.getTable(table!.id)?.columns[1].total)\n      .toEqual({ function: \"sum\" });\n    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe(\"=SUBTOTAL(109,[Amount])\");\n    expect(cellValue(engine, session, 3, 1)).toBe(30);\n\n    session.undo();\n    expect(engine.getTable(table!.id)?.columns[1].total).toBeUndefined();\n    expect(engine.getCellData(sheetId, 3, 1)).toBeUndefined();\n\n    session.redo();\n    expect(engine.getCellData(sheetId, 3, 1)?.input).toBe(\"=SUBTOTAL(109,[Amount])\");\n\n    session.undo();\n    session.undo();\n    expect(engine.getTable(table!.id)?.showTotals).toBeUndefined();\n    expect(engine.getCellData(sheetId, 3, 0)).toBeUndefined();\n\n    session.redo();\n    expect(engine.getTable(table!.id)?.showTotals).toBe(true);\n    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe(\"Total\");\n  });",
+      "sha256": "9d49e31ff06f231c382ead12c2a4632f4f3bcea8e12e38fd021bdbd9f10aab8f"
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "source": "  SpreadsheetTableTotalRowCommand,\n",
+      "sha256": "073c49d83ff910e782c2ece992abc3b9e0ad9a6f6b9ac400507eb16b0d36fed6"
+    }
+  ],
+  "replacements": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "oldText": "session.tables.setTotalRow(table!.id, true)",
+      "newText": "engine.setTableTotalRow(table!.id, true)",
+      "count": 2
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "oldText": "session.tables.setColumnTotal(table!.id,",
+      "newText": "engine.setTableColumnTotal(table!.id,",
+      "count": 2
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "oldText": "session.tables.setStyleOptions(table!.id, { showHeaderRow: false })",
+      "newText": "engine.setTableStyleOptions(table!.id, { showHeaderRow: false })",
+      "count": 1
+    }
+  ],
+  "replacementTests": "packages/session/src/__tests__/workbook-table-totals-style-integration-retirement.test.ts",
+  "notes": [
+    "Three original integration scenarios migrated, including all history outcomes, total value 30, style normalization, filter restoration and rejection of filtering/sorting a hidden-header table.",
+    "Current totals descriptors use stable column IDs and aggregate totals; generated SUBTOTAL input qualifies SalesData[Amount].",
+    "Remaining row/column integration fixtures use identical engine mutations to set up totals/header visibility; their structural commands and assertions are preserved.",
+    "The shared core total-row command type remains for the legacy renderer consumer; only its unused session re-export is removed."
+  ]
+}

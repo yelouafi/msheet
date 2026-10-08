@@ -1,0 +1,57 @@
+{
+  "increment": 693,
+  "source": "packages/session/src/conditional-format-session.ts",
+  "sourceSha256": "ccffe8b27b9d405e19a2e256f284f4f9e6861fda85a453e35f1bcf07f539cc83",
+  "removedMethods": [
+    "duplicateRule",
+    "deleteRule",
+    "clearSelectedRules",
+    "clearAllRules",
+    "moveRule"
+  ],
+  "removedTests": [
+    {
+      "name": "updates, deletes, and reorders rules with history",
+      "start": 50186,
+      "end": 52334,
+      "body": "\n\n  it(\"updates, deletes, and reorders rules with history\", () => {\n    const { engine, session } = createHarness();\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"9\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });\n    session.conditionalFormats.addGreaterThanRule(5, { bgColor: \"#fce8e6\" });\n    const firstRuleId = engine.getState().sheets[sheetId].conditionalFormats?.[0]?.id;\n    session.conditionalFormats.addGreaterThanRule(3, { bgColor: \"#d7f4df\" });\n    const secondRuleId = engine.getState().sheets[sheetId].conditionalFormats?.[0]?.id;\n\n    if (!firstRuleId || !secondRuleId) throw new Error(\"Expected rule ids\");\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#d7f4df\");\n\n    expect(session.conditionalFormats.moveRule(secondRuleId, \"down\")).toBe(true);\n    expect(engine.getState().sheets[sheetId].conditionalFormats?.map((rule) => rule.id)).toEqual([\n      firstRuleId,\n      secondRuleId,\n    ]);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#fce8e6\");\n\n    expect(session.conditionalFormats.updateGreaterThanRule(firstRuleId, 10, {\n      bgColor: \"#fff4cc\",\n    })).toBe(true);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#d7f4df\");\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"undo\" });\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#fce8e6\");\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"redo\" });\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#d7f4df\");\n\n    expect(session.conditionalFormats.deleteRule(secondRuleId)).toBe(true);\n    expect(engine.getState().sheets[sheetId].conditionalFormats?.map((rule) => rule.id)).toEqual([\n      firstRuleId,\n    ]);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"undo\" });\n    expect(engine.getState().sheets[sheetId].conditionalFormats?.map((rule) => rule.id)).toEqual([\n      firstRuleId,\n      secondRuleId,\n    ]);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#d7f4df\");\n  });"
+    },
+    {
+      "name": "duplicates rules below the source rule with history",
+      "start": 52334,
+      "end": 53721,
+      "body": "\n\n  it(\"duplicates rules below the source rule with history\", () => {\n    const { engine, session } = createHarness();\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"9\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });\n    expect(session.conditionalFormats.addGreaterThanRule(5, {\n      bgColor: \"#fce8e6\",\n      italic: true,\n    }, undefined, true)).toBe(true);\n\n    const sourceRule = engine.getState().sheets[sheetId].conditionalFormats?.[0];\n    if (!sourceRule) throw new Error(\"Expected source rule\");\n\n    expect(session.conditionalFormats.duplicateRule(sourceRule.id)).toBe(true);\n    const rules = engine.getState().sheets[sheetId].conditionalFormats ?? [];\n    expect(rules).toHaveLength(2);\n    expect(rules[0].id).toBe(sourceRule.id);\n    expect(rules[1].id).not.toBe(sourceRule.id);\n    expect(rules[1].condition).toEqual(sourceRule.condition);\n    expect(rules[1].format).toEqual(sourceRule.format);\n    expect(rules[1].ranges).toEqual(sourceRule.ranges);\n    expect(rules[1].stopIfTrue).toBe(true);\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"undo\" });\n    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"redo\" });\n    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);\n  });"
+    },
+    {
+      "name": "clears selected conditional format rules with history",
+      "start": 55691,
+      "end": 56617,
+      "body": "\n\n  it(\"clears selected conditional format rules with history\", () => {\n    const { engine, session } = createHarness();\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"9\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });\n    expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: \"#fce8e6\" })).toBe(true);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#fce8e6\");\n\n    expect(session.conditionalFormats.clearSelectedRules()).toBe(true);\n    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"undo\" });\n    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#fce8e6\");\n  });"
+    },
+    {
+      "name": "trims conditional format ranges around a partially cleared selection",
+      "start": 56617,
+      "end": 57860,
+      "body": "\n\n  it(\"trims conditional format ranges around a partially cleared selection\", () => {\n    const { engine, session } = createHarness();\n    const sheetId = activeSheetId(session);\n\n    for (let row = 0; row < 3; row += 1) {\n      for (let col = 0; col < 3; col += 1) {\n        engine.setCellInput(sheetId, row, col, \"9\");\n      }\n    }\n\n    expect(session.conditionalFormats.addGreaterThanRule(\n      5,\n      { bgColor: \"#fce8e6\" },\n      [{ start: { row: 0, col: 0 }, end: { row: 2, col: 2 } }],\n    )).toBe(true);\n\n    session.selection.setRange({ row: 1, col: 1 }, { row: 1, col: 1 });\n    expect(session.conditionalFormats.clearSelectedRules()).toBe(true);\n\n    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.ranges).toEqual([\n      { start: { row: 0, col: 0 }, end: { row: 0, col: 2 } },\n      { start: { row: 2, col: 0 }, end: { row: 2, col: 2 } },\n      { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },\n      { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },\n    ]);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe(\"#fce8e6\");\n    expect(effectiveFormat(engine, session, 1, 1)?.bgColor).toBeUndefined();\n    expect(effectiveFormat(engine, session, 2, 2)?.bgColor).toBe(\"#fce8e6\");\n  });"
+    },
+    {
+      "name": "clears only overlapping ranges from a multi-range conditional format rule",
+      "start": 57860,
+      "end": 58951,
+      "body": "\n\n  it(\"clears only overlapping ranges from a multi-range conditional format rule\", () => {\n    const { engine, session } = createHarness();\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"9\");\n    engine.setCellInput(sheetId, 1, 0, \"9\");\n    engine.setCellInput(sheetId, 0, 2, \"9\");\n    engine.setCellInput(sheetId, 1, 2, \"9\");\n\n    expect(session.conditionalFormats.addGreaterThanRule(\n      5,\n      { bgColor: \"#fce8e6\" },\n      [\n        { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },\n        { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },\n      ],\n    )).toBe(true);\n\n    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });\n    expect(session.conditionalFormats.clearSelectedRules()).toBe(true);\n\n    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.ranges).toEqual([\n      { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },\n    ]);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();\n    expect(effectiveFormat(engine, session, 0, 2)?.bgColor).toBe(\"#fce8e6\");\n  });"
+    },
+    {
+      "name": "clears all conditional format rules on the active sheet",
+      "start": 58951,
+      "end": 59898,
+      "body": "\n\n  it(\"clears all conditional format rules on the active sheet\", () => {\n    const { engine, session } = createHarness();\n    const sheetId = activeSheetId(session);\n\n    engine.setCellInput(sheetId, 0, 0, \"9\");\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });\n    expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: \"#fce8e6\" })).toBe(true);\n    expect(session.conditionalFormats.addGreaterThanRule(3, { textColor: \"#0b8043\" })).toBe(true);\n\n    expect(session.conditionalFormats.clearAllRules()).toBe(true);\n    expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);\n    expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();\n    expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBeUndefined();\n\n    session.toolbar.executeHistoryClipboardCommand({ kind: \"undo\" });\n    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);\n  });"
+    }
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-conditional-format-mutations-retirement.test.ts",
+  "notes": [
+    "Preserves duplicate placement below source, matching fields, effective formatting and exact history.",
+    "Preserves partial/multi-area clear geometry and active-sheet clearing.",
+    "Legacy create/update methods remain for unmigrated evaluation/integration fixtures.",
+    "Corrects the increment 692 note: current duplicates are placed below their source."
+  ]
+}

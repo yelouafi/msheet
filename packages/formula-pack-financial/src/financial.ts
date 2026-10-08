@@ -74,7 +74,7 @@ function liftUnaryApproxArg(
     const approxValue = getScalarApproxArg(cell, ctx);
     if (isError(approxValue)) return approxValue;
     return mapCell(approxValue);
-  });
+  }, { resources: ctx.resources });
 }
 
 /**
@@ -105,7 +105,7 @@ function evaluateScalarArgs(
       if (args[i]?.type === "omitted" && parameter.defaultValue !== undefined) {
         raw = typeof parameter.defaultValue === "number"
           ? ctx.numeric.fromNumber(parameter.defaultValue)
-          : parameter.defaultValue;
+          : parameter.defaultValue as FormulaResult;
       } else if (args[i]?.type === "omitted" && parameter.optional) {
         raw = null;
       } else {
@@ -114,7 +114,7 @@ function evaluateScalarArgs(
     } else if (parameter.defaultValue !== undefined) {
       raw = typeof parameter.defaultValue === "number"
         ? ctx.numeric.fromNumber(parameter.defaultValue)
-        : parameter.defaultValue;
+        : parameter.defaultValue as FormulaResult;
     } else {
       raw = null;
     }

@@ -3,9 +3,11 @@ import type { ConditionalFormatSessionBridge } from "./conditional-format-sessio
 import type { ConditionalFormatConditionOption } from "./conditional-format-rule-options";
 import { buildConditionalFormatRulePickerOptions } from "./conditional-format-rule-picker-options";
 import { createConditionalFormatRuleSummaryFormatter } from "./conditional-format-rule-summary";
-import { useUiStrings } from "./ui-i18n";
+import {getUiStrings} from "./ui-messages";
+import type {DisplayLanguageSetting} from "./display-language";
 
 interface UseConditionalFormatRuleOptionsArgs {
+  displayLanguage?: DisplayLanguageSetting;
   conditionalFormatSession: ConditionalFormatSessionBridge;
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   locale: string | undefined;
@@ -13,12 +15,13 @@ interface UseConditionalFormatRuleOptionsArgs {
 }
 
 export function useConditionalFormatRuleOptions({
+  displayLanguage,
   conditionalFormatSession,
   dateOrderPreference,
   locale,
   operator,
 }: UseConditionalFormatRuleOptionsArgs) {
-  const { t } = useUiStrings();
+  const { t } = getUiStrings(displayLanguage);
   const {
     formRuleOptions,
     resolveRuleFamilyOperator,

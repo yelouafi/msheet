@@ -1,0 +1,122 @@
+{
+  "source": "packages/renderer/src/__tests__/grid-renderer-session.test.ts",
+  "sourceSha256": "49951394297c3964e496f770abfff8c999d93d7ea4463206b58f5674f6b948ee",
+  "capturedBeforeIncrement": 637,
+  "cases": [
+    {
+      "title": "passes resolved range and named-range dropdown read models through unchanged",
+      "line": 64,
+      "bodySha256": "dc7dd92812fee66bad83bc5535bdcad8a76f176b11395ca25a3f383819dc1b6b"
+    },
+    {
+      "title": "derives a context menu model from the provided session and kind",
+      "line": 108,
+      "bodySha256": "91868539949c4030ce2405b82a96d4d542e5325166dc31f60465ec0156a7be86"
+    },
+    {
+      "title": "derives active sheet layout metrics from session state",
+      "line": 131,
+      "bodySha256": "f0e8aacfaa7a57e687bee41d67f6bd814e0c5e6095a4149ae4982c56a4793c1e"
+    },
+    {
+      "title": "derives border keys, display settings, and render key from session data",
+      "line": 173,
+      "bodySha256": "340261656a3c67411d41826d124792c5d3c657a4c89113329f08a13c9bc9b484"
+    },
+    {
+      "title": "reuses document-derived renderer sections across selection-only frames",
+      "line": 216,
+      "bodySha256": "6ce86f77e67acdd9df0cc57664526e68277ed99c85f001ef3d7f70da33ae9f8a"
+    },
+    {
+      "title": "reuses cell read models within one renderer frame",
+      "line": 238,
+      "bodySha256": "c5bbd6cd4747efdc36cbe3ba3cd6de856ef090eef802fbb1cca10979226f89f3"
+    },
+    {
+      "title": "reuses the document cell source across selection-only frames",
+      "line": 270,
+      "bodySha256": "288e838151d6d7e073b742cf1a7012c8866c6ded2db1b57e42829ed71d46e316"
+    },
+    {
+      "title": "derives clipboard and formula-reference highlights from session data",
+      "line": 329,
+      "bodySha256": "934b5d339017a732283eccf75ecc41a80ceed53e8899c41feb8fe6a46a58ae60"
+    },
+    {
+      "title": "reads conditional-format reference highlights from the active session source",
+      "line": 358,
+      "bodySha256": "00504694df72bae0fce85a22d7cf4d9390f8d2dd68b9a35c4bd6bc6e2225bd07"
+    },
+    {
+      "title": "derives the fill model and spill anchor from session data",
+      "line": 366,
+      "bodySha256": "76ae733cbdec61f77fc28ce1028db9a725b62a76fcddb0efe605876a8e7597aa"
+    },
+    {
+      "title": "derives the active-sheet table model from session data",
+      "line": 403,
+      "bodySha256": "e1f305175a04893c6e47c6fb2f472747822912685e3b0852e4ffa07b593f5ea1"
+    },
+    {
+      "title": "uses the grid window transaction freeze when creating renderer input from session",
+      "line": 421,
+      "bodySha256": "ad315809b153abb3cb5214eec46cfef0a8c689c74a8ee98921ed8fb3d464653f"
+    },
+    {
+      "title": "caches page pagination across selection-only renderer frames",
+      "line": 458,
+      "bodySha256": "2e7fe5d425106b7cd87cd0919bc3878651e74cc413d40d459f42f230e91ccb10"
+    },
+    {
+      "title": "derives freeze metrics and window input from the active sheet",
+      "line": 526,
+      "bodySha256": "5cd2bdfaf6140e428858d0d3340ea64f4fe53b1208dbebf1a43f8153b9680323"
+    },
+    {
+      "title": "uses renderer window defaults and sync helpers",
+      "line": 575,
+      "bodySha256": "421031c9133761f723afcf07b15c77f2f45bbad15646b0e80945baab5db10a34"
+    },
+    {
+      "title": "derives filter header sheet overlays from the session visible columns",
+      "line": 606,
+      "bodySha256": "9033500519a704f94d09eca3b6eed77229093cae6d185135d6be9a1cab63dc15"
+    },
+    {
+      "title": "passes the session-owned PivotTable grid read model into sheet overlays",
+      "line": 680,
+      "bodySha256": "4ef4a5d62a663e744e901ae80fb9151f83c95eb8850e62796740f05c28bb9204"
+    },
+    {
+      "title": "derives chart view models from session chart data and formatting semantics",
+      "line": 746,
+      "bodySha256": "ba76db6d92d8bc7802a9596f476f12bc61a8e3ec92cf9c2e6edfa6508f722345"
+    },
+    {
+      "title": "filters header overlays against the frozen and scrolled pane union",
+      "line": 846,
+      "bodySha256": "84cccd61b772fb13cdfddc80a013729607911fe705d15b77d296c2945ed4902a"
+    },
+    {
+      "title": "derives the active filter header menu model from the session source",
+      "line": 883,
+      "bodySha256": "58a78c7a7bf38f8db60111b391942c6eb5f3ef213f45656ce149390f43b76238"
+    },
+    {
+      "title": "derives table total-row command models from the session",
+      "line": 925,
+      "bodySha256": "719b61bf6406cec1a0f66f7b39a099f93885d651cec54041cbba816e48fe0ddb"
+    },
+    {
+      "title": "derives the visible cell-editor overlay source from the session",
+      "line": 959,
+      "bodySha256": "d0c5e41184af5c8fd3ea294f99e0cd3269efaa03481a702a3ef7e447748143b7"
+    },
+    {
+      "title": "derives filter header menu commands from the session",
+      "line": 1024,
+      "bodySha256": "8acff98d5996017d61b794c894aca7704f29ff25195994ed2a1bc3c8ca7971b2"
+    }
+  ]
+}

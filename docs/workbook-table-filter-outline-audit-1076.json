@@ -1,0 +1,116 @@
+{
+  "checkpoint": 1076,
+  "gate": 5,
+  "status": "verified",
+  "requirements": [
+    {
+      "requirement": "Calculated-column lifecycle and structural metadata",
+      "evidence": "Stable column IDs, relative/structured formula materialization, preserved/replaced/blank overrides, adjacent expansion, row and column splice, deleted-reference invalidation and exact history are asserted in the reviewed runtime tests. Column formula preparation charges the shared budget and retains cell-owned metadata."
+    },
+    {
+      "requirement": "Totals, filtering and sorting together",
+      "evidence": "The sort-column parity test asserts stable multi-key ordering, untouched outside cells, remapped filtered rows, the exact filtered SUBTOTAL value, unchanged repeated sort, and complete undo/redo documents. Shrink/filter tests assert removal of the final criterion, visibility restoration and atomic rejection of overlapping/out-of-grid batches. Total preparation preserves annotations/presentation and distinguishes explicit overrides."
+    },
+    {
+      "requirement": "Filter input and saved visibility",
+      "evidence": "Filter preparation validates range/column ownership, finite operands, two-leaf compounds, value lists and colors under the calculation budget. Compiled tests exercise manual/automatic lists, current-region creation/clearing, locale numeric/date conditions and color sorting. Dependent filter/manual hiding native and XLSX regressions at 1064-1068 are included in 1070/1071."
+    },
+    {
+      "requirement": "Outline groups and hidden-aware formulas",
+      "evidence": "Outline preparation validates identity, axis/protection and group operations before privately settling row visibility. Runtime tests distinguish SUBTOTAL 9/109 with nested collapse and manual hiding. Session tests cover both axes, nested levels, one history entry, stale descriptors, input ownership, sparse billion-row visibility, selection restoration and rejected final-visible-interval collapse."
+    },
+    {
+      "requirement": "Final production integration",
+      "evidence": "The compiled normal entry exercises table creation, totals, multi-key sort, Tab expansion, filtered/adjacent paste and reload, plus filter controls. Outline browser cases assert nested tracks, selection, full saved-document history/reload and actual hit-test reachability of collapsed frozen-prefix controls."
+    }
+  ],
+  "validation": {
+    "repository": "docs/workbook-acceptance-1070.json",
+    "productionBrowser": "docs/workbook-browser-acceptance-1071.json",
+    "reviewedFilesUnchanged": true,
+    "testsRerun": false,
+    "productChanges": false
+  },
+  "qualifications": [
+    "This closes gate 5 correctness using existing passing acceptance and source/assertion review; it is not a claim of exhaustive inputs.",
+    "Performance remains deferred under the existing policy; no budgets or timeouts changed.",
+    "External format losses and the remaining architecture/product gates remain independently tracked."
+  ],
+  "reviewedFiles": [
+    {
+      "path": "packages/workbook-runtime/src/commands.ts",
+      "sha256": "6ae56d7e9eceefe0a04205e51595747f44277e0d739738dd2ba280a5269139c1",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/prepare-outline-edit.ts",
+      "sha256": "08ad0e8e4b9ba85177e201e19823bee04fccb4400f7b3d80f591fe035e661ecf",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/filter-definition.ts",
+      "sha256": "300dffc1b7bd07865479420f31e65f8e9f7c6165370b79ed74044a7d6c476c4f",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/table-column-formula.ts",
+      "sha256": "07cd2c4eb7a7ac1b817520cd5e6e1ac864c5e620800ca707cf2b50a8440264c5",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/table-totals.ts",
+      "sha256": "5e9ad0b0e08fbbc6a9d8ec50e0e30c61b960dee1ffe3a9ddf14568b1d636523c",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/table-calculated-lifecycle-parity.test.ts",
+      "sha256": "fea72df16c0300079a667846887d81c7d445d93646de7c12a8871fd83e88926c",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/table-resize-filter-parity.test.ts",
+      "sha256": "8c7c6664f2883658a169a8922d517ea944a2dd9c2324ed6e495a6ae825ba3a50",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/outline-formula-visibility.test.ts",
+      "sha256": "960694799b746b8272fafb8b4ab3abfd7adefe91b0f94781e7b073f9ac7366c2",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/table-sort-column-parity.test.ts",
+      "sha256": "2c732778a7eeb28d148dc91ac91ee4bbfdea1ddd661caf3af384c25cd09335af",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "packages/session/src/__tests__/workbook-outline.test.ts",
+      "sha256": "c76cf3c4a5137d9acdb9e13004d5fbe9fb7761148650ea61f88d575aaaacd1e8",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "apps/msheet/tests/webview/workbook-table-behavior.ts",
+      "sha256": "2fedabfeb422dfad29ecd7995053edca76ddd67665b42ac5357caa464601e412",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "apps/msheet/tests/webview/workbook-filter-behavior.ts",
+      "sha256": "8a295ff1d99b70a047a6bc24f9fcefbb50db74ec407cd9b43c2f358b7c0bcadf",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "apps/msheet/tests/webview/workbook-shell-behavior.ts",
+      "sha256": "a4329787f7b0745ff8a24a39ad02725b7bef4614972d2ce16030fb97d3e26a69",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "apps/msheet/tests/webview/runtime-release.test.ts",
+      "sha256": "bf2e3282c88aa6c36e3d8cd91855380b87376b13c0123b9fb6b809cc97b04818",
+      "unchangedSinceAcceptance1070": true
+    },
+    {
+      "path": "apps/msheet/tests/webview/runtime-release-shell.test.ts",
+      "sha256": "46495423a63979ae4f6a8bf6e987523fc6c9e3cbe7c05a5bfb6955628a0aebfc",
+      "unchangedSinceAcceptance1070": true
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+import { ownData } from "@msheet/core/owned-data";
+import { normalizeBounds } from "@msheet/core/bounds";
+import { colToLetter } from "@msheet/core/cell-address";
+import { CalculationLimitError } from "@msheet/workbook-runtime";
+import type { WorkbookSessionSnapshot } from "./workbook-session";
+import { resolveWorkbookReferenceInput } from "./workbook-reference-input";
+
+export function getWorkbookCreateTableReadModel(snapshot: WorkbookSessionSnapshot) {
+  const {activeCell, ranges} = snapshot.selection;
+  let range = {start: activeCell, end: activeCell}, limitReached = false;
+  if (ranges.length === 1) {
+    const bounds = normalizeBounds(ranges[0]);
+    range = {start: bounds.topLeft, end: bounds.bottomRight};
+    if (range.start.row === range.end.row && range.start.col === range.end.col) {
+      try {range = snapshot.workbook.currentRegion(snapshot.activeSheetId, activeCell) ?? range;}
+      catch (error) {if (error instanceof CalculationLimitError) limitReached = true; else throw error;}
+    }
+  }
+  const label = (cell: typeof activeCell) => `$${colToLetter(cell.col)}$${cell.row + 1}`;
+  const start = label(range.start), end = label(range.end);
+  return ownData({sheetId: snapshot.activeSheetId, range, initialRangeLabel: `=${start === end ? start : `${start}:${end}`}`,
+    hasHeaders: true, enabled: !snapshot.editing && !snapshot.workbook.sheet(snapshot.activeSheetId).protection && !limitReached, limitReached});
+}
+
+/** Resolve the host's draft into a captured command; execution remains session-owned. */
+export function prepareWorkbookTableCreation(snapshot: WorkbookSessionSnapshot, input: {readonly reference: string; readonly hasHeaders: boolean}) {
+  if (snapshot.editing) return ownData({ok: false as const, code: "editingUnavailable" as const});
+  if (typeof input?.hasHeaders !== "boolean") return ownData({ok: false as const, code: "invalidTableHeaders" as const});
+  const resolved = resolveWorkbookReferenceInput(snapshot.workbook, snapshot.activeSheetId, input.reference);
+  if (!resolved.ok) return ownData(resolved);
+  if (snapshot.workbook.sheets.find(sheet => sheet.id === resolved.sheetId)?.visibility !== "visible")
+    return ownData({ok: false as const, code: "unknownSheet" as const});
+  if (snapshot.workbook.sheet(resolved.sheetId).protection) return ownData({ok: false as const, code: "worksheetProtected" as const});
+  return ownData({ok: true as const, command: {kind: "table.create" as const, sheetId: resolved.sheetId,
+    start: resolved.range.start, end: resolved.range.end, hasHeaders: input.hasHeaders}});
+}
+
+export interface WorkbookCreateTableCommand {
+  readonly kind: "createTableFromReference";
+  readonly reference: string;
+  readonly hasHeaders: boolean;
+}
+export type WorkbookCreateTableResult = {readonly ok: true} | {readonly ok: false; readonly code: string};

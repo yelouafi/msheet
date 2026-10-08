@@ -1,16 +1,16 @@
 import {
   formatTemporalInput,
   type ConditionalFormatNumberOperand,
-  type ConditionalFormatRule,
+  type ConditionalFormatRuleReadView,
   type ConditionalFormatTextOperand,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import {
   isFormulaOperand,
 } from "./conditional-format-operand-input";
-import type { useUiStrings } from "./ui-i18n";
+import type { getUiStrings } from "./ui-messages";
 
-type UiTranslator = ReturnType<typeof useUiStrings>["t"];
+type UiTranslator = ReturnType<typeof getUiStrings>["t"];
 
 interface CreateConditionalFormatRuleSummaryFormatterArgs {
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
@@ -40,7 +40,7 @@ export function createConditionalFormatRuleSummaryFormatter({
       ? localizeFormulaForUi(operand.formula)
       : formatTemporalInput(operand, "date", locale, dateOrderPreference));
 
-  return (rule: ConditionalFormatRule) => {
+  return (rule: ConditionalFormatRuleReadView) => {
     switch (rule.condition.type) {
       case "cellValue":
         switch (rule.condition.operator) {
@@ -127,6 +127,16 @@ export function createConditionalFormatRuleSummaryFormatter({
         return t("conditionalFormat.ruleSummary.colorScale");
       case "dataBar":
         return t("conditionalFormat.ruleSummary.dataBar");
+      case "iconSet": {
+        const set = rule.condition.iconSet === "3Arrows"
+          ? t("conditionalFormat.iconSet3Arrows")
+          : rule.condition.iconSet === "3ArrowsGray"
+            ? t("conditionalFormat.iconSet3ArrowsGray")
+            : rule.condition.iconSet === "3TrafficLights1"
+              ? t("conditionalFormat.iconSet3TrafficLights1")
+              : t("conditionalFormat.iconSet3TrafficLights2");
+        return t("conditionalFormat.ruleSummary.iconSet", { set });
+      }
       case "rankedValues":
         if (rule.condition.direction === "top") {
           return rule.condition.mode === "count"

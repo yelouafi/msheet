@@ -29,6 +29,7 @@ export type ConditionalFormatConditionOption =
   | "uniqueValues"
   | "colorScale"
   | "dataBar"
+  | "iconSet"
   | "topRankedValues"
   | "bottomRankedValues"
   | "aboveAverage"
@@ -77,6 +78,10 @@ export const COLOR_SCALE_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = 
 
 export const DATA_BAR_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
   "dataBar",
+];
+
+export const ICON_SET_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
+  "iconSet",
 ];
 
 export const RANKED_OPERATOR_OPTIONS: ConditionalFormatConditionOption[] = [
@@ -128,6 +133,7 @@ export function getRulePickerGroupIdForOperator(
   if (AVERAGE_OPERATOR_OPTIONS.includes(operator)) return "rankedAverage";
   if (COLOR_SCALE_OPERATOR_OPTIONS.includes(operator)) return "visual";
   if (DATA_BAR_OPERATOR_OPTIONS.includes(operator)) return "visual";
+  if (ICON_SET_OPERATOR_OPTIONS.includes(operator)) return "visual";
   return "formula";
 }
 

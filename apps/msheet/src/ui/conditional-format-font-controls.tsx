@@ -21,7 +21,7 @@ import {
   useFixedDropdownDismissal,
   useFixedDropdownPosition,
 } from "./format-picker-primitives";
-import { useUiStrings } from "./ui-i18n";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 const FONT_FAMILY_PICKER_WIDTH = 260;
 const FONT_FAMILY_PICKER_MAX_HEIGHT = 320;
@@ -33,7 +33,7 @@ export function ConditionalFontFamilyPicker({
   value: string | undefined;
   onChange: (value: string | undefined) => void;
 }) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -201,7 +201,7 @@ export function ConditionalFontSizeControls({
   value: number | undefined;
   onChange: (value: number | undefined) => void;
 }) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
   const displayValue = value ?? DEFAULT_FORMAT_FONT_SIZE;
   const [draft, setDraft] = useState(String(displayValue));
 

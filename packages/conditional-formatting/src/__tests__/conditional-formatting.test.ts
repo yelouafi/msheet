@@ -5,6 +5,7 @@ import { buildDateSerial } from "@msheet/core/temporal";
 import type {
   CellFormat,
   CellRange,
+  ConditionalFormatCondition,
   ConditionalFormatRule,
   NamedRange,
   Worksheet,
@@ -12,6 +13,7 @@ import type {
 import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import {
+  cloneConditionalFormatRule,
   getEffectiveCellData,
   getEffectiveCellFormat,
   normalizeConditionalFormatRule,
@@ -19,6 +21,59 @@ import {
   type ConditionalFormatEvaluationOptions,
   type ConditionalFormatRuleInput,
 } from "../index";
+
+describe("conditional format clone policy", () => {
+  it("deeply clones every formula-bearing condition shape through the field registries", () => {
+    const conditions: ConditionalFormatCondition[] = [
+      {
+        type: "cellValue",
+        operator: "between",
+        value: { kind: "formula", formula: "=A1" },
+        value2: { kind: "formula", formula: "=B1" },
+      },
+      { type: "text", operator: "contains", value: { kind: "formula", formula: "=C1" } },
+      {
+        type: "colorScale",
+        minColor: "#000000",
+        min: { type: "formula", value: { kind: "formula", formula: "=D1" } },
+        midColor: "#777777",
+        mid: { type: "formula", value: { kind: "formula", formula: "=E1" } },
+        maxColor: "#ffffff",
+        max: { type: "formula", value: { kind: "formula", formula: "=F1" } },
+      },
+      {
+        type: "dataBar",
+        color: "#336699",
+        min: { type: "formula", value: { kind: "formula", formula: "=G1" } },
+        max: { type: "formula", value: { kind: "formula", formula: "=H1" } },
+      },
+      {
+        type: "iconSet",
+        iconSet: "3Arrows",
+        thresholds: [
+          { type: "percent", value: { kind: "formula", formula: "=I1" } },
+          { type: "formula", value: { kind: "formula", formula: "=J1" }, inclusive: false },
+        ],
+      },
+      { type: "formula", formula: "=K1>0" },
+      { type: "date", operator: "dateAfter", value: { kind: "formula", formula: "=L1" } },
+    ];
+
+    for (const [index, condition] of conditions.entries()) {
+      const rule: ConditionalFormatRule = {
+        id: `clone-${index}`,
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
+        priority: index,
+        condition,
+        format: { bold: true },
+      };
+      const clone = cloneConditionalFormatRule(rule);
+      expect(clone).toEqual(rule);
+      expect(clone).not.toBe(rule);
+      expect(clone.condition).not.toBe(rule.condition);
+    }
+  });
+});
 
 const functionRegistry = createFormulaFunctionRegistry(FORMULA_FUNCTION_PACKS);
 const columnRange: CellRange = {
@@ -113,6 +168,9 @@ describe("conditional formatting evaluator", () => {
     expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format)).toBe(
       storedCell?.format,
     );
+    sheet.conditionalFormats = [createRule({ranges: [columnRange], condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bgColor: "#fce8e6"}})];
+    expect(getEffectiveCellData(sheet, {row: 0, col: 0})).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, {row: 0, col: 0}, storedCell?.format)).toBe(storedCell?.format);
   });
 
   it("applies cell-value formatting without mutating stored cell formatting", () => {
@@ -172,6 +230,30 @@ describe("conditional formatting evaluator", () => {
     expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#e6f4ea");
   });
 
+  it("evaluates explicit formula anchors independently of coverage order and preserves them through normalization and cloning", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 4);
+    setCell(sheet, 1, 0, 8);
+    const input = {id: "anchored", ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
+      formulaAnchor: {row: 0, col: 0}, condition: {type: "formula" as const, formula: "=A1>5"}, format: {bgColor: "#e6f4ea"}};
+    const normalized = normalizeConditionalFormatRule(input)!;
+    expect(normalized.formulaAnchor).toEqual({row: 0, col: 0});
+    expect(normalized.formulaAnchor).not.toBe(input.formulaAnchor);
+    const cloned = cloneConditionalFormatRule(normalized);
+    expect(cloned.formulaAnchor).toEqual(normalized.formulaAnchor);
+    expect(cloned.formulaAnchor).not.toBe(normalized.formulaAnchor);
+    input.formulaAnchor.row = 10;
+    sheet.conditionalFormats = [cloned];
+    expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#e6f4ea");
+    // Reordering coverage must not rebase the retained formula.
+    cloned.ranges.push({start: {row: 0, col: 0}, end: {row: 0, col: 0}});
+    cloned.ranges.reverse();
+    expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#e6f4ea");
+    expect(effectiveFormat(sheet, 0, 0)?.bgColor).toBeUndefined();
+    expect(normalizeConditionalFormatRule({...input, formulaAnchor: {row: -1, col: 0}})).toBeNull();
+    expect(normalizeConditionalFormatRule({...input, formulaAnchor: {row: 0.5, col: 0}})).toBeNull();
+  });
+
   it("treats outline-collapsed rows as hidden in conditional formulas", () => {
     const sheet = createSheet();
     setCell(sheet, 0, 0, 1);
@@ -229,6 +311,36 @@ describe("conditional formatting evaluator", () => {
     };
     expect(effectiveFormat(sheet, 0, 0, options)?.bgColor).toBe("#d2e3fc");
     expect(effectiveFormat(sheet, 1, 0, options)?.bgColor).toBeUndefined();
+  });
+
+  it("resolves formula-defined names in conditional-format operands", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 10);
+    setCell(sheet, 1, 0, 7);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+        condition: {
+          type: "cellValue",
+          operator: "greaterThan",
+          value: { kind: "formula", formula: "=Threshold" },
+        },
+        format: { bgColor: "#d2e3fc" },
+      }),
+    ];
+    const namedRanges: Record<string, NamedRange> = {
+      THRESHOLD: {
+        name: "Threshold",
+        sheetId: sheet.id,
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 0 },
+        refersTo: "=8",
+        baseCell: { row: 0, col: 0 },
+      },
+    };
+
+    expect(effectiveFormat(sheet, 0, 0, { namedRanges })?.bgColor).toBe("#d2e3fc");
+    expect(effectiveFormat(sheet, 1, 0, { namedRanges })?.bgColor).toBeUndefined();
   });
 
   it("evaluates duplicate and unique value rules over the target range", () => {
@@ -306,6 +418,91 @@ describe("conditional formatting evaluator", () => {
       ratio: 1,
       axisRatio: 0.25,
     });
+  });
+
+  it("assigns icon sets from numeric, percentile, and formula thresholds", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 10);
+    setCell(sheet, 1, 0, 20);
+    setCell(sheet, 2, 0, 30);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: {
+          type: "iconSet",
+          iconSet: "3Arrows",
+          thresholds: [
+            { type: "percentile", value: 50 },
+            { type: "formula", value: { kind: "formula", formula: "=25" } },
+          ],
+          showValue: false,
+        },
+        format: {},
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.iconSet).toEqual({
+      iconSet: "3Arrows",
+      iconIndex: 0,
+      showValue: false,
+    });
+    expect(effectiveFormat(sheet, 1, 0)?.iconSet?.iconIndex).toBe(1);
+    expect(effectiveFormat(sheet, 2, 0)?.iconSet?.iconIndex).toBe(2);
+  });
+
+  it("interprets a formula-backed percent threshold without changing its type", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 20);
+    setCell(sheet, 1, 0, 60);
+    setCell(sheet, 2, 0, 120);
+    setCell(sheet, 0, 1, 50);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: {
+          type: "iconSet",
+          iconSet: "3Arrows",
+          thresholds: [
+            { type: "number", value: 30 },
+            {
+              type: "percent",
+              value: { kind: "formula", formula: "=$B$1" },
+            },
+          ],
+        },
+        format: {},
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.iconSet?.iconIndex).toBe(0);
+    expect(effectiveFormat(sheet, 1, 0)?.iconSet?.iconIndex).toBe(1);
+    expect(effectiveFormat(sheet, 2, 0)?.iconSet?.iconIndex).toBe(2);
+  });
+
+  it("honors exclusive cutoffs and reverse order for icon sets", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 10);
+    setCell(sheet, 1, 0, 20);
+    setCell(sheet, 2, 0, 30);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: {
+          type: "iconSet",
+          iconSet: "3TrafficLights1",
+          thresholds: [
+            { type: "number", value: 10, inclusive: false },
+            { type: "number", value: 20, inclusive: false },
+          ],
+          reverse: true,
+        },
+        format: {},
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.iconSet?.iconIndex).toBe(2);
+    expect(effectiveFormat(sheet, 1, 0)?.iconSet?.iconIndex).toBe(1);
+    expect(effectiveFormat(sheet, 2, 0)?.iconSet?.iconIndex).toBe(0);
   });
 
   it("evaluates ranked, average, and relative date rules", () => {

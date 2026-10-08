@@ -1,0 +1,41 @@
+{
+  "name": "@msheet/workbook-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./validation": "./src/validate-workbook-document.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.parity.json --noEmit",
+    "test": "vitest run src/__tests__",
+    "bench:memory": "bun benchmarks/retained-memory.ts",
+    "bench:cells": "bun benchmarks/cell-storage.ts",
+    "bench:workloads": "bun benchmarks/workloads.ts",
+    "bench:formula-structure": "bun benchmarks/formula-structure.ts",
+    "bench:table-pivot-chart": "bun benchmarks/table-pivot-chart.ts",
+    "bench:chart-read": "bun benchmarks/chart-read.ts",
+    "bench:formula": "vitest bench benchmarks/formula-recalc.bench.ts",
+    "bench:formula:large": "vitest bench benchmarks/formula-recalc-large.bench.ts",
+    "bench:formula:hotspots": "vitest bench benchmarks/function-hotspots.bench.ts",
+    "bench:formula:sweeps": "vitest bench benchmarks/function-hotspots-sweep.bench.ts"
+  },
+  "dependencies": {
+    "@msheet/conditional-formatting": "1.0.0",
+    "@msheet/core": "1.0.0",
+    "@msheet/data-validation": "1.0.0",
+    "@msheet/formula": "1.0.0",
+    "@msheet/formula-language": "1.0.0",
+    "@msheet/pivot": "1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3",
+    "@msheet/formula-pack-logical": "1.0.0",
+    "@msheet/formula-pack-reference": "1.0.0",
+    "@msheet/formula-pack-aggregates": "1.0.0",
+    "@msheet/formula-packs-full-preset": "1.0.0"
+  }
+}

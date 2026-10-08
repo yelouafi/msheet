@@ -172,6 +172,20 @@ describe("sheet canvas cell model", () => {
     });
   });
 
+  it("keeps derived icon sets and hides icon-only values", () => {
+    expect(createCanvasCellModel({
+      ...baseSource,
+      iconSet: {
+        iconSet: "3Arrows",
+        iconIndex: 2,
+        showValue: false,
+      },
+    })).toMatchObject({
+      iconSet: { iconSet: "3Arrows", iconIndex: 2, showValue: false },
+      displayValue: "",
+    });
+  });
+
   it("filters cell sources by bounds", () => {
     expect(buildCanvasCellModels({
       includeBounds: (bounds) => bounds.topLeft.col > 0,

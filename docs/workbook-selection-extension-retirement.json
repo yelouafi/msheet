@@ -1,0 +1,37 @@
+{
+  "increment": 781,
+  "removed": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"adds a disjoint range and keeps extending only the most recent range\", () => {\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });\n    session.selection.addRange({ row: 2, col: 2 });\n    session.selection.extend({ row: 3, col: 3 });\n\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 2, col: 2 },\n      ranges: [\n        {\n          start: { row: 0, col: 0 },\n          end: { row: 0, col: 1 },\n        },\n        {\n          start: { row: 2, col: 2 },\n          end: { row: 3, col: 3 },\n        },\n      ],\n    });\n  });\n\n\n\n",
+      "sha256": "6e06adebbb7043e9f7496628cb22138893271448426c833c7191ebebfccd0e10"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"keeps whole-column selections constrained to the requested columns\", () => {\n    const sheetId = activeSheetId(session);\n    const { rows } = engine.getState().config;\n    engine.mergeRange(sheetId, {\n      topLeft: { row: 4, col: 1 },\n      bottomRight: { row: 4, col: 3 },\n    });\n\n    session.selection.setRange({ row: 0, col: 2 }, { row: rows - 1, col: 2 });\n    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 0, col: 2 },\n      end: { row: rows - 1, col: 2 },\n    });\n\n    session.selection.extend({ row: rows - 1, col: 4 });\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 0, col: 2 },\n      end: { row: rows - 1, col: 4 },\n    });\n  });\n",
+      "sha256": "4fbf4069204b582db0c96d2c0c1dae3b25c4d9991b5921b2b8787486c2c070c0"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "  it(\"keeps whole-row selections constrained to the requested rows\", () => {\n    const sheetId = activeSheetId(session);\n    const { cols } = engine.getState().config;\n    engine.mergeRange(sheetId, {\n      topLeft: { row: 1, col: 4 },\n      bottomRight: { row: 3, col: 4 },\n    });\n\n    session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: cols - 1 });\n    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 2, col: 0 },\n      end: { row: 2, col: cols - 1 },\n    });\n\n    session.selection.extend({ row: 4, col: cols - 1 });\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 2, col: 0 },\n      end: { row: 4, col: cols - 1 },\n    });\n  });\n",
+      "sha256": "32091c17284efd4e88f0b051e173a9d57bfc0c07af0dc5f0c4477463fd3f1309"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"tracks multiple disjoint ranges and extends the most recent range\", () => {\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });\n    session.selection.addRange({ row: 2, col: 2 });\n    session.selection.extend({ row: 3, col: 3 });\n\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 2, col: 2 },\n      ranges: [\n        {\n          start: { row: 0, col: 0 },\n          end: { row: 0, col: 1 },\n        },\n        {\n          start: { row: 2, col: 2 },\n          end: { row: 3, col: 3 },\n        },\n      ],\n    });\n  });\n",
+      "sha256": "d5f2656b93eed81da3c86e77476f104de7214b0231149f571d1efce726556510"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n\n  extend(extent: CellCoord): void {\n    const state = this.context.getState();\n    const lastRange = state.selection.ranges[state.selection.ranges.length - 1];\n    if (!lastRange) {\n      this.setRange(extent, extent);\n      return;\n    }\n\n    this.setFocus(extent);\n    const { activeCell, range } = this.buildRange(lastRange.start, extent);\n    this.context.setState({\n      selectedSheetObjectId: null,\n      selection: {\n        activeCell,\n        ranges: [...state.selection.ranges.slice(0, -1), range],\n      },\n    });\n  }",
+      "sha256": "579077d2ffc941a35aa4ba6a7a8b0fc8cab376038421e1c745d0979aa2b8d8e2"
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "source": "\n  extend(extent: CellCoord): void;",
+      "sha256": "4b01fd130e198a83b6c22f63ca62393ce679fde14528a7377f2a06d24ca1a99f"
+    }
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-selection-extension-retirement.test.ts",
+  "migration": "Two duplicate disjoint-selection cases map to one current immutable selection case. Whole-axis cases retain original intersecting merge fixtures but follow the established current header contract: include complete intersecting merged cells, rather than preserve narrow legacy bands. Existing workbook-cell-selection.test.ts already asserts that policy. No production behavior change; removed legacy extend after its final callers migrated."
+}

@@ -1,0 +1,116 @@
+{
+  "increment": 833,
+  "replacement": "packages/session/src/__tests__/workbook-axis-legacy-integration-retirement.test.ts",
+  "mapping": "Four legacy cases covered by three current-session tests: manual row 2 visibility and adjacent restoration plus exact history; filter-derived hidden rows 2/4 and directional navigation/no-op manual show; copied explicit/default widths 140/default over 80/160 preserving cells and exact undo/redo. Shared no-argument parser return preserved when pruning its last case.",
+  "differences": [
+    "Current explicit selectCell retains requested coordinates; directional navigation skips filtered rows. Both are asserted. Legacy setActiveCell normalized a hidden coordinate immediately.",
+    "Current filtered rows are derived from a filter definition rather than directly authored."
+  ],
+  "removed": [
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"pastes copied column widths without replacing cells\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"A\");\n    engine.setCellInput(sheetId, 0, 1, \"B\");\n    session.structural.setColumnWidth(0, 140);\n\n    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });\n    session.clipboard.copy();\n\n    session.structural.setColumnWidth(3, 80);\n    session.structural.setColumnWidth(4, 160);\n    session.selection.setActiveCell({ row: 4, col: 3 });\n    session.clipboard.pasteSpecial(\"column-width\");\n\n    expect(engine.getState().sheets[sheetId].columnWidths[3]).toBe(140);\n    expect(engine.getState().sheets[sheetId].columnWidths[4]).toBeUndefined();\n    expect(engine.getCellData(sheetId, 4, 3)).toBeUndefined();\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 4, col: 3 },\n      end: { row: 4, col: 4 },\n    });\n\n    session.undo();\n\n    expect(engine.getState().sheets[sheetId].columnWidths[3]).toBe(80);\n    expect(engine.getState().sheets[sheetId].columnWidths[4]).toBe(160);\n  });",
+      "sha256": "23902d36c62fcd7140083524c074e7490bddefcdf9b24a257c2392f9e8c1bae5"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"keeps filter-hidden rows separate from manual hidden rows during navigation\", () => {\n    const sheetId = activeSheetId(session);\n\n    expect(engine.setFilteredRows(sheetId, [2, 4])).toBe(true);\n    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();\n    expect(engine.getState().sheets[sheetId].filteredRows?.[2]).toBe(true);\n    expect(engine.isRowHidden(sheetId, 2)).toBe(true);\n    expect(engine.isRowManuallyHidden(sheetId, 2)).toBe(false);\n    expect(engine.isRowFiltered(sheetId, 2)).toBe(true);\n\n    session.selection.setActiveCell({ row: 2, col: 0 });\n    expect(session.getState().selection.activeCell).toEqual({ row: 3, col: 0 });\n\n    session.selection.setRange({ row: 3, col: 0 }, { row: 3, col: 9 });\n    expect(session.structural.showHiddenRows()).toBe(false);\n    expect(engine.isRowHidden(sheetId, 2)).toBe(true);\n\n    expect(engine.clearFilteredRows(sheetId)).toBe(true);\n    expect(engine.isRowHidden(sheetId, 2)).toBe(false);\n  });",
+      "sha256": "d1acb1ee1f023286e78d1fed29eb101786d75aa252bc47a3f6a6da9914a09273"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n\n\n  it(\"restores manual row visibility through undo and redo\", () => {\n    const sheetId = activeSheetId(session);\n    session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: 9 });\n\n    expect(session.structural.hideRows()).toBe(true);\n    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);\n\n    session.undo();\n    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();\n\n    session.redo();\n    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);\n  });",
+      "sha256": "e7f656e029abb51ac22d4a019a72356ad6898c22b56e57983fe6f516b4d5821b"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"hides selected rows, keeps a visible row selected, and can show adjacent hidden rows again\", () => {\n    const sheetId = activeSheetId(session);\n    session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: 9 });\n\n    expect(session.structural.hideRows()).toBe(true);\n    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 3, col: 0 },\n      end: { row: 3, col: 9 },\n    });\n\n    expect(session.structural.showHiddenRows()).toBe(true);\n    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();\n    expect(session.getState().selection.ranges[0]).toEqual({\n      start: { row: 3, col: 0 },\n      end: { row: 3, col: 9 },\n    });\n  });",
+      "sha256": "e6ff3cb9c37aa00c7f8464d4a346acdec67892fe2bc7c7c2e1f2d59ef00aa3be"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"setColumnWidth\": {\n        const col = readable.col;\n        const width = readable.width;\n        return typeof col === \"number\" && typeof width === \"number\"\n          ? { kind, col, width }\n          : null;\n      }",
+      "sha256": "be0881a7329908adee1919d447020fa23154363dccccbcbcfce6f726e91075ed"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"showHiddenRows\":\n        return { kind };",
+      "sha256": "d8a64f5ea8f1c5ba5e6a47da2ca851c229ccc853cad4d6023725455c4a93be85"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"hideRows\":",
+      "sha256": "adba397177aba46d777f5bcf631703ca3e4259352bed35af391dd5d02371dfe6"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  showHiddenRows(): boolean {\n    return structuralActions.showHiddenRows(this.getActionContext());\n  }",
+      "sha256": "33fcf56d98511e89bed8be86d29b0c014e142b2769fdb7280f90d16bb746d651"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  setColumnWidth(col: number, width: number): void {\n    this.context.engine.setColumnWidth(this.context.getState().activeSheetId, col, width);\n  }",
+      "sha256": "b0b61094bc87920d3828064b6f849f4a0288bfdb7be43387526e6f8c1f0ae5bc"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  hideRows(): boolean {\n    return structuralActions.hideRows(this.getActionContext());\n  }",
+      "sha256": "2ddff700f1d57a33df2275d2388e07e9432d9a17544f31f61ee4eb9b9333b141"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"showHiddenRows\":\n        return this.showHiddenRows();",
+      "sha256": "8e7cbd41aeab5e1d3e59ed3cc60b357e97db1738b95e421a18c051eb7290ead9"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"setColumnWidth\":\n        this.setColumnWidth(command.col, command.width);\n        return true;",
+      "sha256": "f832d03795d53d1761aaa8674f64ddf835deeb51b87a3ff4fa9ce0813072ba3e"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"hideRows\":\n        return this.hideRows();",
+      "sha256": "2999ccfca3d2997af02455d4a341004dc6bbd113fcac5aa7b4cedce02fa8503b"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  showHiddenRows(): boolean;",
+      "sha256": "af74b9220c3853481ef86155e6a4b25d75e4fd7da48701fb74d5d7db365e3576"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  setColumnWidth(col: number, width: number): void;",
+      "sha256": "b4bbb52d2692d70d65deff52da65c5946d8bef7842af3994dceb84c785d4e969"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  hideRows(): boolean;",
+      "sha256": "2b2e761368e4f976fd9524d00a25e0a3b82739741be8be37fef31c6c9aa83ed0"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nexport type SpreadsheetStructuralCommand =\n  | { kind: \"deleteCells\"; shift: WorkbookCellDeleteShift }\n  | { kind: \"deleteColumns\" }\n  | { kind: \"deleteRows\" }\n  | { kind: \"hideRows\" }\n  | { kind: \"insertColumnsLeft\" }\n  | { kind: \"insertCells\"; shift: WorkbookCellInsertShift }\n  | { kind: \"insertRowsAbove\" }\n  | { col: number; kind: \"setColumnWidth\"; width: number }\n  | {\n      kind: \"setOutlineGroupCollapsed\";\n      axis: \"row\" | \"column\";\n      groupId: string;\n      collapsed: boolean;\n    }\n  | {\n      kind: \"setOutlineLevel\";\n      axis: \"row\" | \"column\";\n      level: number;\n    }\n  | { kind: \"showHiddenRows\" };",
+      "sha256": "ce5cda1eefea4853fb7b02d26a0aaff0528282b57c34e8c3e2d44c6f240926b9"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function showHiddenRows(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n\n  const { cols } = context.engine.getSheetGridSize(context.activeSheetId);\n  const rowBounds = getWholeRowSelectionBounds(context);\n  if (!rowBounds) return false;\n\n  const segments = getAdjacentHiddenSegments(\n    context,\n    \"row\",\n    rowBounds.topLeft.row,\n    rowBounds.bottomRight.row,\n    \"manual\",\n  );\n  if (segments.length === 0) return false;\n\n  let shown = false;\n  context.withDocumentHistory(() => {\n    for (const segment of segments) {\n      shown = context.engine.showRows(\n        context.activeSheetId,\n        segment.start,\n        segment.count,\n      ) || shown;\n    }\n  });\n  if (!shown) return false;\n  context.setSelection(context.buildSelectionState(\n    { row: rowBounds.topLeft.row, col: 0 },\n    { row: rowBounds.bottomRight.row, col: cols - 1 },\n  ));\n  return true;\n}",
+      "sha256": "57cdc105d93669f1fd545077509fa6d8bf64ff88be9ba3f820cd7bf5907ab6b0"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function hideRows(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n\n  const { cols } = context.engine.getSheetGridSize(context.activeSheetId);\n  const rowBounds = getWholeRowSelectionBounds(context);\n  const startRow = rowBounds?.topLeft.row ?? context.selection.activeCell.row;\n  const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;\n  let hidden = false;\n  context.withDocumentHistory(() => {\n    hidden = context.engine.hideRows(context.activeSheetId, startRow, rowCount);\n  });\n  if (!hidden) return false;\n\n  const nextRow = findNearestVisibleAxisIndex(context, \"row\", startRow);\n  if (rowBounds) {\n    context.setSelection(context.buildSelectionState(\n      { row: nextRow, col: 0 },\n      { row: nextRow, col: cols - 1 },\n    ));\n    return true;\n  }\n\n  const nextActiveCell = {\n    row: nextRow,\n    col: context.selection.activeCell.col,\n  };\n  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));\n  return true;\n}",
+      "sha256": "59fb2771c5acab3999228a1772d5c3e528ebcf8f2818f4272af94d750ec9937c"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nfunction getAdjacentHiddenSegments(\n  context: StructuralActionContext,\n  axis: Axis,\n  start: number,\n  end: number,\n  mode: HiddenAxisMode = \"effective\",\n): HiddenAxisSegment[] {\n  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);\n  const limit = axis === \"row\" ? rows : cols;\n  const hiddenMap = getHiddenAxisMap(context, axis, mode);\n  const segments: HiddenAxisSegment[] = [];\n\n  let beforeStart = start - 1;\n  if (beforeStart >= 0 && hiddenMap[beforeStart]) {\n    while (beforeStart >= 0 && hiddenMap[beforeStart]) {\n      beforeStart -= 1;\n    }\n    segments.push({\n      start: beforeStart + 1,\n      count: start - beforeStart - 1,\n    });\n  }\n\n  let afterEnd = end + 1;\n  if (afterEnd < limit && hiddenMap[afterEnd]) {\n    while (afterEnd < limit && hiddenMap[afterEnd]) {\n      afterEnd += 1;\n    }\n    segments.push({\n      start: end + 1,\n      count: afterEnd - end - 1,\n    });\n  }\n\n  return segments;\n}",
+      "sha256": "67faa89eefe64f28eda0e26b0c175b610c083850522630da9e554dc0d1b25128"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport interface HiddenAxisSegment {\n  start: number;\n  count: number;\n}",
+      "sha256": "5da2c07e232f72624982b5e3de81402645a3f505592ff1feed06c7ade8826b59"
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "date": "2026-09-22",
+  "scope": "Nine original display/compilation/overflow workloads split by owner; no latency gate",
+  "environment": {
+    "node": "v24.13.1",
+    "vitest": "4.1.3",
+    "platform": "darwin",
+    "architecture": "arm64"
+  },
+  "baseline": {
+    "sourceSha256": "97009a5a26529241da2ddff4eba6caebaa992be7d715c1470ff3a1d82320535b",
+    "measurements": [
+      {
+        "name": "formatCellDisplay general numeric",
+        "meanMs": 0.0002,
+        "minMs": 0.0001,
+        "maxMs": 0.1641,
+        "samples": 2081593
+      },
+      {
+        "name": "formatCellDisplay cached custom currency",
+        "meanMs": 0.0002,
+        "minMs": 0.0001,
+        "maxMs": 0.1805,
+        "samples": 2225688
+      },
+      {
+        "name": "formatCellDisplay cached custom fraction",
+        "meanMs": 0.0002,
+        "minMs": 0.0,
+        "maxMs": 0.0598,
+        "samples": 3139755
+      },
+      {
+        "name": "formatCellDisplay cached custom date-time",
+        "meanMs": 0.0003,
+        "minMs": 0.0001,
+        "maxMs": 0.1955,
+        "samples": 1924637
+      },
+      {
+        "name": "formatCellDisplay combined text + color",
+        "meanMs": 0.0002,
+        "minMs": 0.0001,
+        "maxMs": 0.046,
+        "samples": 2196824
+      },
+      {
+        "name": "formatCellValue + getCellDisplayColor via memoized wrappers",
+        "meanMs": 0.0004,
+        "minMs": 0.0003,
+        "maxMs": 0.0986,
+        "samples": 1222585
+      },
+      {
+        "name": "viewport-sized mixed formatting pass",
+        "meanMs": 0.1286,
+        "minMs": 0.114,
+        "maxMs": 0.5677,
+        "samples": 3889
+      },
+      {
+        "name": "overflow clip neighbor scan",
+        "meanMs": 0.0044,
+        "minMs": 0.0038,
+        "maxMs": 0.2458,
+        "samples": 114256
+      },
+      {
+        "name": "compileDisplayFormat unique patterns",
+        "meanMs": 0.0031,
+        "minMs": 0.0025,
+        "maxMs": 0.2336,
+        "samples": 159041
+      }
+    ]
+  },
+  "replacement": {
+    "sourceSha256": {
+      "packages/session/benchmarks/display-format.bench.ts": "6117a0bc0457657bf10d9d628aa35bac90fe37969df453579a732dd8da243c83",
+      "packages/formula/benchmarks/display-format-compiler.bench.ts": "b0506dc8078187303735ecd4c1ec21b4ac85b3b2c9eb06c5a6b63db88ccf9de5",
+      "packages/renderer/benchmarks/overflow-clip.bench.ts": "4eea6c4d2edae8b6915d2a4e016c201df517c2a2cef6e09c3e7a00b0337d0a44",
+      "scripts/bench-display-format.mjs": "f2fefe21a4fb98c9d6664547831d1a14831303aaa98e7e2fbd98f618bba82044"
+    },
+    "measurements": [
+      {
+        "name": "formatCellDisplay general numeric",
+        "meanMs": 0.0002,
+        "minMs": 0.0001,
+        "maxMs": 0.1576,
+        "samples": 2062359
+      },
+      {
+        "name": "formatCellDisplay cached custom currency",
+        "meanMs": 0.0003,
+        "minMs": 0.0001,
+        "maxMs": 0.3252,
+        "samples": 1945415
+      },
+      {
+        "name": "formatCellDisplay cached custom fraction",
+        "meanMs": 0.0002,
+        "minMs": 0.0001,
+        "maxMs": 0.0454,
+        "samples": 2653510
+      },
+      {
+        "name": "formatCellDisplay cached custom date-time",
+        "meanMs": 0.0003,
+        "minMs": 0.0001,
+        "maxMs": 0.1975,
+        "samples": 1862653
+      },
+      {
+        "name": "formatCellDisplay combined text + color",
+        "meanMs": 0.0002,
+        "minMs": 0.0001,
+        "maxMs": 0.021,
+        "samples": 2035335
+      },
+      {
+        "name": "formatCellValue + getCellDisplayColor via memoized wrappers",
+        "meanMs": 0.0004,
+        "minMs": 0.0003,
+        "maxMs": 0.0265,
+        "samples": 1164935
+      },
+      {
+        "name": "viewport-sized mixed formatting pass",
+        "meanMs": 0.1371,
+        "minMs": 0.119,
+        "maxMs": 6.2112,
+        "samples": 3648
+      },
+      {
+        "name": "compileDisplayFormat rotating 12 patterns",
+        "meanMs": 0.0031,
+        "minMs": 0.0024,
+        "maxMs": 0.0878,
+        "samples": 162126
+      },
+      {
+        "name": "overflow clip neighbor scan",
+        "meanMs": 0.0044,
+        "minMs": 0.0037,
+        "maxMs": 0.2105,
+        "samples": 114071
+      }
+    ],
+    "validation": "Exact five fixed displays and all 512 mixed text/color pairs; all 12 compiled pattern section kinds, raw sections and directives; exact overflow rectangle left 800 width 3280. Before and after timing checks and measured-exception capture.",
+    "failureInjectionExitCode": 1,
+    "runner": "Sequential owning packages, current process Node executable, forwarded arguments; fail fast after first failing package.",
+    "preserved": "All fixture values, viewport size, pattern sequence, overflow grid/source/blocker/selection and read-model allocations. Compiler case renamed to describe its rotating 12 patterns; renderer calls the public implementation without app wrapper."
+  },
+  "assessment": "No production formatting/geometry change or speedup claim. Package isolation and exception-guard overhead limit microbenchmark comparisons. Bundle totals unchanged at 4294647 raw JS and 1107923 gzip."
+}

@@ -5,6 +5,7 @@ export type UiFeedbackCode =
   | "exported"
   | "imported"
   | "importFailed"
+  | "hyperlinkBlocked"
   | "nativeOpened"
   | "nativeOpenFailed"
   | "nativeSaved"
@@ -33,6 +34,7 @@ export type WorkbookSaveState = "error" | "saved" | "saving";
 export interface UiFeedbackEvent {
   code: UiFeedbackCode;
   detail?: string;
+  details?: readonly string[];
   id: number;
 }
 

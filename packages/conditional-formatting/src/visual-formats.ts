@@ -1,9 +1,13 @@
+import { reserveConditionalStatistics } from "./statistics-reservation";
+import { getConditionalFormatEvaluationCache } from "./evaluation-cache";
+import { readConditionalFormatCell } from "./cell-reader";
 import { cellKey } from "@msheet/core/cell-address";
 import { normalizeBounds } from "@msheet/core/bounds";
 import type {
   CellCoord,
   CellFormat,
   ConditionalFormatColorScaleStop,
+  ConditionalFormatIconSetThreshold,
   ConditionalFormatRule,
   Worksheet,
 } from "@msheet/core/types";
@@ -20,6 +24,7 @@ import type {
   ConditionalFormatColorScaleStats,
   ConditionalFormatDataBarStats,
   ConditionalFormatEvaluationOptions,
+  ConditionalFormatIconSetStats,
 } from "./types";
 import { cellValueToComparableNumber } from "./value-helpers";
 
@@ -119,6 +124,7 @@ function evaluateColorScaleStopValue(
         sheet,
         getFormulaRuleAnchor(rule),
         options,
+        "ruleThreshold",
       );
     case "mid":
       return null;
@@ -153,6 +159,7 @@ function evaluateColorScaleMidpointValue(
         sheet,
         getFormulaRuleAnchor(rule),
         options,
+        "ruleThreshold",
       );
     case "min":
     case "max":
@@ -166,10 +173,11 @@ function getColorScaleStats(
   options: ConditionalFormatEvaluationOptions,
 ): ConditionalFormatColorScaleStats | null {
   if (rule.condition.type !== "colorScale") return null;
-  if (options.cache?.colorScaleStats.has(rule)) {
-    return options.cache.colorScaleStats.get(rule) ?? null;
+  if (getConditionalFormatEvaluationCache(options)?.colorScaleStats.has(rule)) {
+    return getConditionalFormatEvaluationCache(options)?.colorScaleStats.get(rule) ?? null;
   }
 
+  reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   const values: number[] = [];
 
@@ -181,7 +189,7 @@ function getColorScaleStats(
         if (visited.has(key)) continue;
         visited.add(key);
 
-        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, row, col, options));
         if (numeric === null) continue;
 
         values.push(numeric);
@@ -239,7 +247,7 @@ function getColorScaleStats(
     }
   }
 
-  options.cache?.colorScaleStats.set(rule, stats);
+  getConditionalFormatEvaluationCache(options)?.colorScaleStats.set(rule, stats);
   return stats;
 }
 
@@ -252,7 +260,7 @@ export function getColorScalePatch(
   if (rule.condition.type !== "colorScale") return undefined;
   if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
 
-  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, coord.row, coord.col, options));
   if (numeric === null) return undefined;
 
   const stats = getColorScaleStats(rule, sheet, options);
@@ -291,10 +299,11 @@ function getDataBarStats(
   options: ConditionalFormatEvaluationOptions,
 ): ConditionalFormatDataBarStats | null {
   if (rule.condition.type !== "dataBar") return null;
-  if (options.cache?.dataBarStats.has(rule)) {
-    return options.cache.dataBarStats.get(rule) ?? null;
+  if (getConditionalFormatEvaluationCache(options)?.dataBarStats.has(rule)) {
+    return getConditionalFormatEvaluationCache(options)?.dataBarStats.get(rule) ?? null;
   }
 
+  reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   const values: number[] = [];
 
@@ -306,7 +315,7 @@ function getDataBarStats(
         if (visited.has(key)) continue;
         visited.add(key);
 
-        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, row, col, options));
         if (numeric === null) continue;
 
         values.push(numeric);
@@ -353,7 +362,7 @@ function getDataBarStats(
     }
   }
 
-  options.cache?.dataBarStats.set(rule, stats);
+  getConditionalFormatEvaluationCache(options)?.dataBarStats.set(rule, stats);
   return stats;
 }
 
@@ -366,7 +375,7 @@ export function getDataBarPatch(
   if (rule.condition.type !== "dataBar") return undefined;
   if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
 
-  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, coord.row, coord.col, options));
   if (numeric === null) return undefined;
 
   const stats = getDataBarStats(rule, sheet, options);
@@ -382,6 +391,117 @@ export function getDataBarPatch(
       axisRatio: stats.axisRatio,
       axisColor: rule.condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR,
       direction,
+      showValue: rule.condition.showValue !== false,
+    },
+  };
+}
+
+function evaluateIconSetThresholdValue(
+  threshold: ConditionalFormatIconSetThreshold,
+  dataMin: number,
+  dataMax: number,
+  sortedValues: number[],
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): number | null {
+  const value = evaluateNumberOperand(
+    threshold.value,
+    rule,
+    sheet,
+    getFormulaRuleAnchor(rule),
+    options,
+    "ruleThreshold",
+  );
+  if (value === null) return null;
+
+  switch (threshold.type) {
+    case "number":
+      return value;
+    case "percent":
+      return value >= 0 && value <= 100
+        ? valueAtPercent(dataMin, dataMax, value)
+        : null;
+    case "percentile":
+      return value >= 0 && value <= 100
+        ? valueAtPercentile(sortedValues, value)
+        : null;
+    case "formula":
+      return value;
+  }
+}
+
+function getIconSetStats(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): ConditionalFormatIconSetStats | null {
+  if (rule.condition.type !== "iconSet") return null;
+  if (getConditionalFormatEvaluationCache(options)?.iconSetStats.has(rule)) {
+    return getConditionalFormatEvaluationCache(options)?.iconSetStats.get(rule) ?? null;
+  }
+
+  reserveConditionalStatistics(rule, options);
+  const visited = new Set<string>();
+  const values: number[] = [];
+  for (const range of rule.ranges) {
+    const bounds = normalizeBounds(range);
+    for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(row, col);
+        if (visited.has(key)) continue;
+        visited.add(key);
+        const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, row, col, options));
+        if (numeric !== null) values.push(numeric);
+      }
+    }
+  }
+
+  values.sort((left, right) => left - right);
+  const dataMin = values[0];
+  const dataMax = values[values.length - 1];
+  let stats: ConditionalFormatIconSetStats | null = null;
+  if (dataMin !== undefined && dataMax !== undefined) {
+    const low = evaluateIconSetThresholdValue(
+      rule.condition.thresholds[0], dataMin, dataMax, values, rule, sheet, options,
+    );
+    const high = evaluateIconSetThresholdValue(
+      rule.condition.thresholds[1], dataMin, dataMax, values, rule, sheet, options,
+    );
+    if (low !== null && high !== null && low <= high) stats = { low, high };
+  }
+
+  getConditionalFormatEvaluationCache(options)?.iconSetStats.set(rule, stats);
+  return stats;
+}
+
+export function getIconSetPatch(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): CellFormat | undefined {
+  if (rule.condition.type !== "iconSet") return undefined;
+  if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
+
+  const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, coord.row, coord.col, options));
+  if (numeric === null) return undefined;
+  const stats = getIconSetStats(rule, sheet, options);
+  if (!stats) return undefined;
+
+  const [lowThreshold, highThreshold] = rule.condition.thresholds;
+  const meetsHigh = numeric > stats.high
+    || (highThreshold.inclusive !== false && numeric === stats.high);
+  const meetsLow = numeric > stats.low
+    || (lowThreshold.inclusive !== false && numeric === stats.low);
+  const semanticIndex: 0 | 1 | 2 = meetsHigh ? 2 : meetsLow ? 1 : 0;
+  const iconIndex = rule.condition.reverse
+    ? (2 - semanticIndex) as 0 | 1 | 2
+    : semanticIndex;
+  return {
+    iconSet: {
+      iconSet: rule.condition.iconSet,
+      iconIndex,
       showValue: rule.condition.showValue !== false,
     },
   };

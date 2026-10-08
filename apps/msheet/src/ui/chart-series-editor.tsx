@@ -9,20 +9,18 @@ import type {
   ChartMarkerShape,
   ChartSeriesStyle,
   ChartType,
-  SpreadsheetChartEditorReadModel,
-  SpreadsheetChartEditorSeriesReadModel,
+  WorkbookChartPanelReadModel,
 } from "./spreadsheet-ui-session";
 import { ColorPickerButton } from "./ColorPickerButton";
 import {
-  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   DeleteIcon,
   MoveDownIcon,
   MoveUpIcon,
-  RangeSelectIcon,
 } from "./icons";
-import { useUiStrings } from "./ui-i18n";
+import { ReferenceSelector } from "./ReferenceSelector";
+import {useChartEditorUiStrings} from "./chart-editor-ui-language";
 
 const CHART_LINE_DASH_STYLES: readonly ChartLineDashStyle[] = [
   "solid",
@@ -74,6 +72,7 @@ export function targetsEqual(a: RangeEditTarget, b: RangeEditTarget): boolean {
 }
 
 export function ChartSeriesRow({
+  cancelLabel,
   countMismatchHint,
   doneLabel,
   expanded,
@@ -99,8 +98,10 @@ export function ChartSeriesRow({
   onRemove,
   onResetName,
   onStyleChange,
+  onStylePatch,
   onToggleExpanded,
 }: {
+  cancelLabel: string;
   countMismatchHint: string | null;
   doneLabel: string;
   expanded: boolean;
@@ -120,26 +121,27 @@ export function ChartSeriesRow({
     onPickToggle: () => void;
   };
   removable: boolean;
-  series: SpreadsheetChartEditorSeriesReadModel;
-  viewModel: SpreadsheetChartEditorReadModel;
+  series: WorkbookChartPanelReadModel["series"][number];
+  viewModel: WorkbookChartPanelReadModel;
   onAxisGroupChange: (axisGroup: ChartAxisGroup) => void;
   onChartTypeChange: (chartType: ChartType | undefined) => void;
-  onColorChange: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
+  onColorChange: (objectId: string, seriesIndex: number, color: string | undefined) => boolean | Promise<boolean>;
   onCommitName: (text: string) => void;
   onEscapeName: () => void;
   onMove: (direction: -1 | 1) => void;
   onNameChange: (text: string) => void;
-  onRememberCustomColor: (color: string) => boolean;
+  onRememberCustomColor: (color: string) => boolean | Promise<boolean>;
   onRemove: () => void;
   onResetName: () => void;
+  onStylePatch?: (objectId: string, seriesIndex: number, patch: ChartSeriesStyle) => boolean | Promise<boolean>;
   onStyleChange: (
     objectId: string,
     seriesIndex: number,
     style: ChartSeriesStyle | undefined,
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
   onToggleExpanded: () => void;
 }) {
-  const { t } = useUiStrings();
+  const { t } = useChartEditorUiStrings();
   const valuesTarget: RangeEditTarget = { kind: "values", seriesIndex: index };
   const xValuesTarget: RangeEditTarget = { kind: "xValues", seriesIndex: index };
   const bubbleSizesTarget: RangeEditTarget = { kind: "bubbleSizes", seriesIndex: index };
@@ -157,21 +159,22 @@ export function ChartSeriesRow({
   );
   const axisGroupEditable = series.allowedAxisGroups.length > 1;
   const updateStyle = (style: ChartSeriesStyle | undefined) => {
-    onStyleChange(viewModel.objectId, series.index, style);
+    return onStyleChange(viewModel.objectId, series.index, style);
   };
   const updateFill = (fill: NonNullable<ChartSeriesStyle["fill"]>) => {
-    updateStyle({ ...series.style, fill });
+    return onStylePatch ? onStylePatch(viewModel.objectId, series.index, {fill}) : updateStyle({ ...series.style, fill: {...series.style?.fill, ...fill} });
   };
   const updateLine = (line: NonNullable<ChartSeriesStyle["line"]>) => {
-    updateStyle({ ...series.style, line });
+    return onStylePatch ? onStylePatch(viewModel.objectId, series.index, {line}) : updateStyle({ ...series.style, line: {...series.style?.line, ...line} });
   };
   const updateMarker = (marker: NonNullable<ChartSeriesStyle["marker"]>) => {
-    updateStyle({ ...series.style, marker });
+    return onStylePatch ? onStylePatch(viewModel.objectId, series.index, {marker}) : updateStyle({ ...series.style, marker: {...series.style?.marker, ...marker, ...(marker.fill ? {fill: {...series.style?.marker?.fill, ...marker.fill}} : {}), ...(marker.line ? {line: {...series.style?.marker?.line, ...marker.line}} : {})} });
   };
   const fillColor = series.style?.fill?.color ?? series.color;
   const lineColor = series.style?.line?.color ?? series.color;
   const markerFillColor = series.style?.marker?.fill?.color ?? series.color;
   const markerLineColor = series.style?.marker?.line?.color ?? "#ffffff";
+  const effectiveSeriesType = series.chartTypeOverride ?? viewModel.chartType;
 
   return (
     <div
@@ -211,12 +214,12 @@ export function ChartSeriesRow({
           moreColorsInputTestId={`chart-series-color-more-input-${series.index}`}
           color={series.color}
           defaultColor={series.color}
-          customColors={viewModel.customColors}
+          customColors={[...viewModel.customColors]}
           placement="top"
           icon={<ChartSeriesColorIcon color={series.color} />}
           onChange={(color) => onColorChange(viewModel.objectId, series.index, color)}
           onRememberCustomColor={(color) => {
-            onRememberCustomColor(color);
+            return onRememberCustomColor(color);
           }}
         />
       </div>
@@ -264,33 +267,31 @@ export function ChartSeriesRow({
                 </button>
               ) : null}
             </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                aria-label={t("chartEditor.seriesNameLabel")}
-                className="h-8 min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-                data-testid={`chart-editor-series-name-${index}`}
-                value={nameText}
-                onBlur={(event: FocusEvent<HTMLInputElement>) => onCommitName(event.target.value)}
-                onChange={(event) => onNameChange(event.target.value)}
-                onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    onCommitName(event.currentTarget.value);
-                  } else if (event.key === "Escape") {
-                    event.preventDefault();
-                    onEscapeName();
-                  }
-                }}
-              />
-              <ChartPickButton
-                doneLabel={doneLabel}
-                label={t("chartEditor.pickSeriesNameCell", { series: series.name })}
-                picking={Boolean(nameCellEdit?.picking)}
-                testId={`chart-editor-series-name-pick-${index}`}
-                onClick={rangeFieldHandlers(nameTarget).onPickToggle}
-              />
-            </div>
+            <ReferenceSelector
+              ariaLabel={t("chartEditor.seriesNameLabel")}
+              cancelLabel={cancelLabel}
+              doneLabel={doneLabel}
+              inputTestId={`chart-editor-series-name-${index}`}
+              pickLabel={t("chartEditor.pickSeriesNameCell", { series: series.name })}
+              pickTestId={`chart-editor-series-name-pick-${index}`}
+              picking={Boolean(nameCellEdit?.picking)}
+              size="sm"
+              tone="blue"
+              value={nameText}
+              onCancelPicking={rangeFieldHandlers(nameTarget).onEscape}
+              onBlur={(event: FocusEvent<HTMLInputElement>) => onCommitName(event.target.value)}
+              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onCommitName(event.currentTarget.value);
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  onEscapeName();
+                }
+              }}
+              onPick={rangeFieldHandlers(nameTarget).onPickToggle}
+              onValueChange={onNameChange}
+            />
             {series.nameMode === "cell" && series.nameRangeText ? (
               <span className="text-[11px] text-gray-500">
                 {nameCellEdit?.picking
@@ -307,6 +308,7 @@ export function ChartSeriesRow({
             </span>
             <ChartRangeField
               ariaLabel={t("chartEditor.seriesValues")}
+              cancelLabel={cancelLabel}
               errorMessage={valuesEdit?.invalid ? invalidRangeMessage : null}
               hint={valuesEdit?.picking ? pickingHint : countMismatchHint}
               inputTestId={`chart-editor-series-values-${index}`}
@@ -386,13 +388,13 @@ export function ChartSeriesRow({
             <div className="grid grid-cols-2 gap-2">
               <ChartSeriesStyleColorField
                 color={series.style?.fill?.color}
-                customColors={viewModel.customColors}
+                customColors={[...viewModel.customColors]}
                 defaultColor={series.color}
                 effectiveColor={fillColor}
                 label={t("chartEditor.fillColor")}
                 moreColorsInputTestId={`chart-series-fill-color-more-input-${series.index}`}
                 title={t("chartEditor.seriesFillColor", { series: series.name })}
-                onChange={(color) => updateFill({ ...series.style?.fill, color })}
+                onChange={(color) => updateFill({ color })}
                 onRememberCustomColor={onRememberCustomColor}
               />
               <ChartSeriesStyleSliderField
@@ -402,19 +404,18 @@ export function ChartSeriesRow({
                 testId={`chart-editor-series-fill-transparency-${index}`}
                 value={Math.round((series.style?.fill?.transparency ?? 0) * 100)}
                 onChange={(value) => updateFill({
-                  ...series.style?.fill,
                   transparency: value / 100,
                 })}
               />
               <ChartSeriesStyleColorField
                 color={series.style?.line?.color}
-                customColors={viewModel.customColors}
+                customColors={[...viewModel.customColors]}
                 defaultColor={series.color}
                 effectiveColor={lineColor}
                 label={t("chartEditor.lineColor")}
                 moreColorsInputTestId={`chart-series-line-color-more-input-${series.index}`}
                 title={t("chartEditor.seriesLineColor", { series: series.name })}
-                onChange={(color) => updateLine({ ...series.style?.line, color })}
+                onChange={(color) => updateLine({ color })}
                 onRememberCustomColor={onRememberCustomColor}
               />
               <ChartSeriesStyleNumberField
@@ -424,7 +425,7 @@ export function ChartSeriesRow({
                 step={0.5}
                 testId={`chart-editor-series-line-width-${index}`}
                 value={series.style?.line?.width ?? 1.5}
-                onChange={(width) => updateLine({ ...series.style?.line, width })}
+                onChange={(width) => updateLine({ width })}
               />
               <label className="flex min-w-0 flex-col gap-1">
                 <span className="text-[10px] font-medium text-gray-600">
@@ -435,7 +436,6 @@ export function ChartSeriesRow({
                   data-testid={`chart-editor-series-line-dash-${index}`}
                   value={series.style?.line?.dash ?? "solid"}
                   onChange={(event) => updateLine({
-                    ...series.style?.line,
                     dash: event.target.value as ChartLineDashStyle,
                   })}
                 >
@@ -453,7 +453,6 @@ export function ChartSeriesRow({
                 testId={`chart-editor-series-line-transparency-${index}`}
                 value={Math.round((series.style?.line?.transparency ?? 0) * 100)}
                 onChange={(value) => updateLine({
-                  ...series.style?.line,
                   transparency: value / 100,
                 })}
               />
@@ -466,7 +465,6 @@ export function ChartSeriesRow({
                   data-testid={`chart-editor-series-marker-shape-${index}`}
                   value={series.style?.marker?.shape ?? "automatic"}
                   onChange={(event) => updateMarker({
-                    ...series.style?.marker,
                     shape: event.target.value as ChartMarkerShape,
                   })}
                 >
@@ -483,33 +481,31 @@ export function ChartSeriesRow({
                 min={2}
                 testId={`chart-editor-series-marker-size-${index}`}
                 value={series.style?.marker?.size ?? 8}
-                onChange={(size) => updateMarker({ ...series.style?.marker, size })}
+                onChange={(size) => updateMarker({ size })}
               />
               <ChartSeriesStyleColorField
                 color={series.style?.marker?.fill?.color}
-                customColors={viewModel.customColors}
+                customColors={[...viewModel.customColors]}
                 defaultColor={series.color}
                 effectiveColor={markerFillColor}
                 label={t("chartEditor.markerFillColor")}
                 moreColorsInputTestId={`chart-series-marker-fill-color-more-input-${series.index}`}
                 title={t("chartEditor.seriesMarkerFillColor", { series: series.name })}
                 onChange={(color) => updateMarker({
-                  ...series.style?.marker,
-                  fill: { ...series.style?.marker?.fill, color },
+                  fill: { color },
                 })}
                 onRememberCustomColor={onRememberCustomColor}
               />
               <ChartSeriesStyleColorField
                 color={series.style?.marker?.line?.color}
-                customColors={viewModel.customColors}
+                customColors={[...viewModel.customColors]}
                 defaultColor="#ffffff"
                 effectiveColor={markerLineColor}
                 label={t("chartEditor.markerLineColor")}
                 moreColorsInputTestId={`chart-series-marker-line-color-more-input-${series.index}`}
                 title={t("chartEditor.seriesMarkerLineColor", { series: series.name })}
                 onChange={(color) => updateMarker({
-                  ...series.style?.marker,
-                  line: { ...series.style?.marker?.line, color },
+                  line: { color },
                 })}
                 onRememberCustomColor={onRememberCustomColor}
               />
@@ -521,6 +517,7 @@ export function ChartSeriesRow({
             </span>
             <ChartRangeField
               ariaLabel={t("chartEditor.seriesXValues")}
+              cancelLabel={cancelLabel}
               errorMessage={xValuesEdit?.invalid ? invalidRangeMessage : null}
               hint={xValuesEdit?.picking ? pickingHint : null}
               inputTestId={`chart-editor-series-x-values-${index}`}
@@ -534,25 +531,28 @@ export function ChartSeriesRow({
               {...rangeFieldHandlers(xValuesTarget)}
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.bubbleSizes")}
-            </span>
-            <ChartRangeField
-              ariaLabel={t("chartEditor.bubbleSizes")}
-              errorMessage={bubbleSizesEdit?.invalid ? invalidRangeMessage : null}
-              hint={bubbleSizesEdit?.picking ? pickingHint : null}
-              inputTestId={`chart-editor-series-bubble-sizes-${index}`}
-              invalid={Boolean(bubbleSizesEdit?.invalid)}
-              pickLabel={t("chartEditor.pickBubbleSizes", { series: series.name })}
-              pickTestId={`chart-editor-series-bubble-sizes-pick-${index}`}
-              picking={Boolean(bubbleSizesEdit?.picking)}
-              placeholder={t("chartEditor.optionalRange")}
-              value={bubbleSizesEdit?.text ?? series.bubbleSizeRangeText}
-              doneLabel={doneLabel}
-              {...rangeFieldHandlers(bubbleSizesTarget)}
-            />
-          </div>
+          {effectiveSeriesType === "bubble" ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-gray-600">
+                {t("chartEditor.bubbleSizes")}
+              </span>
+              <ChartRangeField
+                ariaLabel={t("chartEditor.bubbleSizes")}
+                cancelLabel={cancelLabel}
+                errorMessage={bubbleSizesEdit?.invalid ? invalidRangeMessage : null}
+                hint={bubbleSizesEdit?.picking ? pickingHint : null}
+                inputTestId={`chart-editor-series-bubble-sizes-${index}`}
+                invalid={Boolean(bubbleSizesEdit?.invalid)}
+                pickLabel={t("chartEditor.pickBubbleSizes", { series: series.name })}
+                pickTestId={`chart-editor-series-bubble-sizes-pick-${index}`}
+                picking={Boolean(bubbleSizesEdit?.picking)}
+                placeholder={t("chartEditor.optionalRange")}
+                value={bubbleSizesEdit?.text ?? series.bubbleSizeRangeText}
+                doneLabel={doneLabel}
+                {...rangeFieldHandlers(bubbleSizesTarget)}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -578,9 +578,9 @@ function ChartSeriesStyleColorField({
   moreColorsInputTestId: string;
   title: string;
   onChange: (color: string | undefined) => void;
-  onRememberCustomColor: (color: string) => boolean;
+  onRememberCustomColor: (color: string) => boolean | Promise<boolean>;
 }) {
-  const { t } = useUiStrings();
+  const { t } = useChartEditorUiStrings();
   return (
     <div className="flex min-w-0 items-center justify-between gap-1">
       <span className="min-w-0 truncate text-[10px] font-medium text-gray-600">
@@ -603,7 +603,7 @@ function ChartSeriesStyleColorField({
         icon={<ChartSeriesColorIcon color={effectiveColor} />}
         onChange={onChange}
         onRememberCustomColor={(nextColor) => {
-          onRememberCustomColor(nextColor);
+          return onRememberCustomColor(nextColor);
         }}
       />
     </div>
@@ -702,6 +702,7 @@ function ChartSeriesStyleSliderField({
 
 export function ChartRangeField({
   ariaLabel,
+  cancelLabel,
   doneLabel,
   errorMessage,
   hint,
@@ -720,6 +721,7 @@ export function ChartRangeField({
   onPickToggle,
 }: {
   ariaLabel: string;
+  cancelLabel: string;
   doneLabel: string;
   errorMessage: string | null;
   hint?: string | null;
@@ -737,87 +739,38 @@ export function ChartRangeField({
   onFocus: () => void;
   onPickToggle: () => void;
 }) {
-  const inputClass = `h-8 min-w-0 flex-1 rounded-md border bg-white px-2 text-[12px] text-gray-900 outline-none focus:ring-2 ${
-    invalid
-      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
-      : picking
-        ? "border-blue-500 focus:border-blue-600 focus:ring-blue-600/20"
-        : "border-gray-300 focus:border-blue-600 focus:ring-blue-600/20"
-  }`;
-
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
-        <input
-          type="text"
-          aria-invalid={invalid}
-          aria-label={ariaLabel}
-          className={inputClass}
-          data-picking={picking ? "true" : "false"}
-          data-testid={inputTestId}
-          placeholder={placeholder}
-          value={value}
-          onBlur={onBlur}
-          onChange={(event) => onChangeText(event.target.value)}
-          onFocus={onFocus}
-          onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              onEnter();
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              onEscape();
-            }
-          }}
-        />
-        <ChartPickButton
-          doneLabel={doneLabel}
-          label={pickLabel}
-          picking={picking}
-          testId={pickTestId}
-          onClick={onPickToggle}
-        />
-      </div>
-      {errorMessage ? (
-        <span className="text-[11px] font-medium text-red-600" data-testid={`${inputTestId}-error`}>
-          {errorMessage}
-        </span>
-      ) : hint ? (
-        <span className="text-[11px] text-gray-500">{hint}</span>
-      ) : null}
-    </div>
-  );
-}
-
-function ChartPickButton({
-  doneLabel,
-  label,
-  picking,
-  testId,
-  onClick,
-}: {
-  doneLabel: string;
-  label: string;
-  picking: boolean;
-  testId: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={picking ? doneLabel : label}
-      aria-pressed={picking}
-      title={picking ? doneLabel : label}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border ${
-        picking
-          ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
-          : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
-      }`}
-      data-testid={testId}
-      onClick={onClick}
-    >
-      {picking ? <CheckIcon /> : <RangeSelectIcon />}
-    </button>
+    <ReferenceSelector
+      ariaLabel={ariaLabel}
+      cancelLabel={cancelLabel}
+      doneLabel={doneLabel}
+      errorMessage={errorMessage}
+      errorTestId={`${inputTestId}-error`}
+      hint={hint}
+      inputTestId={inputTestId}
+      invalid={invalid}
+      pickLabel={pickLabel}
+      pickTestId={pickTestId}
+      picking={picking}
+      placeholder={placeholder}
+      size="sm"
+      tone="blue"
+      value={value}
+      onCancelPicking={onEscape}
+      onBlur={onBlur}
+      onFocus={onFocus}
+      onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onEnter();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          onEscape();
+        }
+      }}
+      onPick={onPickToggle}
+      onValueChange={onChangeText}
+    />
   );
 }
 
@@ -860,7 +813,7 @@ export function ChartDataIconButton({
 
 
 export function getChartTypeLabel(
-  t: ReturnType<typeof useUiStrings>["t"],
+  t: ReturnType<typeof useChartEditorUiStrings>["t"],
   chartType: ChartType,
 ): string {
   switch (chartType) {
@@ -878,11 +831,13 @@ export function getChartTypeLabel(
       return t("chartEditor.chartType.pie");
     case "scatter":
       return t("chartEditor.chartType.scatter");
+    case "bubble":
+      return t("chartEditor.chartType.bubble");
   }
 }
 
 function getChartLineDashLabel(
-  t: ReturnType<typeof useUiStrings>["t"],
+  t: ReturnType<typeof useChartEditorUiStrings>["t"],
   dash: ChartLineDashStyle,
 ): string {
   switch (dash) {
@@ -900,7 +855,7 @@ function getChartLineDashLabel(
 }
 
 function getChartMarkerShapeLabel(
-  t: ReturnType<typeof useUiStrings>["t"],
+  t: ReturnType<typeof useChartEditorUiStrings>["t"],
   shape: ChartMarkerShape,
 ): string {
   switch (shape) {
@@ -928,5 +883,3 @@ function getChartMarkerShapeLabel(
       return t("chartEditor.markerShape.x");
   }
 }
-
-

@@ -106,6 +106,8 @@ function formatNamedRangeDetail(
   namedRange: NamedRange,
   sheetNames: Record<string, string> = {},
 ): string {
+  if (namedRange.referenceError) return namedRange.referenceError;
+  if (namedRange.refersTo) return namedRange.refersTo;
   const start = coordToLabel(namedRange.start);
   const end = coordToLabel(namedRange.end);
   const label = start === end ? start : `${start}:${end}`;

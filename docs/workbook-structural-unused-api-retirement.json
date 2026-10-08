@@ -1,0 +1,242 @@
+{
+  "increment": 831,
+  "reason": "Audited all source consumers. Nine legacy structural methods and corresponding command routes have no remaining callers. Current workbook/session structural behavior and remaining old dialog/outline routes are retained. Removed the unused public isSpreadsheetStructuralCommand wrapper; the defensive dispatch snapshot parser remains.",
+  "removed": [
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"setRowHeight\": {\n        const row = readable.row;\n        const height = readable.height;\n        return typeof row === \"number\" && typeof height === \"number\"\n          ? { kind, row, height }\n          : null;\n      }",
+      "sha256": "0bf69ca440063c79db51a92d1d5740fee4f19549bc4a1207ddcba462870fff21"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"ungroupRows\":\n        return { kind };",
+      "sha256": "fa7584e139a7bc0d69efd2442709f9a192ea6035c1e85b5ea56fc9ccb0816537"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"ungroupColumns\":",
+      "sha256": "dacc0e937dadc2b88f31bcdef6cab0f0a595a18e7e8b1082af35708a5487bc8e"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"showHiddenColumns\":",
+      "sha256": "658e044ca180ab5cec0c199c6b7a72b479446a8fa9446a417761630ab76ead40"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"insertRowsBelow\":",
+      "sha256": "af869a3c01bb15cc7b4de4dbbd00b179b6a2d2da31e2a057db1be44876e08eb7"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"insertColumnsRight\":",
+      "sha256": "1681e5ab4a4eb94f674a34b1bd294566783b1d0deeccf58e14eb90a8d77d5897"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"groupRows\":",
+      "sha256": "4953090aab4a2d1a828a4872cf5fef3cb30b1b671dc5663c6a36c6ac6bbdf110"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"groupColumns\":",
+      "sha256": "a8891b3842f3fb7b8ad66666b89a2e43e44cd6e4588489b8fce3e4915410ec7e"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"hideColumns\":",
+      "sha256": "a956b1e90341589e823653ce2af82950ffe949317bf5889528d367caf0502398"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nexport function isSpreadsheetStructuralCommand(\n  command: unknown,\n): command is SpreadsheetStructuralCommand {\n  return snapshotSpreadsheetStructuralCommand(command) !== null;\n}",
+      "sha256": "d9f961caea87918c1a1882e0e8d7811752ab84a1a22b9ad490f65f83db107765"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  ungroupRows(): boolean {\n    return structuralActions.ungroupRows(this.getActionContext());\n  }",
+      "sha256": "74569187cd1a81b30675da01e0a3e79cc21384765b2f9bb0cc56d6882857881b"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  ungroupColumns(): boolean {\n    return structuralActions.ungroupColumns(this.getActionContext());\n  }",
+      "sha256": "e42002aa5ce960696ccccdcb5ddbf66b5492ccbc12836f0d46c2748273d40101"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  showHiddenColumns(): boolean {\n    return structuralActions.showHiddenColumns(this.getActionContext());\n  }",
+      "sha256": "75898c2ea26635201c076d681bee96d35ede3718d793e4aa9c68df034166e049"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  setRowHeight(row: number, height: number): void {\n    this.context.engine.setRowHeight(this.context.getState().activeSheetId, row, height);\n  }",
+      "sha256": "02d74d548e6d9a92a5ab3a5c3c9961bd059a35ee08e14e487877fb395a83e351"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  insertRowsBelow(): boolean {\n    return structuralActions.insertRowsBelow(this.getActionContext());\n  }",
+      "sha256": "88ea5fb76e55710847e18ec9c9060484ec1ecaee61fb8369b6adb3761b8d63c2"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  insertColumnsRight(): boolean {\n    return structuralActions.insertColumnsRight(this.getActionContext());\n  }",
+      "sha256": "095d7593becf32c0ab9e6d7feecaec71ee8c7c30767cc23343ec7b9787b9ece7"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  groupRows(): boolean {\n    return structuralActions.groupRows(this.getActionContext());\n  }",
+      "sha256": "1a2729f284cc73fd7769d58551a23940306d0c47568755f59b7831399ab173a2"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  groupColumns(): boolean {\n    return structuralActions.groupColumns(this.getActionContext());\n  }",
+      "sha256": "e9a626421933ba4223f7dce7f8106f2ad2a6206f62ee3013013f13592858138a"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  hideColumns(): boolean {\n    return structuralActions.hideColumns(this.getActionContext());\n  }",
+      "sha256": "907cd866cc6c668ede64352eb9da6ba34a105b7735c65558952f0e02743fa47f"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"ungroupRows\":\n        return this.ungroupRows();",
+      "sha256": "b8498d18493b8321078999681b569fdb97c82d0a5620d5b0e6a00f602a627002"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"ungroupColumns\":\n        return this.ungroupColumns();",
+      "sha256": "6e9f387fd225a67ac2f3bafbb656d0a62f660bed8232a1f8da695b8a7d3e6b06"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"showHiddenColumns\":\n        return this.showHiddenColumns();",
+      "sha256": "9f0dfbd380d825eaaeca8d3902415e7d49edec833a9437c616c2addb2660973c"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"setRowHeight\":\n        this.setRowHeight(command.row, command.height);\n        return true;",
+      "sha256": "e5b7d2ed02a07283cae64866da4138e4abb4b5c7073b481d31b1eeb6b2048369"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"insertRowsBelow\":\n        return this.insertRowsBelow();",
+      "sha256": "743c9122e71fc8328c7fd8fac18a0e35559310bb75545afe827d2139bef43e8c"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"insertColumnsRight\":\n        return this.insertColumnsRight();",
+      "sha256": "49bb9c5be219de1e539ec1325469da9d9a285b653c2ab80466af3825b20afe42"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"groupRows\":\n        return this.groupRows();",
+      "sha256": "6e0aff7574dc25f11d5e5ce4a1e710c7db55f41a88d1eced3fd55de3ea0f723a"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"groupColumns\":\n        return this.groupColumns();",
+      "sha256": "ff2fd2b13788621cdd27e5afb7607b0188567a8120c0d04f6b77dd90a3c0c615"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      case \"hideColumns\":\n        return this.hideColumns();",
+      "sha256": "d3b408381395862492db05e94eebed44e340cbb77f07f871194e3038668a6ceb"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  ungroupRows(): boolean;",
+      "sha256": "d0894f0208801fbc4ca5cd3d4f3b20350ff8cf68392bf7b1c1b74826fac7f552"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  ungroupColumns(): boolean;",
+      "sha256": "2b4775ef75ca514a367a1d54b97edc468a3407b3901ab9d732cee81b75425347"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  showHiddenColumns(): boolean;",
+      "sha256": "391683b8b01b60b7ac8ec65dbcd5bc5ebc2044257e381796576474b9d768a3e4"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  setRowHeight(row: number, height: number): void;",
+      "sha256": "b1b9b36a17dc0407a83b2ba07985402bbdee72ef8eac29c807de5a84027ecaec"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  insertRowsBelow(): boolean;",
+      "sha256": "5632ff5b073ff9b329b34cb5d8af465e914435c6473b28d1581021aa1f3bee88"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  insertColumnsRight(): boolean;",
+      "sha256": "111cc6a449c0121cf72903b15dd4baf08d4f555650b21bdb8ac9eb650fb89ada"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  hideColumns(): boolean;",
+      "sha256": "c9ceab1ffbdd6e388f061b503f202af5c67c573cc41aa39c33985641913c89a8"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  groupRows(): boolean;",
+      "sha256": "72466c3ec0819352bbc1316eab0d34896c5f6d3f0549f60804242dc5748c98c9"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  groupColumns(): boolean;",
+      "sha256": "30016601ade7691032af38d01f14eab940b846bb96fb75faae727031a0e2d334"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nexport type SpreadsheetStructuralCommand =\n  | { kind: \"deleteCells\"; shift: WorkbookCellDeleteShift }\n  | { kind: \"deleteColumns\" }\n  | { kind: \"deleteRows\" }\n  | { kind: \"hideColumns\" }\n  | { kind: \"hideRows\" }\n  | { kind: \"groupColumns\" }\n  | { kind: \"groupRows\" }\n  | { kind: \"insertColumnsLeft\" }\n  | { kind: \"insertColumnsRight\" }\n  | { kind: \"insertCells\"; shift: WorkbookCellInsertShift }\n  | { kind: \"insertRowsAbove\" }\n  | { kind: \"insertRowsBelow\" }\n  | { col: number; kind: \"setColumnWidth\"; width: number }\n  | { kind: \"setRowHeight\"; row: number; height: number }\n  | {\n      kind: \"setOutlineGroupCollapsed\";\n      axis: \"row\" | \"column\";\n      groupId: string;\n      collapsed: boolean;\n    }\n  | {\n      kind: \"setOutlineLevel\";\n      axis: \"row\" | \"column\";\n      level: number;\n    }\n  | { kind: \"showHiddenColumns\" }\n  | { kind: \"showHiddenRows\" }\n  | { kind: \"ungroupColumns\" }\n  | { kind: \"ungroupRows\" };",
+      "sha256": "ff5f0f27cff9f17fd6beaae781d4a36f4ce347f3b30590d5973ade6dff24d44a"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function insertColumnsRight(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n\n  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);\n  const selectionBounds = getSingleSelectionBounds(context);\n  const columnBounds = getWholeColumnSelectionBounds(context);\n  const anchorCol = selectionBounds?.bottomRight.col ?? context.selection.activeCell.col;\n  const columnCount = selectionBounds\n    ? selectionBounds.bottomRight.col - selectionBounds.topLeft.col + 1\n    : 1;\n  const startCol = Math.min(anchorCol + 1, cols - 1);\n  const inserted = context.withDocumentHistoryResult(\n    () => context.engine.insertColumns(context.activeSheetId, startCol, columnCount),\n  );\n  if (!inserted) return false;\n\n  if (columnBounds) {\n    context.setSelection(context.buildSelectionState(\n      { row: 0, col: startCol },\n      { row: rows - 1, col: Math.min(startCol + columnCount - 1, cols - 1) },\n    ));\n    return true;\n  }\n\n  const nextActiveCell = { row: context.selection.activeCell.row, col: startCol };\n  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));\n  return true;\n}",
+      "sha256": "897e88ecc78bc25e87b6179c26f7f699d1f2f85cba8c704ad8614f35c6ac9a0a"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function insertRowsBelow(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n\n  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);\n  const selectionBounds = getSingleSelectionBounds(context);\n  const rowBounds = getWholeRowSelectionBounds(context);\n  const anchorRow = selectionBounds?.bottomRight.row ?? context.selection.activeCell.row;\n  const rowCount = selectionBounds\n    ? selectionBounds.bottomRight.row - selectionBounds.topLeft.row + 1\n    : 1;\n  const startRow = Math.min(anchorRow + 1, rows - 1);\n  const inserted = context.withDocumentHistoryResult(\n    () => context.engine.insertRows(context.activeSheetId, startRow, rowCount),\n  );\n  if (!inserted) return false;\n\n  if (rowBounds) {\n    context.setSelection(context.buildSelectionState(\n      { row: startRow, col: 0 },\n      { row: Math.min(startRow + rowCount - 1, rows - 1), col: cols - 1 },\n    ));\n    return true;\n  }\n\n  const nextActiveCell = { row: startRow, col: context.selection.activeCell.col };\n  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));\n  return true;\n}",
+      "sha256": "84ede87da62733887c470d1eb51ec0e3b3c65d064f23503efbf8b343740a8ca0"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function ungroupColumns(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n  const { start, count } = getOutlineSelection(context, \"column\");\n  return context.withDocumentHistoryResult(\n    () => context.engine.ungroupColumns(context.activeSheetId, start, count),\n    Boolean,\n  );\n}",
+      "sha256": "a78ba90ae93e959b88c3ee499d838f770702a915bb62e23e92fcecaa67d8895e"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function ungroupRows(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n  const { start, count } = getOutlineSelection(context, \"row\");\n  return context.withDocumentHistoryResult(\n    () => context.engine.ungroupRows(context.activeSheetId, start, count),\n    Boolean,\n  );\n}",
+      "sha256": "ffab959acd38b1a89dbf783797a2ae69af7ea66999b643a45c2d74c256046326"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function groupColumns(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n  const { start, count } = getOutlineSelection(context, \"column\");\n  return context.withDocumentHistoryResult(\n    () => context.engine.groupColumns(context.activeSheetId, start, count),\n    Boolean,\n  );\n}",
+      "sha256": "4990906eff122091838309fbd6bf52d6d67164f671d697bdeb134a64b6455ef7"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function groupRows(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n  const { start, count } = getOutlineSelection(context, \"row\");\n  return context.withDocumentHistoryResult(\n    () => context.engine.groupRows(context.activeSheetId, start, count),\n    Boolean,\n  );\n}",
+      "sha256": "e98a39a3cf8fd20899bc309dd14b47d19c954506f4fbb1173825c31fcc971f3f"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nfunction getOutlineSelection(\n  context: StructuralActionContext,\n  axis: Axis,\n): { start: number; count: number } {\n  const bounds = axis === \"row\"\n    ? getWholeRowSelectionBounds(context)\n    : getWholeColumnSelectionBounds(context);\n  const start = bounds\n    ? axis === \"row\" ? bounds.topLeft.row : bounds.topLeft.col\n    : axis === \"row\"\n      ? context.selection.activeCell.row\n      : context.selection.activeCell.col;\n  const end = bounds\n    ? axis === \"row\" ? bounds.bottomRight.row : bounds.bottomRight.col\n    : start;\n  return { start, count: end - start + 1 };\n}",
+      "sha256": "38b6c523ade4e4664ee3e41e2011f84aa137a6b47e3bf2254514932b624bea56"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function showHiddenColumns(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n\n  const { rows } = context.engine.getSheetGridSize(context.activeSheetId);\n  const columnBounds = getWholeColumnSelectionBounds(context);\n  if (!columnBounds) return false;\n\n  const segments = getAdjacentHiddenSegments(\n    context,\n    \"column\",\n    columnBounds.topLeft.col,\n    columnBounds.bottomRight.col,\n    \"manual\",\n  );\n  if (segments.length === 0) return false;\n\n  let shown = false;\n  context.withDocumentHistory(() => {\n    for (const segment of segments) {\n      shown = context.engine.showColumns(\n        context.activeSheetId,\n        segment.start,\n        segment.count,\n      ) || shown;\n    }\n  });\n  if (!shown) return false;\n  context.setSelection(context.buildSelectionState(\n    { row: 0, col: columnBounds.topLeft.col },\n    { row: rows - 1, col: columnBounds.bottomRight.col },\n  ));\n  return true;\n}",
+      "sha256": "3a720881b9c644ace9d1628d36fd7ef2beae582a6b4f99e7dfc26ce34c5e89cb"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\nexport function hideColumns(context: StructuralActionContext): boolean {\n  if (context.blocked) return false;\n\n  const { rows } = context.engine.getSheetGridSize(context.activeSheetId);\n  const columnBounds = getWholeColumnSelectionBounds(context);\n  const startCol = columnBounds?.topLeft.col ?? context.selection.activeCell.col;\n  const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;\n  let hidden = false;\n  context.withDocumentHistory(() => {\n    hidden = context.engine.hideColumns(context.activeSheetId, startCol, columnCount);\n  });\n  if (!hidden) return false;\n\n  const nextCol = findNearestVisibleAxisIndex(context, \"column\", startCol);\n  if (columnBounds) {\n    context.setSelection(context.buildSelectionState(\n      { row: 0, col: nextCol },\n      { row: rows - 1, col: nextCol },\n    ));\n    return true;\n  }\n\n  const nextActiveCell = {\n    row: context.selection.activeCell.row,\n    col: nextCol,\n  };\n  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));\n  return true;\n}",
+      "sha256": "53352c897a5b5819f8d93a6f84dfbc5d171e4f6e487d7cb0d74fcca3973114da"
+    }
+  ],
+  "repair": "Retained the shared return {kind} for surviving no-argument command cases after pruning the final removed fallthrough case; original dialog tests caught this during validation."
+}

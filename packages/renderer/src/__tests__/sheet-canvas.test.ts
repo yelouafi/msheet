@@ -3,7 +3,9 @@ import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createSheetCanvasPaintCaches,
   paintSheetCanvas,
+  paintSheetCanvasCellBackgroundsContext,
 } from "../sheet-canvas";
+import { drawCellIconSet } from "../sheet-canvas-cell-paint";
 import {
   TABLE_ACTIVE_BORDER,
   TABLE_HEADER_FILL,
@@ -20,6 +22,7 @@ import type {
 
 type CanvasOperation =
   | { type: "clearRect"; height: number; width: number; x: number; y: number }
+  | { type: "fill"; fillStyle: unknown; points: ReadonlyArray<readonly [number, number]> }
   | { type: "fillRect"; fillStyle: unknown; height: number; width: number; x: number; y: number }
   | { type: "fillText"; fillStyle: unknown; text: string; x: number; y: number }
   | { type: "rect"; height: number; width: number; x: number; y: number }
@@ -92,6 +95,55 @@ describe("sheet canvas renderer", () => {
     expect(ctx.operations.some((operation) =>
       operation.type === "fillRect" && operation.fillStyle === TABLE_ACTIVE_BORDER
     )).toBe(true);
+  });
+
+  it("restores the leading gridline halves erased by incremental cell clearing", () => {
+    const { ctx } = createCanvasHarness();
+    const cell: CanvasCell = {
+      backgroundColor: null,
+      backgroundPaintLayer: "under-grid",
+      bounds: {
+        topLeft: { col: 1, row: 1 },
+        bottomRight: { col: 1, row: 1 },
+      },
+      displayValue: "",
+      font: "400 12px sans-serif",
+      fontSize: 12,
+      lineHeight: 20,
+      rect: { height: 20, left: 100, top: 20, width: 100 },
+      strikethrough: false,
+      textAlign: "left",
+      textClipRect: { left: 100, width: 100 },
+      textColor: "#111",
+      underline: false,
+      verticalAlign: "middle",
+      wrapStyle: "overflow",
+    };
+
+    paintSheetCanvasCellBackgroundsContext(
+      ctx,
+      layout,
+      [cell],
+      { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+      2,
+    );
+
+    expect(ctx.operations).toContainEqual({
+      type: "fillRect",
+      fillStyle: "#e5e7eb",
+      height: 0.5,
+      width: 100,
+      x: 100,
+      y: 20,
+    });
+    expect(ctx.operations).toContainEqual({
+      type: "fillRect",
+      fillStyle: "#e5e7eb",
+      height: 20,
+      width: 0.5,
+      x: 100,
+      y: 20,
+    });
   });
 
   it("sizes the canvas and paints cells, data bars, text, and table borders", () => {
@@ -219,7 +271,8 @@ describe("sheet canvas renderer", () => {
         sheetId: "sheet-1",
         state: "checked",
         toggleCommand: {
-          kind: "toggleCheckbox",
+          kind: "session.toggleCheckbox",
+          ruleId: "dv-1",
           sheetId: "sheet-1",
           coord: { row: 0, col: 0 },
         },
@@ -271,6 +324,94 @@ describe("sheet canvas renderer", () => {
     expect(ctx.operations.some((operation) =>
       operation.type === "fillText" && operation.text === "maybe"
     )).toBe(true);
+  });
+
+  it("paints icon sets and reserves their leading text slot", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const cell: CanvasCell = {
+      backgroundColor: null,
+      backgroundPaintLayer: "under-grid",
+      bounds: { topLeft: { col: 0, row: 0 }, bottomRight: { col: 0, row: 0 } },
+      displayValue: "High",
+      font: "400 12px sans-serif",
+      fontSize: 12,
+      iconSet: { iconSet: "3Arrows", iconIndex: 2, showValue: true },
+      lineHeight: 20,
+      rect: { height: 20, left: 0, top: 0, width: 100 },
+      strikethrough: false,
+      textAlign: "left",
+      textClipRect: { left: 0, width: 100 },
+      textColor: "#000",
+      underline: false,
+      verticalAlign: "middle",
+      wrapStyle: "overflow",
+    };
+
+    paintSheetCanvas({
+      caches: createSheetCanvasPaintCaches(),
+      canvas,
+      cells: [cell],
+      layout,
+      tables: [],
+      viewport: { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+    });
+
+    const arrow = ctx.operations.find((operation) => operation.type === "fill");
+    expect(arrow).toMatchObject({ fillStyle: "#16a34a", type: "fill" });
+    if (arrow?.type !== "fill") throw new Error("Expected a filled arrow path");
+    expect(arrow.points).toHaveLength(7);
+    expect(arrow.points[0]![1]).toBe(Math.min(...arrow.points.map((point) => point[1])));
+    expect(ctx.operations).toContainEqual(expect.objectContaining({
+      type: "fillText",
+      text: "High",
+      x: 22,
+    }));
+  });
+
+  it("paints all arrow-set directions as directional silhouettes", () => {
+    const { ctx } = createCanvasHarness();
+    const cell: CanvasCell = {
+      backgroundColor: null,
+      backgroundPaintLayer: "under-grid",
+      bounds: { topLeft: { col: 0, row: 0 }, bottomRight: { col: 0, row: 0 } },
+      displayValue: "",
+      font: "400 12px sans-serif",
+      fontSize: 12,
+      iconSet: { iconSet: "3Arrows", iconIndex: 0, showValue: false },
+      lineHeight: 20,
+      rect: { height: 20, left: 0, top: 0, width: 100 },
+      strikethrough: false,
+      textAlign: "left",
+      textClipRect: { left: 0, width: 100 },
+      textColor: "#000",
+      underline: false,
+      verticalAlign: "middle",
+      wrapStyle: "overflow",
+    };
+
+    for (const expected of [
+      { color: "#dc2626", direction: "down", iconIndex: 0 },
+      { color: "#eab308", direction: "right", iconIndex: 1 },
+      { color: "#16a34a", direction: "up", iconIndex: 2 },
+    ] as const) {
+      ctx.operations.length = 0;
+      drawCellIconSet(ctx, {
+        ...cell,
+        iconSet: { ...cell.iconSet!, iconIndex: expected.iconIndex },
+      }, 0, 0);
+
+      const operation = ctx.operations.find((entry) => entry.type === "fill");
+      if (operation?.type !== "fill") throw new Error("Expected a filled arrow path");
+      const [tip] = operation.points;
+      const xs = operation.points.map(([x]) => x);
+      const ys = operation.points.map(([, y]) => y);
+
+      expect(operation.fillStyle).toBe(expected.color);
+      expect(operation.points).toHaveLength(7);
+      if (expected.direction === "down") expect(tip![1]).toBe(Math.max(...ys));
+      if (expected.direction === "right") expect(tip![0]).toBe(Math.max(...xs));
+      if (expected.direction === "up") expect(tip![1]).toBe(Math.min(...ys));
+    }
   });
 
   it("reuses measured text widths across paints", () => {
@@ -335,14 +476,29 @@ class FakeCanvasContext implements GridCanvasContext2D {
   strokeStyle: unknown = "#000";
   textAlign: GridCanvasTextAlign = "left";
   textBaseline: GridCanvasTextBaseline = "alphabetic";
+  private currentPath: Array<readonly [number, number]> = [];
 
-  beginPath(): void {}
+  arc(): void {}
+
+  beginPath(): void {
+    this.currentPath = [];
+  }
 
   clearRect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "clearRect", height, width, x, y });
   }
 
   clip(): void {}
+
+  closePath(): void {}
+
+  fill(): void {
+    this.operations.push({
+      type: "fill",
+      fillStyle: this.fillStyle,
+      points: [...this.currentPath],
+    });
+  }
 
   fillRect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "fillRect", fillStyle: this.fillStyle, height, width, x, y });
@@ -352,7 +508,9 @@ class FakeCanvasContext implements GridCanvasContext2D {
     this.operations.push({ type: "fillText", fillStyle: this.fillStyle, text, x, y });
   }
 
-  lineTo(): void {}
+  lineTo(x: number, y: number): void {
+    this.currentPath.push([x, y]);
+  }
 
   measureText(text: string): GridCanvasTextMetrics {
     this.measureTextCount += 1;
@@ -365,7 +523,11 @@ class FakeCanvasContext implements GridCanvasContext2D {
     };
   }
 
-  moveTo(): void {}
+  moveTo(x: number, y: number): void {
+    this.currentPath.push([x, y]);
+  }
+
+  quadraticCurveTo(): void {}
 
   rect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "rect", height, width, x, y });

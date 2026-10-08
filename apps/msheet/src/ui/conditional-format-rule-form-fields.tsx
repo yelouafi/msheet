@@ -9,15 +9,15 @@ import type {
   ConditionalFormatRuleFormValidation,
   ConditionalFormatRuleFormValues,
 } from "./conditional-format-rule-form-contract";
-import type { SpreadsheetConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
-import { useUiStrings } from "./ui-i18n";
+import type { ConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 interface ConditionalFormatRuleFormFieldsProps {
   actions: ConditionalFormatRuleFormActions;
   derived: ConditionalFormatRuleFormDerived;
   formatSettings: ConditionalFormatRuleFormFormatSettings;
   referenceEditing: ConditionalFormatRuleFormReferenceEditing;
-  pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
+  pivotScopeOption: ConditionalFormatPivotScopeReadModel | null;
   ruleOptions: ConditionalFormatRuleFormRuleOptions;
   validation: ConditionalFormatRuleFormValidation;
   values: ConditionalFormatRuleFormValues;
@@ -33,7 +33,7 @@ export function ConditionalFormatRuleFormFields({
   validation,
   values,
 }: ConditionalFormatRuleFormFieldsProps) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
 
   return (
     <div className="space-y-3">

@@ -80,7 +80,7 @@ function liftTernaryApproxNumbers(
     const thirdApproxValue = getScalarApproxNumberArg(thirdCell, ctx);
     if (isError(thirdApproxValue)) return thirdApproxValue;
     return mapCell(firstApproxValue, secondApproxValue, thirdApproxValue);
-  });
+  }, { resources: ctx.resources });
 }
 
 function roundAwayFromZero(value: number, digits: number): number {
@@ -1126,7 +1126,7 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "math",
       volatile: true,
     },
-    (_args, ctx) => ctx.numeric.fromNumber(Math.random()),
+    (_args, ctx) => ctx.numeric.fromNumber((ctx.random ?? Math.random)()),
   ),
   defineBinaryApproxMathFunction(
     {
@@ -1146,7 +1146,7 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       }
 
       const span = max - min + 1;
-      return ctx.numeric.fromNumber(min + Math.floor(Math.random() * span));
+      return ctx.numeric.fromNumber(min + Math.floor((ctx.random ?? Math.random)() * span));
     },
   ),
   defineBinaryApproxMathFunction(

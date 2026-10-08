@@ -7,6 +7,7 @@ import {
   isSpreadsheetTableHeaderRowVisible,
 } from "@msheet/core/tables";
 import type { SpreadsheetTable } from "@msheet/core/types";
+import type { GridReadTable } from "./grid-read-types";
 import {
   getCellAtSheetPoint,
   type GridLayoutMetrics,
@@ -29,7 +30,7 @@ export interface TableSelectionHitInput {
   clickCount?: number;
   layout: GridLayoutMetrics;
   point: SheetPoint;
-  tables: readonly SpreadsheetTable[];
+  tables: readonly GridReadTable[];
 }
 
 function isPointInsideRect(
@@ -57,7 +58,7 @@ function getTableRect(
   return { left, right, top, bottom };
 }
 
-function getTableDataBounds(table: SpreadsheetTable, tableBounds: RectBounds): RectBounds | null {
+function getTableDataBounds(table: GridReadTable, tableBounds: RectBounds): RectBounds | null {
   const topRow = table.hasHeaders ? tableBounds.topLeft.row + 1 : tableBounds.topLeft.row;
   const bottomRow = table.showTotals ? tableBounds.bottomRight.row - 1 : tableBounds.bottomRight.row;
   if (topRow > bottomRow) return null;
@@ -75,7 +76,7 @@ function getTableDataBounds(table: SpreadsheetTable, tableBounds: RectBounds): R
 }
 
 function getTableColumnBounds(
-  table: SpreadsheetTable,
+  table: GridReadTable,
   tableBounds: RectBounds,
   columnIndex: number,
   includeHeaders: boolean,
@@ -84,7 +85,7 @@ function getTableColumnBounds(
   if (col < tableBounds.topLeft.col || col > tableBounds.bottomRight.col) return null;
 
   if (includeHeaders) {
-    const topRow = isSpreadsheetTableHeaderRowVisible(table)
+    const topRow = isSpreadsheetTableHeaderRowVisible(table as SpreadsheetTable)
       ? tableBounds.topLeft.row
       : table.hasHeaders
         ? tableBounds.topLeft.row + 1
@@ -126,7 +127,7 @@ export function getTableSelectionHit({
     if (table.sheetId !== activeSheetId) continue;
 
     const tableBounds = normalizeBounds(table.range);
-    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table as SpreadsheetTable);
     if (!visibleBounds) continue;
 
     const tableRect = getTableRect(layout, visibleBounds);

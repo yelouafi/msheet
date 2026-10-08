@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import type { SelectionState } from "@msheet/core/types";
+import type { GridInteractionBodyOverlayHit } from "../grid-interaction-hit-testing";
+import type { GridHeaderHit } from "../header-hit-testing";
+import {
+  resolveGridBodyContextMenuTarget,
+  resolveGridBodyOverlayCursor,
+  resolveGridBodyOverlayPointerDownIntent,
+  resolveGridHeaderContextMenuIntent,
+  resolveGridHeaderCursor,
+  resolveGridHeaderDoubleClickIntent,
+  resolveGridHeaderMouseDownIntent,
+  resolveGridTableSelectionCursor,
+  resolveGridTableSelectionPointerDownIntent,
+} from "../grid-interaction-intents";
+import type { TableSelectionHit } from "../table-selection-hit-testing";
+
+const singleCellSelection: SelectionState = {
+  activeCell: { row: 0, col: 0 },
+  ranges: [{
+    start: { row: 0, col: 0 },
+    end: { row: 0, col: 0 },
+  }],
+};
+
+describe("grid interaction intent primitives", () => {
+  it("resolves body overlay cursor and drag intents from surface hits", () => {
+    const hit: GridInteractionBodyOverlayHit = {
+      cursor: "crosshair",
+      fillHandleRect: { height: 6, left: 10, top: 10, width: 6 },
+      frame: {
+        rect: { height: 24, left: 0, top: 0, width: 100 },
+        sides: {
+          bottom: null,
+          left: null,
+          right: null,
+          top: null,
+        },
+      },
+      kind: "fill-handle",
+    };
+
+    expect(resolveGridBodyOverlayCursor(hit)).toBe("crosshair");
+    expect(resolveGridBodyOverlayPointerDownIntent(hit)).toEqual({ kind: "fill-drag" });
+  });
+
+  it("resolves table selection cursors and pointer intents", () => {
+    const dataHit: TableSelectionHit = {
+      bounds: createBounds(1, 1, 3, 1),
+      includeHeaders: false,
+      kind: "column",
+      tableId: "table-1",
+    };
+    const fullHit: TableSelectionHit = {
+      bounds: createBounds(0, 1, 3, 1),
+      includeHeaders: true,
+      kind: "column",
+      tableId: "table-1",
+    };
+
+    expect(resolveGridTableSelectionCursor(dataHit)).toContain("svg");
+    expect(resolveGridTableSelectionPointerDownIntent({
+      dataHit, fullHit,
+      detail: 2,
+      selection: singleCellSelection,
+    })?.hit).toBe(fullHit);
+  });
+
+  it("resolves header cursor and pointer intents", () => {
+    const hit: GridHeaderHit = {
+      col: 2,
+      kind: "column",
+      resizeCol: 2,
+      resizeWidth: 120,
+    };
+
+    expect(resolveGridHeaderCursor(hit)).toBe("col-resize");
+    expect(resolveGridHeaderMouseDownIntent({
+      hit,
+      additive: false,
+      shift: false,
+    })).toEqual({
+      col: 2,
+      kind: "resize-column",
+      startWidth: 120,
+    });
+    expect(resolveGridHeaderDoubleClickIntent(hit)).toEqual({
+      col: 2,
+      kind: "autofit-column",
+    });
+    expect(resolveGridHeaderContextMenuIntent(hit)).toEqual({
+      col: 2,
+      kind: "column",
+    });
+  });
+
+  it("resolves body context menu target from surface cell hits", () => {
+    const selection: SelectionState = {
+      activeCell: { row: 1, col: 2 },
+      ranges: [{
+        start: { row: 1, col: 0 },
+        end: { row: 1, col: 4 },
+      }],
+    };
+
+    expect(resolveGridBodyContextMenuTarget({
+      cols: 5,
+      coord: { row: 1, col: 2 },
+      rows: 5,
+      selection,
+    })).toEqual({
+      coord: { row: 1, col: 2 },
+      kind: "row",
+      selected: true,
+    });
+  });
+});
+
+function createBounds(top: number, left: number, bottom: number, right: number) {
+  return {
+    topLeft: { row: top, col: left },
+    bottomRight: { row: bottom, col: right },
+  };
+}

@@ -23,6 +23,8 @@ export interface GridLayoutOptions {
   rowHeights?: Record<number, number>;
   hiddenColumns?: Record<number, boolean>;
   hiddenRows?: Record<number, boolean>;
+  hiddenRowRanges?: readonly {readonly start: number; readonly end: number}[];
+  hiddenColumnRanges?: readonly {readonly start: number; readonly end: number}[];
   defaultColumnWidth: number;
   defaultRowHeight: number;
 }
@@ -32,12 +34,17 @@ export function buildAxisBoundaries(
   sizes: Record<number, number> | undefined,
   hidden: Record<number, boolean> | undefined,
   fallback: number,
+  hiddenRanges: readonly {readonly start: number; readonly end: number}[] = [],
 ): number[] {
   const boundaries = new Array<number>(count + 1);
   boundaries[0] = 0;
 
+  const ranges = [...hiddenRanges].sort((a, b) => a.start - b.start || b.end - a.end);
+  let rangeIndex = 0;
   for (let index = 0; index < count; index++) {
-    boundaries[index + 1] = boundaries[index] + (hidden?.[index] ? 0 : (sizes?.[index] ?? fallback));
+    while (rangeIndex < ranges.length && ranges[rangeIndex].end < index) rangeIndex++;
+    const inRange = rangeIndex < ranges.length && ranges[rangeIndex].start <= index;
+    boundaries[index + 1] = boundaries[index] + (hidden?.[index] || inRange ? 0 : (sizes?.[index] ?? fallback));
   }
 
   return boundaries;
@@ -49,12 +56,14 @@ export function buildGridLayoutMetrics(options: GridLayoutOptions): GridLayoutMe
     options.columnWidths,
     options.hiddenColumns,
     options.defaultColumnWidth,
+    options.hiddenColumnRanges,
   );
   const rowBoundaries = buildAxisBoundaries(
     options.rows,
     options.rowHeights,
     options.hiddenRows,
     options.defaultRowHeight,
+    options.hiddenRowRanges,
   );
 
   return {

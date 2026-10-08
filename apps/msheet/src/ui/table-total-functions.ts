@@ -1,5 +1,5 @@
 import type { SpreadsheetTableTotalFunction } from "./spreadsheet-ui-session";
-import type { UiMessageKey } from "./ui-i18n";
+import type { UiMessageKey } from "./ui-messages";
 
 export const TABLE_TOTAL_FUNCTION_OPTIONS: SpreadsheetTableTotalFunction[] = [
   "none",

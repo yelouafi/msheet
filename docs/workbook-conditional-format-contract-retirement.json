@@ -1,0 +1,38 @@
+{
+  "increment": 688,
+  "source": "packages/session/src/conditional-format-session.ts",
+  "sourceSha256": "12972b74972c947c55bb53ceafca21c44fcb5882af6256498c65bd70a888b4ab",
+  "extractedDeclarations": {
+    "SpreadsheetConditionalFormatRuleCommand": "ConditionalFormatRuleCommand",
+    "SpreadsheetConditionalFormatPanelFormatSettings": "ConditionalFormatPanelFormatSettings",
+    "SpreadsheetConditionalFormatPanelViewModel": "ConditionalFormatPanelReadModel",
+    "SpreadsheetConditionalFormatPivotScopeReadModel": "ConditionalFormatPivotScopeReadModel",
+    "SpreadsheetConditionalFormatRulesMenuAvailability": "ConditionalFormatRulesMenuAvailability"
+  },
+  "scope": "Current editor and app consume independent semantic contracts; the legacy facet remains for unmigrated behavior fixtures. No behavior fixtures removed.",
+  "changedConsumers": [
+    "packages/session/src/workbook-conditional-format-editor.ts",
+    "packages/session/src/conditional-format-session.ts",
+    "packages/session/src/index.ts",
+    "apps/msheet/src/ui/conditional-format-rule-condition-fields.tsx",
+    "apps/msheet/src/ui/conditional-format-panel-contract.ts",
+    "apps/msheet/src/ui/conditional-format-rule-form-fields.tsx",
+    "apps/msheet/src/ui/conditional-format-session-bridge.ts",
+    "apps/msheet/src/ui/spreadsheet-ui-session.ts",
+    "apps/msheet/src/ui/use-conditional-format-rule-form.ts",
+    "apps/msheet/src/ui/ConditionalFormatPanelContent.tsx",
+    "apps/msheet/src/ui/WorkbookConditionalFormatPanel.tsx",
+    "packages/session/src/runtime.ts",
+    "apps/msheet/src/ui/conditional-format-rule-form-contract.ts",
+    "apps/msheet/src/ui/conditional-format-regular-style-fields.tsx",
+    "apps/msheet/src/ui/conditional-format-regular-style-toolbar.tsx",
+    "apps/msheet/src/ui/ColorPickerButton.tsx",
+    "apps/msheet/src/ui/color-picker-menu.tsx",
+    "apps/msheet/src/ui/color-picker-primitives.tsx"
+  ],
+  "notes": [
+    "Panel format settings derive from the current workbook snapshot instead of legacy SpreadsheetSettings.",
+    "The current editor explicitly returns the shared panel read-model contract; custom colors are read-only.",
+    "App panel binding renamed viewModel to readModel; no geometry belongs to this contract."
+  ]
+}

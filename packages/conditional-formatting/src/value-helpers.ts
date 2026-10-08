@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { isError } from "@msheet/core/errors";
 import {
   isNumericValue,
@@ -5,7 +6,7 @@ import {
 } from "@msheet/core/numeric";
 import type { CellData } from "@msheet/core/types";
 
-export function cellValueToComparableNumber(cell: CellData | undefined): number | null {
+export function cellValueToComparableNumber(cell: DeepReadonly<CellData> | undefined): number | null {
   const value = cell?.value ?? null;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (isNumericValue(value)) {
@@ -15,7 +16,7 @@ export function cellValueToComparableNumber(cell: CellData | undefined): number 
   return null;
 }
 
-export function cellValueToComparableText(cell: CellData | undefined): string {
+export function cellValueToComparableText(cell: DeepReadonly<CellData> | undefined): string {
   const value = cell?.value ?? null;
   if (value === null) return "";
   if (typeof value === "string") return value;
@@ -26,6 +27,6 @@ export function cellValueToComparableText(cell: CellData | undefined): string {
   return "";
 }
 
-export function cellHasComparableContent(cell: CellData | undefined): boolean {
+export function cellHasComparableContent(cell: DeepReadonly<CellData> | undefined): boolean {
   return cellValueToComparableText(cell).length > 0;
 }

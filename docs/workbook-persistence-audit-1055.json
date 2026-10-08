@@ -1,0 +1,42 @@
+{
+  "increment": 1055,
+  "status": "persistence review and refreshed app/browser acceptance; gate 9 remains open",
+  "validation": {
+    "app": {
+      "tests": 996,
+      "files": 152
+    },
+    "compiledBrowser": {
+      "tests": 194,
+      "groups": 12,
+      "assertions": 3055,
+      "retries": 0
+    },
+    "addedDraftRegression": {
+      "focusedTests": 6,
+      "files": 1
+    }
+  },
+  "findings": [
+    "Replacement validation and executor creation finish before the active session is replaced. Failed replacement preserves the existing session and history.",
+    "Writes serialize and superseded materialization/export is skipped, preserving latest committed content after old writes finish. Failed saves leave the active workbook usable and support retry.",
+    "File opening checks request generation, session identity, workbook snapshot and editing snapshot before replacement. Added test verifies a delayed import preserves a newly started unsaved draft and history."
+  ],
+  "limitations": [
+    "The full app suite preceded the added regression; the changed six-test file passed afterward. No production source changed in this checkpoint.",
+    "Browser command built the app and ran twelve groups successfully. No before/after source fingerprint was captured for this run.",
+    "This is not a full repository test run or closure of all session/renderer migration requirements. Historical named-formula XLSX export and documented external-consumer gaps remain open.",
+    "Performance optimization is deferred; existing limits and benchmark targets are unchanged."
+  ],
+  "sha256": {
+    "apps/msheet/src/browser-persistence/workbook-session-persistence.ts": "65526c6b1aca79e18e2c6100e1b16281b81d300c17d4aab72e8d2c14114fff67",
+    "apps/msheet/src/workbook-file-open.ts": "30a3a8c07cf54ca5036796e2b3a965654cf3a19087578cdf7586928efb50edf8",
+    "apps/msheet/src/__tests__/workbook-native-open.test.ts": "540a94ae421154c167c080006d33526498d4911400ff29e430ee088092601123",
+    "apps/msheet/src/browser-persistence/__tests__/workbook-session-persistence.test.ts": "1837921ed220ca031e59701f364520618bf48e71127cbc62b90bc50a861ef71c",
+    "apps/msheet/src/browser-persistence/__tests__/scheduled-workbook-save.test.ts": "82a6ad2fc441c11a06c7b76e6540225a730723c05bb89310b4c7e12168352718",
+    "apps/msheet/src/browser-persistence/__tests__/async-document-preparation.test.ts": "1478fc5989e823b34efc4c5fba3854f152bd957221ff2cc76a206ceaea388fe7",
+    ".tmp/product1055-app.log": "1a9f3935fcf9de3a7141f133ac8388ceb6dba54bf4ce4789ce5f6bd4e270c3a8",
+    ".tmp/product1055-browser-release.log": "2108d20069ca3a245501cadf6b5ccc996f54e1512149807737e8ffa22f0b4630",
+    ".tmp/product1055-draft-open.log": "fad49ca7411c6014c527feeb3d58ccb58a6787a3986088da5d6bd1290a922951"
+  }
+}

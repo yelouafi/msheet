@@ -1,0 +1,591 @@
+{
+  "checkpoint": 1075,
+  "gate": 1,
+  "status": "verified",
+  "requirements": [
+    {
+      "requirement": "Complete canonical authored owners and retained result schema",
+      "evidence": "TypeScript-resolved field sets equal decoder accepted-field sets for all ten audited owner shapes; defaultGrid/customColors validated explicitly by document-workbook-metadata. Export spreads all authored owners and replaces only sparse cell storage with logical records."
+    },
+    {
+      "requirement": "Domain and cross-owner validation before runtime authority",
+      "evidence": "Authored decoding checks sheets, settings, names, tables/content, Pivot sources/reports, object payloads and slicer consistency in dependency order. Result reconstruction checks catalog coverage, cell/spill ownership, historical Pivot captures, formula result agreement and visibility agreement before fromDocument/fromImport returns the public facade."
+    },
+    {
+      "requirement": "Owned unknown input and stable published snapshots",
+      "evidence": "Descriptor-only plain records reject unknown fields/accessors; decoders return owned data. Existing document-authored/sheets/cell/objects and public-import tests cover caller mutation, late failures, malformed owners and immutable retained reads."
+    },
+    {
+      "requirement": "Numeric semantics and host formula extensions",
+      "evidence": "Numeric backends and formula metadata are captured outside persisted data; opaque captured packs reject forged/copied authority. Numeric tests cover parsing, formula calculation, series, validation, conditional formats, Pivots, slicers, reconstruction and history. 1062/1063/1066 cover native/XLSX factories, async persistence startup and direct XLSX parsing."
+    },
+    {
+      "requirement": "Matching current-native saved semantics and production use",
+      "evidence": "Native validation uses the same complete preparation and document export. Tests preserve retained Pivot/volatile inputs and reject inconsistent formula/filter results. 1070 full repository and 1071 full compiled production acceptance passed; later 1072-1074 changes add tests and boundary checks only."
+    }
+  ],
+  "fieldSetAudit": [
+    {
+      "name": "WorkbookDocument.results",
+      "fields": [
+        "automaticRows",
+        "cells",
+        "evaluation",
+        "filteredRows",
+        "formulaEvaluations",
+        "pivots"
+      ],
+      "complete": true
+    },
+    {
+      "name": "AuthoredWorkbook",
+      "fields": [
+        "customColors",
+        "defaultGrid",
+        "namedRanges",
+        "pivotSources",
+        "pivotTables",
+        "settings",
+        "sheetObjects",
+        "sheetOrder",
+        "sheets",
+        "tables"
+      ],
+      "complete": true
+    },
+    {
+      "name": "WorkbookDocumentSheet",
+      "fields": [
+        "borderEdges",
+        "cells",
+        "columnGroups",
+        "columnWidths",
+        "conditionalFormats",
+        "dataValidationRules",
+        "filters",
+        "frozenColumns",
+        "frozenRows",
+        "gridCols",
+        "gridRows",
+        "hiddenColumns",
+        "hiddenRows",
+        "id",
+        "merges",
+        "name",
+        "printSettings",
+        "protection",
+        "rowGroups",
+        "rowHeights",
+        "showGridlines",
+        "tabColor",
+        "visibility"
+      ],
+      "complete": true
+    },
+    {
+      "name": "AuthoredCell",
+      "fields": [
+        "commentThread",
+        "content",
+        "format",
+        "hyperlink",
+        "note"
+      ],
+      "complete": true
+    },
+    {
+      "name": "WorkbookSettings",
+      "fields": [
+        "currencySymbol",
+        "dateOrderPreference",
+        "decimalSeparator",
+        "functionLanguage",
+        "locale",
+        "thousandsSeparator",
+        "workbookName"
+      ],
+      "complete": true
+    },
+    {
+      "name": "AuthoredName",
+      "fields": [
+        "baseCell",
+        "comment",
+        "end",
+        "formulaBindings",
+        "name",
+        "referenceError",
+        "refersTo",
+        "scope",
+        "sheetId",
+        "source",
+        "start"
+      ],
+      "complete": true
+    },
+    {
+      "name": "AuthoredPivot",
+      "fields": [
+        "anchor",
+        "definition",
+        "id",
+        "name",
+        "sheetId",
+        "sourceId"
+      ],
+      "complete": true
+    },
+    {
+      "name": "PivotSource",
+      "fields": [
+        "dataRange",
+        "fieldIds",
+        "fields",
+        "headerRow",
+        "id",
+        "kind",
+        "range",
+        "refreshPolicy",
+        "revision",
+        "sheetId",
+        "tableId"
+      ],
+      "complete": true
+    },
+    {
+      "name": "SheetObject",
+      "fields": [
+        "anchor",
+        "chart",
+        "id",
+        "image",
+        "kind",
+        "name",
+        "sheetId",
+        "slicer",
+        "zIndex"
+      ],
+      "complete": true
+    },
+    {
+      "name": "AuthoredTable",
+      "fields": [
+        "columns",
+        "filter",
+        "hasHeaders",
+        "id",
+        "name",
+        "range",
+        "sheetId",
+        "showTotals",
+        "style"
+      ],
+      "complete": true
+    }
+  ],
+  "auditScript": "import ts from 'typescript';\nimport fs from 'node:fs';\nimport assert from 'node:assert/strict';\nconst root = process.cwd(), base = 'packages/workbook-runtime/src/';\nconst configPath = ts.findConfigFile(base, ts.sys.fileExists, 'tsconfig.json');\nconst config = ts.readConfigFile(configPath, ts.sys.readFile);\nconst parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, 'packages/workbook-runtime');\nconst program = ts.createProgram(parsed.fileNames, parsed.options), checker = program.getTypeChecker();\nfunction declared(file, name) {\n  const source = program.getSourceFile(root + '/' + base + file) ?? program.getSourceFile(base + file);\n  const node = source.statements.find(node => node.name?.text === name);\n  assert(node, name); const type = checker.getTypeAtLocation(node);\n  return [...new Set((type.isUnion() ? type.types : [type]).flatMap(t => checker.getPropertiesOfType(t).map(s => s.name)))].sort();\n}\nfunction resultFields() {\n  const source = program.getSourceFile(root + '/' + base + 'workbook-document.ts') ?? program.getSourceFile(base + 'workbook-document.ts');\n  const node = source.statements.find(node => node.name?.text === 'WorkbookDocument');\n  const owner = checker.getTypeAtLocation(node), symbol = checker.getPropertyOfType(owner, 'results');\n  return checker.getPropertiesOfType(checker.getTypeOfSymbolAtLocation(symbol,node)).map(s=>s.name).sort();\n}\nfunction array(file, first) {\n  const source = ts.createSourceFile(file, fs.readFileSync(base + file, 'utf8'), ts.ScriptTarget.Latest, true);\n  let result;\n  function visit(node) {\n    if (ts.isArrayLiteralExpression(node) && node.elements.every(ts.isStringLiteral) && node.elements[0]?.text === first)\n      if (!result || node.elements.length > result.length) result = node.elements.map(x => x.text).sort();\n    ts.forEachChild(node, visit);\n  }\n  visit(source); assert(result, file); return result;\n}\nfunction record(file, name) {\n  const source = ts.createSourceFile(file, fs.readFileSync(base + file, 'utf8'), ts.ScriptTarget.Latest, true);\n  let result;\n  function visit(node) {\n    if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) {\n      function object(node) {if(ts.isObjectLiteralExpression(node)) result=node.properties.map(x=>x.name.getText(source)).sort(); else ts.forEachChild(node, object);}\n      object(node.initializer);\n    }\n    ts.forEachChild(node, visit);\n  }\n  visit(source); assert(result, name); return result;\n}\nconst checks = [\n  ['WorkbookDocument.results', resultFields(), array('reconstruct-document-results.ts','evaluation')],\n  ['AuthoredWorkbook', declared('model/workbook.ts','AuthoredWorkbook'), record('decode-document-authored.ts','documentAuthoredFields')],\n  ['WorkbookDocumentSheet', declared('workbook-document.ts','WorkbookDocumentSheet'), array('model/document-sheet-fields.ts','id')],\n  ['AuthoredCell', declared('model/workbook.ts','AuthoredCell'), array('features/document-authored-cells.ts','content')],\n  ['WorkbookSettings', declared('model/workbook.ts','WorkbookSettings'), record('features/document-workbook-metadata.ts','settingFields')],\n  ['AuthoredName', declared('model/workbook.ts','AuthoredName'), array('features/document-names.ts','name')],\n  ['AuthoredPivot', declared('model/workbook.ts','AuthoredPivot'), array('features/document-pivots.ts','id')],\n  ['PivotSource', declared('model/workbook.ts','PivotSource'), array('features/document-pivot-sources.ts','id')],\n  ['SheetObject', declared('model/chart.ts','SheetObject'), array('decode-document-objects.ts','id')],\n  ['AuthoredTable', declared('model/workbook.ts','AuthoredTable'), array('features/document-tables.ts','id')],\n];\nfor (const [name, fields, allowed] of checks) assert.deepEqual(allowed,fields,name);\nconsole.log(JSON.stringify(checks.map(([name,fields])=>({name,fields,complete:true})),null,2));\n",
+  "qualifications": [
+    "This closes the canonical authored schema, semantic loading and host ownership gate, not command-feature, external-format support or scoped preparation gates.",
+    "Trusted function closures and custom backend implementation behavior remain host services; metadata/method identity ownership does not freeze arbitrary closed-over external state.",
+    "Old native v0/v1 migration remains explicitly excluded. XLSX historical caller-dependent names and external-resave losses remain documented under gate 10.",
+    "No production or test source changed for this audit; existing passed suites are reused, not represented as newly rerun."
+  ],
+  "files": [
+    {
+      "path": "packages/workbook-runtime/src/workbook-document.ts",
+      "sha256": "7f89d298331ca6728d8f519123354791e8bfcc7d67589ae6b66c00ba016a97e7"
+    },
+    {
+      "path": "packages/workbook-runtime/src/model/workbook.ts",
+      "sha256": "4641fceafe0ace86240dc5e8cdec98a971859b86ff69cc7c970ce1994ba7f191"
+    },
+    {
+      "path": "packages/workbook-runtime/src/model/document-sheet-fields.ts",
+      "sha256": "172a31bf8bb0bbf54eabb12ed046c9a6e401ac93b30fd08c4278bc437c639091"
+    },
+    {
+      "path": "packages/workbook-runtime/src/model/document-record.ts",
+      "sha256": "01191cdbf7ca9432af25fad1bb19b29f6529d41a8c70399878a63b0b415f867c"
+    },
+    {
+      "path": "packages/workbook-runtime/src/model/document-content.ts",
+      "sha256": "f8817d82b8e7791adcedaf3703d184b03030966aef600da7fa8f2903d1e26a14"
+    },
+    {
+      "path": "packages/workbook-runtime/src/decode-document-authored.ts",
+      "sha256": "aec702350404d509c5bf5e6af565976ebb48b804d6ff3835920868fac899dfcd"
+    },
+    {
+      "path": "packages/workbook-runtime/src/decode-document-sheets.ts",
+      "sha256": "02e2c86f64c1676d6c55b58c51814d8dfdcf89f015880f3210c65055e57f67d8"
+    },
+    {
+      "path": "packages/workbook-runtime/src/decode-document-objects.ts",
+      "sha256": "46a4ef7456d5ef1868c9828d11a654a43fc7237d65a65d3c74fa85a09e40de7a"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/document-workbook-metadata.ts",
+      "sha256": "f61ffed21a3c8cd91003c50dd7b0bdcdfb6fc6ba6ac0c82898ed77605d5cee08"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/document-authored-cells.ts",
+      "sha256": "fcaf3a32e763863ff1d577ab2b9fd7f2c826d7d682c3bea875b929519ef569d0"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/document-names.ts",
+      "sha256": "b30df5c896957294681f7ec768c62c3f72a5f913630c539806dd810e01a646e3"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/document-tables.ts",
+      "sha256": "ddf65cf9a8024a523c6a7068802f15ac1b9ec436349978d683e46ec3f6fca73f"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/document-pivot-sources.ts",
+      "sha256": "b5755cc178c3a856f05fc7d97e95ed78619aecd50514560aa1245f3cd40a0cff"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/document-pivots.ts",
+      "sha256": "59e8cadf1fd6df9aeda953cf22be425a2c7f2e0e09a7adb708ca3906c3ed92e4"
+    },
+    {
+      "path": "packages/workbook-runtime/src/features/document-object-headers.ts",
+      "sha256": "c6be9946b771c143d920ed61f1d59691fc2ff5082bba94727f22103f7e891e2f"
+    },
+    {
+      "path": "packages/workbook-runtime/src/prepare-workbook-document.ts",
+      "sha256": "e9e8fb0229a022df096e467c0be7077afdc9f22b7dc7ca7af19ce500b1afafd9"
+    },
+    {
+      "path": "packages/workbook-runtime/src/reconstruct-document-results.ts",
+      "sha256": "cec476e09e8d4ef0d628832368b7bc2a44aea6d8888e70e3419596c2770d1146"
+    },
+    {
+      "path": "packages/workbook-runtime/src/reconstruct-document-formulas.ts",
+      "sha256": "a0bcd03660a4421db374fb4c846e08a1c4d99b5bc9798c83b105a1828f09e417"
+    },
+    {
+      "path": "packages/workbook-runtime/src/reconstruct-document-visibility.ts",
+      "sha256": "1b158c84b85f00750c70b9f2313feb2ea2147da151ac400381c7632cd66b609f"
+    },
+    {
+      "path": "packages/workbook-runtime/src/export-workbook-document.ts",
+      "sha256": "7aeec53ac8fe94efbf227d8b05690194ce942e6161fb4da5cd2856d8d4d3c281"
+    },
+    {
+      "path": "packages/workbook-runtime/src/validate-workbook-document.ts",
+      "sha256": "92a0e457c05bfc2e9a9bef9cea578c6be68999da6f1ceb106eda482a06b20fca"
+    },
+    {
+      "path": "packages/workbook-runtime/src/create-workbook-runtime.ts",
+      "sha256": "e0664a87c4d0706491a828aec877d7c231f6bff6690909bfd6d331fc6e0d6f72"
+    },
+    {
+      "path": "packages/workbook-runtime/src/formula-environment.ts",
+      "sha256": "3458db88fee9bb8acee4d5c2f7b5bb0c3863f794d77deaf23028b0bdb3fbff84"
+    },
+    {
+      "path": "packages/workbook-runtime/src/captured-formula-function-packs.ts",
+      "sha256": "f8cbbcf73f7216be370de21bcfa0e01f481d194ba0a1701b6b5cf43a3fda94c1"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-annotations.test.ts",
+      "sha256": "a3b282c26703ff7db782b004d7aa2dad0cfab53a74776892fd2045acf94c3dc8"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-authored-cells.test.ts",
+      "sha256": "d17a71e962c43f1a0951712590e604a116c421354229693d6642a883e1913f71"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-authored.test.ts",
+      "sha256": "92e0cbb258e956b40a5dbc594457b4aa146e1861c6b5354cf4c4d081364b3c4d"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-border-dimension-legacy-parity.test.ts",
+      "sha256": "9a319b5210b8c459c6241452603dea498f43582c155fb0ec8cae271ccb2e36ab"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-borders.test.ts",
+      "sha256": "061989a8667c4293386ba533891e525edd26a3ff26e9396efefa47209a1bc2f3"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-calculated-cells.test.ts",
+      "sha256": "dbd5333066508df111a3b54007de22c95cb7833b9067ec275f8f9a9b4c315d48"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-calculated-pivot.test.ts",
+      "sha256": "50f66c8f195b00a3264227ea4e2a50186ae093ed574f21da5a256e1d38173882"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-cell-decoding.test.ts",
+      "sha256": "7b34902676a23d763e960d150fac8c68991ea4713dc8a1a6abd11b7fc5d165d3"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-cell-format.test.ts",
+      "sha256": "8a887aa619ff58e2c4e20291d1fbe27714b76c97ddf178033de09d01cdcc22ee"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-cell-ownership.test.ts",
+      "sha256": "2e9d8d0d8e47fe6847bcc2ab21caf55bcc866b12438a01eaf06bf4e0d942593a"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-chart-series.test.ts",
+      "sha256": "c54ba439ceba48499a64c268a88cf3a5a155b2c82c29658efa7d9eefa1de41e1"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-chart-source.test.ts",
+      "sha256": "ddf3bbc35691e119c3f6df8c088cdf12dcff946cd43dd3244afe34bbe0b4445e"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-chart-style.test.ts",
+      "sha256": "a704dbecd6e10754dcb54efbdb1f1b9bd987cc7057b9f50403433317f4bbac8f"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-chart.test.ts",
+      "sha256": "f07c2410a13057e47ecd9431c31f4ce83ae984d00f8489434ca3191f161753d8"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-conditional-formats.test.ts",
+      "sha256": "6448b011cbbe41f1079ae4dc0f755720dc46fb837ffcaf4c19a68ce263e7e430"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-content.test.ts",
+      "sha256": "dda1eb0968e877dc0b5e76022b1d2cb99dbc9f6230f2e6763ca3b1a99ec3bc80"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-data-validation.test.ts",
+      "sha256": "13c64e9b49f5860459d3414b7c39c8f1cbcdfcd5b71eb968987e0f7068510208"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-filters.test.ts",
+      "sha256": "44b2d4d9c796ee717864cc396e01e7454bca4bac1e6c910d65a8d9977cbea40e"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-format-legacy-parity.test.ts",
+      "sha256": "135aa63c2dfc061f4ba0486ee2d46d45f9bbb04cd3bb03b821e37257ed9b1daa"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-formula-binding.test.ts",
+      "sha256": "15814cf56687144622d34b7f4ac10a23a97c8c429e76a2b04af17ed68beecb5b"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-formula-replay.test.ts",
+      "sha256": "deb6a70e6a5bf2e116f84ffb5e267fd0d9bb5c1f43d20ea059c6c1db21cdcf21"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-identities.test.ts",
+      "sha256": "a9fbd9468c1d3a40077e020e064ef322cfa430cafc38995f9a04aa5544da6952"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-image.test.ts",
+      "sha256": "2b9f582e99356c67209e5de273d3ad4d775531f02d01be719a7fd474450b7a84"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-literal-seeding.test.ts",
+      "sha256": "3b418e729f4b8891113f7222209654c230e5d6db8fa6a3e6250971f3f03544fc"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-merge-overlap.test.ts",
+      "sha256": "b3cc91ac2f4e4c70bfc8c44dddfa1ec694faaad3725a4d30c1c63fb2d052d6b1"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-name-bindings.test.ts",
+      "sha256": "9b84d94e68bd62a066f4de7dc1dbcb339e16588a7d4cbcd848f515c22524d431"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-names.test.ts",
+      "sha256": "3b722b35b8fa0124c17c7d6d81bb78262778604cf6593e96c0f8fbbd0ab818ba"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-object-headers.test.ts",
+      "sha256": "fb02bc8e85cc2b085e0be799d96d6407b42fb54fd970116905781bedf9c2bf14"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-objects.test.ts",
+      "sha256": "927efc18b8f66532e7977406823fe0c7a5e9ef0261ee6ee699e2af91ca43f77a"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-outline.test.ts",
+      "sha256": "323aec211c4a26a947724b62894955defb2fdee6424929cf67e078cb86f0d839"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-calculations.test.ts",
+      "sha256": "f46c89c24c76d3f36bc391d93b1e32387af640fae421cb0f541b257ccb44a240"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-consumers.test.ts",
+      "sha256": "65f21514d8b89e0c0b10a45f5efcb9fda1cb2fbb5afa55bc40ee7e5d5534c4dd"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-definition.test.ts",
+      "sha256": "7ebbce314e1e3d8424c1ed5780f4d71cc7afc0f35b70442db8090baee771bb01"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-effective-fields.test.ts",
+      "sha256": "e509e26114f02ab46a63a6c1545093e7a477232acd10447d6fcd978059cc9c47"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-fields.test.ts",
+      "sha256": "15d29963a33b3d1810d58a806ada5f8814915efc0e1f1947096acf65585df11d"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-filters.test.ts",
+      "sha256": "7fd43e95cd61021e67f10d0e2e92400231462087fa0587866b23aee02b398464"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-formula-program.test.ts",
+      "sha256": "c42a5ffc4f9d1b456e2de31af85e37172390a5acc10f06ae6ff0cb54771acfc9"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-groupings.test.ts",
+      "sha256": "745297e2e284f24a0e6541abcc80bbae6cd33506c93d55ecc8e2066e85b0f632"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-layout.test.ts",
+      "sha256": "0ad261e16b22cbb8a0f09dd40b1189c0688f1f8b89ae6272aa3f9416e12b8d6a"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-measures.test.ts",
+      "sha256": "1073dde42b93b534525abf4730f8febfdc6986f5e30ce44fa831e42284a5c173"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-placements.test.ts",
+      "sha256": "a77f106d5b924c2b0ac96a155b3ff5e614ec701aec1b4f30459eec7d2aee5862"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-reconstruction.test.ts",
+      "sha256": "d9d3459f3eafa20213d2f598081a67fca6e9594afac92939c1b4f918b66a5bf5"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-records.test.ts",
+      "sha256": "582c983a5000eebe9a12c77c3c6cdddb4e2aea08f0f6d7daeb8b99da452297ce"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-result-cells.test.ts",
+      "sha256": "78cbd54e086733c62cdaf0568ba42a39a1805f7d7d61fa6dd285c2685841346d"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-result.test.ts",
+      "sha256": "fd170607d2a263eadcb4acc19da46794649ad78fc1f7781b99a64d71136d972d"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-rule-formulas.test.ts",
+      "sha256": "be89d1d326cfba215e99c503a0c2fa318690ea219a283b7f6070487c50a8f4d8"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-snapshot.test.ts",
+      "sha256": "f719c18374a2526cbd57dcad8ac223466b375ccffb15a368c5839bb6dace4105"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-source-members.test.ts",
+      "sha256": "905c6a8d681282cf1ebe21402a9b407aa064eeb80fa7d1207d9b663a27e4f80e"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-sources.test.ts",
+      "sha256": "1a971be4f8e86a63bfa73e2503f5c078f9bf278b1caff47c08c2ffac92a6e26c"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivot-tree.test.ts",
+      "sha256": "29df601093c6b512ddbef2b5fe378b8db879833ff0cb7bac823d5d5a3bbbfd04"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-pivots.test.ts",
+      "sha256": "bf0f2a4b81ce1f47950ed2cf6e1a7d7bcae0dd4507ba0393eb35cdbd6cae504d"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-print-settings.test.ts",
+      "sha256": "5bef2fa8a1ada5c7f26ca012da76db5a0943c3f0cff6c63a96451dae34d4cc2b"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-protection.test.ts",
+      "sha256": "77346e441c9d4cf810191d2f4f84ae85cba7aa60a8a1063943339840cbe20844"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-results.test.ts",
+      "sha256": "fd69a986dbc17db31d5ef1ff0519e7deb442f4869bf91d7948b7fe83820ec901"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-rule-formula-slots.test.ts",
+      "sha256": "0f63ef525a7e02a49bdc45750b538a5e499bf3dd81db261cadd341c8ccd83781"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-sheet-geometry.test.ts",
+      "sha256": "daa5ef3f975a1c0eafac7598279317b847986765c329d8f111778ba23013a343"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-sheet-headers.test.ts",
+      "sha256": "7a160bb6e4743df5c65722af93e9d7571e8c6484330a923303b213a433827d5c"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-sheets.test.ts",
+      "sha256": "81896f318b9930b95fdf29fd4d116846c7a25c828dffef8fb7009cec78265f6e"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-slicer-filters.test.ts",
+      "sha256": "ecc6a7e87133f57e2a43c3be9bd18873f29af2a2feb97cd52a8787dd88b8e2cf"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-slicer.test.ts",
+      "sha256": "634f5db9321c9c9f0cfdea17b75c36ce559dfbf3b4ed00e47fcaaf3d5d375df4"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-table-columns.test.ts",
+      "sha256": "d5da0162654575181c59a933b6057d521e295c2a0ce53022a3cd82816702495f"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-table-content.test.ts",
+      "sha256": "54e6d8709a54dadabce825fef4642e508445df47835fad2ad489f1a46926ef65"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-tables.test.ts",
+      "sha256": "8e88b7b7e815b5c5d6354b82bf102325f5db3f5b56f8b8fe5b95a09ff10a3e69"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-validation-sources.test.ts",
+      "sha256": "1533597fcf0d320e1046804a0516adba90458c88a63607c9fe4c73d3d28808d9"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-visibility.test.ts",
+      "sha256": "8cbd6f4ff8c93f8f054c54d39abf771d6d17154b243b01e748977095327f27d7"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/document-workbook-metadata.test.ts",
+      "sha256": "122eb358fec4d60561a7819999c115f923ba130e5a09aa270751dda5d2f2dc3a"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/public-import.test.ts",
+      "sha256": "84ff01d8e786f5c421a3c764e89d968d8c2050e089cbd2439302d70f23fb3bd0"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/workbook-document-export.test.ts",
+      "sha256": "ced3a28393de2fca92518c1ef9f5fc51c6a236eceb64c1748cb879602086238f"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/numeric-backend-runtime.test.ts",
+      "sha256": "df18ac2a79f449bffd3c068f6f493ea1725ad7c1e9caa6660bd2dcabd8858d01"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/captured-formula-function-packs.test.ts",
+      "sha256": "88fcff05aba4b40d339b1d1511b2fc3c1dc6a30bdff83f6f4bc2f0c19ece44c1"
+    },
+    {
+      "path": "packages/workbook-runtime/src/__tests__/captured-formula-load.test.ts",
+      "sha256": "f08f630ff65707fc04bdbf8ded1a376efc2f30af988afbb39ce786d14d97b279"
+    },
+    {
+      "path": "docs/workbook-acceptance-1070.json",
+      "sha256": "9db403b46b7778607f8f370ea1ac0b6f56facf7320963bba13cc948b8c733ce4"
+    },
+    {
+      "path": "docs/workbook-browser-acceptance-1071.json",
+      "sha256": "66efe0f2179fb387a5be2fcd986c18f3348620a594d54e9001a8c398d7a82fc1"
+    },
+    {
+      "path": "docs/workbook-structural-effects-1074.json",
+      "sha256": "16934e03337c77d69b8902a52384d90783dbae84320f24a23f913aecbef9447f"
+    },
+    {
+      "path": ".tmp/product1075-schema-audit.json",
+      "sha256": "680e324fb69947d8073dd8b83d222d84991d7b7e930f3e88a760d13f4a1c26f1"
+    }
+  ]
+}

@@ -27,6 +27,7 @@ import {
   createArrayValue,
   createReferenceValue,
   getArrayLikeScalarValue,
+  isArrayValue,
   isArrayLikeValue,
   isReferenceValue,
   type FormulaArrayValue,
@@ -163,7 +164,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length < 2) return new SpreadsheetError(ErrorType.VALUE);
       const indexValue = evaluate(args[0], ctx);
       if (isError(indexValue)) return indexValue;
-      if (isArrayLikeValue(indexValue)) {
+      if (isArrayValue(indexValue) || isReferenceValue(indexValue)) {
         return chooseWithArrayIndex(indexValue, args, ctx, evaluate);
       }
 

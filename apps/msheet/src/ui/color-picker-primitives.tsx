@@ -17,7 +17,7 @@ export function ColorSwatchGrid({
   getSwatchAriaLabel,
   onSelect,
 }: {
-  colors: string[];
+  colors: readonly string[];
   selectedColor: string | undefined;
   getSwatchAriaLabel: (color: string) => string;
   onSelect: (color: string) => void;

@@ -1,0 +1,112 @@
+{
+  "increment": 832,
+  "replacement": "packages/session/src/__tests__/workbook-cell-shift-dialog-retirement.test.ts",
+  "mapping": "All six legacy cell-shift-session cases migrated as eight current-session cases, preserving original selection ranges, values, formulas, table and Pivot fixtures. Current availability is explicitly prepared asynchronously. Added exact full document undo/redo for all whole-axis mutations and unchanged history/selection on rejection. Lower-level legacy shift read model remains for delete-cells invariant consumers.",
+  "removed": [
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nfunction getDefaultDialogOptionId(\n  options: readonly SpreadsheetCellShiftDialogOptionReadModel[],\n  preferredOptionId: WorkbookCellDeleteShift | WorkbookCellInsertShift,\n): SpreadsheetCellShiftDialogOptionId {\n  return options.find((option) => option.id === preferredOptionId && option.enabled)?.id\n    ?? options.find((option) => option.enabled)?.id\n    ?? preferredOptionId;\n}",
+      "sha256": "4c102aa47429ed15b2d784ca0569766ae5d16a26235648667ca40df872e08d30"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nfunction getDefaultDeleteShift(range: SelectionRange): WorkbookCellDeleteShift {\n  return getDefaultInsertShift(range) === \"down\" ? \"up\" : \"left\";\n}",
+      "sha256": "2835fbf479e703526d0d1c2fed38107060e3a39ccf0f6ff60e466b1f0965e889"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nfunction getDefaultInsertShift(range: SelectionRange): WorkbookCellInsertShift {\n  const bounds = normalizeBounds(range);\n  return bounds.bottomRight.col - bounds.topLeft.col\n    > bounds.bottomRight.row - bounds.topLeft.row\n    ? \"down\"\n    : \"right\";\n}",
+      "sha256": "6269b1fdb9ba41bd3b9679761137af0947ca68007c0f43a48dc8e6b07efecf14"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nfunction formatRangeLabel(range: SelectionRange): string {\n  const bounds = normalizeBounds(range);\n  const start = coordToLabel(bounds.topLeft);\n  const end = coordToLabel(bounds.bottomRight);\n  return start === end ? start : `${start}:${end}`;\n}",
+      "sha256": "561ca56f976b294dffb8565d289d187cea17a37facfbb9ba920daf63e97547a5"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  getInsertCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<\"insert\"> {\n    const state = this.context.getState();\n    const range = getSelectedRange(state.selection);\n    const bounds = normalizeBounds(range);\n    const readModel = this.getCellShiftReadModel();\n    const baseEnabled = this.canRunSelectionStructuralCommand();\n    const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;\n    const columnCount = bounds.bottomRight.col - bounds.topLeft.col + 1;\n    const shiftsByDirection = new Map(\n      readModel.insertOptions.map((option) => [option.shift, option] as const),\n    );\n    const options: SpreadsheetCellShiftDialogReadModel<\"insert\">[\"options\"] = [\n      { ...shiftsByDirection.get(\"right\")!, id: \"right\" },\n      { ...shiftsByDirection.get(\"down\")!, id: \"down\" },\n      {\n        command: { kind: \"insertRowsAbove\" },\n        enabled: baseEnabled && this.context.engine.canInsertRows(\n          state.activeSheetId,\n          bounds.topLeft.row,\n          rowCount,\n        ),\n        id: \"entireRow\",\n      },\n      {\n        command: { kind: \"insertColumnsLeft\" },\n        enabled: baseEnabled && this.context.engine.canInsertColumns(\n          state.activeSheetId,\n          bounds.topLeft.col,\n          columnCount,\n        ),\n        id: \"entireColumn\",\n      },\n    ];\n    const preferredOptionId = getDefaultInsertShift(range);\n    return {\n      defaultOptionId: getDefaultDialogOptionId(options, preferredOptionId),\n      enabled: options.some((option) => option.enabled),\n      mode: \"insert\",\n      options,\n      range,\n      rangeLabel: formatRangeLabel(range),\n    };\n  }",
+      "sha256": "e1da289ddb052e6fc1e4ef0e06458cd2bca1147a6ff873b60296d107935ff12d"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\n  getDeleteCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<\"delete\"> {\n    const state = this.context.getState();\n    const range = getSelectedRange(state.selection);\n    const bounds = normalizeBounds(range);\n    const readModel = this.getCellShiftReadModel();\n    const baseEnabled = this.canRunSelectionStructuralCommand();\n    const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;\n    const columnCount = bounds.bottomRight.col - bounds.topLeft.col + 1;\n    const shiftsByDirection = new Map(\n      readModel.deleteOptions.map((option) => [option.shift, option] as const),\n    );\n    const options: SpreadsheetCellShiftDialogReadModel<\"delete\">[\"options\"] = [\n      { ...shiftsByDirection.get(\"left\")!, id: \"left\" },\n      { ...shiftsByDirection.get(\"up\")!, id: \"up\" },\n      {\n        command: { kind: \"deleteRows\" },\n        enabled: baseEnabled && this.context.engine.canDeleteRows(\n          state.activeSheetId,\n          bounds.topLeft.row,\n          rowCount,\n        ),\n        id: \"entireRow\",\n      },\n      {\n        command: { kind: \"deleteColumns\" },\n        enabled: baseEnabled && this.context.engine.canDeleteColumns(\n          state.activeSheetId,\n          bounds.topLeft.col,\n          columnCount,\n        ),\n        id: \"entireColumn\",\n      },\n    ];\n    const preferredOptionId = getDefaultDeleteShift(range);\n    return {\n      defaultOptionId: getDefaultDialogOptionId(options, preferredOptionId),\n      enabled: options.some((option) => option.enabled),\n      mode: \"delete\",\n      options,\n      range,\n      rangeLabel: formatRangeLabel(range),\n    };\n  }",
+      "sha256": "3ceeadbb376710b10964408348a648dba4c93f4d57b1feed50664096dd147219"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  getInsertCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<\"insert\">;",
+      "sha256": "6c88e90d598e773d3766ee3c0c0147d32e6fc5660d369d208ff163625ae38129"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  getDeleteCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<\"delete\">;",
+      "sha256": "5693081be33e4d523ca34cf65123d20f4ca78fa597b57b17f860575e055a15b7"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nexport interface SpreadsheetCellShiftDialogReadModel<\n  TMode extends \"delete\" | \"insert\" = \"delete\" | \"insert\",\n> {\n  defaultOptionId: SpreadsheetCellShiftDialogOptionId;\n  enabled: boolean;\n  mode: TMode;\n  options: TMode extends \"insert\"\n    ? readonly SpreadsheetCellShiftDialogOptionReadModel<SpreadsheetInsertCellsDialogCommand>[]\n    : readonly SpreadsheetCellShiftDialogOptionReadModel<SpreadsheetDeleteCellsDialogCommand>[];\n  range: SelectionRange;\n  rangeLabel: string;\n}",
+      "sha256": "788478b1ae33b1a1d5b35dd2f90c4ef1474eeb746ebbf836c0caf23e27adaacc"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nexport interface SpreadsheetCellShiftDialogOptionReadModel<\n  TCommand extends SpreadsheetStructuralCommand = SpreadsheetStructuralCommand,\n> {\n  command: TCommand;\n  enabled: boolean;\n  id: SpreadsheetCellShiftDialogOptionId;\n}",
+      "sha256": "a509b67f462cab601548d066a5ef28535b51517c4c159d7077fce8ab5219ecff"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nexport type SpreadsheetDeleteCellsDialogCommand = Extract<\n  SpreadsheetStructuralCommand,\n  { kind: \"deleteCells\" | \"deleteColumns\" | \"deleteRows\" }\n>;",
+      "sha256": "9bf17c8db9270ef8562f34032d039846e6268528b4776f138dbb08cdd8204cd3"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nexport type SpreadsheetInsertCellsDialogCommand = Extract<\n  SpreadsheetStructuralCommand,\n  { kind: \"insertCells\" | \"insertColumnsLeft\" | \"insertRowsAbove\" }\n>;",
+      "sha256": "898434b4c6d14d8aabf275b37fce7746a05b76f75522cf257cfe1ff824db1b7e"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n\nexport type SpreadsheetCellShiftDialogOptionId =\n  | WorkbookCellDeleteShift\n  | WorkbookCellInsertShift\n  | \"entireColumn\"\n  | \"entireRow\";",
+      "sha256": "7ba1cf55c6dc35128ac9fac9b104f8e5f6745260f4620c049d687d72a088e298"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "import { coordToLabel } from \"@msheet/core/cell-address\";\n",
+      "sha256": "b1b2eb407cdbc37ea6b630648817316b909bde7a8e35e7228e18958ec978eeaa"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "import { normalizeBounds } from \"@msheet/core/bounds\";\n",
+      "sha256": "ed9ff3a2b209e474bf03e04f5ed092d4d54ad29611ce8e9852540d2071940177"
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "source": "  SpreadsheetInsertCellsDialogCommand,\n",
+      "sha256": "fb22429f09702a782ffaaca557f75608c79264f2d117678083675adb271d5a81"
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "source": "  SpreadsheetDeleteCellsDialogCommand,\n",
+      "sha256": "3964cb6b9f19fcaac23c01fcf1391ea1ffe9369f80d4ba4993f94177d519c56f"
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "source": "  SpreadsheetCellShiftDialogReadModel,\n",
+      "sha256": "2ee3400b8bf83ed489c4059128e2bd7d20b75a859f1cca583b167dfea6fc1bc4"
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "source": "  SpreadsheetCellShiftDialogOptionReadModel,\n",
+      "sha256": "93ce51a969379bd7fd7765b47d8cffa058fdeae56acfc7b2924c1302e4210d83"
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "source": "  SpreadsheetCellShiftDialogOptionId,\n",
+      "sha256": "6024bc66abffc33adf57b120b52494c6ca4427e062826d8e2d45bb8413cdc57b"
+    },
+    {
+      "file": "packages/session/src/__tests__/cell-shift-session.test.ts",
+      "source": "import { describe, expect, it } from \"vitest\";\nimport { SpreadsheetEngine } from \"@msheet/workbook\";\nimport { SpreadsheetSession } from \"../SpreadsheetSession\";\nimport { unwrapCellValue } from \"./helpers/cell-values\";\n\nfunction setup() {\n  const engine = new SpreadsheetEngine({ persistence: null, rows: 30, cols: 12 });\n  const session = new SpreadsheetSession(engine);\n  return { engine, session, sheetId: session.getState().activeSheetId };\n}\n\ndescribe(\"SpreadsheetSession cell shifts\", () => {\n  it(\"owns availability and insert/delete dialog read models\", () => {\n    const { session } = setup();\n    session.selection.setRange({ row: 1, col: 0 }, { row: 1, col: 2 });\n\n    expect(session.structural.getCellShiftReadModel()).toEqual({\n      deleteEnabled: true,\n      deleteOptions: [\n        expect.objectContaining({ shift: \"up\", enabled: true }),\n        expect.objectContaining({ shift: \"left\", enabled: true }),\n      ],\n      insertEnabled: true,\n      insertOptions: [\n        expect.objectContaining({ shift: \"down\", enabled: true }),\n        expect.objectContaining({ shift: \"right\", enabled: true }),\n      ],\n    });\n    expect(session.structural.getInsertCellsDialogReadModel()).toMatchObject({\n      defaultOptionId: \"down\",\n      enabled: true,\n      mode: \"insert\",\n      options: [\n        { command: { kind: \"insertCells\", shift: \"right\" }, enabled: true, id: \"right\" },\n        { command: { kind: \"insertCells\", shift: \"down\" }, enabled: true, id: \"down\" },\n        { command: { kind: \"insertRowsAbove\" }, enabled: true, id: \"entireRow\" },\n        { command: { kind: \"insertColumnsLeft\" }, enabled: true, id: \"entireColumn\" },\n      ],\n      rangeLabel: \"A2:C2\",\n    });\n    expect(session.structural.getDeleteCellsDialogReadModel()).toMatchObject({\n      defaultOptionId: \"up\",\n      enabled: true,\n      mode: \"delete\",\n      options: [\n        { command: { kind: \"deleteCells\", shift: \"left\" }, enabled: true, id: \"left\" },\n        { command: { kind: \"deleteCells\", shift: \"up\" }, enabled: true, id: \"up\" },\n        { command: { kind: \"deleteRows\" }, enabled: true, id: \"entireRow\" },\n        { command: { kind: \"deleteColumns\" }, enabled: true, id: \"entireColumn\" },\n      ],\n      rangeLabel: \"A2:C2\",\n    });\n  });\n\n  it(\"uses the selected height or width for entire-row and entire-column insertion\", () => {\n    {\n      const { engine, session, sheetId } = setup();\n      engine.setCellInput(sheetId, 1, 0, \"first row\");\n      engine.setCellInput(sheetId, 2, 0, \"second row\");\n      session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 4 });\n      const selection = session.getState().selection;\n      const option = session.structural.getInsertCellsDialogReadModel().options\n        .find((candidate) => candidate.id === \"entireRow\")!;\n\n      expect(session.structural.dispatch(option.command)).toBe(true);\n      expect(session.getState().selection).toEqual(selection);\n      expect(engine.getCellData(sheetId, 1, 0)).toBeUndefined();\n      expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();\n      expect(engine.getCellData(sheetId, 3, 0)?.input).toBe(\"first row\");\n      expect(engine.getCellData(sheetId, 4, 0)?.input).toBe(\"second row\");\n      expect(session.getState().undoStack).toHaveLength(1);\n      session.undo();\n      expect(engine.getCellData(sheetId, 1, 0)?.input).toBe(\"first row\");\n    }\n\n    {\n      const { engine, session, sheetId } = setup();\n      engine.setCellInput(sheetId, 0, 1, \"first column\");\n      engine.setCellInput(sheetId, 0, 2, \"second column\");\n      session.selection.setRange({ row: 3, col: 1 }, { row: 5, col: 2 });\n      const selection = session.getState().selection;\n      const option = session.structural.getInsertCellsDialogReadModel().options\n        .find((candidate) => candidate.id === \"entireColumn\")!;\n\n      expect(session.structural.dispatch(option.command)).toBe(true);\n      expect(session.getState().selection).toEqual(selection);\n      expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();\n      expect(engine.getCellData(sheetId, 0, 2)).toBeUndefined();\n      expect(engine.getCellData(sheetId, 0, 3)?.input).toBe(\"first column\");\n      expect(engine.getCellData(sheetId, 0, 4)?.input).toBe(\"second column\");\n      expect(session.getState().undoStack).toHaveLength(1);\n    }\n  });\n\n  it(\"uses the selected height or width for entire-row and entire-column deletion\", () => {\n    {\n      const { engine, session, sheetId } = setup();\n      engine.setCellInput(sheetId, 3, 0, \"after rows\");\n      session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 4 });\n      const selection = session.getState().selection;\n      const option = session.structural.getDeleteCellsDialogReadModel().options\n        .find((candidate) => candidate.id === \"entireRow\")!;\n\n      expect(session.structural.dispatch(option.command)).toBe(true);\n      expect(session.getState().selection).toEqual(selection);\n      expect(engine.getCellData(sheetId, 1, 0)?.input).toBe(\"after rows\");\n      expect(session.getState().undoStack).toHaveLength(1);\n      session.undo();\n      expect(engine.getCellData(sheetId, 3, 0)?.input).toBe(\"after rows\");\n    }\n\n    {\n      const { engine, session, sheetId } = setup();\n      engine.setCellInput(sheetId, 0, 3, \"after columns\");\n      session.selection.setRange({ row: 3, col: 1 }, { row: 5, col: 2 });\n      const selection = session.getState().selection;\n      const option = session.structural.getDeleteCellsDialogReadModel().options\n        .find((candidate) => candidate.id === \"entireColumn\")!;\n\n      expect(session.structural.dispatch(option.command)).toBe(true);\n      expect(session.getState().selection).toEqual(selection);\n      expect(engine.getCellData(sheetId, 0, 1)?.input).toBe(\"after columns\");\n      expect(session.getState().undoStack).toHaveLength(1);\n    }\n  });\n\n  it(\"records each cell shift as one semantic undo/redo operation\", () => {\n    const { engine, session, sheetId } = setup();\n    engine.setCellInput(sheetId, 0, 0, \"10\");\n    engine.setCellInput(sheetId, 1, 0, \"20\");\n    engine.setCellInput(sheetId, 0, 2, \"=A1\");\n    session.selection.setActiveCell({ row: 0, col: 0 });\n    session.clipboard.copy();\n\n    expect(session.structural.execute({ kind: \"insertCells\", shift: \"down\" })).toBe(true);\n    expect(session.getState().undoStack).toHaveLength(1);\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n    expect(unwrapCellValue(engine.getCellData(sheetId, 1, 0)?.value ?? null)).toBe(10);\n    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe(\"=A2\");\n\n    session.undo();\n    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(10);\n    expect(unwrapCellValue(engine.getCellData(sheetId, 1, 0)?.value ?? null)).toBe(20);\n    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe(\"=A1\");\n\n    session.redo();\n    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();\n    expect(unwrapCellValue(engine.getCellData(sheetId, 1, 0)?.value ?? null)).toBe(10);\n  });\n\n  it(\"disables shifts that would split a table\", () => {\n    const { engine, session, sheetId } = setup();\n    engine.setCellInput(sheetId, 0, 0, \"Name\");\n    engine.setCellInput(sheetId, 0, 1, \"Value\");\n    expect(engine.createTableFromRange(sheetId, {\n      topLeft: { row: 0, col: 0 },\n      bottomRight: { row: 2, col: 1 },\n    })).not.toBeNull();\n    session.selection.setActiveCell({ row: 0, col: 0 });\n\n    const readModel = session.structural.getCellShiftReadModel();\n    expect(readModel.insertEnabled).toBe(false);\n    expect(readModel.deleteEnabled).toBe(false);\n    expect(session.structural.getInsertCellsDialogReadModel()).toMatchObject({\n      defaultOptionId: \"entireRow\",\n      enabled: true,\n    });\n    expect(session.structural.dispatch({ kind: \"insertCells\", shift: \"down\" })).toBe(false);\n  });\n\n  it(\"disables every dialog option inside a generated PivotTable region\", () => {\n    const { engine, session, sheetId } = setup();\n    [\n      [\"Region\", \"Units\", \"Sales\"],\n      [\"East\", \"2\", \"20\"],\n      [\"West\", \"3\", \"30\"],\n    ].forEach((inputs, row) => {\n      inputs.forEach((input, col) => engine.setCellInput(sheetId, row, col, input));\n    });\n    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });\n    const created = session.pivotTables.createFromSelection(undefined, {\n      initialFieldPlacement: \"automatic\",\n    });\n    expect(created.ok).toBe(true);\n    if (!created.ok) return;\n    session.sheets.setActiveSheet(created.pivotTable.sheetId);\n    const region = engine.getPivotTableResultState(created.pivotTable.id)?.region?.range;\n    expect(region).toBeDefined();\n    session.selection.setActiveCell({\n      row: region!.start.row + 1,\n      col: region!.start.col + 1,\n    });\n\n    const insertDialog = session.structural.getInsertCellsDialogReadModel();\n    const deleteDialog = session.structural.getDeleteCellsDialogReadModel();\n    expect(insertDialog.enabled).toBe(false);\n    expect(deleteDialog.enabled).toBe(false);\n    expect(insertDialog.options.every((option) => !option.enabled)).toBe(true);\n    expect(deleteDialog.options.every((option) => !option.enabled)).toBe(true);\n    for (const option of [...insertDialog.options, ...deleteDialog.options]) {\n      expect(session.structural.dispatch(option.command)).toBe(false);\n    }\n  });\n});\n",
+      "sha256": "d865ae6a55755ff99ccbcdaa384786e5b359f0d8ada337e124f12637d7d735de"
+    }
+  ]
+}

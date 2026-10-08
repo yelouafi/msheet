@@ -237,14 +237,14 @@ describe("tokenizer", () => {
 
   it("tokenizes quoted sheet references", () => {
     const tokens = tokenizeFormula("'Input Data'!A1");
-    expect(tokens[0]).toEqual({ type: TokenType.Identifier, value: "Input Data", position: 0 });
+    expect(tokens[0]).toEqual({ type: TokenType.Identifier, value: "Input Data", position: 0, sourceLength: 12 });
     expect(tokens[1]).toEqual({ type: TokenType.Exclamation, value: "!", position: 12 });
     expect(tokens[2]).toEqual({ type: TokenType.CellRef, value: "A1", position: 13 });
   });
 
   it("tokenizes quoted sheet references with escaped apostrophes", () => {
     const tokens = tokenizeFormula("'Bob''s Data'!A1");
-    expect(tokens[0]).toEqual({ type: TokenType.Identifier, value: "Bob's Data", position: 0 });
+    expect(tokens[0]).toEqual({ type: TokenType.Identifier, value: "Bob's Data", position: 0, sourceLength: 13 });
     expect(tokens[1]).toEqual({ type: TokenType.Exclamation, value: "!", position: 13 });
     expect(tokens[2]).toEqual({ type: TokenType.CellRef, value: "A1", position: 14 });
   });

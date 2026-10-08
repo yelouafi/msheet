@@ -2,7 +2,6 @@ import { isNumericValue } from "@msheet/core/numeric";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
   CellCoord,
-  CellData,
 } from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
@@ -18,6 +17,7 @@ import {
   getCanvasCellTextSize,
   getCanvasCellVerticalAlign,
   type CanvasCellTextDecorationLine,
+  type CanvasCellPaintData,
 } from "./sheet-canvas-cell-style";
 import {
   getSheetOverlayRenderGeometry,
@@ -143,7 +143,7 @@ export interface GridCellEditorFormulaAssistViewModel {
 
 export interface GridCellEditorOverlaySource {
   bounds: RectBounds;
-  cell: CellData | undefined;
+  cell: CanvasCellPaintData | undefined;
   editingCell: CellCoord;
   formulaAssist?: GridCellEditorFormulaAssistViewModel;
   sheetId: string;
@@ -151,7 +151,10 @@ export interface GridCellEditorOverlaySource {
 
 export interface GridCellEditorOverlayViewModel
   extends GridOverlayViewModelBase<"cell-editor"> {
+  scale?: number;
   anchorRect: LayoutRect;
+  /** Visible pane bounds in the sheet overlay host coordinate system. */
+  clipRect?: LayoutRect;
   bounds: RectBounds;
   cellHeight: number;
   cellWidth: number;
@@ -166,12 +169,14 @@ export interface GridCellEditorOverlayViewModel
 }
 
 export interface CreateGridCellEditorOverlayViewModelInput {
+  scale?: number;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
   source?: GridCellEditorOverlaySource | null;
 }
 
 export function createGridCellEditorOverlayViewModel({
+  scale: scaleOverride,
   layout,
   renderTransaction,
   source,
@@ -192,12 +197,14 @@ export function createGridCellEditorOverlayViewModel({
   if (!rect) return null;
   const cellWidth = anchorRect.width;
   const cellHeight = anchorRect.height;
-  const scale = Math.max(0.5, renderTransaction.cornerHeaderRect.height / 24);
+  const scale = scaleOverride ?? Math.max(0.5, renderTransaction.cornerHeaderRect.height / 24);
+  if (!Number.isFinite(scale) || scale <= 0) throw new RangeError("Editor scale must be positive and finite.");
   const lineHeight = getCanvasCellLineHeight(source.cell) * scale;
   const verticalAlign = getCanvasCellVerticalAlign(source.cell);
 
   return {
     anchorRect,
+    scale,
     bounds: source.bounds,
     cellHeight,
     cellWidth,
@@ -298,7 +305,7 @@ export function createGridCellEditorTextStyle({
   scale = 1,
   verticalAlign,
 }: {
-  cell: CellData | undefined;
+  cell: CanvasCellPaintData | undefined;
   cellHeight: number;
   contentHeight: number;
   scale?: number;
@@ -388,7 +395,7 @@ export function getGridCellVerticalInsets(
 }
 
 export function getGridCellEditorTextAlign(
-  cell: CellData | undefined,
+  cell: CanvasCellPaintData | undefined,
 ): GridCellEditorTextAlign {
   if (cell?.format?.align) return cell.format.align;
   if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";

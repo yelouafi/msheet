@@ -1,9 +1,10 @@
+import { decodeStructuredReferenceColumn, isStructuredReferenceEscape } from "./structured-reference-syntax";
 import type { ASTNode } from "./ast";
 import type { CellRef } from "@msheet/core/types";
 import { ErrorType } from "@msheet/core/errors";
 import { Token, TokenType } from "./tokens";
 import { letterToCol } from "@msheet/core/cell-address";
-import type { FormulaFunctionRegistry } from "./function-registry";
+import type { FormulaFunctionRegistryReadView } from "./function-registry";
 import { resolveBooleanLiteral } from "./localization";
 import type {
   ArrayConstantNode,
@@ -12,7 +13,7 @@ import type {
 } from "./ast";
 
 export interface FormulaParserOptions {
-  functionRegistry?: FormulaFunctionRegistry;
+  functionRegistry?: FormulaFunctionRegistryReadView;
 }
 
 export function parse(
@@ -48,6 +49,24 @@ export function parse(
 
   function parseExpression(): ASTNode {
     return parseComparison();
+  }
+
+  function parseUnionExpression(): ASTNode {
+    const first = parseExpression();
+    if (peek().type !== TokenType.Comma) return first;
+    const areas: ASTNode[] = [first];
+    while (peek().type === TokenType.Comma) {
+      advance();
+      areas.push(parseExpression());
+    }
+    return {
+      type: "union",
+      areas,
+      span: {
+        start: first.span.start,
+        end: areas[areas.length - 1]!.span.end,
+      },
+    };
   }
 
   function parseComparison(): ASTNode {
@@ -328,7 +347,7 @@ export function parse(
       }
       index++;
       const start = index;
-      while (index < value.length && value[index] !== "]") index++;
+      while (index < value.length && value[index] !== "]") index += isStructuredReferenceEscape(value, index) ? 2 : 1;
       if (index >= value.length) {
         throw new Error("Unterminated structured reference item");
       }
@@ -358,10 +377,10 @@ export function parse(
     }
 
     if (rest.startsWith("[") && rest.endsWith("]")) {
-      return { area: "thisRow", columns: [rest.slice(1, -1).trim()] };
+      return { area: "thisRow", columns: (parseBracketedStructuredReferenceItems(rest) ?? []).map(decodeStructuredReferenceColumn) };
     }
 
-    return { area: "thisRow", columns: [rest] };
+    return { area: "thisRow", columns: [decodeStructuredReferenceColumn(rest)] };
   }
 
   function parseStructuredReferenceBody(value: string): {
@@ -399,7 +418,7 @@ export function parse(
         continue;
       }
 
-      columns.push(item);
+      columns.push(decodeStructuredReferenceColumn(item));
     }
 
     return area ? { area, columns } : { columns };
@@ -499,6 +518,18 @@ export function parse(
       // Sheet reference: Sheet1!A1 or Sheet1!A1:B10
       if (peek().type === TokenType.Exclamation) {
         advance();
+        if (peek().type === TokenType.Identifier) {
+          const nameToken = advance();
+          return {
+            type: "name",
+            name: nameToken.value,
+            qualifier: token.value,
+            span: {
+              start: startPos,
+              end: nameToken.position + (nameToken.sourceLength ?? nameToken.value.length),
+            },
+          };
+        }
         const cellToken = expect(TokenType.CellRef);
         const ref = parseCellRef(cellToken.value, token.value);
 
@@ -559,6 +590,18 @@ export function parse(
           }
         }
         const rParen = expect(TokenType.RParen);
+        if (!functionDefinition) {
+          return {
+            type: "call",
+            callee: {
+              type: "name",
+              name: token.value,
+              span: { start: startPos, end: startPos + (token.sourceLength ?? token.value.length) },
+            },
+            args,
+            span: { start: startPos, end: rParen.position + 1 },
+          };
+        }
         return {
           type: "functionCall",
           functionId,
@@ -571,14 +614,14 @@ export function parse(
       return {
         type: "name",
         name: token.value,
-        span: { start: startPos, end: startPos + token.value.length },
+        span: { start: startPos, end: startPos + (token.sourceLength ?? token.value.length) },
       };
     }
 
     // Parenthesized expression
     if (token.type === TokenType.LParen) {
       const lp = advance();
-      const expr = parseExpression();
+      const expr = parseUnionExpression();
       const rp = expect(TokenType.RParen);
       return { ...expr, span: { start: lp.position, end: rp.position + 1 } };
     }
@@ -593,7 +636,7 @@ export function parse(
     );
   }
 
-  const result = parseExpression();
+  const result = parseUnionExpression();
   if (peek().type !== TokenType.EOF) {
     throw new Error(`Unexpected token '${peek().value}' at position ${peek().position}`);
   }

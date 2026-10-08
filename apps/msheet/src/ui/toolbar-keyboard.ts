@@ -1,0 +1,31 @@
+import type {KeyboardEvent} from "react";
+
+/** DOM focus only: controls retain their own input and popup key behavior. */
+export function handleToolbarKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+    || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return;
+  const toolbar = event.currentTarget;
+  const controls = Array.from(toolbar.querySelectorAll<HTMLElement>(
+    'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])',
+  )).sort((left, right) => left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1).filter(control => {
+    if (control.closest('[role="toolbar"]') !== toolbar || control.closest('[role="menu"], [role="dialog"], [hidden], [inert]')
+      || control.matches(':disabled, input[type="hidden"]') || control.getAttribute("aria-disabled") === "true") return false;
+    // Closed details hide their contents, but their own summary remains reachable.
+    for (let node: HTMLElement | null = control; node && node !== toolbar; node = node.parentElement) {
+      if (node instanceof HTMLDetailsElement && !node.open) {
+        const summary = node.querySelector(":scope > summary");
+        if (!summary?.contains(control)) return false;
+      }
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+    }
+    return true;
+  });
+  const current = controls.indexOf(document.activeElement as HTMLElement);
+  if (current < 0 || controls.length === 0) return;
+  const next = event.key === "Home" ? 0 : event.key === "End" ? controls.length - 1
+    : (current + (event.key === "ArrowRight" ? 1 : -1) + controls.length) % controls.length;
+  event.preventDefault(); controls[next]?.focus();
+}

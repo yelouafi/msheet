@@ -1,11 +1,7 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
-  CellData,
-  SpreadsheetTable,
-} from "@msheet/core/types";
-import type {
-  SpreadsheetPivotTableCellStyleReadModel,
-  SpreadsheetCheckboxReadModel,
+  PivotTableCellStyleReadModel,
+  WorkbookCheckboxReadModel,
 } from "@msheet/session";
 import {
   getBoundsLayoutRect,
@@ -16,11 +12,13 @@ import {
 } from "@msheet/grid-layout";
 import type {
   CanvasCell,
+  CanvasCheckboxReadModel,
   CanvasCellTextClipRect,
   CanvasCellVerticalAlign,
   CanvasCellWrapStyle,
 } from "./sheet-canvas-types";
 import {
+  type CanvasCellPaintData,
   getCanvasCellFont,
   getCanvasCellIndentLevel,
   getCanvasCellLineHeight,
@@ -31,11 +29,13 @@ import {
 } from "./sheet-canvas-cell-style";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
 import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
+import type { GridReadCell, GridReadTable } from "./grid-read-types";
 
 export interface CanvasCellModelSource {
   bounds: RectBounds;
-  checkbox?: SpreadsheetCheckboxReadModel;
+  checkbox?: CanvasCheckboxReadModel;
   dataBar?: CanvasCell["dataBar"];
+  iconSet?: CanvasCell["iconSet"];
   displayText: string;
   explicitBackgroundColor: string | null;
   font: string;
@@ -47,7 +47,7 @@ export interface CanvasCellModelSource {
   isEditing: boolean;
   isSelected: boolean;
   lineHeight: number;
-  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  pivotTableStyle?: PivotTableCellStyleReadModel;
   rect: CanvasCell["rect"];
   strikethrough: boolean;
   textAlign: CanvasCell["textAlign"];
@@ -61,7 +61,7 @@ export interface CanvasCellModelSource {
 export interface BuildCanvasCellModelsInput {
   includeBounds?: (bounds: RectBounds) => boolean;
   sources: readonly CanvasCellModelSource[];
-  tables?: readonly SpreadsheetTable[];
+  tables?: readonly GridReadTable[];
 }
 
 export interface CanvasCellSourceProvider<TReadModel extends { bounds: RectBounds }> {
@@ -75,19 +75,19 @@ export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds
   extends CanvasCellSourceProvider<TReadModel> {
   includeBounds?: (bounds: RectBounds) => boolean;
   layout: GridLayoutMetrics;
-  tables?: readonly SpreadsheetTable[];
+  tables?: readonly GridReadTable[];
   window: GridWindow;
 }
 
 export interface CreateCanvasCellModelSourceInput {
   bounds: RectBounds;
-  checkbox?: SpreadsheetCheckboxReadModel;
-  cell: CellData | undefined;
+  checkbox?: CanvasCheckboxReadModel;
+  cell: CanvasCellPaintData | undefined;
   displayText: string;
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
-  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  pivotTableStyle?: PivotTableCellStyleReadModel;
   rect: CanvasCell["rect"];
   scale?: number;
   textAlign: CanvasCell["textAlign"];
@@ -95,18 +95,18 @@ export interface CreateCanvasCellModelSourceInput {
   textColorOverride: string | null;
 }
 
-export interface CanvasCellSourceReadModel {
+export interface CanvasCellSourceReadModel<TCell = GridReadCell, TCheckbox = WorkbookCheckboxReadModel> {
   bounds: RectBounds;
-  checkbox?: SpreadsheetCheckboxReadModel;
-  cell: CellData | undefined;
+  checkbox?: TCheckbox;
+  cell: TCell | undefined;
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
-  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  pivotTableStyle?: PivotTableCellStyleReadModel;
 }
 
 export interface CanvasCellSourceReader<
-  TReadModel extends CanvasCellSourceReadModel,
+  TReadModel extends CanvasCellSourceReadModel<CanvasCellPaintData, CanvasCheckboxReadModel>,
   TReadContext,
 > {
   createReadContext: () => TReadContext;
@@ -122,7 +122,7 @@ export interface CanvasCellSourceReader<
 }
 
 export interface CanvasCellSourceProviderTextClipInput<
-  TReadModel extends CanvasCellSourceReadModel,
+  TReadModel extends CanvasCellSourceReadModel<CanvasCellPaintData, CanvasCheckboxReadModel>,
   TReadContext,
 > {
   context: TReadContext;
@@ -132,7 +132,7 @@ export interface CanvasCellSourceProviderTextClipInput<
 }
 
 export interface CreateCanvasCellSourceProviderInput<
-  TReadModel extends CanvasCellSourceReadModel,
+  TReadModel extends CanvasCellSourceReadModel<CanvasCellPaintData, CanvasCheckboxReadModel>,
   TReadContext,
 > {
   cacheScope?: object;
@@ -169,6 +169,7 @@ export function createCanvasCellModelSource({
     bounds,
     ...(checkbox ? { checkbox } : {}),
     dataBar: cell?.format?.dataBar,
+    iconSet: cell?.format?.iconSet,
     displayText,
     explicitBackgroundColor: cell?.format?.bgColor ?? null,
     font: getCanvasCellFont(cell, false, scale),
@@ -193,7 +194,7 @@ export function createCanvasCellModelSource({
 }
 
 export function createCanvasCellSourceProvider<
-  TReadModel extends CanvasCellSourceReadModel,
+  TReadModel extends CanvasCellSourceReadModel<CanvasCellPaintData, CanvasCheckboxReadModel>,
   TReadContext,
 >({
   cacheScope,
@@ -285,7 +286,7 @@ export function buildCanvasCellModels({
 
 export function createCanvasCellModel(
   source: CanvasCellModelSource,
-  tables: readonly SpreadsheetTable[] = [],
+  tables: readonly GridReadTable[] = [],
 ): CanvasCell {
   const tableStyle = getCanvasTableCellStyle(tables, source.bounds.topLeft);
   const pivotTableStyle = getCanvasPivotTableCellStyle(source.pivotTableStyle);
@@ -309,9 +310,13 @@ export function createCanvasCellModel(
       ? "over-grid"
       : "under-grid",
     bounds: source.bounds,
-    ...(source.checkbox ? { checkbox: source.checkbox } : {}),
+    ...(source.checkbox && !source.isEditing && !hiddenByTable ? { checkbox: source.checkbox } : {}),
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
-    displayValue: hiddenByTable || source.isEditing || source.dataBar?.showValue === false
+    ...(source.iconSet && !hiddenByTable ? { iconSet: source.iconSet } : {}),
+    displayValue: hiddenByTable
+      || source.isEditing
+      || source.dataBar?.showValue === false
+      || source.iconSet?.showValue === false
       ? ""
       : source.displayText,
     font: hiddenByTable

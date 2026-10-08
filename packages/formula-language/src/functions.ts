@@ -36,6 +36,6 @@ export function getLocalizedFunctionName(
 export function getFunctionSearchNames(
   functionId: string,
   options: FormulaFunctionResolutionOptions = {},
-): string[] {
+): readonly string[] {
   return resolveFormulaFunctionRegistry(options).getFunctionSearchNames(functionId);
 }

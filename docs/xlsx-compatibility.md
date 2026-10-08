@@ -1,77 +1,141 @@
-# XLSX Compatibility Baseline
+# XLSX Compatibility Contract
 
-Updated: 2026-08-03
+Updated: 2026-08-20
 
-Status: Baseline 2B.2 workbook semantics
+Status: standalone XLSX package plus workbook adapter in production
 
-This matrix describes the safe XLSX interchange baseline. It covers
-`.xlsx` workbooks only; legacy `.xls`, macro-enabled `.xlsm`, and binary
-`.xlsb` files are not accepted.
+`msheet` treats `.xlsx` as a lossy interchange format. The workbook adapter
+imports spreadsheet meaning that the application supports and exports a new,
+deterministic OOXML package from the durable workbook state. It does not retain
+the source archive, unknown parts, or unsupported XML for later replay.
+
+Native `.msheet` files remain the lossless format for `msheet` semantics.
+Legacy `.xls`, macro-enabled `.xlsm`, and binary `.xlsb` files are not accepted.
+
+## User-visible contract
+
+- Opening an XLSX never mutates the active workbook until parsing and
+  validation have succeeded.
+- Supported semantics become ordinary durable workbook state.
+- Meaningful normalization, flattening, or omitted recognized content produces
+  a structured compatibility warning.
+- Export always creates a new XLSX from current workbook state. It is not a
+  patch of the imported file and cannot preserve unsupported source content.
+- The browser flow downloads a copy; it does not overwrite the original file.
+- Users who need a lossless editable document should save a native `.msheet`
+  copy before continuing work.
+
+This deliberately avoids an opaque-preservation subsystem. Such a subsystem
+would still be unable to promise faithful preservation after sheet renames,
+range edits, object deletion, relationship rewrites, or recalculation, while
+adding a second hidden document model and invalidation rules to every edit.
 
 ## Outcome vocabulary
 
 - `preserved`: imported and exported as durable spreadsheet meaning.
-- `approximated`: mapped to the closest supported representation with a
-  compatibility warning where the difference matters.
+- `approximated`: mapped to the closest supported representation and warned
+  when the distinction matters.
 - `flattened`: visible content is retained but richer semantics are removed.
-- `unsupported`: not represented in the runtime model; recognized content
-  produces a structured warning.
+- `unsupported`: not represented in the runtime model; recognized content is
+  warned about and omitted.
 
 ## Baseline matrix
 
-| Feature | Import | Export | Notes |
+| Feature | Import | Export | Important boundary |
 | --- | --- | --- | --- |
-| Sheet names and order | preserved | preserved | Sheet visibility is not yet mapped. |
-| Text, numbers, booleans | preserved | preserved | Numeric values use the workbook's canonical number representation. |
-| Dates and times | preserved | preserved | Stored as spreadsheet serials with compatible number formats. |
-| Formulas | preserved | preserved | Formula text is canonical A1 syntax; msheet recalculates after import. Unsupported functions remain visible as formula errors. |
-| Formula cached results | approximated | preserved | Imported cached results are replaced by msheet recalculation. |
-| Literal Excel error cells | flattened | preserved | Imported as visible text because msheet does not yet have durable literal-error input. |
-| Font family, size, bold, italic, underline, strike | preserved | preserved | Rich text runs inside one cell are flattened to plain text. |
-| Text and solid-fill colors | approximated | preserved | Direct RGB colors are preserved. Theme/indexed colors use msheet defaults and warn. |
-| Horizontal/vertical alignment, wrapping, indent | preserved | preserved | Rotation, shrink-to-fit, special alignment, and clip behavior are approximated or unsupported. |
-| Number formats | preserved | preserved | Excel format codes are retained as display-format strings. |
-| Cell borders | approximated | approximated | Common solid, dotted, dashed, double, and width variants are mapped. Diagonal borders are unsupported. |
-| Merged cells | preserved | preserved | Merge anchors and ranges round-trip. |
-| Column widths and row heights | approximated | approximated | Excel character/point units are converted to and from grid pixels. |
-| Hidden rows and columns | preserved | preserved | Filter-hidden rows also retain their current hidden-row presentation. |
-| Frozen panes | preserved | preserved | Split panes are unsupported. |
-| Named ranges | preserved | preserved | Simple workbook-scoped, single-area cell ranges round-trip. Formula-based, multi-area, invalid, generated, and worksheet-scoped names warn. |
-| Tables | approximated | approximated | Bounds, names, headers, totals, standard total functions, filter buttons, banding, and first/last-column emphasis round-trip. Exact Excel theme colors are approximated; calculated-column metadata and custom total metadata flatten to their materialized cell formulas and warn. |
-| Filter regions | preserved | preserved | Worksheet filter ranges and table filter affordances round-trip. Active criteria and sort state flatten to the current hidden-row presentation and warn. |
-| Conditional formats | preserved | preserved | Cell-value comparisons, formulas, contains-text, blank/error, top/bottom, above/below-average, relative-date, two/three-color scales, and basic data bars round-trip. Duplicate/unique, advanced text/date rules, icon sets, stop-if-true, PivotTable scope, and custom data-bar negative/axis colors or hidden values warn. |
-| Print settings | preserved | preserved | Orientation, preset paper, preset/custom margins, actual/percentage/fit scaling, gridlines, headings, print areas, repeating titles, and supported header/footer fields round-trip. Custom paper exports as A4; advanced Excel page options and manual column breaks warn. Manual row breaks export, but are not imported by the current codec. |
-| Data validation | unsupported | unsupported | Planned with Milestone 3's durable validation model. |
-| Hyperlinks | flattened | unsupported | Imported as display text with a warning. |
-| Notes/comments | unsupported | unsupported | Recognized notes produce a warning. |
-| Charts and sheet images | unsupported | unsupported | Recognized archive parts and msheet sheet objects produce warnings. ExcelJS does not expose chart read/write APIs, so charts require a dedicated OOXML drawing adapter. |
-| PivotTables, slicers, timelines | flattened | flattened | Existing materialized grid cells remain; semantic definitions are not mapped. |
-| Macros and external links | unsupported | unsupported | Recognized archive parts produce warnings. |
-| Unknown/custom XML content | unsupported | unsupported | Opaque round-trip preservation is not part of 2B.1. |
+| Sheets, order, ordinary visibility, tab colors, gridlines | preserved | preserved | Very-hidden normalizes to hidden and warns. Theme/indexed/tinted tab colors resolve to concrete RGB and warn. |
+| Text, numbers, booleans, dates, times | preserved | preserved | Dates use the workbook's 1900/1904 system and compatible formats. |
+| Formulas and cached results | preserved | preserved | msheet recalculates; cached values are not authoritative. |
+| Shared formulas | preserved | preserved | Imported as equivalent translated formulas; export need not retain OOXML sharing. |
+| Legacy/dynamic arrays | approximated | preserved | Legacy arrays normalize to the durable spill model and warn. |
+| What-if data tables | flattened | unsupported | Visible cached values import; the data-table definition is omitted. |
+| Core fonts, fills, alignment, wrapping, number formats | preserved | preserved | Rich cell text and unsupported style details flatten or warn. |
+| Theme/indexed/tinted colors | approximated | preserved | Resolved to concrete RGB; the source theme link is not retained. |
+| Borders | approximated | approximated | Common line styles map; diagonal borders do not. |
+| Merges, dimensions, hidden axes, outline groups, frozen panes | preserved | preserved | Row/column outline depth and collapsed state survive; depth beyond Excel's seven levels flattens and warns. Unit conversion can approximate widths/heights; split panes are unsupported. |
+| Named ranges and defined names | preserved | preserved | External, generated, hidden, or unusual definitions may normalize or warn. |
+| Tables and filter regions | preserved | preserved | Structure, formulas, totals, active value/text/number/date/color criteria, and value/color sorts survive. Dynamic, ranking, icon, grouped-calendar, and multi-column subsets normalize or warn. |
+| Conditional formats | preserved | preserved | Supported rules/styles survive, including x14 negative and axis data-bar colors plus `3Arrows`, `3ArrowsGray`, `3TrafficLights1`, and `3TrafficLights2` icon sets with numeric, percent, percentile, or formula cutoffs. Formula-driven text and absolute-date comparisons normalize to equivalent expression rules and warn; custom icons, other icon-set families (including flags, symbols, and 4/5-icon sets), custom bar lengths, borders, gradients, directions, and axis positions do not. |
+| Data validation | preserved | preserved | Standard/x14 numeric, list, date/time, length, and custom rules are supported; dynamic list formulas may flatten or be omitted. |
+| Print settings | preserved | preserved | Practical page, margin, scaling, area/title, break, and simple header/footer settings survive. |
+| Worksheet/cell protection metadata | preserved | preserved | Verifiers are compatibility metadata, not encryption; edit enforcement is outside this codec. |
+| Hyperlinks | preserved | preserved | Cell URL/email and internal range/name links survive; drawing/object links warn and are omitted. |
+| Legacy notes | preserved | preserved | Author/text survive; rich text and VML presentation normalize. |
+| Threaded comments | preserved | preserved | Threads, people, replies, timestamps, resolved state, and mentions survive; live collaboration services do not. |
+| Column, bar, line, area, pie, doughnut, scatter, bubble charts | approximated | approximated | Supported series, axes, styles, combos, secondary axes, anchors, and Bubble X/Y/size references survive. Bubble 3D, negative-bubble, custom-scale, and width-sized options normalize and warn; other unsupported families/styles warn or are skipped. |
+| Embedded PNG/JPEG/GIF images | approximated | approximated | Payload and placement survive; crop, transforms, effects, linked media, and unsupported media normalize or are skipped. |
+| Shapes, controls, background pictures | unsupported | unsupported | Recognized objects warn and are omitted. |
+| PivotTables | approximated | approximated | Supported local range/table caches, reports, measures, filters, grouping, layouts, and sorts survive; unsupported semantics flatten to cells and warn. |
+| PivotCharts | approximated | approximated | Supported native PivotTable bindings survive; unsupported or flattened sources skip the chart and warn. |
+| Slicers and timelines | unsupported | unsupported | Not represented in the durable workbook model. |
+| Macros, external links, custom XML | unsupported | unsupported | Recognized content warns and is not retained. |
+| Unknown OOXML parts/elements | unsupported | unsupported | No opaque round-trip promise exists. |
 
-## Safety and warnings
+## Public API and ownership
 
-Import validates the ZIP/XLSX envelope before replacing the active document.
-Malformed files, workbooks without worksheets, archives over 50 MiB compressed,
-archives over 250 MiB expanded, and archives with more than 10,000 entries fail
-without changing the current workbook. Named ranges that would force the
-current codec to expand more than 100,000 cells also fail before ExcelJS loads
-the archive; equally large msheet names are skipped on export with a warning.
+`@msheet/xlsx` is the application-independent XLSX library:
 
-The headless adapter returns structured warning codes for recognized semantic
-loss. The app reports warning counts after open and download instead of
-silently presenting the operation as lossless. Native `.msheet` remains the
-lossless portable format while this matrix contains non-preserved outcomes.
+```ts
+const decoded = await readXlsx(bytes);          // XlsxWorkbook
+const bytes = await writeXlsx(decoded.workbook);
+```
+
+`@msheet/workbook-xlsx` owns the msheet semantic bridge:
+
+```ts
+const imported = await parseXlsxWorkbook(bytes);
+const exported = await serializeXlsxWorkbook(document);
+```
+
+The bridge returns structured warnings and implements the generic
+`@msheet/workbook-io` adapter contract. `apps/msheet` registers that adapter and
+owns browser file effects; session and workbook do not reference XLSX.
+`@msheet/ooxml` owns ZIP, XML, content types, and relationship mechanics,
+`@msheet/xlsx` owns SpreadsheetML records and package I/O, and
+`@msheet/workbook-xlsx` owns msheet compatibility policy.
+
+`@msheet/xlsx` depends only on `@msheet/ooxml`. Address/name validation,
+shared-formula translation, colors, threaded-comment identifiers, print
+records, and protection records are XLSX-owned and do not import
+`@msheet/core` or `@msheet/formula-language`. Conversion to the corresponding
+msheet domain types happens only in `@msheet/workbook-xlsx`.
+
+## Safety limits
+
+Import rejects malformed packages, missing worksheets, unsafe paths,
+inconsistent relationships, hostile XML, archives over 50 MiB compressed or
+250 MiB expanded, archives with more than 10,000 entries, and semantic
+expansions beyond their documented bounds. Expanded array ranges, hyperlink
+ranges, notes, and concrete names share a 100,000-cell ceiling. Print,
+protection, drawing, comment, and PivotTable structures have additional local
+limits.
+
+Failures are atomic and use `XlsxWorkbookFormatError`; compatibility loss uses
+`XlsxCompatibilityWarning`. After open and download, the app reports the
+warning count and keeps an expandable, sheet-qualified detail list available
+until dismissal instead of presenting XLSX as lossless.
 
 ## Regression coverage
 
-- Workbook tests exercise real XLSX byte generation and parsing for values,
-  formulas, core formatting, merges, dimensions, hidden axes, frozen panes,
-  named ranges, tables, filter regions, print setup, and supported conditional
-  formats.
-- Session tests cover the asynchronous XLSX export facet.
-- DOM tests cover download, atomic open, file identity, warning presentation,
-  and malformed-file safety.
-- Bun.WebView smoke coverage verifies the browser Blob/File round trip,
-  lazy-loaded XLSX runtime, and workbook-semantics preservation in a real
-  browser.
+- The standalone XLSX suite owns format parsing/writing, malformed package
+  behavior, deterministic output, and the broad vendor corpus. The workbook
+  adapter suite owns only `XlsxWorkbook`/`WorkbookDocument` mapping and its
+  intentional approximation or loss diagnostics.
+- A SHA-256-pinned 19-file corpus from LibreOffice, Apache POI's Excel files,
+  and Google's Sheets sample passes all declared direct `readXlsx`
+  expectations. All 19 also pass direct `writeXlsx`/`readXlsx` round trips
+  without a known corpus gap.
+- The detailed corpus lane pins hyperlink/note content, formula and name
+  normalization, native date-system/style records, tables, validation,
+  conditional formats, print scaling, and other feature-specific semantics.
+- The external lane validates standalone `writeXlsx` output with Microsoft Open
+  XML SDK, then opens/resaves it with LibreOffice and rechecks it through
+  `readXlsx`. Exact LibreOffice-only ratchets cover x14 validation reduction,
+  equivalent date-format rewriting, and hidden-column width normalization. A
+  second composed lane retains adapter-generated feature coverage.
+- App DOM and Bun.WebView tests cover download, atomic open, expandable
+  warning details, browser Blob/File handling, outlines, active filters/sorts,
+  and real-browser round trips.
+
+See [XLSX Conformance Harness](./xlsx-conformance-harness.md) for commands and
+fixture policy.

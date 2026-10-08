@@ -1,0 +1,99 @@
+{
+  "checkpoint": 1071,
+  "command": "Sequential bun test apps/msheet/tests/webview/runtime-release*.test.ts, one browser group per process",
+  "exitCode": 0,
+  "groups": 12,
+  "tests": 195,
+  "assertions": 3069,
+  "failures": 0,
+  "sourceFiles": 3521,
+  "sourceUnchangedSinceRepositoryAcceptance1070": true,
+  "productionAssetsUnchanged": true,
+  "productionAssets": [
+    {
+      "path": "apps/msheet/dist/assets/grid-renderer-BtIo7HQd.js",
+      "sha256": "ca3cadf10530db82ae8221cadc1ddfe1994f1bb08938d8160889e2fc1edf8c74"
+    },
+    {
+      "path": "apps/msheet/dist/assets/index-BoFamzpb.css",
+      "sha256": "89e93824c6828da1384e0ab626a55f441e9c54049c974d07d3544c527342da94"
+    },
+    {
+      "path": "apps/msheet/dist/assets/index-ByxlpC7R.js",
+      "sha256": "eb977a82019578f37df275441b561c3cd0f01c658f76e668e35c7f25086db1e8"
+    },
+    {
+      "path": "apps/msheet/dist/assets/lib-70NqZZ7G.js",
+      "sha256": "3539def68c39cc7ba6fbfb7ae3018eaf3cb3eb026a8b2f073603e4d5c5297c45"
+    },
+    {
+      "path": "apps/msheet/dist/assets/mount-workbook-workspace-CaHdpe2o.js",
+      "sha256": "e5fec61a6cd713a8da4d6827a0686ffb08580c4bbfadbee7795f63ec7c4a6789"
+    },
+    {
+      "path": "apps/msheet/dist/assets/msheet-runtime-uxQ-I4S6.js",
+      "sha256": "c42be582315919f1528a9ec456d5f2a8dcc894e81cd00904ab42bff033840eac"
+    },
+    {
+      "path": "apps/msheet/dist/assets/native-export.worker-BEqN5CTn.js",
+      "sha256": "1bc3cf787e5467b93de114cbcdff40fa4aa7661cd8f3cbf67ed3291c518bffb1"
+    },
+    {
+      "path": "apps/msheet/dist/assets/pako-B1qPn4hO.js",
+      "sha256": "ecdcf944d1d3c1a629d5e6c553bfaf071ec0a5a2b54bdab089bfcbf7c874d5bc"
+    },
+    {
+      "path": "apps/msheet/dist/assets/pivot-computation.worker-Dw42oTMS.js",
+      "sha256": "e6b9a70af1b86348bf9325c6840ba035e685599ada04510d9faa443a26e07197"
+    },
+    {
+      "path": "apps/msheet/dist/assets/preload-helper-D4M6sveU.js",
+      "sha256": "0c88c6aaef07b19239a2eac9faef82584f9e733114f85dc190e98dcea60b1753"
+    },
+    {
+      "path": "apps/msheet/dist/assets/react-vendor-DMB1vyNd.js",
+      "sha256": "54c38404f412ea442edd2ea9f853cdf10bc9aeeaa6482979f2c29989dea0df0b"
+    },
+    {
+      "path": "apps/msheet/dist/assets/rolldown-runtime-DF2fYuay.js",
+      "sha256": "03a76345c69f8bd751dac18894f65c0918f1690fbbb661f38052819cd5ae8209"
+    },
+    {
+      "path": "apps/msheet/dist/assets/runtime-5NIk9fwD.js",
+      "sha256": "b63436c50eff51964ea180ac8e74f24267270aecba5d96bce626caffb346a2e8"
+    },
+    {
+      "path": "apps/msheet/dist/assets/ui-locales-Dc9yaDuf.js",
+      "sha256": "e83257fe871ebbf706e150bfcf57f32c86d93d9fc0af88fef3f449638edbb756"
+    },
+    {
+      "path": "apps/msheet/dist/assets/xlsx-workbook-D5DSiyf5.js",
+      "sha256": "0c76558e2858cbd560ffa4ae2d5493a5dd5f33ef40b913c1434747a7af7aa944"
+    },
+    {
+      "path": "apps/msheet/dist/index.html",
+      "sha256": "053c891a75b241a033c28ed013299e703212d90f0579f67dc9ad0c4e4ea8381d"
+    },
+    {
+      "path": "apps/msheet/dist/runtime-module-inventory.json",
+      "sha256": "d53b69a7cd8181f95b39715d4a84a74ca1fe0e6febabef33b6522fac998d9ad0"
+    },
+    {
+      "path": "apps/msheet/dist/runtime-worker-inventories/native-export.worker-BEqN5CTn.js.json",
+      "sha256": "e3f22b18c7ae91036a1ad9d4e06785db71aa810688b810a573b64ffdbd8d587c"
+    },
+    {
+      "path": "apps/msheet/dist/runtime-worker-inventories/pivot-computation.worker-Dw42oTMS.js.json",
+      "sha256": "1677639730ac1d3f02977a5a0554b5437ffd7cbd36d37d281aac1dd5bd6f3a98"
+    }
+  ],
+  "log": ".tmp/product1071-browser-release.log",
+  "logSha256": "ff54c6e3a74a97e3afd087b433589c71622be0cb50d63ec4b5af2afb75e863b0",
+  "qualifications": [
+    "All 12 groups passed on their first execution; no retries, timeout changes or source changes.",
+    "Uses the normal production build produced by repository acceptance 1070. Local browser/server permission was granted for this run.",
+    "Compiled browser workflows are functional acceptance, not deferred performance or external XLSX-consumer certification.",
+    "Remaining requirement/schema/preparation-boundary review remains separate from these green suites."
+  ],
+  "goalStatus": "active"
+}

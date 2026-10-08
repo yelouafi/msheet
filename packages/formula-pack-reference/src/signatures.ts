@@ -19,6 +19,7 @@ const EXPLICIT_REFERENCE_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
     opt("a1"),
     opt("sheet_text"),
   ])),
+  areas: sig([req("reference")]),
   choose: sig([
     req("index_num"),
     req("value1"),

@@ -318,6 +318,8 @@ class RecordingCanvasContext implements GridCanvasContext2D {
   private start: { x: number; y: number } | null = null;
   private end: { x: number; y: number } | null = null;
 
+  arc(): void {}
+
   beginPath(): void {
     this.start = null;
     this.end = null;
@@ -325,7 +327,9 @@ class RecordingCanvasContext implements GridCanvasContext2D {
 
   clearRect(): void {}
   clip(): void {}
+  closePath(): void {}
   drawImage(): void {}
+  fill(): void {}
   fillRect(): void {}
 
   fillText(text: string): void {
@@ -343,6 +347,8 @@ class RecordingCanvasContext implements GridCanvasContext2D {
   moveTo(x: number, y: number): void {
     this.start = { x, y };
   }
+
+  quadraticCurveTo(): void {}
 
   rect(): void {}
   restore(): void {}

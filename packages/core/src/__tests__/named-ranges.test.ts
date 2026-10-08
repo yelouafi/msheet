@@ -11,9 +11,19 @@ import {
   normalizeNamedRangeBounds,
   normalizeNamedRangeKey,
   resolveNamedRange,
+  resolveQualifiedNamedRange,
 } from "../named-ranges";
 
 describe("named ranges", () => {
+  it("resolves explicit name identities without worksheet fallback", () => {
+    const global: NamedRange = {name: "Data", sheetId: "s", start: {row: 0, col: 0}, end: {row: 0, col: 0}};
+    const scope = {kind: "worksheet" as const, sheetId: "s"}, local = {...global, scope};
+    const names = {DATA: global, [getNamedRangeStorageKey("Data", scope)]: local};
+    expect(resolveNamedRange(names, "Data", "s")).toBe(local);
+    expect(resolveNamedRange(names, "Data", "s", {kind: "workbook"})).toBe(global);
+    expect(resolveNamedRange(names, "Data", "other", scope)).toBe(local);
+    expect(resolveNamedRange(names, "Data", "s", {kind: "worksheet", sheetId: "missing"})).toBeUndefined();
+  });
   it("normalizes lookup keys", () => {
     expect(normalizeNamedRangeKey("  Revenue.Q1 ")).toBe("REVENUE.Q1");
   });
@@ -22,8 +32,14 @@ describe("named ranges", () => {
     expect(isValidNamedRangeName("Revenue_2026")).toBe(true);
     expect(isValidNamedRangeName("_local.name")).toBe(true);
     expect(isValidNamedRangeName("Équipe")).toBe(true);
+    expect(isValidNamedRangeName("\\Budget")).toBe(true);
+    expect(isValidNamedRangeName("Budget\\Plan")).toBe(false);
     expect(isValidNamedRangeName("A1")).toBe(false);
     expect(isValidNamedRangeName("$B$2")).toBe(false);
+    expect(isValidNamedRangeName("XFD1048576")).toBe(false);
+    expect(isValidNamedRangeName("Global1")).toBe(true);
+    expect(isValidNamedRangeName("XFE1")).toBe(true);
+    expect(isValidNamedRangeName("XFD1048577")).toBe(true);
     expect(isValidNamedRangeName("TRUE")).toBe(false);
     expect(isValidNamedRangeName("FALSE")).toBe(false);
     expect(isValidNamedRangeName("R1C1")).toBe(false);
@@ -58,6 +74,41 @@ describe("named ranges", () => {
     expect(resolveNamedRange(ranges, "rate", "sheet1")).toEqual(workbook);
     expect(getVisibleNamedRanges(ranges, "sheet2")).toEqual([local]);
     expect(getNamedRangeStorageKey("Rate", local.scope)).toBe("worksheet:sheet2:RATE");
+  });
+
+  it("validates worksheet and current-workbook qualifiers", () => {
+    const workbook = createNamedRange("Rate", {
+      sheetId: "sheet1",
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    });
+    const local = createNamedRange("Rate", {
+      sheetId: "sheet2",
+      start: { row: 1, col: 1 },
+      scope: { kind: "worksheet", sheetId: "sheet2" },
+    });
+    const ranges = {
+      [getNamedRangeStorageKey(workbook.name, workbook.scope)]: workbook,
+      [getNamedRangeStorageKey(local.name, local.scope)]: local,
+    };
+    const sheets = {
+      sheet1: { id: "sheet1", name: "Sheet1" } as Worksheet,
+      sheet2: { id: "sheet2", name: "Inputs" } as Worksheet,
+    };
+
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "[0]", sheets)).toEqual(workbook);
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "[1]", sheets)).toBeUndefined();
+    expect(resolveQualifiedNamedRange(ranges, "Missing", "[0]", sheets)).toBeUndefined();
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "Inputs", sheets, "Budget"))
+      .toEqual(local);
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "budget", sheets, "Budget"))
+      .toEqual(workbook);
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "Typo", sheets, "Budget"))
+      .toBeUndefined();
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "OtherWorkbook", sheets, "Budget"))
+      .toBeUndefined();
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "Budget", sheets))
+      .toBeUndefined();
   });
 
   it("normalizes bounds and creates trimmed named ranges", () => {

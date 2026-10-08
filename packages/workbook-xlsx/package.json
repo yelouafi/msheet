@@ -1,0 +1,35 @@
+{
+  "name": "@msheet/workbook-xlsx",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json",
+    "./runtime": "./src/runtime.ts",
+    "./format": "./src/format.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src/__tests__ external-tests/*corpus-smoke.test.ts",
+    "test:xlsx:external": "vitest run external-tests/xlsx-feature-external-interop.test.ts"
+  },
+  "dependencies": {
+    "@msheet/charts": "1.0.0",
+    "@msheet/conditional-formatting": "1.0.0",
+    "@msheet/core": "1.0.0",
+    "@msheet/data-validation": "1.0.0",
+    "@msheet/formula": "1.0.0",
+    "@msheet/formula-language": "1.0.0",
+    "@msheet/pivot": "1.0.0",
+    "@msheet/workbook-io": "1.0.0",
+    "@msheet/workbook-runtime": "1.0.0",
+    "@msheet/xlsx": "1.0.0"
+  },
+  "devDependencies": {
+    "@msheet/formula-packs-full-preset": "1.0.0",
+    "@msheet/ooxml": "1.0.0",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3"
+  }
+}

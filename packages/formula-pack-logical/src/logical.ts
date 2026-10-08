@@ -105,6 +105,7 @@ function valuesAreEqual(
 function liftIfsBranches(
   conditions: readonly FormulaResult[],
   values: readonly FormulaResult[],
+  ctx: EvalContext,
 ): FormulaResult {
   return liftFormulaResults(
     [...conditions, ...values],
@@ -126,7 +127,7 @@ function liftIfsBranches(
 
       return new SpreadsheetError(ErrorType.NA, "IFS did not find a matching condition");
     },
-    { propagateErrors: false },
+    { propagateErrors: false, resources: ctx.resources },
   );
 }
 
@@ -165,7 +166,7 @@ function liftSwitchCases(
 
       return new SpreadsheetError(ErrorType.NA, "SWITCH did not find a matching case");
     },
-    { propagateErrors: false },
+    { propagateErrors: false, resources: ctx.resources },
   );
 }
 
@@ -181,7 +182,7 @@ function liftIfBranches(
       if (isError(conditionCell)) return conditionCell;
       return isTruthyCellValue(conditionCell, ctx.numeric) ? trueCell : falseCell;
     },
-    { propagateErrors: false },
+    { propagateErrors: false, resources: ctx.resources },
   );
 }
 
@@ -189,13 +190,14 @@ function liftFallbackBranches(
   value: FormulaResult,
   fallback: FormulaResult,
   shouldUseFallback: (value: CellValue) => boolean,
+  ctx: EvalContext,
 ): FormulaResult {
   return liftFormulaResults(
     [value, fallback],
     ([valueCell, fallbackCell]) => (
       shouldUseFallback(valueCell) ? normalizeBlankFallbackCell(fallbackCell) : valueCell
     ),
-    { propagateErrors: false },
+    { propagateErrors: false, resources: ctx.resources },
   );
 }
 
@@ -267,6 +269,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         value,
         fallback,
         (valueCell) => isError(valueCell),
+        ctx,
       );
     },
   },
@@ -282,6 +285,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         value,
         fallback,
         (valueCell) => isError(valueCell) && valueCell.type === ErrorType.NA,
+        ctx,
       );
     },
   },
@@ -385,7 +389,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         .filter((_arg, index) => index % 2 === 1)
         .map((arg) => evaluate(arg, ctx));
 
-      return liftIfsBranches(conditions, values);
+      return liftIfsBranches(conditions, values, ctx);
     },
   },
   {
@@ -445,7 +449,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return liftFormulaResults([value], ([cell]) => !isTruthyCellValue(cell, ctx.numeric));
+      return liftFormulaResults([value], ([cell]) => !isTruthyCellValue(cell, ctx.numeric), { resources: ctx.resources });
     },
   },
 ];

@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
+import {afterEach, expect, it, vi} from "vitest";
+import {createWorkbookSession} from "@msheet/session/runtime";
+import {WorkbookInteractionController} from "@msheet/interaction";
+import {WorkbookWorkspace} from "../WorkbookWorkspace";
+vi.mock("../../store/spreadsheet-store", () => {throw new Error("Application menus must not load the legacy store.");});
+afterEach(() => {cleanup(); vi.restoreAllMocks(); localStorage.clear();});
+async function mount() {
+  const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  await session.pasteText("10\n20");
+  const onError = vi.fn(), onNewWorkbook = vi.fn();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={onError} onNewWorkbook={onNewWorkbook}
+    viewport={{width: 800, height: 400, scrollLeft: 0, scrollTop: 0}} />);
+  return {session, view, onError, onNewWorkbook, dispose() {view.unmount(); controller.dispose(); session.dispose();}};
+}
+it("navigates the six application menus and dispatches nested row insertion with exact undo", async () => {
+  const host = await mount();
+  try {
+    const bar = within(host.view.getByRole("menubar", {name: "Application menus"}));
+    const triggers = ["File", "Edit", "View", "Insert", "Format", "Data"].map(name => bar.getByRole("menuitem", {name}));
+    triggers[0].focus(); fireEvent.keyDown(triggers[0], {key: "ArrowRight"}); expect(document.activeElement).toBe(triggers[1]);
+    fireEvent.keyDown(triggers[1], {key: "ArrowDown"});
+    await waitFor(() => expect(document.activeElement).toBe(within(bar.getByRole("menu", {name: "Edit"})).getByRole("menuitem", {name: /Undo/})));
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    await waitFor(() => {expect(bar.queryByRole("menu")).toBeNull(); expect(document.activeElement).toBe(triggers[1]);});
+    const before = host.session.snapshot().workbook.document();
+    fireEvent.click(triggers[3]); fireEvent.click(within(bar.getByRole("menu", {name: "Insert"})).getByRole("menuitem", {name: "Rows"}), {detail: 1});
+    const rows = within(await host.view.findByRole("menu", {name: "Rows"}));
+    fireEvent.click(rows.getByRole("menuitem", {name: "Insert rows above"}));
+    await waitFor(() => expect(host.session.snapshot().workbook.cell("sheet-1", {row: 2, col: 0})?.input).toBe("10"));
+    expect(host.view.queryByRole("menu")).toBeNull(); expect(document.activeElement).toBe(host.view.getByTestId("workbook-grid"));
+    fireEvent.click(triggers[1]); fireEvent.click(within(bar.getByRole("menu", {name: "Edit"})).getByRole("menuitem", {name: /Undo/}));
+    await waitFor(() => expect(host.session.snapshot().workbook.document()).toEqual(before));
+    expect(host.onError).not.toHaveBeenCalled();
+  } finally {host.dispose();}
+});
+it("uses current command availability, view checkmarks and host dialogs", async () => {
+  const host = await mount();
+  try {
+    const bar = within(host.view.getByRole("menubar"));
+    fireEvent.click(bar.getByRole("menuitem", {name: "File"}));
+    fireEvent.click(within(bar.getByRole("menu", {name: "File"})).getByRole("menuitem", {name: /New workbook/}));
+    expect(host.onNewWorkbook).toHaveBeenCalledOnce();
+    fireEvent.click(bar.getByRole("menuitem", {name: "View"}));
+    fireEvent.click(within(bar.getByRole("menu", {name: "View"})).getByRole("menuitem", {name: "Show"}), {detail: 1});
+    const formulas = within(await host.view.findByRole("menu", {name: "Show"})).getByRole("menuitemcheckbox", {name: "Formula bar"});
+    expect(formulas.getAttribute("aria-checked")).toBe("true"); fireEvent.click(formulas);
+    expect(host.view.queryByRole("textbox", {name: "Formula bar"})).toBeNull();
+    fireEvent.click(bar.getByRole("menuitem", {name: "View"}));
+    fireEvent.click(within(bar.getByRole("menu", {name: "View"})).getByRole("menuitem", {name: "Show"}), {detail: 1});
+    expect(within(await host.view.findByRole("menu", {name: "Show"})).getByRole("menuitemcheckbox", {name: "Formula bar"}).getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(bar.getByRole("menuitem", {name: "Edit"}));
+    fireEvent.click(within(bar.getByRole("menu", {name: "Edit"})).getByRole("menuitem", {name: "Find and select"}), {detail: 1});
+    fireEvent.click(within(await host.view.findByRole("menu", {name: "Find and select"})).getByRole("menuitem", {name: /^Find/}));
+    expect(host.view.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(host.view.getByRole("dialog"), {key: "Escape"});
+    await act(async () => {host.session.beginEdit("draft");});
+    fireEvent.click(bar.getByRole("menuitem", {name: "Insert"}));
+    expect(within(bar.getByRole("menu", {name: "Insert"})).getByRole("menuitem", {name: /^Create Table/}).matches(":disabled")).toBe(true);
+    expect(host.onError).not.toHaveBeenCalled();
+  } finally {host.dispose();}
+});
+it("traverses replacement toolbar buttons while leaving formatting inputs in control of their keys", async () => {
+  const host = await mount();
+  try {
+    const toolbar = within(host.view.getByRole("toolbar", {name: "Spreadsheet toolbar"}));
+    const undo = toolbar.getByRole("button", {name: "Undo"});
+    undo.focus(); fireEvent.keyDown(undo, {key: "ArrowRight"});
+    expect(document.activeElement).toBe(toolbar.getByRole("button", {name: "Copy"}));
+    fireEvent.keyDown(document.activeElement!, {key: "Home"});
+    expect(document.activeElement).toBe(undo);
+    const formatting = toolbar;
+    const bold = formatting.getByRole("button", {name: "Bold (Ctrl+B)"}); bold.focus();
+    fireEvent.keyDown(bold, {key: "ArrowRight"}); expect(document.activeElement).toBe(formatting.getByRole("button", {name: "Italic (Ctrl+I)"}));
+    const wrapping = formatting.getByRole("combobox", {name: "Font family"}); wrapping.focus();
+    fireEvent.keyDown(wrapping, {key: "Home"}); expect(document.activeElement).toBe(wrapping);
+    expect(host.onError).not.toHaveBeenCalled();
+  } finally {host.dispose();}
+});
+it("waits for lazy commands and focuses keyboard-opened and already-open menus without an animation frame", async () => {
+  const host = await mount();
+  try {
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    const bar = within(host.view.getByRole("menubar", {name: "Application menus"}));
+    const edit = bar.getByRole("menuitem", {name: "Edit"});
+    act(() => edit.focus()); fireEvent.keyDown(edit, {key: "ArrowDown"});
+    const undo = within(bar.getByRole("menu", {name: "Edit"})).getByRole("menuitem", {name: /Undo/});
+    expect(document.activeElement).toBe(undo);
+    act(() => edit.focus()); fireEvent.keyDown(edit, {key: "ArrowDown"});
+    expect(document.activeElement).toBe(undo);
+    expect(host.onError).not.toHaveBeenCalled();
+  } finally {host.dispose();}
+});

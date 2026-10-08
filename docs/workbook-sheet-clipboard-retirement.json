@@ -1,0 +1,24 @@
+{
+  "increment": 726,
+  "originalTestSha256": "2c1f1787f3de484edf41a72f3a493f4f5ed047c109b6c7c8587cd5b2dfd5a84f",
+  "removedBlocks": [
+    "  it(\"exposes durable tab colors through semantic commands and one-step history\", () => {\n    const sheetId = activeSheetId(session);\n    expect(session.sheets.getTabColorModel(sheetId)).toEqual({\n      color: undefined,\n      sheetId,\n      sheetName: \"Sheet1\",\n    });\n\n    session.clipboard.copy();\n    expect(session.getState().clipboardOverlayVisible).toBe(true);\n    expect(session.sheets.dispatch({\n      kind: \"setSheetTabColor\",\n      color: \"#AbC\",\n      sheetId,\n    })).toBe(true);\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n    expect(session.sheets.getTabColorModel(sheetId)).toEqual({\n      color: \"#aabbcc\",\n      sheetId,\n      sheetName: \"Sheet1\",\n    });\n    expect(session.sheets.getTabsModel().sheetTabs[0]).toEqual({\n      color: \"#aabbcc\",\n      id: sheetId,\n      name: \"Sheet1\",\n    });\n\n    session.undo();\n    expect(engine.getSheetTabColor(sheetId)).toBeUndefined();\n    session.redo();\n    expect(engine.getSheetTabColor(sheetId)).toBe(\"#aabbcc\");\n\n    expect(session.sheets.dispatch({ kind: \"setSheetTabColor\", sheetId })).toBe(true);\n    expect(session.sheets.getTabsModel().sheetTabs[0]).toEqual({\n      id: sheetId,\n      name: \"Sheet1\",\n    });\n    session.undo();\n    expect(engine.getSheetTabColor(sheetId)).toBe(\"#aabbcc\");\n\n    expect(session.sheets.dispatch({\n      kind: \"setSheetTabColor\",\n      color: 42,\n      sheetId,\n    })).toBe(false);\n    expect(session.sheets.getTabColorModel(\"missing-sheet\")).toBeNull();\n  });\n",
+    "  getTabColorModel(sheetId: string): SheetTabColorReadModel | null {\n    return getSheetTabColorReadModel(this.readSheetMetadata(), sheetId);\n  }\n",
+    "  setSheetTabColor(sheetId: string, color?: string): boolean {\n    return this.context.withDocumentHistoryResult(\n      () => this.context.engine.setSheetTabColor(sheetId, color),\n    );\n  }\n",
+    "  if (command.kind === \"setSheetTabColor\") {\n    return \"sheetId\" in command\n      && typeof command.sheetId === \"string\"\n      && (\n        !(\"color\" in command)\n        || command.color === undefined\n        || typeof command.color === \"string\"\n      );\n  }\n",
+    "  | {\n      kind: \"setSheetTabColor\";\n      color?: string;\n      sheetId: string;\n    }\n",
+    "  getTabColorModel(sheetId: string): SheetTabColorReadModel | null;\n",
+    "  setSheetTabColor(sheetId: string, color?: string): boolean;\n",
+    "      case \"setSheetTabColor\":\n        return this.setSheetTabColor(command.sheetId, command.color);\n"
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-sheet-clipboard-retirement.test.ts",
+  "regression": "Successful current sheet management commands retained the copied-range outline, unlike legacy dispatch. Capture the clipboard epoch at submission and dismiss only the matching outline in the committed publication.",
+  "mapping": [
+    "Tab color normalization, clearing, missing-sheet read, invalid color rejection and exact history",
+    "Sheet create, copy, move, reorder, rename, color, hide/unhide and delete dismiss the captured outline without removing copied data",
+    "Rejections/no-ops and newer queued/subscriber copies preserve their outline"
+  ],
+  "semanticDifferences": [
+    "Current clear uses color:null instead of omitted color. Numeric colors are rejected by the current runtime validator."
+  ]
+}

@@ -1,7 +1,7 @@
 import { buildGridLayoutMetrics, getCellLayoutRect } from "@msheet/grid-layout";
 import type { SheetObject } from "@msheet/core/types";
 import { describe, expect, it } from "vitest";
-import { withGridSuggestedSheetObjectPlacement } from "../sheet-object-placement-view-model";
+import { createGridSuggestedObjectAnchor } from "../sheet-object-placement-view-model";
 
 const layout = buildGridLayoutMetrics({
   cols: 20,
@@ -11,28 +11,11 @@ const layout = buildGridLayoutMetrics({
 });
 
 describe("sheet object placement view model", () => {
-  it("owns default object dimensions", () => {
-    expect(withGridSuggestedSheetObjectPlacement({
-      fieldId: "region",
-      kind: "createPivotSlicer",
-      pivotTableId: "pivot-1",
-      preferredCell: { row: 2, col: 3 },
-    }, layout, [])).toMatchObject({
-      anchor: {
-        cell: { row: 2, col: 3 },
-        height: 280,
-        offsetX: 16,
-        offsetY: 0,
-        width: 220,
-      },
-    });
-    expect(withGridSuggestedSheetObjectPlacement({
-      kind: "createPivotChart",
-      pivotTableId: "pivot-1",
-      preferredCell: { row: 2, col: 3 },
-    }, layout, [])).toMatchObject({
-      anchor: { height: 340, width: 520 },
-    });
+  it("uses supplied dimensions and renderer-owned placement offsets", () => {
+    expect(createGridSuggestedObjectAnchor(layout, [], {row: 2, col: 3}, {height: 280, width: 220}))
+      .toEqual({cell: {row: 2, col: 3}, height: 280, width: 220, offsetX: 16, offsetY: 12});
+    expect(createGridSuggestedObjectAnchor(layout, [], {row: 2, col: 3}, {height: 340, width: 520}))
+      .toMatchObject({height: 340, width: 520});
   });
 
   it("cascades new objects below collisions", () => {
@@ -55,18 +38,11 @@ describe("sheet object placement view model", () => {
       },
       zIndex: 1,
     };
-    const placed = withGridSuggestedSheetObjectPlacement({
-      fieldId: "date",
-      kind: "createPivotTimeline",
-      pivotTableId: "pivot-1",
-      preferredCell: { row: 2, col: 3 },
-    }, layout, [existing]);
-    if (placed.kind !== "createPivotTimeline" || !placed.anchor) {
-      throw new Error("Expected placed timeline command.");
-    }
-    const cellRect = getCellLayoutRect(layout, placed.anchor.cell)!;
-    const placedTop = cellRect.top + (placed.anchor.offsetY ?? 0);
-    expect(placed.anchor).toMatchObject({ height: 190, width: 420 });
+    const anchor = createGridSuggestedObjectAnchor(layout, [existing], {row: 2, col: 3}, {height: 190, width: 420});
+    if (!anchor) throw new Error("Expected placed timeline anchor.");
+    const cellRect = getCellLayoutRect(layout, anchor.cell)!;
+    const placedTop = cellRect.top + (anchor.offsetY ?? 0);
+    expect(anchor).toMatchObject({ height: 190, width: 420 });
     expect(placedTop).toBeGreaterThanOrEqual(2 * 30 + 280 + 16);
   });
 
@@ -77,15 +53,8 @@ describe("sheet object placement view model", () => {
       defaultRowHeight: 30,
       rows: 5,
     });
-    const placed = withGridSuggestedSheetObjectPlacement({
-      kind: "createPivotChart",
-      pivotTableId: "pivot-1",
-      preferredCell: { row: 4, col: 1 },
-    }, smallLayout, []);
-    if (placed.kind !== "createPivotChart" || !placed.anchor) {
-      throw new Error("Expected placed chart command.");
-    }
-    const anchor = placed.anchor;
+    const anchor = createGridSuggestedObjectAnchor(smallLayout, [], {row: 4, col: 1}, {height: 340, width: 520});
+    if (!anchor) throw new Error("Expected current chart placement.");
     if (
       anchor.height === undefined
       || anchor.offsetX === undefined
@@ -129,16 +98,8 @@ describe("sheet object placement view model", () => {
       },
       zIndex: index + 1,
     }));
-    const placed = withGridSuggestedSheetObjectPlacement({
-      fieldId: "region",
-      kind: "createPivotSlicer",
-      pivotTableId: "pivot-1",
-      preferredCell: { row: 0, col: 0 },
-    }, boundedLayout, existing);
-    if (placed.kind !== "createPivotSlicer" || !placed.anchor) {
-      throw new Error("Expected placed slicer command.");
-    }
-    const anchor = placed.anchor;
+    const anchor = createGridSuggestedObjectAnchor(boundedLayout, existing, {row: 0, col: 0}, {height: 280, width: 220});
+    if (!anchor) throw new Error("Expected placed slicer anchor.");
     if (
       anchor.height === undefined
       || anchor.offsetX === undefined

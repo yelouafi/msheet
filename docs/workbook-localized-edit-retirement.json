@@ -1,0 +1,15 @@
+{
+  "increment": 751,
+  "removedTests": "  it(\"localizes canonical formulas when editing an existing cell in decimal-comma mode\", () => {\n    const localizedEngine = new SpreadsheetEngine({\n      persistence: null,\n      rows: 20,\n      cols: 10,\n      locale: \"fr-FR\",\n      decimalSeparator: \",\",\n    });\n    const localizedSession = new SpreadsheetSession(localizedEngine);\n    const sheetId = activeSheetId(localizedSession);\n\n    localizedEngine.setCellInput(sheetId, 1, 1, \"=SOMME(A1;B1)\");\n    expect(localizedEngine.getCellData(sheetId, 1, 1)?.input).toBe(\"=SUM(A1,B1)\");\n\n    localizedSession.editor.doubleClickCell({ row: 1, col: 1 });\n\n    expect(localizedSession.getState().editingCell).toEqual({ row: 1, col: 1 });\n    expect(localizedSession.getState().editValue).toBe(\"=SOMME(A1;B1)\");\n  });\n\n  it(\"localizes committed scalar input when editing after a locale change\", () => {\n    const localizedEngine = new SpreadsheetEngine({\n      persistence: null,\n      rows: 20,\n      cols: 10,\n      locale: \"en-US\",\n    });\n    const localizedSession = new SpreadsheetSession(localizedEngine);\n    const sheetId = activeSheetId(localizedSession);\n\n    localizedEngine.setCellInput(sheetId, 1, 1, \"2/1/2024\");\n    localizedEngine.setSettings({ locale: \"fr-FR\" });\n\n    localizedSession.editor.doubleClickCell({ row: 1, col: 1 });\n\n    expect(localizedSession.getState().editingCell).toEqual({ row: 1, col: 1 });\n    expect(localizedSession.getState().editValue).toBe(\"1/2/2024\");\n  });\n\n",
+  "sha256": "cdb8541af21242b34d042d1dad4ee6af83e26af8e37c3e3be8784ac6ee0c1e03",
+  "replacement": "packages/session/src/__tests__/workbook-localized-edit-retirement.test.ts",
+  "coverage": [
+    "Canonical formulas reopen with independent French/English function vocabulary and decimal-comma separators",
+    "Unmodified formulas commit unchanged without history entries",
+    "Date reopening after locale change preserves value and workbook/history identity",
+    "Localized date recommit records authored spelling, preserves value, and restores exact documents through undo/redo",
+    "Locale undo/redo restores original and localized editor inputs"
+  ],
+  "migration": "The original date case only asserted reopening. The replacement additionally verifies localized recommit as a document change, not a no-op, because the authored input spelling changes. Initial broader no-op expectation was incorrect; no product behavior changed.",
+  "scope": "Two legacy tests replaced with three current-runtime tests; performance work remains deferred."
+}

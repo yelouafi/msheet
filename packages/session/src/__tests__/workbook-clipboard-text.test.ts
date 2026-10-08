@@ -1,0 +1,32 @@
+import { expect, it } from "vitest";
+import { createWorkbookSession } from "../workbook-session";
+import { getWorkbookClipboardTextReadModel } from "../workbook-clipboard-text";
+import { parseTSV } from "../clipboard-text";
+const sheetId = "sheet-1", cell = {row: 0, col: 0};
+it("copies formatted snapshot text while leaving unselected gaps blank", async () => {
+  const session = createWorkbookSession({}, () => {});
+  await session.pasteText('1.5\tprivate\t"two\nlines"');
+  await session.execute({kind: "cells.format", sheetId, writes: [{...cell, format: {displayFormat: "0.00"}}]});
+  await session.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ",", thousandsSeparator: " "}});
+  session.select(sheetId, {activeCell: cell, ranges: [{start: cell, end: cell}, {start: {row: 0, col: 2}, end: {row: 0, col: 2}}]});
+  const before = session.snapshot(), result = getWorkbookClipboardTextReadModel(before);
+  if (result.status !== "available") throw Error("Expected clipboard text");
+  expect(parseTSV(result.text)).toEqual([["1,50", "", "two\nlines"]]);
+  expect(session.snapshot()).toBe(before);
+  await session.execute({kind: "cells.write", sheetId, writes: [{...cell, input: "9"}]});
+  expect(getWorkbookClipboardTextReadModel(before)).toEqual(result);
+  expect(getWorkbookClipboardTextReadModel(session.snapshot())).not.toEqual(result);
+  session.dispose();
+});
+it("reports merge and read limits without changing selection or workbook", async () => {
+  const session = createWorkbookSession({}, () => {});
+  await session.execute({kind: "cells.merge", sheetId, range: {start: cell, end: {row: 0, col: 1}}, mode: "all", coveredContent: "reject"});
+  expect(getWorkbookClipboardTextReadModel(session.snapshot())).toMatchObject({status: "unavailable", reason: "mergedSelection"});
+  session.dispose();
+  const limited = createWorkbookSession({calculationLimits: {maxCellReads: 1}}, () => {});
+  limited.select(sheetId, {activeCell: cell, ranges: [{start: cell, end: {row: 2, col: 2}}]});
+  const before = limited.snapshot();
+  expect(getWorkbookClipboardTextReadModel(before)).toMatchObject({status: "unavailable", reason: "calculationLimit"});
+  expect(limited.snapshot()).toBe(before);
+  limited.dispose();
+});

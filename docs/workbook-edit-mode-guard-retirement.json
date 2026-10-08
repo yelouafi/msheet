@@ -1,0 +1,58 @@
+{
+  "increment": 808,
+  "removed": [
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  isFormulaMode(): boolean;\n",
+      "sha256": "d6a4a932bac8db87d4611a6ecb5aa469e1f549f8eac134dc6aa4ccc355712d64"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": " || this.context.isFormulaMode()",
+      "sha256": "f2a3c9f747b383b714c8c51c2aadd1c74022b3bed9f0dddafcc90b94efc6a069"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": " || this.context.isFormulaMode()",
+      "sha256": "f2a3c9f747b383b714c8c51c2aadd1c74022b3bed9f0dddafcc90b94efc6a069"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "  isFormulaMode(): boolean;\n",
+      "sha256": "d6a4a932bac8db87d4611a6ecb5aa469e1f549f8eac134dc6aa4ccc355712d64"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": " || this.context.isFormulaMode()",
+      "sha256": "f2a3c9f747b383b714c8c51c2aadd1c74022b3bed9f0dddafcc90b94efc6a069"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": " || this.context.isFormulaMode()",
+      "sha256": "f2a3c9f747b383b714c8c51c2aadd1c74022b3bed9f0dddafcc90b94efc6a069"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      && !this.context.isFormulaMode()",
+      "sha256": "90f5c768b6994e0050d36b09ab652a4bb3f2de8ffcf62010133e888cd60cecc5"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      isFormulaMode: () => editor.isFormulaMode(),",
+      "sha256": "878e39f1343adf6b035e0165182594dcfacbf11ff6a60a6a4fab1768562c5c1d"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      isFormulaMode: () => editor.isFormulaMode(),",
+      "sha256": "878e39f1343adf6b035e0165182594dcfacbf11ff6a60a6a4fab1768562c5c1d"
+    }
+  ],
+  "evidence": [
+    "EditorSessionFacet.isFormulaMode returns editingCell !== null && isFormulaInput(editValue).",
+    "Every removed table/structural query was combined with an editingCell guard from the same synchronous session state. Formula mode therefore cannot change the result.",
+    "The sheet-session query remains because it distinguishes a formula edit from ordinary sheet switching."
+  ],
+  "notes": [
+    "Removed two context callback requirements/composition closures and five redundant guard queries. Editing restrictions and current production behavior are unchanged. No tests removed."
+  ]
+}

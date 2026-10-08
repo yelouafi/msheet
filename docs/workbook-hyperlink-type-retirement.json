@@ -1,0 +1,12 @@
+{
+  "increment": 675,
+  "source": "packages/session/src/hyperlink-session.ts",
+  "sourceSha256": "c5f2d39263d3226428d0943bed715cb8180bee5892bdecf6fbcdfe0dc3a2f777",
+  "changes": [
+    "Move shared target kind, draft and error types to hyperlink-types.ts.",
+    "Current runtime exports shared types and its actual read model.",
+    "HyperlinkDialogView accepts only WorkbookHyperlinkCommand and WorkbookHyperlinkReadModel.",
+    "Legacy facet reexports old type aliases while remaining consumers are migrated."
+  ],
+  "productionBehaviorChanged": false
+}

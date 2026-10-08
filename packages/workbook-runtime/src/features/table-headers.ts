@@ -1,0 +1,52 @@
+import type { SpreadsheetTable } from "@msheet/core/types";
+import { createSpreadsheetTableColumnNames } from "@msheet/core/tables";
+import { normalizeBounds } from "@msheet/core/bounds";
+import { CellEditor, readStoredCell, type CellChange, type CellStore } from "../internal/cell-store";
+import { equalData } from "../internal/equal-data";
+import { ownData, type Immutable } from "../internal/owned-data";
+import type { AuthoredCell } from "../model/workbook";
+import type { CalculationBudget } from "../model/calculation-limits";
+
+/** Header labels are authored text, never executable formulas. Materialize
+ * normalized names so visible cells and table metadata have one meaning. */
+export function writeTableHeaderCells(editor: CellEditor<AuthoredCell>, table: Immutable<SpreadsheetTable>, budget: CalculationBudget): void {
+  if (!table.hasHeaders) return;
+  const {topLeft} = normalizeBounds(table.range);
+  for (const column of table.columns) {
+    budget.charge("maxMaterializedCells", 1);
+    const col = topLeft.col + column.index;
+    const previous = editor.read(topLeft.row, col);
+    const content = {kind: "literal" as const, input: column.name, value: column.name, source: {kind: "text" as const}};
+    if (!previous.present || !equalData(previous.value.content, content)) editor.set(topLeft.row, col, {...(previous.present ? previous.value : {}), content});
+  }
+}
+
+/** Derive all column names from the final authored header row. Column identities
+ * and their definitions survive renames, including swaps and duplicate labels. */
+export function prepareTableHeaders(tables: Readonly<Record<string, Immutable<SpreadsheetTable>>>, sheetId: string,
+  cells: CellStore<AuthoredCell>, changes: readonly CellChange<AuthoredCell>[], budget: CalculationBudget) {
+  const next = {...tables};
+  const editor = new CellEditor<AuthoredCell>(cells);
+  const renamed: {table: Immutable<SpreadsheetTable>; renames: {oldColumnName: string; newColumnName: string}[]}[] = [];
+  for (const table of Object.values(tables)) {
+    budget.charge("maxCellReads", 1);
+    if (table.sheetId !== sheetId || !table.hasHeaders) continue;
+    const bounds = normalizeBounds(table.range);
+    if (!changes.some(change => change.row === bounds.topLeft.row && change.col >= bounds.topLeft.col && change.col <= bounds.bottomRight.col)) continue;
+    const width = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    budget.charge("maxMaterializedCells", width);
+    const requested = Array.from({length: width}, (_, index) => {
+      budget.charge("maxCellReads", 1);
+      const cell = readStoredCell<AuthoredCell>(cells, bounds.topLeft.row, bounds.topLeft.col + index);
+      return cell.present ? cell.value.content.kind === "formula" ? cell.value.content.formula : cell.value.content.input : undefined;
+    });
+    const names = createSpreadsheetTableColumnNames(width, requested);
+    const renames = names.flatMap((name, index) => name === table.columns[index].name ? [] : [{oldColumnName: table.columns[index].name, newColumnName: name}]);
+    if (renames.length) {
+      next[table.id] = ownData({...table, columns: table.columns.map((column, index) => ({...column, name: names[index]}))});
+      renamed.push({table, renames});
+    }
+    writeTableHeaderCells(editor, next[table.id], budget);
+  }
+  return {tables: renamed.length ? ownData(next) : tables, renamed, ...editor.finish()};
+}

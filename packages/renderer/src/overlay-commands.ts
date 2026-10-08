@@ -45,6 +45,8 @@ export interface PlacedOverlayCanvasCommand extends OverlayPanePlacement {
 
 export interface ClipboardOverlaySource {
   bounds: RectBounds;
+  ranges?: readonly RectBounds[];
+  showLabel?: boolean;
   sourceSheetId: string;
 }
 
@@ -166,9 +168,36 @@ export function createClipboardOverlayCommands({
 }: ClipboardOverlayCommandInput): PlacedOverlayCanvasCommand[] {
   if (!clipboard || !clipboardMode || !showClipboardOverlay) return [];
   if (clipboard.sourceSheetId !== activeSheetId) return [];
+  if (clipboard.ranges) return clipboard.ranges.flatMap(bounds => createClipboardOverlayCommands({
+    activeSheetId, clipboard: {bounds, sourceSheetId: clipboard.sourceSheetId,
+      showLabel: clipboard.ranges!.length === 1 && clipboard.showLabel !== false}, clipboardMode,
+    layout, renderTransaction, showClipboardOverlay,
+  }));
 
   const rect = getBoundsLayoutRect(layout, clipboard.bounds);
-  if (!rect) return [];
+  if (!rect || rect.width <= 0 || rect.height <= 0) return [];
+
+  // A range crossing a freeze boundary belongs to several canvas panes. Each
+  // pane clips the same outer edges; clipping must not introduce internal edges.
+  if (renderTransaction.freeze.width > 0 || renderTransaction.freeze.height > 0) {
+    const color = clipboardMode === "cut" ? "#d97706" : "#111827";
+    const fill = clipboardMode === "cut" ? "rgba(245, 158, 11, 0.12)" : "rgba(26, 115, 232, 0.04)";
+    return renderTransaction.cellPanes.flatMap(pane => {
+      const dx = pane.frozenColumns ? renderTransaction.viewport.scrollLeft : 0;
+      const dy = pane.frozenRows ? renderTransaction.viewport.scrollTop : 0;
+      const placement = {stickyX: pane.frozenColumns, stickyY: pane.frozenRows,
+        stickyLeftOffset: pane.frozenColumns ? dx : undefined, stickyTopOffset: pane.frozenRows ? dy : undefined};
+      const commands: PlacedOverlayCanvasCommand[] = [{...placement,
+        command: {kind: "fillRect", color: fill, rect: {...rect, left: rect.left + dx, top: rect.top + dy}}}];
+      for (const [side, axis] of boundsSideEntries) {
+        const edge = getBoundsSideLayoutRect(layout, clipboard.bounds, side, CLIPBOARD_BORDER_WIDTH);
+        if (!edge) continue;
+        commands.push({...placement, command: {kind: "line", axis, color, lineStyle: "dashed", width: CLIPBOARD_BORDER_WIDTH,
+          rect: coverGridSeamStrokeRect(snapThinStrokeRect({...edge, left: edge.left + dx, top: edge.top + dy}, axis), axis)}});
+      }
+      return commands;
+    });
+  }
 
   const geometry = getSheetOverlayRenderGeometry(renderTransaction, rect);
   if (!geometry) return [];
@@ -176,7 +205,7 @@ export function createClipboardOverlayCommands({
   const primary = clipboardMode === "cut" ? "#d97706" : "#111827";
   const fill = clipboardMode === "cut" ? "rgba(245, 158, 11, 0.12)" : "rgba(26, 115, 232, 0.04)";
   const label = clipboardMode === "cut" ? "CUT" : "COPY";
-  const labelRect = getClippedOverlayLabelRect(geometry.rect, geometry.clipBounds, label.length);
+  const labelRect = clipboard.showLabel === false ? null : getClippedOverlayLabelRect(geometry.rect, geometry.clipBounds, label.length);
   const placement = getPanePlacement(geometry);
   const commands: PlacedOverlayCanvasCommand[] = [
     {
@@ -237,6 +266,21 @@ export function createReferenceHighlightOverlayCommands({
 
     const bounds = buildReferenceBounds(ref.cells);
     if (!bounds) return [];
+
+    if (renderTransaction.freeze.width > 0 || renderTransaction.freeze.height > 0) {
+      return renderTransaction.cellPanes.flatMap(pane => {
+        const dx = pane.frozenColumns ? renderTransaction.viewport.scrollLeft : 0;
+        const dy = pane.frozenRows ? renderTransaction.viewport.scrollTop : 0;
+        return boundsSideEntries.flatMap(([side, axis]): PlacedOverlayCanvasCommand[] => {
+          const edge = getBoundsSideLayoutRect(layout, bounds, side, REF_HIGHLIGHT_WIDTH);
+          if (!edge) return [];
+          return [{stickyX: pane.frozenColumns, stickyY: pane.frozenRows,
+            stickyLeftOffset: pane.frozenColumns ? dx : undefined, stickyTopOffset: pane.frozenRows ? dy : undefined,
+            command: {kind: "line", axis, color: ref.color, lineStyle: ref.lineStyle ?? "dashed", width: REF_HIGHLIGHT_WIDTH,
+              rect: coverGridSeamStrokeRect(snapThinStrokeRect({...edge, left: edge.left + dx, top: edge.top + dy}, axis), axis)}}];
+        });
+      });
+    }
 
     return createBoundsFrameCommands({
       bounds,

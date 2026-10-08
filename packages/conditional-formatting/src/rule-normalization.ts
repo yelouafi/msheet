@@ -4,12 +4,14 @@ import {
   normalizeCellFormat,
 } from "@msheet/core/cell-format";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
   CellCoord,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
   ConditionalFormatFormulaOperand,
+  ConditionalFormatIconSetThreshold,
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
   ConditionalFormatTextOperand,
@@ -21,6 +23,7 @@ import {
   AVERAGE_VALUE_OPERATORS,
   BLANK_OPERATORS,
   CELL_VALUE_OPERATORS,
+  CONDITIONAL_FORMAT_ICON_SET_IDS,
   DATE_OPERATORS,
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
@@ -42,8 +45,9 @@ import type {
 const EMPTY_CONDITIONAL_FORMAT_RULES: ConditionalFormatRule[] = [];
 const normalizedConditionalFormatRulesCache = new WeakMap<
   ConditionalFormatRule[],
-  ConditionalFormatRule[]
+  {fingerprint: string; rules: ConditionalFormatRule[]}
 >();
+const preparedRuleSets = new WeakSet<ConditionalFormatRule[]>();
 
 export function normalizeConditionalFormatFormulaInput(
   formula: string,
@@ -78,20 +82,58 @@ function isFormulaOperand(operand: unknown): operand is ConditionalFormatFormula
   );
 }
 
+type UnionKeys<Union> = Union extends unknown ? keyof Union : never;
+
+type UnionFieldValue<Union, Field extends PropertyKey> = Union extends unknown
+  ? Field extends keyof Union ? Union[Field] : never
+  : never;
+
+type FieldProjectors<Source extends object> = {
+  [Field in UnionKeys<Source>]-?: (
+    source: Source,
+  ) => UnionFieldValue<Source, Field> | undefined;
+};
+
+function projectObjectFields<Source extends object>(
+  source: Source,
+  projectors: object,
+): Source {
+  const result: Record<string, unknown> = {};
+  const runtimeProjectors = projectors as Record<
+    string,
+    (candidate: Source) => unknown
+  >;
+  for (const [field, project] of Object.entries(runtimeProjectors)) {
+    const value = project(source);
+    if (value !== undefined) result[field] = value;
+  }
+  return result as Source;
+}
+
+const CONDITIONAL_FORMAT_FORMULA_OPERAND_FIELD_CLONERS = {
+  kind: () => "formula" as const,
+  formula: (operand) => operand.formula,
+} satisfies FieldProjectors<ConditionalFormatFormulaOperand>;
+
+function cloneFormulaOperand(
+  operand: ConditionalFormatFormulaOperand,
+): ConditionalFormatFormulaOperand {
+  return projectObjectFields(
+    operand,
+    CONDITIONAL_FORMAT_FORMULA_OPERAND_FIELD_CLONERS,
+  );
+}
+
 function cloneNumberOperand(
   operand: ConditionalFormatNumberOperand,
 ): ConditionalFormatNumberOperand {
-  return isFormulaOperand(operand)
-    ? { kind: "formula", formula: operand.formula }
-    : operand;
+  return isFormulaOperand(operand) ? cloneFormulaOperand(operand) : operand;
 }
 
 function cloneTextOperand(
   operand: ConditionalFormatTextOperand,
 ): ConditionalFormatTextOperand {
-  return isFormulaOperand(operand)
-    ? { kind: "formula", formula: operand.formula }
-    : operand;
+  return isFormulaOperand(operand) ? cloneFormulaOperand(operand) : operand;
 }
 
 function normalizeFormulaOperand(
@@ -102,30 +144,86 @@ function normalizeFormulaOperand(
   return formula ? { kind: "formula", formula } : null;
 }
 
+type ConditionalFormatColorScaleStopFieldCloners = {
+  [Type in ConditionalFormatColorScaleStop["type"]]: FieldProjectors<
+    Extract<ConditionalFormatColorScaleStop, { type: Type }>
+  >;
+};
+
+const CONDITIONAL_FORMAT_COLOR_SCALE_STOP_FIELD_CLONERS = {
+  min: { type: () => "min" as const },
+  mid: { type: () => "mid" as const },
+  max: { type: () => "max" as const },
+  number: {
+    type: () => "number" as const,
+    value: (stop) => stop.value,
+  },
+  percent: {
+    type: () => "percent" as const,
+    value: (stop) => stop.value,
+  },
+  percentile: {
+    type: () => "percentile" as const,
+    value: (stop) => stop.value,
+  },
+  formula: {
+    type: () => "formula" as const,
+    value: (stop) => cloneFormulaOperand(stop.value),
+  },
+} satisfies ConditionalFormatColorScaleStopFieldCloners;
+
 function cloneColorScaleStop(
   stop: ConditionalFormatColorScaleStop | undefined,
 ): ConditionalFormatColorScaleStop | undefined {
   if (!stop) return undefined;
-  switch (stop.type) {
-    case "min":
-    case "mid":
-    case "max":
-      return { type: stop.type };
-    case "number":
-      return { type: "number", value: stop.value };
-    case "percent":
-      return { type: "percent", value: stop.value };
-    case "percentile":
-      return { type: "percentile", value: stop.value };
-    case "formula":
-      return { type: "formula", value: { ...stop.value } };
-  }
+  return projectObjectFields(
+    stop,
+    CONDITIONAL_FORMAT_COLOR_SCALE_STOP_FIELD_CLONERS[stop.type],
+  );
 }
 
 function cloneDataBarStop(
   stop: ConditionalFormatDataBarStop | undefined,
 ): ConditionalFormatDataBarStop | undefined {
   return cloneColorScaleStop(stop) as ConditionalFormatDataBarStop | undefined;
+}
+
+type ConditionalFormatIconSetThresholdFieldCloners = {
+  [Type in ConditionalFormatIconSetThreshold["type"]]: FieldProjectors<
+    Extract<ConditionalFormatIconSetThreshold, { type: Type }>
+  >;
+};
+
+const CONDITIONAL_FORMAT_ICON_SET_THRESHOLD_FIELD_CLONERS = {
+  number: {
+    type: () => "number" as const,
+    value: (threshold) => cloneNumberOperand(threshold.value),
+    inclusive: (threshold) => threshold.inclusive === false ? false : undefined,
+  },
+  percent: {
+    type: () => "percent" as const,
+    value: (threshold) => cloneNumberOperand(threshold.value),
+    inclusive: (threshold) => threshold.inclusive === false ? false : undefined,
+  },
+  percentile: {
+    type: () => "percentile" as const,
+    value: (threshold) => cloneNumberOperand(threshold.value),
+    inclusive: (threshold) => threshold.inclusive === false ? false : undefined,
+  },
+  formula: {
+    type: () => "formula" as const,
+    value: (threshold) => cloneFormulaOperand(threshold.value),
+    inclusive: (threshold) => threshold.inclusive === false ? false : undefined,
+  },
+} satisfies ConditionalFormatIconSetThresholdFieldCloners;
+
+function cloneIconSetThreshold(
+  threshold: ConditionalFormatIconSetThreshold,
+): ConditionalFormatIconSetThreshold {
+  return projectObjectFields(
+    threshold,
+    CONDITIONAL_FORMAT_ICON_SET_THRESHOLD_FIELD_CLONERS[threshold.type],
+  );
 }
 
 function normalizeNumberOperand(
@@ -213,108 +311,121 @@ function normalizeDataBarStop(
     : null;
 }
 
-function cloneCondition(condition: ConditionalFormatCondition): ConditionalFormatCondition {
-  switch (condition.type) {
-    case "cellValue": {
-      switch (condition.operator) {
-        case "between":
-        case "notBetween":
-          return {
-            type: "cellValue",
-            operator: condition.operator,
-            value: cloneNumberOperand(condition.value),
-            value2: cloneNumberOperand(condition.value2),
-          };
-        default:
-          return {
-            type: "cellValue",
-            operator: condition.operator,
-            value: cloneNumberOperand(condition.value),
-          };
-      }
+function normalizeIconSetThreshold(
+  threshold: ConditionalFormatIconSetThreshold | undefined,
+  options: ConditionalFormatNormalizationOptions = {},
+): ConditionalFormatIconSetThreshold | null {
+  if (!threshold) return null;
+  const inclusive = threshold.inclusive === false ? { inclusive: false as const } : {};
+  switch (threshold.type) {
+    case "number": {
+      const value = normalizeNumberOperand(threshold.value, options);
+      return value === null ? null : { type: "number", value, ...inclusive };
     }
-    case "text":
-      return {
-        type: "text",
-        operator: condition.operator,
-        value: cloneTextOperand(condition.value),
-      };
-    case "blank":
-      return {
-        type: "blank",
-        operator: condition.operator,
-      };
-    case "error":
-      return {
-        type: "error",
-        operator: condition.operator,
-      };
-    case "duplicateValues":
-      return {
-        type: "duplicateValues",
-        operator: condition.operator,
-      };
-    case "colorScale":
-      return {
-        type: "colorScale",
-        minColor: condition.minColor,
-        ...(condition.min ? { min: cloneColorScaleStop(condition.min) } : {}),
-        ...(condition.midColor ? { midColor: condition.midColor } : {}),
-        ...(condition.mid ? { mid: cloneColorScaleStop(condition.mid) } : {}),
-        maxColor: condition.maxColor,
-        ...(condition.max ? { max: cloneColorScaleStop(condition.max) } : {}),
-      };
-    case "dataBar":
-      return {
-        type: "dataBar",
-        color: condition.color,
-        ...(condition.negativeColor ? { negativeColor: condition.negativeColor } : {}),
-        ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
-        ...(condition.min ? { min: cloneDataBarStop(condition.min) } : {}),
-        ...(condition.max ? { max: cloneDataBarStop(condition.max) } : {}),
-        ...(condition.showValue === false ? { showValue: false } : {}),
-      };
-    case "rankedValues":
-      return {
-        type: "rankedValues",
-        direction: condition.direction,
-        mode: condition.mode,
-        value: condition.value,
-      };
-    case "averageValues":
-      return {
-        type: "averageValues",
-        operator: condition.operator,
-      };
-    case "formula":
-      return {
-        type: "formula",
-        formula: condition.formula,
-      };
-    case "date":
-      switch (condition.operator) {
-        case "today":
-        case "yesterday":
-        case "tomorrow":
-        case "last7Days":
-        case "lastWeek":
-        case "thisWeek":
-        case "nextWeek":
-        case "lastMonth":
-        case "thisMonth":
-        case "nextMonth":
-          return {
-            type: "date",
-            operator: condition.operator,
-          };
-        default:
-          return {
-            type: "date",
-            operator: condition.operator,
-            value: cloneNumberOperand(condition.value),
-          };
-      }
+    case "percent":
+    case "percentile": {
+      const value = normalizeNumberOperand(threshold.value, options);
+      if (value === null) return null;
+      return typeof value !== "number" || (value >= 0 && value <= 100)
+        ? { type: threshold.type, value, ...inclusive }
+        : null;
+    }
+    case "formula": {
+      const value = normalizeFormulaOperand(threshold.value, options);
+      return value ? { type: "formula", value, ...inclusive } : null;
+    }
   }
+}
+
+type ConditionalFormatConditionFieldCloners = {
+  [Type in ConditionalFormatCondition["type"]]: FieldProjectors<
+    Extract<ConditionalFormatCondition, { type: Type }>
+  >;
+};
+
+/** Runtime clone policy, exhaustive over every field of every condition variant. */
+const CONDITIONAL_FORMAT_CONDITION_FIELD_CLONERS = {
+  cellValue: {
+    type: () => "cellValue" as const,
+    operator: (condition) => condition.operator,
+    value: (condition) => cloneNumberOperand(condition.value),
+    value2: (condition) => "value2" in condition
+      ? cloneNumberOperand(condition.value2)
+      : undefined,
+  },
+  text: {
+    type: () => "text" as const,
+    operator: (condition) => condition.operator,
+    value: (condition) => cloneTextOperand(condition.value),
+  },
+  blank: {
+    type: () => "blank" as const,
+    operator: (condition) => condition.operator,
+  },
+  error: {
+    type: () => "error" as const,
+    operator: (condition) => condition.operator,
+  },
+  duplicateValues: {
+    type: () => "duplicateValues" as const,
+    operator: (condition) => condition.operator,
+  },
+  colorScale: {
+    type: () => "colorScale" as const,
+    minColor: (condition) => condition.minColor,
+    min: (condition) => cloneColorScaleStop(condition.min),
+    midColor: (condition) => condition.midColor || undefined,
+    mid: (condition) => cloneColorScaleStop(condition.mid),
+    maxColor: (condition) => condition.maxColor,
+    max: (condition) => cloneColorScaleStop(condition.max),
+  },
+  dataBar: {
+    type: () => "dataBar" as const,
+    color: (condition) => condition.color,
+    negativeColor: (condition) => condition.negativeColor || undefined,
+    axisColor: (condition) => condition.axisColor || undefined,
+    min: (condition) => cloneDataBarStop(condition.min),
+    max: (condition) => cloneDataBarStop(condition.max),
+    showValue: (condition) => condition.showValue === false ? false : undefined,
+  },
+  iconSet: {
+    type: () => "iconSet" as const,
+    iconSet: (condition) => condition.iconSet,
+    thresholds: (condition) => [
+      cloneIconSetThreshold(condition.thresholds[0]),
+      cloneIconSetThreshold(condition.thresholds[1]),
+    ],
+    reverse: (condition) => condition.reverse ? true : undefined,
+    showValue: (condition) => condition.showValue === false ? false : undefined,
+  },
+  rankedValues: {
+    type: () => "rankedValues" as const,
+    direction: (condition) => condition.direction,
+    mode: (condition) => condition.mode,
+    value: (condition) => condition.value,
+  },
+  averageValues: {
+    type: () => "averageValues" as const,
+    operator: (condition) => condition.operator,
+  },
+  formula: {
+    type: () => "formula" as const,
+    formula: (condition) => condition.formula,
+  },
+  date: {
+    type: () => "date" as const,
+    operator: (condition) => condition.operator,
+    value: (condition) => "value" in condition
+      ? cloneNumberOperand(condition.value)
+      : undefined,
+  },
+} satisfies ConditionalFormatConditionFieldCloners;
+
+function cloneCondition(condition: ConditionalFormatCondition): ConditionalFormatCondition {
+  return projectObjectFields(
+    condition,
+    CONDITIONAL_FORMAT_CONDITION_FIELD_CLONERS[condition.type],
+  );
 }
 
 function normalizeCondition(
@@ -425,6 +536,26 @@ function normalizeCondition(
         ...(condition.showValue === false ? { showValue: false } : {}),
       };
     }
+    case "iconSet": {
+      if (!CONDITIONAL_FORMAT_ICON_SET_IDS.has(condition.iconSet)) return null;
+      if (!Array.isArray(condition.thresholds) || condition.thresholds.length !== 2) return null;
+      const low = normalizeIconSetThreshold(condition.thresholds[0], options);
+      const high = normalizeIconSetThreshold(condition.thresholds[1], options);
+      if (!low || !high) return null;
+      if (
+        low.type !== "formula"
+        && high.type !== "formula"
+        && low.type === high.type
+        && low.value > high.value
+      ) return null;
+      return {
+        type: "iconSet",
+        iconSet: condition.iconSet,
+        thresholds: [low, high],
+        ...(condition.reverse ? { reverse: true } : {}),
+        ...(condition.showValue === false ? { showValue: false } : {}),
+      };
+    }
     case "rankedValues": {
       if (!RANKED_VALUE_DIRECTIONS.has(condition.direction)) return null;
       if (!RANKED_VALUE_MODES.has(condition.mode)) return null;
@@ -499,30 +630,68 @@ function normalizeCondition(
   }
 }
 
-export function cloneConditionalFormatRule(
-  rule: ConditionalFormatRule,
-): ConditionalFormatRule {
-  return {
-    id: rule.id,
-    ranges: rule.ranges.map((range) => ({
+type ConditionalFormatRuleFieldCloners = {
+  [Field in keyof ConditionalFormatRule]-?: {
+    clone: (value: ConditionalFormatRule[Field]) => ConditionalFormatRule[Field];
+  };
+};
+
+/** Runtime clone implementation, exhaustive over every durable rule field. */
+const CONDITIONAL_FORMAT_RULE_FIELD_CLONERS = {
+  id: { clone: (value) => value },
+  formulaAnchor: { clone: (value) => value ? { ...value } : undefined },
+  ranges: {
+    clone: (value) => value.map((range) => ({
       start: { ...range.start },
       end: { ...range.end },
       ...(range.sheet ? { sheet: range.sheet } : {}),
     })),
-    priority: Number.isFinite(rule.priority) ? rule.priority : 0,
-    ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
-    ...(rule.scope
+  },
+  priority: {
+    clone: (value) => Number.isFinite(value) ? value : 0,
+  },
+  stopIfTrue: { clone: (value) => value },
+  scope: {
+    clone: (value) => value
       ? {
-          scope: {
-            kind: "pivotTableValues",
-            pivotTableId: rule.scope.pivotTableId,
-            measureId: rule.scope.measureId,
-          },
+          kind: "pivotTableValues",
+          pivotTableId: value.pivotTableId,
+          measureId: value.measureId,
         }
-      : {}),
-    condition: cloneCondition(rule.condition),
-    format: cloneCellFormat(rule.format) ?? {},
+      : undefined,
+  },
+  condition: { clone: (value) => cloneCondition(value) },
+  format: { clone: (value) => cloneCellFormat(value) ?? {} },
+} satisfies ConditionalFormatRuleFieldCloners;
+
+type ConditionalFormatRuleField = keyof typeof CONDITIONAL_FORMAT_RULE_FIELD_CLONERS;
+
+const CONDITIONAL_FORMAT_RULE_FIELDS = Object.keys(
+  CONDITIONAL_FORMAT_RULE_FIELD_CLONERS,
+) as ConditionalFormatRuleField[];
+
+function cloneConditionalFormatRuleField<Field extends ConditionalFormatRuleField>(
+  field: Field,
+  value: ConditionalFormatRule[Field],
+): ConditionalFormatRule[Field] {
+  const descriptor = CONDITIONAL_FORMAT_RULE_FIELD_CLONERS[field] as unknown as {
+    clone: (candidate: ConditionalFormatRule[Field]) => ConditionalFormatRule[Field];
   };
+  return descriptor.clone(value);
+}
+
+export function cloneConditionalFormatRule(
+  rule: ConditionalFormatRule,
+): ConditionalFormatRule {
+  const result: Partial<ConditionalFormatRule> = {};
+  const mutableResult = result as Record<ConditionalFormatRuleField, unknown>;
+  for (const field of CONDITIONAL_FORMAT_RULE_FIELDS) {
+    const value = rule[field];
+    if (value !== undefined) {
+      mutableResult[field] = cloneConditionalFormatRuleField(field, value);
+    }
+  }
+  return result as ConditionalFormatRule;
 }
 
 export function cloneConditionalFormatRules(
@@ -538,6 +707,8 @@ export function normalizeConditionalFormatRule(
 ): ConditionalFormatRule | null {
   const id = input.id?.trim();
   if (!id) return null;
+  if (input.formulaAnchor !== undefined && (!input.formulaAnchor
+    || ![input.formulaAnchor.row, input.formulaAnchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))) return null;
 
   const ranges = input.ranges
     .map((range) => {
@@ -557,7 +728,7 @@ export function normalizeConditionalFormatRule(
   const format = normalizeCellFormat(input.format)
     ?? (condition.type === "colorScale"
       ? normalizeCellFormat({ bgColor: condition.minColor })
-      : condition.type === "dataBar"
+      : condition.type === "dataBar" || condition.type === "iconSet"
         ? {}
         : undefined);
   if (!format) return null;
@@ -565,6 +736,7 @@ export function normalizeConditionalFormatRule(
   return {
     id,
     ranges,
+    ...(input.formulaAnchor ? { formulaAnchor: { ...input.formulaAnchor } } : {}),
     priority: Number.isFinite(input.priority) ? input.priority! : fallbackPriority,
     ...(input.stopIfTrue ? { stopIfTrue: true } : {}),
     ...(scope ? { scope } : {}),
@@ -608,16 +780,36 @@ export function normalizeConditionalFormatRules(
     }));
 }
 
+/** Own and seal normalized rules once per immutable evaluation snapshot.
+ * Evaluators recognize only these privately registered rule sets as prepared;
+ * freezing a caller's outer array alone does not establish deep immutability. */
+export function prepareConditionalFormatRules(rules: ConditionalFormatRule[] | undefined,
+  options: ConditionalFormatNormalizationOptions = {}): DeepReadonly<ConditionalFormatRule[]> {
+  const prepared = cloneConditionalFormatRules(normalizeConditionalFormatRules(rules, options));
+  function seal(value: unknown): void {
+    if (!value || typeof value !== "object" || Object.isFrozen(value)) return;
+    for (const child of Object.values(value)) seal(child);
+    Object.freeze(value);
+  }
+  seal(prepared);
+  preparedRuleSets.add(prepared);
+  return prepared;
+}
+
 export function getNormalizedConditionalFormatRules(
   rules: ConditionalFormatRule[] | undefined,
 ): ConditionalFormatRule[] {
   if (!rules?.length) return EMPTY_CONDITIONAL_FORMAT_RULES;
+  if (preparedRuleSets.has(rules)) return rules;
 
+  // Legacy callers may mutate nested rules without replacing the array. Their
+  // plain-data content, not array identity alone, determines cache validity.
+  const fingerprint = JSON.stringify(rules);
   const cached = normalizedConditionalFormatRulesCache.get(rules);
-  if (cached) return cached;
+  if (cached?.fingerprint === fingerprint) return cached.rules;
 
   const normalized = normalizeConditionalFormatRules(rules);
-  normalizedConditionalFormatRulesCache.set(rules, normalized);
+  normalizedConditionalFormatRulesCache.set(rules, {fingerprint, rules: normalized});
   return normalized;
 }
 

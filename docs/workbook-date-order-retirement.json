@@ -1,0 +1,13 @@
+{
+  "increment": 753,
+  "removedTests": "  it(\"preserves existing slash date semantics when the date-order preference changes\", () => {\n    const { engine: overrideEngine } = createHarness(\"en-US\");\n    const sheetId = overrideEngine.getState().sheetOrder[0];\n\n    overrideEngine.setCellInput(sheetId, 0, 0, \"2/1/2024\");\n    expect(unwrapCellValue(overrideEngine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(45323);\n\n    overrideEngine.setDateOrderPreference(\"dmy\");\n\n    expect(unwrapCellValue(overrideEngine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(45323);\n    expect(overrideEngine.getCellData(sheetId, 0, 0)?.input).toBe(\"1/2/2024\");\n  });\n\n",
+  "sha256": "1f0ed3c334cff90c1f65aabcd97f3d2cc81f819bed39ba4b63848b11fa5896df",
+  "replacement": "packages/session/src/__tests__/workbook-date-order-retirement.test.ts",
+  "coverage": [
+    "Original US slash-date serial remains 45323 after switching to dmy",
+    "Editor presents 1/2/2024 while durable authored input remains unchanged",
+    "Exact settings/autofill undo-redo and native reload",
+    "Autofill after settings change uses committed temporal values"
+  ],
+  "migration": "Legacy rewrote authored input on date-order change. Current runtime retains the input and temporal value; editor presentation applies current date order. Regression additionally exposed and fixed autofill reparsing old input under new settings."
+}

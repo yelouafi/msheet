@@ -1,0 +1,139 @@
+{
+  "increment": 799,
+  "removed": [
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isSpreadsheetToolbarFormattingCommand(\n  command: unknown,\n): command is SpreadsheetToolbarFormattingCommand {\n  if (!command || typeof command !== \"object\" || !(\"kind\" in command)) {\n    return false;\n  }\n\n  if (command.kind === \"setDisplayFormat\" && \"displayFormat\" in command) {\n    return command.displayFormat === undefined || typeof command.displayFormat === \"string\";\n  }\n  if (command.kind === \"setBackgroundColor\" && \"color\" in command) {\n    return command.color === undefined || typeof command.color === \"string\";\n  }\n  if (command.kind === \"setFontFamily\" && \"fontFamily\" in command) {\n    return command.fontFamily === undefined || typeof command.fontFamily === \"string\";\n  }\n  if (command.kind === \"setFontSize\" && \"fontSize\" in command) {\n    return command.fontSize === undefined || typeof command.fontSize === \"number\";\n  }\n  if (command.kind === \"setTextColor\" && \"color\" in command) {\n    return command.color === undefined || typeof command.color === \"string\";\n  }\n  if (command.kind === \"stepDisplayFormatDecimalPlaces\" && \"delta\" in command) {\n    return command.delta === -1 || command.delta === 1;\n  }\n  if (command.kind === \"toggleTextStyle\" && \"style\" in command) {\n    return command.style === \"bold\"\n      || command.style === \"italic\"\n      || command.style === \"strikethrough\"\n      || command.style === \"underline\";\n  }\n\n  return false;\n}",
+      "sha256": "2e9c42b8990c7fd9a1e8f5cfd08a71935898c3afc97eb706ec99aa01cf4857c3"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  dispatchFormattingCommand(command: unknown): boolean {\n    if (!isSpreadsheetToolbarFormattingCommand(command)) return false;\n\n    const handled = this.executeFormattingCommand(command);\n    if (handled) {\n      this.context.dismissClipboardOverlay();\n    }\n    return handled;\n  }",
+      "sha256": "00c95cd14c2ceeb15c0e5f92975ca5157b0c06aaefcecb14681452ca1e4f6551"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  executeFormattingCommand(command: SpreadsheetToolbarFormattingCommand): boolean {\n    switch (command.kind) {\n      case \"setDisplayFormat\":\n        this.formatSelectedCells({ displayFormat: command.displayFormat });\n        return true;\n      case \"setBackgroundColor\":\n        this.formatSelectedCells({ bgColor: command.color });\n        return true;\n      case \"setFontFamily\":\n        this.formatSelectedCells({ fontFamily: command.fontFamily });\n        return true;\n      case \"setFontSize\":\n        this.formatSelectedCells({ fontSize: command.fontSize });\n        return true;\n      case \"setTextColor\":\n        this.formatSelectedCells({ textColor: command.color });\n        return true;\n      case \"stepDisplayFormatDecimalPlaces\": {\n        const { activeSheetId, selection } = this.context.getState();\n        const activeCell = this.context.engine.getCellData(\n          activeSheetId,\n          selection.activeCell.row,\n          selection.activeCell.col,\n        );\n        this.formatSelectedCells({\n          displayFormat: stepDisplayFormatDecimalPlaces(\n            activeCell?.format?.displayFormat,\n            command.delta,\n          ),\n        });\n        return true;\n      }\n      case \"toggleTextStyle\":\n        this.toggleFormat(command.style);\n        return true;\n    }\n  }",
+      "sha256": "988a82690cbd3b6a3ebfb83a5feedec0c4082350f9b07b811e03da6d50df79f0"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private toggleFormat(kind: SpreadsheetToolbarTextStyleKind): void {\n    const { activeSheetId, selection } = this.context.getState();\n    const cell = this.context.engine.getCellData(\n      activeSheetId,\n      selection.activeCell.row,\n      selection.activeCell.col,\n    );\n    if (kind === \"bold\") {\n      this.formatSelectedCells({ bold: !cell?.format?.bold });\n    } else if (kind === \"italic\") {\n      this.formatSelectedCells({ italic: !cell?.format?.italic });\n    } else if (kind === \"underline\") {\n      this.formatSelectedCells({ underline: !cell?.format?.underline });\n    } else {\n      this.formatSelectedCells({ strikethrough: !cell?.format?.strikethrough });\n    }\n  }",
+      "sha256": "e51e8e81afc644b43b15225e9cdb07b8a5d2d3821bc58f306aa2b4814db15837"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private createTextStyleOptions(\n    activeCellFormat: CellFormat | undefined,\n  ): SpreadsheetToolbarTextStyleOption[] {\n    return [\n      {\n        active: !!activeCellFormat?.bold,\n        command: { kind: \"toggleTextStyle\", style: \"bold\" },\n        enabled: true,\n        style: \"bold\",\n      },\n      {\n        active: !!activeCellFormat?.italic,\n        command: { kind: \"toggleTextStyle\", style: \"italic\" },\n        enabled: true,\n        style: \"italic\",\n      },\n      {\n        active: !!activeCellFormat?.underline,\n        command: { kind: \"toggleTextStyle\", style: \"underline\" },\n        enabled: true,\n        style: \"underline\",\n      },\n      {\n        active: !!activeCellFormat?.strikethrough,\n        command: { kind: \"toggleTextStyle\", style: \"strikethrough\" },\n        enabled: true,\n        style: \"strikethrough\",\n      },\n    ];\n  }",
+      "sha256": "5ebee8ac8cde20f130635d0f75ce68ec33ce7c0faec7897d66345a9a83fcd6df"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private createDisplayFormatShortcuts(\n    activeCellFormat: CellFormat | undefined,\n    currencySymbol: string,\n  ): SpreadsheetToolbarDisplayFormatShortcut[] {\n    const currentDisplayFormat = activeCellFormat?.displayFormat;\n    const currencyDisplayFormat = getCurrencyDisplayFormatValue(currencySymbol);\n    const currencyRoundedDisplayFormat = getCurrencyDisplayFormatValue(currencySymbol, true);\n\n    return [\n      {\n        active: currentDisplayFormat === currencyDisplayFormat\n          || currentDisplayFormat === currencyRoundedDisplayFormat,\n        command: {\n          kind: \"setDisplayFormat\",\n          displayFormat: currencyDisplayFormat,\n        },\n        enabled: true,\n        id: \"currency\",\n      },\n      {\n        active: currentDisplayFormat === DISPLAY_FORMAT_PERCENT_VALUE,\n        command: {\n          kind: \"setDisplayFormat\",\n          displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,\n        },\n        enabled: true,\n        id: \"percent\",\n      },\n      {\n        active: false,\n        command: {\n          kind: \"stepDisplayFormatDecimalPlaces\",\n          delta: -1,\n        },\n        enabled: true,\n        id: \"decreaseDecimalPlaces\",\n      },\n      {\n        active: false,\n        command: {\n          kind: \"stepDisplayFormatDecimalPlaces\",\n          delta: 1,\n        },\n        enabled: true,\n        id: \"increaseDecimalPlaces\",\n      },\n    ];\n  }",
+      "sha256": "09278a9251b29e1b04c227facf445d322cb6d0892aa9acb906484d1246fb7e87"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private getActiveCellData(): DeepReadonly<CellData> | undefined {\n    const state = this.context.getState();\n    const { activeCell } = state.selection;\n    return this.context.engine.getCellData(\n      state.activeSheetId,\n      activeCell.row,\n      activeCell.col,\n    );\n  }",
+      "sha256": "7ef2e89032a5dfef8f76c0956ad99e9f22d5d7d37d72b07e92296ccd70e6f48c"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private getSettings(): SpreadsheetToolbarSettings {\n    const {\n      currencySymbol,\n      dateOrderPreference,\n      decimalSeparator,\n      functionLanguage,\n      locale,\n      thousandsSeparator,\n    } = this.context.engine.getSettings();\n\n    return {\n      currencySymbol,\n      dateOrderPreference,\n      decimalSeparator,\n      functionLanguage,\n      locale,\n      thousandsSeparator,\n    };\n  }",
+      "sha256": "28b5bfee051f640919e40a9d9082e755aaec1762d5b8b36c91cc63ab6fe178aa"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  getFormattingModel(): SpreadsheetToolbarFormattingModel {\n    const state = this.context.getState();\n    const toolbarSettings = this.getSettings();\n    const activeCellData = this.getActiveCellData();\n    const activeCellFormat = activeCellData?.format;\n    const resolvedCurrencySymbol = getResolvedCurrencySymbol(\n      toolbarSettings.locale,\n      toolbarSettings.currencySymbol,\n    );\n\n    return {\n      border: {\n        hasSelectionBorders: this.hasBorderInSelection(),\n        nextBorderColor: state.nextBorderColor,\n        nextBorderLineStyle: state.nextBorderLineStyle,\n        nextBorderWidth: state.nextBorderWidth,\n      },\n      formatting: {\n        activeCellData,\n        activeCellFormat,\n        activeCellLabel: coordToLabel(state.selection.activeCell),\n        currencySymbol: toolbarSettings.currencySymbol,\n        customColors: this.context.engine.getCustomColors(),\n        currentDisplayFormat: activeCellFormat?.displayFormat,\n        currentFontFamily: activeCellFormat?.fontFamily,\n        currentFontSize: activeCellFormat?.fontSize ?? DEFAULT_CELL_FONT_SIZE,\n        currentWrapStyle: activeCellFormat?.wrapStyle ?? \"overflow\",\n        dateOrderPreference: toolbarSettings.dateOrderPreference,\n        decimalSeparator: toolbarSettings.decimalSeparator,\n        displayFormatShortcuts: this.createDisplayFormatShortcuts(\n          activeCellFormat,\n          resolvedCurrencySymbol,\n        ),\n        functionLanguage: toolbarSettings.functionLanguage,\n        locale: toolbarSettings.locale,\n        resolvedCurrencySymbol,\n        textStyles: this.createTextStyleOptions(activeCellFormat),\n        thousandsSeparator: toolbarSettings.thousandsSeparator,\n      },\n    };\n  }",
+      "sha256": "72c2828fd758c57134dcb33c8c253ad49f433caaef747870e62393a981b1d52e"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  dispatchFormattingCommand(command: unknown): boolean;",
+      "sha256": "7b426f6bd532cfc276156aa4329da405f2e946ccba8c1ebbfd5d0e92a4daf784"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  executeFormattingCommand(command: SpreadsheetToolbarFormattingCommand): boolean;",
+      "sha256": "348b1495c9d36cb38689961726d6c39d13a103ec6c49ce92dfde9ef34ebe6c2b"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  getFormattingModel(): SpreadsheetToolbarFormattingModel;",
+      "sha256": "be2cd98fb45dcc1149153e10221a4fd36d6f186bdf6ddaf86dd808ec9a4e569e"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport interface SpreadsheetToolbarFormattingModel {\n  border: SpreadsheetToolbarBorderViewModel;\n  formatting: SpreadsheetToolbarFormattingViewModel;\n}",
+      "sha256": "4148e74da17311fd8908856206922cfdba0601eb88d210ddcc749fadb6d92d07"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport interface SpreadsheetToolbarBorderViewModel {\n  hasSelectionBorders: boolean;\n  nextBorderColor: string;\n  nextBorderLineStyle: BorderLineStyle;\n  nextBorderWidth: number;\n}",
+      "sha256": "e38e0ae0b34b72114e083aa72d25abe506a82882eb9d0d751091be5818ced0c0"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport interface SpreadsheetToolbarTextStyleOption {\n  active: boolean;\n  command: SpreadsheetToolbarFormattingCommand;\n  enabled: boolean;\n  style: SpreadsheetToolbarTextStyleKind;\n}",
+      "sha256": "cbf7b2aae57d1d6840a3477e2ef4f41b30ea318665733ceed1120dac26090fa7"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport interface SpreadsheetToolbarDisplayFormatShortcut {\n  active: boolean;\n  command: SpreadsheetToolbarFormattingCommand;\n  enabled: boolean;\n  id: SpreadsheetToolbarDisplayFormatShortcutId;\n}",
+      "sha256": "5a50cea7860b565cb5106a33a3f5f3900b236fbf9c2b7ed7cbb96288d745a4dc"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport type SpreadsheetToolbarDisplayFormatShortcutId =\n  | \"currency\"\n  | \"decreaseDecimalPlaces\"\n  | \"increaseDecimalPlaces\"\n  | \"percent\";",
+      "sha256": "6ddc57cc76d63b35738cacc47f15379dbd47c9add80debcbb269e533de09aba7"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport type SpreadsheetToolbarFormattingCommand =\n  | {\n      kind: \"setDisplayFormat\";\n      displayFormat: string | undefined;\n    }\n  | {\n      kind: \"setBackgroundColor\";\n      color: string | undefined;\n    }\n  | {\n      kind: \"setFontFamily\";\n      fontFamily: string | undefined;\n    }\n  | {\n      kind: \"setFontSize\";\n      fontSize: number | undefined;\n    }\n\n  | {\n      kind: \"setTextColor\";\n      color: string | undefined;\n    }\n  | {\n      kind: \"stepDisplayFormatDecimalPlaces\";\n      delta: -1 | 1;\n    }\n\n\n  | {\n      kind: \"toggleTextStyle\";\n      style: SpreadsheetToolbarTextStyleKind;\n    };",
+      "sha256": "fcbe4def6a7490c606af5104f73348da90cb4b3e57d875766244be5a62dcb2eb"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport type SpreadsheetToolbarTextStyleKind =\n  | \"bold\"\n  | \"italic\"\n  | \"strikethrough\"\n  | \"underline\";",
+      "sha256": "a6ab98a5f1f20466d3fe026d149bfd86218e0bf07d6697acf4333629be026e11"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport interface SpreadsheetToolbarFormattingViewModel {\n  activeCellData: DeepReadonly<CellData> | undefined;\n  activeCellFormat: CellFormat | undefined;\n  activeCellLabel: string;\n  currencySymbol: SpreadsheetToolbarSettings[\"currencySymbol\"];\n  customColors: string[];\n  currentDisplayFormat: string | undefined;\n  currentFontFamily: string | undefined;\n  currentFontSize: number;\n  currentWrapStyle: CellWrapStyle;\n  dateOrderPreference: SpreadsheetToolbarSettings[\"dateOrderPreference\"];\n  decimalSeparator: SpreadsheetToolbarSettings[\"decimalSeparator\"];\n  displayFormatShortcuts: readonly SpreadsheetToolbarDisplayFormatShortcut[];\n  functionLanguage: SpreadsheetToolbarSettings[\"functionLanguage\"];\n  locale: SpreadsheetToolbarSettings[\"locale\"];\n  resolvedCurrencySymbol: string;\n  textStyles: readonly SpreadsheetToolbarTextStyleOption[];\n  thousandsSeparator: SpreadsheetToolbarSettings[\"thousandsSeparator\"];\n}",
+      "sha256": "4ebbb0576654def7366225d75007324403370157c236b94de005d0091976f23b"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport type SpreadsheetToolbarSettings = Pick<\n  SpreadsheetSettings,\n  | \"currencySymbol\"\n  | \"dateOrderPreference\"\n  | \"decimalSeparator\"\n  | \"functionLanguage\"\n  | \"locale\"\n  | \"thousandsSeparator\"\n>;",
+      "sha256": "37aee6314373108758dd60aa9fd8dd5d26bce45d4b92f1e0716e264f98569665"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"dispatches toolbar formatting commands through the toolbar facet\", () => {\n    expect(session.toolbar.dispatchFormattingCommand({\n      kind: \"toggleTextStyle\",\n      style: \"bold\",\n    })).toBe(true);\n    expect(session.toolbar.getFormattingModel().formatting.activeCellFormat?.bold).toBe(true);\n  });\n\n",
+      "sha256": "40e9360dec12ef8a6ff71b685321faba49dc5794af60f6cb53d8d5a37250be78"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"derives toolbar formatting state from session and workbook state\", () => {\n    engine.setSettings({\n      currencySymbol: \"€\",\n      dateOrderPreference: \"dmy\",\n      decimalSeparator: \",\",\n      functionLanguage: \"fr\",\n      locale: \"fr-FR\",\n      thousandsSeparator: \" \",\n    });\n    engine.rememberCustomColor(\"#ABCDEF\");\n\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"42\");\n    session.toolbar.formatSelectedCells({\n      displayFormat: \"#,##0.00\",\n      fontFamily: \"Georgia, serif\",\n      fontSize: 18,\n      textColor: \"#123456\",\n      wrapStyle: \"wrap\",\n    });\n    session.toolbar.setNextBorderColor(\"#445566\");\n    session.toolbar.setNextBorderWidth(3);\n    session.toolbar.setNextBorderLineStyle(\"dashed\");\n    session.toolbar.applyBorderPreset(\"outer\");\n\n    const model = session.toolbar.getFormattingModel();\n\n    expect(model.border).toEqual({\n      hasSelectionBorders: true,\n      nextBorderColor: \"#445566\",\n      nextBorderLineStyle: \"dashed\",\n      nextBorderWidth: 3,\n    });\n    expect(model.formatting).toMatchObject({\n      activeCellLabel: \"A1\",\n      currencySymbol: \"€\",\n      customColors: [\"#abcdef\"],\n      currentDisplayFormat: \"#,##0.00\",\n      currentFontFamily: \"Georgia, serif\",\n      currentFontSize: 18,\n      currentWrapStyle: \"wrap\",\n      dateOrderPreference: \"dmy\",\n      decimalSeparator: \",\",\n      functionLanguage: \"fr\",\n      locale: \"fr-FR\",\n      resolvedCurrencySymbol: \"€\",\n      thousandsSeparator: \" \",\n    });\n    expect(model.formatting.displayFormatShortcuts).toEqual([\n      {\n        active: false,\n        command: {\n          kind: \"setDisplayFormat\",\n          displayFormat: getCurrencyDisplayFormatValue(\"€\"),\n        },\n        enabled: true,\n        id: \"currency\",\n      },\n      {\n        active: false,\n        command: {\n          kind: \"setDisplayFormat\",\n          displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,\n        },\n        enabled: true,\n        id: \"percent\",\n      },\n      {\n        active: false,\n        command: {\n          kind: \"stepDisplayFormatDecimalPlaces\",\n          delta: -1,\n        },\n        enabled: true,\n        id: \"decreaseDecimalPlaces\",\n      },\n      {\n        active: false,\n        command: {\n          kind: \"stepDisplayFormatDecimalPlaces\",\n          delta: 1,\n        },\n        enabled: true,\n        id: \"increaseDecimalPlaces\",\n      },\n    ]);\n    expect(model.formatting.textStyles).toEqual([\n      {\n        active: false,\n        command: { kind: \"toggleTextStyle\", style: \"bold\" },\n        enabled: true,\n        style: \"bold\",\n      },\n      {\n        active: false,\n        command: { kind: \"toggleTextStyle\", style: \"italic\" },\n        enabled: true,\n        style: \"italic\",\n      },\n      {\n        active: false,\n        command: { kind: \"toggleTextStyle\", style: \"underline\" },\n        enabled: true,\n        style: \"underline\",\n      },\n      {\n        active: false,\n        command: { kind: \"toggleTextStyle\", style: \"strikethrough\" },\n        enabled: true,\n        style: \"strikethrough\",\n      },\n    ]);\n    expect(model.formatting.activeCellData?.format).toMatchObject({\n      displayFormat: \"#,##0.00\",\n      fontFamily: \"Georgia, serif\",\n      fontSize: 18,\n      textColor: \"#123456\",\n      wrapStyle: \"wrap\",\n    });\n  });\n\n",
+      "sha256": "070b7720c56e4503d3747b59467154c79063bb50052fefa0be47b46fde60fbda"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"derives and dispatches toolbar display-format shortcut descriptors\", () => {\n    engine.setSettings({\n      currencySymbol: \"€\",\n      locale: \"fr-FR\",\n    });\n    session.clipboard.copy();\n\n    let formatting = session.toolbar.getFormattingModel().formatting;\n    const currency = formatting.displayFormatShortcuts.find((option) => option.id === \"currency\");\n    const percent = formatting.displayFormatShortcuts.find((option) => option.id === \"percent\");\n    const increaseDecimalPlaces = formatting.displayFormatShortcuts\n      .find((option) => option.id === \"increaseDecimalPlaces\");\n\n    expect(currency).toMatchObject({\n      active: false,\n      command: {\n        kind: \"setDisplayFormat\",\n        displayFormat: getCurrencyDisplayFormatValue(\"€\"),\n      },\n      enabled: true,\n    });\n    expect(percent).toMatchObject({\n      active: false,\n      command: {\n        kind: \"setDisplayFormat\",\n        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,\n      },\n      enabled: true,\n    });\n\n    expect(session.toolbar.dispatchFormattingCommand(currency?.command)).toBe(true);\n    formatting = session.toolbar.getFormattingModel().formatting;\n    expect(formatting.currentDisplayFormat).toBe(getCurrencyDisplayFormatValue(\"€\"));\n    expect(formatting.displayFormatShortcuts.find((option) => option.id === \"currency\")?.active).toBe(true);\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n\n    expect(session.toolbar.dispatchFormattingCommand(percent?.command)).toBe(true);\n    formatting = session.toolbar.getFormattingModel().formatting;\n    expect(formatting.currentDisplayFormat).toBe(DISPLAY_FORMAT_PERCENT_VALUE);\n    expect(formatting.displayFormatShortcuts.find((option) => option.id === \"percent\")?.active).toBe(true);\n\n    expect(session.toolbar.dispatchFormattingCommand(increaseDecimalPlaces?.command)).toBe(true);\n    expect(session.toolbar.getFormattingModel().formatting.currentDisplayFormat).toBe(\"0.000%\");\n\n    expect(session.toolbar.dispatchFormattingCommand({ kind: \"stepDisplayFormatDecimalPlaces\", delta: 0 })).toBe(false);\n    expect(session.toolbar.dispatchFormattingCommand({ kind: \"setDisplayFormat\", displayFormat: 12 })).toBe(false);\n  });\n\n",
+      "sha256": "b1ff7e032af13068fc68268ff29b24091a97c75161030f52866cc44bdffd13c1"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "source": "  it(\"dispatches typed toolbar format value command descriptors\", () => {\n    expect(session.toolbar.dispatchFormattingCommand({\n      kind: \"setTextColor\",\n      color: \"#123456\",\n    })).toBe(true);\n    expect(session.toolbar.dispatchFormattingCommand({\n      kind: \"setBackgroundColor\",\n      color: \"#abcdef\",\n    })).toBe(true);\n    expect(session.toolbar.dispatchFormattingCommand({\n      kind: \"setFontFamily\",\n      fontFamily: \"Georgia, serif\",\n    })).toBe(true);\n    expect(session.toolbar.dispatchFormattingCommand({\n      kind: \"setFontSize\",\n      fontSize: 18,\n    })).toBe(true);\n\n    expect(session.toolbar.getFormattingModel().formatting.activeCellFormat).toMatchObject({\n      bgColor: \"#abcdef\",\n      fontFamily: \"Georgia, serif\",\n      fontSize: 18,\n      textColor: \"#123456\",\n    });\n\n    expect(session.toolbar.dispatchFormattingCommand({\n      kind: \"setFontSize\",\n      fontSize: undefined,\n    })).toBe(true);\n    expect(session.toolbar.getFormattingModel().formatting.activeCellFormat?.fontSize)\n      .toBeUndefined();\n\n    expect(session.toolbar.dispatchFormattingCommand({ kind: \"setFontSize\", fontSize: \"18\" })).toBe(false);\n    expect(session.toolbar.dispatchFormattingCommand({ kind: \"setTextColor\", color: 123 })).toBe(false);\n  });\n\n",
+      "sha256": "7bb498793f4c454b13976a5e83fd19c565b4d5295b9f0c87d56a19bb3bd05f0c"
+    }
+  ],
+  "coverage": [
+    "packages/session/src/__tests__/workbook-formatting-model-retirement.test.ts"
+  ],
+  "notes": [
+    "Original French settings, 42 input, custom color, font/color/wrapping and border fixture retained via current snapshot/read models.",
+    "Original currency/percent/decimal sequence, font/color values, font-size clearing and invalid payloads retained with exact history and clipboard assertions.",
+    "Current authored formatting uses null to clear a field; legacy undefined clearing is replaced with this explicit command.",
+    "Whole legacy formatting read model and dispatcher retired; direct formatSelectedCells and border/history helpers remain for their callers."
+  ]
+}

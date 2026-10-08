@@ -1,0 +1,96 @@
+{
+  "environment": {
+    "platform": "Darwin",
+    "architecture": "arm64",
+    "bun": "1.3.12"
+  },
+  "method": "Three fresh-process 10000-formula benchmark runs before and after, sequential without concurrent tests/builds. Before restores pre-change dialect resolution and the six runtime readers; after uses explicit canonical separators and skips host locale resolution for an explicit separator without locale. Assertions remain enabled outside timed command sections. Samples are not a browser responsiveness guarantee.",
+  "before": [
+    {
+      "formulas": 10000,
+      "occupiedCells": 20000,
+      "setupMs": 1049.2527499999999,
+      "moveMs": 1343.441375,
+      "insertRowMs": 1409.9271249999997,
+      "incrementalEditMs": 0.7304169999997612,
+      "jsonExportMs": 110.76216599999952,
+      "reloadMs": 1587.3676669999995,
+      "jsonBytes": 4695233,
+      "undoMs": 0.3754589999989548,
+      "redoMs": 0.19925100000000384,
+      "retainedRssBytes": 1528528896
+    },
+    {
+      "formulas": 10000,
+      "occupiedCells": 20000,
+      "setupMs": 1027.666334,
+      "moveMs": 1363.742958,
+      "insertRowMs": 1403.3092079999997,
+      "incrementalEditMs": 0.736124999999447,
+      "jsonExportMs": 107.87091600000076,
+      "reloadMs": 1613.0550830000002,
+      "jsonBytes": 4685234,
+      "undoMs": 0.4191659999996773,
+      "redoMs": 0.2271260000006805,
+      "retainedRssBytes": 1647017984
+    },
+    {
+      "formulas": 10000,
+      "occupiedCells": 20000,
+      "setupMs": 1035.0120000000002,
+      "moveMs": 1342.692167,
+      "insertRowMs": 1403.8202920000003,
+      "incrementalEditMs": 0.6821249999993597,
+      "jsonExportMs": 101.19179199999962,
+      "reloadMs": 1594.9319580000001,
+      "jsonBytes": 4695233,
+      "undoMs": 0.43533300000126474,
+      "redoMs": 0.24970800000028248,
+      "retainedRssBytes": 1546829824
+    }
+  ],
+  "after": [
+    {
+      "formulas": 10000,
+      "occupiedCells": 20000,
+      "setupMs": 943.7956250000001,
+      "moveMs": 984.0579160000002,
+      "insertRowMs": 1310.1282919999999,
+      "incrementalEditMs": 0.6777080000001661,
+      "jsonExportMs": 144.3570840000002,
+      "reloadMs": 1465.8700829999998,
+      "jsonBytes": 4695233,
+      "undoMs": 0.41579100000035396,
+      "redoMs": 0.25566800000069634,
+      "retainedRssBytes": 1414529024
+    },
+    {
+      "formulas": 10000,
+      "occupiedCells": 20000,
+      "setupMs": 980.283709,
+      "moveMs": 998.2734580000001,
+      "insertRowMs": 1330.3788339999996,
+      "incrementalEditMs": 0.675666000000092,
+      "jsonExportMs": 107.85604199999943,
+      "reloadMs": 1566.9195420000005,
+      "jsonBytes": 4695233,
+      "undoMs": 0.42050100000051316,
+      "redoMs": 0.2514599999994971,
+      "retainedRssBytes": 1710866432
+    },
+    {
+      "formulas": 10000,
+      "occupiedCells": 20000,
+      "setupMs": 960.577,
+      "moveMs": 1035.894958,
+      "insertRowMs": 1361.4083329999999,
+      "incrementalEditMs": 0.7047499999998763,
+      "jsonExportMs": 108.36783400000058,
+      "reloadMs": 1571.1527500000002,
+      "jsonBytes": 4685234,
+      "undoMs": 0.43904099999872415,
+      "redoMs": 0.27866699999958655,
+      "retainedRssBytes": 1636286464
+    }
+  ]
+}

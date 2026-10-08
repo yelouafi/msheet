@@ -1,8 +1,8 @@
 # Everyday Spreadsheet Roadmap
 
-Updated: 2026-08-15
+Updated: 2026-08-20
 
-Status: In Progress
+Status: Foundation complete; remaining Milestones 6-7 scope intentionally deferred
 
 ## North Star
 
@@ -60,13 +60,13 @@ are true:
   preview with practical page setup controls.
 - [x] Users can download and reopen a portable native workbook without relying
   on one browser's local storage.
-- [ ] XLSX import/export has a documented compatibility baseline and preserves
+- [x] XLSX import/export has a documented compatibility baseline and preserves
   the common workbook features that `msheet` supports.
 - [x] Data validation supports useful dropdown and checkbox workflows.
-- [ ] Sheets can be duplicated, reordered, moved, hidden, and unhidden.
-- [ ] Rows and columns can be grouped and collapsed, and common worksheet view
+- [x] Sheets can be duplicated, reordered, moved, hidden, and unhidden.
+- [x] Rows and columns can be grouped and collapsed, and common worksheet view
   settings are available.
-- [ ] The common workflows above have keyboard access, undo/redo where
+- [x] The common workflows above have keyboard access, undo/redo where
   applicable, persistence coverage, and real-browser smoke coverage.
 
 The gate does not require macros, real-time collaboration, external data
@@ -337,8 +337,18 @@ Status: Complete
   a visible warning; slicers and timelines render named warning placeholders
   instead of disappearing silently.
 - [x] Slice 1C is complete for workbook content currently supported by the
-  engine. Icon-set printing remains coupled to future icon-set conditional-
-  format support rather than blocking the print milestone.
+  engine.
+- [x] The icon-set follow-up is complete end to end for colored/gray three-arrow
+  sets and unrimmed/rimmed three-traffic-light sets. Durable numeric, percent,
+  percentile, and formula cutoffs support reverse order and icon-only display;
+  canvas and print share renderer-owned icon presentation, native files are
+  lossless, and standard XLSX import/export preserves the supported families.
+- [x] The canonical OOXML codec now maps the complete durable Slice 1A/1B
+  print model: page setup and margins, actual/percentage/fit scaling,
+  gridlines/headings, multiple print areas, repeating rows/columns, manual row
+  and column breaks, and supported simple header/footer fields. A real
+  LibreOffice fixture plus generated Microsoft SDK/LibreOffice gates cover the
+  exchange boundary.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.
 
@@ -417,8 +427,8 @@ page setup.
 
 ## Milestone 2: Portable Workbook Lifecycle and Interoperability
 
-Status: In Progress; further XLSX adapter work is paused pending resolution of
-the parser issue.
+Status: Complete for the documented XLSX compatibility contract; future
+feature families extend the same canonical codec.
 
 ### Progress
 
@@ -441,10 +451,12 @@ the parser issue.
   and the conditional-format families shared by msheet and Excel. Unsupported
   subsets remain explicit structured warnings, with workbook and real-browser
   round-trip coverage.
-- [ ] Slice 2B.2b remains for supported chart semantics through a dedicated
-  OOXML drawing/chart adapter; the current ExcelJS codec has no chart API.
-- [ ] Further XLSX mapping is paused while the parser issue is resolved. Native
-  workbook and everyday product slices continue independently.
+- [x] Slice 2B.2b maps supported images, chart families, combinations,
+  secondary axes, PivotTables, and PivotCharts through owned OOXML/XLSX
+  records and externally validated package parts.
+- [x] Standalone `@msheet/xlsx`, `@msheet/workbook-xlsx`, and
+  `@msheet/msheet-format` packages keep workbook/session format-agnostic; the
+  app-hosted adapter registry is the production path.
 - [x] Slice 2C PDF delivery is complete through the print pipeline; ODS remains
   explicitly deferred until the XLSX mapping is stable.
 
@@ -469,8 +481,8 @@ a workbook.
 
 Compatibility status: [XLSX Compatibility Baseline](./xlsx-compatibility.md)
 
-The first-party OOXML package and codec work that will eventually replace the
-current library-backed adapter is tracked in the [OOXML I/O Roadmap](./ooxml-roadmap.md).
+The production OOXML/XLSX packages and workbook adapter are tracked in the
+[OOXML I/O Roadmap](./ooxml-roadmap.md).
 
 - Import and export common cells, formulas, formats, merged cells, dimensions,
   hidden rows/columns, frozen panes, sheets, named ranges, filters, tables,
@@ -479,8 +491,9 @@ current library-backed adapter is tracked in the [OOXML I/O Roadmap](./ooxml-roa
 - Publish a compatibility matrix with `preserved`, `approximated`, `flattened`,
   and `unsupported` outcomes.
 - Report import/export warnings instead of silently dropping workbook meaning.
-- Preserve unknown or unsupported content when feasible without letting it
-  contaminate the runtime model.
+- Warn about recognized unsupported content and omit it. XLSX export creates a
+  clean package from supported durable meaning; it does not replay opaque source
+  parts.
 
 ### Slice 2C: Additional exchange formats
 
@@ -501,7 +514,7 @@ current library-backed adapter is tracked in the [OOXML I/O Roadmap](./ooxml-roa
 
 ## Milestone 3: Data Validation, Dropdowns, and Checkboxes
 
-Status: In Progress
+Status: Complete
 
 Add reliable structured data entry rather than treating dropdowns as a purely
 visual cell decoration.
@@ -586,7 +599,13 @@ visual cell decoration.
   coalesced multi-range selections. A no-match result leaves the current
   selection unchanged. The dialog option is enabled with EN/FR localization,
   and workbook, session, DOM, and Bun.WebView coverage are in place. XLSX
-  validation import/export is tracked with the paused XLSX adapter work.
+  validation import/export followed in Slice 3J.
+- [x] Slice 3J (M3.10) maps standard and x14 list, numeric, date, time,
+  text-length, and custom-formula validation through the canonical XLSX codec.
+  Checkbox presentation exports as an explicit TRUE/FALSE approximation, and
+  unsupported dynamic sources or metadata produce structured compatibility
+  warnings. Workbook-adapter round trips plus Microsoft Open XML SDK and
+  LibreOffice gates cover the exchange boundary.
 
 ### Slice 3A: Literal-list validation vertical slice
 
@@ -655,7 +674,7 @@ interface DataValidationRule {
 
 ## Milestone 4: Sheet Organization and Worksheet Views
 
-Status: In Progress
+Status: Complete
 
 Make multi-sheet workbooks and large worksheets manageable.
 
@@ -678,8 +697,8 @@ Make multi-sheet workbooks and large worksheets manageable.
   read model, active-copy selection, and one-step undo/redo. The app adds a
   localized accessible Move or Copy dialog, direct Duplicate Sheet command,
   feedback, DOM coverage, native round-trip coverage, and a real-browser
-  Bun.WebView acceptance flow. XLSX verification remains on hold with the
-  parser baseline; sheet visibility and tab colors were scoped to later slices.
+  Bun.WebView acceptance flow. The copied workbook state is covered by the
+  canonical XLSX codec; sheet visibility and tab colors followed separately.
 - [x] Slice 4C adds durable visible/hidden worksheet metadata with legacy
   native-file compatibility and a workbook invariant that always preserves at
   least one visible sheet. Hidden sheets remain in `sheetOrder`, continue to
@@ -689,8 +708,8 @@ Make multi-sheet workbooks and large worksheets manageable.
   visible-tab-aware move semantics, active-sheet fallback, and one-step
   undo/redo. The app adds localized Hide Sheet and Unhide Sheet commands plus
   an accessible focused recovery dialog, feedback, DOM coverage, native
-  round-trip coverage, and a real-browser Bun.WebView acceptance flow. XLSX
-  verification remains deferred with the parser baseline.
+  round-trip coverage, canonical XLSX visibility preservation, and a
+  real-browser Bun.WebView acceptance flow.
 - [x] Slice 4D adds optional normalized worksheet tab-color metadata with
   legacy native-file compatibility, workbook-owned set/clear semantics, copy
   inheritance, and no calculation/filter/PivotTable refresh work. The session
@@ -699,8 +718,10 @@ Make multi-sheet workbooks and large worksheets manageable.
   keyboard-accessible palette dialog with preset, custom, and no-color choices,
   durable tab indicators for active and inactive sheets, All Sheets color
   markers, feedback, DOM coverage, native round-trip coverage, and a
-  real-browser Bun.WebView acceptance flow. XLSX verification remains deferred
-  with the parser baseline.
+  real-browser Bun.WebView acceptance flow. The canonical XLSX codec now
+  preserves both worksheet tab colors and the workbook MRU custom-color list
+  used by this palette. Theme/indexed/tinted source tab colors normalize to
+  concrete RGB with a compatibility warning.
 - [x] Slice 4E adds durable, strictly nested row and column outline groups with
   legacy native-file compatibility, validation, copy inheritance, and
   structural-edit transforms. Session-owned Group/Ungroup and expand/collapse
@@ -708,8 +729,8 @@ Make multi-sheet workbooks and large worksheets manageable.
   independent from manual hide and filter state. Renderer-owned accessible
   controls are placed in row/column headers across scroll and frozen panes;
   context-menu, print, DOM, renderer, native round-trip, and Bun.WebView coverage
-  pin the foundation. XLSX outline round trips remain deferred with the parser
-  baseline.
+  pin the foundation. The canonical XLSX codec now preserves outline depth and
+  collapsed state for both axes.
 - [x] Slice 4F adds durable per-sheet worksheet gridline visibility with a
   visible-by-default legacy fallback, copy inheritance, native validation and
   round trips, and a workbook mutation exposed as a serializable session
@@ -719,7 +740,7 @@ Make multi-sheet workbooks and large worksheets manageable.
   localized checked View-menu command and accessible toolbar toggle with
   editing-aware availability, backed by workbook, session, renderer, DOM, and
   Bun.WebView coverage. Formula-bar visibility, headings, Show Formulas, and
-  page-layout modes were left as separately scoped follow-up slices.
+  page-layout modes were completed as separately scoped follow-up increments.
 - [x] Slice 4G adds app-persisted Normal, Page Layout, and Page Break Preview
   modes with localized, accessible View-menu radio commands. Renderer-owned
   geometry consumes the active sheet's print-pagination read model to place
@@ -730,6 +751,16 @@ Make multi-sheet workbooks and large worksheets manageable.
   a spatial page-grid index keep selection-only frames and large-sheet viewport
   paints bounded. Mode changes restore grid or in-cell editing focus and are
   covered by session, renderer, DOM, preference, and Bun.WebView tests.
+- [x] The remaining view-control increment adds app-persisted formula-bar and
+  worksheet-heading visibility plus Show Formulas. Renderer-owned cell sources,
+  layout, and hit testing consume the preferences without changing workbook
+  state or document history, with focused DOM and Bun.WebView coverage.
+- [x] Slice 4H adds horizontal, vertical, and combined split panes as
+  per-user, per-sheet app preferences. Renderer-owned pane geometry, clipping,
+  active-pane hit testing, independent scroll lanes, and DOM-overlay placement
+  are paired with headless divider-drag intents. Split panes remain mutually
+  exclusive with durable frozen panes and have renderer, interaction, DOM,
+  persistence, and Bun.WebView coverage.
 
 ### Slice 4A: Sheet ordering and command history
 
@@ -805,8 +836,9 @@ Make multi-sheet workbooks and large worksheets manageable.
   dismissal, focus trapping, and focus return.
 - Render the durable color consistently on active and inactive visible tabs and
   in the All Sheets menu without changing sheet activation semantics.
-- Keep XLSX assertions deferred until the parser issue blocking the XLSX
-  baseline is resolved.
+- Preserve worksheet tab colors and the workbook MRU custom-color list through
+  the canonical XLSX codec. Normalize theme/indexed/tinted source tab colors to
+  durable concrete RGB with a compatibility warning.
 
 ### Slice 4E: Row and column grouping foundation
 
@@ -835,9 +867,8 @@ Make multi-sheet workbooks and large worksheets manageable.
 - Reconcile a fully collapsed row or column selection onto one visible axis
   entry. Undo expands the group without moving that now-visible selection, and
   redo preserves it while collapsing the group again.
-- Preserve outlines through native save/reopen and reject malformed native
-  metadata. Keep XLSX outline import/export deferred until the parser baseline
-  is resolved.
+- Preserve outlines through native and XLSX save/reopen and reject malformed
+  native or SpreadsheetML outline metadata.
 
 ### Slice 4F: Worksheet gridline visibility
 
@@ -891,7 +922,6 @@ Make multi-sheet workbooks and large worksheets manageable.
 - Reorder sheets by command and drag intent.
 - Move or copy a sheet to a chosen position.
 - Hide and unhide sheets.
-- Add tab colors.
 - Add multi-sheet selection only if a concrete workflow justifies its added
   command and interaction complexity.
 - Define formula, named-range, chart, PivotTable, and object behavior for copy,
@@ -927,7 +957,7 @@ Make multi-sheet workbooks and large worksheets manageable.
 
 ## Milestone 5: Everyday Editing and Data Cleanup
 
-Status: In Progress
+Status: Complete
 
 ### Progress
 
@@ -969,6 +999,12 @@ Status: In Progress
   numbers, booleans, or dates, skips formulas and typed values, and shares one
   undoable session command across the Data menu, toolbar, command finder, and
   cell context menu.
+- [x] Slice 5I adds a named-range manager for workbook- and worksheet-scoped
+  names with create, edit, delete, reference picking, inspection, and
+  navigation. Session-owned validation and command descriptors provide
+  one-step undo/redo, while structural edits, native persistence, shared menu
+  and command-finder entry points, localized DOM behavior, and Bun.WebView
+  coverage complete the slice.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -1203,11 +1239,20 @@ the formula-suggestion command and preview semantics are stable.
   dependent recalculation, no-op history, undo/redo, shared DOM command
   identities, localization, persistence, and a Bun.WebView flow.
 
-- Add a named-range manager with create, edit, delete, scope, and reference
-  inspection.
+### Slice 5I: Named Range Manager
 
-After Slice 5H, implement the named-range manager as the remaining Milestone 5
-slice.
+- Create, edit, and delete workbook- and worksheet-scoped names through a
+  session-owned read model and serializable commands.
+- Validate names, scope collisions, target sheets, and bounded A1 references
+  without asking React to parse spreadsheet meaning.
+- Pick a cross-sheet reference from the grid, inspect generated names without
+  mutating them, and navigate to any valid target through the shared command.
+- Rewrite resolving formula, validation, conditional-format, table, and chart
+  consumers when a name changes, and preserve definitions through structural
+  edits and native/XLSX round trips.
+- Share Data-menu and command-finder entry points and cover localized DOM,
+  undo/redo, persistence, and a real-browser flow.
+
 Notes/comments paste remains in Milestone 6 with the durable cell-note model.
 
 ### Exit criteria
@@ -1220,27 +1265,73 @@ Notes/comments paste remains in Milestone 6 with the durable cell-note model.
 
 ## Milestone 6: Links, Notes, Protection, and Auditing
 
-Status: Proposed
+Status: Intentionally Deferred after Slice 6A
 
 Add safe workbook communication and inspection features without prematurely
 committing to a full cloud-collaboration model.
 
-### Hyperlinks
+Slice 6A is complete. The remaining Milestone 6 product scope—local note and
+comment productization, protection enforcement, and formula-auditing UI—is
+intentionally deferred. The sections below retain the intended boundaries and
+the durable foundation already implemented, but they are not active delivery
+work.
+
+### Progress
+
+- [x] Durable hyperlink, legacy-note, threaded-comment, and worksheet/cell
+  protection metadata now survive structural edits, native persistence, and
+  the documented canonical XLSX interchange boundary.
+- [x] Slice 6A productizes hyperlinks through session commands, rendering,
+  authoring, explicit activation, clipboard behavior, and safe app-host effects.
+
+### Slice 6A: Hyperlink Authoring and Safe Activation
 
 - Support URL, email, sheet, cell-range, and named-range links.
 - Keep link target and display text distinct.
 - Make activation an explicit user gesture; editing and selecting the cell must
   remain possible.
 - Define safe URL handling in the app host.
+- Add workbook-owned set/remove mutations and session-owned read models plus
+  serializable create, update, remove, and activate commands. Authoring one
+  active cell is the v1 boundary, and each successful change is one undo/redo
+  operation.
+- Share Insert-menu, `Ctrl`/`Cmd+K`, command-finder, and cell-context entry
+  points. React owns only modal state, transient drafts, focus, and external URL
+  effects.
+- Let renderer and interaction own hyperlink styling, pane-aware hit testing,
+  and activation-versus-selection intent. Internal targets navigate through
+  session; external targets allow only explicit supported protocols before the
+  app opens them.
+- Preserve hyperlinks through ordinary copy/cut/paste while values-, formulas-,
+  validation-, and formatting-only paste omit them. Printed output preserves
+  visible linked text and styling without promising clickable PDF annotations.
+- Cover mutations and history, internal-target resolution, unsafe-protocol
+  rejection, rendering and input intent, native/XLSX round trips, localized DOM
+  behavior, keyboard access, and a Bun.WebView flow.
+- Keep the `HYPERLINK()` formula function, drawing/object hyperlinks, external
+  clipboard HTML metadata, and clickable-PDF annotations outside this slice.
+
+The durable foundation already covers external, worksheet-range, and
+named-range targets with distinct display/tooltip metadata. Structural target
+updates and native/XLSX round trips are tested.
 
 ### Notes and comments
 
 - Add single-author cell notes as durable workbook metadata first.
 - Add note indicators, hover/read models, editing commands, copy/paste, print,
   and XLSX mapping.
-- Keep threaded comments, mentions, assignments, reactions, and live presence
-  as a later collaborative-service track.
+- Keep threaded-comment authoring, assignments, reactions, notifications, and
+  live presence as a later collaborative-service track.
 - Enable Comments in Go To Special when the durable note/comment model exists.
+
+Durable single-author `{ author, text }` note metadata, native persistence,
+structural row/column behavior, and workbook-owned legacy XLSX comments/VML
+interchange are complete. A separate durable threaded-comment model and Office
+2019 person/thread interchange now preserve participants, replies, mentions,
+timestamps, and resolved state without flattening them into notes. Session
+authoring/history, note and thread indicators/read models, copy/paste, print,
+Go To Special, assignments, reactions, notifications, and presence remain in
+the product/collaboration track.
 
 ### Protection
 
@@ -1252,6 +1343,15 @@ committing to a full cloud-collaboration model.
 - Treat protection as edit-safety, not encryption or a security boundary.
 - Add password-based compatibility only if it can be implemented without
   pretending to provide file security.
+
+Workbook-owned worksheet policies, positive operation permissions, cell
+locked/hidden-formula styles, passwordless editable ranges, and compatibility
+verifier metadata now survive native persistence, worksheet duplication,
+structural edits, and canonical XLSX round trips. Generated output passes the
+Microsoft Open XML SDK and LibreOffice resave gates. Identity security
+descriptors remain unsupported, and session command availability plus actual
+warning/enforcement behavior are still pending; the current engine preserves
+the policy without claiming that it blocks edits or secures the file.
 
 ### Formula auditing
 
@@ -1271,9 +1371,18 @@ committing to a full cloud-collaboration model.
 
 ## Milestone 7: Interoperability and Product Hardening
 
-Status: Proposed
+Status: Intentionally Deferred, except for the bounded release gate
 
 Turn the implemented feature set into a dependable product baseline.
+
+This milestone is intentionally deferred. The deliverables below remain the
+intended hardening boundary, but they are not active delivery work.
+
+A bounded release gate now protects the completed everyday foundation without
+reactivating this broader milestone. It covers the full build and test suite,
+package boundaries, production bundle ceilings, a native-format golden file,
+and a real-browser create/open/edit/validate/print/save/reopen workflow. See
+the [Release Hardening Gate](./release-hardening-gate.md).
 
 ### Deliverables
 
@@ -1311,8 +1420,15 @@ Turn the implemented feature set into a dependable product baseline.
 6. Milestone 3: Data Validation, Dropdowns, and Checkboxes
 7. Milestone 4: Sheet Organization and Worksheet Views
 8. Milestone 5: Everyday Editing and Data Cleanup
-9. Milestone 6: Links, Notes, Protection, and Auditing
-10. Milestone 7: Interoperability and Product Hardening
+9. Milestone 6, Slice 6A: Hyperlink Authoring and Safe Activation (remaining
+   Milestone 6 scope intentionally deferred)
+10. Bounded release-hardening gate (complete; broader Milestone 7 intentionally
+    deferred)
+
+Current state as of 2026-08-20: Milestones 0-5, the Foundation Gate, and Slice
+6A are complete. A bounded release gate protects that baseline. The rest of
+Milestone 6 and the broader Milestone 7 backlog are intentionally deferred. No
+subsequent milestone is currently scheduled.
 
 Printing and native files may progress in parallel after their shared durable
 settings model is agreed, but each slice should remain independently shippable.
@@ -1381,8 +1497,15 @@ questions before it is marked complete:
 
 These features are valuable but are not required for the Foundation Gate:
 
+- Remaining Milestone 6 productization after Slice 6A: local note/comment
+  authoring and inspection, protection enforcement, and formula-auditing UI.
+  Their existing durable metadata and interchange foundations remain
+  supported.
+- Milestone 7 interoperability and product hardening.
 - Real-time multi-user editing and presence.
-- Threaded comments, mentions, assignments, and notifications.
+- Threaded-comment authoring UI/services, assignments, reactions,
+  notifications, and presence. Durable thread metadata and XLSX interchange
+  are supported.
 - Cloud storage, sharing permissions, and server-backed version history.
 - Macros, VBA, Apps Script, Office Scripts, and add-in ecosystems.
 - External data connections, Power Query, and linked cloud data types.
@@ -1415,8 +1538,6 @@ workflows. It does not mean the durable models should make them impossible.
   values from the first release?
 - Which protection behaviors are required without an identity/permissions
   service?
-- How much unsupported XLSX content can be preserved opaquely through a
-  round-trip?
 
 ## Reference Links
 

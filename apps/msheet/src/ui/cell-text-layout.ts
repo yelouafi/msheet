@@ -2,7 +2,7 @@ import {
   DEFAULT_CELL_FONT_SIZE,
   getCellDisplayTextAlign,
   normalizeCellFontSize,
-  type CellData,
+  type CellReadView,
   type CellWrapStyle,
 } from "./spreadsheet-ui-session";
 
@@ -26,11 +26,11 @@ export interface CellTextDecorations {
   strikethrough: boolean;
 }
 
-export function getCellTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
+export function getCellTextAlign(cell: CellReadView | undefined): "left" | "center" | "right" {
   return getCellDisplayTextAlign(cell);
 }
 
-export function getCellWrapStyle(cell: CellData | undefined): CellWrapStyle {
+export function getCellWrapStyle(cell: CellReadView | undefined): CellWrapStyle {
   return cell?.format?.wrapStyle ?? "overflow";
 }
 
@@ -42,15 +42,15 @@ export function getCellOverflowWrap(wrapStyle: CellWrapStyle): "normal" | "break
   return wrapStyle === "wrap" ? "break-word" : "normal";
 }
 
-export function getCellVerticalAlign(cell: CellData | undefined): CellVerticalAlign {
+export function getCellVerticalAlign(cell: CellReadView | undefined): CellVerticalAlign {
   return cell?.format?.verticalAlign ?? "middle";
 }
 
-export function getCellFontFamily(cell: CellData | undefined): string {
+export function getCellFontFamily(cell: CellReadView | undefined): string {
   return cell?.format?.fontFamily ?? CELL_FONT_FAMILY;
 }
 
-export function getCellTextSize(cell: CellData | undefined): number {
+export function getCellTextSize(cell: CellReadView | undefined): number {
   return normalizeCellFontSize(cell?.format?.fontSize) ?? CELL_TEXT_SIZE;
 }
 
@@ -58,26 +58,26 @@ export function getCellLineHeightForSize(fontSize: number): number {
   return Math.max(fontSize, Math.round((fontSize * CELL_LINE_HEIGHT) / CELL_TEXT_SIZE));
 }
 
-export function getCellLineHeight(cell: CellData | undefined): number {
+export function getCellLineHeight(cell: CellReadView | undefined): number {
   return getCellLineHeightForSize(getCellTextSize(cell));
 }
 
-export function getCellFontStyle(cell: CellData | undefined): "normal" | "italic" {
+export function getCellFontStyle(cell: CellReadView | undefined): "normal" | "italic" {
   return cell?.format?.italic ? "italic" : "normal";
 }
 
-export function getCellFontWeight(cell: CellData | undefined): 400 | 700 {
+export function getCellFontWeight(cell: CellReadView | undefined): 400 | 700 {
   return cell?.format?.bold ? 700 : 400;
 }
 
-export function getCellTextDecorations(cell: CellData | undefined): CellTextDecorations {
+export function getCellTextDecorations(cell: CellReadView | undefined): CellTextDecorations {
   return {
     underline: !!cell?.format?.underline,
     strikethrough: !!cell?.format?.strikethrough,
   };
 }
 
-export function getCellTextDecorationLine(cell: CellData | undefined): CellTextDecorationLine {
+export function getCellTextDecorationLine(cell: CellReadView | undefined): CellTextDecorationLine {
   const { underline, strikethrough } = getCellTextDecorations(cell);
   if (underline && strikethrough) return "underline line-through";
   if (underline) return "underline";
@@ -85,7 +85,10 @@ export function getCellTextDecorationLine(cell: CellData | undefined): CellTextD
   return "none";
 }
 
-export function getCanvasCellFont(cell: CellData | undefined, forceBold: boolean = false): string {
+export function getCanvasCellFont(
+  cell: CellReadView | undefined,
+  forceBold: boolean = false,
+): string {
   const style = getCellFontStyle(cell);
   const weight = forceBold ? 700 : getCellFontWeight(cell);
   return `${style === "italic" ? "italic " : ""}${weight} ${getCellTextSize(cell)}px ${getCellFontFamily(cell)}`;

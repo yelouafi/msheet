@@ -1,0 +1,70 @@
+[
+  {
+    "implementation": "packages/renderer/src/grid-root-interaction-controller.ts",
+    "implementationSha256": "1535514d8112a2ce548c21151d112eb77ffc2b2c2845be1e7a603ed7e1eeaa1c",
+    "capturedBeforeIncrement": 648,
+    "cases": [
+      {
+        "title": "creates a root interaction system from named controllers and window drags",
+        "line": 93
+      },
+      {
+        "title": "orders named window drag controllers through the renderer registry",
+        "line": 119
+      },
+      {
+        "title": "creates a root scroll controller for viewport scroll updates",
+        "line": 133
+      },
+      {
+        "title": "describes root element listeners in renderer-owned prop order",
+        "line": 148
+      },
+      {
+        "title": "describes root global listeners in renderer-owned attachment order",
+        "line": 175
+      },
+      {
+        "title": "creates the surface-facing controller from the root controller",
+        "line": 210
+      },
+      {
+        "title": "delegates root and window events to header and drag controllers",
+        "line": 253
+      },
+      {
+        "title": "delegates surface events and window pointer events to the surface controller",
+        "line": 370
+      },
+      {
+        "title": "allows a missing interaction system",
+        "line": 424
+      }
+    ],
+    "source": "packages/renderer/src/__tests__/grid-root-interaction-controller.test.ts",
+    "sourceSha256": "28474f85cfe5451c05e979ca3537f66654b46d5e4bb6d4a1bb53100812ab26c7"
+  },
+  {
+    "implementation": "packages/renderer/src/grid-root-interaction-system.ts",
+    "implementationSha256": "49792fcc3116d24f7d0350de144fb43c84fe1cadded37dd3ccf05d9d6e1cbe74",
+    "capturedBeforeIncrement": 648,
+    "cases": []
+  },
+  {
+    "implementation": "packages/renderer/src/grid-surface-interaction-model.ts",
+    "implementationSha256": "b0d11b3b4449c470a0497cabaa43712bdbafe0a4b5b5e35f7ea97c63f6db0268",
+    "capturedBeforeIncrement": 648,
+    "cases": [
+      {
+        "title": "builds surface interaction input from renderer-owned selection",
+        "line": 13
+      },
+      {
+        "title": "composes root interaction system drag lanes",
+        "line": 47
+      }
+    ],
+    "source": "packages/renderer/src/__tests__/grid-surface-interaction-model.test.ts",
+    "sourceSha256": "f494300f4379466bf2bd29036565b1f272cad539394cc557781167c5751fbf8c"
+  }
+]

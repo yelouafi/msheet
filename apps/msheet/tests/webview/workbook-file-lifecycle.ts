@@ -1,0 +1,110 @@
+import {expect} from "bun:test";
+
+/** The same everyday lifecycle runs against development and compiled hosts.
+ * All authored changes go through browser controls; downloads supply the oracle. */
+export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: string) {
+  const wait = async (expression: string, expected = "true") => {
+    const deadline = Date.now() + 5000;
+    let actual = "";
+    do {actual = String(await view.evaluate(expression) ?? ""); if (actual === expected) return; await Bun.sleep(50);} while (Date.now() < deadline);
+    expect(actual).toBe(expected);
+  };
+  const key = async (key: string, shiftKey = false) => {await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: ${JSON.stringify(key)}, ctrlKey: true, shiftKey: ${shiftKey}, bubbles: true, cancelable: true}))`);};
+  const goTo = async (reference: string) => {
+    await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(reference)});
+      input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
+    await wait(`document.activeElement !== document.querySelector('[data-testid="active-cell-label"]') && document.querySelector('[data-testid="active-cell-label"]')?.value === ${JSON.stringify(reference)}`);
+  };
+  const paste = async (text: string) => {await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
+    const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
+    grid.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));})()`);};
+  const inputAt = async (cell: string, value: string) => {await goTo(cell); await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value`, value);};
+  const saved = () => wait(`document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+  const saveCopy = async (count: number) => {
+    await key("s", true); await wait(`String(window.__lifecycleDownloads.length)`, String(count));
+  };
+  const newWorkbook = async () => {
+    await key("n");
+    await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1' && Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo'))?.disabled === true`);
+    await saved();
+  };
+  const openCopy = async (index: number, name: string) => {
+    await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-open-file"]');
+      const data = new DataTransfer(); data.items.add(new File([window.__lifecycleDownloads[${index}].blob], ${JSON.stringify(name)}));
+      input.files = data.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "Region"); await saved();
+  };
+  await view.navigate(origin);
+  await wait(`!!document.querySelector('[data-testid="workbook-new"]')`);
+  await view.evaluate(`(() => {
+    window.__lifecycleDownloads = []; const urls = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = blob => {const url = create(blob); urls.set(url, blob); return url;};
+    HTMLAnchorElement.prototype.click = function() {if (this.download && urls.has(this.href)) {
+      window.__lifecycleDownloads.push({blob: urls.get(this.href), name: this.download}); return;
+    } return click.call(this);};
+  })()`);
+  await paste("Region\tAmount"); await inputAt("B1", "Amount"); await saved();
+  await saveCopy(1); expect(await view.evaluate(`window.__lifecycleDownloads[0].name`)).toBe("Untitled spreadsheet.msheet");
+  await newWorkbook();
+  // The browser shortcut reaches the actual hidden file input.
+  await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-open-file"]'); input.click = () => {window.__lifecyclePicker = true;};})()`);
+  await key("o"); expect(await view.evaluate(`window.__lifecyclePicker`)).toBe(true);
+  await openCopy(0, "Lifecycle.msheet");
+  await goTo("A2");
+  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Data validation').click()`);
+  await wait(`!!document.querySelector('[data-testid="data-validation-values-input"]')`);
+  await view.evaluate(`(() => {const input = document.querySelector('[data-testid="data-validation-values-input"]');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'North\\nSouth'); input.dispatchEvent(new Event('input', {bubbles: true}));
+    const select = document.querySelector('[data-testid="data-validation-invalid-behavior"]'); select.value = 'reject'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Apply').click()`);
+  await wait(`!document.querySelector('[role="dialog"]') && !!document.querySelector('[data-testid="workbook-validation-dropdown"]')`);
+  await view.click('[data-testid="workbook-validation-dropdown"]');
+  await wait(`!!document.querySelector('[role="menuitemradio"]')`);
+  await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(button => button.textContent.trim() === 'South').click()`);
+  await inputAt("A2", "South"); await goTo("B2"); await paste("1250"); await inputAt("B2", "1250");
+  await goTo("A3"); await paste("North\t=B2*2"); await inputAt("B3", "=B2*2"); await saved();
+  await key("p");
+  await wait(`document.querySelector('[data-testid="print-preview"]')?.getAttribute('aria-busy') === 'false'`);
+  expect(await view.evaluate(`document.querySelector('[data-testid="print-preview"]').textContent.includes('South')`)).toBe(true);
+  expect(await view.evaluate(`document.querySelector('[data-testid="print-preview"]').textContent.includes('2500')`)).toBe(true);
+  await view.evaluate(`(() => {const select = document.querySelector('[data-testid="print-orientation"]'); select.value = 'landscape'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await wait(`document.querySelector('[data-testid="print-preview"]')?.getAttribute('aria-busy') === 'false' && document.querySelector('[data-testid="print-orientation"]')?.value === 'landscape'`);
+  await view.evaluate(`window.print = () => {window.__lifecyclePrinted = true;}`);
+  await view.click('[data-testid="print-browser-button"]'); expect(await view.evaluate(`window.__lifecyclePrinted`)).toBe(true);
+  await view.click('button[aria-label="Close print preview"]'); await wait(`!document.querySelector('[data-testid="print-preview"]')`);
+  await saved(); await saveCopy(2);
+  expect(await view.evaluate(`(async () => {const entry = window.__lifecycleDownloads[1], doc = JSON.parse(await entry.blob.text()).document, sheet = doc.sheets[doc.sheetOrder[0]];
+    return JSON.stringify({name: entry.name, orientation: sheet.printSettings.orientation, validation: sheet.dataValidationRules[0].condition.source.values});})()`))
+    .toBe(JSON.stringify({name: "Lifecycle.msheet", orientation: "landscape", validation: ["North", "South"]}));
+  await newWorkbook(); await openCopy(1, "Lifecycle-roundtrip.msheet");
+  await inputAt("B2", "1250"); await inputAt("B3", "=B2*2"); await inputAt("A2", "South");
+  await saveCopy(3);
+  expect(await view.evaluate(`(async () => {const doc = JSON.parse(await window.__lifecycleDownloads[2].blob.text()).document, sheet = doc.sheets[doc.sheetOrder[0]];
+    return JSON.stringify({orientation: sheet.printSettings.orientation, validation: sheet.dataValidationRules[0].condition.source.values});})()`))
+    .toBe(JSON.stringify({orientation: "landscape", validation: ["North", "South"]}));
+  expect(await view.evaluate(`window.__lifecycleDownloads[2].name`)).toBe("Lifecycle-roundtrip.msheet");
+  await newWorkbook(); await saveCopy(4);
+  expect(await view.evaluate(`window.__lifecycleDownloads[3].name`)).toBe("Untitled spreadsheet.msheet");
+  // An already selected file can finish reading after the user starts over.
+  await view.evaluate(`(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function() {
+      if (this.name !== 'Delayed.msheet') return read.call(this);
+      return new Promise(resolve => {window.__releaseLifecycleOpen = async () => {resolve(await read.call(this));};});
+    };
+    const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
+    files.items.add(new File([window.__lifecycleDownloads[2].blob], 'Delayed.msheet'));
+    input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await wait(`typeof window.__releaseLifecycleOpen === 'function'`);
+  await newWorkbook(); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
+  await view.evaluate(`(async () => {await window.__releaseLifecycleOpen(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));})()`);
+  await inputAt("A1", "New workbook edit"); await saved(); await saveCopy(5);
+  expect(await view.evaluate(`window.__lifecycleDownloads[4].name`)).toBe("Untitled spreadsheet.msheet");
+  expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
+  await newWorkbook();
+  await view.navigate(origin); await wait(`!!document.querySelector('[data-testid="workbook-grid"]')`);
+  await saved(); await inputAt("A1", "");
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo')).disabled`)).toBe(true);
+}

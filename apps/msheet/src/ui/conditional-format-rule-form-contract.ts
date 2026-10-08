@@ -3,6 +3,7 @@ import {
   type CellFormat,
   type CellWrapStyle,
   type ConditionalFormatPivotScope,
+  type ConditionalFormatIconSetId,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import {
@@ -16,7 +17,7 @@ type ReferenceInputTarget = ConditionalFormatReferenceTarget;
 
 export interface ConditionalFormatRuleFormValues {
   colorScaleStops: "2" | "3";
-  customColors: string[];
+  customColors: readonly string[];
   dataBarAxisColor: string;
   dataBarColor: string;
   dataBarNegativeColor: string;
@@ -28,6 +29,9 @@ export interface ConditionalFormatRuleFormValues {
   fontSize: number | undefined;
   formulaValue: string;
   horizontalAlign: CellFormat["align"] | undefined;
+  iconSet: ConditionalFormatIconSetId;
+  iconSetReverse: boolean;
+  iconSetShowValue: boolean;
   maxColor: string;
   maxStopType: ColorScaleStopType;
   maxStopValue: string;
@@ -71,6 +75,7 @@ export interface ConditionalFormatRuleFormValidation {
 export interface ConditionalFormatRuleFormDerived {
   needsColorScale: boolean;
   needsDataBar: boolean;
+  needsIconSet: boolean;
   needsDateValue: boolean;
   needsFormulaValue: boolean;
   needsNumericValue: boolean;
@@ -115,6 +120,8 @@ export interface ConditionalFormatRuleFormReferenceEditing {
   registerReferenceInput: (
     target: ReferenceInputTarget,
   ) => (node: HTMLInputElement | null) => void;
+  pickingReferenceTarget: ConditionalFormatReferenceTarget | null;
+  toggleReferencePicking: (target: ReferenceInputTarget) => void;
 }
 
 export interface ConditionalFormatRuleFormActions {
@@ -136,6 +143,9 @@ export interface ConditionalFormatRuleFormActions {
   setFontFamily: (value: string | undefined) => void;
   setFontSize: (value: number | undefined) => void;
   setFormulaValue: (value: string) => void;
+  setIconSet: (value: ConditionalFormatIconSetId) => void;
+  setIconSetReverse: (value: boolean) => void;
+  setIconSetShowValue: (value: boolean) => void;
   setMaxColor: (value: string) => void;
   setMaxStopValue: (value: string) => void;
   setMidColor: (value: string) => void;

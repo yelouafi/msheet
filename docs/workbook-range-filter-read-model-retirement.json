@@ -1,0 +1,37 @@
+{
+  "increment": 822,
+  "removed": [
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  getHeaderModel(resolveDisplayText?: FilterCellDisplayResolver): FilterHeaderModel | null {\n    return buildFilterHeaderModel(\n      this.context.engine.getSheet(this.context.getState().activeSheetId),\n      resolveDisplayText ?? this.createCellDisplayTextResolver(),\n      this.context.engine.getTables(),\n    );\n  }",
+      "sha256": "9bc8cd7fd60a7b47ba2816328550d1f0df8535f4f35fc2266ad5c401c8e152a2"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  getHeaderModel(\n    resolveDisplayText?: FilterCellDisplayResolver,\n  ): FilterHeaderModel | null;",
+      "sha256": "503d2c9ce626af08144c9b894fbebe19fb1de2a052edcf589805bfd82477ba93"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "  buildFilterHeaderModel,\n",
+      "sha256": "1f28dd512cd1a8ad49bfa7e30fcbf58117b8c3209479c605972a6a9e86deba50"
+    },
+    {
+      "file": "packages/session/src/filter-header-model.ts",
+      "source": "\n\nexport function buildFilterHeaderModel(\n  sheet: WorksheetReadView | undefined,\n  resolveDisplayText: FilterCellDisplayResolver,\n  tables: Record<string, SpreadsheetTable> | undefined = undefined,\n): FilterHeaderModel | null {\n  const region = getFilterRegionsForReadView(sheet, tables)[0];\n  return region\n    ? buildFilterHeaderModelForRegion(\n        sheet,\n        region,\n        resolveDisplayText,\n        tables,\n      )\n    : null;\n}",
+      "sha256": "956e725262a93cdacb1a2447b17edd1759a8d2c7dc3ff273bd4d1e4e0f77c698"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"serves worksheet filter header and menu read models\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"Status\");\n    engine.setCellInput(sheetId, 0, 1, \"Amount\");\n    engine.setCellInput(sheetId, 1, 0, \"Open\");\n    engine.setCellInput(sheetId, 1, 1, \"30\");\n    engine.setCellInput(sheetId, 2, 0, \"Closed\");\n    engine.setCellInput(sheetId, 2, 1, \"10\");\n    engine.setCellInput(sheetId, 3, 0, \"Open\");\n    engine.setCellInput(sheetId, 3, 1, \"20\");\n    engine.formatCells(sheetId, [{ row: 1, col: 0 }], { bgColor: \"#34A853\" });\n\n    expect(session.filters.applyRangeFilter(\n      normalizeBounds({\n        start: { row: 0, col: 0 },\n        end: { row: 3, col: 1 },\n      }),\n      { 0: { type: \"equals\", value: \"Open\" } },\n    )).toBe(true);\n\n    const resolveDisplayText = (\n      cell: DeepReadonly<CellData> | undefined,\n    ) => cell?.input ?? \"\";\n    expect(session.filters.getHeaderModel(resolveDisplayText)).toEqual({\n      target: { kind: \"range\", sheetId },\n      bounds: {\n        topLeft: { row: 0, col: 0 },\n        bottomRight: { row: 3, col: 1 },\n      },\n      columns: [\n        { col: 0, headerLabel: \"Status\", filtered: true, sorted: false },\n        { col: 1, headerLabel: \"Amount\", filtered: false, sorted: false },\n      ],\n    });\n    expect(session.filters.getHeaderModel()?.columns.map((column) => ({\n      col: column.col,\n      headerLabel: column.headerLabel,\n    }))).toEqual([\n      { col: 0, headerLabel: \"Status\" },\n      { col: 1, headerLabel: \"Amount\" },\n    ]);\n\n    const statusModel = session.filters.getHeaderMenuModel(0, resolveDisplayText, \"(Blanks)\");\n    expect(statusModel?.target).toEqual({ kind: \"range\", sheetId });\n    expect(statusModel?.activeCriterion).toEqual({ type: \"equals\", value: \"Open\" });\n    expect(statusModel?.columnValueType).toBe(\"text\");\n    expect(statusModel?.options.map((option) => ({\n      label: option.label,\n      count: option.count,\n      criterion: option.criterion,\n    }))).toEqual([\n      { label: \"Closed\", count: 1, criterion: { type: \"equals\", value: \"Closed\" } },\n      { label: \"Open\", count: 2, criterion: { type: \"equals\", value: \"Open\" } },\n    ]);\n    expect(statusModel?.filterColorOptions).toEqual([\n      { key: \"bgColor:#34a853\", target: \"bgColor\", color: \"#34a853\" },\n    ]);\n\n    expect(session.filters.getHeaderMenuModel(1, resolveDisplayText, \"(Blanks)\")?.columnValueType)\n      .toBe(\"number\");\n  });",
+      "sha256": "8b6f3b374c731bccaeb09bc1e03abd2a6dc5022fe65c18f45c205e37882e6ae1"
+    }
+  ],
+  "replacementTests": "packages/session/src/__tests__/workbook-range-filter-read-model-retirement.test.ts",
+  "notes": [
+    "Original Status/Amount Open30 Closed10 Open20 fixture, header labels/flags, text/numeric menu types, option labels/counts/criteria and normalized green color retained.",
+    "Current range headers expose stable region identity default; color enumeration is a separate read model including no-color counts. Blank labels remain app-localized.",
+    "Adds selected flags, read-only publication checks, blank-row enumeration after expansion, and old snapshot stability.",
+    "Removed getHeaderModel and its unused single-region helper after migrating the sole caller. Other menu/header APIs retain callers."
+  ]
+}

@@ -5,6 +5,7 @@ import { tokenize } from "@msheet/formula/tokenizer";
 import { parse } from "./parser";
 import { TokenType, Token } from "@msheet/formula/tokens";
 import { letterToCol } from "@msheet/core/cell-address";
+import type { FormulaFunctionResolutionOptions } from "./function-registry";
 
 export const REF_COLORS = [
   "#4285f4", // blue
@@ -26,16 +27,24 @@ export interface FormulaRef {
   sheet?: string; // sheet name if cross-sheet ref, undefined for same-sheet
 }
 
-interface ResolvedFormulaRef {
+export interface ResolvedFormulaRef {
   cells: CellCoord[];
   sheet?: string;
 }
 
-export interface FormulaRefExtractionOptions extends FormulaDialectOptions {
-  resolveDefinedName?: (name: string) => ResolvedFormulaRef | null | undefined;
+export interface FormulaRefExtractionOptions extends FormulaDialectOptions, FormulaFunctionResolutionOptions {
+  /** Return opposite corners for range tokens instead of enumerating cells.
+   * Suitable for bounds-based highlighting; resolver callbacks own their output. */
+  compactRanges?: boolean;
+  /** Multiple areas produce separate refs with the same span and color. Text
+   * consumers should render each distinct source span once. */
+  resolveDefinedName?: (
+    name: string,
+    qualifier?: string,
+  ) => ResolvedFormulaRef | readonly ResolvedFormulaRef[] | null | undefined;
   resolveStructuredReference?: (
     reference: StructuredReferenceNode,
-  ) => ResolvedFormulaRef | null | undefined;
+  ) => ResolvedFormulaRef | readonly ResolvedFormulaRef[] | null | undefined;
 }
 
 interface RawFormulaRef {
@@ -54,12 +63,15 @@ function parseCellRefToken(value: string): CellCoord {
   };
 }
 
-function cellsForRange(start: CellCoord, end: CellCoord): CellCoord[] {
+function cellsForRange(start: CellCoord, end: CellCoord, compact = false): CellCoord[] {
   const cells: CellCoord[] = [];
   const minRow = Math.min(start.row, end.row);
   const maxRow = Math.max(start.row, end.row);
   const minCol = Math.min(start.col, end.col);
   const maxCol = Math.max(start.col, end.col);
+  if (compact) return minRow === maxRow && minCol === maxCol
+    ? [{row: minRow, col: minCol}]
+    : [{row: minRow, col: minCol}, {row: maxRow, col: maxCol}];
   for (let r = minRow; r <= maxRow; r++) {
     for (let c = minCol; c <= maxCol; c++) {
       cells.push({ row: r, col: c });
@@ -70,23 +82,30 @@ function cellsForRange(start: CellCoord, end: CellCoord): CellCoord[] {
 
 function pushDefinedNameRef(
   name: string,
+  qualifier: string | undefined,
   start: number,
   end: number,
   out: RawFormulaRef[],
   options: FormulaRefExtractionOptions,
   scopedNames: ReadonlySet<string>,
 ): void {
-  if (scopedNames.has(name.trim().toUpperCase())) return;
+  if (!qualifier && scopedNames.has(name.trim().toUpperCase())) return;
 
-  const resolved = options.resolveDefinedName?.(name);
-  if (!resolved || resolved.cells.length === 0) return;
+  const resolved = options.resolveDefinedName?.(name, qualifier);
+  pushResolvedRefs(resolved, start, end, out);
+}
 
-  out.push({
-    start,
-    end,
-    cells: resolved.cells.map((cell) => ({ ...cell })),
-    sheet: resolved.sheet,
-  });
+/** Keep disjoint areas separate: a bounding rectangle would highlight cells
+ * that are not part of the name, and cannot represent multiple worksheets. */
+function pushResolvedRefs(resolved: ResolvedFormulaRef | readonly ResolvedFormulaRef[] | null | undefined,
+  start: number, end: number, out: RawFormulaRef[]): void {
+  if (!resolved) return;
+  const areas: readonly ResolvedFormulaRef[] = Array.isArray(resolved)
+    ? resolved : [resolved as ResolvedFormulaRef];
+  for (const area of areas) {
+    if (area.cells.length === 0) continue;
+    out.push({start, end, cells: area.cells.map(cell => ({...cell})), sheet: area.sheet});
+  }
 }
 
 function pushStructuredReferenceRef(
@@ -95,14 +114,7 @@ function pushStructuredReferenceRef(
   options: FormulaRefExtractionOptions,
 ): void {
   const resolved = options.resolveStructuredReference?.(reference);
-  if (!resolved || resolved.cells.length === 0) return;
-
-  out.push({
-    start: reference.span.start,
-    end: reference.span.end,
-    cells: resolved.cells.map((cell) => ({ ...cell })),
-    sheet: resolved.sheet,
-  });
+  pushResolvedRefs(resolved, reference.span.start, reference.span.end, out);
 }
 
 // --- AST-based extraction (for complete formulas) ---
@@ -129,6 +141,7 @@ function collectRefsFromAST(
         cells: cellsForRange(
           { row: node.start.row, col: node.start.col },
           { row: node.end.row, col: node.end.col },
+          options.compactRanges,
         ),
         sheet: node.start.sheet,
       });
@@ -173,7 +186,15 @@ function collectRefsFromAST(
       }
       break;
     case "name":
-      pushDefinedNameRef(node.name, node.span.start, node.span.end, out, options, scopedNames);
+      pushDefinedNameRef(
+        node.name,
+        node.qualifier,
+        node.span.start,
+        node.span.end,
+        out,
+        options,
+        scopedNames,
+      );
       break;
     case "structuredReference":
       pushStructuredReferenceRef(node, out, options);
@@ -183,6 +204,11 @@ function collectRefsFromAST(
         for (const element of row) {
           collectRefsFromAST(element, out, options, scopedNames);
         }
+      }
+      break;
+    case "union":
+      for (const area of node.areas) {
+        collectRefsFromAST(area, out, options, scopedNames);
       }
       break;
     case "number":
@@ -199,6 +225,7 @@ function collectRefsFromAST(
 function parseStructuredReferenceTokens(
   structuredToken: Token,
   tableToken?: Token,
+  options: FormulaRefExtractionOptions = {},
 ): StructuredReferenceNode | null {
   try {
     const tokens = tableToken
@@ -211,7 +238,7 @@ function parseStructuredReferenceTokens(
         value: "",
         position: structuredToken.position + structuredToken.value.length,
       },
-    ]);
+    ], options);
     return ast.type === "structuredReference" ? ast : null;
   } catch {
     return null;
@@ -248,7 +275,7 @@ function collectRefsFromTokens(
         out.push({
           start: tok.position,
           end: endTok.position + endTok.value.length,
-          cells: cellsForRange(startCoord, endCoord),
+          cells: cellsForRange(startCoord, endCoord, options.compactRanges),
           sheet: sheetName,
         });
         i += 5;
@@ -274,7 +301,7 @@ function collectRefsFromTokens(
         out.push({
           start: tok.position,
           end: endTok.position + endTok.value.length,
-          cells: cellsForRange(startCoord, endCoord),
+          cells: cellsForRange(startCoord, endCoord, options.compactRanges),
         });
         i += 3;
       } else {
@@ -289,13 +316,13 @@ function collectRefsFromTokens(
       tok.type === TokenType.Identifier
       && tokens[i + 1]?.type === TokenType.StructuredReference
     ) {
-      const structuredRef = parseStructuredReferenceTokens(tokens[i + 1], tok);
+      const structuredRef = parseStructuredReferenceTokens(tokens[i + 1], tok, options);
       if (structuredRef) {
         pushStructuredReferenceRef(structuredRef, out, options);
       }
       i += 2;
     } else if (tok.type === TokenType.StructuredReference) {
-      const structuredRef = parseStructuredReferenceTokens(tok);
+      const structuredRef = parseStructuredReferenceTokens(tok, undefined, options);
       if (structuredRef) {
         pushStructuredReferenceRef(structuredRef, out, options);
       }
@@ -307,6 +334,7 @@ function collectRefsFromTokens(
     ) {
       pushDefinedNameRef(
         tok.value,
+        undefined,
         tok.position,
         tok.position + tok.value.length,
         out,
@@ -341,7 +369,7 @@ export function extractFormulaRefs(
     }
 
     try {
-      const ast = parse(tokens);
+      const ast = parse(tokens, options);
       raw = [];
       collectRefsFromAST(ast, raw, options, new Set());
     } catch {
@@ -355,12 +383,17 @@ export function extractFormulaRefs(
 
   raw.sort((a, b) => a.start - b.start);
 
-  return raw.map((r, i) => ({
-    start: r.start,
-    end: r.end,
-    label: formula.slice(r.start, r.end),
-    color: REF_COLORS[i % REF_COLORS.length],
-    cells: r.cells,
-    sheet: r.sheet,
-  }));
+  const colors = new Map<string, string>();
+  return raw.map((r) => {
+    const span = `${r.start}:${r.end}`;
+    if (!colors.has(span)) colors.set(span, REF_COLORS[colors.size % REF_COLORS.length]);
+    return {
+      start: r.start,
+      end: r.end,
+      label: formula.slice(r.start, r.end),
+      color: colors.get(span)!,
+      cells: r.cells,
+      sheet: r.sheet,
+    };
+  });
 }

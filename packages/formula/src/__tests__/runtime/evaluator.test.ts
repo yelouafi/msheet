@@ -352,3 +352,14 @@ describe("evaluator", () => {
     });
   });
 });
+
+it("distinguishes blank defined names from missing names", () => {
+  const context = makeContext();
+  context.resolveDefinedName = name => name === "BLANK" ? null : undefined;
+  expect(evaluate(parse(tokenize("Blank")), context)).toBeNull();
+  expect(evaluate(parse(tokenize("Missing")), context)).toBeInstanceOf(SpreadsheetError);
+  expect(evaluate(parse(tokenize("Missing")), context)).toMatchObject({type: ErrorType.NAME});
+  context.names = {BLANK: null};
+  context.resolveDefinedName = () => numberBackend.fromNumber(99);
+  expect(evaluate(parse(tokenize("Blank")), context)).toBeNull();
+});

@@ -1,3 +1,7 @@
+import { reserveConditionalStatistics } from "./statistics-reservation";
+import type { DeepReadonly } from "@msheet/core/readonly";
+import { getConditionalFormatEvaluationCache } from "./evaluation-cache";
+import { readConditionalFormatCell, withConditionalFormatReadScope } from "./cell-reader";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
@@ -33,9 +37,10 @@ import {
 import {
   getColorScalePatch,
   getDataBarPatch,
+  getIconSetPatch,
 } from "./visual-formats";
 
-function conditionalDuplicateValueKey(cell: CellData | undefined): string | null {
+function conditionalDuplicateValueKey(cell: DeepReadonly<CellData> | undefined): string | null {
   const value = cell?.value ?? null;
   if (value === null) return null;
 
@@ -69,9 +74,10 @@ function getDuplicateValueCounts(
   sheet: Worksheet,
   options: ConditionalFormatEvaluationOptions,
 ): Map<string, number> {
-  const cached = options.cache?.duplicateValueCounts.get(rule);
+  const cached = getConditionalFormatEvaluationCache(options)?.duplicateValueCounts.get(rule);
   if (cached) return cached;
 
+  reserveConditionalStatistics(rule, options);
   const counts = new Map<string, number>();
   const visited = new Set<string>();
 
@@ -83,14 +89,14 @@ function getDuplicateValueCounts(
         if (visited.has(key)) continue;
         visited.add(key);
 
-        const valueKey = conditionalDuplicateValueKey(sheet.cells[key]);
+        const valueKey = conditionalDuplicateValueKey(readConditionalFormatCell(sheet, row, col, options));
         if (valueKey === null) continue;
         counts.set(valueKey, (counts.get(valueKey) ?? 0) + 1);
       }
     }
   }
 
-  options.cache?.duplicateValueCounts.set(rule, counts);
+  getConditionalFormatEvaluationCache(options)?.duplicateValueCounts.set(rule, counts);
   return counts;
 }
 
@@ -101,7 +107,7 @@ function evaluateDuplicateValueCondition(
   coord: CellCoord,
   options: ConditionalFormatEvaluationOptions,
 ): boolean {
-  const valueKey = conditionalDuplicateValueKey(sheet.cells[cellKey(coord.row, coord.col)]);
+  const valueKey = conditionalDuplicateValueKey(readConditionalFormatCell(sheet, coord.row, coord.col, options));
   if (valueKey === null) return false;
 
   const count = getDuplicateValueCounts(rule, sheet, options).get(valueKey) ?? 0;
@@ -114,10 +120,11 @@ function getRankedValueCutoff(
   options: ConditionalFormatEvaluationOptions,
 ): number | null {
   if (rule.condition.type !== "rankedValues") return null;
-  if (options.cache?.rankedValueCutoffs.has(rule)) {
-    return options.cache.rankedValueCutoffs.get(rule) ?? null;
+  if (getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.has(rule)) {
+    return getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.get(rule) ?? null;
   }
 
+  reserveConditionalStatistics(rule, options);
   const values: number[] = [];
   const visited = new Set<string>();
 
@@ -129,14 +136,14 @@ function getRankedValueCutoff(
         if (visited.has(key)) continue;
         visited.add(key);
 
-        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, row, col, options));
         if (numeric !== null) values.push(numeric);
       }
     }
   }
 
   if (values.length === 0) {
-    options.cache?.rankedValueCutoffs.set(rule, null);
+    getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.set(rule, null);
     return null;
   }
 
@@ -149,7 +156,7 @@ function getRankedValueCutoff(
     : (left, right) => left - right);
 
   const cutoff = values[cutoffIndex] ?? null;
-  options.cache?.rankedValueCutoffs.set(rule, cutoff);
+  getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.set(rule, cutoff);
   return cutoff;
 }
 
@@ -161,7 +168,7 @@ function evaluateRankedValueCondition(
 ): boolean {
   if (rule.condition.type !== "rankedValues") return false;
 
-  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, coord.row, coord.col, options));
   if (numeric === null) return false;
 
   const cutoff = getRankedValueCutoff(rule, sheet, options);
@@ -177,10 +184,11 @@ function getAverageValue(
   sheet: Worksheet,
   options: ConditionalFormatEvaluationOptions,
 ): number | null {
-  if (options.cache?.averageValues.has(rule)) {
-    return options.cache.averageValues.get(rule) ?? null;
+  if (getConditionalFormatEvaluationCache(options)?.averageValues.has(rule)) {
+    return getConditionalFormatEvaluationCache(options)?.averageValues.get(rule) ?? null;
   }
 
+  reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   let sum = 0;
   let count = 0;
@@ -193,7 +201,7 @@ function getAverageValue(
         if (visited.has(key)) continue;
         visited.add(key);
 
-        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, row, col, options));
         if (numeric === null) continue;
 
         sum += numeric;
@@ -203,7 +211,7 @@ function getAverageValue(
   }
 
   const average = count > 0 ? sum / count : null;
-  options.cache?.averageValues.set(rule, average);
+  getConditionalFormatEvaluationCache(options)?.averageValues.set(rule, average);
   return average;
 }
 
@@ -214,7 +222,7 @@ function evaluateAverageValueCondition(
   coord: CellCoord,
   options: ConditionalFormatEvaluationOptions,
 ): boolean {
-  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, coord.row, coord.col, options));
   if (numeric === null) return false;
 
   const average = getAverageValue(rule, sheet, options);
@@ -232,7 +240,7 @@ function evaluateAverageValueCondition(
   }
 }
 
-function cellValueToComparableDateSerial(cell: CellData | undefined): number | null {
+function cellValueToComparableDateSerial(cell: DeepReadonly<CellData> | undefined): number | null {
   const numeric = cellValueToComparableNumber(cell);
   return numeric === null ? null : Math.floor(numeric);
 }
@@ -319,7 +327,7 @@ function getRelativeDateRange(
 
 function evaluateDateCondition(
   condition: Extract<ConditionalFormatCondition, { type: "date" }>,
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   rule: ConditionalFormatRule,
   sheet: Worksheet,
   coord: CellCoord,
@@ -380,9 +388,18 @@ export function evaluateConditionalFormatRule(
   coord: CellCoord,
   options: ConditionalFormatEvaluationOptions = {},
 ): boolean {
+  return withConditionalFormatReadScope(options, scoped => evaluateRule(rule, sheet, coord, scoped));
+}
+
+function evaluateRule(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions = {},
+): boolean {
   if (!isCoordInConditionalFormatRule(rule, coord)) return false;
 
-  const cell = sheet.cells[cellKey(coord.row, coord.col)];
+  const cell = readConditionalFormatCell(sheet, coord.row, coord.col, options);
   switch (rule.condition.type) {
     case "cellValue": {
       const numeric = cellValueToComparableNumber(cell);
@@ -456,6 +473,8 @@ export function evaluateConditionalFormatRule(
       return getColorScalePatch(rule, sheet, coord, options) !== undefined;
     case "dataBar":
       return getDataBarPatch(rule, sheet, coord, options) !== undefined;
+    case "iconSet":
+      return getIconSetPatch(rule, sheet, coord, options) !== undefined;
     case "rankedValues":
       return evaluateRankedValueCondition(rule, sheet, coord, options);
     case "averageValues":

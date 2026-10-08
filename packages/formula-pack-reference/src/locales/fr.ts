@@ -3,6 +3,12 @@ import type { FormulaFunctionLocaleBundle } from "@msheet/formula/function-local
 export const FR_REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
   locale: "fr",
   functions: {
+    areas: {
+      displayName: "ZONES",
+      parameters: {
+        reference: "reference",
+      },
+    },
     address: {
       displayName: "ADRESSE",
       parameters: {

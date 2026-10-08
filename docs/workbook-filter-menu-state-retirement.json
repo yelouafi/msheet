@@ -1,0 +1,86 @@
+{
+  "increment": 821,
+  "removed": [
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\nfunction areFilterHeaderMenuSourcesEqual(\n  left: SpreadsheetFilterHeaderMenuSource | null,\n  right: SpreadsheetFilterHeaderMenuSource | null,\n): boolean {\n  if (left === right) return true;\n  if (!left || !right) return false;\n  return left.col === right.col && worksheetFilterTargetsEqual(left.target, right.target);\n}",
+      "sha256": "5c6cf87deab0735916da4778d43a8372a950fe266b29a573c89f857a7e7a66e3"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\nfunction cloneFilterHeaderMenuSource(\n  source: SpreadsheetFilterHeaderMenuSource,\n): SpreadsheetFilterHeaderMenuSource {\n  return {\n    col: source.col,\n    target: { ...source.target },\n  };\n}",
+      "sha256": "f31d95674ba26e52f34142a53298bb585e58db170541fee9dd610784273c547a"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  setActiveHeaderMenuSource(source: SpreadsheetFilterHeaderMenuSource | null): void {\n    const next = source ? cloneFilterHeaderMenuSource(source) : null;\n    if (areFilterHeaderMenuSourcesEqual(this.activeHeaderMenuSource, next)) return;\n\n    this.activeHeaderMenuSource = next;\n    this.context.notify();\n  }",
+      "sha256": "e84338700ec560b84d2c16d41a4139f0f17c27ac50710486708b976ca6d1cfdb"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  getActiveHeaderMenuSource(): SpreadsheetFilterHeaderMenuSource | null {\n    return this.activeHeaderMenuSource\n      ? cloneFilterHeaderMenuSource(this.activeHeaderMenuSource)\n      : null;\n  }",
+      "sha256": "3fb8546e3434e4f6d7d147690efc52b1a92719dcd650f366b47d6023bf910f81"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  clearActiveHeaderMenuSource(): void {\n    this.setActiveHeaderMenuSource(null);\n  }",
+      "sha256": "562833e7646c80d0c22553c0747fa3de4f86dcfd016bbbffa9d7d0b4a3c7e692"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  private activeHeaderMenuSource: SpreadsheetFilterHeaderMenuSource | null = null;",
+      "sha256": "5f2ddc8f070524a87e97334151fbbdb8c770da72538fa7d7dc09f72d6becc5b2"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  setActiveHeaderMenuSource(source: SpreadsheetFilterHeaderMenuSource | null): void;",
+      "sha256": "42858b0fa46f6957aeb9eabfffd6643d1d90c34adfa652339881c62c59ea2241"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  getActiveHeaderMenuSource(): SpreadsheetFilterHeaderMenuSource | null;",
+      "sha256": "56f97dc113c71ea0291f7a83e1f4148e29e609a5891d88110314fed74bd54703"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  clearActiveHeaderMenuSource(): void;",
+      "sha256": "7acb4aa235136b33441fbc3e29064841217154331a51185a6edf6b0560228419"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  notify(): void;",
+      "sha256": "db1cf4bb3c2df6780b56551db6cfa25d1ad6136806c343ec7a6b2d2a2b99b9d1"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\nexport interface SpreadsheetFilterHeaderMenuSource {\n  target: WorksheetFilterTarget;\n  col: number;\n}",
+      "sha256": "6d2561da84b6d224a6a8a5448a8931c348b91d06e522d64fd67ff433c201c6f2"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"tracks the active filter header menu source for renderer derivation\", () => {\n    const sheetId = activeSheetId(session);\n    const source = {\n      target: { kind: \"range\" as const, sheetId },\n      col: 1,\n    };\n    let notifications = 0;\n    const unsubscribe = session.subscribe(() => {\n      notifications += 1;\n    });\n\n    session.filters.setActiveHeaderMenuSource(source);\n\n    expect(session.filters.getActiveHeaderMenuSource()).toEqual(source);\n    expect(notifications).toBe(1);\n\n    const returnedSource = session.filters.getActiveHeaderMenuSource();\n    expect(returnedSource).not.toBeNull();\n    returnedSource!.col = 9;\n    returnedSource!.target = { kind: \"range\", sheetId: \"mutated-sheet\" };\n    expect(session.filters.getActiveHeaderMenuSource()).toEqual(source);\n\n    session.filters.setActiveHeaderMenuSource({\n      target: { kind: \"range\", sheetId },\n      col: 1,\n    });\n    expect(notifications).toBe(1);\n\n    session.filters.clearActiveHeaderMenuSource();\n\n    expect(session.filters.getActiveHeaderMenuSource()).toBeNull();\n    expect(notifications).toBe(2);\n    unsubscribe();\n  });",
+      "sha256": "e849ea6c837d0aee455970f5887551a6371f0cda5afa126d058f6b81a1e00bb7"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "import { worksheetFilterTargetsEqual } from \"@msheet/core/worksheet-filters\";\n",
+      "sha256": "674530c335349b458802b931503254e8a4573ee939b905bde9ec150564a740a8"
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "source": "  SpreadsheetFilterHeaderMenuSource,\n",
+      "sha256": "042025f7be5dd09449a160b11d335dd0974e55069246e5ba1ec2c3011dafe46c"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    const filters = new FilterSessionFacet({\n      engine: this.engine,\n      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),\n      getState: () => this.state,\n      notify: () => this.notify(),\n      setState: (partial) => this.set(partial),\n      withDocumentHistory: (action) => this.withDocumentHistory(action),\n      withDocumentHistoryResult: (action, shouldRecord) =>\n        this.withDocumentHistoryResult(action, shouldRecord),\n    });\n",
+      "sha256": "3edcbb342f97fc5acead0d14469bea7ef48a83984a01d33a38ad245f5cc1e212"
+    }
+  ],
+  "replacementTests": "apps/msheet/src/ui/__tests__/WorkbookWorkspace.tables.dom.test.tsx: keeps filter menu open/close state in the UI without publishing session changes",
+  "notes": [
+    "Legacy session menu source state had only the migrated integration caller. Current React overlay owns open/close state and renderer supplies immutable presentation models.",
+    "Old defensive cloning and session notification counts are obsolete API mechanics. Replacement checks observable open/toggle/switch/cancel/focus behavior and no session notification or snapshot mutation.",
+    "Removed three APIs, source state/type, clone/equality helpers, notify context wiring and unused export/import."
+  ]
+}

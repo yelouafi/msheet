@@ -1,0 +1,543 @@
+{
+  "increment": 986,
+  "kind": "read-only cleanup candidate inventory",
+  "modules": [
+    {
+      "path": "packages/session/src/legacy-data-validation-read-models.ts",
+      "sha256": "bf64c8ccd9e6cf1e7fa38d54c773c18f03afb14ffac28a62352ef5e8506123b5"
+    },
+    {
+      "path": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "sha256": "165c1aaaabccef6de83a198e1ad23d8a1f04922d3c1be87aab41e3d94dade3b6"
+    },
+    {
+      "path": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "sha256": "265333648a33d7824e2b9a73155a50bd833e6c11bfe28f0af6af100d097a11bd"
+    }
+  ],
+  "consumers": [
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableInsertErrorCode",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFieldArea",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableInsertFieldReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableInsertReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetCreatePivotTableCommand",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableInitialFieldPlacement",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableDestinationSheetReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableDestinationInput",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableExistingDestinationInput",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableRangeSourceInput",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetCreatePivotTableResult",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFieldReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableAreaCommandOption",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableAggregationCommandOption",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableSortCommandOption",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableSubtotalCommandOption",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableSubtotalReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableShowItemsWithNoDataReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableDateGroupingPresetId",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableDateGroupingCommandOption",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableDateGroupingReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableNumericGroupingReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableLabelFilterReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableValueFilterMeasureReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableValueFilterReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableRankFilterReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFieldAreaItemReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableManualGroupingSettingsReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableValueCalculationBaseItemReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableValueCalculationBaseFieldReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableValueCalculationReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGrandTotalOption",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGrandTotalsReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableReportLayoutOption",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableReportLayoutReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableItemLabelOption",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableItemLabelsReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableStyleOptionId",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableStylePresetReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableStyleOptionReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableStyleReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFieldListReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableRefreshPolicyReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableManualGroupingReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableShowDetailsReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableSelectionReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableCommand",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableCommandErrorCode",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableCommandResult",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFieldCommand",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFieldCommandErrorCode",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFieldCommandResult",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableAxisFieldReadModel",
+      "consumers": [
+        "packages/renderer/src/pivot-table-overlay-view-model.ts"
+      ]
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFilterMemberReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableFilterReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableAxisItemFilterReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridHeaderRole",
+      "consumers": [
+        "packages/renderer/src/pivot-table-overlay-view-model.ts"
+      ]
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridHeaderReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridCellReadModel",
+      "consumers": [
+        "packages/renderer/src/pivot-table-overlay-view-model.ts"
+      ]
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridMemberExpansionReadModel",
+      "consumers": [
+        "packages/renderer/src/pivot-table-overlay-view-model.ts"
+      ]
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridFilterReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridFilterMenuTarget",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridFilterMenuReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridOverlayReadModel",
+      "consumers": [
+        "packages/renderer/src/pivot-table-overlay-view-model.ts"
+      ]
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableGridOverlayQuery",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-pivot-table-read-models.ts",
+      "name": "SpreadsheetPivotTableSelectionTarget",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetSheetObjectReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotSlicerInsertFieldReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotSlicerInsertReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotTimelineInsertFieldReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotTimelineInsertReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotSlicerMemberReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotSlicerConnectionReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotSlicerConnectionOptionReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotTimelineBucketReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotTimelineLevelOptionReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotTimelineReadModel",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetPivotSlicerReadModel",
+      "consumers": [
+        "packages/renderer/src/sheet-object-overlay-view-model.ts"
+      ]
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetSheetObjectCommandResult",
+      "consumers": []
+    },
+    {
+      "module": "packages/session/src/legacy-sheet-object-read-models.ts",
+      "name": "SpreadsheetSheetObjectCommand",
+      "consumers": [
+        "packages/renderer/src/sheet-object-placement-view-model.ts",
+        "apps/msheet/src/ui/spreadsheet-ui-session.ts"
+      ]
+    },
+    {
+      "module": "packages/session/src/legacy-data-validation-read-models.ts",
+      "name": "SpreadsheetDataValidationFeedbackReadModel",
+      "consumers": []
+    }
+  ],
+  "closure": {
+    "roots": [
+      "SpreadsheetPivotTableAxisFieldReadModel",
+      "SpreadsheetPivotTableGridHeaderRole",
+      "SpreadsheetPivotTableGridCellReadModel",
+      "SpreadsheetPivotTableGridMemberExpansionReadModel",
+      "SpreadsheetPivotTableGridOverlayReadModel",
+      "SpreadsheetPivotSlicerReadModel",
+      "SpreadsheetSheetObjectCommand"
+    ],
+    "retainedClosure": [
+      "SpreadsheetPivotSlicerConnectionOptionReadModel",
+      "SpreadsheetPivotSlicerConnectionReadModel",
+      "SpreadsheetPivotSlicerMemberReadModel",
+      "SpreadsheetPivotSlicerReadModel",
+      "SpreadsheetPivotTableAxisFieldReadModel",
+      "SpreadsheetPivotTableAxisItemFilterReadModel",
+      "SpreadsheetPivotTableFieldArea",
+      "SpreadsheetPivotTableFieldCommand",
+      "SpreadsheetPivotTableFilterMemberReadModel",
+      "SpreadsheetPivotTableGridCellReadModel",
+      "SpreadsheetPivotTableGridFilterReadModel",
+      "SpreadsheetPivotTableGridHeaderReadModel",
+      "SpreadsheetPivotTableGridHeaderRole",
+      "SpreadsheetPivotTableGridMemberExpansionReadModel",
+      "SpreadsheetPivotTableGridOverlayReadModel",
+      "SpreadsheetPivotTableLabelFilterReadModel",
+      "SpreadsheetPivotTableRankFilterReadModel",
+      "SpreadsheetPivotTableSortCommandOption",
+      "SpreadsheetPivotTableValueFilterMeasureReadModel",
+      "SpreadsheetPivotTableValueFilterReadModel",
+      "SpreadsheetPivotTimelineBucketReadModel",
+      "SpreadsheetPivotTimelineLevelOptionReadModel",
+      "SpreadsheetPivotTimelineReadModel",
+      "SpreadsheetSheetObjectCommand"
+    ],
+    "unreachable": [
+      "SpreadsheetCreatePivotTableCommand",
+      "SpreadsheetCreatePivotTableResult",
+      "SpreadsheetDataValidationFeedbackReadModel",
+      "SpreadsheetPivotSlicerInsertFieldReadModel",
+      "SpreadsheetPivotSlicerInsertReadModel",
+      "SpreadsheetPivotTableAggregationCommandOption",
+      "SpreadsheetPivotTableAreaCommandOption",
+      "SpreadsheetPivotTableCommand",
+      "SpreadsheetPivotTableCommandErrorCode",
+      "SpreadsheetPivotTableCommandResult",
+      "SpreadsheetPivotTableDateGroupingCommandOption",
+      "SpreadsheetPivotTableDateGroupingPresetId",
+      "SpreadsheetPivotTableDateGroupingReadModel",
+      "SpreadsheetPivotTableDestinationInput",
+      "SpreadsheetPivotTableDestinationSheetReadModel",
+      "SpreadsheetPivotTableExistingDestinationInput",
+      "SpreadsheetPivotTableFieldAreaItemReadModel",
+      "SpreadsheetPivotTableFieldCommandErrorCode",
+      "SpreadsheetPivotTableFieldCommandResult",
+      "SpreadsheetPivotTableFieldListReadModel",
+      "SpreadsheetPivotTableFieldReadModel",
+      "SpreadsheetPivotTableFilterReadModel",
+      "SpreadsheetPivotTableGrandTotalOption",
+      "SpreadsheetPivotTableGrandTotalsReadModel",
+      "SpreadsheetPivotTableGridFilterMenuReadModel",
+      "SpreadsheetPivotTableGridFilterMenuTarget",
+      "SpreadsheetPivotTableGridOverlayQuery",
+      "SpreadsheetPivotTableInitialFieldPlacement",
+      "SpreadsheetPivotTableInsertErrorCode",
+      "SpreadsheetPivotTableInsertFieldReadModel",
+      "SpreadsheetPivotTableInsertReadModel",
+      "SpreadsheetPivotTableItemLabelOption",
+      "SpreadsheetPivotTableItemLabelsReadModel",
+      "SpreadsheetPivotTableManualGroupingReadModel",
+      "SpreadsheetPivotTableManualGroupingSettingsReadModel",
+      "SpreadsheetPivotTableNumericGroupingReadModel",
+      "SpreadsheetPivotTableRangeSourceInput",
+      "SpreadsheetPivotTableRefreshPolicyReadModel",
+      "SpreadsheetPivotTableReportLayoutOption",
+      "SpreadsheetPivotTableReportLayoutReadModel",
+      "SpreadsheetPivotTableSelectionReadModel",
+      "SpreadsheetPivotTableSelectionTarget",
+      "SpreadsheetPivotTableShowDetailsReadModel",
+      "SpreadsheetPivotTableShowItemsWithNoDataReadModel",
+      "SpreadsheetPivotTableStyleOptionId",
+      "SpreadsheetPivotTableStyleOptionReadModel",
+      "SpreadsheetPivotTableStylePresetReadModel",
+      "SpreadsheetPivotTableStyleReadModel",
+      "SpreadsheetPivotTableSubtotalCommandOption",
+      "SpreadsheetPivotTableSubtotalReadModel",
+      "SpreadsheetPivotTableValueCalculationBaseFieldReadModel",
+      "SpreadsheetPivotTableValueCalculationBaseItemReadModel",
+      "SpreadsheetPivotTableValueCalculationReadModel",
+      "SpreadsheetPivotTimelineInsertFieldReadModel",
+      "SpreadsheetPivotTimelineInsertReadModel",
+      "SpreadsheetSheetObjectCommandResult",
+      "SpreadsheetSheetObjectReadModel"
+    ],
+    "caveat": "Read-only textual declaration dependency inventory; review exports and consumer intent before removal."
+  },
+  "scope": "TS/TSX files under packages and apps, excluding node_modules, dist and .tmp. Root session barrel excluded as a consumer. Name references in declaration text define the transitive closure.",
+  "limitations": [
+    "Public exports and consumer intent require review before removal.",
+    "This inventory is not a claim that the remaining 24 types or their renderer consumers are necessary final architecture.",
+    "No product source was edited during the full-workspace checkpoint."
+  ]
+}

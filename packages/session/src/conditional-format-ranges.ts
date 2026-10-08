@@ -1,3 +1,4 @@
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { normalizeBounds, doBoundsIntersect, type RectBounds } from "@msheet/core/bounds";
 import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
 import type {
@@ -19,7 +20,7 @@ export function formatCellRange(range: Pick<CellRange, "start" | "end">): string
 }
 
 export function formatConditionalFormatRanges(
-  ranges: Array<Pick<CellRange, "start" | "end">>,
+  ranges: readonly Pick<CellRange, "start" | "end">[],
   separator: string,
 ): string {
   return ranges.map(formatCellRange).join(`${separator} `);
@@ -97,8 +98,8 @@ export function normalizeConditionalFormatRanges(
 }
 
 export function conditionalFormatRulesIntersectRanges(
-  rules: ConditionalFormatRule[],
-  ranges: SelectionRange[],
+  rules: readonly DeepReadonly<ConditionalFormatRule>[],
+  ranges: readonly SelectionRange[],
 ): boolean {
   if (rules.length === 0 || ranges.length === 0) return false;
 

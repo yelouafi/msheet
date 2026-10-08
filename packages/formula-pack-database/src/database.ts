@@ -539,6 +539,11 @@ function shiftCellRefsByRowOffset(node: ASTNode, rowOffset: number): ASTNode {
         rows: node.rows.map((row) =>
           row.map((cell) => shiftCellRefsByRowOffset(cell, rowOffset))),
       };
+    case "union":
+      return {
+        ...node,
+        areas: node.areas.map((area) => shiftCellRefsByRowOffset(area, rowOffset)),
+      };
     default:
       return node;
   }

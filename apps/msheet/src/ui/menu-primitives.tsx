@@ -33,8 +33,10 @@ export function MenuSeparator() {
   return <div className="my-1 h-px bg-gray-100" role="separator" />;
 }
 
-export function handleMenuKeyboardNavigation(event: KeyboardEvent<HTMLElement>): void {
-  const items = getFocusableMenuElements(event.currentTarget);
+export function handleMenuKeyboardNavigation(
+  event: KeyboardEvent<HTMLElement>,
+  items = getFocusableMenuElements(event.currentTarget),
+): void {
   if (items.length === 0) return;
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   if (

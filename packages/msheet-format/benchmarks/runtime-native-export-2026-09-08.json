@@ -1,0 +1,55 @@
+{
+  "environment": "macOS arm64, Bun 1.3.12; separate process per row count",
+  "results": [
+    {
+      "rows": 1000,
+      "captureMs": 2.5555420000000026,
+      "warmups": 1,
+      "samples": [
+        {
+          "jsonMs": 1.74595800000003,
+          "synchronousExportMs": 46.96550000000002,
+          "exportMs": 46.969667000000015,
+          "bytes": 358397
+        },
+        {
+          "jsonMs": 1.9142500000000382,
+          "synchronousExportMs": 48.55799999999999,
+          "exportMs": 48.563125000000014,
+          "bytes": 358397
+        },
+        {
+          "jsonMs": 1.8371250000000146,
+          "synchronousExportMs": 49.131958,
+          "exportMs": 49.13745799999998,
+          "bytes": 358397
+        }
+      ]
+    },
+    {
+      "rows": 10000,
+      "captureMs": 30.919416999999953,
+      "warmups": 1,
+      "samples": [
+        {
+          "jsonMs": 23.4543749999998,
+          "synchronousExportMs": 582.231291,
+          "exportMs": 582.2384579999998,
+          "bytes": 3625418
+        },
+        {
+          "jsonMs": 20.2170000000001,
+          "synchronousExportMs": 617.85925,
+          "exportMs": 617.8695000000002,
+          "bytes": 3625418
+        },
+        {
+          "jsonMs": 20.126000000000204,
+          "synchronousExportMs": 594.6092500000004,
+          "exportMs": 594.6163750000005,
+          "bytes": 3625418
+        }
+      ]
+    }
+  ]
+}

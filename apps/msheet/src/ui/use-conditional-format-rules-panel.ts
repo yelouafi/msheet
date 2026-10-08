@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ConditionalFormatRule, SelectionRange } from "./spreadsheet-ui-session";
+import type {
+  ConditionalFormatRuleReadView,
+  SelectionRange,
+} from "./spreadsheet-ui-session";
 import type { ConditionalFormatRuleScope } from "./conditional-format-rules-list";
-import type { ConditionalFormatSelectionModel } from "./use-conditional-format-selection-model";
-import { useUiStrings } from "./ui-i18n";
+import type { ConditionalFormatSelectionModel } from "./conditional-format-panel-contract";
+import {getUiStrings} from "./ui-messages";
+import type {DisplayLanguageSetting} from "./display-language";
 
 interface UseConditionalFormatRulesPanelArgs {
-  allRules: ConditionalFormatRule[];
-  clearAllConditionalFormatRules: () => boolean;
+  displayLanguage?: DisplayLanguageSetting;
+  allRules: readonly ConditionalFormatRuleReadView[];
+  clearAllConditionalFormatRules: () => boolean | Promise<boolean>;
   clearSelectedConditionalFormatRules: () => void;
   onClearAllRulesCleared: () => void;
   rulesIntersectRanges: (
-    rules: ConditionalFormatRule[],
-    ranges: SelectionRange[],
+    rules: readonly ConditionalFormatRuleReadView[],
+    ranges: readonly SelectionRange[],
   ) => boolean;
   selectionStore: ConditionalFormatSelectionModel;
 }
 
 export function useConditionalFormatRulesPanel({
+  displayLanguage,
   allRules,
   clearAllConditionalFormatRules,
   clearSelectedConditionalFormatRules,
@@ -24,7 +30,9 @@ export function useConditionalFormatRulesPanel({
   rulesIntersectRanges,
   selectionStore,
 }: UseConditionalFormatRulesPanelArgs) {
-  const { t } = useUiStrings();
+  const { t } = getUiStrings(displayLanguage);
+  const mounted = useRef(true);
+  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const {
     getCurrentSelectionRanges,
     getRulesMenuAvailability,
@@ -103,7 +111,8 @@ export function useConditionalFormatRulesPanel({
     setRulesMenuOpen(false);
     if (!window.confirm(t("conditionalFormat.clearAllRulesConfirm"))) return;
     const cleared = clearAllConditionalFormatRules();
-    if (cleared) onClearAllRulesCleared();
+    if (typeof cleared === "boolean") {if (cleared) onClearAllRulesCleared();}
+    else void cleared.then(accepted => {if (mounted.current && accepted) onClearAllRulesCleared();}, () => {});
   };
 
   const handleRuleScopeChange = (nextScope: ConditionalFormatRuleScope) => {

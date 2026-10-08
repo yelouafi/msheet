@@ -9,6 +9,8 @@ import {
   drawCellDataBar,
   drawCellCheckbox,
   drawCellGrid,
+  drawCellIconSet,
+  drawCellLeadingGrid,
   drawCellText,
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
@@ -165,6 +167,10 @@ export function paintSheetCanvasCellBackgroundsContext(
 
   if (showGridlines) {
     for (const cell of cells) {
+      // Clearing a cell also clears the portion of its centered top/left
+      // gridlines that lies inside the cell. Restore only that erased portion
+      // so cached neighboring backgrounds remain untouched.
+      drawCellLeadingGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
       drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
     }
   }
@@ -185,6 +191,7 @@ export function paintSheetCanvasForegroundContext(
 
   for (const cell of cells) {
     drawCellDataBar(ctx, cell, scrollLeft, scrollTop);
+    drawCellIconSet(ctx, cell, scrollLeft, scrollTop);
   }
 
   for (const cell of cells) {

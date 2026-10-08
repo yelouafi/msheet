@@ -31,13 +31,13 @@ export function getFunctionDisplayName(
 export function getFunctionParseNames(
   functionId: string,
   options: FormulaFunctionResolutionOptions = {},
-): string[] {
+): readonly string[] {
   return resolveFormulaFunctionRegistry(options).getFunctionParseNames(functionId);
 }
 
 export function getFunctionLocaleParameterIds(
   functionId: string,
   options: FormulaFunctionResolutionOptions = {},
-): string[] {
+): readonly string[] {
   return resolveFormulaFunctionRegistry(options).getFunctionLocaleParameterIds(functionId);
 }

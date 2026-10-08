@@ -1,0 +1,330 @@
+import {prepareResolvedRowHeights} from "./prepare-resolved-row-heights";
+import type {WorkbookRowHeightResolver} from "./row-height-resolver";
+import {WorksheetCopyOriginStore} from "./internal/worksheet-copy-origins";
+import {type NumericBackend} from "@msheet/core/numeric";
+import type {WorkbookCommandEffects} from "./model/command-effects";
+import type {WorkbookPreparationScheduler} from "./preparation-scheduler";
+import {prepareAuthoredCommandBackground} from "./prepare-authored-command-background";
+import {CellShiftAvailability, type WorkbookCellShiftQuery} from "./cell-shift-availability";
+import {preparePivotRefreshBackground} from "./prepare-pivot-refresh-background";
+import type { WorkbookStructuralChange } from "./model/structural-change";
+import type { CommitOrigin } from "./internal/version-store";
+import { resolveCalculationLimits, type CalculationLimits } from "./model/calculation-limits";
+import { createWorkbookSnapshot, type WorkbookSnapshot } from "./create-workbook-snapshot";
+import type { WorkbookCommand } from "./commands";
+import { createEmptyWorkbook } from "./model/create-workbook";
+import type { WorkbookState } from "./model/workbook";
+import { CommandCoordinator, type CommandOutcome, type Preparation, type BackgroundPreparation } from "./internal/command-coordinator";
+import type { Commit, ReversibleChange, Version, CommandIdentity } from "./internal/version-store";
+import {ownCommandRejection, type CommandRejection} from "./command-rejection";
+import { prepareWorkbookCommand } from "./prepare-command";
+import type { PivotComputationExecutor } from "@msheet/pivot";
+import { createFormulaEnvironment, sameFormulaEnvironment, readEnvironmentNumeric, bindFormulaEnvironmentNumeric } from "./formula-environment";
+import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
+import { prepareWorkbookImport } from "./prepare-workbook-import";
+import { prepareWorkbookDocument } from "./prepare-workbook-document";
+import {ownData, type Immutable} from "./internal/owned-data";
+import type { WorkbookCommandFeedback } from "./command-feedback";
+import {prepareFormulaEnvironment} from "./prepare-formula-environment";
+import {createWorkbookFormulaEnvironment, resolveCapturedFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
+
+type FormulaEnvironment = ReturnType<typeof createFormulaEnvironment>;
+type RuntimeCommand = WorkbookCommand | {readonly kind: "runtime.setFormulaEnvironment"; readonly environment: object}
+  | {readonly kind: "runtime.refreshRowHeights"; readonly request: object}
+  | {readonly kind: "runtime.restoreMeasured"; readonly request: object};
+type RuntimePreparation = Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>
+  | BackgroundPreparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>;
+
+export type WorkbookRuntimeOptions = NonNullable<Parameters<typeof createEmptyWorkbook>[0]> & {
+  readonly calculationLimits?: Partial<CalculationLimits>;
+  /** Trusted arithmetic service, captured per runtime and never persisted. */
+  readonly numericBackend?: NumericBackend;
+  readonly formulaFunctionPacks?: readonly FormulaFunctionPack[];
+  /** Captured host metadata takes precedence over raw formulaFunctionPacks. */
+  readonly capturedFormulaFunctionPacks?: WorkbookFormulaFunctionPacks;
+  /** Trusted host execution policy. It receives captured data, never workbook
+   * state or publication authority. Omission runs Pivot calculations inline. */
+  readonly pivotComputationExecutor?: PivotComputationExecutor;
+  readonly preparationScheduler?: WorkbookPreparationScheduler;
+};
+export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "numericBackend" | "calculationLimits" | "formulaFunctionPacks" | "capturedFormulaFunctionPacks" | "pivotComputationExecutor" | "preparationScheduler">;
+interface PreparedRuntime {
+  readonly state: Immutable<WorkbookState>;
+  readonly limits: CalculationLimits;
+  readonly registry: ReturnType<typeof createFormulaEnvironment>;
+}
+export interface WorkbookCommandSubmission {
+  readonly identity: CommandIdentity;
+  readonly result: Promise<WorkbookCommandOutcome>;
+  /** Cancel this queued or pending command only. False after settlement. */
+  cancel(): boolean;
+}
+export interface WorkbookCommit {
+  readonly rowHeightRefresh?: true;
+  readonly historyRefresh?: ReversibleChange;
+  readonly origin: CommitOrigin;
+  readonly structure: readonly WorkbookStructuralChange[];
+  readonly duplicateRemovals?: WorkbookCommandFeedback["duplicateRemovals"];
+  readonly before: WorkbookSnapshot;
+  readonly after: WorkbookSnapshot;
+  readonly history: ReversibleChange;
+}
+export type WorkbookCommandOutcome = WorkbookCommandFeedback & (
+  | {readonly status: "committed"; readonly commit: WorkbookCommit}
+  | {readonly status: "unchanged"; readonly snapshot: WorkbookSnapshot}
+  | CommandRejection);
+
+/** Development runtime. Not yet exported from the package: feature and adapter
+ * parity are required before consumers migrate. There is no legacy kernel. */
+export class WorkbookRuntime {
+  #disposed = false;
+  readonly #restorationRequests = new WeakMap<object, {change: ReversibleChange; direction: "undo" | "redo"}>();
+  readonly #rowHeightRefreshRequests = new WeakSet<object>();
+  readonly #refreshRevisionBases = new WeakMap<Version<WorkbookState>, number>();
+  #rowHeightResolver: WorkbookRowHeightResolver | undefined;
+  readonly #numeric: NumericBackend;
+  readonly #copyOrigins: WorksheetCopyOriginStore;
+  readonly #cellShiftAvailability: CellShiftAvailability;
+  readonly #coordinator: CommandCoordinator<WorkbookState, RuntimeCommand, WorkbookCommandFeedback, WorkbookCommandEffects>;
+  readonly #limits: CalculationLimits;
+  // Environment ownership follows immutable state identity through history.
+  // Host functions stay outside document data; snapshots capture their own view.
+  readonly #environments = new WeakMap<Immutable<WorkbookState>, FormulaEnvironment>();
+  readonly #environmentCommands = new WeakMap<object, FormulaEnvironment>();
+  readonly #snapshots = new WeakMap<Version<WorkbookState>, WorkbookSnapshot>();
+  readonly #commits = new WeakMap<Commit<WorkbookState, WorkbookCommandEffects>, WorkbookCommit>();
+  readonly #listeners = new WeakMap<(commit: WorkbookCommit) => void, (commit: Commit<WorkbookState, WorkbookCommandEffects>) => void>();
+
+  constructor(options: WorkbookRuntimeOptions, onListenerError: (error: unknown) => void, prepared?: PreparedRuntime) {
+    const { numericBackend, formulaFunctionPacks, capturedFormulaFunctionPacks, calculationLimits, pivotComputationExecutor, preparationScheduler, ...documentOptions } = options;
+    if (preparationScheduler !== undefined && typeof preparationScheduler !== "function") throw new TypeError("Expected a workbook preparation scheduler.");
+    const limits = prepared?.limits ?? resolveCalculationLimits(calculationLimits);
+    this.#limits = limits;
+    const registry = prepared?.registry ?? createWorkbookFormulaEnvironment({formulaFunctionPacks, capturedFormulaFunctionPacks, numericBackend});
+    this.#numeric = readEnvironmentNumeric(registry);
+    const initial = ownData(prepared?.state ?? createEmptyWorkbook(documentOptions));
+    this.#environments.set(initial, registry);
+    this.#copyOrigins = new WorksheetCopyOriginStore(initial);
+    const prepare = (base: Version<WorkbookState>, command: Immutable<RuntimeCommand>): RuntimePreparation => {
+      const current = this.#environment(base.state);
+      if (command?.kind === "runtime.restoreMeasured") {
+        const request = command.request && this.#restorationRequests.get(command.request);
+        if (!request) return {status: "rejected", code: "invalidRestoration", message: "History restoration requires a trusted host request."};
+        const target = this.#coordinator.prepareRestoration(base, request.change, request.direction);
+        if (!target.ok) return {status: "rejected", code: target.reason, message: "History does not apply to the current workbook version."};
+        const result = {status: "prepared" as const, state: target.target, restoration: target.handle};
+        const resolver = this.#rowHeightResolver;
+        return !resolver ? result : this.#resolveRowHeights(result, base, null, resolver,
+          latest => prepare(latest, command), target.target);
+      }
+      if (command?.kind === "runtime.refreshRowHeights") {
+        if (!command.request || !this.#rowHeightRefreshRequests.has(command.request))
+          return {status: "rejected", code: "invalidRowHeightRefresh", message: "Row measurement refresh requires a trusted host request."};
+        const resolver = this.#rowHeightResolver;
+        return !resolver ? {status: "unchanged"} : this.#resolveRowHeights(
+          {status: "prepared", state: base.state, effects: {structure: [], rowHeightRefresh: true}},
+          base, null, resolver, latest => prepare(latest, command));
+      }
+
+      if (command?.kind === "runtime.setFormulaEnvironment") {
+        const next = command.environment && this.#environmentCommands.get(command.environment);
+        if (!next) return {status: "rejected", code: "invalidFormulaEnvironment", message: "Formula environments require trusted host configuration."};
+        if (sameFormulaEnvironment(current, next)) return {status: "unchanged"};
+        const result = this.#retainEnvironment(prepareFormulaEnvironment(base.state, next, limits, pivotComputationExecutor, preparationScheduler), next, base.state);
+        const resolver = this.#rowHeightResolver;
+        return !resolver ? result : this.#resolveRowHeights(result, base, null, resolver, latest => prepare(latest, command));
+      }
+      const refreshBase = this.#refreshRevisionBases.get(base);
+      if (refreshBase !== undefined) command = rebaseRefreshRevision(command, refreshBase, base.revision);
+      const result = !pivotComputationExecutor && !preparationScheduler ? prepareWorkbookCommand(base, command, current, limits, undefined, undefined, this.#copyOrigins.read(base.state))
+        : command?.kind === "pivot.refresh" ? preparePivotRefreshBackground(base, command, current, limits, pivotComputationExecutor, preparationScheduler)
+        : prepareAuthoredCommandBackground(base, command, current, limits, pivotComputationExecutor, preparationScheduler, this.#copyOrigins.read(base.state));
+      const retained = this.#retainEnvironment(result, current, base.state);
+      const resolver = this.#rowHeightResolver;
+      return !resolver ? retained : this.#resolveRowHeights(retained, base, command, resolver, next => prepare(next, command));
+    };
+    this.#coordinator = new CommandCoordinator(initial, prepare, onListenerError);
+    this.#cellShiftAvailability = new CellShiftAvailability(() => this.#coordinator.read(), (base, command) =>
+      prepareAuthoredCommandBackground(base, command, this.#environment(base.state), limits, pivotComputationExecutor, preparationScheduler));
+    this.#coordinator.subscribe(commit => {
+      if (commit.effects?.rowHeightRefresh)
+        this.#refreshRevisionBases.set(commit.after, this.#refreshRevisionBases.get(commit.before) ?? commit.before.revision);
+      this.#cellShiftAvailability.invalidate();
+    });
+  }
+
+  static fromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+    const limits = resolveCalculationLimits(options.calculationLimits);
+    const registry = createWorkbookFormulaEnvironment(options);
+    const prepared = prepareWorkbookDocument(input, registry, limits);
+    if (prepared.status === "rejected") return prepared;
+    if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
+    return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+  }
+
+  static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+    const limits = resolveCalculationLimits(options.calculationLimits);
+    const registry = createWorkbookFormulaEnvironment(options);
+    const prepared = prepareWorkbookImport(input, registry, limits);
+    if (prepared.status === "rejected") return prepared;
+    if (prepared.status !== "prepared") throw new Error("Document import did not produce a complete state.");
+    return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+  }
+
+  /** Internal development inspection; excluded from the eventual public facade. */
+  read() { return this.#coordinator.read(); }
+  snapshot() { return this.#snapshot(this.#coordinator.read()); }
+  pendingCommandCount(): number { return this.#coordinator.pendingCommandCount(); }
+  subscribePendingCommands(listener: (count: number) => void): () => void { return this.#coordinator.subscribePendingCommands(listener); }
+  cancelPendingCommands(): boolean { return this.#coordinator.cancelPendingCommands(); }
+  checkCellShift(query: WorkbookCellShiftQuery) { return this.#cellShiftAvailability.check(query); }
+  dispose(): void { this.#disposed = true; this.#rowHeightResolver = undefined; this.#cellShiftAvailability.dispose(); this.#coordinator.dispose(); }
+  /** A host lease changes future preparations only; stale cleanup cannot detach
+   * a newer grid's resolver. The service never receives publication authority. */
+  attachRowHeightResolver(resolver: WorkbookRowHeightResolver): () => void {
+    if (this.#disposed) throw new Error("Workbook runtime is disposed.");
+    if (typeof resolver !== "function") throw new TypeError("Expected a row height resolver.");
+    const installed: WorkbookRowHeightResolver = input => resolver(input);
+    this.#rowHeightResolver = installed;
+    return () => {if (this.#rowHeightResolver === installed) this.#rowHeightResolver = undefined;};
+  }
+  /** Re-measure the current workbook without an authored command. The ticket
+   * cancels this refresh only; stale work is prepared against the latest base. */
+  refreshRowHeights(): WorkbookCommandSubmission {
+    const request = ownData({}); this.#rowHeightRefreshRequests.add(request);
+    const submission = this.#coordinator.submit({kind: "runtime.refreshRowHeights", request});
+    return Object.freeze({identity: submission.identity, result: submission.result.then(result => this.#outcome(result)), cancel: submission.cancel});
+  }
+  composeHistory(steps: readonly {readonly change: ReversibleChange; readonly direction: "undo" | "redo"}[]): ReversibleChange | null {
+    return this.#coordinator.composeHistory(steps);
+  }
+  /** Trusted host operation. Function implementations are captured outside the
+   * data-command surface; installation is queued and produces exact history. */
+  setFormulaFunctionPacks(packs: readonly FormulaFunctionPack[] | WorkbookFormulaFunctionPacks): Promise<WorkbookCommandOutcome> {
+    const registry = bindFormulaEnvironmentNumeric(Array.isArray(packs) ? createFormulaEnvironment(packs)
+      : resolveCapturedFormulaFunctionPacks(packs as WorkbookFormulaFunctionPacks), this.#numeric);
+    const environment = ownData({});
+    this.#environmentCommands.set(environment, registry);
+    return this.#coordinator.execute({kind: "runtime.setFormulaEnvironment", environment}).then(result => this.#outcome(result));
+  }
+  submit(command: WorkbookCommand): WorkbookCommandSubmission {
+    const submission = this.#coordinator.submit(command);
+    return Object.freeze({identity: submission.identity, result: submission.result.then(result => this.#outcome(result)), cancel: submission.cancel});
+  }
+  execute(command: WorkbookCommand): Promise<WorkbookCommandOutcome> {
+    return this.#coordinator.execute(command).then(result => this.#outcome(result));
+  }
+  restore(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome> {
+    if (direction !== "undo" && direction !== "redo") {
+      return Promise.resolve(Object.freeze({status: "rejected", code: "invalidHistoryDirection", message: "Expected undo or redo."}));
+    }
+    return this.#coordinator.restore(change, direction).then(result => this.#outcome(result));
+  }
+  /** Session restoration may refresh derived geometry before one publication.
+   * Plain restore remains exact for callers holding original capabilities. */
+  restoreWithRowHeightRefresh(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome> {
+    if (!this.#rowHeightResolver || direction !== "undo" && direction !== "redo") return this.restore(change, direction);
+    const request = ownData({}); this.#restorationRequests.set(request, {change, direction});
+    return this.#coordinator.execute({kind: "runtime.restoreMeasured", request}).then(result => this.#outcome(result));
+  }
+  subscribe(listener: (commit: WorkbookCommit) => void) {
+    let wrapped = this.#listeners.get(listener);
+    if (!wrapped) {
+      wrapped = commit => listener(this.#commit(commit));
+      this.#listeners.set(listener, wrapped);
+    }
+    return this.#coordinator.subscribe(wrapped);
+  }
+
+  #snapshot(version: Version<WorkbookState>, committed = true): WorkbookSnapshot {
+    let snapshot = this.#snapshots.get(version);
+    if (!snapshot) {
+      snapshot = createWorkbookSnapshot(version, this.#limits, this.#environment(version.state), this.#copyOrigins.read(version.state), committed);
+      this.#snapshots.set(version, snapshot);
+    }
+    return snapshot;
+  }
+  #environment(state: Immutable<WorkbookState>): FormulaEnvironment {
+    const registry = this.#environments.get(state);
+    if (!registry) throw new Error("Workbook version has no formula environment.");
+    return registry;
+  }
+  #retainEnvironment(result: Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>, registry: FormulaEnvironment, baseState: Immutable<WorkbookState>): Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>;
+  #retainEnvironment(result: RuntimePreparation, registry: FormulaEnvironment, baseState: Immutable<WorkbookState>): RuntimePreparation;
+  #retainEnvironment(result: RuntimePreparation, registry: FormulaEnvironment, baseState: Immutable<WorkbookState>): RuntimePreparation {
+    if (result.status === "prepared") {
+      const state = ownData(result.state);
+      const previous = this.#environments.get(state);
+      if (previous && previous !== registry) throw new Error("Cannot replace the formula environment of a retained workbook state.");
+      this.#environments.set(state, registry);
+      this.#copyOrigins.retain(baseState, state);
+      return {...result, state};
+    }
+    if (result.status !== "pending") return result;
+    return {...result, result: result.result.then(next => this.#retainEnvironment(next, registry, baseState)),
+      ...(result.reprepare ? {reprepare: (base: Version<WorkbookState>): RuntimePreparation => {
+        if (this.#environment(base.state) !== registry)
+          return {status: "rejected", code: "stale", message: "Formula functions changed while this command was calculating."};
+        return this.#retainEnvironment(result.reprepare!(base), registry, base.state);
+      }} : {}),
+    };
+  }
+  #resolveRowHeights(result: RuntimePreparation, base: Version<WorkbookState>, command: Immutable<WorkbookCommand> | null,
+    resolver: WorkbookRowHeightResolver, reprepare: (base: Version<WorkbookState>) => RuntimePreparation, provenanceState: Immutable<WorkbookState> = base.state): RuntimePreparation {
+    if (result.status !== "prepared" && result.status !== "pending") return result;
+    const cancellation = createRowMeasurementCancellation();
+    const canceledOutcome = {status: "rejected" as const, code: "canceled", message: "Row measurement canceled."};
+    const resolve = async (prepared: Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects> | null) => {
+      if (cancellation.isCanceled() || prepared === null) return canceledOutcome;
+      if (prepared.status !== "prepared") return prepared;
+      const state = ownData(prepared.state);
+      const candidate = this.#snapshot(Object.freeze({state, revision: base.revision}), false);
+      const measured = await Promise.race([resolver({before: this.#snapshot(base), candidate, command,
+        structure: prepared.effects?.structure ?? [], automaticRows: (prepared.restoration ? provenanceState : state).automaticRows ?? [], isCanceled: cancellation.isCanceled}), cancellation.promise]);
+      if (cancellation.isCanceled()) return canceledOutcome;
+      if (measured === null) throw new TypeError("Expected a row measurement result.");
+      const resolved = prepareResolvedRowHeights(state, measured, this.#limits);
+      if (prepared.effects?.rowHeightRefresh && resolved.state === base.state) return {status: "unchanged" as const};
+      return this.#retainEnvironment({...prepared, state: resolved.state}, this.#environment(state), provenanceState);
+    };
+    return {status: "pending", ...(result.status === "prepared" && result.effects?.rowHeightRefresh ? {maintenance: true as const} : {}), result: Promise.race([result.status === "pending" ? result.result : Promise.resolve(result), cancellation.promise]).then(resolve),
+      cancel: () => {cancellation.cancel(); if (result.status === "pending") result.cancel();},
+      reprepare, restartOnPublication: result.status === "pending" ? result.restartOnPublication : () => true};
+  }
+  #commit(commit: Commit<WorkbookState, WorkbookCommandEffects>): WorkbookCommit {
+    let result = this.#commits.get(commit);
+    if (!result) {
+      result = Object.freeze({before: this.#snapshot(commit.before), after: this.#snapshot(commit.after), history: commit.history, origin: commit.origin, ...(commit.historyRefresh ? {historyRefresh: commit.historyRefresh} : {}), ...(commit.effects?.rowHeightRefresh ? {rowHeightRefresh: true as const} : {}), structure: commit.effects?.structure ?? Object.freeze([]), ...(commit.effects?.duplicateRemovals ? {duplicateRemovals: commit.effects.duplicateRemovals} : {})});
+      this.#commits.set(commit, result);
+    }
+    return result;
+  }
+  #outcome(outcome: CommandOutcome<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>): WorkbookCommandOutcome {
+    const feedback = outcome.feedback ?? {};
+    if (outcome.status === "rejected") return Object.freeze({...ownCommandRejection(outcome), ...feedback});
+    return outcome.status === "committed"
+      ? Object.freeze({status: "committed", commit: this.#commit(outcome.commit), ...feedback})
+      : Object.freeze({status: "unchanged", snapshot: this.#snapshot(outcome.version), ...feedback});
+  }
+}
+
+// Keep a retained host cancellation probe outside any workbook lexical scope.
+function createRowMeasurementCancellation() {
+  let canceled = false, finish!: (value: null) => void;
+  const promise = new Promise<null>(resolve => {finish = resolve;});
+  return {promise, isCanceled: () => canceled, cancel: () => {canceled = true; finish(null);}};
+}
+
+// Measurements change geometry only. Optimistic cell edits captured at any
+// version of the same uninterrupted refresh sequence remain valid. Restores
+// and authored commands end that sequence, retaining ordinary stale guards.
+function rebaseRefreshRevision(command: Immutable<WorkbookCommand>, first: number, revision: number): Immutable<WorkbookCommand> {
+  if (command.kind === "workbook.batch") return ownData({...command, commands: command.commands.map(next => rebaseCellRefreshRevision(next, first, revision))});
+  return rebaseCellRefreshRevision(command, first, revision);
+}
+function rebaseCellRefreshRevision(command: Immutable<Exclude<WorkbookCommand, {kind: "workbook.batch"}>>, first: number, revision: number): Immutable<Exclude<WorkbookCommand, {kind: "workbook.batch"}>> {
+  if ((command.kind === "cells.write" || command.kind === "cells.edit" || command.kind === "cells.editMany")
+    && Number.isSafeInteger(command.expectedRevision) && command.expectedRevision! >= first && command.expectedRevision! < revision)
+    return ownData({...command, expectedRevision: revision});
+  return command;
+}

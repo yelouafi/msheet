@@ -1,0 +1,25 @@
+{
+  "capturedBeforeIncrement": 654,
+  "source": "packages/renderer/src/__tests__/grid-surface-table-selection-controller.test.ts",
+  "sourceSha256": "0075319fcdbf09a17203efcb325b30550948686459ed2cb4e2ec2fe41544069a",
+  "implementation": "packages/renderer/src/grid-surface-table-selection-controller.ts",
+  "implementationSha256": "2421e7f5050bdbddd3948000e2f11ace8bdf393d8722eb156045e5e94d725323",
+  "cases": [
+    {
+      "title": "classifies table selection events outside formula mode",
+      "line": 66
+    },
+    {
+      "title": "updates and clears the table selection cursor",
+      "line": 80
+    },
+    {
+      "title": "selects table ranges from primary pointer down events",
+      "line": 101
+    },
+    {
+      "title": "ignores formula mode, non-primary, secondary mouse, and empty table selection hits",
+      "line": 125
+    }
+  ]
+}

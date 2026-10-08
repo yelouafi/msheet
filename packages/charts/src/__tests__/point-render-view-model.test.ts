@@ -1,0 +1,58 @@
+import { expect, it } from "vitest";
+import { createChartPointRenderViewModel as render, type ChartPointRenderData } from "../index";
+const point = (index: number, numericValue: number | null) => ({index, y: {numericValue}});
+
+it("joins categorical samples by logical index instead of compacted offset", () => {
+  const data: ChartPointRenderData = {chartType: "column", categories: [{index: 0, text: "A"}, {index: 2, text: "C"}],
+    series: [{name: "First", chartType: "column", sourceIndex: 3, color: "#123456", points: [point(2, 30)]},
+      {name: "Second", chartType: "column", points: [point(0, 10), point(2, null)]}]};
+  const before = JSON.stringify(data), model = render({data, fallbackTitle: "Chart"});
+  expect(model.series.map(s => s.values)).toEqual([[null, 30], [10, null]]);
+  expect(model.series[0].color).toBe("#123456");
+  expect(JSON.stringify(data)).toBe(before);
+});
+
+it("preserves independent scatter samples and explicit X coordinates", () => {
+  const model = render({fallbackTitle: "Chart", data: {chartType: "scatter", categories: [{index: 0, text: "A"}, {index: 1, text: "B"}, {index: 2, text: "C"}],
+    series: [{name: "X", chartType: "scatter", points: [{...point(0, 10), x: {numericValue: 5}}, {...point(2, 30), x: {numericValue: 9}}]},
+      {name: "Y", chartType: "scatter", points: [{...point(1, 20), x: {numericValue: 7}}]}]}});
+  expect(model.series.map(s => s.values)).toEqual([[10, 30], [20]]);
+  expect(model.series.map(s => s.pointIndexes)).toEqual([[0, 2], [1]]);
+  expect(model.series.map(s => s.xValues)).toEqual([[5, 9], [7]]);
+});
+
+it("accepts null input and rejects ambiguous category/sample identity", () => {
+  expect(render({data: null, fallbackTitle: "Empty"}).status).toBe("empty");
+  const data: ChartPointRenderData = {chartType: "line", categories: [{index: 0, text: "A"}], series: [{name: "S", chartType: "line", points: [point(0, 1), point(0, 2)]}]};
+  expect(() => render({data, fallbackTitle: "Invalid"})).toThrow("ordered unique");
+  expect(() => render({data: {...data, categories: [...data.categories, ...data.categories]}, fallbackTitle: "Invalid"})).toThrow("unique logical");
+});
+
+it("reads only presentation fields and owns nested readonly styles", () => {
+  const style = Object.freeze({palette: Object.freeze(["#123456"])});
+  const chart = {type: "line" as const, title: "Owned", style,
+    get source(): never {throw new Error("Workbook references must not be read");},
+    get categorySource(): never {throw new Error("Workbook references must not be read");},
+    series: Object.freeze([Object.freeze({sourceIndex: 0,
+      style: Object.freeze({line: Object.freeze({color: "#abcdef"})}),
+      get valuesSource(): never {throw new Error("Workbook references must not be read");},
+    })]),
+  };
+  const data: ChartPointRenderData = {chartType: "line", categories: [{index: 0, text: "A"}],
+    series: [{name: "S", chartType: "line", sourceIndex: 0, points: [point(0, 1)]}]};
+  const model = render({chart, data, fallbackTitle: "Fallback"});
+  expect(model.title).toBe("Owned");
+  expect(model.series[0].color).toBe("#abcdef");
+  expect(render({chart, data: null, fallbackTitle: "Fallback"}).title).toBe("Owned");
+  expect(style.palette).toEqual(["#123456"]);
+});
+
+it("supplies positional labels for categorical samples absent from the label source", () => {
+  const model = render({fallbackTitle: "Chart", data: {chartType: "column",
+    categories: [{index: 0, text: "A"}], series: [
+      {name: "S", chartType: "column", points: [point(0, 10), point(2, 30)]},
+      {name: "T", chartType: "column", points: [point(0, 20), point(2, 40)]},
+    ]}});
+  expect(model.categories).toEqual(["A", "3"]);
+  expect(model.series.map(series => series.values)).toEqual([[10, 30], [20, 40]]);
+});

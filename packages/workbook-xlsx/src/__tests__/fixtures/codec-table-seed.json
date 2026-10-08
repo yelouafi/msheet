@@ -1,0 +1,219 @@
+{
+  "sheets": {
+    "sheet_1": {
+      "id": "sheet_1",
+      "name": "Sheet1",
+      "visibility": "visible",
+      "showGridlines": true,
+      "gridRows": 100,
+      "gridCols": 26,
+      "cells": {
+        "0,0": {
+          "input": "Product",
+          "value": "Product",
+          "source": {
+            "kind": "text"
+          }
+        },
+        "0,1": {
+          "input": "Qty",
+          "value": "Qty",
+          "source": {
+            "kind": "text"
+          }
+        },
+        "0,2": {
+          "input": "Amount",
+          "value": "Amount",
+          "source": {
+            "kind": "text"
+          }
+        },
+        "1,0": {
+          "input": "Tea",
+          "value": "Tea",
+          "source": {
+            "kind": "text"
+          }
+        },
+        "1,1": {
+          "input": "2",
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "source": {
+            "kind": "number",
+            "fractionDigits": 0,
+            "isPercent": false
+          }
+        },
+        "1,2": {
+          "input": "6",
+          "value": {
+            "kind": "number",
+            "value": 6
+          },
+          "source": {
+            "kind": "number",
+            "fractionDigits": 0,
+            "isPercent": false
+          }
+        },
+        "2,0": {
+          "input": "Coffee",
+          "value": "Coffee",
+          "source": {
+            "kind": "text"
+          }
+        },
+        "2,1": {
+          "input": "3",
+          "value": {
+            "kind": "number",
+            "value": 3
+          },
+          "source": {
+            "kind": "number",
+            "fractionDigits": 0,
+            "isPercent": false
+          }
+        },
+        "2,2": {
+          "input": "12",
+          "value": {
+            "kind": "number",
+            "value": 12
+          },
+          "source": {
+            "kind": "number",
+            "fractionDigits": 0,
+            "isPercent": false
+          }
+        },
+        "3,0": {
+          "input": "Total",
+          "value": "Total",
+          "source": {
+            "kind": "text"
+          }
+        },
+        "3,2": {
+          "input": "=SUBTOTAL(109,[Amount])",
+          "value": {
+            "kind": "number",
+            "value": 18
+          },
+          "source": {
+            "kind": "formula"
+          }
+        }
+      },
+      "borderEdges": {},
+      "merges": {},
+      "columnWidths": {},
+      "rowHeights": {},
+      "hiddenColumns": {},
+      "hiddenRows": {},
+      "filteredRows": {},
+      "rowGroups": [],
+      "columnGroups": [],
+      "frozenRows": 0,
+      "frozenColumns": 0,
+      "printSettings": {
+        "orientation": "portrait",
+        "paperSize": {
+          "kind": "preset",
+          "id": "a4"
+        },
+        "margins": {
+          "kind": "preset",
+          "id": "normal"
+        },
+        "scaling": {
+          "kind": "actual"
+        },
+        "printGridlines": false,
+        "printHeadings": false
+      },
+      "filters": {
+        "range": {
+          "start": {
+            "row": 0,
+            "col": 4
+          },
+          "end": {
+            "row": 3,
+            "col": 5
+          }
+        },
+        "criteria": {}
+      },
+      "conditionalFormats": []
+    }
+  },
+  "sheetOrder": [
+    "sheet_1"
+  ],
+  "config": {
+    "rows": 100,
+    "cols": 26
+  },
+  "namedRanges": {},
+  "tables": {
+    "table_1": {
+      "id": "table_1",
+      "name": "SalesData",
+      "sheetId": "sheet_1",
+      "range": {
+        "start": {
+          "row": 0,
+          "col": 0
+        },
+        "end": {
+          "row": 3,
+          "col": 2
+        }
+      },
+      "hasHeaders": true,
+      "style": {
+        "showHeaderRow": true,
+        "showFilterButtons": true,
+        "bandedRows": true,
+        "bandedColumns": false,
+        "firstColumn": false,
+        "lastColumn": false
+      },
+      "columns": [
+        {
+          "id": "column_1",
+          "name": "Product",
+          "index": 0
+        },
+        {
+          "id": "column_2",
+          "name": "Qty",
+          "index": 1
+        },
+        {
+          "id": "column_3",
+          "name": "Amount",
+          "index": 2,
+          "total": {
+            "function": "sum"
+          }
+        }
+      ],
+      "showTotals": true
+    }
+  },
+  "pivotSources": {},
+  "pivotTables": {},
+  "sheetObjects": {},
+  "functionLanguage": "",
+  "dateOrderPreference": "browser",
+  "decimalSeparator": "",
+  "thousandsSeparator": "",
+  "currencySymbol": "",
+  "customColors": []
+}

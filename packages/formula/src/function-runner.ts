@@ -51,6 +51,7 @@ export interface CollectedVectorizedFormulaFunctionState<TCollected> {
 }
 
 export interface LiftFormulaResultsOptions {
+  resources?: EvalContext["resources"];
   propagateErrors?: boolean;
 }
 
@@ -98,14 +99,14 @@ export function createVectorizedFunctionImplementation(
         return liftUnary(
           validatedArgs[0],
           (first, position) => mapCells([first], position),
-          { propagateErrors: options.propagateErrors },
+          { propagateErrors: options.propagateErrors, resources: ctx.resources },
         );
       case 2:
         return liftBinary(
           validatedArgs[0],
           validatedArgs[1],
           (first, second, position) => mapCells([first, second], position),
-          { propagateErrors: options.propagateErrors },
+          { propagateErrors: options.propagateErrors, resources: ctx.resources },
         );
       case 3:
         return liftTernary(
@@ -113,7 +114,7 @@ export function createVectorizedFunctionImplementation(
           validatedArgs[1],
           validatedArgs[2],
           (first, second, third, position) => mapCells([first, second, third], position),
-          { propagateErrors: options.propagateErrors },
+          { propagateErrors: options.propagateErrors, resources: ctx.resources },
         );
       case 4:
         return liftQuaternary(
@@ -125,7 +126,7 @@ export function createVectorizedFunctionImplementation(
             [first, second, third, fourth],
             position,
           ),
-          { propagateErrors: options.propagateErrors },
+          { propagateErrors: options.propagateErrors, resources: ctx.resources },
         );
       case 5:
         return liftQuinary(
@@ -138,7 +139,7 @@ export function createVectorizedFunctionImplementation(
             [first, second, third, fourth, fifth],
             position,
           ),
-          { propagateErrors: options.propagateErrors },
+          { propagateErrors: options.propagateErrors, resources: ctx.resources },
         );
       case 6:
         return liftSenary(
@@ -152,7 +153,7 @@ export function createVectorizedFunctionImplementation(
             [first, second, third, fourth, fifth, sixth],
             position,
           ),
-          { propagateErrors: options.propagateErrors },
+          { propagateErrors: options.propagateErrors, resources: ctx.resources },
         );
       default:
         return new SpreadsheetError(ErrorType.VALUE);
@@ -188,7 +189,7 @@ export function liftFormulaResults(
       if (error) return error;
     }
     return mapCell(scalarValues, position);
-  });
+  }, options.resources);
 }
 
 export function defineVectorizedFormulaFunction<Context extends EvalContext = EvalContext>(
@@ -272,7 +273,7 @@ function resolveVectorizedArguments(
         if (parameter.defaultValue !== undefined) {
           return typeof parameter.defaultValue === "number"
             ? ctx.numeric.fromNumber(parameter.defaultValue)
-            : parameter.defaultValue;
+            : parameter.defaultValue as FormulaResult;
         }
         if (parameter.optional) {
           return null;
@@ -283,7 +284,7 @@ function resolveVectorizedArguments(
     if (parameter.defaultValue !== undefined) {
       return typeof parameter.defaultValue === "number"
         ? ctx.numeric.fromNumber(parameter.defaultValue)
-        : parameter.defaultValue;
+        : parameter.defaultValue as FormulaResult;
     }
     return null;
   });

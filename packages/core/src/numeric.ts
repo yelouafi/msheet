@@ -7,25 +7,25 @@ export type NumericValue = NumberValue;
 
 export interface NumericBackend {
   readonly id: NumericValue["kind"];
-  parseInput(text: string): NumericValue | null;
-  parseFormulaLiteral(text: string): NumericValue | null;
-  parseText(text: string): NumericValue | null;
-  fromNumber(value: number): NumericValue;
-  toApproxNumber(value: NumericValue): number;
-  toCanonicalString(value: NumericValue): string;
-  add(a: NumericValue, b: NumericValue): NumericValue;
-  sub(a: NumericValue, b: NumericValue): NumericValue;
-  mul(a: NumericValue, b: NumericValue): NumericValue;
-  div(a: NumericValue, b: NumericValue): NumericValue;
-  mod(a: NumericValue, b: NumericValue): NumericValue;
-  pow(a: NumericValue, b: NumericValue): NumericValue;
-  abs(value: NumericValue): NumericValue;
-  floor(value: NumericValue): NumericValue;
-  round(value: NumericValue, places: number): NumericValue;
-  compare(a: NumericValue, b: NumericValue): -1 | 0 | 1;
-  equals(a: NumericValue, b: NumericValue): boolean;
-  isZero(value: NumericValue): boolean;
-  isInteger(value: NumericValue): boolean;
+  readonly parseInput: (text: string) => NumericValue | null;
+  readonly parseFormulaLiteral: (text: string) => NumericValue | null;
+  readonly parseText: (text: string) => NumericValue | null;
+  readonly fromNumber: (value: number) => NumericValue;
+  readonly toApproxNumber: (value: NumericValue) => number;
+  readonly toCanonicalString: (value: NumericValue) => string;
+  readonly add: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly sub: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly mul: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly div: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly mod: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly pow: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly abs: (value: NumericValue) => NumericValue;
+  readonly floor: (value: NumericValue) => NumericValue;
+  readonly round: (value: NumericValue, places: number) => NumericValue;
+  readonly compare: (a: NumericValue, b: NumericValue) => -1 | 0 | 1;
+  readonly equals: (a: NumericValue, b: NumericValue) => boolean;
+  readonly isZero: (value: NumericValue) => boolean;
+  readonly isInteger: (value: NumericValue) => boolean;
 }
 
 export interface NumericSeparatorSettings {
@@ -75,16 +75,20 @@ function normalizeExponent(text: string): string {
 }
 
 function resolveAutoNumericSeparators(locale?: string): { decimalSeparator: string; thousandsSeparator: string } {
-  const resolvedLocale = new Intl.NumberFormat(locale).resolvedOptions().locale;
-  const cached = numericSeparatorCache.get(resolvedLocale);
+  // Explicit locale strings are stable cache keys. Resolve the host default on
+  // each omitted-locale call so a changed default is not hidden by this cache.
+  const cacheKey = typeof locale === "string" ? locale : new Intl.NumberFormat(locale).resolvedOptions().locale;
+  const cached = numericSeparatorCache.get(cacheKey);
   if (cached) return cached;
 
-  const parts = new Intl.NumberFormat(resolvedLocale).formatToParts(12345.6);
+  const parts = new Intl.NumberFormat(cacheKey).formatToParts(12345.6);
   const resolved = {
     decimalSeparator: parts.find((part) => part.type === "decimal")?.value ?? ".",
     thousandsSeparator: parts.find((part) => part.type === "group")?.value ?? ",",
   };
-  numericSeparatorCache.set(resolvedLocale, resolved);
+  numericSeparatorCache.set(cacheKey, resolved);
+  // Locale aliases/extensions are caller-controlled; keep the retained set bounded.
+  if (numericSeparatorCache.size > 64) numericSeparatorCache.delete(numericSeparatorCache.keys().next().value!);
   return resolved;
 }
 
@@ -240,7 +244,35 @@ function parseFractionNumberFormat(
   };
 }
 
+/** Protect quoted literals while transforming numeric placeholders. The marker
+ * is absent from the input; restoration can preserve syntax or decode literals. */
+export function protectNumericFormatLiterals(pattern: string) {
+  let marker = "\u0000";
+  while (pattern.includes(marker)) marker += "\u0000";
+  const literals = new Map<string, string>();
+  const protectedPattern = pattern.replace(/"(?:""|[^"])*"/g, raw => {
+    const key = literals.size.toString(2).replace(/0/g, "a").replace(/1/g, "b");
+    literals.set(key, raw);
+    return marker + key + marker;
+  });
+  return {pattern: protectedPattern, restore(text: string, decode = false) {
+    return text.replace(new RegExp(marker + "([ab]+)" + marker, "g"), (_, key: string) => {
+      const literal = literals.get(key)!;
+      return decode ? literal.slice(1, -1).replace(/""/g, '"') : literal;
+    });
+  }};
+}
+
 function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
+  if (pattern.includes('"')) {
+    const literals = protectNumericFormatLiterals(pattern);
+    const format = parseSimpleNumberFormat(literals.pattern);
+    if (format) {
+      format.prefix = literals.restore(format.prefix, true);
+      format.suffix = literals.restore(format.suffix, true);
+    }
+    return format;
+  }
   return (
     parseScientificNumberFormat(pattern)
     ?? parseFractionNumberFormat(pattern)
@@ -512,7 +544,7 @@ function roundHalfAwayFromZero(value: number, places: number): number {
   return sign * shiftBase10(rounded, -places);
 }
 
-export const numberBackend: NumericBackend = {
+export const numberBackend = Object.freeze({
   id: "number",
 
   parseInput(text) {
@@ -592,7 +624,7 @@ export const numberBackend: NumericBackend = {
   isInteger(value) {
     return Number.isInteger(value.value);
   },
-};
+} satisfies NumericBackend);
 
 function getBackend(value: NumericValue): NumericBackend {
   switch (value.kind) {
@@ -701,3 +733,5 @@ export function formatNumericForDisplay(
     : integerPart;
   return `${sign}${format.prefix}${numberPortion}${format.suffix}`;
 }
+
+export { createOwnedNumericBackend } from "./owned-numeric-backend";

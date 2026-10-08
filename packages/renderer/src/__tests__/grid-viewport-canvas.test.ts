@@ -27,6 +27,8 @@ import type {
 import type { PlacedOverlayCanvasCommand } from "../overlay-commands";
 import { createSheetCanvasPaintCaches } from "../sheet-canvas";
 import { NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL } from "../page-layout-view-model";
+import { createWorkbookSession } from "@msheet/session";
+import { createWorkbookGridFrame } from "../workbook-grid-frame";
 
 type CanvasOperation =
   | { type: "beginPath" }
@@ -56,6 +58,44 @@ function createLayout() {
 }
 
 describe("grid viewport canvas renderer", () => {
+  it("paints replacement draft highlights in both independently scrolled split panes", () => {
+    const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+    session.beginEdit("=B2:C3");
+    const {frame} = createWorkbookGridFrame(session.snapshot(),
+      {width: 700, height: 300, scrollLeft: 20, scrollTop: 0}, {
+        splitPane: {activePaneId: "right", preference: {verticalRatio: 0.5}, scrolls: {
+          left: {scrollLeft: 0, scrollTop: 0}, right: {scrollLeft: 20, scrollTop: 0},
+        }},
+      });
+    const ctx = new FakeCanvasContext();
+    paintGridViewportFrameContext({ctx, frameModel: frame, paintCaches: createSheetCanvasPaintCaches()});
+    const locations = new Map<number, number[]>();
+    let translation = {x: 0, y: 0};
+    const stack: typeof translation[] = [];
+    for (const operation of ctx.operations) {
+      if (operation.type === "save") stack.push({...translation});
+      if (operation.type === "restore") translation = stack.pop()!;
+      if (operation.type === "translate") translation = {x: translation.x + operation.x, y: translation.y + operation.y};
+      if (operation.type === "fillRect" && operation.fillStyle === "#4285f4") {
+        const xs = locations.get(translation.x) ?? [];
+        xs.push(operation.x); locations.set(translation.x, xs);
+      }
+    }
+    const panes = frame.renderTransaction.cellPanes;
+    expect(panes).toHaveLength(2);
+    expect(locations.size).toBe(2);
+    const left = locations.get(panes[0].viewportRect.left)!, right = locations.get(panes[1].viewportRect.left)!;
+    expect(left.length).toBeGreaterThan(4);
+    expect(right).toEqual(left.map(x => x - 20));
+    for (const pane of panes) {
+      expect(ctx.operations.some((operation, index) => operation.type === "rect"
+        && operation.x === pane.viewportRect.left && operation.y === pane.viewportRect.top
+        && operation.width === pane.viewportRect.width && operation.height === pane.viewportRect.height
+        && ctx.operations[index + 1]?.type === "clip")).toBe(true);
+    }
+    session.dispose();
+  });
+
   it("creates a viewport canvas element model", () => {
     expect(createGridViewportCanvasElementModel({
       viewport: {
@@ -716,6 +756,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   textAlign: GridCanvasTextAlign = "left";
   textBaseline: GridCanvasTextBaseline = "alphabetic";
 
+  arc(): void {}
+
   beginPath(): void {
     this.operations.push({ type: "beginPath" });
   }
@@ -728,6 +770,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
     this.operations.push({ type: "clip" });
   }
 
+  closePath(): void {}
+
   drawImage(
     _image: unknown,
     x: number,
@@ -737,6 +781,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   ): void {
     this.operations.push({ type: "drawImage", height, width, x, y });
   }
+
+  fill(): void {}
 
   fillRect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "fillRect", fillStyle: this.fillStyle, height, width, x, y });
@@ -753,6 +799,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   }
 
   moveTo(): void {}
+
+  quadraticCurveTo(): void {}
 
   rect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "rect", height, width, x, y });

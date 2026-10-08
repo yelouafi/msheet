@@ -409,7 +409,7 @@ export function liftLookupIndexResult(
 
     const matchIndex = resolveLookupIndex(cells[0] ?? null, vector, search, ctx);
     return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
-  });
+  }, { resources: ctx.resources });
 }
 
 export function compareLookupValues(

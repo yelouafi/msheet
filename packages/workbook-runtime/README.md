@@ -1,0 +1,83 @@
+# Workbook runtime
+
+Development replacement for `@msheet/workbook`. The public command and snapshot
+boundary is available, but this package does **not** yet replace the legacy engine
+end to end. Feature parity, document adapters and consumer migration are ongoing.
+
+`createWorkbookRuntime(options, onListenerError)` creates an empty workbook and
+returns a frozen facade. The error reporter is required: observer failures are
+reported after publication and cannot roll back an installed version.
+
+`loadWorkbookRuntime(document, options, onListenerError)` validates unknown
+format-neutral document data and reconstructs retained results before creating a
+runtime. It returns either `{status: "loaded", runtime}` or a frozen rejection
+without a runtime. Loading options contain host-owned formula packs,
+calculation limits and an optional Pivot executor. The loaded runtime has fresh
+local history and the same public methods as a blank runtime; it never mutates or replaces an existing runtime.
+
+The core read and mutation methods are:
+
+- `snapshot()` returns a retained immutable read of the current version. Repeated
+  calls for that version return the same snapshot. Snapshots expose worksheet and
+  workbook metadata, content reads, and effective formatting. Old snapshots remain
+  valid after edits and history restoration.
+- `execute(command)` captures command data immediately and queues semantic work.
+  Results distinguish committed, unchanged and rejected commands. A committed
+  result carries before/after snapshots and an opaque history handle. An unchanged
+  result carries the existing snapshot. Semantic rejection publishes nothing;
+  unexpected implementation failures reject the promise.
+- `restore(history, direction)` performs exact undo or redo with a handle issued
+  by this workbook. Foreign, copied, stale and invalid-direction requests reject.
+  Restoration publishes a fresh revision without recalculating the saved values.
+  Session owns the history timeline; workbook does not manage a UI undo stack.
+- `subscribe(listener)` delivers committed snapshot pairs and returns an unsubscribe
+  function. Observer-submitted commands run after publication. Subscribing the same
+  function twice retains one subscription; either unsubscribe removes it.
+
+Snapshot `cell`/`cells` read authored and calculated/generated content. `format`/
+`formats` compose authored, table and conditional presentation. Region content
+reads omit absent cells; region format reads include every requested coordinate.
+Regions are inclusive, accept reversed bounds, and must be local to the supplied
+sheet. Invalid sheet/coordinate requests throw `RangeError`; bounded evaluation
+can throw the exported `CalculationLimitError`. Each read has an independent
+budget, and region calls share temporary evaluation caches only within that call.
+
+Explicit `cells.write` commands enforce data validation at the outer command
+boundary. A batch checks each written coordinate once against its final values,
+source lists and rules; intermediate invalid values do not reject a valid final
+candidate. A surviving reject violation rejects the entire command with code
+`dataValidation`. Warn and allow violations commit and return an owned `validation`
+array on the outcome; warn does not pause the engine for UI confirmation. No-op
+writes are checked too. Rule edits and unrelated recalculation do not retroactively
+validate existing input. Feedback includes coordinates, rule ID, behavior and any
+authored message/source error, and is never persisted or replayed by history.
+Formula-defined list sources support single-cell and rectangular reference
+results, including relative and nested names. Scalar, array and noncontiguous
+results report an unresolved source; no name base cell is used as a substitute.
+
+Snapshot `document()` exports an owned format-neutral `WorkbookDocument` for
+future adapters. Cells are sparse logical coordinate records, with authored input
+separate from retained formula/spill results. Manual Pivot source snapshots and
+layouts are retained even when source cells have since changed. Export is bounded
+and excludes storage topology, dependency indexes, history and allocator state.
+This document contract belongs to the replacement package; existing adapters still
+use the legacy contract. This package's export can be loaded through its own
+loading API; file-format conversion remains the adapter's responsibility.
+
+The public entry point does not export the implementation class, raw state,
+storage editors, preparation functions, publication authority or generic mutable
+contexts. Feature participants cannot import the package facade. The source-only
+development class still provides inspection for internal tests.
+
+Construction supports blank workbooks and validated documents. Format adapter
+integration, complete command coverage and app migration must be completed before production
+adoption. The full required gates are tracked in the repository's
+`docs/workbook-runtime-rewrite.md`.
+
+`runtime.submit(command)` returns a frozen ticket with `identity`, `result`, and
+`cancel()`. Cancellation affects that submission only, including before it starts
+or while its current computation is pending. It returns `true` when cancellation
+is accepted and `false` after settlement or publication. A canceled result has
+`status: "rejected"` and `code: "canceled"`; it creates no history entry. The ticket
+continues to cancel the same command after internal re-preparation. To cancel all
+currently pending commands, use `runtime.cancelPendingCommands()`.

@@ -97,6 +97,15 @@ function unwrapMatrix(values: CellValue[][]) {
   return values.map((row) => row.map((cell) => unwrapValue(cell ?? null)));
 }
 
+describe("AREAS multi-area references", () => {
+  it("counts parenthesized nonadjacent reference areas", () => {
+    expect(unwrapValue(evaluateReferenceFormula(
+      "AREAS((A1:B2,D1:D3))",
+      referenceCells,
+    ))).toBe(2);
+  });
+});
+
 const referenceCells = {
   "0,0": "Key",
   "0,1": "Value",

@@ -1,0 +1,49 @@
+{
+  "capturedBeforeIncrement": 657,
+  "modules": [
+    {
+      "implementation": "packages/renderer/src/grid-header-interaction-adapter.ts",
+      "implementationSha256": "3269bd888ce4784d33df8a4a421b7e5fdf56549b9c60a5c85775161cc9fa113f",
+      "source": "packages/renderer/src/__tests__/grid-header-interaction-adapter.test.ts",
+      "sourceSha256": "3e0bffe109b7982cf577de8941f81fdc9e38d0f5eed2c94d7489f92aa3b941c5",
+      "cases": [
+        {
+          "title": "routes mouse down header intents to header actions",
+          "line": 56
+        },
+        {
+          "title": "routes resize, autofit, context menu, and cursor events",
+          "line": 88
+        },
+        {
+          "title": "ignores non-primary mouse down and empty header hits",
+          "line": 162
+        }
+      ]
+    },
+    {
+      "implementation": "packages/renderer/src/grid-surface-interaction-intents.ts",
+      "implementationSha256": "b011365b0e2e06d5cacececfcf9f908a6b2640ecd9535849f3b36e4c3afcdc17",
+      "source": "packages/renderer/src/__tests__/grid-surface-interaction-intents.test.ts",
+      "sourceSha256": "f2a8240d1b6ad2774709cd5e5618e473d145e175939023d4a7864414e75140a2",
+      "cases": [
+        {
+          "title": "resolves body overlay cursor and drag intents from surface hits",
+          "line": 29
+        },
+        {
+          "title": "resolves table selection cursors and pointer intents",
+          "line": 60
+        },
+        {
+          "title": "resolves header cursor and pointer intents",
+          "line": 106
+        },
+        {
+          "title": "resolves body context menu target from surface cell hits",
+          "line": 151
+        }
+      ]
+    }
+  ]
+}

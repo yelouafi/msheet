@@ -8,6 +8,7 @@ import { parse } from "./parser";
 import {
   createArrayValue,
   createReferenceValue,
+  isArrayValue,
   isArrayLikeValue,
   isReferenceValue,
   toArrayLikeResult,
@@ -78,6 +79,7 @@ export function resolveNamedRangeFormulaResult(
   ) => CellValue[][],
 ): FormulaResult | undefined {
   if (!namedRange) return undefined;
+  if (namedRange.referenceError) return new SpreadsheetError(ErrorType.REF);
 
   const sheet = sheets[namedRange.sheetId];
   if (!sheet) return new SpreadsheetError(ErrorType.REF);
@@ -128,7 +130,7 @@ export function resolveArrayLikeResultOperand(
   if (!isError(ref)) return ref;
 
   const value = evaluate(arg, ctx);
-  return isArrayLikeValue(value)
+  return isReferenceValue(value) || isArrayValue(value)
     ? value
     : new SpreadsheetError(ErrorType.VALUE);
 }

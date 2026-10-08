@@ -42,6 +42,8 @@ export interface BorderOverlayKeys {
 }
 
 export interface BorderOverlayState {
+  /** Use the captured layout instead of expanding outline ranges into maps. */
+  visibilityFromLayout?: boolean;
   borderEdges: Record<string, BorderEdge>;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
@@ -134,7 +136,7 @@ export function getVisibleBorderEdges(
 ): Record<string, ResolvedVisibleBorderEdge> {
   const rowCount = Math.max(0, layout.rowBoundaries.length - 1);
   const colCount = Math.max(0, layout.columnBoundaries.length - 1);
-  return getVisibleBorderEdgesForGrid(state, rowCount, colCount);
+  return getVisibleBorderEdgesForGrid(state, rowCount, colCount, state.visibilityFromLayout ? layout : undefined);
 }
 
 export function getVisibleBorderEdgesForGrid(
@@ -146,6 +148,7 @@ export function getVisibleBorderEdgesForGrid(
   }: BorderOverlayState,
   rowCount: number,
   colCount: number,
+  visibilityLayout?: GridLayoutMetrics,
 ): Record<string, ResolvedVisibleBorderEdge> {
   const result: Record<string, ResolvedVisibleBorderEdge> = {};
 
@@ -162,7 +165,10 @@ export function getVisibleBorderEdgesForGrid(
       if (!contribution) continue;
 
       const ownerCell = getOwnerCellForBorderEdge(edge, owner);
-      if (!ownerCell || isCellHidden(ownerCell, hiddenRows, hiddenColumns)) continue;
+      if (!ownerCell || (visibilityLayout
+        ? visibilityLayout.rowBoundaries[ownerCell.row] === visibilityLayout.rowBoundaries[ownerCell.row + 1]
+          || visibilityLayout.columnBoundaries[ownerCell.col] === visibilityLayout.columnBoundaries[ownerCell.col + 1]
+        : isCellHidden(ownerCell, hiddenRows, hiddenColumns))) continue;
 
       const projectedEdge = getProjectedVisibleEdge(
         edge,
@@ -172,6 +178,7 @@ export function getVisibleBorderEdgesForGrid(
         colCount,
         hiddenRows,
         hiddenColumns,
+        visibilityLayout,
       );
       const projectedKey = createBorderEdgeKey(
         projectedEdge.axis,
@@ -203,7 +210,17 @@ function findNextVisibleBoundary(
   index: number,
   hidden: Record<number, boolean>,
   count: number,
+  boundaries?: number[],
 ): number {
+  if (boundaries) {
+    const value = boundaries[index + 1];
+    let low = index + 1, high = count;
+    while (low < high) {
+      const middle = low + Math.ceil((high - low) / 2);
+      if (boundaries[middle] === value) low = middle; else high = middle - 1;
+    }
+    return low;
+  }
   let next = index + 1;
   while (next < count && hidden[next]) {
     next += 1;
@@ -219,12 +236,13 @@ function getProjectedVisibleEdge(
   colCount: number,
   hiddenRows: Record<number, boolean>,
   hiddenColumns: Record<number, boolean>,
+  visibilityLayout?: GridLayoutMetrics,
 ): BorderEdgeRef {
   if (edge.axis === "horizontal") {
     return owner === "start"
       ? {
           axis: "horizontal",
-          line: findNextVisibleBoundary(ownerCell.row, hiddenRows, rowCount),
+          line: findNextVisibleBoundary(ownerCell.row, hiddenRows, rowCount, visibilityLayout?.rowBoundaries),
           offset: ownerCell.col,
         }
       : {
@@ -237,7 +255,7 @@ function getProjectedVisibleEdge(
   return owner === "start"
     ? {
         axis: "vertical",
-        line: findNextVisibleBoundary(ownerCell.col, hiddenColumns, colCount),
+        line: findNextVisibleBoundary(ownerCell.col, hiddenColumns, colCount, visibilityLayout?.columnBoundaries),
         offset: ownerCell.row,
       }
     : {

@@ -1,0 +1,75 @@
+{
+  "clipboard": {
+    "cells": {
+      "0,0": {
+        "input": "1",
+        "calculatedValue": {
+          "kind": "number",
+          "value": 1
+        },
+        "valueText": "1"
+      }
+    },
+    "borderEdges": {},
+    "conditionalFormats": [
+      {
+        "id": "cf-1",
+        "ranges": [
+          {
+            "start": {
+              "row": 0,
+              "col": 0
+            },
+            "end": {
+              "row": 0,
+              "col": 0
+            }
+          }
+        ],
+        "priority": 0,
+        "condition": {
+          "type": "averageValues",
+          "operator": "aboveAverage"
+        },
+        "format": {
+          "bold": true
+        }
+      }
+    ],
+    "columnWidths": {
+      "0": null
+    },
+    "ranges": [
+      {
+        "start": {
+          "row": 0,
+          "col": 0
+        },
+        "end": {
+          "row": 0,
+          "col": 0
+        }
+      }
+    ],
+    "bounds": {
+      "topLeft": {
+        "row": 0,
+        "col": 0
+      },
+      "bottomRight": {
+        "row": 0,
+        "col": 0
+      }
+    },
+    "sourceSheetId": "sheet_1",
+    "sourceSheetName": "Sheet1",
+    "copySource": {
+      "runtimeIdentity": {}
+    },
+    "cutSource": {
+      "runtimeIdentity": {},
+      "runtimeRevision": 4
+    }
+  },
+  "clipboardMode": "cut"
+}

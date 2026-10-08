@@ -1,0 +1,2225 @@
+{
+  "scope": "Direct source import/export syntax and package manifests; value syntax is not proof of runtime reachability after bundling.",
+  "exclusions": "Hidden directories, node_modules, dist and coverage. Test classifications are path-based and include fixtures, not only differential oracles.",
+  "manifests": [
+    {
+      "file": "apps/msheet/package.json",
+      "package": "@msheet/app",
+      "section": "devDependencies",
+      "name": "@msheet/workbook",
+      "version": "1.0.0"
+    },
+    {
+      "file": "packages/interaction/package.json",
+      "package": "@msheet/interaction",
+      "section": "devDependencies",
+      "name": "@msheet/workbook",
+      "version": "1.0.0"
+    },
+    {
+      "file": "packages/msheet-format/package.json",
+      "package": "@msheet/msheet-format",
+      "section": "devDependencies",
+      "name": "@msheet/workbook",
+      "version": "1.0.0"
+    },
+    {
+      "file": "packages/session/package.json",
+      "package": "@msheet/session",
+      "section": "dependencies",
+      "name": "@msheet/workbook",
+      "version": "1.0.0"
+    },
+    {
+      "file": "packages/workbook-runtime/package.json",
+      "package": "@msheet/workbook-runtime",
+      "section": "devDependencies",
+      "name": "@msheet/workbook",
+      "version": "1.0.0"
+    },
+    {
+      "file": "packages/workbook-xlsx/package.json",
+      "package": "@msheet/workbook-xlsx",
+      "section": "devDependencies",
+      "name": "@msheet/workbook",
+      "version": "1.0.0"
+    }
+  ],
+  "imports": [
+    {
+      "file": "apps/msheet/src/ui/__tests__/legacy-workbook-clipboard.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "apps/msheet/src/ui/__tests__/replacement-to-legacy-clipboard.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/delete-cells-roundtrip.test.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/insert-copy-cells-roundtrip.test.ts",
+      "line": 4,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/insert-cut-cells-roundtrip.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "captureWorkbookCellTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "createWorkbookCellTransferWrite",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeFillMetadataPlan",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/legacy-native-cell.test.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/legacy-native-document-contract.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/legacy-native-pivots.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/legacy-native-sheet.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/legacy-native-workbook.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/msheet-adapter.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/native-workbook.test.ts",
+      "line": 11,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/range-move-reference-roundtrip.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "captureWorkbookCellTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "createWorkbookCellTransferWrite",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeFillMetadataPlan",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/range-mutation-roundtrip.test.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "normalizeCellCommentThread",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/rich-workbook.fixture.ts",
+      "line": 1,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-border-owners.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-chart-defaults.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-import.test.ts",
+      "line": 6,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-partial-table-style.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-table-content.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-legacy-validation-defaults.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/runtime-native-numeric-backend.test.ts",
+      "line": 5,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/msheet-format/src/__tests__/structural-reference-roundtrip.test.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/cell-shift-session.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/chart-seeded-metamorphic.test.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/chart-structural-seeded.test.ts",
+      "line": 7,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/clipboard-insert-bundle.test.ts",
+      "line": 12,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/clipboard.test.ts",
+      "line": 4,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/cut-paste-atomic-preconditions.test.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/cut-paste-reference-graph-partial-owner-guards.test.ts",
+      "line": 4,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/cut-paste-reference-graph-rules-history.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/data-validation-session.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/delete-cells-guards.test.ts",
+      "line": 6,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/delete-cells-invariants.test.ts",
+      "line": 1,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "PersistenceAdapter",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/helpers/chart-invariants.ts",
+      "line": 6,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/helpers/cut-paste-reference-graph-invariants.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "DocumentSnapshot",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeMoveBundleResult",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/helpers/delete-cells-invariants.ts",
+      "line": 8,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "DocumentSnapshot",
+          "kind": "type"
+        },
+        {
+          "name": "PersistenceAdapter",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/helpers/insert-copy-cells-invariants.ts",
+      "line": 10,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "DocumentSnapshot",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/helpers/insert-cut-cells-invariants.ts",
+      "line": 12,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "DocumentSnapshot",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/helpers/object-structural-integrity.ts",
+      "line": 5,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/helpers/range-mutation-metamorphic.ts",
+      "line": 11,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/helpers/structural-reference-invariants.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/insert-copy-cells-invariants.test.ts",
+      "line": 4,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "PersistenceAdapter",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/insert-cut-cells-invariants.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/outline-grouping.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/paste-special-session.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "PersistenceAdapter",
+          "kind": "type"
+        },
+        {
+          "name": "PersistedState",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/pivot-chart-session.test.ts",
+      "line": 5,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/pivot-slicer-session.test.ts",
+      "line": 10,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/pivot-table-formula-reference.test.ts",
+      "line": 8,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/pivot-table-session.test.ts",
+      "line": 15,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/pivot-timeline-session.test.ts",
+      "line": 7,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/range-mutation-seeded-metamorphic.test.ts",
+      "line": 7,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/selection-cell-transfer.test.ts",
+      "line": 4,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/sheet-object-chart-session.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/spill-clear-session.test.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "CellWriteResult",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "line": 6,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+      "line": 4,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/subscriber-reporting.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/text-paste.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "getPreparedCellInput",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/__tests__/workbook-toolbar-borders.test.ts",
+      "line": 39,
+      "specifier": "@msheet/workbook",
+      "syntax": "dynamic-import-or-require",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "*",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/cell-data.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "areWorkbookCellsEqual",
+          "kind": "value"
+        },
+        {
+          "name": "cloneWorkbookCell",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/chart-editor-command-types.ts",
+      "line": 5,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/clipboard-actions.ts",
+      "line": 38,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "applyWorkbookCellArithmeticOperation",
+          "kind": "value"
+        },
+        {
+          "name": "buildWorkbookRangeTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "captureWorkbookCellTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "createWorkbookCellTransferWrite",
+          "kind": "value"
+        },
+        {
+          "name": "isWorkbookRangeMoveDestinationWrite",
+          "kind": "value"
+        },
+        {
+          "name": "CellWrite",
+          "kind": "type"
+        },
+        {
+          "name": "CellWriteResult",
+          "kind": "type"
+        },
+        {
+          "name": "PreparedCellInputBatchTask",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeFillMetadataPlan",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeBundleDestinationWrite",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeMoveDestinationWrite",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeMoveBundleResult",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookReferenceMoveError",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/clipboard-session.ts",
+      "line": 20,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "CellWriteResult",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationError",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationWarning",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/clipboard.ts",
+      "line": 9,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "cloneWorkbookRangeTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "cloneWorkbookCellMaterialization",
+          "kind": "value"
+        },
+        {
+          "name": "cloneWorkbookCellTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "isWorkbookRangeMoveDestinationWrite",
+          "kind": "value"
+        },
+        {
+          "name": "isWorkbookRangeTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "WORKBOOK_CELL_TRANSFER_FIELDS",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookCellMaterialization",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookCellTransferPayload",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeTransferPayload",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRuntimeIdentity",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/data-validation-clipboard.ts",
+      "line": 11,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/data-validation-copy.ts",
+      "line": 16,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/data-validation-session.ts",
+      "line": 16,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "DataValidationError",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationBooleanRuleInput",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationCustomFormulaRuleInput",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationListRuleInput",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationNumericRuleInput",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationMessageCode",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationWarning",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "line": 22,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "DataValidationMessageCode",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationWarning",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetDocumentState",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/fill-session.ts",
+      "line": 5,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        },
+        {
+          "name": "DataValidationWarning",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookFillDirection",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookFillResult",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookFillSeriesType",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "line": 8,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/grid-read-session.ts",
+      "line": 22,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetDocumentState",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetSettings",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/history.ts",
+      "line": 1,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "WorkbookHistoryCheckpoint",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "line": 40,
+      "specifier": "@msheet/workbook",
+      "syntax": "export",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "DataValidationMessageCode",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "line": 68,
+      "specifier": "@msheet/workbook",
+      "syntax": "export",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "PersistedState",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        },
+        {
+          "name": "CellWriteResult",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/index.ts",
+      "line": 432,
+      "specifier": "@msheet/workbook",
+      "syntax": "export",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetSettings",
+          "kind": "type"
+        },
+        {
+          "name": "CreateSpreadsheetTableOptions",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetRangeRemoveDuplicatesOptions",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetRangeRemoveDuplicatesResult",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetTableRemoveDuplicatesResult",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetTableSortKey",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetTableSortResult",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetFindErrorCode",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetFindLookIn",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetFindMatch",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetFindNextResult",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetFindOptions",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetFindSearchBy",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetFindStart",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetFindWithin",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetGoToErrorCode",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetGoToNamedRangeTarget",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetGoToReferenceTarget",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetGoToResult",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetGoToSpecialTarget",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetGoToTarget",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetSpecialCellKind",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetSpecialCellOptions",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetSpecialCellValueType",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-axis-field-read-model.ts",
+      "line": 9,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetPivotTable",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-drill-through-session.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "CellWrite",
+          "kind": "type"
+        },
+        {
+          "name": "PivotDrillThroughField",
+          "kind": "type"
+        },
+        {
+          "name": "PivotGeneratedCellMatch",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-filter-read-model.ts",
+      "line": 16,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetPivotTable",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-formula-reference.ts",
+      "line": 14,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-grid-read-model.ts",
+      "line": 9,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "PivotGeneratedCellMatch",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-manual-grouping.ts",
+      "line": 20,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "PivotGeneratedCellMatch",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetPivotTable",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-result-reference.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-selection.ts",
+      "line": 5,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "PivotTableResultState",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "line": 63,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "PivotGeneratedCellMatch",
+          "kind": "type"
+        },
+        {
+          "name": "PivotRefreshError",
+          "kind": "type"
+        },
+        {
+          "name": "PivotTableRefreshResult",
+          "kind": "type"
+        },
+        {
+          "name": "PivotTableResultState",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetSettings",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetPivotTable",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-source-lifecycle.ts",
+      "line": 30,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "PivotTableResultState",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetPivotTable",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "line": 27,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "captureWorkbookCellTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "cloneWorkbookCell",
+          "kind": "value"
+        },
+        {
+          "name": "createWorkbookRangeFillMetadataPlan",
+          "kind": "value"
+        },
+        {
+          "name": "createWorkbookCellTransferWrite",
+          "kind": "value"
+        },
+        {
+          "name": "CellWrite",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeFillCellMapping",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/session-kernel.ts",
+      "line": 1,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "line": 47,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "PivotRefreshError",
+          "kind": "type"
+        },
+        {
+          "name": "PivotSlicerMutationResult",
+          "kind": "type"
+        },
+        {
+          "name": "PivotSlicerMutationTask",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/sheet-session.ts",
+      "line": 10,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetDocumentState",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "line": 13,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "DataValidationMessageCode",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookHistoryCheckpoint",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookMutationEffect",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "line": 23,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "getWorkbookMutationHistoryScope",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "line": 3,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "line": 8,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "WorkbookCellDeleteShift",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookCellInsertShift",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "line": 22,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "CreateSpreadsheetTableOptions",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetGoToErrorCode",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetTableRemoveDuplicatesResult",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetTableSortKey",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetTableSortResult",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/text-paste.ts",
+      "line": 4,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "PREPARED_CELL_INPUT_KIND",
+          "kind": "value"
+        },
+        {
+          "name": "PreparedCellInputBatch",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetSettings",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "line": 31,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "session-consumer",
+      "bindings": [
+        {
+          "name": "getWorkbookRangeMutationEffect",
+          "kind": "value"
+        },
+        {
+          "name": "CellWriteResult",
+          "kind": "type"
+        },
+        {
+          "name": "SpreadsheetSettings",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookMutationEffect",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook/src/__tests__/cell-shifts.test.ts",
+      "line": 11,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "PersistedState",
+          "kind": "type"
+        },
+        {
+          "name": "PersistenceAdapter",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook/src/__tests__/data-validation.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "cloneDataValidationRule",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "normalizeDataValidationRule",
+          "kind": "value"
+        },
+        {
+          "name": "rewriteDataValidationConditionFormulas",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook/src/__tests__/trim-whitespace.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "PersistedState",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-runtime/src/__tests__/calculation-parity.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-runtime/src/__tests__/replace-find-text.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "replaceSpreadsheetFindText",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/external-tests/xlsx-feature-external-interop.test.ts",
+      "line": 14,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/chart-compatibility-matrix.test.ts",
+      "line": 9,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/delete-cells-roundtrip.test.ts",
+      "line": 6,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/fixtures/runtime-adapter-parity.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/insert-copy-cells-roundtrip.test.ts",
+      "line": 4,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/insert-cut-cells-roundtrip.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "captureWorkbookCellTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        },
+        {
+          "name": "createWorkbookCellTransferWrite",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeFillMetadataPlan",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/range-move-reference-roundtrip.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "captureWorkbookCellTransferPayload",
+          "kind": "value"
+        },
+        {
+          "name": "createWorkbookCellTransferWrite",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookRangeFillMetadataPlan",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/range-mutation-roundtrip.test.ts",
+      "line": 6,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "normalizeCellCommentThread",
+          "kind": "value"
+        },
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/runtime-xlsx-import.test.ts",
+      "line": 5,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "createPivotRangeSource",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/runtime-xlsx-loss-parity.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/runtime-xlsx-table-content.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/spreadsheetml-pivot-tables.test.ts",
+      "line": 23,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/structural-chart-reference-roundtrip.test.ts",
+      "line": 7,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/workbook-xlsx-adapter.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/xlsx-bridge-document-contract.test.ts",
+      "line": 2,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "PersistedSpreadsheetPivotTableV6",
+          "kind": "type"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/xlsx-codec.test.ts",
+      "line": 19,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        }
+      ]
+    },
+    {
+      "file": "packages/workbook-xlsx/src/__tests__/xlsx-workbook.test.ts",
+      "line": 13,
+      "specifier": "@msheet/workbook",
+      "syntax": "import",
+      "responsibility": "test-oracle-or-fixture",
+      "bindings": [
+        {
+          "name": "SpreadsheetEngine",
+          "kind": "value"
+        },
+        {
+          "name": "WorkbookDocument",
+          "kind": "type"
+        }
+      ]
+    }
+  ]
+}

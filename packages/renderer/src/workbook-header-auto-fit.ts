@@ -1,0 +1,53 @@
+import {getWorkbookCellTextReadModel, type WorkbookHeaderAutoFitResolver} from "@msheet/session/runtime";
+import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
+import {getCanvasCellFontFamily, getCanvasCellFontStyle, getCanvasCellFontWeight, getCanvasCellLineHeight,
+  getCanvasCellTextSize, getCanvasCellWrapStyle, getCanvasCellIndentLevel} from "./sheet-canvas-cell-style";
+import {SHEET_CELL_PADDING_X, SHEET_CELL_PADDING_Y, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
+import type {WorkbookTextMeasurementViewModel} from "./workbook-row-height-resolver";
+
+export function createWorkbookHeaderAutoFitResolver(host: {
+  measureText(model: WorkbookTextMeasurementViewModel): {width: number; height: number} | null;
+  yieldExecution(): Promise<void>;
+}): WorkbookHeaderAutoFitResolver {
+  return async ({workbook, sheetId, axis, bands, isCanceled}) => {
+    const sheet = workbook.sheet(sheetId), horizontal = axis === "column", sizes = new Map<number, number>();
+    const ranges = bands.map(band => horizontal
+      ? {start: {row: 0, col: band.start}, end: {row: sheet.rows - 1, col: band.end}}
+      : {start: {row: band.start, col: 0}, end: {row: band.end, col: sheet.columns - 1}});
+    let work = 0;
+    for (const entry of workbook.nonBlankCells(sheetId, ranges)) {
+      if (isCanceled()) return [];
+      if (++work % 128 === 0) {await host.yieldExecution(); if (isCanceled()) return [];}
+      const model = getWorkbookCellTextReadModel(workbook, sheetId, entry), bounds = model.bounds;
+      if (model.isCovered || model.hidden || !model.display.text
+        || (horizontal ? bounds.topLeft.col !== bounds.bottomRight.col : bounds.topLeft.row !== bounds.bottomRight.row)) continue;
+      const cell = model.cell, index = horizontal ? entry.col : entry.row;
+      const indent = getCanvasCellIndentLevel(cell) * SHEET_CELL_INDENT_WIDTH, lineHeight = getCanvasCellLineHeight(cell);
+      const wrap = !horizontal && getCanvasCellWrapStyle(cell) === "wrap";
+      let width = 0;
+      if (wrap) for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++)
+        if (!sheet.hiddenColumns[col]) width += sheet.columnWidths[col] ?? DEFAULT_COL_WIDTH;
+      const availableTextWidth = Math.max(0, width - 2 * SHEET_CELL_PADDING_X - indent);
+      const measured = host.measureText({text: model.display.text, availableTextWidth, wrapStyle: wrap ? "wrap" : "overflow",
+        style: {position: "fixed", left: "-99999px", top: "0", visibility: "hidden", pointerEvents: "none", display: "inline-flex",
+          boxSizing: "content-box", width: wrap ? `${availableTextWidth}px` : "max-content", height: "auto", minWidth: "0", minHeight: "0",
+          maxWidth: "none", maxHeight: "none", overflow: "visible", fontFamily: getCanvasCellFontFamily(cell), fontSize: `${getCanvasCellTextSize(cell)}px`,
+          fontWeight: `${getCanvasCellFontWeight(cell)}`, fontStyle: getCanvasCellFontStyle(cell), lineHeight: `${lineHeight}px`,
+          paddingLeft: `${SHEET_CELL_PADDING_X + indent}px`, paddingRight: `${SHEET_CELL_PADDING_X}px`,
+          paddingTop: `${SHEET_CELL_PADDING_Y}px`, paddingBottom: `${SHEET_CELL_PADDING_Y}px`},
+        contentStyle: {width: wrap ? "100%" : "max-content", whiteSpace: wrap ? "pre-wrap" : "pre", overflowWrap: wrap ? "anywhere" : "normal", lineHeight: `${lineHeight}px`}});
+      // Failed host measurement must not replace content dimensions with an empty-cell default.
+      if (measured === null) return [];
+      const size = horizontal ? measured.width : measured.height;
+      if (!Number.isFinite(size) || size < 0 || size > Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid auto-fit text measurement.");
+      sizes.set(index, Math.max(sizes.get(index) ?? (horizontal ? 30 : DEFAULT_ROW_HEIGHT), Math.ceil(size)));
+    }
+    const writes: {index: number; size: number}[] = [];
+    for (const band of bands) for (let index = band.start; index <= band.end; index++) {
+      if (isCanceled()) return [];
+      if (++work % 2048 === 0) {await host.yieldExecution(); if (isCanceled()) return [];}
+      writes.push({index, size: sizes.get(index) ?? (horizontal ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT)});
+    }
+    return writes;
+  };
+}

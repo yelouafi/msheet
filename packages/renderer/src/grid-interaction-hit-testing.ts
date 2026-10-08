@@ -1,7 +1,6 @@
 import type {
   CellCoord,
   SelectionState,
-  SpreadsheetTable,
 } from "@msheet/core/types";
 import type {
   GridLayoutMetrics,
@@ -51,6 +50,7 @@ import type {
   GridFrameSnapshotOverlays,
   GridFrameSnapshotTables,
 } from "./grid-frame-snapshot";
+import type { GridReadTable } from "./grid-read-types";
 
 export type GridInteractionHitKind =
   | "header"
@@ -65,7 +65,7 @@ export type GridInteractionHit =
       cursor: "nwse-resize";
       handleBounds: BoundsCornerHandleModel;
       kind: "table-resize";
-      table: SpreadsheetTable;
+      table: GridReadTable;
     }
   | {
       cursor: "crosshair";
@@ -96,14 +96,14 @@ export interface GridInteractionTableResizeHitConfig {
   enabled?: boolean;
   handleSize?: number;
   preview?: TableResizePreview | null;
-  tables: readonly SpreadsheetTable[];
+  tables: readonly GridReadTable[];
 }
 
 export interface GridInteractionTableSelectionHitConfig {
   activeSheetId: string;
   clickCount?: number;
   enabled?: boolean;
-  tables: readonly SpreadsheetTable[];
+  tables: readonly GridReadTable[];
 }
 
 export interface GridInteractionHitTestInput {

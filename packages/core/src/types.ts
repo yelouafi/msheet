@@ -30,6 +30,14 @@ export interface NamedRange {
   scope?: NamedRangeScope;
   /** Stable semantic owner when this range materializes a generated report. */
   source?: PivotTableResultReference;
+  /** Retains the name after its target was structurally deleted. */
+  referenceError?: "#REF!";
+  /** Canonical formula for a general defined name. Omitted for rectangular ranges. */
+  refersTo?: string;
+  /** Cell against which relative references in `refersTo` were authored. */
+  baseCell?: CellCoord;
+  /** Optional Name Manager annotation. */
+  comment?: string;
 }
 
 export type NamedRangeScope =
@@ -114,7 +122,8 @@ export type ChartType =
   | "area"
   | "pie"
   | "doughnut"
-  | "scatter";
+  | "scatter"
+  | "bubble";
 
 export type ChartSourceOrientation = "columns" | "rows";
 export type ChartAxisGroup = "primary" | "secondary";
@@ -139,6 +148,8 @@ export interface ChartTableDataSource {
 export interface ChartNamedRangeDataSource {
   kind: "namedRange";
   name: string;
+  /** Omit for worksheet-first lookup; set to retain an exact name scope. */
+  scope?: NamedRangeScope;
   orientation: ChartSourceOrientation;
 }
 
@@ -190,6 +201,12 @@ export interface ResolvedChartSeries {
   color?: string;
   label?: ResolvedChartLabel;
   name: string;
+  /** Original logical point positions retained after visibility projection. */
+  pointIndexes?: number[];
+  /** Stable index of the authoring series spec that owns presentation. */
+  presentationIndex?: number;
+  /** Stable semantic identity when a source can dynamically reorder series. */
+  semanticKey?: string;
   sourceIndex?: number;
   valueCells?: CellCoord[];
   values: Array<number | null>;
@@ -199,6 +216,8 @@ export interface ResolvedChartSeries {
 
 export interface ResolvedChartData {
   categories: string[];
+  /** Original logical category positions retained after visibility projection. */
+  categoryIndexes?: number[];
   categoryLabels?: ResolvedChartLabel[];
   mapping?: ResolvedChartDataMapping;
   source: ChartDataSource;
@@ -353,6 +372,8 @@ export interface ChartSeriesSpec {
   color?: string;
   name?: string;
   nameSource?: ChartCellReference;
+  /** Stable semantic identity for source-generated series presentation. */
+  semanticKey?: string;
   sourceIndex?: number;
   style?: ChartSeriesStyle;
   valuesSource?: ChartRangeReference;
@@ -427,7 +448,35 @@ export interface PivotSlicerSheetObject {
   slicer: PivotSlicerSheetObjectSpec;
 }
 
-export type SheetObject = ChartSheetObject | PivotSlicerSheetObject;
+export type SheetImageContentType = "image/png" | "image/jpeg" | "image/gif";
+
+/**
+ * Durable image payload used by embedded worksheet pictures.
+ *
+ * `data` is canonical base64 without a data-URL prefix. Keeping the payload
+ * text based makes native workbook persistence JSON-safe while `contentType`
+ * remains restricted to formats that can be rendered safely by the app.
+ */
+export interface SheetImageSpec {
+  contentType: SheetImageContentType;
+  data: string;
+  description?: string;
+  title?: string;
+}
+
+export interface ImageSheetObject {
+  id: string;
+  kind: "image";
+  name: string;
+  sheetId: string;
+  anchor: SheetObjectAnchor;
+  zIndex: number;
+  /** Keeps generic sheet-object consumers source-compatible with chart reads. */
+  chart?: never;
+  image: SheetImageSpec;
+}
+
+export type SheetObject = ChartSheetObject | PivotSlicerSheetObject | ImageSheetObject;
 
 export type WorksheetFilterValue = string | number | boolean;
 export type WorksheetColorTarget = "bgColor" | "textColor";
@@ -566,7 +615,12 @@ export interface CellFormat {
   indent?: number;
   displayFormat?: string;
   displayFormatSource?: "auto";
+  /** Cells are locked by default; this flag only takes effect while worksheet protection is active. */
+  locked?: boolean;
+  /** Hides the cell formula from formula UI while worksheet protection is active. */
+  hiddenFormula?: boolean;
   dataBar?: CellFormatDataBar;
+  iconSet?: CellFormatIconSet;
 }
 
 export interface CellFormatDataBar {
@@ -575,6 +629,20 @@ export interface CellFormatDataBar {
   axisRatio: number;
   axisColor: string;
   direction: "positive" | "negative";
+  showValue: boolean;
+}
+
+export type ConditionalFormatIconSetId =
+  | "3Arrows"
+  | "3ArrowsGray"
+  | "3TrafficLights1"
+  | "3TrafficLights2";
+
+/** Derived icon presentation attached to an effective cell format. */
+export interface CellFormatIconSet {
+  iconSet: ConditionalFormatIconSetId;
+  /** Zero-based icon index in the set, ordered from lowest to highest. */
+  iconIndex: 0 | 1 | 2;
   showValue: boolean;
 }
 
@@ -649,6 +717,15 @@ export type ConditionalFormatDataBarStop = Exclude<
   ConditionalFormatColorScaleStop,
   { type: "mid" }
 >;
+export type ConditionalFormatIconSetThreshold =
+  | { type: "number"; value: ConditionalFormatNumberOperand; inclusive?: boolean }
+  | { type: "percent"; value: ConditionalFormatNumberOperand; inclusive?: boolean }
+  | { type: "percentile"; value: ConditionalFormatNumberOperand; inclusive?: boolean }
+  | {
+      type: "formula";
+      value: ConditionalFormatFormulaOperand;
+      inclusive?: boolean;
+    };
 
 export type ConditionalFormatCondition =
   | {
@@ -698,6 +775,14 @@ export type ConditionalFormatCondition =
       showValue?: boolean;
     }
   | {
+      type: "iconSet";
+      iconSet: ConditionalFormatIconSetId;
+      /** Low/middle and middle/high cutoffs, in ascending semantic order. */
+      thresholds: [ConditionalFormatIconSetThreshold, ConditionalFormatIconSetThreshold];
+      reverse?: boolean;
+      showValue?: boolean;
+    }
+  | {
       type: "rankedValues";
       direction: ConditionalFormatRankedValueDirection;
       mode: ConditionalFormatRankedValueMode;
@@ -724,6 +809,9 @@ export type ConditionalFormatCondition =
 export interface ConditionalFormatRule {
   id: string;
   ranges: CellRange[];
+  /** Coordinate basis for relative formulas, independent of coverage order.
+   * Legacy rules without this field use the first range's top-left coordinate. */
+  formulaAnchor?: CellCoord;
   priority: number;
   stopIfTrue?: boolean;
   scope?: ConditionalFormatPivotScope;
@@ -758,12 +846,85 @@ export type CellSource =
       kind: "formula";
     };
 
+export type CellHyperlink =
+  | {
+      kind: "external";
+      /** Relationship target such as an https, mailto, or file URI. */
+      target: string;
+      /** Optional location within the external target, such as an HTML anchor. */
+      location?: string;
+      tooltip?: string;
+      /** OOXML display metadata; visible cell content remains owned by input/value. */
+      display?: string;
+    }
+  | {
+      kind: "range";
+      sheetId: string;
+      range: CellRange;
+      tooltip?: string;
+      display?: string;
+    }
+  | {
+      kind: "namedRange";
+      name: string;
+      /** Omit for worksheet-first lookup; set to retain an exact name scope. */
+      scope?: NamedRangeScope;
+      tooltip?: string;
+      display?: string;
+    };
+
+export interface CellNote {
+  /** Legacy single-author note author; threaded collaboration is modeled separately. */
+  author: string;
+  /** Plain note text. Rich comment runs are flattened on interchange. */
+  text: string;
+}
+
+export interface ThreadedCommentPerson {
+  /** Stable canonical UUID without OOXML's surrounding braces. */
+  id: string;
+  displayName: string;
+  userId?: string;
+  providerId?: string;
+}
+
+export interface ThreadedCommentMention {
+  /** Stable mention UUID without OOXML's surrounding braces. */
+  id: string;
+  personId: string;
+  /** UTF-16 text offset, matching spreadsheet application string indexing. */
+  startIndex: number;
+  length: number;
+}
+
+export interface ThreadedComment {
+  /** Stable comment UUID without OOXML's surrounding braces. */
+  id: string;
+  /** Reply target within this cell's thread. Omitted for the root comment. */
+  parentId?: string;
+  personId: string;
+  /** Canonical ISO-8601 creation timestamp. */
+  createdAt: string;
+  text: string;
+  done?: boolean;
+  mentions?: ThreadedCommentMention[];
+}
+
+/** Durable collaboration thread attached to one cell. */
+export interface CellCommentThread {
+  persons: ThreadedCommentPerson[];
+  comments: ThreadedComment[];
+}
+
 export interface CellData {
   input: string;
   value: CellValue;
   source?: CellSource;
   format?: CellFormat;
   spill?: SpillState;
+  hyperlink?: CellHyperlink;
+  note?: CellNote;
+  commentThread?: CellCommentThread;
 }
 
 export interface MergeRegion {
@@ -849,6 +1010,59 @@ export interface WorksheetPrintSettings {
   repeatColumns?: WorksheetPrintTitleRange;
   /** Optional left, center, and right fields rendered in page header/footer bands. */
   headerFooter?: WorksheetHeaderFooter;
+}
+
+export interface WorksheetProtectionPermissions {
+  selectLockedCells: boolean;
+  selectUnlockedCells: boolean;
+  formatCells: boolean;
+  formatColumns: boolean;
+  formatRows: boolean;
+  insertColumns: boolean;
+  insertRows: boolean;
+  insertHyperlinks: boolean;
+  deleteColumns: boolean;
+  deleteRows: boolean;
+  sort: boolean;
+  autoFilter: boolean;
+  pivotTables: boolean;
+  editObjects: boolean;
+  editScenarios: boolean;
+}
+
+/** Compatibility verifier metadata. It is edit-safety metadata, not workbook encryption. */
+export type WorksheetProtectionVerifier =
+  | {
+      kind: "legacy";
+      /** Producer-supplied 16-bit verifier, represented as hexadecimal. */
+      hash: string;
+    }
+  | {
+      kind: "modern";
+      algorithm: string;
+      hashValue: string;
+      saltValue: string;
+      spinCount: number;
+    };
+
+export type WorksheetEditableRangeAccess =
+  | { kind: "open" }
+  | { kind: "password"; verifier: WorksheetProtectionVerifier };
+
+export interface WorksheetEditableRange {
+  name: string;
+  ranges: SelectionRange[];
+  access: WorksheetEditableRangeAccess;
+}
+
+/**
+ * Durable worksheet edit-safety policy. Hosts decide whether restrictions are
+ * warning-only or enforced; this record never represents file encryption.
+ */
+export interface WorksheetProtection {
+  permissions: WorksheetProtectionPermissions;
+  verifier?: WorksheetProtectionVerifier;
+  editableRanges?: WorksheetEditableRange[];
 }
 
 export type DataValidationInvalidBehavior = "allow" | "warn" | "reject";
@@ -987,6 +1201,7 @@ export interface Worksheet {
   conditionalFormats?: ConditionalFormatRule[];
   dataValidationRules?: DataValidationRule[];
   printSettings?: WorksheetPrintSettings;
+  protection?: WorksheetProtection;
 }
 
 export interface SelectionRange {

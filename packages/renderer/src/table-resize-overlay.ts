@@ -9,6 +9,7 @@ import type {
   CellCoord,
   SpreadsheetTable,
 } from "@msheet/core/types";
+import type { GridReadTable } from "./grid-read-types";
 import {
   getBoundsLayoutRect,
   type GridLayoutMetrics,
@@ -44,7 +45,7 @@ export interface TableResizeDragModelUpdateInput {
 
 export interface TableResizeDragControllerInput {
   layout: GridLayoutMetrics;
-  table: SpreadsheetTable;
+  table: GridReadTable;
 }
 
 export interface TableResizeDragCommitIntent {
@@ -59,7 +60,7 @@ export type TableResizeDragController = GridDragLifecycleController<
   TableResizeDragCommitIntent
 >;
 
-export function getTableBounds(table: SpreadsheetTable): RectBounds {
+export function getTableBounds(table: GridReadTable): RectBounds {
   return normalizeBounds(table.range);
 }
 
@@ -94,7 +95,7 @@ export function createTableResizeDragController({
   };
 }
 
-export function createTableResizeDragModel(table: SpreadsheetTable): TableResizeDragModel {
+export function createTableResizeDragModel(table: GridReadTable): TableResizeDragModel {
   const initialBounds = getTableBounds(table);
   return {
     initialBounds,
@@ -128,12 +129,12 @@ export function updateTableResizeDragModel({
 }
 
 export function getTableResizeFrameBounds(
-  table: SpreadsheetTable,
+  table: GridReadTable,
   bounds: RectBounds,
 ): RectBounds {
   const normalizedBounds = normalizeBounds(bounds);
   const tableBounds = getTableBounds(table);
-  const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+  const visibleBounds = getSpreadsheetTableVisibleBounds(table as SpreadsheetTable);
   if (!visibleBounds || visibleBounds.topLeft.row <= tableBounds.topLeft.row) {
     return normalizedBounds;
   }
@@ -151,7 +152,7 @@ export function getTableResizeFrameBounds(
 }
 
 export function getTableResizeBounds(
-  table: SpreadsheetTable,
+  table: GridReadTable,
   target: CellCoord,
 ): RectBounds {
   const bounds = getTableBounds(table);
@@ -192,13 +193,13 @@ export function getTableResizeBoundsForSheetPoint(
 }
 
 export function findActiveTable(
-  tables: readonly SpreadsheetTable[],
+  tables: readonly GridReadTable[],
   activeSheetId: string,
   activeCell: CellCoord,
-): SpreadsheetTable | null {
+): GridReadTable | null {
   return tables.find((table) => {
     if (table.sheetId !== activeSheetId) return false;
-    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table as SpreadsheetTable);
     return !!visibleBounds && isCoordInBounds(activeCell, visibleBounds);
   }) ?? null;
 }

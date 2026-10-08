@@ -1,0 +1,33 @@
+// @vitest-environment jsdom
+import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
+import {StrictMode} from "react";
+import {afterEach, expect, it, vi} from "vitest";
+vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement conditional formatting must not load the legacy store.");});
+import {createWorkbookSession} from "@msheet/session";
+import {WorkbookConditionalFormatPanel} from "../WorkbookConditionalFormatPanel";
+afterEach(cleanup);
+it("creates, edits and duplicates rules through the actual shared panel", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), onError = vi.fn();
+  const view = render(<StrictMode><WorkbookConditionalFormatPanel session={session} displayLanguage="en" onClose={() => {}} onError={onError} /></StrictMode>);
+  fireEvent.click(await view.findByRole("button", {name: "New rule"}));
+  const threshold = view.getByRole("textbox", {name: "Threshold"});
+  fireEvent.change(threshold, {target: {value: "5"}});
+  fireEvent.click(view.getByRole("button", {name: "Add rule"}));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").conditionalFormats).toHaveLength(1));
+  await waitFor(() => expect(view.queryByRole("textbox", {name: "Threshold"})).toBeNull());
+  fireEvent.click(view.getByRole("button", {name: /Edit rule/}));
+  fireEvent.change(view.getByRole("textbox", {name: "Threshold"}), {target: {value: "9"}});
+  fireEvent.click(view.getByRole("button", {name: "Save rule"}));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").conditionalFormats![0].condition).toMatchObject({value: 9}));
+  await waitFor(() => expect(view.queryByRole("textbox", {name: "Threshold"})).toBeNull());
+  fireEvent.click(view.getByRole("button", {name: /Duplicate rule/}));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").conditionalFormats).toHaveLength(2));
+  fireEvent.click(view.getAllByRole("button", {name: /Delete rule/})[0]);
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").conditionalFormats).toHaveLength(1));
+  await act(async () => {await session.undo();});
+  expect(session.snapshot().workbook.sheet("sheet-1").conditionalFormats).toHaveLength(2);
+  expect(onError).not.toHaveBeenCalled();
+  await act(async () => {view.unmount();});
+  expect(session.snapshot().conditionalFormatReference).toBeNull();
+  session.dispose();
+});

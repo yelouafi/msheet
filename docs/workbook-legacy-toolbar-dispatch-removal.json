@@ -1,0 +1,312 @@
+{
+  "increment": 790,
+  "removed": [
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isFunctionLanguageSetting(value: unknown): value is SpreadsheetToolbarSettings[\"functionLanguage\"] {\n  return value === \"\"\n    || value === \"en\"\n    || value === \"fr\";\n}",
+      "sha256": "5d49f6a8e75a7fa9680ecd410ec65ebfede02b2e3815045d80ca5662b7afdfd0"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isDateOrderPreference(value: unknown): value is SpreadsheetToolbarSettings[\"dateOrderPreference\"] {\n  return value === \"browser\"\n    || value === \"dmy\"\n    || value === \"mdy\"\n    || value === \"ymd\";\n}",
+      "sha256": "3320091134e0fd3b12572472b71b9966e6c22d3aa6a1e92709efa27488c7c5d5"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isSpreadsheetToolbarGridlinesCommand(\n  command: unknown,\n): command is SpreadsheetToolbarGridlinesCommand {\n  return Boolean(\n    command\n    && typeof command === \"object\"\n    && \"kind\" in command\n    && command.kind === \"setWorksheetGridlines\"\n    && \"showGridlines\" in command\n    && typeof command.showGridlines === \"boolean\",\n  );\n}",
+      "sha256": "f21033fe640ea5969b3ae2774c01ba5018d206385193b69735fc5f09defb0606"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isSpreadsheetToolbarFreezePaneCommand(\n  command: unknown,\n): command is SpreadsheetToolbarFreezePaneCommand {\n  if (!command || typeof command !== \"object\" || !(\"kind\" in command)) {\n    return false;\n  }\n\n  return command.kind === \"freezeFirstColumn\"\n    || command.kind === \"freezePanesAtActiveCell\"\n    || command.kind === \"freezeTopRow\"\n    || command.kind === \"unfreezePanes\";\n}",
+      "sha256": "28ee2336ce9191e7cf26e3f64fef3ec4d11b6c203ff2f54ec75d2d5399b08f28"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isSpreadsheetToolbarMergeCommand(\n  command: unknown,\n): command is SpreadsheetToolbarMergeCommand {\n  if (!command || typeof command !== \"object\" || !(\"kind\" in command)) {\n    return false;\n  }\n\n  if (command.kind === \"splitSelection\") return true;\n  if (command.kind !== \"mergeSelection\" || !(\"mode\" in command)) return false;\n\n  return command.mode === \"all\"\n    || command.mode === \"horizontal\"\n    || command.mode === \"vertical\";\n}",
+      "sha256": "7165a37637052bc8ef429ea0a75f6fa88e31a68393b5aa1b067fe2f378d7f704"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isSpreadsheetToolbarClearCommand(\n  command: unknown,\n): command is SpreadsheetToolbarClearCommand {\n  if (!command || typeof command !== \"object\" || !(\"kind\" in command)) {\n    return false;\n  }\n\n  return command.kind === \"clearAll\"\n    || command.kind === \"clearContent\"\n    || command.kind === \"clearFormatting\";\n}",
+      "sha256": "4c6f3b07c26a6dc0ab2708164df393f69ea3a4b5a37ed73be9e366240c22a05e"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isPartialSpreadsheetToolbarSettings(\n  settings: unknown,\n): settings is Partial<SpreadsheetToolbarSettings> {\n  if (!settings || typeof settings !== \"object\") return false;\n\n  const allowedKeys = new Set([\n    \"currencySymbol\",\n    \"dateOrderPreference\",\n    \"decimalSeparator\",\n    \"functionLanguage\",\n    \"locale\",\n    \"thousandsSeparator\",\n  ]);\n  const keys = Object.keys(settings);\n  if (keys.length === 0) return false;\n  if (keys.some((key) => !allowedKeys.has(key))) return false;\n\n  if (\"currencySymbol\" in settings && typeof settings.currencySymbol !== \"string\") {\n    return false;\n  }\n  if (\"dateOrderPreference\" in settings && !isDateOrderPreference(settings.dateOrderPreference)) {\n    return false;\n  }\n  if (\"decimalSeparator\" in settings && typeof settings.decimalSeparator !== \"string\") {\n    return false;\n  }\n  if (\"functionLanguage\" in settings && !isFunctionLanguageSetting(settings.functionLanguage)) {\n    return false;\n  }\n  if (\"locale\" in settings && typeof settings.locale !== \"string\") {\n    return false;\n  }\n  if (\"thousandsSeparator\" in settings && typeof settings.thousandsSeparator !== \"string\") {\n    return false;\n  }\n\n  return true;\n}",
+      "sha256": "5d9ad07e88c8c6351f824c9d3be1730b6e2ed5b1b960d88b95628ffaab78f253"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nfunction isSpreadsheetToolbarSettingsCommand(\n  command: unknown,\n): command is SpreadsheetToolbarSettingsCommand {\n  if (!command || typeof command !== \"object\" || !(\"kind\" in command)) {\n    return false;\n  }\n  if (command.kind !== \"setToolbarSettings\" || !(\"settings\" in command)) {\n    return false;\n  }\n\n  return isPartialSpreadsheetToolbarSettings(command.settings);\n}",
+      "sha256": "1c472fab609ee5c8712c4b1998b5f82bcc2d49462f340dde66b5dd718cb65fad"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private dispatchSettingsCommand(command: unknown): boolean {\n    if (!isSpreadsheetToolbarSettingsCommand(command)) return false;\n\n    const handled = this.executeSettingsCommand(command);\n    if (handled) {\n      this.context.dismissClipboardOverlay();\n    }\n    return handled;\n  }",
+      "sha256": "671b3def0105dced17595d938f7d05dd00c5c9695ebb4a0fe7324be5ebb38378"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private executeSettingsCommand(command: SpreadsheetToolbarSettingsCommand): boolean {\n    switch (command.kind) {\n      case \"setToolbarSettings\":\n        this.context.engine.setSettings(command.settings);\n        return true;\n    }\n  }",
+      "sha256": "6e92061c85322f16c564bac035d755ec0e43e11a4882cb23cf9000c91ca170d7"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private splitSelection(): boolean {\n    const state = this.context.getState();\n    if (state.selection.ranges.length !== 1) return false;\n\n    const bounds = normalizeBounds(getSelectionBounds(state.selection));\n    if (!this.context.engine.hasMergeInRange(state.activeSheetId, bounds)) return false;\n\n    this.context.withDocumentHistory(() => {\n      this.context.engine.splitRange(state.activeSheetId, bounds);\n    });\n\n    const latestState = this.context.getState();\n    const lastRange = latestState.selection.ranges[latestState.selection.ranges.length - 1];\n    this.context.setSelectionFocus(lastRange.end);\n    this.context.setState({\n      selection: this.context.buildSelectionState(\n        latestState.selection.activeCell,\n        lastRange.end,\n      ),\n    });\n    return true;\n  }",
+      "sha256": "337ea8df7fabf34f5af26ed687739cd2f6c044edc00943cb7f9371b6d0f493a0"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private mergeSelection(mode: MergeSelectionMode = \"all\"): boolean {\n    const state = this.context.getState();\n    if (state.selection.ranges.length !== 1) return false;\n\n    const selectionRange = state.selection.ranges[0];\n    const bounds = normalizeBounds(getSelectionBounds(state.selection));\n    const preflight = this.context.engine.canMergeRange(state.activeSheetId, bounds, mode);\n    if (!preflight.ok || preflight.changed === false) return false;\n\n    this.context.withDocumentHistory(() => {\n      this.context.engine.mergeRange(state.activeSheetId, bounds, mode);\n    });\n\n    if (mode === \"all\") {\n      this.context.setSelectionFocus(bounds.topLeft);\n      this.context.setState({\n        selection: this.context.buildSelectionState(bounds.topLeft, bounds.topLeft),\n      });\n      return true;\n    }\n\n    this.context.setSelectionFocus(selectionRange.end);\n    this.context.setState({\n      selection: this.context.buildSelectionState(selectionRange.start, selectionRange.end),\n    });\n    return true;\n  }",
+      "sha256": "567ddd21a8de06fae65850f09759f28517057607aef1f56ecf942b16a5d3dc1b"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private dispatchMergeCommand(command: unknown): boolean {\n    if (!isSpreadsheetToolbarMergeCommand(command)) return false;\n\n    const changed = this.executeMergeCommand(command);\n    if (changed) {\n      this.context.dismissClipboardOverlay();\n    }\n    return changed;\n  }",
+      "sha256": "9f847c6e063b6695a8b02f8e77da9e4bd2f863be567ecfd2e1556eee33d284d4"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private executeMergeCommand(command: SpreadsheetToolbarMergeCommand): boolean {\n    if (this.context.getState().editingCell) return false;\n\n    switch (command.kind) {\n      case \"mergeSelection\":\n        return this.mergeSelection(command.mode);\n      case \"splitSelection\":\n        return this.splitSelection();\n    }\n  }",
+      "sha256": "54cb7022a91951a9b2c696e9bab5d58d727724c78b1c42e004c034bebaf83499"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private unfreezePanes(): boolean {\n    return this.setFreezePanes(0, 0);\n  }",
+      "sha256": "7735f0413ac538c40470010137ae5690d858230a0f97c875192dca31ba3cb2ec"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private freezePanesAtActiveCell(): boolean {\n    const { activeCell } = this.context.getState().selection;\n    return this.setFreezePanes(activeCell.row, activeCell.col);\n  }",
+      "sha256": "401b7adc32917515ea2f29abeebeecf854c15a05400839c37d021f5e0ae996c4"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private freezeFirstColumn(): boolean {\n    return this.setFreezePanes(0, 1);\n  }",
+      "sha256": "1c41c803c312d037cefb1935399d1ffb08c26052c838006bc45190121d592e47"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private freezeTopRow(): boolean {\n    return this.setFreezePanes(1, 0);\n  }",
+      "sha256": "395a3b631ff8d9b720dedfb6e87b0cb9faa5afa361ea2f1e9f9aef271b42cc69"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private setFreezePanes(frozenRows: number, frozenColumns: number): boolean {\n    return this.context.withDocumentHistoryResult(\n      () => this.context.engine.setFreezePanes(\n        this.context.getState().activeSheetId,\n        frozenRows,\n        frozenColumns,\n      ),\n      (changed) => changed,\n    );\n  }",
+      "sha256": "00c5cd9839151ee9945272f19e9c867d2e0fa72ce1f036ffff471b734efb2283"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private setWorksheetGridlines(showGridlines: boolean): boolean {\n    return this.context.withDocumentHistoryResult(\n      () => this.context.engine.setSheetGridlinesVisibility(\n        this.context.getState().activeSheetId,\n        showGridlines,\n      ),\n      (changed) => changed,\n    );\n  }",
+      "sha256": "6a8b0ebbe859c92aad366dccb2a18f89f3453e9c618488953af20385f2b49ddf"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private dispatchGridlinesCommand(command: unknown): boolean {\n    if (!isSpreadsheetToolbarGridlinesCommand(command)) return false;\n\n    const changed = this.executeGridlinesCommand(command);\n    if (changed) {\n      this.context.dismissClipboardOverlay();\n    }\n    return changed;\n  }",
+      "sha256": "c8903ffeb3c517f4c467ee18a87c2d590366f40056037f919c5a4a6e98f2edc9"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private executeGridlinesCommand(command: SpreadsheetToolbarGridlinesCommand): boolean {\n    if (this.context.getState().editingCell) return false;\n    return this.setWorksheetGridlines(command.showGridlines);\n  }",
+      "sha256": "c68e80ae05e9d3da2c1ea84d811c4019195c02c3b85173815c8b28f23e4c989e"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private dispatchFreezePaneCommand(command: unknown): boolean {\n    if (!isSpreadsheetToolbarFreezePaneCommand(command)) return false;\n\n    const changed = this.executeFreezePaneCommand(command);\n    if (changed) {\n      this.context.dismissClipboardOverlay();\n    }\n    return changed;\n  }",
+      "sha256": "1cb611649d09f6236a15db9bbbbd39a10509bc38a4d63e5a1f9a4a47fcb1eb17"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private executeFreezePaneCommand(command: SpreadsheetToolbarFreezePaneCommand): boolean {\n    if (this.context.getState().editingCell) return false;\n\n    switch (command.kind) {\n      case \"freezeFirstColumn\":\n        return this.freezeFirstColumn();\n      case \"freezePanesAtActiveCell\":\n        return this.freezePanesAtActiveCell();\n      case \"freezeTopRow\":\n        return this.freezeTopRow();\n      case \"unfreezePanes\":\n        return this.unfreezePanes();\n    }\n  }",
+      "sha256": "fff15ff76c21990e607c4d1e6ce50f0bce73dfa7413f07b51d40cdb6774bf575"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private publishDataValidationFeedback(result: CellWriteResult): void {\n    if (!result.ok) {\n      this.context.setDataValidationFeedback({\n        kind: \"error\",\n        message: result.error.message,\n        sheetId: result.error.sheetId,\n        coord: { row: result.error.coord.row, col: result.error.coord.col },\n        ...(result.error.code === \"dataValidation\" && result.error.messageCode\n          ? { messageCode: result.error.messageCode }\n          : {}),\n        ...(result.error.code === \"dataValidation\" && result.error.sourceError\n          ? { sourceError: result.error.sourceError }\n          : {}),\n      });\n      return;\n    }\n\n    const warning = result.warning ?? result.warnings?.[0];\n    this.context.setDataValidationFeedback(warning\n      ? {\n          kind: \"warning\",\n          message: warning.message,\n          sheetId: warning.sheetId,\n          coord: { row: warning.coord.row, col: warning.coord.col },\n          ...(warning.messageCode ? { messageCode: warning.messageCode } : {}),\n          ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),\n        }\n      : null);\n  }",
+      "sha256": "bad300210c6646da51dd892f7f6ae70fe89f8fb039038e8aaf1532c7d18dc2fb"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private createClearCommandResult(\n    writeResult: CellWriteResult,\n  ): SpreadsheetToolbarCommandResult {\n    return writeResult.ok && (writeResult.warnings?.length ?? 0) === 0\n      ? true\n      : {\n          handled: writeResult.ok,\n          writeResult,\n        };\n  }",
+      "sha256": "a759a4d29704d949cbefc1b58dc55e5c61a0af51a771c4a8dd98bfadbad0c532"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private dispatchClearCommand(command: unknown): SpreadsheetToolbarCommandResult {\n    if (!isSpreadsheetToolbarClearCommand(command)) return false;\n\n    const result = this.executeClearCommand(command);\n    const handled = typeof result === \"boolean\" ? result : result.handled;\n    if (handled) {\n      this.context.dismissClipboardOverlay();\n    }\n    return result;\n  }",
+      "sha256": "219bc093b0d43a4e5b820e5473319aa9e6777584b89d7b257bdad8095802d8ec"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private executeClearCommand(command: SpreadsheetToolbarClearCommand): SpreadsheetToolbarCommandResult {\n    if (this.context.getState().editingCell) return false;\n\n    switch (command.kind) {\n      case \"clearAll\":\n        return this.createClearCommandResult(this.clearSelectedAll());\n      case \"clearContent\":\n        return this.createClearCommandResult(this.clearSelection());\n      case \"clearFormatting\":\n        return this.createClearCommandResult(this.clearSelectedFormatting());\n    }\n  }",
+      "sha256": "01f191124219a0da4cacdd21a6d7119a1554c91bf7c5b43edf994d3a2773d37f"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private clearSelectedFormattingWithoutHistory(\n    activeSheetId: string,\n  ): CellWriteResult {\n    const sheet = this.context.engine.getSheet(activeSheetId);\n    if (!sheet) return { ok: true };\n\n    const selectedUnits = this.getSelectedCellUnits();\n    const borderPatches = selectedUnits.flatMap(({ bounds }) =>\n      ALL_BORDER_SIDES.flatMap((side) =>\n        getBorderEdgeRefsForSide(side, bounds).flatMap((edge) => {\n          const key = createBorderEdgeKey(edge.axis, edge.line, edge.offset);\n          return sheet.borderEdges[key]\n            ? [{\n                key,\n                owner: getBorderEdgeOwnerForSide(side),\n                style: null,\n              }]\n            : [];\n        }),\n      ),\n    );\n    const conditionalFormatRanges = normalizeConditionalFormatRangesForGrid(\n      this.context.getState().selection.ranges,\n      this.context.engine.getState().config,\n    );\n    return this.context.engine.clearRangeFormattingBundle(\n      activeSheetId,\n      selectedUnits.map(({ anchor }) => anchor),\n      conditionalFormatRanges,\n      borderPatches,\n    );\n  }",
+      "sha256": "f770f801fd45e6c084d174f4d29f7195e4810ad186bc153dd3e6d7e1ddee7909"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private hasSelectedFormattingToClear(activeSheetId: string): boolean {\n    const sheet = this.context.engine.getSheet(activeSheetId);\n    if (!sheet) return false;\n\n    const selectedUnits = this.getSelectedCellUnits();\n    const hasCellFormatting = selectedUnits.some(({ anchor }) => {\n      const cell = this.context.engine.getCellData(activeSheetId, anchor.row, anchor.col);\n      return !!cell?.format;\n    });\n    const hasBorderFormatting = selectedUnits.some(({ bounds }) =>\n      ALL_BORDER_SIDES.some((side) =>\n        getBorderEdgeRefsForSide(side, bounds).some((edge) => (\n          !!sheet.borderEdges[createBorderEdgeKey(edge.axis, edge.line, edge.offset)]\n        )),\n      ),\n    );\n    const conditionalFormatRanges = normalizeConditionalFormatRangesForGrid(\n      this.context.getState().selection.ranges,\n      this.context.engine.getState().config,\n    );\n    const hasConditionalFormatting = conditionalFormatRanges.length > 0\n      && doConditionalFormatRulesIntersectRanges(\n        sheet.conditionalFormats ?? [],\n        conditionalFormatRanges,\n      );\n\n    return hasCellFormatting || hasBorderFormatting || hasConditionalFormatting;\n  }",
+      "sha256": "3bdb16e8e6b9e0cc10c1d25c3d8e2f22c21bb8cd18ad9f63e7f4bb7c45c4f026"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private clearSelectedFormatting(): CellWriteResult {\n    const { activeSheetId, selection } = this.context.getState();\n    const selectionPreflight = this.context.engine.preflightRangeBundleClear(\n      activeSheetId,\n      this.getSelectedCellUnits().map(({ anchor }) => anchor),\n      [],\n    );\n    if (!selectionPreflight.ok) {\n      this.publishDataValidationFeedback(selectionPreflight);\n      return selectionPreflight;\n    }\n    if (!this.hasSelectedFormattingToClear(activeSheetId)) return { ok: true };\n    const selectedRange = selection.ranges[0] ?? {\n      start: selection.activeCell,\n      end: selection.activeCell,\n    };\n\n    const result = this.context.withRangeMutationHistoryResult(\n      activeSheetId,\n      selectedRange,\n      getWorkbookRangeMutationEffect(\"clearFormatting\"),\n      () => this.clearSelectedFormattingWithoutHistory(activeSheetId),\n      (result) => result.ok,\n    );\n    this.publishDataValidationFeedback(result);\n    return result;\n  }",
+      "sha256": "cbffab9d261e308a679adeea35312b4f7b44447c05288f1fe49875f8046a0744"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private clearSelectedAll(): CellWriteResult {\n    const state = this.context.getState();\n    if (state.editingCell) return { ok: true };\n    const selectedRange = state.selection.ranges[0] ?? {\n      start: state.selection.activeCell,\n      end: state.selection.activeCell,\n    };\n\n    const result = this.context.withRangeMutationHistoryResult(\n      state.activeSheetId,\n      selectedRange,\n      getWorkbookRangeMutationEffect(\"clearAll\"),\n      () => {\n        const sheet = this.context.engine.getSheet(state.activeSheetId);\n        const borderPatches = sheet\n          ? this.getSelectedCellUnits().flatMap(({ bounds }) => (\n              ALL_BORDER_SIDES.flatMap((side) => (\n                getBorderEdgeRefsForSide(side, bounds).flatMap((edge) => {\n                  const key = createBorderEdgeKey(\n                    edge.axis,\n                    edge.line,\n                    edge.offset,\n                  );\n                  return sheet.borderEdges[key]\n                    ? [{\n                        key,\n                        owner: getBorderEdgeOwnerForSide(side),\n                        style: null,\n                      }]\n                    : [];\n                })\n              ))\n            ))\n          : [];\n        const ranges = normalizeConditionalFormatRangesForGrid(\n          state.selection.ranges,\n          this.context.engine.getState().config,\n        );\n        return this.context.engine.clearRangeBundle(\n          state.activeSheetId,\n          iterateSelection(state.selection),\n          ranges,\n          borderPatches,\n        );\n      },\n      (writeResult) => writeResult.ok,\n    );\n    this.publishDataValidationFeedback(result);\n    return result;\n  }",
+      "sha256": "a796f8d458ec5293e9b498ae92f2a730930bc9309ec0c4501dd25460cb0ee48c"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  private clearSelection(): CellWriteResult {\n    const state = this.context.getState();\n    if (state.editingCell) return { ok: true };\n    const selectedRange = state.selection.ranges.length === 1\n      ? state.selection.ranges[0]\n      : null;\n    const clear = () => this.context.engine.clearCells(\n      state.activeSheetId,\n      iterateSelection(state.selection),\n    );\n    const shouldRecord = (writeResult: CellWriteResult) => writeResult.ok;\n    const result = selectedRange\n      ? this.context.withRangeMutationHistoryResult(\n        state.activeSheetId,\n        selectedRange,\n        getWorkbookRangeMutationEffect(\"clearContent\"),\n        clear,\n        shouldRecord,\n      )\n      : this.context.withDocumentHistoryResult(clear, shouldRecord);\n    this.publishDataValidationFeedback(result);\n    return result;\n  }",
+      "sha256": "3e99321f4180d8a6596c14ed528802f824306460a1a25a217f756d42adc966bb"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  dispatch(command: unknown): SpreadsheetToolbarCommandResult {\n    if (!command || typeof command !== \"object\" || !(\"kind\" in command)) return false;\n\n    switch (command.kind) {\n      case \"applyBorderPreset\":\n      case \"setNextBorderColor\":\n      case \"setNextBorderLineStyle\":\n      case \"setNextBorderWidth\":\n        return this.dispatchBorderCommand(command);\n      case \"clearAll\":\n      case \"clearContent\":\n      case \"clearFormatting\":\n        return this.dispatchClearCommand(command);\n      case \"clearRangeFilters\":\n      case \"createRangeFilterFromSelection\":\n        return this.dispatchFilterCommand(command);\n      case \"copy\":\n      case \"cut\":\n      case \"paste\":\n      case \"pasteText\":\n      case \"pasteSpecial\":\n      case \"redo\":\n      case \"undo\":\n        return this.dispatchHistoryClipboardCommand(command);\n      case \"freezeFirstColumn\":\n      case \"freezePanesAtActiveCell\":\n      case \"freezeTopRow\":\n      case \"unfreezePanes\":\n        return this.dispatchFreezePaneCommand(command);\n      case \"setWorksheetGridlines\":\n        return this.dispatchGridlinesCommand(command);\n      case \"mergeSelection\":\n      case \"splitSelection\":\n        return this.dispatchMergeCommand(command);\n      case \"rememberCustomColor\":\n        return this.dispatchCustomColorCommand(command);\n      case \"removeTable\":\n      case \"removeTableDuplicates\":\n      case \"renameTable\":\n      case \"setTableStyleOption\":\n      case \"setTableTotalRow\":\n      case \"sortTableByColumns\":\n        return this.dispatchTableCommand(command);\n      case \"setToolbarSettings\":\n        return this.dispatchSettingsCommand(command);\n      case \"setBackgroundColor\":\n      case \"setDisplayFormat\":\n      case \"setFontFamily\":\n      case \"setFontSize\":\n      case \"setHorizontalAlign\":\n      case \"setTextColor\":\n      case \"setVerticalAlign\":\n      case \"setWrapStyle\":\n      case \"stepDisplayFormatDecimalPlaces\":\n      case \"toggleTextStyle\":\n        return this.dispatchFormattingCommand(command);\n      default:\n        return false;\n    }\n  }",
+      "sha256": "d13fa1e1a6396f2764a4e6a73b69b8a305e6d6ba1bdf7cc34bbaf6455fe28f33"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\n  execute(command: SpreadsheetToolbarCommand): SpreadsheetToolbarCommandResult {\n    switch (command.kind) {\n      case \"applyBorderPreset\":\n      case \"setNextBorderColor\":\n      case \"setNextBorderLineStyle\":\n      case \"setNextBorderWidth\":\n        return this.executeBorderCommand(command);\n      case \"clearAll\":\n      case \"clearContent\":\n      case \"clearFormatting\":\n        return this.executeClearCommand(command);\n      case \"clearRangeFilters\":\n      case \"createRangeFilterFromSelection\":\n        return this.executeFilterCommand(command);\n      case \"copy\":\n      case \"cut\":\n      case \"paste\":\n      case \"pasteText\":\n      case \"pasteSpecial\":\n      case \"redo\":\n      case \"undo\":\n        return this.executeHistoryClipboardCommand(command);\n      case \"freezeFirstColumn\":\n      case \"freezePanesAtActiveCell\":\n      case \"freezeTopRow\":\n      case \"unfreezePanes\":\n        return this.executeFreezePaneCommand(command);\n      case \"setWorksheetGridlines\":\n        return this.executeGridlinesCommand(command);\n      case \"mergeSelection\":\n      case \"splitSelection\":\n        return this.executeMergeCommand(command);\n      case \"rememberCustomColor\":\n        return this.executeCustomColorCommand(command);\n      case \"removeTable\":\n      case \"removeTableDuplicates\":\n      case \"renameTable\":\n      case \"setTableStyleOption\":\n      case \"setTableTotalRow\":\n      case \"sortTableByColumns\":\n        return this.executeTableCommand(command);\n      case \"setToolbarSettings\":\n        return this.executeSettingsCommand(command);\n      case \"setBackgroundColor\":\n      case \"setDisplayFormat\":\n      case \"setFontFamily\":\n      case \"setFontSize\":\n      case \"setHorizontalAlign\":\n      case \"setTextColor\":\n      case \"setVerticalAlign\":\n      case \"setWrapStyle\":\n      case \"stepDisplayFormatDecimalPlaces\":\n      case \"toggleTextStyle\":\n        return this.executeFormattingCommand(command);\n    }\n  }",
+      "sha256": "4ea3622538014bcb6737aff524368c0d9e664328395796469049178ef0d3c710"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  dispatch(command: unknown): SpreadsheetToolbarCommandResult;",
+      "sha256": "44d9468c9e377b4b0c7a14d4a9343c3498a29321e431dc8043ee5eaced5a76f6"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  execute(command: SpreadsheetToolbarCommand): SpreadsheetToolbarCommandResult;",
+      "sha256": "c252448a5d523b61e2ee9526dc643d6eced664f532497341a9018730c774cb04"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  withRangeMutationHistoryResult<T>(\n    sheetId: string,\n    range: SelectionRange,\n    effect: WorkbookMutationEffect,\n    action: () => T,\n    shouldRecord?: (result: T) => boolean,\n  ): T;",
+      "sha256": "c63cd4dbe3f77c6c959be5d6e737a3d09ebba066ef69f1a44a7476683ab8f1fc"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  withCellRangeHistoryResult<T>(\n    sheetId: string,\n    range: SelectionRange,\n    action: () => T,\n    shouldRecord?: (result: T) => boolean,\n  ): T;",
+      "sha256": "6273a1ee9dfeaee8b671a75de1dfb2d41933ce9b26c93bef6f36434fd129e781"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  setSelectionFocus(coord: CellCoord): void;",
+      "sha256": "c08bc3b43386f31d82980f6a1346c397fb7b26aa61e6f457b333a750ddbd44d0"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  setDataValidationFeedback(feedback: SpreadsheetDataValidationFeedbackReadModel | null): void;",
+      "sha256": "c66ec2954f20dcae263bb8c2c8a2907b9337e2e1b6197628627ffa5813f4110d"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n  buildSelectionState(anchor: CellCoord, extent: CellCoord): SelectionState;",
+      "sha256": "594f5ac4420229040530b942260f3b677a4bacc9c25b5ba8776b655e9573cae8"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport type SpreadsheetToolbarCommandResult =\n  | boolean\n  | SpreadsheetToolbarHistoryClipboardCommandResult\n  | SpreadsheetToolbarClearCommandResult;",
+      "sha256": "953a6164109db6c7b1e075b0f3182801c500e5d58033d01233addd6aeef7f449"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport type SpreadsheetToolbarCommand =\n  | SpreadsheetCustomColorCommand\n  | SpreadsheetToolbarBorderCommand\n  | SpreadsheetToolbarClearCommand\n  | SpreadsheetToolbarFilterCommand\n  | SpreadsheetToolbarFormattingCommand\n  | SpreadsheetToolbarFreezePaneCommand\n  | SpreadsheetToolbarGridlinesCommand\n  | SpreadsheetToolbarHistoryClipboardCommand\n  | SpreadsheetToolbarMergeCommand\n  | SpreadsheetToolbarSettingsCommand\n  | SpreadsheetToolbarTableCommand;",
+      "sha256": "88fbdc3f3cd2037e618a4d17dc8bca8e20d576c95d49763f53bda05d0e8b332f"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport interface SpreadsheetToolbarClearCommandResult {\n  handled: boolean;\n  writeResult: CellWriteResult;\n}",
+      "sha256": "4c9857fe9e588c1e4ad24f0f2f74aee65dd85332c64fde1fb329fe2d7cf79128"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "\n\nexport type SpreadsheetToolbarSettingsCommand = {\n  kind: \"setToolbarSettings\";\n  settings: Partial<SpreadsheetToolbarSettings>;\n};",
+      "sha256": "55c1420d4292b5af979c497372616f6c60ac4ac624ee2e4efb64f1c1628270ac"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      withRangeMutationHistoryResult: (\n        sheetId,\n        range,\n        effect,\n        action,\n        shouldRecord,\n      ) => this.withRangeMutationHistoryResult(\n        sheetId,\n        range,\n        effect,\n        action,\n        shouldRecord,\n      )",
+      "sha256": "7f2a088d06dbcb46778767ae14b07c39c96806a77e66aec37943b1c9460b9add"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      withCellRangeHistoryResult: (sheetId, range, action, shouldRecord) =>\n        this.withCellRangeHistoryResult(sheetId, range, action, shouldRecord)",
+      "sha256": "ffaba11fbe9385240d1cba42f1fc67473025dfcec31816d87e270419296da04a"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      setSelectionFocus: (coord) => selection.internal.setFocus(coord)",
+      "sha256": "c5fed4abd7d81554e535b9a55d22bf95dc5f114cc1bfc071ad68f70e30bb9e39"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      setDataValidationFeedback: (feedback) => this.set({\n        dataValidationFeedback: feedback\n          ? {\n              ...feedback,\n              coord: { ...feedback.coord },\n            }\n          : null,\n      })",
+      "sha256": "00c805fda23438218af49bef51104d5b323e89c6ff52474ea8c259bf2ac7b624"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent)",
+      "sha256": "10cf3209063adf61b4b9a9b334f1446c2c2e796b44bbed27238e2db48eb174d2"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  SelectionRange,\n",
+      "sha256": "3d7a44a0d03d4e8bb81126af6cbe1102bd23a0ad90e8c9a33266d5c6a654e35d"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  getWorkbookRangeMutationEffect,\n",
+      "sha256": "b35518ae8e121ddd77653bd16d42963ffda72b3a7ec4e5a3bbc4b72adb4d522a"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  type WorkbookMutationEffect,\n",
+      "sha256": "8f66872421259bbc64f92e73ff82975bfb5bcb2dc859fe3e9f30cbec3811a8cf"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "import {\n  conditionalFormatRulesIntersectRanges as doConditionalFormatRulesIntersectRanges,\n  normalizeConditionalFormatRanges as normalizeConditionalFormatRangesForGrid,\n} from \"./conditional-format-ranges\";\n",
+      "sha256": "bd336d68235b8feb87a69a24409df7d1a8645ff0e484cc3895410ce051682f86"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "import type { SpreadsheetDataValidationFeedbackReadModel } from \"./legacy-data-validation-read-models\";\n",
+      "sha256": "9c57252d0237b609b97c85a9716a83228058d94a7a6bd993bc8ce4e09cfad796"
+    },
+    {
+      "file": "packages/session/src/toolbar-session.ts",
+      "source": "  extends SessionKernel<ToolbarSessionState, ToolbarSessionStatePatch> {",
+      "sha256": "7cf3907d826e16b414900c6e950c2fb2c2bd750832596549b53e6da81b1a5283"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  private withRangeMutationHistoryResult<T>(\n    sheetId: string,\n    range: SelectionRange,\n    effect: WorkbookMutationEffect,\n    action: () => T,\n    shouldRecord?: (result: T) => boolean,\n  ): T {\n    if (getWorkbookMutationHistoryScope(effect) !== \"cell-range\") {\n      return this.withDocumentHistoryResult(action, shouldRecord);\n    }\n    return this.withCellRangeHistoryResult(\n      sheetId,\n      range,\n      action,\n      shouldRecord,\n    );\n  }\n\n",
+      "sha256": "1d2f10e3bf503518ed17ad6998cb6b1d9ed079952cc3cd2b4b877177ce65ac92"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  WorkbookMutationEffect,\n",
+      "sha256": "0aeb314b49d5cbfc39d8fb5e0bb58cac3ff4a0eb749783ddb6c0624af3ca27b4"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "import { getWorkbookMutationHistoryScope } from \"@msheet/workbook\";\n",
+      "sha256": "e81f874d07f7e4e86f24ba252ccb58834442a3c9bc1bb5edfa7ce0b1773fe1e7"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      withDocumentHistoryResult: (action, shouldRecord) =>\n        this.withDocumentHistoryResult(action, shouldRecord),\n",
+      "sha256": "a51db33f17aeda6c0e05080680cdaf12607ba6a2a09e36cca16b15221d25a3e0"
+    }
+  ],
+  "coverage": "Guarded current command regressions from increments 783\u2013789 cover the removed clear/merge/sheet-view/settings behavior. Generic legacy dispatcher had no production callers; its only test call checked an unknown command. Current unknown-command behavior remains separately tested.",
+  "productionChanges": "Remove unreachable legacy command implementations and their context wiring; current runtime unchanged."
+}

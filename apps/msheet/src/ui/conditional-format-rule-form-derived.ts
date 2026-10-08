@@ -15,6 +15,7 @@ import {
 } from "./conditional-format-rule-options";
 import {
   isValidColorScaleStopInput,
+  isValidIconSetThresholdInput,
 } from "./conditional-format-visual-model";
 import {
   isValidDateOperandInput,
@@ -85,9 +86,11 @@ export function deriveConditionalFormatRuleFormState({
   const needsDateValue = isDateOperator(operator) && !isRelativeDateOperator(operator);
   const needsColorScale = operator === "colorScale";
   const needsDataBar = operator === "dataBar";
+  const needsIconSet = operator === "iconSet";
   const needsRankedValue = isRankedValueOperator(operator);
   const regularStyleOutputInvalid = !needsColorScale
     && !needsDataBar
+    && !needsIconSet
     && !fillColor
     && !textColor
     && !styleBold
@@ -114,13 +117,17 @@ export function deriveConditionalFormatRuleFormState({
   const dateValueInvalid = needsDateValue
     && !isValidDateOperandInput(dateValue, formulaInput);
   const rankedValueInvalid = needsRankedValue && !isValidRankedValueInput(rankedValue, rankedMode);
-  const minStopInvalid = (needsColorScale || needsDataBar)
-    && !isValidColorScaleStopInput(minStopType, minStopValue, formulaInput);
+  const minStopInvalid = needsIconSet
+    ? !isValidIconSetThresholdInput(minStopType, minStopValue, formulaInput)
+    : (needsColorScale || needsDataBar)
+      && !isValidColorScaleStopInput(minStopType, minStopValue, formulaInput);
   const midStopInvalid = needsColorScale
     && colorScaleStops === "3"
     && !isValidColorScaleStopInput(midStopType, midStopValue, formulaInput);
-  const maxStopInvalid = (needsColorScale || needsDataBar)
-    && !isValidColorScaleStopInput(maxStopType, maxStopValue, formulaInput);
+  const maxStopInvalid = needsIconSet
+    ? !isValidIconSetThresholdInput(maxStopType, maxStopValue, formulaInput)
+    : (needsColorScale || needsDataBar)
+      && !isValidColorScaleStopInput(maxStopType, maxStopValue, formulaInput);
   const thresholdErrorVisible = shouldShowOperandError(threshold, thresholdInvalid);
   const threshold2ErrorVisible = shouldShowOperandError(threshold2, threshold2Invalid);
   const textValueErrorVisible = shouldShowOperandError(textValue, textValueInvalid);
@@ -143,6 +150,7 @@ export function deriveConditionalFormatRuleFormState({
     derived: {
       needsColorScale,
       needsDataBar,
+      needsIconSet,
       needsDateValue,
       needsFormulaValue,
       needsNumericValue,

@@ -3,13 +3,15 @@ import {
   PivotComputationCanceledError,
   restorePivotComputationTransportOutput,
   synchronousPivotComputationExecutor,
+  validatePivotAllocationLimit,
   type ComputePivotResultInput,
   type PivotComputationExecution,
+  type PivotComputationExecutionOptions,
   type PivotComputationExecutor,
   type PivotComputationOutput,
   type PivotComputationTransportDatasetOutput,
   type PivotComputationTransportResponse,
-} from "@msheet/workbook";
+} from "@msheet/pivot";
 
 interface PivotComputationWorkerResponse {
   id: number;
@@ -23,6 +25,8 @@ interface PivotComputationWorkerRequest {
 }
 
 interface QueuedPivotComputation {
+  allocatedCells: number;
+  allocationLimit?: number;
   datasetId: string;
   fallbackExecution: PivotComputationExecution | null;
   input: ComputePivotResultInput;
@@ -48,6 +52,7 @@ interface PivotComputationWorkerDatasetState {
 export interface PivotComputationWorkerExecutor
 extends PivotComputationExecutor {
   prewarm(): void;
+  dispose(): void;
 }
 
 let nextWorkerRequestId = 1;
@@ -79,11 +84,14 @@ function createWorker(): Worker {
 
 class QueuedPivotComputationWorkerExecutor
 implements PivotComputationExecutor {
+  readonly acceptsImmutableDataset = true as const;
   private readonly datasetIdsByRecords = new WeakMap<
     object,
     WeakMap<object, string>
   >();
   private readonly queue: QueuedPivotComputation[] = [];
+  private readonly computations = new Set<QueuedPivotComputation>();
+  private disposed = false;
   private queueStartScheduled = false;
   private prewarmRequested = false;
   private workerUnavailable = false;
@@ -92,8 +100,13 @@ implements PivotComputationExecutor {
   constructor(private readonly maxConcurrency: number) {}
 
   prewarm(): void {
-    if (this.prewarmRequested || this.workerUnavailable) return;
-    const workerSlot = this.acquireWorkerSlot();
+    if (this.disposed || this.prewarmRequested || this.workerUnavailable) return;
+    let workerSlot: PivotComputationWorkerSlot | null;
+    try { workerSlot = this.acquireWorkerSlot(); }
+    catch {
+      this.markWorkerUnavailable(null);
+      return;
+    }
     if (!workerSlot) return;
     this.prewarmRequested = true;
     try {
@@ -107,10 +120,15 @@ implements PivotComputationExecutor {
     }
   }
 
-  execute(input: ComputePivotResultInput): PivotComputationExecution {
+  execute(input: ComputePivotResultInput, options: PivotComputationExecutionOptions = {}): PivotComputationExecution {
+    if (this.disposed) throw new Error("Pivot worker executor is disposed.");
+    const allocationLimit = options.allocationLimit;
+    validatePivotAllocationLimit(allocationLimit);
     let computation!: QueuedPivotComputation;
     const result = new Promise<PivotComputationOutput>((resolve, reject) => {
       computation = {
+        allocatedCells: 0,
+        ...(allocationLimit === undefined ? {} : {allocationLimit}),
         datasetId: this.getDatasetId(input),
         fallbackExecution: null,
         input,
@@ -121,28 +139,37 @@ implements PivotComputationExecutor {
         workerSlot: null,
       };
     });
+    this.computations.add(computation);
     this.queue.push(computation);
     this.startQueuedComputations();
 
     return {
-      cancel: (): void => {
-        if (computation.settled) return;
-        computation.fallbackExecution?.cancel();
-        if (!computation.started) {
-          const queueIndex = this.queue.indexOf(computation);
-          if (queueIndex >= 0) this.queue.splice(queueIndex, 1);
-        }
-        this.finishComputation(
-          computation,
-          () => computation.reject(new PivotComputationCanceledError()),
-          false,
-        );
-      },
+      cancel: (): void => this.cancelComputation(computation),
       result,
+      get allocatedCells() {return computation.allocatedCells;},
     };
   }
 
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.queue.length = 0;
+    for (const computation of [...this.computations]) this.cancelComputation(computation);
+    for (const slot of [...this.workerSlots]) this.disposeWorkerSlot(slot);
+  }
+
+  private cancelComputation(computation: QueuedPivotComputation): void {
+    if (computation.settled) return;
+    computation.fallbackExecution?.cancel();
+    if (!computation.started) {
+      const queueIndex = this.queue.indexOf(computation);
+      if (queueIndex >= 0) this.queue.splice(queueIndex, 1);
+    }
+    this.finishComputation(computation, () => computation.reject(new PivotComputationCanceledError()), false);
+  }
+
   private startQueuedComputations(): void {
+    if (this.disposed) return;
     while (this.queue.length > 0) {
       if (this.workerUnavailable) {
         const computation = this.queue.shift()!;
@@ -166,7 +193,7 @@ implements PivotComputationExecutor {
   }
 
   private scheduleQueuedComputations(): void {
-    if (this.queueStartScheduled) return;
+    if (this.disposed || this.queueStartScheduled) return;
     this.queueStartScheduled = true;
     queueMicrotask(() => {
       this.queueStartScheduled = false;
@@ -195,6 +222,7 @@ implements PivotComputationExecutor {
       const request = createPivotComputationTransportRequest(
         computation.input,
         {
+          allocationLimit: computation.allocationLimit,
           datasetId: computation.datasetId,
           includeDataset: datasetIncluded,
           reuseDatasetOutput: Boolean(
@@ -233,11 +261,13 @@ implements PivotComputationExecutor {
     }
     const fallbackExecution = synchronousPivotComputationExecutor.execute(
       computation.input,
+      {allocationLimit: computation.allocationLimit},
     );
     computation.fallbackExecution = fallbackExecution;
     this.scheduleQueuedComputations();
     void fallbackExecution.result.then(
       (output) => {
+        computation.allocatedCells = fallbackExecution.allocatedCells ?? 0;
         this.finishComputation(
           computation,
           () => computation.resolve(output),
@@ -245,6 +275,7 @@ implements PivotComputationExecutor {
         );
       },
       (error: unknown) => {
+        computation.allocatedCells = fallbackExecution.allocatedCells ?? 0;
         this.finishComputation(
           computation,
           () => computation.reject(error),
@@ -261,6 +292,7 @@ implements PivotComputationExecutor {
   ): void {
     if (computation.settled) return;
     computation.settled = true;
+    this.computations.delete(computation);
     const workerSlot = computation.workerSlot;
     computation.workerSlot = null;
     computation.fallbackExecution = null;
@@ -300,6 +332,13 @@ implements PivotComputationExecutor {
         return;
       }
       try {
+        const used = event.data.response.allocatedCells;
+        if (!Number.isSafeInteger(used) || used < 0 || used > (computation.allocationLimit ?? Number.MAX_SAFE_INTEGER)) {
+          this.markWorkerUnavailable(workerSlot);
+          this.finishComputation(computation, () => computation.reject(new Error("Invalid Pivot worker allocation accounting.")), false);
+          return;
+        }
+        computation.allocatedCells = used;
         const datasetState = workerSlot.datasets.get(computation.datasetId);
         const output = restorePivotComputationTransportOutput(
           event.data.response,
@@ -326,7 +365,7 @@ implements PivotComputationExecutor {
         );
       }
     };
-    worker.onerror = () => {
+    const handleWorkerFailure = () => {
       const computation = workerSlot.computation;
       this.markWorkerUnavailable(workerSlot);
       if (!computation || computation.settled) {
@@ -336,6 +375,8 @@ implements PivotComputationExecutor {
       }
       this.startSynchronousFallback(computation, workerSlot);
     };
+    worker.onerror = handleWorkerFailure;
+    worker.onmessageerror = handleWorkerFailure;
     this.workerSlots.push(workerSlot);
     return workerSlot;
   }
@@ -357,7 +398,9 @@ implements PivotComputationExecutor {
     if (index >= 0) this.workerSlots.splice(index, 1);
     workerSlot.worker.onmessage = null;
     workerSlot.worker.onerror = null;
+    workerSlot.worker.onmessageerror = null;
     workerSlot.worker.terminate();
+    workerSlot.datasets.clear();
   }
 
   private getDatasetId(input: ComputePivotResultInput): string {

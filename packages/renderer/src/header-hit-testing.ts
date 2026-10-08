@@ -43,6 +43,9 @@ export function hitTestGridHeader({
   renderTransaction,
   viewport,
 }: GridHeaderHitTestInput): GridHeaderHit | null {
+  const chrome = renderTransaction.chrome;
+  if (point.x >= 0 && point.x < (chrome?.rowOutlineGutterWidth ?? 0)
+    || point.y >= 0 && point.y < (chrome?.columnOutlineGutterHeight ?? 0)) return null;
   if (isPointInsideRect(point, renderTransaction.cornerHeaderRect)) {
     return { kind: "corner" };
   }

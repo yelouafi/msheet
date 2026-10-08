@@ -117,6 +117,35 @@ const baseSettings = {
 } as const;
 
 describe("print preview view model", () => {
+  it.each([false, true])("honors an explicit hyperlink underline override of %s while preserving strikethrough", underline => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.cells[1] = {
+      ...readModel.sheets[0]!.cells[1]!, hyperlink: true,
+      format: {underline, strikethrough: true, textColor: "#112233"},
+    };
+    const cell = createSpreadsheetPrintPreviewViewModel(readModel).pages.flatMap(page => page.cells)
+      .find(candidate => candidate.row === 1 && candidate.col === 1);
+    expect(cell).toMatchObject({text: "100", textColor: "#112233",
+      textDecoration: underline ? "underline line-through" : "line-through"});
+  });
+
+  it("prints hyperlink text with conventional visual styling only", () => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.cells[1] = {
+      ...readModel.sheets[0]!.cells[1]!,
+      hyperlink: true,
+    };
+    const cell = createSpreadsheetPrintPreviewViewModel(readModel).pages
+      .flatMap((page) => page.cells)
+      .find((candidate) => candidate.row === 1 && candidate.col === 1);
+    expect(cell).toMatchObject({
+      text: "100",
+      textColor: "#0563c1",
+      textDecoration: "underline",
+    });
+    expect(cell).not.toHaveProperty("url");
+  });
+
   it("paginates deterministic page boundaries and cell placement", () => {
     const model = createSpreadsheetPrintPreviewViewModel(createReadModel(baseSettings));
     expect(model.pageCount).toBe(2);
@@ -379,6 +408,36 @@ describe("print preview view model", () => {
     );
   });
 
+  it("derives printable icon-set geometry and icon-only text behavior", () => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.regions = [{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 0, col: 0 },
+    }];
+    readModel.sheets[0]!.cells = [{
+      row: 0,
+      col: 0,
+      text: "90",
+      textAlign: "right",
+      format: {
+        iconSet: {
+          iconSet: "3TrafficLights2",
+          iconIndex: 2,
+          showValue: false,
+        },
+      },
+    }];
+
+    const cell = createSpreadsheetPrintPreviewViewModel(readModel).pages[0]!.cells[0]!;
+    expect(cell.text).toBe("");
+    expect(cell.textInsetLeftMm).toBeGreaterThan(0);
+    expect(cell.iconSet).toMatchObject({
+      kind: "trafficLight",
+      color: "#16a34a",
+      variant: "rimmed",
+    });
+  });
+
   it("places chart view models and unsupported-object warnings on their anchor page", () => {
     const readModel = createReadModel(baseSettings);
     readModel.sheets[0]!.sheetObjects = [
@@ -411,17 +470,11 @@ describe("print preview view model", () => {
           },
         },
         chartData: {
-          categories: ["Jan", "Feb"],
-          source: {
-            kind: "range",
-            sheetId: "sheet-1",
-            range: {
-              start: { row: 0, col: 0 },
-              end: { row: 2, col: 1 },
-            },
-            orientation: "columns",
-          },
-          series: [{ name: "Sales", values: [10, 20] }],
+          chartType: "column",
+          categories: [{index: 0, text: "Jan"}, {index: 1, text: "Feb"}],
+          series: [{name: "Sales", chartType: "column", points: [
+            {index: 0, y: {numericValue: 10}}, {index: 1, y: {numericValue: 20}},
+          ]}],
         },
       },
       {
@@ -749,4 +802,16 @@ describe("print preview view model", () => {
     expect(page.contentLeftMm + page.contentWidthMm).toBeLessThanOrEqual(page.paperWidthMm);
     expect(page.contentTopMm + page.contentHeightMm).toBeLessThanOrEqual(page.paperHeightMm);
   });
+});
+it("rejects preview page and axis limits before returning partial output", () => {
+  const model = createReadModel({orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"}, scaling: {kind: "actual"}, printGridlines: false, printHeadings: false});
+  model.sheets[0].regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 99, col: 25}}];
+  expect(() => createSpreadsheetPrintPreviewViewModel(model, {maxPages: 1})).toThrow(/page limit/);
+  expect(() => createSpreadsheetPrintPreviewViewModel(model, {maxAxisItems: 20})).toThrow(/row\/column limit/);
+  expect(() => createSpreadsheetPrintPreviewViewModel(model, {maxPages: NaN})).toThrow(RangeError);
+  const result = createSpreadsheetPrintPreviewViewModel(model, {maxPages: 100, maxAxisItems: 126});
+  expect(result.pageCount).toBeGreaterThan(1);
+  // The page budget is shared across sheets, not reset for each worksheet.
+  model.sheets.push({...model.sheets[0], sheetId: "second"});
+  expect(() => createSpreadsheetPrintPreviewViewModel(model, {maxPages: result.pageCount})).toThrow(/page limit/);
 });

@@ -6,6 +6,15 @@ import {
 } from "../charts";
 
 describe("chart domain normalization", () => {
+  it("owns explicit named-source scopes while preserving omitted lookup scope", () => {
+    const scope = {kind: "worksheet" as const, sheetId: "source"};
+    const result = normalizeChartDataSource({kind: "namedRange", name: " Data ", scope, orientation: "columns"});
+    scope.sheetId = "changed";
+    expect(result).toEqual({kind: "namedRange", name: "Data", scope: {kind: "worksheet", sheetId: "source"}, orientation: "columns"});
+    expect(normalizeChartDataSource({kind: "namedRange", name: "Data", scope: {kind: "workbook"}, orientation: "columns"}))
+      .toMatchObject({scope: {kind: "workbook"}});
+    expect(normalizeChartDataSource({kind: "namedRange", name: "Data", orientation: "columns"})).not.toHaveProperty("scope");
+  });
   it("retains the PivotChart marker only for a PivotTable result source", () => {
     expect(normalizeChartSpec({
       pivotChart: true,
@@ -103,6 +112,7 @@ describe("chart domain normalization", () => {
           sheetId: "sheet-1",
         },
         chartType: "line",
+        semanticKey: "  pivot-member/measure  ",
         sourceIndex: 0,
         style: {
           fill: { color: "#123", transparency: 0.25 },
@@ -154,6 +164,7 @@ describe("chart domain normalization", () => {
       series: [{
         axisGroup: "secondary",
         chartType: "line",
+        semanticKey: "pivot-member/measure",
         sourceIndex: 0,
         style: {
           fill: { color: "#112233", transparency: 0.25 },
@@ -178,6 +189,48 @@ describe("chart domain normalization", () => {
       start: { row: 1, col: 4 },
       end: { row: 3, col: 4 },
     });
+  });
+
+  it("retains incomplete and dual-origin series only for Bubble charts", () => {
+    const xValuesSource = {
+      range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+      sheetId: "sheet-1",
+    };
+    const valuesSource = {
+      range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+      sheetId: "sheet-1",
+    };
+    const bubbleSizeSource = {
+      range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+      sheetId: "sheet-1",
+    };
+
+    expect(normalizeChartSpec({
+      type: "bubble",
+      series: [
+        { name: "Missing Y", xValuesSource, bubbleSizeSource },
+        { name: "Explicit Y", sourceIndex: 2, valuesSource },
+      ],
+    }).series).toEqual([
+      { name: "Missing Y", xValuesSource, bubbleSizeSource },
+      { name: "Explicit Y", sourceIndex: 2, valuesSource },
+    ]);
+
+    expect(normalizeChartSpec({
+      type: "line",
+      series: [
+        { name: "Missing Y", xValuesSource, bubbleSizeSource },
+        { name: "Ambiguous Y", sourceIndex: 2, valuesSource },
+      ],
+    }).series).toEqual([]);
+  });
+
+  it("preserves a Bubble literal name alongside its lower-priority name source", () => {
+    const nameSource = { cell: { row: 0, col: 1 }, sheetId: "sheet-1" };
+    expect(normalizeChartSpec({
+      type: "bubble",
+      series: [{ name: "Literal", nameSource, sourceIndex: 0 }],
+    }).series).toEqual([{ name: "Literal", nameSource, sourceIndex: 0 }]);
   });
 
   it("deep-clones structured chart state while retaining legacy defaults", () => {

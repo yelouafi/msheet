@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  type ConditionalFormatRule,
-  type SpreadsheetConditionalFormatPivotScopeReadModel,
+  type ConditionalFormatRuleReadView,
+  type ConditionalFormatPivotScopeReadModel,
 } from "./spreadsheet-ui-session";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import { dateInputValueFromDate } from "./conditional-format-operand-input";
@@ -19,11 +19,11 @@ export type ConditionalFormatFormMode = "new" | "edit" | null;
 type ConditionalFormatRuleFormFieldValues = ConditionalFormatRuleDraftValues;
 
 interface UseConditionalFormatRuleFormOptions {
-  allRules: ConditionalFormatRule[];
+  allRules: readonly ConditionalFormatRuleReadView[];
   conditionalFormatSession: ConditionalFormatSessionBridge;
   getCurrentSelectionRangeText: () => string;
   rangeSeparator: string;
-  pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
+  pivotScopeOption: ConditionalFormatPivotScopeReadModel | null;
 }
 
 export function useConditionalFormatRuleForm({
@@ -67,6 +67,7 @@ export function useConditionalFormatRuleForm({
     && editingRule
     && editingRule.condition.type !== "colorScale"
     && editingRule.condition.type !== "dataBar"
+    && editingRule.condition.type !== "iconSet"
     ? editingRule.format
     : undefined;
   const {
@@ -131,7 +132,7 @@ export function useConditionalFormatRuleForm({
     }));
   };
 
-  const beginEdit = (rule: ConditionalFormatRule) => {
+  const beginEdit = (rule: ConditionalFormatRuleReadView) => {
     setFormMode("edit");
     setEditingRuleId(rule.id);
     setFormFieldValues(hydrateConditionalFormatRuleForm({

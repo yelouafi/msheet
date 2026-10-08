@@ -13,6 +13,7 @@ import {
 import {
   buildDataBarCondition,
   buildColorScaleCondition,
+  buildIconSetCondition,
 } from "./conditional-format-rule-visual-condition-draft";
 import {
   buildDateOperand,
@@ -103,6 +104,8 @@ export function buildConditionalFormatRuleCondition(
       return buildColorScaleCondition(values, formulaInput);
     case "dataBar":
       return buildDataBarCondition(values, formulaInput);
+    case "iconSet":
+      return buildIconSetCondition(values, formulaInput);
     case "topRankedValues":
     case "bottomRankedValues":
       return {

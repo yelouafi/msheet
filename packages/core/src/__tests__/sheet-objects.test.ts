@@ -55,4 +55,40 @@ describe("sheet objects", () => {
       },
     });
   });
+
+  it("deep-clones durable embedded image metadata", () => {
+    const source = {
+      id: "sheet-object-image-1",
+      kind: "image" as const,
+      name: "Logo",
+      sheetId: "sheet-1",
+      anchor: {
+        cell: { row: 1, col: 2 },
+        offsetX: 4,
+        offsetY: 8,
+        width: 220,
+        height: 120,
+      },
+      zIndex: 2,
+      image: {
+        contentType: "image/png" as const,
+        data: "iVBORw0KGgo=",
+        description: "Company logo",
+      },
+    };
+
+    const cloned = cloneSheetObject(source);
+    source.image.description = "Changed";
+
+    expect(cloned).toMatchObject({
+      kind: "image",
+      image: {
+        contentType: "image/png",
+        data: "iVBORw0KGgo=",
+        description: "Company logo",
+      },
+    });
+    if (cloned.kind !== "image") throw new Error("Expected an image clone.");
+    expect(cloned.image).not.toBe(source.image);
+  });
 });

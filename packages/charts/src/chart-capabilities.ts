@@ -22,6 +22,7 @@ const HORIZONTAL_COMBO_SERIES_TYPES = [
   "line",
 ] as const satisfies readonly ChartType[];
 const SCATTER_SERIES_TYPES = ["scatter"] as const satisfies readonly ChartType[];
+const BUBBLE_SERIES_TYPES = ["bubble"] as const satisfies readonly ChartType[];
 const PIE_SERIES_TYPES = ["pie"] as const satisfies readonly ChartType[];
 const DOUGHNUT_SERIES_TYPES = ["doughnut"] as const satisfies readonly ChartType[];
 
@@ -39,7 +40,7 @@ export function getChartSeriesCapabilities(
     ? seriesChartType
     : chartType;
 
-  if (chartType === "pie" || chartType === "doughnut") {
+  if (chartType === "pie" || chartType === "doughnut" || chartType === "bubble") {
     return {
       allowedAxisGroups: PRIMARY_AXIS_ONLY,
       compatibleChartTypes,
@@ -97,6 +98,8 @@ function getCompatibleChartSeriesTypes(chartType: ChartType): readonly ChartType
       return HORIZONTAL_COMBO_SERIES_TYPES;
     case "scatter":
       return SCATTER_SERIES_TYPES;
+    case "bubble":
+      return BUBBLE_SERIES_TYPES;
     case "pie":
       return PIE_SERIES_TYPES;
     case "doughnut":

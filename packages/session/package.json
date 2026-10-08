@@ -5,19 +5,23 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./runtime": "./src/runtime.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__"
+    "test": "vitest run src/__tests__",
+    "bench:display-format": "vitest bench benchmarks/display-format.bench.ts"
   },
   "dependencies": {
     "@msheet/charts": "1.0.0",
     "@msheet/conditional-formatting": "1.0.0",
     "@msheet/core": "1.0.0",
+    "@msheet/data-validation": "1.0.0",
     "@msheet/formula": "1.0.0",
     "@msheet/formula-language": "1.0.0",
-    "@msheet/workbook": "1.0.0"
+    "@msheet/pivot": "1.0.0",
+    "@msheet/workbook-runtime": "1.0.0"
   },
   "devDependencies": {
     "@msheet/formula-packs-full-preset": "1.0.0",

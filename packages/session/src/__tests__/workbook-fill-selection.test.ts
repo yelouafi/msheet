@@ -1,0 +1,50 @@
+import {expect, it} from "vitest";
+import {createWorkbookSession} from "../workbook-session";
+const id = "sheet-1", range = {start: {row: 0, col: 0}, end: {row: 3, col: 0}};
+const copy = {kind: "copy" as const, direction: "down" as const};
+it("fills the selected range with one undo entry while preserving selection and clipboard", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+  await session.pasteText("=B1+1\t2"); session.copySelection();
+  session.select(id, {activeCell: range.start, ranges: [range]});
+  const before = session.snapshot();
+  expect((await session.fillSelection(copy)).status).toBe("committed");
+  const after = session.snapshot();
+  expect(after.workbook.cell(id, {row: 3, col: 0})).toMatchObject({input: "=B4+1", value: {kind: "number", value: 1}});
+  expect(after.selection).toEqual(before.selection); expect(after.clipboard).toBe(before.clipboard);
+  expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+  await session.undo(); expect(session.snapshot().workbook.cell(id, {row: 3, col: 0})).toBeUndefined();
+  await session.redo(); expect(session.snapshot().workbook.cell(id, {row: 3, col: 0})?.input).toBe("=B4+1");
+  session.dispose();
+});
+it("dispatches series descriptors and captures selection/options before queued execution", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+  session.select(id, {activeCell: range.start, ranges: [range]});
+  const first = session.execute({kind: "cells.write", sheetId: id, writes: [{row: 0, col: 0, input: "5"}]});
+  const options = {kind: "series" as const, direction: "down" as const, seriesType: "number" as const, step: 2, stopValue: 9};
+  const filling = session.execute({kind: "session.fillSelection", options});
+  options.step = 100;
+  session.selectCell(id, {row: 10, col: 5});
+  await first; expect((await filling).status).toBe("committed");
+  expect(session.snapshot().workbook.cell(id, {row: 2, col: 0})?.value).toEqual({kind: "number", value: 9});
+  expect(session.snapshot().workbook.cell(id, {row: 3, col: 0})).toBeUndefined();
+  expect(session.snapshot().selection.activeCell).toEqual({row: 10, col: 5});
+  session.dispose();
+});
+it("rejects editing and disjoint selections without changing session state", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+  session.beginEdit("draft"); let before = session.snapshot();
+  expect(await session.fillSelection(copy)).toMatchObject({status: "rejected", code: "editingUnavailable"});
+  expect(session.snapshot()).toBe(before);
+  session.cancelEdit(); session.select(id, {activeCell: range.start, ranges: [range, {start: {row: 5, col: 2}, end: {row: 8, col: 2}}]});
+  before = session.snapshot();
+  expect(await session.fillSelection(copy)).toMatchObject({status: "rejected", code: "invalidFillSelection"});
+  expect(session.snapshot()).toBe(before); session.dispose();
+});
+it("does not record blank fills and rejects calls after disposal", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+  session.select(id, {activeCell: range.start, ranges: [range]});
+  const before = session.snapshot();
+  expect((await session.fillSelection(copy)).status).toBe("unchanged");
+  expect(session.snapshot().history).toEqual(before.history);
+  session.dispose(); await expect(session.fillSelection(copy)).rejects.toThrow("disposed");
+});

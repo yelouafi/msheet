@@ -1,0 +1,29 @@
+{
+  "source": "packages/renderer/src/__tests__/grid-root-viewport-controller.test.ts",
+  "sourceSha256": "93f4a7afe85a45ff4f0b004a593f98d4fda6bd75915c9dc14e35ba85aaa11dab",
+  "implementation": "packages/renderer/src/grid-root-viewport-controller.ts",
+  "implementationSha256": "03a45ee2ba03960ebe64980d13d38818cd201edb0b72169317df794e9132b780",
+  "capturedBeforeIncrement": 646,
+  "cases": [
+    {
+      "title": "applies scroll and size snapshots through viewport state transactions",
+      "line": 10
+    },
+    {
+      "title": "keeps the viewport reference when a snapshot does not change state",
+      "line": 40
+    },
+    {
+      "title": "clamps scroll snapshots through the root scroll model",
+      "line": 66
+    },
+    {
+      "title": "resolves scroll-by intents through the root scroll model",
+      "line": 98
+    },
+    {
+      "title": "clamps current scroll after viewport size changes",
+      "line": 130
+    }
+  ]
+}

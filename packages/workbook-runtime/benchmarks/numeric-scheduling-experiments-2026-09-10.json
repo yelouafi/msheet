@@ -1,0 +1,418 @@
+{
+  "date": "2026-09-10",
+  "disposition": "Rejected and reverted. Recursive numeric-tree scheduling did not establish an overall responsiveness improvement, added command overhead, and exceeded the unchanged compressed bundle cap. The prior CellEditor planner and numeric-tree implementation are restored.",
+  "method": "One isolated Bun.WebView run per design with 50,000 constant formulas and seven sequential commands. No competing build or test jobs. Browser service, snapshot identity, final values, exact document undo and redo were asserted. Samples are diagnostic, not statistical comparisons, and do not cover rendered app interaction or dependency-heavy formula graphs.",
+  "designs": {
+    "recursive-generator": "Numeric batch collection and recursive radix grouping yield every 128 work items. CellEditor delegates both row and column assembly to the planner.",
+    "point-update-shortcut": "Same planner, but one-change column batches use existing synchronous setNumeric/deleteNumeric.",
+    "refined-leaf-shortcut": "Same planner with a bounded internal shortcut for one-change arrays on empty/leaf roots, including distinct first radix digits; avoids bringing point-update implementations into production."
+  },
+  "experiments": [
+    {
+      "design": "baseline",
+      "measurement": {
+        "formulaCount": 50000,
+        "results": [
+          {
+            "kind": "workbook.recalculate",
+            "ticks": 257,
+            "maximumTaskGap": 256.0000000000009,
+            "executionElapsed": 2442,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 256.0000000000009,
+            "finalSegment": 105,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 3385
+          },
+          {
+            "kind": "sheet.spliceAxis",
+            "ticks": 448,
+            "maximumTaskGap": 693,
+            "executionElapsed": 5059,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 674,
+            "finalSegment": 108,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 5900.000000000002
+          },
+          {
+            "kind": "range.move",
+            "ticks": 620,
+            "maximumTaskGap": 567.0000000000036,
+            "executionElapsed": 5774,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 557,
+            "finalSegment": 142,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 6606
+          },
+          {
+            "kind": "cells.write",
+            "ticks": 478,
+            "maximumTaskGap": 439,
+            "executionElapsed": 4409,
+            "submissionElapsed": 39.00000000000364,
+            "maximumCheckpointGap": 431.00000000000364,
+            "finalSegment": 109,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50001
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 5238
+          },
+          {
+            "kind": "range.copy",
+            "ticks": 634,
+            "maximumTaskGap": 426.0000000000073,
+            "executionElapsed": 5772,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 345,
+            "finalSegment": 185,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50001
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 7255
+          },
+          {
+            "kind": "range.fill",
+            "ticks": 651,
+            "maximumTaskGap": 610,
+            "executionElapsed": 5826,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 602,
+            "finalSegment": 182,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 2
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 7577
+          },
+          {
+            "kind": "range.sort",
+            "ticks": 701,
+            "maximumTaskGap": 773.9999999999927,
+            "executionElapsed": 6555.999999999993,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 637,
+            "finalSegment": 121,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 2
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 8589.999999999993
+          }
+        ]
+      },
+      "totalCommandExecutionMs": 35838
+    },
+    {
+      "design": "recursive-generator",
+      "measurement": {
+        "formulaCount": 50000,
+        "results": [
+          {
+            "kind": "workbook.recalculate",
+            "ticks": 338,
+            "maximumTaskGap": 433.9999999999991,
+            "executionElapsed": 2967.999999999999,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 399.9999999999991,
+            "finalSegment": 27,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 3930.000000000001
+          },
+          {
+            "kind": "sheet.spliceAxis",
+            "ticks": 599,
+            "maximumTaskGap": 680.0000000000018,
+            "executionElapsed": 5938,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 665,
+            "finalSegment": 26,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 6854
+          },
+          {
+            "kind": "range.move",
+            "ticks": 817,
+            "maximumTaskGap": 509.99999999999636,
+            "executionElapsed": 6916,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 503,
+            "finalSegment": 63,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 7815.000000000004
+          },
+          {
+            "kind": "cells.write",
+            "ticks": 656,
+            "maximumTaskGap": 392.00000000000364,
+            "executionElapsed": 4988.000000000004,
+            "submissionElapsed": 43.00000000000364,
+            "maximumCheckpointGap": 376.00000000000364,
+            "finalSegment": 28.000000000003638,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50001
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 6040
+          },
+          {
+            "kind": "range.copy",
+            "ticks": 801,
+            "maximumTaskGap": 265,
+            "executionElapsed": 6224,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 217,
+            "finalSegment": 101,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50001
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 7908
+          },
+          {
+            "kind": "range.fill",
+            "ticks": 795,
+            "maximumTaskGap": 667,
+            "executionElapsed": 7103,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 656,
+            "finalSegment": 99,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 2
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 9230.000000000007
+          },
+          {
+            "kind": "range.sort",
+            "ticks": 827,
+            "maximumTaskGap": 540,
+            "executionElapsed": 7109.000000000007,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 542.0000000000073,
+            "finalSegment": 27,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 2
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 9079
+          }
+        ]
+      },
+      "totalCommandExecutionMs": 41246
+    },
+    {
+      "design": "point-update-shortcut",
+      "measurement": {
+        "formulaCount": 50000,
+        "results": [
+          {
+            "kind": "workbook.recalculate",
+            "ticks": 298,
+            "maximumTaskGap": 254,
+            "executionElapsed": 2540,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 254,
+            "finalSegment": 27,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 3469
+          },
+          {
+            "kind": "sheet.spliceAxis",
+            "ticks": 532,
+            "maximumTaskGap": 657,
+            "executionElapsed": 5291,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 642,
+            "finalSegment": 26,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 6140
+          },
+          {
+            "kind": "range.move",
+            "ticks": 762,
+            "maximumTaskGap": 458,
+            "executionElapsed": 6203,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 450,
+            "finalSegment": 56,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50000
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 7030.000000000004
+          },
+          {
+            "kind": "cells.write",
+            "ticks": 556,
+            "maximumTaskGap": 406,
+            "executionElapsed": 4643,
+            "submissionElapsed": 42,
+            "maximumCheckpointGap": 407,
+            "finalSegment": 26,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50001
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 5473
+          },
+          {
+            "kind": "range.copy",
+            "ticks": 684,
+            "maximumTaskGap": 176,
+            "executionElapsed": 5456,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 166,
+            "finalSegment": 97,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 50001
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 6924
+          },
+          {
+            "kind": "range.fill",
+            "ticks": 699,
+            "maximumTaskGap": 514,
+            "executionElapsed": 5950.999999999993,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 507,
+            "finalSegment": 102,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 2
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 7727.999999999993
+          },
+          {
+            "kind": "range.sort",
+            "ticks": 769,
+            "maximumTaskGap": 941,
+            "executionElapsed": 6329,
+            "submissionElapsed": 0,
+            "maximumCheckpointGap": 529.9999999999927,
+            "finalSegment": 31.999999999992724,
+            "partial": false,
+            "value": {
+              "kind": "number",
+              "value": 2
+            },
+            "undoExact": true,
+            "redoExact": true,
+            "elapsed": 8169.000000000007
+          }
+        ]
+      },
+      "totalCommandExecutionMs": 36413
+    }
+  ],
+  "refinedLeafShortcut": {
+    "correctness": "Full runtime: 776 files / 3,787 tests passed; app build passed. Browser: one test / 14 assertions passed, 57,442.31 ms test duration. Detailed metrics were not emitted because MSHEET_REPORT_SCHEDULING was omitted. No latency or command-speedup conclusion is drawn from this run.",
+    "totalJavaScriptGzipBytes": 1080268,
+    "cap": 1080000
+  },
+  "bundleResults": {
+    "recursiveGeneratorGzip": 1080042,
+    "pointUpdateShortcutGzip": 1080501,
+    "refinedLeafShortcutGzip": 1080268,
+    "unchangedCap": 1080000
+  },
+  "retainedEvidence": "Independent batch-versus-point differential coverage for 5,000 mixed writes/deletes, duplicate keys and large coordinates, plus single-cell identity and input ownership checks. Tests target the restored synchronous batch API.",
+  "nextInvestigation": "Do not repeat numeric-tree finalization scheduling as an assumed solution. Long pauses occur before or between other checkpoints. Attribute those phases before changing the scheduler again; responsiveness remains an open acceptance gate.",
+  "restoredValidation": {
+    "runtimeTestFiles": 776,
+    "runtimeTests": 3786,
+    "appBuild": "passed",
+    "runtimeBuild": "passed",
+    "repositoryChecks": "passed; 871/871 baseline declarations reviewed",
+    "productionJavaScriptGzipBytes": 1079996,
+    "productionSource": "numeric-tree.ts and cell-store.ts byte-identical to pre-experiment copies"
+  }
+}

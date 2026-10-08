@@ -3,10 +3,15 @@ import {
   normalizeCellIndent,
   normalizeCellFontSize,
 } from "@msheet/core/cell-format";
-import type {
-  CellData,
-  CellWrapStyle,
-} from "@msheet/core/types";
+import type { CellFormat, CellWrapStyle } from "@msheet/core/types";
+import type { Immutable } from "@msheet/core/owned-data";
+
+export interface CanvasCellPaintData {
+  readonly input: string;
+  readonly value: unknown;
+  readonly format?: Immutable<CellFormat>;
+  readonly hyperlink?: unknown;
+}
 
 export const CANVAS_CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CANVAS_CELL_LINE_HEIGHT = 20;
@@ -24,25 +29,25 @@ export interface CanvasCellTextDecorations {
   strikethrough: boolean;
 }
 
-export function getCanvasCellWrapStyle(cell: CellData | undefined): CellWrapStyle {
+export function getCanvasCellWrapStyle(cell: CanvasCellPaintData | undefined): CellWrapStyle {
   return cell?.format?.wrapStyle ?? "overflow";
 }
 
-export function getCanvasCellIndentLevel(cell: CellData | undefined): number {
+export function getCanvasCellIndentLevel(cell: CanvasCellPaintData | undefined): number {
   return normalizeCellIndent(cell?.format?.indent) ?? 0;
 }
 
 export function getCanvasCellVerticalAlign(
-  cell: CellData | undefined,
+  cell: CanvasCellPaintData | undefined,
 ): "top" | "middle" | "bottom" {
   return cell?.format?.verticalAlign ?? "middle";
 }
 
-export function getCanvasCellFontFamily(cell: CellData | undefined): string {
+export function getCanvasCellFontFamily(cell: CanvasCellPaintData | undefined): string {
   return cell?.format?.fontFamily ?? CANVAS_CELL_FONT_FAMILY;
 }
 
-export function getCanvasCellTextSize(cell: CellData | undefined): number {
+export function getCanvasCellTextSize(cell: CanvasCellPaintData | undefined): number {
   return normalizeCellFontSize(cell?.format?.fontSize) ?? CANVAS_CELL_TEXT_SIZE;
 }
 
@@ -53,29 +58,29 @@ export function getCanvasCellLineHeightForSize(fontSize: number): number {
   );
 }
 
-export function getCanvasCellLineHeight(cell: CellData | undefined): number {
+export function getCanvasCellLineHeight(cell: CanvasCellPaintData | undefined): number {
   return getCanvasCellLineHeightForSize(getCanvasCellTextSize(cell));
 }
 
-export function getCanvasCellFontStyle(cell: CellData | undefined): "normal" | "italic" {
+export function getCanvasCellFontStyle(cell: CanvasCellPaintData | undefined): "normal" | "italic" {
   return cell?.format?.italic ? "italic" : "normal";
 }
 
-export function getCanvasCellFontWeight(cell: CellData | undefined): 400 | 700 {
+export function getCanvasCellFontWeight(cell: CanvasCellPaintData | undefined): 400 | 700 {
   return cell?.format?.bold ? 700 : 400;
 }
 
 export function getCanvasCellTextDecorations(
-  cell: CellData | undefined,
+  cell: CanvasCellPaintData | undefined,
 ): CanvasCellTextDecorations {
   return {
-    underline: !!cell?.format?.underline,
+    underline: cell?.format?.underline ?? !!cell?.hyperlink,
     strikethrough: !!cell?.format?.strikethrough,
   };
 }
 
 export function getCanvasCellTextDecorationLine(
-  cell: CellData | undefined,
+  cell: CanvasCellPaintData | undefined,
 ): CanvasCellTextDecorationLine {
   const { underline, strikethrough } = getCanvasCellTextDecorations(cell);
   if (underline && strikethrough) return "underline line-through";
@@ -85,7 +90,7 @@ export function getCanvasCellTextDecorationLine(
 }
 
 export function getCanvasCellFont(
-  cell: CellData | undefined,
+  cell: CanvasCellPaintData | undefined,
   forceBold: boolean = false,
   scale: number = 1,
 ): string {

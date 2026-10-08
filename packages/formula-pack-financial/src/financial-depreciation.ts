@@ -77,7 +77,7 @@ function defineScalarFinancialDepreciationFunction(
           if (args[i]?.type === "omitted" && p.defaultValue !== undefined) {
             raw = typeof p.defaultValue === "number"
               ? ctx.numeric.fromNumber(p.defaultValue)
-              : p.defaultValue;
+              : p.defaultValue as FormulaResult;
           } else if (args[i]?.type === "omitted" && p.optional) {
             raw = null;
           } else {
@@ -86,7 +86,7 @@ function defineScalarFinancialDepreciationFunction(
         } else if (p.defaultValue !== undefined) {
           raw = typeof p.defaultValue === "number"
             ? ctx.numeric.fromNumber(p.defaultValue)
-            : p.defaultValue;
+            : p.defaultValue as FormulaResult;
         } else {
           raw = null;
         }

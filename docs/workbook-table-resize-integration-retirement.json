@@ -1,0 +1,37 @@
+{
+  "increment": 816,
+  "removed": [
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  resize(tableIdOrName: string, bounds: RectBounds): SpreadsheetTable | null {\n    const tableBounds = normalizeBounds(bounds);\n    const table = this.context.withDocumentHistoryResult(\n      () => this.context.engine.resizeTable(tableIdOrName, tableBounds),\n      (resized) => resized !== null,\n    );\n    if (!table) return null;\n\n    this.selectBounds(table.sheetId, tableBounds);\n    return table;\n  }",
+      "sha256": "00f202ff56457ef5242787c7c280903b611cbc2035222f2c42b2ce6864f8e8b7"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n\n  getActiveTable(): SpreadsheetTable | null {\n    const state = this.context.getState();\n    if (state.editingCell) return null;\n    return findCurrentStructuredReferenceTable(\n      this.context.engine.getTables(),\n      state.activeSheetId,\n      state.selection.activeCell,\n    ) ?? null;\n  }",
+      "sha256": "8d4fbeeaedfaf3fde60526d11e12a8377696e3d225294874819bfa19a86d1e26"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  resize(tableIdOrName: string, bounds: RectBounds): SpreadsheetTable | null;",
+      "sha256": "1b76f4cebc599630fcdeb281727c9fb673f7245acf585552ecdb7b62194dc7ec"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  getActiveTable(): SpreadsheetTable | null;",
+      "sha256": "4a3be87066e660d093b8b8eb67e9c927aba93e56599aaf99dd9695638792a109"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"resizes tables through document history\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"Product\");\n    engine.setCellInput(sheetId, 0, 1, \"Amount\");\n    engine.setCellInput(sheetId, 0, 2, \"Region\");\n    engine.setCellInput(sheetId, 1, 0, \"Tea\");\n    engine.setCellInput(sheetId, 1, 1, \"10\");\n    engine.setCellInput(sheetId, 1, 2, \"West\");\n\n    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });\n    const table = session.tables.createFromSelection({ name: \"SalesData\" });\n    expect(table).not.toBeNull();\n\n    const resized = session.tables.resize(table!.id, {\n      topLeft: { row: 0, col: 0 },\n      bottomRight: { row: 1, col: 2 },\n    });\n    expect(resized?.range).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 1, col: 2 },\n    });\n    expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([\n      \"Product\",\n      \"Amount\",\n      \"Region\",\n    ]);\n    expect(session.getState().selection).toEqual({\n      activeCell: { row: 0, col: 0 },\n      ranges: [{\n        start: { row: 0, col: 0 },\n        end: { row: 1, col: 2 },\n      }],\n    });\n\n    session.undo();\n    expect(engine.getTable(table!.id)?.range).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 1, col: 1 },\n    });\n\n    session.redo();\n    expect(engine.getTable(table!.id)?.range).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 1, col: 2 },\n    });\n  });",
+      "sha256": "a0ddd0e1bac862b8544917d373c5bfee2a1534363bd5885eeffb5b223cc59db8"
+    }
+  ],
+  "replacementTests": "packages/session/src/__tests__/workbook-table-resize-integration-retirement.test.ts",
+  "notes": [
+    "Original Product/Amount/Region Tea10West fixture, columns, resized selection and document history migrated.",
+    "Current resize previously left selection at its old size; it now completes selection atomically with the resize using the existing navigation-epoch guard.",
+    "Queued/subscriber navigation survives, rejected resize preserves state, exact selection/document undo and redo are checked.",
+    "getActiveTable had no remaining callers. The shared findCurrentStructuredReferenceTable helper remains for the legacy pivot facet."
+  ]
+}

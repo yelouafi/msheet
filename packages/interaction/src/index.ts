@@ -1,12 +1,10 @@
+export type {EditorSurface, KeyboardTarget, KeyInput} from "./input-types";
 export {
-  SpreadsheetInteractionController,
-  type EditorSurface,
-  type InteractionState,
-  type KeyboardTarget,
-  type KeyInput,
-  type PivotTableFilterMenuIntent,
-  type PointerMode,
-} from "./InteractionController";
+  WorkbookInteractionController,
+  type WorkbookInteractionIntent,
+  type WorkbookInteractionState,
+  type WorkbookInteractionResult,
+} from "./workbook-interaction";
 export {
   SplitPaneInteractionController,
   type SplitPaneAxis,
@@ -15,3 +13,7 @@ export {
   type SplitPaneInteractionState,
   type SplitPaneRatioCommand,
 } from "./split-pane-interaction";
+export {WorkbookObjectPointerController, type WorkbookObjectPointerInput, type WorkbookObjectPointerTarget, type WorkbookObjectResizeHandle} from "./workbook-object-pointer";
+export {WorkbookSheetTabPointerController, type WorkbookSheetTabPointer, type WorkbookSheetTabHitTarget, type WorkbookSheetTabDrag} from "./workbook-sheet-tab-pointer";
+
+export {WorkbookPivotFieldPointerController, type WorkbookPivotFieldPointer, type WorkbookPivotFieldDropTarget} from "./workbook-pivot-field-pointer";

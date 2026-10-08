@@ -1,80 +1,12 @@
 import type { SheetObject } from "@msheet/core/types";
-import type { SpreadsheetSheetObjectCommand } from "@msheet/session";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
   type LayoutRect,
 } from "@msheet/grid-layout";
-import { createGridSheetObjectAnchorFromSheetRect } from "./sheet-object-overlay-view-model";
+import { createGridSheetObjectAnchorFromSheetRect } from "./sheet-object-anchor";
 
 const PLACEMENT_GAP = 16;
-
-const PLACEMENT_SIZE = {
-  pivotChart: { height: 340, width: 520 },
-  slicer: { height: 280, width: 220 },
-  timeline: { height: 190, width: 420 },
-} as const;
-
-type PivotObjectCreateCommand = Extract<
-  SpreadsheetSheetObjectCommand,
-  { kind: "createPivotChart" | "createPivotSlicer" | "createPivotTimeline" }
->;
-
-/** Adds renderer-owned dimensions and a collision-free anchor to insert commands. */
-export function withGridSuggestedSheetObjectPlacement(
-  command: SpreadsheetSheetObjectCommand,
-  layout: GridLayoutMetrics,
-  objects: readonly SheetObject[],
-): SpreadsheetSheetObjectCommand {
-  if (!isPivotObjectCreateCommand(command)) return command;
-  if (command.anchor?.width !== undefined && command.anchor.height !== undefined) {
-    return command;
-  }
-
-  const preferredCell = command.preferredCell ?? command.anchor?.cell;
-  if (!preferredCell) return command;
-  const cell = {
-    row: clampCellIndex(preferredCell.row, layout.rowBoundaries.length - 1),
-    col: clampCellIndex(preferredCell.col, layout.columnBoundaries.length - 1),
-  };
-  const cellRect = getCellLayoutRect(layout, cell);
-  if (!cellRect) return command;
-  const size = command.kind === "createPivotChart"
-    ? PLACEMENT_SIZE.pivotChart
-    : command.kind === "createPivotTimeline"
-      ? PLACEMENT_SIZE.timeline
-      : PLACEMENT_SIZE.slicer;
-  const occupied = objects.flatMap((object): LayoutRect[] => {
-    const anchorCellRect = getCellLayoutRect(layout, object.anchor.cell);
-    return anchorCellRect
-      ? [{
-          height: object.anchor.height,
-          left: anchorCellRect.left + object.anchor.offsetX,
-          top: anchorCellRect.top + object.anchor.offsetY,
-          width: object.anchor.width,
-        }]
-      : [];
-  });
-  const proposed: LayoutRect = {
-    height: command.anchor?.height ?? size.height,
-    left: cellRect.left + (command.anchor?.offsetX ?? PLACEMENT_GAP),
-    top: cellRect.top + (command.anchor?.offsetY ?? 0),
-    width: command.anchor?.width ?? size.width,
-  };
-  const sheetRect = placeWithinLayout(proposed, occupied, layout);
-  return {
-    ...command,
-    anchor: createGridSheetObjectAnchorFromSheetRect(layout, sheetRect),
-  };
-}
-
-function isPivotObjectCreateCommand(
-  command: SpreadsheetSheetObjectCommand,
-): command is PivotObjectCreateCommand {
-  return command.kind === "createPivotChart"
-    || command.kind === "createPivotSlicer"
-    || command.kind === "createPivotTimeline";
-}
 
 function cascadeBelowCollisions(
   proposed: LayoutRect,
@@ -185,9 +117,15 @@ function rectanglesIntersect(left: LayoutRect, right: LayoutRect): boolean {
     && left.top + left.height > right.top;
 }
 
-function clampCellIndex(index: number, boundaryCount: number): number {
-  return Math.min(
-    Math.max(0, boundaryCount - 1),
-    Math.max(0, Math.trunc(index)),
-  );
+/** Placement for replacement commands consumes only durable object anchors. */
+export function createGridSuggestedObjectAnchor(layout: GridLayoutMetrics, objects: readonly {readonly anchor: SheetObject["anchor"]}[],
+  preferredCell: {readonly row: number; readonly col: number}, size: {readonly width: number; readonly height: number}) {
+  const cell = getCellLayoutRect(layout, preferredCell);
+  if (!cell) return null;
+  const occupied = objects.flatMap(object => {
+    const anchor = getCellLayoutRect(layout, object.anchor.cell);
+    return anchor ? [{left: anchor.left + object.anchor.offsetX, top: anchor.top + object.anchor.offsetY,
+      width: object.anchor.width, height: object.anchor.height}] : [];
+  });
+  return createGridSheetObjectAnchorFromSheetRect(layout, placeWithinLayout({left: cell.left + PLACEMENT_GAP, top: cell.top + 12, ...size}, occupied, layout));
 }

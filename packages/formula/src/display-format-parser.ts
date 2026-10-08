@@ -6,7 +6,7 @@ export interface DisplayFormatCondition {
 }
 
 export type DisplayFormatPart =
-  | { kind: "literal"; text: string }
+  | { kind: "literal"; text: string; raw?: string }
   | { kind: "text"; raw: "@" }
   | { kind: "number"; raw: string }
   | { kind: "date"; raw: string }
@@ -144,14 +144,15 @@ function parseSectionDirectives(
   };
 }
 
-function pushLiteralPart(parts: DisplayFormatPart[], text: string): void {
+function pushLiteralPart(parts: DisplayFormatPart[], text: string, quoted = false): void {
   if (!text) return;
   const previous = parts[parts.length - 1];
-  if (previous?.kind === "literal") {
-    previous.text += text;
-    return;
-  }
-  parts.push({ kind: "literal", text });
+  const part = previous?.kind === "literal" && (previous.raw !== undefined) === quoted
+    ? previous : undefined;
+  if (part) part.text += text;
+  const literal = part ?? {kind: "literal" as const, text};
+  if (quoted) literal.raw = `"${literal.text.replace(/"/g, '\"\"')}"`;
+  if (!part) parts.push(literal);
 }
 
 function parseQuotedLiteral(body: string, start: number): { text: string; nextIndex: number } {
@@ -201,7 +202,7 @@ function parseSectionParts(body: string): DisplayFormatPart[] {
 
     if (ch === "\"") {
       const { text, nextIndex } = parseQuotedLiteral(body, index);
-      pushLiteralPart(parts, text);
+      pushLiteralPart(parts, text, true);
       index = nextIndex;
       continue;
     }
@@ -214,7 +215,7 @@ function parseSectionParts(body: string): DisplayFormatPart[] {
     }
 
     if (ch === "\\") {
-      pushLiteralPart(parts, body[index + 1] ?? "\\");
+      pushLiteralPart(parts, body[index + 1] ?? "\\", true);
       index += body[index + 1] === undefined ? 1 : 2;
       continue;
     }

@@ -1,0 +1,166 @@
+[
+  {
+    "bun": "1.3.12",
+    "platform": "darwin",
+    "arch": "arm64",
+    "count": 10000,
+    "historyCount": 100,
+    "note": "One fresh process per shape; one timing sample; assertions excluded except undo/redo commit checks; GC and event-loop turns before memory snapshots."
+  },
+  {
+    "shape": "dense",
+    "rows": 102,
+    "cols": 102,
+    "occupiedCells": 10000,
+    "setupMs": 363.48954100000003,
+    "sparseRangeReadMs": 60.61058300000002,
+    "moveMs": 194.0329999999999,
+    "insertRowMs": 321.2894590000001,
+    "jsonExportMs": 48.780125,
+    "jsonBytes": 2434588,
+    "reloadMs": 296.18991700000015,
+    "singleEditMeanMs": 0.15743584000001193,
+    "undo100Ms": 1.5894170000001395,
+    "redo100Ms": 0.5668749999999818,
+    "memoryBytes": {
+      "beforeHistory": {
+        "heapUsed": 75691080,
+        "rss": 535363584,
+        "jscHeapSize": 75691080,
+        "jscExtraMemorySize": 30553112,
+        "objectCount": 1028937
+      },
+      "retainedHistory": {
+        "heapUsed": 81911036,
+        "rss": 552894464,
+        "jscHeapSize": 81911036,
+        "jscExtraMemorySize": 33457356,
+        "objectCount": 1106838
+      },
+      "releasedHistory": {
+        "heapUsed": 80745169,
+        "rss": 552894464,
+        "jscHeapSize": 80745169,
+        "jscExtraMemorySize": 32984561,
+        "objectCount": 1090022
+      }
+    }
+  },
+  {
+    "shape": "tall",
+    "rows": 1000002,
+    "cols": 4,
+    "occupiedCells": 10000,
+    "setupMs": 387.94375,
+    "sparseRangeReadMs": 87.39724999999999,
+    "moveMs": 295.760083,
+    "insertRowMs": 575.499333,
+    "jsonExportMs": 55.592791000000034,
+    "jsonBytes": 2495168,
+    "reloadMs": 319.9754169999999,
+    "singleEditMeanMs": 0.16852327000000059,
+    "undo100Ms": 0.8208329999997659,
+    "redo100Ms": 0.7071670000000267,
+    "memoryBytes": {
+      "beforeHistory": {
+        "heapUsed": 91268537,
+        "rss": 733462528,
+        "jscHeapSize": 91268537,
+        "jscExtraMemorySize": 28715289,
+        "objectCount": 1335615
+      },
+      "retainedHistory": {
+        "heapUsed": 97657272,
+        "rss": 734642176,
+        "jscHeapSize": 97657272,
+        "jscExtraMemorySize": 31793944,
+        "objectCount": 1413386
+      },
+      "releasedHistory": {
+        "heapUsed": 96301561,
+        "rss": 734642176,
+        "jscHeapSize": 96301561,
+        "jscExtraMemorySize": 31150377,
+        "objectCount": 1396102
+      }
+    }
+  },
+  {
+    "shape": "wide",
+    "rows": 4,
+    "cols": 1000002,
+    "occupiedCells": 10000,
+    "setupMs": 369.45416700000004,
+    "sparseRangeReadMs": 62.74654199999998,
+    "moveMs": 237.67279199999996,
+    "insertRowMs": 486.22741700000006,
+    "jsonExportMs": 56.413749999999936,
+    "jsonBytes": 2495168,
+    "reloadMs": 268.9235839999999,
+    "singleEditMeanMs": 0.16944668999998613,
+    "undo100Ms": 0.868750000000091,
+    "redo100Ms": 0.570875000000342,
+    "memoryBytes": {
+      "beforeHistory": {
+        "heapUsed": 68351003,
+        "rss": 564330496,
+        "jscHeapSize": 68351003,
+        "jscExtraMemorySize": 28553723,
+        "objectCount": 895612
+      },
+      "retainedHistory": {
+        "heapUsed": 74717688,
+        "rss": 565084160,
+        "jscHeapSize": 74717688,
+        "jscExtraMemorySize": 31609576,
+        "objectCount": 973394
+      },
+      "releasedHistory": {
+        "heapUsed": 73383811,
+        "rss": 565084160,
+        "jscHeapSize": 73383811,
+        "jscExtraMemorySize": 30978307,
+        "objectCount": 956344
+      }
+    }
+  },
+  {
+    "shape": "sparse",
+    "rows": 1000002,
+    "cols": 1000002,
+    "occupiedCells": 10000,
+    "setupMs": 392.72575,
+    "sparseRangeReadMs": 86.41608299999996,
+    "moveMs": 332.515667,
+    "insertRowMs": 571.7057500000001,
+    "jsonExportMs": 55.72787499999981,
+    "jsonBytes": 2592957,
+    "reloadMs": 326.38658399999986,
+    "singleEditMeanMs": 0.16230250999998588,
+    "undo100Ms": 0.8121670000000449,
+    "redo100Ms": 0.5382909999998446,
+    "memoryBytes": {
+      "beforeHistory": {
+        "heapUsed": 77505801,
+        "rss": 735772672,
+        "jscHeapSize": 77505801,
+        "jscExtraMemorySize": 28513737,
+        "objectCount": 1135630
+      },
+      "retainedHistory": {
+        "heapUsed": 83895828,
+        "rss": 736591872,
+        "jscHeapSize": 83895828,
+        "jscExtraMemorySize": 31593460,
+        "objectCount": 1213402
+      },
+      "releasedHistory": {
+        "heapUsed": 82540117,
+        "rss": 736591872,
+        "jscHeapSize": 82540117,
+        "jscExtraMemorySize": 30949893,
+        "objectCount": 1196118
+      }
+    }
+  }
+]

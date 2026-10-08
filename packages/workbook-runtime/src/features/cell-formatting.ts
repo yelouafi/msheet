@@ -1,0 +1,37 @@
+import type { CellFormat } from "@msheet/core/types";
+import { mergeCellFormats } from "@msheet/core/cell-format";
+import { CellEditor, readStoredCell, type CellStore } from "../internal/cell-store";
+import { ownData } from "../internal/owned-data";
+import { equalData } from "../internal/equal-data";
+import type { AuthoredCell } from "../model/workbook";
+import type { CalculationBudget } from "../model/calculation-limits";
+
+export type { EditableCellFormat, CellFormattingPatch } from "../model/authored-cell-format";
+import { prepareAuthoredFormatPatch, type CellFormattingPatch } from "../model/authored-cell-format";
+export interface CellFormattingWrite {readonly row: number; readonly col: number; readonly format: CellFormattingPatch}
+
+/** Cell-only metadata preparation. Null removes a property; derived conditional
+ * formatting presentations cannot be authored through this command. */
+export function prepareCellFormatting(cells: CellStore<AuthoredCell>, writes: readonly CellFormattingWrite[], budget: CalculationBudget) {
+  const editor = new CellEditor<AuthoredCell>(cells);
+  let requiredRows = 0, requiredCols = 0;
+  for (const {row, col, format} of writes) {
+    budget.charge("maxMaterializedCells", 1);
+    const patch = prepareAuthoredFormatPatch(format);
+    const previous = editor.read(row, col);
+    const merged = mergeCellFormats(previous.present ? previous.value.format : undefined, patch as Partial<CellFormat>);
+    if (!previous.present && !merged) continue;
+    const next = {...(previous.present ? previous.value : {content: {kind: "literal" as const, input: "", value: null}})};
+    if (merged) next.format = merged; else delete next.format;
+    if (!merged && next.content.kind === "literal" && next.content.input === "" && next.content.value === null && Object.keys(next).length === 1) {
+      editor.delete(row, col); continue;
+    }
+    const original = readStoredCell(cells, row, col), owned = ownData(next);
+    editor.set(row, col, original.present && equalData(original.value, owned) ? original.value : owned);
+  }
+  const prepared = editor.finish();
+  for (const change of prepared.changes) if (change.after.present) {
+    requiredRows = Math.max(requiredRows, change.row + 1); requiredCols = Math.max(requiredCols, change.col + 1);
+  }
+  return {...prepared, requiredRows, requiredCols};
+}

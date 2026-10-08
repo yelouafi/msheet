@@ -8,6 +8,25 @@ export function sheetCellKey(sheetId: string, row: number, col: number): string 
   return `${sheetId}!${row},${col}`;
 }
 
+/**
+ * Decode a key produced by `sheetCellKey` into its sheet and coordinate parts.
+ *
+ * The sheet component is unconstrained: worksheet names may legally contain
+ * `!` (Excel forbids only `\ / ? * [ ] :`), and imported documents may supply
+ * any sheet id. The coordinate suffix is always `row,col`, so the separator is
+ * the LAST `!` in the key. Splitting on the first one silently corrupts every
+ * key belonging to such a sheet.
+ *
+ * Returns the whole key as the sheet part when no separator is present, so
+ * callers that look the sheet up and skip on a miss keep their existing
+ * behavior for malformed keys.
+ */
+export function parseSheetCellKey(key: string): [sheetKey: string, coordKey: string] {
+  const separatorIndex = key.lastIndexOf("!");
+  if (separatorIndex < 0) return [key, ""];
+  return [key.slice(0, separatorIndex), key.slice(separatorIndex + 1)];
+}
+
 export function parseKey(key: string): CellCoord {
   const [r, c] = key.split(",");
   return { row: parseInt(r, 10), col: parseInt(c, 10) };

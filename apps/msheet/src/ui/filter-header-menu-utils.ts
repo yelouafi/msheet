@@ -4,7 +4,7 @@ import type {
   FilterMenuConditionOperator,
   WorksheetColorTarget,
 } from "./spreadsheet-ui-session";
-import type { UiMessageKey } from "./ui-i18n";
+import type { UiMessageKey } from "./ui-messages";
 
 type UiTranslator = (
   key: UiMessageKey,
@@ -13,52 +13,24 @@ type UiTranslator = (
 
 export const EMPTY_CONDITION: FilterMenuConditionDraft = { operator: "chooseOne", value: "" };
 
-export function getConditionOperatorLabel(
-  t: UiTranslator,
-  operator: FilterMenuConditionOperator,
-): string {
-  switch (operator) {
-    case "equals":
-      return t("filterMenu.equals");
-    case "notEquals":
-      return t("filterMenu.doesNotEqual");
-    case "dateEquals":
-      return t("filterMenu.onDate");
-    case "dateNotEquals":
-      return t("filterMenu.notOnDate");
-    case "dateBefore":
-      return t("filterMenu.beforeDate");
-    case "dateOnOrBefore":
-      return t("filterMenu.onOrBeforeDate");
-    case "dateAfter":
-      return t("filterMenu.afterDate");
-    case "dateOnOrAfter":
-      return t("filterMenu.onOrAfterDate");
-    case "beginsWith":
-      return t("filterMenu.beginsWith");
-    case "notBeginsWith":
-      return t("filterMenu.doesNotBeginWith");
-    case "endsWith":
-      return t("filterMenu.endsWith");
-    case "notEndsWith":
-      return t("filterMenu.doesNotEndWith");
-    case "contains":
-      return t("filterMenu.contains");
-    case "notContains":
-      return t("filterMenu.doesNotContain");
-    case "blank":
-      return t("filterMenu.blank");
-    case "nonBlank":
-      return t("filterMenu.nonBlank");
-    case "greaterThan":
-      return t("filterMenu.greaterThan");
-    case "greaterThanOrEqual":
-      return t("filterMenu.greaterThanOrEqual");
-    case "lessThan":
-      return t("filterMenu.lessThan");
-    case "lessThanOrEqual":
-      return t("filterMenu.lessThanOrEqual");
-  }
+// Most operators share their translation key; list only the exceptions.
+type DirectConditionOperator = "equals" | "beginsWith" | "endsWith" | "contains" | "blank" | "nonBlank"
+  | "greaterThan" | "greaterThanOrEqual" | "lessThan" | "lessThanOrEqual";
+const CONDITION_OPERATOR_LABELS = {
+  notEquals: "doesNotEqual",
+  dateEquals: "onDate",
+  dateNotEquals: "notOnDate",
+  dateBefore: "beforeDate",
+  dateOnOrBefore: "onOrBeforeDate",
+  dateAfter: "afterDate",
+  dateOnOrAfter: "onOrAfterDate",
+  notBeginsWith: "doesNotBeginWith",
+  notEndsWith: "doesNotEndWith",
+  notContains: "doesNotContain",
+} as const satisfies Record<Exclude<FilterMenuConditionOperator, DirectConditionOperator>, string>;
+
+export function getConditionOperatorLabel(t: UiTranslator, operator: FilterMenuConditionOperator): string {
+  return t(`filterMenu.${CONDITION_OPERATOR_LABELS[operator as keyof typeof CONDITION_OPERATOR_LABELS] ?? operator as DirectConditionOperator}`);
 }
 
 export function setsEqual(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
@@ -83,20 +55,7 @@ function isTextEditingControl(element: HTMLElement): boolean {
   if (element instanceof HTMLTextAreaElement) return true;
   if (!(element instanceof HTMLInputElement)) return element.isContentEditable;
 
-  return [
-    "date",
-    "datetime-local",
-    "email",
-    "month",
-    "number",
-    "password",
-    "search",
-    "tel",
-    "text",
-    "time",
-    "url",
-    "week",
-  ].includes(element.type);
+  return /^(date|datetime-local|email|month|number|password|search|tel|text|time|url|week)$/.test(element.type);
 }
 
 export function shouldKeepNativeControlKeyHandling(
@@ -105,7 +64,7 @@ export function shouldKeepNativeControlKeyHandling(
 ): boolean {
   if (!element) return false;
   if (element instanceof HTMLSelectElement) {
-    return key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End";
+    return true;
   }
   if (isTextEditingControl(element)) {
     return key !== "ArrowDown" && key !== "ArrowUp";

@@ -1,0 +1,358 @@
+{
+  "increment": 772,
+  "removed": [
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private resetFormulaRefState(): Pick<\n    EditorSessionState,\n    | \"formulaRefAnchor\"\n    | \"formulaRefCurrent\"\n    | \"formulaRefSheetId\"\n    | \"formulaRefInsertPos\"\n    | \"formulaRefLength\"\n  > {\n    return {\n      formulaRefAnchor: null,\n      formulaRefCurrent: null,\n      formulaRefSheetId: null,\n      formulaRefInsertPos: 0,\n      formulaRefLength: 0,\n    };\n  }",
+      "sha256": "0d0343f468ba40525b57cbf130303493af0ed8bd2f9c6b49045e38560362169a"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private toRuntimeFormulaRefState(state: FormulaReferenceEditState): Pick<\n    EditorSessionState,\n    | \"formulaRefAnchor\"\n    | \"formulaRefCurrent\"\n    | \"formulaRefSheetId\"\n    | \"formulaRefInsertPos\"\n    | \"formulaRefLength\"\n  > {\n    return {\n      formulaRefAnchor: state.anchor ? { ...state.anchor } : null,\n      formulaRefCurrent: state.current ? { ...state.current } : null,\n      formulaRefSheetId: state.sheetId,\n      formulaRefInsertPos: state.refStart,\n      formulaRefLength: state.refLength,\n    };\n  }",
+      "sha256": "c11d0c43576c03f5c9827b6e34a46c5eb90effe86d5e43f47433930d219ac40f"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private getFormulaReferenceEditState(): FormulaReferenceEditState {\n    const state = this.context.getState();\n    return {\n      anchor: state.formulaRefAnchor ? { ...state.formulaRefAnchor } : null,\n      current: state.formulaRefCurrent ? { ...state.formulaRefCurrent } : null,\n      sheetId: state.formulaRefSheetId,\n      refStart: state.formulaRefInsertPos,\n      refLength: state.formulaRefLength,\n    };\n  }",
+      "sha256": "5ab1c4e253a1f4e458105d9e30971b70eb818ba36a1374b203d62ba340bcb960"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private makeRangeLabel(anchor: CellCoord, end: CellCoord, refSheetId: string): string {\n    const state = this.context.getState();\n    const document = this.context.engine.getState();\n    return buildFormulaRangeReferenceLabel(anchor, end, refSheetId, {\n      sheets: document.sheets,\n      namedRanges: document.namedRanges,\n      tables: this.context.engine.getTables(),\n      editingSheetId: state.editingSheetId,\n      editingCell: state.editingCell,\n    });\n  }",
+      "sha256": "e663f43d7fef7bf54ca035471bddec364925d623f1e09df40cf0a3bff1db6913"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private makeRefLabel(coord: CellCoord, refSheetId: string): string {\n    const state = this.context.getState();\n    const pivotReference = buildPivotTableFormulaReferenceLabel(\n      this.context.engine,\n      refSheetId,\n      coord.row,\n      coord.col,\n      state.editingSheetId,\n    );\n    if (pivotReference) return pivotReference;\n\n    const document = this.context.engine.getState();\n    return buildFormulaReferenceLabel(coord, refSheetId, {\n      sheets: document.sheets,\n      namedRanges: this.context.engine.getNamedRanges(),\n      tables: this.context.engine.getTables(),\n      editingSheetId: state.editingSheetId,\n      editingCell: state.editingCell,\n    });\n  }",
+      "sha256": "866f0fa39caed7b7403a770d013d9b90f0d47f2f1a089dae7dbe7d1e9cbb7235"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private extendFormulaRef(coord: CellCoord): void {\n    const state = this.context.getState();\n    if (!state.formulaRefAnchor) return;\n\n    const refSheetId = state.formulaRefSheetId ?? state.activeSheetId;\n    const anchor = state.formulaRefAnchor;\n    const target = this.context.engine.getResolvedCoord(refSheetId, coord);\n    const refText =\n      anchor.row === target.row && anchor.col === target.col\n        ? this.makeRefLabel(anchor, refSheetId)\n        : this.makeRangeLabel(anchor, target, refSheetId);\n    const edit = replaceFormulaReferenceEdit({\n      value: state.editValue,\n      label: refText,\n      state: this.getFormulaReferenceEditState(),\n      current: target,\n    });\n    if (!edit) return;\n\n    this.context.setState({\n      editValue: edit.value,\n      editValidationError: null,\n      editValidationSourceError: null,\n      editCursorPos: edit.cursor,\n      ...this.toRuntimeFormulaRefState(edit.referenceState),\n      editorSelectionStart: edit.cursor,\n      editorSelectionEnd: edit.cursor,\n    });\n  }",
+      "sha256": "01bb81a45cf0f8b8fc2da2fc9a6d88cd36943c82f686a2f3f6aaa42ac53ba64d"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n    if (state.formulaRefAnchor) {\n      this.finishFormulaRef();\n    }",
+      "sha256": "ab29051cfd66f68e08795fc04a950e4cd06712e69ab7733881fb3b839360932c"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  moveFormulaRef(dRow: number, dCol: number, extend: boolean): void {\n    const state = this.context.getState();\n    const { rows, cols } = this.context.engine.getState().config;\n    const from = state.formulaRefCurrent ?? state.editingCell;\n    if (!from) return;\n\n    const refSheetId = state.formulaRefSheetId ?? state.activeSheetId;\n    const target = this.context.engine.getResolvedCoord(refSheetId, {\n      row: Math.max(0, Math.min(rows - 1, from.row + dRow)),\n      col: Math.max(0, Math.min(cols - 1, from.col + dCol)),\n    });\n\n    if (!state.formulaRefAnchor) {\n      this.insertFormulaRef(target);\n      return;\n    }\n\n    if (extend) {\n      this.extendFormulaRef(target);\n      return;\n    }\n\n    const label = this.makeRefLabel(target, refSheetId);\n    const edit = startFormulaReferenceEdit({\n      value: state.editValue,\n      label,\n      selectionStart: state.editCursorPos,\n      target,\n      sheetId: refSheetId,\n      activeState: this.getFormulaReferenceEditState(),\n    });\n\n    this.context.setState({\n      editValue: edit.value,\n      editValidationError: null,\n      editValidationSourceError: null,\n      editCursorPos: edit.cursor,\n      ...this.toRuntimeFormulaRefState(edit.referenceState),\n      editorSelectionStart: edit.cursor,\n      editorSelectionEnd: edit.cursor,\n    });\n  }",
+      "sha256": "c2af18430f77d6c690d6d5897d3502e9fa6038ac492b2d19af064e4b4ce2d0f8"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  isAtRefInsertPoint(): boolean {\n    const state = this.context.getState();\n    if (state.formulaRefAnchor) return true;\n    if (state.editCursorPos !== state.editValue.length) return false;\n    if (state.editValue.length === 0) return false;\n    const lastChar = state.editValue[state.editValue.length - 1];\n    return (`=+-*/(&><:${this.getFormulaArgumentSeparator()}`).includes(lastChar);\n  }",
+      "sha256": "105d2f7d81471a14149096a913d609c40e67575008e0f7499517aa1beda68287"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private insertFormulaRef(coord: CellCoord): void {\n    const state = this.context.getState();\n    const target = this.context.engine.getResolvedCoord(state.activeSheetId, coord);\n    const label = this.makeRefLabel(target, state.activeSheetId);\n    const edit = startFormulaReferenceEdit({\n      value: state.editValue,\n      label,\n      selectionStart: state.editCursorPos,\n      target,\n      sheetId: state.activeSheetId,\n      activeState: this.getFormulaReferenceEditState(),\n    });\n\n    this.context.setState({\n      editValue: edit.value,\n      editValidationError: null,\n      editValidationSourceError: null,\n      editCursorPos: edit.cursor,\n      ...this.toRuntimeFormulaRefState(edit.referenceState),\n      editorSelectionStart: edit.cursor,\n      editorSelectionEnd: edit.cursor,\n    });\n  }",
+      "sha256": "6cc60cae06630911313d85b6095395c9db448556b958abfba19d3e1fa22e76c0"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private getFormulaArgumentSeparator(): string {\n    const settings = this.context.engine.getSettings();\n    return resolveFormulaDialect({\n      locale: this.context.engine.getLocale(),\n      functionLanguage: settings.functionLanguage,\n      decimalSeparator: settings.decimalSeparator,\n    }).argumentSeparator;\n  }",
+      "sha256": "dfa9fc3176f2f487cee5cee9580e2536253138ad1c90aafe99aca0eb2e2e47e9"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n  private finishFormulaRef(): void {\n    this.context.setState({\n      formulaRefAnchor: null,\n      formulaRefCurrent: null,\n      formulaRefSheetId: null,\n      editorSelectionStart: this.context.getState().editCursorPos,\n      editorSelectionEnd: this.context.getState().editCursorPos,\n    });\n  }",
+      "sha256": "9a76e9cc795d03913348d3fc7f8640195cf7f93b74bdc7d574e18ae01d78acdd"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n    if (this.context.getState().formulaRefAnchor) {\n      this.finishFormulaRef();\n    }",
+      "sha256": "0cdbfc93c11bf2eb7962608394f11fdd87c269480f8e38d639e5e3f07041d802"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n  moveFormulaRef(dRow: number, dCol: number, extend: boolean): void;",
+      "sha256": "d18a68448fb1c54fc14a6e36bad1adfb52199f0356b3aa99adcfce3f1748d1a7"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n  isAtRefInsertPoint(): boolean;",
+      "sha256": "b6a0589bc6c47e983f81d4ef029b02f06ed3e5e7cc0f66c53492b567b1abedd0"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\nimport { buildPivotTableFormulaReferenceLabel } from \"./pivot-table-formula-reference\";",
+      "sha256": "84c2cc4220708561c087b73bf41f674d672b4f9c81fcfc2f92bccc7154078c51"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\nimport {\n  buildFormulaRangeReferenceLabel,\n  buildFormulaReferenceLabel,\n  getLocalizedCellEditorInput,\n  isFormulaInput,\n  replaceFormulaReferenceEdit,\n  startFormulaReferenceEdit,\n} from \"@msheet/formula-language\";",
+      "sha256": "775bfe8af883a63a980eace407d39a727e9701587e53c6735a33e39d2e21399f"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\nimport type {\n  FormulaReferenceEditState,\n} from \"@msheet/formula-language\";",
+      "sha256": "47be79477f3571939ac5d1f10f8415bd82c4a7f43af19b047354a382b1dd7802"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\nimport { resolveFormulaDialect } from \"@msheet/formula/dialect\";",
+      "sha256": "711b075b802c9802d8656d324e737a24fb64d6b1eb84412b42a96209075cb9c6"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "  formulaRefAnchor: CellCoord | null;",
+      "sha256": "7082b3b1136b9596c491aca4322a863c840187d5e6dbc9c662d3b162ac8014c7"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "  formulaRefCurrent: CellCoord | null;",
+      "sha256": "e64f1146a2ec197925919907ef6d571059a8ff0e4f89685f05c750628434cdbb"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "  formulaRefInsertPos: number;",
+      "sha256": "5bcdc7100f1d529f320f6fd9ba629cda72363c75b19eaee6191b0dffee2916ab"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "  formulaRefLength: number;",
+      "sha256": "1892afcf089d91197c8179888b8d1acfcdcce229aeac26cdf9f038619117c466"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "  formulaRefSheetId: string | null;",
+      "sha256": "ae0fc78db47b6ab43d75fd3d14b5dce9c1c0f19a3382f92c9cbadce0b5fe9e8b"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaRefState(),",
+      "sha256": "aba8471a5d0205d1987c10b5f2d7a3432eb3dc77f1a93493f9b340aad8749c41"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "    | \"formulaRefAnchor\"",
+      "sha256": "b7b432a9bea9f0d6a3335525a4f3036d8d5e917adc419a2059d1e822d21452aa"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "    | \"formulaRefCurrent\"",
+      "sha256": "44f1bd0ad6dd8cbf177ecca43610ae1763945c7ed92a507440a061ac7d5a0617"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "    | \"formulaRefSheetId\"",
+      "sha256": "925f8e70d2dca9b6e5bfbaef5a8427c050b978bc173f6d2c336c9d9547d958d4"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "    | \"formulaRefInsertPos\"",
+      "sha256": "7e98a8f46e222eb61bce4b57d12768ab1b561716cd040da267ddd70909d82622"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "    | \"formulaRefLength\"",
+      "sha256": "d6f6311b20c575d825f8b53e9bcdfcaea22efd08ff79b40f2644519f794613f9"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "      ...this.resetFormulaRefState(),",
+      "sha256": "aba8471a5d0205d1987c10b5f2d7a3432eb3dc77f1a93493f9b340aad8749c41"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n\n  private resetFormulaRefState(): Pick<\n    SessionState,\n    | \"formulaRefAnchor\"\n    | \"formulaRefCurrent\"\n    | \"formulaRefSheetId\"\n    | \"formulaRefInsertPos\"\n    | \"formulaRefLength\"\n  > {\n    return {\n      formulaRefAnchor: null,\n      formulaRefCurrent: null,\n      formulaRefSheetId: null,\n      formulaRefInsertPos: 0,\n      formulaRefLength: 0,\n    };\n  }",
+      "sha256": "5e11341fabada11eb3c09f884fa5c7b4ffcfbd412d3a7ffcaedc94f8c52d4a5e"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  formulaRefAnchor: CellCoord | null;",
+      "sha256": "7082b3b1136b9596c491aca4322a863c840187d5e6dbc9c662d3b162ac8014c7"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  formulaRefCurrent: CellCoord | null;",
+      "sha256": "e64f1146a2ec197925919907ef6d571059a8ff0e4f89685f05c750628434cdbb"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  formulaRefSheetId: string | null;",
+      "sha256": "ae0fc78db47b6ab43d75fd3d14b5dce9c1c0f19a3382f92c9cbadce0b5fe9e8b"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  formulaRefInsertPos: number;",
+      "sha256": "5bcdc7100f1d529f320f6fd9ba629cda72363c75b19eaee6191b0dffee2916ab"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "  formulaRefLength: number;",
+      "sha256": "1892afcf089d91197c8179888b8d1acfcdcce229aeac26cdf9f038619117c466"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      formulaRefAnchor: null,",
+      "sha256": "b5c79347a9ee5cdf1232a56bf552f57e68213bc0a57783df5868481da306ea36"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      formulaRefCurrent: null,",
+      "sha256": "5e4fa7c12702e1aab41e8630c137a91e202bf674d9da281765b98b359d950b08"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      formulaRefSheetId: null,",
+      "sha256": "1d010c1cc182bff6a3b5169084df9a5536d4a3192fcf37955bf5b084c85bea55"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      formulaRefInsertPos: 0,",
+      "sha256": "8d19d8dce0a00abf1abbfe3a1051cd6f95055710744837a9dd75e31fc85997f1"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      formulaRefLength: 0,",
+      "sha256": "dfe026aee32bb252cb6c2c5d9319f9d2079e7bfe3a3393bb53e1f656d57189a5"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "        formulaRefAnchor: null,",
+      "sha256": "88157e86752369b06ed60afc775277a88ac9b66e0aeaaec8674cd686d07ea49c"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "        formulaRefCurrent: null,",
+      "sha256": "f36765f4752b5e97ccff8cf3b59528f770893b7b71149a92bbb8591bc799c5b7"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "        formulaRefSheetId: null,",
+      "sha256": "04f95f6caf53696260a994b75d506f911437f81ba0af0ec3e9d434e0980bc94c"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "        formulaRefInsertPos: 0,",
+      "sha256": "5014dd5c5c8d6d70ae9e743302136dfb47e90f77b85e98353a69ec5530723528"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "        formulaRefLength: 0,",
+      "sha256": "ff5e7c4930fe470cfa90fbb5ec5e1989791dd1523c0202abea65a5767d763f18"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "      ...this.resetFormulaRefState(),",
+      "sha256": "aba8471a5d0205d1987c10b5f2d7a3432eb3dc77f1a93493f9b340aad8749c41"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.formulaRefAnchor === b.formulaRefAnchor &&",
+      "sha256": "da2da29e03e2e6f9b299e7de7146472f590aa1751d82331e241120477ecaed42"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.formulaRefCurrent === b.formulaRefCurrent &&",
+      "sha256": "14cdf98925f50f785c5a0c33e26ecf31136703331f853bc5b01be668f57999d4"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.formulaRefSheetId === b.formulaRefSheetId &&",
+      "sha256": "bf582014deb5900e398561ea9349a5035fddc23c821fb20a56b8d4eaaa018d09"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.formulaRefInsertPos === b.formulaRefInsertPos &&",
+      "sha256": "5cde79a60d1b9a8088173a9c7f7a5819552249bc8ebe620be777a730c0b19e41"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "    a.formulaRefLength === b.formulaRefLength &&",
+      "sha256": "78ca1f3861efc72c0533b6b4fce95755f0e877d629fdc1bbbe0ce0a3adcb49e8"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "  formulaRefAnchor?: CellCoord | null;",
+      "sha256": "e54828e8e54176866ae1ee1f746dbc65040578ef12a6e85102b8559effddb0ea"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "  formulaRefCurrent?: CellCoord | null;",
+      "sha256": "e47837e5a405bdce37b0218f09449e2eb766969b779918b9e095ad8aa5513f35"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "  formulaRefInsertPos?: number;",
+      "sha256": "14dbcfa6828e45dc858bf27e6bb798643dfbe093c926844594d2635b3589bc0e"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "  formulaRefLength?: number;",
+      "sha256": "ce1d43af5833eabd6ae0537f5aa7d7bd85704c358f36183cdc59d9b5ec35d519"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "  formulaRefSheetId?: string | null;",
+      "sha256": "1203c1b809c37a5be647ea6f0ae4286c128476b01746f6b577bac65d7301820e"
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "source": "  formulaRefAnchor?: CellCoord | null;",
+      "sha256": "e54828e8e54176866ae1ee1f746dbc65040578ef12a6e85102b8559effddb0ea"
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "source": "  formulaRefCurrent?: CellCoord | null;",
+      "sha256": "e47837e5a405bdce37b0218f09449e2eb766969b779918b9e095ad8aa5513f35"
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "source": "  formulaRefInsertPos?: number;",
+      "sha256": "14dbcfa6828e45dc858bf27e6bb798643dfbe093c926844594d2635b3589bc0e"
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "source": "  formulaRefLength?: number;",
+      "sha256": "ce1d43af5833eabd6ae0537f5aa7d7bd85704c358f36183cdc59d9b5ec35d519"
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "source": "  formulaRefSheetId?: string | null;",
+      "sha256": "1203c1b809c37a5be647ea6f0ae4286c128476b01746f6b577bac65d7301820e"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  formulaRefAnchor?: CellCoord | null;",
+      "sha256": "e54828e8e54176866ae1ee1f746dbc65040578ef12a6e85102b8559effddb0ea"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  formulaRefCurrent?: CellCoord | null;",
+      "sha256": "e47837e5a405bdce37b0218f09449e2eb766969b779918b9e095ad8aa5513f35"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  formulaRefInsertPos?: number;",
+      "sha256": "14dbcfa6828e45dc858bf27e6bb798643dfbe093c926844594d2635b3589bc0e"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  formulaRefLength?: number;",
+      "sha256": "ce1d43af5833eabd6ae0537f5aa7d7bd85704c358f36183cdc59d9b5ec35d519"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "  formulaRefSheetId?: string | null;",
+      "sha256": "1203c1b809c37a5be647ea6f0ae4286c128476b01746f6b577bac65d7301820e"
+    },
+    {
+      "file": "packages/session/src/pivot-table-formula-reference.ts",
+      "source": "import { colToLetter } from \"@msheet/core/cell-address\";\nimport { isNumericValue } from \"@msheet/core/numeric\";\nimport type { CellValue } from \"@msheet/core/types\";\nimport {\n  localizeFormulaInput,\n  serializeSheetName,\n} from \"@msheet/formula-language\";\nimport type {\n  PivotDataQuery,\n} from \"@msheet/pivot\";\nimport type {\n  PivotMemberReference,\n} from \"@msheet/core/pivot-definition\";\nimport type {\n  SpreadsheetEngine,\n} from \"@msheet/workbook\";\n\nfunction quoteFormulaText(value: string): string {\n  return `\"${value.replace(/\"/g, '\"\"')}\"`;\n}\n\nfunction serializePivotItem(\n  value: CellValue,\n  engine: SpreadsheetEngine,\n): string | null {\n  if (value === null) return null;\n  if (isNumericValue(value)) {\n    return engine.getNumericBackend().toCanonicalString(value);\n  }\n  if (typeof value === \"string\") return quoteFormulaText(value);\n  if (typeof value === \"boolean\") return value ? \"TRUE\" : \"FALSE\";\n  return null;\n}\n\nfunction getAbsolutePivotAnchorReference(\n  engine: SpreadsheetEngine,\n  refSheetId: string,\n  editingSheetId: string | null,\n  row: number,\n  col: number,\n): string {\n  const label = `$${colToLetter(col)}$${row + 1}`;\n  if (!editingSheetId || editingSheetId === refSheetId) return label;\n\n  const sheet = engine.getSheet(refSheetId);\n  return sheet ? `${serializeSheetName(sheet.name)}!${label}` : label;\n}\n\nfunction createPivotQueryItems(\n  members: readonly PivotMemberReference[],\n  fieldNameById: ReadonlyMap<string, string>,\n): PivotDataQuery[\"items\"] | null {\n  const items: NonNullable<PivotDataQuery[\"items\"]>[number][] = [];\n  for (const member of members) {\n    const field = fieldNameById.get(member.fieldId);\n    if (!field || member.displayValue === null) return null;\n    if (\n      typeof member.displayValue === \"object\"\n      && !isNumericValue(member.displayValue)\n    ) {\n      return null;\n    }\n    items.push({ field, item: member.displayValue });\n  }\n  return items;\n}\n\n/**\n * Builds the semantic formula expression used when a formula points at a\n * generated PivotTable value. Returns null when the clicked cell cannot be\n * represented by an unambiguous GETPIVOTDATA query, allowing the editor to\n * fall back to its normal cell-reference behavior.\n */\nexport function buildPivotTableFormulaReferenceLabel(\n  engine: SpreadsheetEngine,\n  refSheetId: string,\n  row: number,\n  col: number,\n  editingSheetId: string | null,\n): string | null {\n  if (!engine.getFormulaFunctionRegistry().getFunctionDefinition(\"getpivotdata\")) {\n    return null;\n  }\n\n  const match = engine.getPivotGeneratedCell(refSheetId, row, col);\n  const coordinates = match?.cell.coordinates;\n  if (!match || !coordinates) return null;\n\n  const state = engine.getPivotTableResultState(match.pivotTableId);\n  const measure = state?.result?.measures.find(\n    (candidate) => candidate.id === coordinates.measureId,\n  );\n  if (!state?.sourceFields || !measure) return null;\n\n  const fieldNameById = new Map(\n    state.sourceFields.map((field) => [field.id, field.name]),\n  );\n  const members = [...coordinates.row, ...coordinates.column];\n  const items = createPivotQueryItems(members, fieldNameById);\n  if (!items) return null;\n\n  const query: PivotDataQuery = {\n    dataField: measure.caption,\n    ...(items.length > 0 ? { items } : {}),\n  };\n  if (!engine.getPivotTableData(match.pivotTableId, query).ok) return null;\n\n  const serializedItems: string[] = [];\n  for (const item of items) {\n    const serializedItem = serializePivotItem(item.item, engine);\n    if (!serializedItem) return null;\n    serializedItems.push(quoteFormulaText(item.field), serializedItem);\n  }\n\n  const anchor = getAbsolutePivotAnchorReference(\n    engine,\n    refSheetId,\n    editingSheetId,\n    match.region.anchor.row,\n    match.region.anchor.col,\n  );\n  const canonicalFormula = `=GETPIVOTDATA(${[\n    quoteFormulaText(measure.caption),\n    anchor,\n    ...serializedItems,\n  ].join(\",\")})`;\n  const settings = engine.getSettings();\n  const localizedFormula = localizeFormulaInput(canonicalFormula, {\n    locale: engine.getLocale() ?? settings.locale,\n    functionLanguage: settings.functionLanguage,\n    decimalSeparator: settings.decimalSeparator,\n    functionRegistry: engine.getFormulaFunctionRegistry(),\n  });\n  return localizedFormula.slice(1);\n}\n",
+      "sha256": "87302b2a1a3cec810317b61112ffd4b73b3ad1e2efa0f4906788068093554a33"
+    }
+  ],
+  "reason": "The current reference and navigation migrations removed all external consumers of the legacy reference picker. Remaining old fields only carried reset/default values outside the retired picker.",
+  "currentCoverage": [
+    "workbook-reference-command-retirement.test.ts",
+    "workbook-reference-picking.test.ts",
+    "workbook-structured-highlights-retirement.test.ts",
+    "workbook-editing-lifecycle-retirement.test.ts"
+  ],
+  "retired": "Legacy picker methods and label/serialization helpers, five reference-state fields and reset/equality wiring, and unused legacy Pivot reference builder. Current runtime reference implementation is unchanged."
+}

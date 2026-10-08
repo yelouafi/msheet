@@ -1,0 +1,32 @@
+import {expect, it} from "vitest";
+import {FULL_PRESET_FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import {createWorkbookSession} from "../workbook-session";
+import {getWorkbookTableTotalReadModel} from "../workbook-table-total";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
+
+it("exposes stable total commands only for the active totals cell, with exact undo and captured reads", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10, formulaFunctionPacks: FULL_PRESET_FORMULA_FUNCTION_PACKS}, () => {}), sheetId = "sheet-1";
+  expect(getWorkbookTableTotalReadModel(session.snapshot())).toBeNull();
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 1, input: "3"}, {row: 2, col: 1, input: "7"}]});
+  await session.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 1}, name: "Sales"});
+  const table = Object.values(session.snapshot().workbook.tables)[0];
+  await session.execute({kind: "table.setTotalsVisible", tableId: table.id, visible: true});
+  await session.selectCell(sheetId, {row: 3, col: 1});
+  const before = session.snapshot(), model = getWorkbookTableTotalReadModel(before)!;
+  expect(model).toMatchObject({enabled: true, tableId: table.id, columnId: table.columns[1].id, selected: "none"});
+  const sum = model.options.find(option => option.id === "sum")!.command;
+  expect((await session.execute(sum)).status).toBe("committed");
+  expect(session.snapshot().workbook.cell(sheetId, {row: 3, col: 1})?.value).toEqual({kind: "number", value: 10});
+  expect(getWorkbookTableTotalReadModel(session.snapshot())?.selected).toBe("sum");
+  expect(getWorkbookTableTotalReadModel(before)).toEqual(model);
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  await session.execute({kind: "table.setColumnTotal", tableId: table.id, columnId: table.columns[1].id, total: {kind: "formula", formula: "=7"}});
+  expect(getWorkbookTableTotalReadModel(session.snapshot())).toMatchObject({selected: "custom", customFormula: "=7"});
+  await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  expect(getWorkbookTableTotalReadModel(session.snapshot())?.enabled).toBe(false);
+  expect((await session.execute(sum)).status).toBe("rejected");
+  await session.undo();
+  session.beginEdit("draft"); expect(getWorkbookTableTotalReadModel(session.snapshot())).toBeNull();
+  session.cancelEdit(); await session.selectCell(sheetId, {row: 1, col: 1});
+  expect(getWorkbookTableTotalReadModel(session.snapshot())).toBeNull(); session.dispose();
+});

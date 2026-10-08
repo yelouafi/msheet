@@ -1,0 +1,183 @@
+{
+  "date": "2026-09-22",
+  "scope": "10,000-formula legacy and replacement benchmark migration; local diagnostic samples, no timing gate",
+  "workload": {
+    "formulaCount": 10000,
+    "rows": 10010,
+    "columns": 10,
+    "fanoutFormula": "=A1+row",
+    "chainFormula": "=A{row}+1",
+    "chainEditRow": 5000,
+    "fanoutSourceCycle": [
+      2,
+      997
+    ],
+    "chainVariants": [
+      "=A5000+1",
+      "=(A5000)+1"
+    ]
+  },
+  "legacy": {
+    "sourceSha256": "041a7a1067da012353c19602d49ca5d79db717c0ef18e6ddb3bb6bb64e261a72",
+    "api": "SpreadsheetEngine.setCellInput synchronous plus final value read",
+    "fanout": {
+      "meanMs": 22.2442,
+      "samples": 23
+    },
+    "chain": {
+      "meanMs": 11.926,
+      "samples": 42
+    }
+  },
+  "replacement": {
+    "sourceSha256": "51e6045b25f9113387fa211941e279d4edfe9d23f2af301bd2ab764ed1ca9ef3",
+    "api": "await WorkbookRuntime.execute plus outcome and final value checks; chain also checks exact input",
+    "fanout": {
+      "meanMs": 564.92,
+      "samples": 10,
+      "minMs": 477.8,
+      "maxMs": 1280.19
+    },
+    "chain": {
+      "meanMs": 261.62,
+      "samples": 10,
+      "minMs": 257.97,
+      "maxMs": 267.04
+    }
+  },
+  "assessment": "Correctness checks pass but the replacement is substantially slower in these samples. APIs include different transaction responsibilities; this is unresolved performance evidence, not a performance pass.",
+  "environment": {
+    "node": "v24.13.1",
+    "vitest": "4.1.3",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "replacementRootCommand": {
+    "command": "npm run bench:formula:large -- --run",
+    "fanout": {
+      "meanMs": 513.66,
+      "samples": 10,
+      "minMs": 482.9,
+      "maxMs": 710.8
+    },
+    "chain": {
+      "meanMs": 337.34,
+      "samples": 10,
+      "minMs": 263.69,
+      "maxMs": 965.57
+    }
+  },
+  "dependencySnapshotReuse": {
+    "controlledBunFanoutMedianMs": {
+      "before": 344.869729,
+      "after": 291.106375,
+      "afterRepeat": 289.4889375,
+      "beforeRepeat": 338.0439375
+    },
+    "samplesPerProcess": 10,
+    "vitest": {
+      "fanout": {
+        "meanMs": 528.11,
+        "samples": 10,
+        "minMs": 435.06,
+        "maxMs": 1174.54
+      },
+      "chain": {
+        "meanMs": 244.86,
+        "samples": 10,
+        "minMs": 239.53,
+        "maxMs": 263.9
+      }
+    },
+    "implementationSha256": {
+      "packages/workbook-runtime/src/features/calculation-reads.ts": "2ad4d296731562021be81506a76311711065a0602532a9b0f2a39c61e25b44a5",
+      "packages/workbook-runtime/src/features/calculation.ts": "0bafd36631474e50ed192158f01addad58d89202fc6f56e8143769c82381e0b4"
+    },
+    "assessment": "Controlled fanout samples improve. Vitest fanout has a large outlier and overlaps previous means; the substantial gap to legacy performance remains unresolved."
+  },
+  "settlementReadReuse": {
+    "controlledBunFanoutMedianMs": {
+      "before": 534.178729,
+      "after": 297.7054585,
+      "afterRepeat": 302.1845005,
+      "beforeRepeat": 295.552375
+    },
+    "assessment": "Controlled samples are inconclusive; the first baseline is unusually slow and the repeat overlaps the changed runs. Redundant reads are removed, but no latency improvement is established. A benchmark run overlapping test suites was discarded.",
+    "isolatedVitest": {
+      "fanout": {
+        "meanMs": 458.92,
+        "samples": 10,
+        "minMs": 423.86,
+        "maxMs": 553.38
+      },
+      "chain": {
+        "meanMs": 313.47,
+        "samples": 10,
+        "minMs": 232.3,
+        "maxMs": 917.61
+      }
+    },
+    "calculationSha256": "bd3364ecd7ea05e1d33d91805c0385e1816709756cbbb6eed31daaf7e467adad"
+  },
+  "rejectedRadixDigitExperiment": {
+    "retained": false,
+    "controlledBunFanoutMedianMs": {
+      "before": 330.5424785,
+      "after": 327.484875,
+      "afterRepeat": 337.9241875,
+      "beforeRepeat": 337.3970835
+    },
+    "isolatedMillionLookupMedianMs": {
+      "before": 114.919917,
+      "after": 109.586625,
+      "afterRepeat": 110.373791,
+      "beforeRepeat": 114.606
+    },
+    "assessment": "Consuming one radix digit at a time gives only a small isolated gain and no established workload improvement. Original production code restored byte-for-byte; new boundary regression test retained."
+  },
+  "preparationProgramLookupCache": {
+    "controlledInitialBunFanoutMedianMs": {
+      "before": 332.930792,
+      "after": 309.4979165000001,
+      "after-repeat": 307.8859789999998,
+      "before-repeat": 331.41066649999993
+    },
+    "controlledFinalBunFanoutMedianMs": {
+      "before": 347.6980415000003,
+      "after": 319.8191455000001,
+      "after-repeat": 329.8150209999999,
+      "before-repeat": 347.79060449999974
+    },
+    "samplesPerProcess": 10,
+    "intermediateReadPathVariantVitest": {
+      "fanout": {
+        "meanMs": 490.8,
+        "minMs": 463.5,
+        "maxMs": 607.61,
+        "samples": 10
+      },
+      "chain": {
+        "meanMs": 341.07,
+        "minMs": 261.65,
+        "maxMs": 962.92,
+        "samples": 10
+      }
+    },
+    "assessment": "Controlled final Bun samples support a modest improvement. Cache lifetime is one calculation preparation, including topology passes; it retains program presence per visited coordinate. Intermediate variant Vitest samples remain far slower than legacy; no responsiveness gate pass is claimed. Final variant also reuses its coordinate key in formula reads.",
+    "calculationSha256": "00e3fcc96634b8146f1d495091d23dca1d1615049ffd7e02fa7ab0738aa66f24",
+    "finalVitest": {
+      "fanout": {
+        "meanMs": 532.94,
+        "minMs": 432.75,
+        "maxMs": 1278.82,
+        "samples": 10
+      },
+      "chain": {
+        "meanMs": 252.05,
+        "minMs": 247.68,
+        "maxMs": 258.32,
+        "samples": 10
+      }
+    }
+  }
+}

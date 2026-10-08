@@ -1,3 +1,4 @@
+import {publicationBoundaryIssues} from "./workbook-publication-boundary.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -78,6 +79,80 @@ function forbiddenRuntimeDependenciesFor(packageName, allowedDependencies) {
 
 const sourceRules = [
   {
+    name: "@msheet/data-validation",
+    root: "packages/data-validation/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/data-validation", ["@msheet/core", "@msheet/formula", "@msheet/formula-language"]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/pivot",
+    root: "packages/pivot/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/pivot", ["@msheet/core", "@msheet/formula"]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/workbook-runtime",
+    root: "packages/workbook-runtime/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-runtime", [
+      "@msheet/data-validation",
+      "@msheet/pivot",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/conditional-formatting",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/ooxml",
+    root: "packages/ooxml/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/ooxml", []),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/xlsx",
+    root: "packages/xlsx/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
+      "@msheet/ooxml",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/workbook-io",
+    root: "packages/workbook-io/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-io", []),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/msheet-format",
+    root: "packages/msheet-format/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/msheet-format", [
+      "@msheet/workbook-runtime",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/pivot",
+      "@msheet/workbook-io",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/workbook-xlsx",
+    root: "packages/workbook-xlsx/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-xlsx", [
+      "@msheet/workbook-runtime",
+      "@msheet/charts",
+      "@msheet/data-validation",
+      "@msheet/pivot",
+      "@msheet/conditional-formatting",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/workbook-io",
+      "@msheet/xlsx",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/formula",
     root: "packages/formula/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/formula", [
@@ -123,26 +198,17 @@ const sourceRules = [
     forbiddenText: browserGlobalPatterns,
   },
   {
-    name: "@msheet/workbook",
-    root: "packages/workbook/src",
-    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
-      "@msheet/conditional-formatting",
-      "@msheet/core",
-      "@msheet/formula",
-      "@msheet/formula-language",
-    ]),
-    forbiddenText: browserGlobalPatterns,
-  },
-  {
     name: "@msheet/session",
     root: "packages/session/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/pivot",
+      "@msheet/data-validation",
       "@msheet/charts",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/workbook",
+      "@msheet/workbook-runtime",
     ]),
   },
   {
@@ -169,6 +235,7 @@ const sourceRules = [
       "apps/msheet/src/test-utils",
     ],
     forbiddenImports: [
+      "@msheet/workbook",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
@@ -183,6 +250,80 @@ const sourceRules = [
 ];
 
 const manifestRules = [
+  {
+    name: "@msheet/data-validation",
+    manifest: "packages/data-validation/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/data-validation", ["@msheet/core", "@msheet/formula", "@msheet/formula-language"]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/pivot",
+    manifest: "packages/pivot/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/pivot", ["@msheet/core", "@msheet/formula"]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/workbook-runtime",
+    manifest: "packages/workbook-runtime/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-runtime", [
+      "@msheet/data-validation",
+      "@msheet/pivot",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/conditional-formatting",
+    ]),
+    allowedExports: [".", "./validation", "./package.json"],
+  },
+  {
+    name: "@msheet/ooxml",
+    manifest: "packages/ooxml/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/ooxml", []),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/xlsx",
+    manifest: "packages/xlsx/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
+      "@msheet/ooxml",
+    ]),
+    allowedExports: [".", "./format", "./package.json"],
+  },
+  {
+    name: "@msheet/workbook-io",
+    manifest: "packages/workbook-io/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-io", []),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/msheet-format",
+    manifest: "packages/msheet-format/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/msheet-format", [
+      "@msheet/workbook-runtime",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/pivot",
+      "@msheet/workbook-io",
+    ]),
+    allowedExports: [".", "./runtime", "./runtime-export", "./clipboard", "./package.json"],
+  },
+  {
+    name: "@msheet/workbook-xlsx",
+    manifest: "packages/workbook-xlsx/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-xlsx", [
+      "@msheet/workbook-runtime",
+      "@msheet/charts",
+      "@msheet/data-validation",
+      "@msheet/pivot",
+      "@msheet/conditional-formatting",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/workbook-io",
+      "@msheet/xlsx",
+    ]),
+    allowedExports: [".", "./runtime", "./package.json", "./format"],
+  },
   {
     name: "@msheet/formula",
     manifest: "packages/formula/package.json",
@@ -228,28 +369,19 @@ const manifestRules = [
     allowedExports: [".", "./package.json"],
   },
   {
-    name: "@msheet/workbook",
-    manifest: "packages/workbook/package.json",
-    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
-      "@msheet/conditional-formatting",
-      "@msheet/core",
-      "@msheet/formula",
-      "@msheet/formula-language",
-    ]),
-    allowedExports: [".", "./package.json"],
-  },
-  {
     name: "@msheet/session",
     manifest: "packages/session/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/pivot",
+      "@msheet/data-validation",
       "@msheet/charts",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/workbook",
+      "@msheet/workbook-runtime",
     ]),
-    allowedExports: [".", "./package.json"],
+    allowedExports: [".", "./package.json", "./runtime"],
   },
   {
     name: "@msheet/interaction",
@@ -303,16 +435,32 @@ for (const pack of formulaPackPackages) {
 
 const importSurfaceRules = [
   {
+    packageName: "@msheet/ooxml",
+    allowedSpecifiers: ["@msheet/ooxml"],
+  },
+  {
+    packageName: "@msheet/xlsx",
+    allowedSpecifiers: ["@msheet/xlsx", "@msheet/xlsx/format"],
+  },
+  {
+    packageName: "@msheet/workbook-io",
+    allowedSpecifiers: ["@msheet/workbook-io"],
+  },
+  {
+    packageName: "@msheet/msheet-format",
+    allowedSpecifiers: ["@msheet/msheet-format", "@msheet/msheet-format/runtime", "@msheet/msheet-format/runtime-export", "@msheet/msheet-format/clipboard"],
+  },
+  {
+    packageName: "@msheet/workbook-xlsx",
+    allowedSpecifiers: ["@msheet/workbook-xlsx", "@msheet/workbook-xlsx/runtime", "@msheet/workbook-xlsx/format"],
+  },
+  {
     packageName: "@msheet/formula-language",
     allowedSpecifiers: ["@msheet/formula-language"],
   },
   {
-    packageName: "@msheet/workbook",
-    allowedSpecifiers: ["@msheet/workbook"],
-  },
-  {
     packageName: "@msheet/session",
-    allowedSpecifiers: ["@msheet/session"],
+    allowedSpecifiers: ["@msheet/session", "@msheet/session/runtime"],
   },
   {
     packageName: "@msheet/interaction",
@@ -326,35 +474,10 @@ const importSurfaceRules = [
 
 const reexportSurfaceRules = [
   {
-    file: "packages/workbook/src/index.ts",
-    packageName: "@msheet/workbook",
-    reason: "@msheet/workbook root should expose workbook-owned APIs instead of lower-layer passthroughs.",
-    forbiddenSpecifiers: [
-      "@msheet/core",
-      "@msheet/formula",
-      "@msheet/formula-language",
-      "@msheet/grid-layout",
-      "./autofill",
-      "./cell-source",
-      "./clipboard",
-      "./conditional-formatting",
-      "./config",
-      "./display-format",
-      "./display-format-compiler",
-      "./display-format-parser",
-      "./filters",
-      "./formatting",
-      "./formula",
-      "./merge-model",
-    ],
-  },
-  {
-    file: "apps/msheet/src/store/spreadsheet-store.ts",
-    packageName: "app store runtime boundary",
-    reason: "spreadsheet-store should not re-export live runtime handles; import them from spreadsheet-runtime directly.",
-    forbiddenSpecifiers: [
-      "./spreadsheet-runtime",
-    ],
+    file: "packages/session/src/runtime.ts",
+    packageName: "@msheet/session/runtime",
+    reason: "the replacement session entry must explicitly expose its own and shared APIs, without forwarding the legacy session root.",
+    forbiddenSpecifiers: ["./index", "./SpreadsheetSession", "@msheet/session", "@msheet/workbook"],
   },
 ];
 
@@ -434,18 +557,6 @@ const appUiFacadeRules = [
     ],
   },
   {
-    name: "app store runtime composition boundary",
-    reason: "should compose engine/session/interaction through apps/msheet/src/store/spreadsheet-runtime.ts.",
-    files: [
-      "apps/msheet/src/store/spreadsheet-store.ts",
-    ],
-    forbiddenImports: [
-      "@msheet/formula-packs-full-preset",
-      "@msheet/interaction",
-      "@msheet/workbook",
-    ],
-  },
-  {
     name: "app UI session facade boundary",
     reason: "should consume UI-facing session helpers through apps/msheet/src/ui/spreadsheet-ui-session.ts.",
     files: collectAppUiSourceFiles({
@@ -506,21 +617,8 @@ const appUiFacadeRules = [
     ],
   },
   {
-    name: "app store runtime direction boundary",
-    reason: "spreadsheet-runtime should stay below the Zustand store and store helper modules.",
-    files: [
-      "apps/msheet/src/store/spreadsheet-runtime.ts",
-    ],
-    forbiddenImports: [
-      "./grid-read-model",
-      "./selectors",
-      "./spreadsheet-store",
-      "./spreadsheet-store-types",
-    ],
-  },
-  {
     name: "app UI selector boundary",
-    reason: "should read live session details through store selector/helper modules.",
+    reason: "must not import the retired legacy app runtime store.",
     files: collectAppUiSourceFiles(),
     forbiddenImports: [
       "../store/spreadsheet-runtime",
@@ -570,15 +668,7 @@ const appUiFacadeRules = [
 ];
 
 const appStoreAllowedFiles = [
-  "apps/msheet/src/store/display-language-model.ts",
   "apps/msheet/src/store/display-language-persistence.ts",
-  "apps/msheet/src/store/grid-focus-model.ts",
-  "apps/msheet/src/store/grid-renderer-runtime-binding.ts",
-  "apps/msheet/src/store/persistence.ts",
-  "apps/msheet/src/store/spreadsheet-runtime.ts",
-  "apps/msheet/src/store/spreadsheet-session-runtime-binding.ts",
-  "apps/msheet/src/store/spreadsheet-store-types.ts",
-  "apps/msheet/src/store/spreadsheet-store.ts",
 ];
 
 function repoPath(...parts) {
@@ -829,6 +919,94 @@ function checkAppStoreAllowlist(issues) {
   }
 }
 
+function checkWorkbookRuntimeFeatureBoundaries(issues) {
+  const featureRoot = repoPath("packages/workbook-runtime/src/features");
+  const forbiddenModules = new Set([
+    "packages/workbook-runtime/src/internal/version-store",
+    "packages/workbook-runtime/src/internal/command-coordinator",
+    "packages/workbook-runtime/src/WorkbookRuntime",
+    "packages/workbook-runtime/src/index",
+    "packages/workbook-runtime/src/create-workbook-runtime",
+    "packages/workbook-runtime/src/export-workbook-document",
+    "packages/workbook-runtime/src/decode-document-sheets",
+    "packages/workbook-runtime/src/decode-document-objects",
+    "packages/workbook-runtime/src/decode-document-authored",
+    "packages/workbook-runtime/src/prepare-workbook-document",
+    "packages/workbook-runtime/src/prepare-data-validation-edit",
+    "packages/workbook-runtime/src/prepare-outline-edit",
+    "packages/workbook-runtime/src/prepare-visual-object-edit",
+    "packages/workbook-runtime/src/prepare-slicer-deletion",
+    "packages/workbook-runtime/src/prepare-slicer-creation",
+    "packages/workbook-runtime/src/prepare-slicer-selection",
+    "packages/workbook-runtime/src/prepare-slicer-connections",
+    "packages/workbook-runtime/src/prepare-slicer-presentation",
+    "packages/workbook-runtime/src/reconstruct-document-pivots",
+    "packages/workbook-runtime/src/reconstruct-document-formulas",
+    "packages/workbook-runtime/src/reconstruct-document-visibility",
+    "packages/workbook-runtime/src/reconstruct-document-results",
+    "packages/workbook-runtime/src/restore-document-identities",
+    "packages/workbook-runtime/src/prepare-command",
+    "packages/workbook-runtime/src/prepare-calculated-state",
+    "packages/workbook-runtime/src/remove-calculation-sheet",
+    "packages/workbook-runtime/src/prepare-pivot-order",
+    "packages/workbook-runtime/src/prepare-pivot-refresh",
+    "packages/workbook-runtime/src/prepare-pivot-installation",
+    "packages/workbook-runtime/src/prepare-settled-pivot-refresh",
+    "packages/workbook-runtime/src/prepare-automatic-pivot-refresh",
+    "packages/workbook-runtime/src/prepare-pivot-source-revisions",
+    "packages/workbook-runtime/src/prepare-sheet-deletion",
+    "packages/workbook-runtime/src/prepare-sort",
+    "packages/workbook-runtime/src/prepare-table-row-resize",
+    "packages/workbook-runtime/src/prepare-structural-sheet-base",
+    "packages/workbook-runtime/src/prepare-structural-workbook-base",
+    "packages/workbook-runtime/src/prepare-table-column-resize",
+    "packages/workbook-runtime/src/prepare-pivot-creation",
+    "packages/workbook-runtime/src/prepare-pivot-definition-edit",
+    "packages/workbook-runtime/src/prepare-pivot-deletion",
+    "packages/workbook-runtime/src/prepare-pivot-movement",
+    "packages/workbook-runtime/src/prepare-pivot-source-edit",
+    "packages/workbook-runtime/src/prepare-workbook-candidate",
+    "packages/workbook-runtime/src/prepare-conditional-format-edit",
+    "packages/workbook-runtime/src/prepare-pivot-format-scopes",
+    "packages/workbook-runtime/src/create-candidate-format-reader",
+    "packages/workbook-runtime/src/create-candidate-validation-list-reader",
+    "packages/workbook-runtime/src/create-candidate-validation-formula-reader",
+    "packages/workbook-runtime/src/validate-command-writes",
+    "packages/workbook-runtime/src/create-workbook-snapshot",
+    "packages/workbook-runtime/src/create-candidate-chart-reader",
+    "packages/workbook-runtime/src/read-candidate-chart-vectors",
+    "packages/workbook-runtime/src/read-candidate-chart-matrix",
+    "packages/workbook-runtime/src/read-candidate-table-chart",
+    "packages/workbook-runtime/src/read-candidate-range-chart",
+    "packages/workbook-runtime/src/read-candidate-named-chart",
+    "packages/workbook-runtime/src/read-candidate-chart-source",
+    "packages/workbook-runtime/src/read-candidate-chart-series-name",
+    "packages/workbook-runtime/src/read-candidate-indexed-chart-series",
+    "packages/workbook-runtime/src/read-candidate-chart-categories",
+    "packages/workbook-runtime/src/read-candidate-chart-data",
+    "packages/workbook-runtime/src/read-candidate-pivot-chart",
+    "packages/workbook-runtime/src/create-candidate-chart-visibility",
+    "packages/workbook-runtime/src/read-workbook-chart-data",
+    "packages/workbook-runtime/src/read-candidate-explicit-chart-series",
+  ].map(value => repoPath(value)));
+  for (const file of collectSourceFiles(featureRoot)) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const specifier of extractImports(source)) {
+      if (specifier === "@msheet/workbook-runtime" || specifier.startsWith("@msheet/workbook-runtime/")) {
+        issues.push(`${relativeRepoPath(file)} imports workbook lifecycle authority through the package surface; features must use scoped preparation inputs.`);
+      }
+      if (!specifier.startsWith(".")) continue;
+      const resolved = path.resolve(path.dirname(file), specifier).replace(/\.(?:ts|tsx|mts|cts)$/, "");
+      if (forbiddenModules.has(resolved)) {
+        issues.push(`${relativeRepoPath(file)} imports workbook lifecycle authority; features must use scoped preparation inputs.`);
+      }
+    }
+    if (/\b(?:WorkbookState|AuthoredWorkbook)\b/.test(source)) {
+      issues.push(`${relativeRepoPath(file)} depends on the complete workbook aggregate; pass explicit feature queries or scoped inputs instead.`);
+    }
+  }
+}
+
 const issues = [];
 for (const rule of sourceRules) {
   checkSourceRule(rule, issues);
@@ -840,6 +1018,10 @@ checkImportSurfaceRules(importSurfaceRules, issues);
 checkReexportSurfaceRules(reexportSurfaceRules, issues);
 checkExplicitFileImportRules(appUiFacadeRules, issues);
 checkAppStoreAllowlist(issues);
+checkWorkbookRuntimeFeatureBoundaries(issues);
+for (const file of collectSourceFiles(repoPath("packages/workbook-runtime/src"))) {
+  issues.push(...publicationBoundaryIssues(repoRoot, file, fs.readFileSync(file, "utf8")));
+}
 
 if (issues.length > 0) {
   console.error("Package boundary check failed:");

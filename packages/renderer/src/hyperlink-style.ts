@@ -1,0 +1,1 @@
+export const DEFAULT_HYPERLINK_TEXT_COLOR = "#0563c1";

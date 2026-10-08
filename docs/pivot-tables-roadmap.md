@@ -2,7 +2,7 @@
 
 Updated: 2026-08-01
 
-Status: Proposed
+Status: Milestones 0-6 complete; Milestone 7 not started
 
 ## Scope
 
@@ -1139,6 +1139,12 @@ Implemented in Slice 6F on 2026-08-01:
 - Reused renderer-owned floating-object placement and the existing chart runtime, then added a localized PivotChart editor title, insertion control, and accessible field-button toolbar that returns users to the backing PivotTable field list.
 - Made PivotTable and sheet deletion clean up owned PivotCharts while preserving ordinary charts' existing detached-source behavior, and added core, workbook, session, renderer, DOM, and Bun.WebView coverage for persistence, refresh, reshape, totals-free projection, history, placement, field synchronization, and lifecycle.
 
+OOXML follow-up implemented on 2026-08-19:
+
+- Added workbook-owned import/export of native chart-space `pivotSource` metadata, resolving the worksheet/PivotTable name back to durable PivotTable identity.
+- Regenerated current totals-free semantic category/value series as display formulas and caches while keeping the PivotTable source authoritative; imported stale chart formulas are discarded for PivotCharts.
+- Added exact round-trip, unresolved-source, Microsoft Open XML SDK, and LibreOffice gates. LibreOffice currently preserves the PivotTable but removes its PivotChart on XLSX resave, and that behavior is pinned as a consumer-specific limitation.
+
 Deliverables:
 
 - Allow compatible PivotTables to share a PivotSource/PivotCache.
@@ -1171,7 +1177,15 @@ Potential deliverables:
 - External connection descriptors.
 - Asynchronous refresh lifecycle, progress, cancellation, and error recovery.
 - Persisted or externalized cache records where a source cannot be reconstructed locally.
-- Import/export compatibility with Excel PivotTable definitions and caches.
+- Advanced compatibility with Excel PivotTable definitions and caches;
+  canonical import/export now covers relationship-validated local range/table
+  caches and the everyday durable definition subset, including deterministic
+  source-based cache/report regeneration, grouping-signature-aware shared
+  caches, native date/numeric/manual `fieldGroup` metadata, label/value/top-or-
+  bottom-count filters, generated-group-field targeting, and label/value axis
+  sorts. Calculated or OLAP sources, grouped item-selection filters, explicit
+  date bounds, sub-day grouping, unsupported advanced filter families, and
+  advanced format metadata remain deferred.
 - OLAP-like hierarchies, if explicitly chosen.
 
 Explicitly deferred pending a separate product decision:

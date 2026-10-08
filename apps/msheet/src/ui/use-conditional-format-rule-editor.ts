@@ -1,8 +1,10 @@
+import {useEffect, useRef, useState} from "react";
+import type {DisplayLanguageSetting} from "./display-language";
 import type {
   CellFormat,
   ConditionalFormatCondition,
   ConditionalFormatPivotScope,
-  ConditionalFormatRule,
+  ConditionalFormatRuleReadView,
   SelectionRange,
   SpreadsheetCustomColorCommand,
 } from "./spreadsheet-ui-session";
@@ -12,18 +14,19 @@ import type {
 } from "./conditional-format-rule-options";
 import type { ConditionalFormatRuleFormActions } from "./conditional-format-rule-form-contract";
 import type { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
-import { useUiStrings } from "./ui-i18n";
+import {getUiStrings} from "./ui-messages";
 
 type ConditionalFormatRuleFormState = ReturnType<typeof useConditionalFormatRuleForm>;
 
 interface UseConditionalFormatRuleEditorArgs {
+  displayLanguage?: DisplayLanguageSetting;
   addConditionalFormatRule: (
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
     scope?: ConditionalFormatPivotScope,
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
   clearReferenceTarget: () => void;
   closeRulesMenu: () => void;
   customColorCommands: {
@@ -41,10 +44,11 @@ interface UseConditionalFormatRuleEditorArgs {
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
     scope?: ConditionalFormatPivotScope,
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
 }
 
 export function useConditionalFormatRuleEditor({
+  displayLanguage,
   addConditionalFormatRule,
   clearReferenceTarget,
   closeRulesMenu,
@@ -53,7 +57,10 @@ export function useConditionalFormatRuleEditor({
   ruleForm,
   updateConditionalFormatRule,
 }: UseConditionalFormatRuleEditorArgs) {
-  const { t } = useUiStrings();
+  const {t} = getUiStrings(displayLanguage);
+  const [pending, setPending] = useState(false), [submitFailed, setSubmitFailed] = useState(false);
+  const busy = useRef(false), epoch = useRef(0), mounted = useRef(true);
+  useEffect(() => {mounted.current = true; return () => {mounted.current = false; epoch.current++;};}, []);
   const formFields = ruleForm.formFields;
   const operator = formFields.values.operator;
   const formTitle = ruleForm.formMode === "edit"
@@ -61,6 +68,7 @@ export function useConditionalFormatRuleEditor({
     : t("conditionalFormat.newRule");
 
   function resetFormFields() {
+    epoch.current++; setSubmitFailed(false);
     ruleForm.resetFormFields();
     clearReferenceTarget();
     closeRulesMenu();
@@ -109,40 +117,33 @@ export function useConditionalFormatRuleEditor({
     formFields.actions.selectColorScaleStopType(target, stopType);
   };
 
-  const beginEdit = (rule: ConditionalFormatRule) => {
+  const beginEdit = (rule: ConditionalFormatRuleReadView) => {
+    epoch.current++; setSubmitFailed(false);
     clearReferenceTarget();
     ruleForm.beginEdit(rule);
   };
 
   const submitRule = () => {
+    if (busy.current) return;
     const draft = ruleForm.buildRuleDraft();
     if (!draft) return;
-
-    if (ruleForm.formMode === "edit" && ruleForm.editingRuleId) {
-      const updated = updateConditionalFormatRule(
-        ruleForm.editingRuleId,
-        draft.condition,
-        draft.format,
-        draft.ranges,
-        draft.stopIfTrue,
-        draft.scope,
-      );
-      if (updated) {
-        closeForm();
+    busy.current = true; setPending(true); setSubmitFailed(false);
+    const request = ++epoch.current;
+    const current = () => mounted.current && request === epoch.current;
+    const finish = (accepted: boolean) => {
+      if (current()) {
+        if (accepted) closeForm();
+        else setSubmitFailed(true);
       }
-      return;
-    }
-
-    const added = addConditionalFormatRule(
-      draft.condition,
-      draft.format,
-      draft.ranges,
-      draft.stopIfTrue,
-      draft.scope,
-    );
-    if (added) {
-      closeForm();
-    }
+    };
+    const release = () => {busy.current = false; if (mounted.current) setPending(false);};
+    try {
+      const result = ruleForm.formMode === "edit" && ruleForm.editingRuleId
+        ? updateConditionalFormatRule(ruleForm.editingRuleId, draft.condition, draft.format, draft.ranges, draft.stopIfTrue, draft.scope)
+        : addConditionalFormatRule(draft.condition, draft.format, draft.ranges, draft.stopIfTrue, draft.scope);
+      if (typeof result === "boolean") {finish(result); release();}
+      else void result.then(finish, () => finish(false)).finally(release);
+    } catch {finish(false); release();}
   };
 
   const rememberCustomColor = (color: string) => {
@@ -162,6 +163,8 @@ export function useConditionalFormatRuleEditor({
   };
 
   return {
+    pending,
+    submitFailed,
     beginEdit,
     closeForm,
     formActions,

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import type { FormulaAutocompleteResult } from "./spreadsheet-ui-session";
-import { getUiMessage } from "./ui-i18n";
+import { getUiMessage } from "./ui-messages";
 import {
   FLOATING_OVERLAY_OFFSET,
   FLOATING_OVERLAY_VIEWPORT_PADDING,
@@ -22,7 +22,7 @@ export type FormulaAutocompleteMenuPlacement = FloatingOverlayPlacement;
 
 interface FormulaAutocompleteMenuProps {
   anchorRef: RefObject<HTMLElement | null>;
-  result: FormulaAutocompleteResult | null;
+  result: Readonly<Omit<FormulaAutocompleteResult, "suggestions">> & {readonly suggestions: readonly FormulaAutocompleteResult["suggestions"][number][]} | null;
   activeIndex: number;
   visible: boolean;
   displayLanguage?: DisplayLanguageSetting;

@@ -1,11 +1,12 @@
-import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
+import type { ConditionalFormatRuleReadView } from "./spreadsheet-ui-session";
 import {
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
 } from "./conditional-format-visual-model";
+import { ConditionalFormatIconSetPreview } from "./conditional-format-icon-set-preview";
 
 interface ConditionalFormatRulePreviewProps {
-  rule: ConditionalFormatRule;
+  rule: ConditionalFormatRuleReadView;
 }
 
 export function ConditionalFormatRulePreview({
@@ -55,6 +56,12 @@ export function ConditionalFormatRulePreview({
             style={{ backgroundColor: rule.condition.color }}
           />
         </span>
+      ) : rule.condition.type === "iconSet" ? (
+        <ConditionalFormatIconSetPreview
+          iconSet={rule.condition.iconSet}
+          reverse={rule.condition.reverse}
+          className="gap-0.5"
+        />
       ) : rule.format.bgColor ? (
         <span
           className="h-3.5 w-3.5 rounded border border-gray-300"

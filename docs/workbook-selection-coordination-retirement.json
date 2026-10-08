@@ -1,0 +1,248 @@
+{
+  "increment": 807,
+  "removed": [
+    {
+      "file": "packages/session/src/clipboard-session.ts",
+      "source": "\n      setSelectionFocus: (coord) => this.context.setSelectionFocus(coord),",
+      "sha256": "3aa7b8d1cb8b73f6bdad2719c59da47282ef0dd346ca7df009681398e6a38d3c"
+    },
+    {
+      "file": "packages/session/src/clipboard-session.ts",
+      "source": "\n  setSelectionFocus(coord: CellCoord): CellCoord;",
+      "sha256": "5ed5b4913647465589db578a0b53cf8708954ec49405f2c7d0f88e1b8858096e"
+    },
+    {
+      "file": "packages/session/src/pivot-table-source-lifecycle.ts",
+      "source": "\n  context.setSelectionFocus(result.pivotTable.anchor, result.pivotTable.sheetId);",
+      "sha256": "0ec32defd325a0a5e22c7b83ac225dcc355c371b978c4097645aa5cf2b2c5ea5"
+    },
+    {
+      "file": "packages/session/src/sheet-session.ts",
+      "source": "\n\n    this.context.setSelectionFocus(FIRST_CELL, sheetId);",
+      "sha256": "6a58098ebd50acd367b29ad5c93bf321b64ac11772a85fce40f24bf8758363ba"
+    },
+    {
+      "file": "packages/session/src/sheet-session.ts",
+      "source": "\n  setSelectionFocus(coord: CellCoord, sheetId: string): void;",
+      "sha256": "f5694b17aac171b6cf40bdd4dc9b9b7f9ec21797a33f98f111ddd4bcc2808b29"
+    },
+    {
+      "file": "packages/session/src/clipboard-actions.ts",
+      "source": "\n\n  context.setSelectionFocus(targetBounds.topLeft);",
+      "sha256": "104d6d0a98844f2abdff84a34f9f120d1103e5f8f18e36c48de82f2f72729b8e"
+    },
+    {
+      "file": "packages/session/src/clipboard-actions.ts",
+      "source": "\n\n  context.setSelectionFocus(plan.targetBounds.topLeft);",
+      "sha256": "8cee43528754ef3c6d1e597f6026b1ece34ee02a353b7b9c7e34efd1bf23f1a6"
+    },
+    {
+      "file": "packages/session/src/clipboard-actions.ts",
+      "source": "\n\n  context.setSelectionFocus(plan.targetBounds.topLeft);",
+      "sha256": "8cee43528754ef3c6d1e597f6026b1ece34ee02a353b7b9c7e34efd1bf23f1a6"
+    },
+    {
+      "file": "packages/session/src/clipboard-actions.ts",
+      "source": "\n\n  context.setSelectionFocus(targetBounds.topLeft);",
+      "sha256": "104d6d0a98844f2abdff84a34f9f120d1103e5f8f18e36c48de82f2f72729b8e"
+    },
+    {
+      "file": "packages/session/src/clipboard-actions.ts",
+      "source": "\n  setSelectionFocus: (coord: CellCoord) => CellCoord;",
+      "sha256": "7cc3aa6c2cc15595b8febd95c5f26c6cb54c9a314873cb823b9a9885c9edc882"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "\n\n      this.context.setSelectionFocus(destination.anchor, destination.sheetId);",
+      "sha256": "902a263d751ef9d017c16e85595e79345686385c6b2100181430ed9f66e91438"
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "source": "\n\n      this.context.setSelectionFocus(destination.anchor, destination.sheetId);",
+      "sha256": "902a263d751ef9d017c16e85595e79345686385c6b2100181430ed9f66e91438"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n\n    this.context.setSelectionFocus(editingCell, targetSheetId);",
+      "sha256": "721ba29bbb3285db104fdbcc43e67bf5b01f27aef1d7410309893c6e0b6077a0"
+    },
+    {
+      "file": "packages/session/src/editor-session.ts",
+      "source": "\n  setSelectionFocus(coord: CellCoord, sheetId?: string): CellCoord;",
+      "sha256": "c3bb3330061b2f95291eab64a8350814feb041f5d7c4603ffd35dcb8569a6c92"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: 0, col: startCol });",
+      "sha256": "7fb41648df4aa161c145dc53a96ddc7196474082d9316d4e84f1667de474673c"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n  context.setSelectionFocus(nextActiveCell);",
+      "sha256": "3dc97bf4555c0073d7f035e37f74e3d639451c4f29b0daf50da0b263853c8984"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: 0, col: startCol });",
+      "sha256": "7fb41648df4aa161c145dc53a96ddc7196474082d9316d4e84f1667de474673c"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: 0, col: startCol });",
+      "sha256": "7fb41648df4aa161c145dc53a96ddc7196474082d9316d4e84f1667de474673c"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: startRow, col: 0 });",
+      "sha256": "618e079e03104a284e00f2d74514621ed480ad6698e1f78d6f07f14c9edfb85a"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n  context.setSelectionFocus(nextActiveCell);",
+      "sha256": "3dc97bf4555c0073d7f035e37f74e3d639451c4f29b0daf50da0b263853c8984"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: startRow, col: 0 });",
+      "sha256": "618e079e03104a284e00f2d74514621ed480ad6698e1f78d6f07f14c9edfb85a"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: startRow, col: 0 });",
+      "sha256": "618e079e03104a284e00f2d74514621ed480ad6698e1f78d6f07f14c9edfb85a"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n  context.setSelectionFocus(nextActiveCell);",
+      "sha256": "3dc97bf4555c0073d7f035e37f74e3d639451c4f29b0daf50da0b263853c8984"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: 0, col: visibleIndex });",
+      "sha256": "bff9ff32e88e9fc7992f09eb83b924866c2a0a20c2572560b58eecca6560c663"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: visibleIndex, col: 0 });",
+      "sha256": "0566dd7e45885737f07fa236250bb1eb2078ccf7e71f34624fa027bebfe2176b"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\n  context.setSelectionFocus({ row: 0, col: columnBounds.topLeft.col });",
+      "sha256": "07258fda3917508e3dfcba16789d9abbe0b1bb721dfe34be43824c63dd4d8033"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n  context.setSelectionFocus(nextActiveCell);",
+      "sha256": "3dc97bf4555c0073d7f035e37f74e3d639451c4f29b0daf50da0b263853c8984"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: 0, col: nextCol });",
+      "sha256": "92cf343c46e9d7743717561e29365cef6b96d2c244f3ceb574175b0bee7099cb"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n\n  context.setSelectionFocus({ row: rowBounds.topLeft.row, col: 0 });",
+      "sha256": "e1dd32b3b46ce38a7964b4ca12f289d69b23dacc487066dfaf84ba55487f27ab"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n  context.setSelectionFocus(nextActiveCell);",
+      "sha256": "3dc97bf4555c0073d7f035e37f74e3d639451c4f29b0daf50da0b263853c8984"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n    context.setSelectionFocus({ row: nextRow, col: 0 });",
+      "sha256": "a3167cd0501358d2891c81bd23e305cbd6a5c2c93038b86b51e8e3892bd2d18b"
+    },
+    {
+      "file": "packages/session/src/structural-actions.ts",
+      "source": "\n  setSelectionFocus: (coord: CellCoord) => CellCoord;",
+      "sha256": "7cc3aa6c2cc15595b8febd95c5f26c6cb54c9a314873cb823b9a9885c9edc882"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n        if (selectionChanged) {\n          this.selectionFacet.internal.setFocus(visibleActiveCell, nextActiveSheetId);\n        }",
+      "sha256": "9de6bdef4c0604ca211c6d944514b4eaa26eecd9e71379509003423dde5929ff"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      this.selectionFacet.internal.setFocus({ row: 0, col: 0 }, nextActiveSheetId);",
+      "sha256": "51cd05e1507a3628ceaff9e295aa7d203d002812fb1e3c6e606046e84e6ee877"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      this.selectionFacet.internal.setFocus({ row: 0, col: 0 }, nextActiveSheetId);",
+      "sha256": "51cd05e1507a3628ceaff9e295aa7d203d002812fb1e3c6e606046e84e6ee877"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      setSelectionFocus: (coord) => selection.internal.setFocus(coord),",
+      "sha256": "5fe575f938e39883f3f133fb55f112d2b755fc1a95758fbd21100148ac2202fb"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),",
+      "sha256": "40d7cf094a619e28b6f4eed124ede740d1f4820277add9e4f1dd7f5e17add1ac"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),",
+      "sha256": "40d7cf094a619e28b6f4eed124ede740d1f4820277add9e4f1dd7f5e17add1ac"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),",
+      "sha256": "40d7cf094a619e28b6f4eed124ede740d1f4820277add9e4f1dd7f5e17add1ac"
+    },
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "source": "\n      setSelectionFocus: (coord) => selection.internal.setFocus(coord),",
+      "sha256": "5fe575f938e39883f3f133fb55f112d2b755fc1a95758fbd21100148ac2202fb"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n      setSelectionFocus: (coord) => this.context.setSelectionFocus(coord),",
+      "sha256": "3aa7b8d1cb8b73f6bdad2719c59da47282ef0dd346ca7df009681398e6a38d3c"
+    },
+    {
+      "file": "packages/session/src/structural-session.ts",
+      "source": "\n  setSelectionFocus(coord: CellCoord): CellCoord;",
+      "sha256": "5ed5b4913647465589db578a0b53cf8708954ec49405f2c7d0f88e1b8858096e"
+    },
+    {
+      "file": "packages/session/src/pivot-table-drill-through-session.ts",
+      "source": "\n  context.setSelectionFocus(FIRST_CELL, result.destinationSheetId);",
+      "sha256": "257c9adf4585571d597d45b372de1a4dc73bc23ea0078c6928edbfd0eff3c60f"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n    this.context.setSelectionFocus(anchor, table.sheetId);",
+      "sha256": "b524c3cb5a7529a0fe9058513bb8387f81053ad65fdadcef08b9703e24b89695"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n    this.context.setSelectionFocus(anchor, table.sheetId);",
+      "sha256": "b524c3cb5a7529a0fe9058513bb8387f81053ad65fdadcef08b9703e24b89695"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n    this.context.setSelectionFocus(bounds.topLeft, sheetId);",
+      "sha256": "2e81dd88170a5aee2238e21fc033264891ad23b455db5e52253cf9567fe849c9"
+    },
+    {
+      "file": "packages/session/src/table-session.ts",
+      "source": "\n  setSelectionFocus(coord: CellCoord, sheetId: string): CellCoord;",
+      "sha256": "f9866282531141df735d12f13742a8d37546bc760dca6a1d882ffffe0ccace8e"
+    }
+  ],
+  "evidence": [
+    "Increment 806 proved legacy focus state has no readers and removed it; remaining focus callbacks only resolve coordinates.",
+    "Only PivotTable semantic selection and SpreadsheetSession reconciliation consume the resolved coordinate. Their calls remain and are named resolveSelectionCoord/internal.resolveCoord.",
+    "Discarded calls have no state mutation after increment 806. Removed clipboard/editor/sheet/table/structural callbacks and unused calls in pivot creation, copy/move and drill-through."
+  ],
+  "notes": [
+    "Public selection operations, merge/visibility resolution, history and current runtime behavior remain unchanged. No coverage removed."
+  ]
+}

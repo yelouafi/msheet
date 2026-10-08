@@ -1,0 +1,146 @@
+{
+  "increment": 820,
+  "removed": [
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  setFilterColumnCriterion(col: number, criterion: WorksheetFilterCriterion): boolean {\n    return filterActions.setFilterColumnCriterion(\n      this.getActionContext(),\n      col,\n      criterion,\n    );\n  }",
+      "sha256": "b66a56ac9905907f3ea2a000a6549de498ed293d1afd9617577e8d87a4ad3e28"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  filterBySelectedCellValue(): boolean {\n    return filterActions.filterBySelectedCellValue(this.getActionContext());\n  }",
+      "sha256": "470d54df35df80ea308665f952ab612ae8b224ad1112b92ace7e491dd1cec8ad"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  createRangeFilterFromSelection(): boolean {\n    return filterActions.createRangeFilterFromSelection(this.getActionContext());\n  }",
+      "sha256": "2afa189c4f9f23de073e49efd774b15492568effb53e76f72d424d41773f3af6"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  clearFilterColumn(col: number): boolean {\n    return filterActions.clearFilterColumn(this.getActionContext(), col);\n  }",
+      "sha256": "8742d400dc1d8ff18cde9d99d34ae723c2c6ac2a9e4481a59a0ba9515fcc7573"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  canFilterBySelectedCellValue(): boolean {\n    return filterActions.canFilterBySelectedCellValue(this.getActionContext());\n  }",
+      "sha256": "5952494a2e930913941a6dd9dd3ff4d1c33569e9b1b72df22d016715bb3df351"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n\n  canCreateRangeFilter(): boolean {\n    return filterActions.canCreateRangeFilter(this.getActionContext());\n  }",
+      "sha256": "3314069ca5169b5c6b9ba909cf143d1870cc0cf2f507958ac0e8dbf63e85b57b"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  setFilterColumnCriterion(col: number, criterion: WorksheetFilterCriterion): boolean;",
+      "sha256": "d86223750157d516b57cf7cb4ed4ae5162b5ef1406e374b5912d984684c3239b"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  filterBySelectedCellValue(): boolean;",
+      "sha256": "b35a6f2be864c24d40959a53a7fa2fac5096c01520154b3780ab5dae2e5bf238"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  createRangeFilterFromSelection(): boolean;",
+      "sha256": "965ce435bd756c4a522e27a8dab4cf56e55dfd500f143ab281dcb56444905bea"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  clearFilterColumn(col: number): boolean;",
+      "sha256": "18530dbb8315031101f7ff44d2af2baf5093b70ed69f2bd496f73e95ab3c79a1"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  canFilterBySelectedCellValue(): boolean;",
+      "sha256": "a911fae8be989a9ce02ee6cb3ede7919c99a114b51a604775314f5b5f8acdeb4"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "\n  canCreateRangeFilter(): boolean;",
+      "sha256": "20d66660ce62fa342c865b870c8f0ebe08e93842675d1fd1a36c175c26f86d68"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "  SelectionState,\n",
+      "sha256": "58e75589971acb835f78a6d2e9873455af42417437376708271557373c1f7dc7"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "  selection: SelectionState;\n",
+      "sha256": "e443ca1d1529a484fda0d50a83bb8fafaa69ad25b09658d0e2763845e52d7945"
+    },
+    {
+      "file": "packages/session/src/filter-session.ts",
+      "source": "      selection: state.selection,\n",
+      "sha256": "43126ed42c01331fd00dcb9c89d67faa1661e7827ab258c1d1b2e8fe33868b06"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "\n\nexport function clearFilterColumn(context: FilterActionContext, col: number): boolean {\n  return clearFilterTargetColumn(context, getRangeFilterTarget(context), col);\n}",
+      "sha256": "ff64ea6a71c144621afc2384356a650fbc629f8c20f6b731e0544dd4f87f64fa"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "\n\nexport function setFilterColumnCriterion(\n  context: FilterActionContext,\n  col: number,\n  criterion: WorksheetFilterCriterion,\n): boolean {\n  return setFilterTargetColumnCriterion(\n    context,\n    getRangeFilterTarget(context),\n    col,\n    criterion,\n  );\n}",
+      "sha256": "e2255256f459707ca4c5ab9f2471d50e49600b8826a565624d9328db76616322"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "\n\nexport function filterBySelectedCellValue(context: FilterActionContext): boolean {\n  const sheet = context.engine.getSheet(context.activeSheetId);\n  if (!sheet) return false;\n\n  const request = getSelectedCellFilterRequest(\n    sheet,\n    context.selection,\n    context.engine.getState().config,\n  );\n  if (!request) return false;\n\n  return applyRangeFilter(context, request.bounds, {\n    [request.col]: request.criterion,\n  });\n}",
+      "sha256": "85d87811e7372faa16f06eaf67ad8387634beda6a8e602e4839b58675eb5f4db"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "\n\nexport function canFilterBySelectedCellValue(context: FilterActionContext): boolean {\n  const sheet = context.engine.getSheet(context.activeSheetId);\n  if (!sheet) return false;\n  return !!getSelectedCellFilterRequest(\n    sheet,\n    context.selection,\n    context.engine.getState().config,\n  );\n}",
+      "sha256": "054be184856147432b250be5e87e09c5ff9eb6f9bac8aa84a4ec6241c547d9c6"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "\n\nexport function createRangeFilterFromSelection(context: FilterActionContext): boolean {\n  const sheet = context.engine.getSheet(context.activeSheetId);\n  const bounds = sheet\n    ? getCreatableRangeFilterBounds(sheet, context.selection, context.engine.getState().config)\n    : null;\n  if (!sheet || !bounds) return false;\n\n  return applyRangeFilter(context, bounds, {});\n}",
+      "sha256": "e1817467110dd83b4f9fd492e7a50e06a0660a7b63e783942db07b2390740192"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "\n\nexport function canCreateRangeFilter(context: FilterActionContext): boolean {\n  return canCreateRangeFilterFromSelection(\n    context.engine.getSheet(context.activeSheetId),\n    context.selection,\n    context.engine.getState().config,\n  );\n}",
+      "sha256": "de1b80fb1eebafc1ea030daa22c218798996dba72f5a791bf0d2f2e89f897f20"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "  SelectionState,\n",
+      "sha256": "58e75589971acb835f78a6d2e9873455af42417437376708271557373c1f7dc7"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "  selection: SelectionState;\n",
+      "sha256": "e443ca1d1529a484fda0d50a83bb8fafaa69ad25b09658d0e2763845e52d7945"
+    },
+    {
+      "file": "packages/session/src/filter-actions.ts",
+      "source": "import {\n  canCreateRangeFilterFromSelection,\n  getCreatableRangeFilterBounds,\n  getSelectedCellFilterRequest,\n} from \"./filter-region\";\n",
+      "sha256": "757d8a97725af67a10e41ac63b9f9b42074c3b62ab3af38fad8736da6c922820"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"creates and updates range filters from the current selection\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"Status\");\n    engine.setCellInput(sheetId, 1, 0, \"Open\");\n    engine.setCellInput(sheetId, 2, 0, \"Closed\");\n    engine.setCellInput(sheetId, 3, 0, \"Open\");\n\n    session.selection.setActiveCell({ row: 1, col: 0 });\n\n    expect(session.filters.canCreateRangeFilter()).toBe(true);\n    expect(session.filters.createRangeFilterFromSelection()).toBe(true);\n    expect(engine.getState().sheets[sheetId].filters?.range).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 3, col: 0 },\n    });\n\n    expect(session.filters.canFilterBySelectedCellValue()).toBe(true);\n    expect(session.filters.filterBySelectedCellValue()).toBe(true);\n    expect(engine.getState().sheets[sheetId].filters?.criteria[0]).toEqual({\n      type: \"equals\",\n      value: \"Open\",\n    });\n    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });\n\n    expect(session.filters.setFilterColumnCriterion(\n      0,\n      { type: \"equals\", value: \"Closed\" },\n    )).toBe(true);\n    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 3: true });\n\n    expect(session.filters.clearFilterColumn(0)).toBe(true);\n    expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({});\n    expect(session.filters.canClearRangeFilters()).toBe(true);\n  });",
+      "sha256": "6bd53fd0d547dced5ab1340a95a54ee422c45f41ad953299ab6c108f940959bd"
+    },
+    {
+      "file": "packages/session/src/__tests__/SpreadsheetSession.integration.test.ts",
+      "source": "\n\n  it(\"applies a range filter while keeping the header row visible\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"Status\");\n    engine.setCellInput(sheetId, 1, 0, \"Open\");\n    engine.setCellInput(sheetId, 2, 0, \"Closed\");\n    engine.setCellInput(sheetId, 3, 0, \"open\");\n\n    expect(session.filters.applyRangeFilter(\n      normalizeBounds({\n        start: { row: 0, col: 0 },\n        end: { row: 3, col: 0 },\n      }),\n      { 0: { type: \"equals\", value: \"open\" } },\n    )).toBe(true);\n\n    const sheet = engine.getState().sheets[sheetId];\n    expect(sheet.filters?.range).toEqual({\n      start: { row: 0, col: 0 },\n      end: { row: 3, col: 0 },\n    });\n    expect(sheet.filteredRows).toEqual({ 2: true });\n    expect(engine.isRowHidden(sheetId, 0)).toBe(false);\n    expect(engine.isRowHidden(sheetId, 2)).toBe(true);\n\n    session.undo();\n    expect(engine.getState().sheets[sheetId].filters).toBeUndefined();\n    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});\n\n    session.redo();\n    expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });\n  });",
+      "sha256": "a7fdd309e0ea0f74995dce96c86138648aad0e1ca4bdca831b133cfc8b38458b"
+    },
+    {
+      "file": "packages/session/src/filter-region.ts",
+      "source": "import type { DeepReadonly } from \"@msheet/core/readonly\";\nimport { areBoundsEqual, normalizeBounds, type RectBounds } from \"@msheet/core/bounds\";\nimport { cellKey, parseKey } from \"@msheet/core/cell-address\";\nimport { getSelectionBounds } from \"@msheet/core/selection\";\nimport type {\n  CellCoord,\n  CellData,\n  SelectionState,\n  Worksheet,\n  WorksheetFilterCriterion,\n} from \"@msheet/core/types\";\nimport { criterionForCell } from \"@msheet/core/worksheet-filters\";\n\ntype WorksheetReadView = DeepReadonly<Worksheet>;\n\nexport interface FilterGridConfig {\n  rows: number;\n  cols: number;\n}\n\nexport interface SelectedCellFilterRequest {\n  bounds: RectBounds;\n  col: number;\n  criterion: WorksheetFilterCriterion;\n}\n\nfunction cellHasContent(\n  cell: DeepReadonly<CellData> | undefined,\n): cell is DeepReadonly<CellData> {\n  return !!cell && (cell.input.trim() !== \"\" || cell.value !== null);\n}\n\nfunction getUsedBounds(\n  sheet: WorksheetReadView,\n  config: FilterGridConfig,\n): RectBounds | null {\n  let minRow = Number.POSITIVE_INFINITY;\n  let minCol = Number.POSITIVE_INFINITY;\n  let maxRow = -1;\n  let maxCol = -1;\n\n  for (const [key, cell] of Object.entries(sheet.cells)) {\n    if (!cellHasContent(cell)) continue;\n    const coord = parseKey(key);\n    if (\n      coord.row < 0\n      || coord.col < 0\n      || coord.row >= config.rows\n      || coord.col >= config.cols\n    ) {\n      continue;\n    }\n\n    minRow = Math.min(minRow, coord.row);\n    minCol = Math.min(minCol, coord.col);\n    maxRow = Math.max(maxRow, coord.row);\n    maxCol = Math.max(maxCol, coord.col);\n  }\n\n  if (maxRow < 0 || maxCol < 0) return null;\n\n  return {\n    topLeft: { row: minRow, col: minCol },\n    bottomRight: { row: maxRow, col: maxCol },\n  };\n}\n\nfunction rowHasContent(\n  sheet: WorksheetReadView,\n  row: number,\n  startCol: number,\n  endCol: number,\n): boolean {\n  for (let col = startCol; col <= endCol; col += 1) {\n    if (cellHasContent(sheet.cells[cellKey(row, col)])) {\n      return true;\n    }\n  }\n  return false;\n}\n\nfunction columnHasContent(\n  sheet: WorksheetReadView,\n  col: number,\n  startRow: number,\n  endRow: number,\n): boolean {\n  for (let row = startRow; row <= endRow; row += 1) {\n    if (cellHasContent(sheet.cells[cellKey(row, col)])) {\n      return true;\n    }\n  }\n  return false;\n}\n\nfunction boundsHaveContent(sheet: WorksheetReadView, bounds: RectBounds): boolean {\n  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {\n    if (rowHasContent(sheet, row, bounds.topLeft.col, bounds.bottomRight.col)) {\n      return true;\n    }\n  }\n  return false;\n}\n\nfunction getCurrentRegionBounds(\n  sheet: WorksheetReadView,\n  activeCell: CellCoord,\n  config: FilterGridConfig,\n): RectBounds | null {\n  if (\n    activeCell.row < 0\n    || activeCell.col < 0\n    || activeCell.row >= config.rows\n    || activeCell.col >= config.cols\n  ) {\n    return null;\n  }\n\n  const bounds: RectBounds = {\n    topLeft: { ...activeCell },\n    bottomRight: { ...activeCell },\n  };\n\n  let changed = true;\n  while (changed) {\n    changed = false;\n\n    while (\n      bounds.topLeft.row > 0\n      && rowHasContent(sheet, bounds.topLeft.row - 1, bounds.topLeft.col, bounds.bottomRight.col)\n    ) {\n      bounds.topLeft.row -= 1;\n      changed = true;\n    }\n\n    while (\n      bounds.bottomRight.row + 1 < config.rows\n      && rowHasContent(sheet, bounds.bottomRight.row + 1, bounds.topLeft.col, bounds.bottomRight.col)\n    ) {\n      bounds.bottomRight.row += 1;\n      changed = true;\n    }\n\n    while (\n      bounds.topLeft.col > 0\n      && columnHasContent(sheet, bounds.topLeft.col - 1, bounds.topLeft.row, bounds.bottomRight.row)\n    ) {\n      bounds.topLeft.col -= 1;\n      changed = true;\n    }\n\n    while (\n      bounds.bottomRight.col + 1 < config.cols\n      && columnHasContent(sheet, bounds.bottomRight.col + 1, bounds.topLeft.row, bounds.bottomRight.row)\n    ) {\n      bounds.bottomRight.col += 1;\n      changed = true;\n    }\n  }\n\n  return boundsHaveContent(sheet, bounds) ? bounds : null;\n}\n\nfunction isFilterableBounds(bounds: RectBounds, activeCell: CellCoord): boolean {\n  return (\n    activeCell.row > bounds.topLeft.row\n    && activeCell.row <= bounds.bottomRight.row\n    && activeCell.col >= bounds.topLeft.col\n    && activeCell.col <= bounds.bottomRight.col\n  );\n}\n\nfunction getSelectedRangeFilterBounds(selection: SelectionState): RectBounds | null {\n  if (selection.ranges.length !== 1) return null;\n\n  const bounds = normalizeBounds(getSelectionBounds(selection));\n  return bounds.topLeft.row < bounds.bottomRight.row ? bounds : null;\n}\n\nexport function getCreatableRangeFilterBounds(\n  sheet: WorksheetReadView,\n  selection: SelectionState,\n  config: FilterGridConfig,\n): RectBounds | null {\n  const selectedBounds = getSelectedRangeFilterBounds(selection);\n  if (selectedBounds) {\n    return selectedBounds;\n  }\n\n  if (selection.ranges.length !== 1) return null;\n\n  const currentRegionBounds = getCurrentRegionBounds(sheet, selection.activeCell, config);\n  if (!currentRegionBounds) return null;\n\n  return currentRegionBounds.topLeft.row < currentRegionBounds.bottomRight.row\n    ? currentRegionBounds\n    : null;\n}\n\nexport function getSelectedCellFilterRequest(\n  sheet: WorksheetReadView,\n  selection: SelectionState,\n  config: FilterGridConfig,\n): SelectedCellFilterRequest | null {\n  const activeCell = selection.activeCell;\n  const criterion = criterionForCell(\n    sheet.cells[cellKey(activeCell.row, activeCell.col)],\n  );\n  if (selection.ranges.length === 1) {\n    const selectedBounds = getSelectionBounds(selection);\n    if (isFilterableBounds(selectedBounds, activeCell)) {\n      return {\n        bounds: selectedBounds,\n        col: activeCell.col,\n        criterion,\n      };\n    }\n  }\n\n  const existingFilterBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;\n  if (existingFilterBounds && isFilterableBounds(existingFilterBounds, activeCell)) {\n    return {\n      bounds: existingFilterBounds,\n      col: activeCell.col,\n      criterion,\n    };\n  }\n\n  const currentRegionBounds = getCurrentRegionBounds(sheet, activeCell, config);\n  if (currentRegionBounds && isFilterableBounds(currentRegionBounds, activeCell)) {\n    return {\n      bounds: currentRegionBounds,\n      col: activeCell.col,\n      criterion,\n    };\n  }\n\n  const usedBounds = getUsedBounds(sheet, config);\n  if (!usedBounds || !isFilterableBounds(usedBounds, activeCell)) {\n    return null;\n  }\n\n  return {\n    bounds: usedBounds,\n    col: activeCell.col,\n    criterion,\n  };\n}\n\nexport function canCreateRangeFilterFromSelection(\n  sheet: WorksheetReadView | undefined,\n  selection: SelectionState,\n  config: FilterGridConfig,\n): boolean {\n  if (!sheet) return false;\n  const bounds = getCreatableRangeFilterBounds(sheet, selection, config);\n  if (!bounds) return false;\n\n  const existingBounds = sheet.filters ? normalizeBounds(sheet.filters.range) : null;\n  if (!existingBounds) return true;\n  if (!areBoundsEqual(existingBounds, bounds)) return true;\n  return Object.keys(sheet.filters?.criteria ?? {}).length > 0;\n}\n",
+      "sha256": "299542413719afc62d003351c349c64390c329209937518d94cf05f6e6379beb"
+    }
+  ],
+  "replacementTests": "packages/session/src/__tests__/workbook-range-filter-integration-retirement.test.ts",
+  "notes": [
+    "Preserves original Status/Open/Closed/open case-insensitive filtering, visible header, selected-value criteria and filtered rows. Adds exact document and selection history across create/apply/change/clear.",
+    "Removed six legacy facet methods, their six forwarding/implementation functions, unused selection context and the orphaned filter-region module.",
+    "Current production code and existing remaining assertions unchanged. Range filter identity is default in the current multiple-region model."
+  ]
+}

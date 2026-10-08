@@ -1,0 +1,16 @@
+{
+  "increment": 679,
+  "source": "packages/session/src/find-session.ts",
+  "sourceSha256": "b4faac957cc2c26c2de4f0cbba3da3c166b8486a3c4197e579d8bef07d4c317a",
+  "sourceLinesBefore": 427,
+  "sourceLinesAfter": 333,
+  "testSource": "packages/session/src/__tests__/SpreadsheetSession.test.ts",
+  "testSourceSha256": "765d393f883c28038eab8afd6fdb2195983276b05430e156f01c1a5c348214f6",
+  "retiredTest": "  it(\"dispatches Find dialog command descriptors\", () => {\n    const sheetId = activeSheetId(session);\n    engine.setCellInput(sheetId, 0, 0, \"old\");\n    engine.setCellInput(sheetId, 1, 0, \"old\");\n    session.clipboard.copy();\n    expect(session.getState().clipboardOverlayVisible).toBe(true);\n\n    expect(session.find.dispatch({\n      kind: \"findAll\",\n      options: { query: \"old\" },\n    })).toHaveLength(2);\n    expect(session.getState().clipboardOverlayVisible).toBe(true);\n\n    expect(session.find.dispatch({\n      kind: \"findNext\",\n      options: { query: \"old\" },\n    })).toMatchObject({\n      ok: true,\n      match: { row: 1, col: 0 },\n    });\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n\n    session.clipboard.copy();\n    expect(session.find.dispatch({\n      kind: \"replaceAll\",\n      options: { query: \"old\", replacement: \"new\" },\n    })).toEqual({\n      ok: true,\n      replacementCount: 2,\n    });\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe(\"new\");\n    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe(\"new\");\n\n    session.clipboard.copy();\n    const [firstMatch] = session.find.dispatch({\n      kind: \"findAll\",\n      options: { query: \"new\" },\n    });\n    expect(firstMatch).toBeDefined();\n    expect(session.find.dispatch({\n      kind: \"selectFindMatch\",\n      match: firstMatch!,\n    })).toBe(true);\n    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });\n    expect(session.getState().clipboardOverlayVisible).toBe(false);\n  });\n",
+  "replacement": "packages/session/src/__tests__/workbook-find-clipboard.test.ts",
+  "notes": [
+    "Restores successful command outline dismissal while retaining clipboard data and newer copies.",
+    "Find All and rejected commands leave the outline unchanged.",
+    "Direct legacy find and replacement methods remain for their integration tests."
+  ]
+}

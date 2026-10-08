@@ -80,6 +80,18 @@ describe("selection", () => {
     expect(isCellSelected(selection, 3, 3)).toBe(false);
   });
 
+  it("accounts actual rectangle union work and can abort without mutating input", () => {
+    const ranges = Array.from({length: 2000}, (_, row) => ({start: {row, col: 0}, end: {row, col: 100_000_000}}));
+    const before = structuredClone(ranges);
+    let charged = 0;
+    expect(coalesceSelectionRanges(ranges, {charge: units => {charged += units; if (charged > 25_000) throw new Error("work limit");}}))
+      .toEqual([{start: {row: 0, col: 0}, end: {row: 1999, col: 100_000_000}}]);
+    expect(charged).toBeLessThan(25_000);
+    let remaining = 5000;
+    expect(() => coalesceSelectionRanges(ranges, {charge: units => {remaining -= units; if (remaining < 0) throw new Error("work limit");}})).toThrow("work limit");
+    expect(ranges).toEqual(before);
+  });
+
   it("creates a single-cell selection", () => {
     const coord = { row: 8, col: 9 };
 

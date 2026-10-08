@@ -50,6 +50,9 @@ export function createConditionalFormatRuleFormActions({
   const setFontFamily = (value: string | undefined) => setFormFieldValue("fontFamily", value);
   const setFontSize = (value: number | undefined) => setFormFieldValue("fontSize", value);
   const setFormulaValue = (value: string) => setFormFieldValue("formulaValue", value);
+  const setIconSet = (value: ConditionalFormatRuleDraftValues["iconSet"]) => setFormFieldValue("iconSet", value);
+  const setIconSetReverse = (value: boolean) => setFormFieldValue("iconSetReverse", value);
+  const setIconSetShowValue = (value: boolean) => setFormFieldValue("iconSetShowValue", value);
   const setMaxColor = (value: string) => setFormFieldValue("maxColor", value);
   const setMaxStopType = (value: ColorScaleStopType) => setFormFieldValue("maxStopType", value);
   const setMaxStopValue = (value: SetStateAction<string>) => setFormFieldValue("maxStopValue", value);
@@ -59,7 +62,22 @@ export function createConditionalFormatRuleFormActions({
   const setMinColor = (value: string) => setFormFieldValue("minColor", value);
   const setMinStopType = (value: ColorScaleStopType) => setFormFieldValue("minStopType", value);
   const setMinStopValue = (value: SetStateAction<string>) => setFormFieldValue("minStopValue", value);
-  const setOperator = (value: ConditionalFormatConditionOption) => setFormFieldValue("operator", value);
+  const setOperator = (value: ConditionalFormatConditionOption) => {
+    setValues((current) => value === "iconSet"
+      ? {
+          ...current,
+          operator: value,
+          minStopType: ["number", "percent", "percentile", "formula"].includes(current.minStopType)
+            ? current.minStopType
+            : "percent",
+          minStopValue: current.minStopValue || "33",
+          maxStopType: ["number", "percent", "percentile", "formula"].includes(current.maxStopType)
+            ? current.maxStopType
+            : "percent",
+          maxStopValue: current.maxStopValue || "67",
+        }
+      : { ...current, operator: value });
+  };
   const setRangeText = (value: string) => setFormFieldValue("rangeText", value);
   const setPivotScope = (value: ConditionalFormatRuleDraftValues["pivotScope"]) => {
     setFormFieldValue("pivotScope", value);
@@ -128,19 +146,28 @@ export function createConditionalFormatRuleFormActions({
         setFormulaValue(value);
         return;
       case "minStopValue":
-        if (isFormulaOperandInput(value.trim(), formulaInput)) {
+        if (
+          values.operator !== "iconSet"
+          && isFormulaOperandInput(value.trim(), formulaInput)
+        ) {
           setMinStopType("formula");
         }
         setMinStopValue(value);
         return;
       case "midStopValue":
-        if (isFormulaOperandInput(value.trim(), formulaInput)) {
+        if (
+          values.operator !== "iconSet"
+          && isFormulaOperandInput(value.trim(), formulaInput)
+        ) {
           setMidStopType("formula");
         }
         setMidStopValue(value);
         return;
       case "maxStopValue":
-        if (isFormulaOperandInput(value.trim(), formulaInput)) {
+        if (
+          values.operator !== "iconSet"
+          && isFormulaOperandInput(value.trim(), formulaInput)
+        ) {
           setMaxStopType("formula");
         }
         setMaxStopValue(value);
@@ -168,11 +195,26 @@ export function createConditionalFormatRuleFormActions({
       return;
     }
     if (stopType === "number") {
-      setValue((value) => Number.isFinite(Number(value.trim())) ? value : "0");
+      setValue((value) => {
+        const trimmed = value.trim();
+        if (
+          values.operator === "iconSet"
+          && isFormulaOperandInput(trimmed, formulaInput)
+        ) {
+          return value;
+        }
+        return Number.isFinite(Number(trimmed)) ? value : "0";
+      });
       return;
     }
     if (stopType === "percent" || stopType === "percentile") {
       setValue((value) => {
+        if (
+          values.operator === "iconSet"
+          && isFormulaOperandInput(value.trim(), formulaInput)
+        ) {
+          return value;
+        }
         const numericValue = Number(value.trim());
         if (Number.isFinite(numericValue) && numericValue >= 0 && numericValue <= 100) {
           return value;
@@ -211,6 +253,9 @@ export function createConditionalFormatRuleFormActions({
     setFontFamily,
     setFontSize,
     setFormulaValue,
+    setIconSet,
+    setIconSetReverse,
+    setIconSetShowValue,
     setMaxColor,
     setMaxStopValue,
     setMidColor,

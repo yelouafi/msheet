@@ -1,0 +1,36 @@
+{
+  "date": "2026-09-22",
+  "scope": "Isolated Bun processes, 10000 distinct valid custom number formats; independent check of every rendered value. Process heap after twelve GC/task boundaries, not exact cache retained size or full-app acceptance. After run measured before baseline; no timing comparison.",
+  "probe": "import assert from 'node:assert/strict';\nimport {heapStats} from 'bun:jsc';\nimport {formatCellDisplay} from '../packages/formula/src/display-format';\nasync function sample(){for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,0));Bun.gc(true);}const s=heapStats();return {heapSize:s.heapSize,objectCount:s.objectCount};}\nconst before=await sample();\nfor(let i=0;i<10000;i++){\n let n=i, label='tag';do{label+=String.fromCharCode(97+n%26);n=Math.floor(n/26);}while(n);\n const text=formatCellDisplay({input:'12.5',value:{kind:'number',value:12.5},format:{displayFormat:`0.00\"${label}\"`}}).text;\n assert.equal(text,`12.50${label}`);\n}\nconsole.log(JSON.stringify({patterns:10000,before,after:await sample()}));\n",
+  "beforeSourceSha256": "4451eafab7e5d2dc19385915fe17c299fb1754d26f5bf84d664ac34b9244d34f",
+  "afterSourceSha256": "1f583aaacbf80f50cbf498681cd31ff32284b68ac888cdc2d48543f9ea8c746e",
+  "before": {
+    "patterns": 10000,
+    "before": {
+      "heapSize": 1513228,
+      "objectCount": 13160
+    },
+    "after": {
+      "heapSize": 11969348,
+      "objectCount": 273623
+    }
+  },
+  "after": {
+    "patterns": 10000,
+    "before": {
+      "heapSize": 1513228,
+      "objectCount": 13160
+    },
+    "after": {
+      "heapSize": 2178185,
+      "objectCount": 16969
+    }
+  },
+  "policy": "FIFO, at most 128 compiled patterns; only trimmed patterns <=4096 characters cached. Oversized patterns still render, with recompilation cost.",
+  "bundle": {
+    "raw": 4294955,
+    "gzip": 1108015,
+    "gzipCeiling": 1107950,
+    "status": "fails by 65 gzip bytes; ceiling unchanged"
+  }
+}

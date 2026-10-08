@@ -1,0 +1,830 @@
+{
+  "increment": 972,
+  "scope": "Static literal import/export and named public-symbol inventory of remaining legacy session roots. Excludes vi.mock guards, textual mentions and dynamic/reflection consumers; not a deletion proof for transitive helpers or all barrel exports.",
+  "records": [
+    {
+      "file": "packages/session/src/SpreadsheetSession.ts",
+      "exports": [
+        "SessionState",
+        "SessionListener",
+        "SpreadsheetSessionOptions",
+        "SpreadsheetSession"
+      ],
+      "inbound": [
+        {
+          "file": "packages/session/src/index.ts",
+          "kind": "export",
+          "symbols": [
+            {
+              "name": "SpreadsheetSession",
+              "typeOnly": false
+            },
+            {
+              "name": "SessionListener",
+              "typeOnly": true
+            },
+            {
+              "name": "SessionState",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetSessionOptions",
+              "typeOnly": true
+            }
+          ]
+        }
+      ],
+      "publicConsumers": []
+    },
+    {
+      "file": "packages/session/src/selection-session.ts",
+      "exports": [
+        "SelectionSessionState",
+        "SelectionSessionStatePatch",
+        "SelectionSessionContext",
+        "SpreadsheetSelectionSessionApi",
+        "SelectionSessionInternalApi",
+        "SelectionSessionFacet"
+      ],
+      "inbound": [
+        {
+          "file": "packages/session/src/index.ts",
+          "kind": "export",
+          "symbols": [
+            {
+              "name": "SpreadsheetSelectionSessionApi",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/SpreadsheetSession.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SelectionSessionFacet",
+              "typeOnly": false
+            },
+            {
+              "name": "SpreadsheetSelectionSessionApi",
+              "typeOnly": true
+            }
+          ]
+        }
+      ],
+      "publicConsumers": []
+    },
+    {
+      "file": "packages/session/src/sheet-session.ts",
+      "exports": [
+        "SheetSessionStatePatch",
+        "SheetSessionContext",
+        "SpreadsheetSheetsSessionApi",
+        "SheetSessionFacet"
+      ],
+      "inbound": [
+        {
+          "file": "packages/session/src/index.ts",
+          "kind": "export",
+          "symbols": [
+            {
+              "name": "SpreadsheetSheetsSessionApi",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/SpreadsheetSession.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SheetSessionFacet",
+              "typeOnly": false
+            },
+            {
+              "name": "SheetSessionStatePatch",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetSheetsSessionApi",
+              "typeOnly": true
+            }
+          ]
+        }
+      ],
+      "publicConsumers": []
+    },
+    {
+      "file": "packages/session/src/sheet-object-session.ts",
+      "exports": [
+        "SheetObjectSessionState",
+        "SheetObjectSessionStatePatch",
+        "SheetObjectSessionContext",
+        "SpreadsheetSheetObjectReadModel",
+        "SpreadsheetPivotSlicerInsertFieldReadModel",
+        "SpreadsheetPivotSlicerInsertReadModel",
+        "SpreadsheetPivotTimelineInsertFieldReadModel",
+        "SpreadsheetPivotTimelineInsertReadModel",
+        "SpreadsheetPivotSlicerMemberReadModel",
+        "SpreadsheetPivotSlicerConnectionReadModel",
+        "SpreadsheetPivotSlicerConnectionOptionReadModel",
+        "SpreadsheetPivotTimelineBucketReadModel",
+        "SpreadsheetPivotTimelineLevelOptionReadModel",
+        "SpreadsheetPivotTimelineReadModel",
+        "SpreadsheetPivotSlicerReadModel",
+        "SpreadsheetSheetObjectCommandResult",
+        "SpreadsheetSheetObjectCommand",
+        "SpreadsheetSheetObjectSessionApi",
+        "SheetObjectSessionFacet"
+      ],
+      "inbound": [
+        {
+          "file": "packages/session/src/index.ts",
+          "kind": "export",
+          "symbols": [
+            {
+              "name": "SpreadsheetPivotSlicerConnectionReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotSlicerConnectionOptionReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotSlicerInsertFieldReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotSlicerInsertReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotSlicerMemberReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotSlicerReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTimelineBucketReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTimelineInsertFieldReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTimelineInsertReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTimelineLevelOptionReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTimelineReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetSheetObjectCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetSheetObjectCommandResult",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetSheetObjectReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetSheetObjectSessionApi",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/SpreadsheetSession.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SheetObjectSessionFacet",
+              "typeOnly": false
+            },
+            {
+              "name": "SpreadsheetSheetObjectSessionApi",
+              "typeOnly": true
+            }
+          ]
+        }
+      ],
+      "publicConsumers": [
+        {
+          "file": "apps/msheet/src/ui/spreadsheet-ui-session.ts",
+          "specifier": "@msheet/session",
+          "symbols": [
+            {
+              "name": "SpreadsheetSheetObjectCommand",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/renderer/src/sheet-object-overlay-view-model.ts",
+          "specifier": "@msheet/session",
+          "symbols": [
+            {
+              "name": "SpreadsheetPivotSlicerReadModel",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/renderer/src/sheet-object-placement-view-model.ts",
+          "specifier": "@msheet/session",
+          "symbols": [
+            {
+              "name": "SpreadsheetSheetObjectCommand",
+              "typeOnly": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "packages/session/src/pivot-table-session.ts",
+      "exports": [
+        "SpreadsheetPivotTableInsertErrorCode",
+        "SpreadsheetPivotTableFieldArea",
+        "SpreadsheetPivotTableInsertFieldReadModel",
+        "SpreadsheetPivotTableInsertReadModel",
+        "SpreadsheetCreatePivotTableCommand",
+        "SpreadsheetPivotTableInitialFieldPlacement",
+        "SpreadsheetPivotTableDestinationSheetReadModel",
+        "SpreadsheetPivotTableDestinationInput",
+        "SpreadsheetPivotTableExistingDestinationInput",
+        "SpreadsheetPivotTableRangeSourceInput",
+        "SpreadsheetCreatePivotTableResult",
+        "SpreadsheetPivotTableFieldReadModel",
+        "SpreadsheetPivotTableAreaCommandOption",
+        "SpreadsheetPivotTableAggregationCommandOption",
+        "SpreadsheetPivotTableSortCommandOption",
+        "SpreadsheetPivotTableSubtotalCommandOption",
+        "SpreadsheetPivotTableSubtotalReadModel",
+        "SpreadsheetPivotTableShowItemsWithNoDataReadModel",
+        "SpreadsheetPivotTableDateGroupingPresetId",
+        "SpreadsheetPivotTableDateGroupingCommandOption",
+        "SpreadsheetPivotTableDateGroupingReadModel",
+        "SpreadsheetPivotTableNumericGroupingReadModel",
+        "SpreadsheetPivotTableLabelFilterReadModel",
+        "SpreadsheetPivotTableValueFilterMeasureReadModel",
+        "SpreadsheetPivotTableValueFilterReadModel",
+        "SpreadsheetPivotTableRankFilterReadModel",
+        "SpreadsheetPivotTableFieldAreaItemReadModel",
+        "SpreadsheetPivotTableManualGroupingSettingsReadModel",
+        "SpreadsheetPivotTableValueCalculationBaseItemReadModel",
+        "SpreadsheetPivotTableValueCalculationBaseFieldReadModel",
+        "SpreadsheetPivotTableValueCalculationReadModel",
+        "SpreadsheetPivotTableGrandTotalOption",
+        "SpreadsheetPivotTableGrandTotalsReadModel",
+        "SpreadsheetPivotTableReportLayoutOption",
+        "SpreadsheetPivotTableReportLayoutReadModel",
+        "SpreadsheetPivotTableItemLabelOption",
+        "SpreadsheetPivotTableItemLabelsReadModel",
+        "SpreadsheetPivotTableStyleOptionId",
+        "SpreadsheetPivotTableStylePresetReadModel",
+        "SpreadsheetPivotTableStyleOptionReadModel",
+        "SpreadsheetPivotTableStyleReadModel",
+        "SpreadsheetPivotTableFieldListReadModel",
+        "SpreadsheetPivotTableRefreshPolicyReadModel",
+        "SpreadsheetPivotTableManualGroupingReadModel",
+        "SpreadsheetPivotTableShowDetailsReadModel",
+        "SpreadsheetPivotTableSelectionReadModel",
+        "SpreadsheetPivotTableCommand",
+        "SpreadsheetPivotTableCommandErrorCode",
+        "SpreadsheetPivotTableCommandResult",
+        "SpreadsheetPivotTableFieldCommand",
+        "SpreadsheetPivotTableFieldCommandErrorCode",
+        "SpreadsheetPivotTableFieldCommandResult",
+        "PivotTableSessionState",
+        "PivotTableSessionStatePatch",
+        "PivotTableSessionContext",
+        "SpreadsheetPivotTableSessionApi",
+        "PivotTableSessionFacet"
+      ],
+      "inbound": [
+        {
+          "file": "packages/session/src/pivot-table-manual-grouping.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SpreadsheetPivotTableCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableManualGroupingReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableManualGroupingSettingsReadModel",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/pivot-table-command-validation.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SpreadsheetCreatePivotTableCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldArea",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableStyleOptionId",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/pivot-table-axis-field-read-model.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SpreadsheetPivotTableFieldCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableLabelFilterReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableRankFilterReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableSortCommandOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableValueFilterReadModel",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/index.ts",
+          "kind": "export",
+          "symbols": [
+            {
+              "name": "SpreadsheetCreatePivotTableCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetCreatePivotTableResult",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableAggregationCommandOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableAreaCommandOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableDateGroupingCommandOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableDateGroupingPresetId",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableDateGroupingReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableNumericGroupingReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableManualGroupingReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableManualGroupingSettingsReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableSortCommandOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableSubtotalCommandOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableSubtotalReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableShowItemsWithNoDataReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableShowDetailsReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableSelectionReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableRefreshPolicyReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableSelectionTarget",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableCommandErrorCode",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableCommandResult",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableDestinationInput",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableDestinationSheetReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableExistingDestinationInput",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableRangeSourceInput",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldArea",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldAreaItemReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldCommandErrorCode",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldCommandResult",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldListReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableFieldReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableGrandTotalOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableGrandTotalsReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableInsertErrorCode",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableInsertFieldReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableInsertReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableInitialFieldPlacement",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableItemLabelOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableItemLabelsReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableLabelFilterReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableRankFilterReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableReportLayoutOption",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableReportLayoutReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableSessionApi",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableStyleOptionId",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableStyleOptionReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableStylePresetReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableStyleReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableValueFilterMeasureReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableValueFilterReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableValueCalculationBaseFieldReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableValueCalculationBaseItemReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableValueCalculationReadModel",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/pivot-table-filter-read-model.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SpreadsheetPivotTableFieldCommand",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/pivot-table-drill-through-session.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "PivotTableSessionContext",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableCommand",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableCommandResult",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableShowDetailsReadModel",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/SpreadsheetSession.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "PivotTableSessionFacet",
+              "typeOnly": false
+            },
+            {
+              "name": "SpreadsheetPivotTableSessionApi",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/pivot-table-source-lifecycle.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "PivotTableSessionContext",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetCreatePivotTableResult",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableDestinationInput",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableDestinationSheetReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableExistingDestinationInput",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableInsertErrorCode",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableInsertReadModel",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableInitialFieldPlacement",
+              "typeOnly": true
+            },
+            {
+              "name": "SpreadsheetPivotTableRangeSourceInput",
+              "typeOnly": true
+            }
+          ]
+        }
+      ],
+      "publicConsumers": []
+    },
+    {
+      "file": "packages/session/src/pivot-table-command-queue.ts",
+      "exports": [
+        "PivotTableCommandQueue"
+      ],
+      "inbound": [
+        {
+          "file": "packages/session/src/pivot-table-session.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "PivotTableCommandQueue",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/SpreadsheetSession.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "PivotTableCommandQueue",
+              "typeOnly": false
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/sheet-object-session.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "PivotTableCommandQueue",
+              "typeOnly": true
+            }
+          ]
+        }
+      ],
+      "publicConsumers": []
+    },
+    {
+      "file": "packages/session/src/history.ts",
+      "exports": [
+        "SnapshotHistoryEntry",
+        "HistoryEntry",
+        "HistoryState",
+        "recordHistoryEntry",
+        "withHistory",
+        "withHistoryResult",
+        "withHistoryResultAsync",
+        "undo",
+        "redo"
+      ],
+      "inbound": [
+        {
+          "file": "packages/session/src/SpreadsheetSession.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "HistoryEntry",
+              "typeOnly": true
+            },
+            {
+              "name": "HistoryState",
+              "typeOnly": true
+            },
+            {
+              "name": "withHistory",
+              "typeOnly": false
+            },
+            {
+              "name": "withHistoryResult",
+              "typeOnly": false
+            },
+            {
+              "name": "withHistoryResultAsync",
+              "typeOnly": false
+            },
+            {
+              "name": "undo",
+              "typeOnly": false
+            },
+            {
+              "name": "redo",
+              "typeOnly": false
+            }
+          ]
+        }
+      ],
+      "publicConsumers": []
+    },
+    {
+      "file": "packages/session/src/session-kernel.ts",
+      "exports": [
+        "SessionKernel"
+      ],
+      "inbound": [
+        {
+          "file": "packages/session/src/pivot-table-session.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SessionKernel",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/selection-session.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SessionKernel",
+              "typeOnly": true
+            }
+          ]
+        },
+        {
+          "file": "packages/session/src/sheet-object-session.ts",
+          "kind": "import",
+          "symbols": [
+            {
+              "name": "SessionKernel",
+              "typeOnly": true
+            }
+          ]
+        }
+      ],
+      "publicConsumers": []
+    }
+  ]
+}

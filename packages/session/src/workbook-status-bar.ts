@@ -1,0 +1,20 @@
+import { CalculationLimitError } from "@msheet/workbook-runtime";
+import { ownData, type Immutable } from "@msheet/core/owned-data";
+import type { WorkbookSessionSnapshot } from "./workbook-session";
+import type { SpreadsheetStatusBarReadModel } from "./status-bar-summary";
+import { summarizeStatusBarCells } from "./status-bar-summary";
+
+/** Derive from one captured session version; no live engine or mutable context. */
+export function getWorkbookStatusBarReadModel(snapshot: WorkbookSessionSnapshot): Immutable<SpreadsheetStatusBarReadModel> {
+  const mode = snapshot.editing ? "edit" : "ready";
+  if (snapshot.selection.ranges.length > 128) return Object.freeze({mode, selection: null, limitReached: true});
+  try {
+    const cells = snapshot.workbook.nonBlankCells(snapshot.activeSheetId, snapshot.selection.ranges, 10_000);
+    return ownData({mode, selection: summarizeStatusBarCells(cells.map(({cell}) => ({
+      value: cell.value, displayFormat: cell.format?.displayFormat,
+    })))});
+  } catch (error) {
+    if (error instanceof CalculationLimitError) return Object.freeze({mode, selection: null, limitReached: true});
+    throw error;
+  }
+}

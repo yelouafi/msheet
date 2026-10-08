@@ -23,9 +23,17 @@ export interface GridCanvasContext2D {
   strokeStyle: unknown;
   textAlign: GridCanvasTextAlign;
   textBaseline: GridCanvasTextBaseline;
+  arc(
+    x: number,
+    y: number,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+  ): void;
   beginPath(): void;
   clearRect(x: number, y: number, width: number, height: number): void;
   clip(): void;
+  closePath(): void;
   drawImage?(
     image: unknown,
     dx: number,
@@ -33,11 +41,13 @@ export interface GridCanvasContext2D {
     dWidth?: number,
     dHeight?: number,
   ): void;
+  fill(): void;
   fillRect(x: number, y: number, width: number, height: number): void;
   fillText(text: string, x: number, y: number): void;
   lineTo(x: number, y: number): void;
   measureText(text: string): GridCanvasTextMetrics;
   moveTo(x: number, y: number): void;
+  quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void;
   rect(x: number, y: number, width: number, height: number): void;
   restore(): void;
   save(): void;

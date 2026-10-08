@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   COLOR_PRESET_SET,
   COLOR_PRESETS,
@@ -7,6 +7,8 @@ import {
 } from "./color-picker-primitives";
 import { normalizeDocumentColor } from "./spreadsheet-ui-session";
 import type { FloatingOverlayLayout } from "./use-floating-overlay-layout";
+
+export type ColorPickerChangeResult = void | boolean | Promise<void | boolean>;
 
 interface ColorPickerMenuProps {
   id: string;
@@ -19,12 +21,12 @@ interface ColorPickerMenuProps {
   moreColorsInputTestId: string;
   normalizedColor: string | undefined;
   defaultColor: string;
-  customColors: string[];
+  customColors: readonly string[];
   placement: "bottom" | "top";
   layout: FloatingOverlayLayout;
-  onChange: (color: string | undefined) => void;
+  onChange: (color: string | undefined) => ColorPickerChangeResult;
   onClose: () => void;
-  onRememberCustomColor: (color: string) => void;
+  onRememberCustomColor: (color: string) => ColorPickerChangeResult;
 }
 
 export function ColorPickerMenu({
@@ -47,9 +49,27 @@ export function ColorPickerMenu({
 }: ColorPickerMenuProps) {
   const moreColorsInputRef = useRef<HTMLInputElement>(null);
 
-  const selectColor = (nextColor: string | undefined) => {
-    onChange(nextColor);
-    onClose();
+  const pending = useRef(false);
+  const lifetime = useRef(0);
+  useEffect(() => {
+    lifetime.current++;
+    return () => {lifetime.current++;};
+  }, []);
+  const [error, setError] = useState<string>();
+  const selectColor = async (nextColor: string | undefined, remember = false) => {
+    if (pending.current) return;
+    const submittedLifetime = lifetime.current;
+    const isCurrent = () => lifetime.current === submittedLifetime;
+    pending.current = true; setError(undefined);
+    try {
+      // Apply the revision-bound edit before the palette mutation advances the
+      // workbook revision. The picker remains open if the edit is rejected.
+      await onChange(nextColor);
+      if (!isCurrent()) return;
+      if (remember && nextColor) await onRememberCustomColor(nextColor);
+      if (isCurrent()) onClose();
+    } catch (error) {if (isCurrent()) setError(error instanceof Error ? error.message : String(error));}
+    finally {if (isCurrent()) pending.current = false;}
   };
 
   const openMoreColors = () => {
@@ -81,6 +101,7 @@ export function ColorPickerMenu({
         width: `${layout.width}px`,
       }}
     >
+      {error ? <p role="alert" className="mb-2 text-xs text-red-700">{error}</p> : null}
       <ColorSwatchGrid
         colors={COLOR_PRESETS}
         selectedColor={normalizedColor}
@@ -118,10 +139,7 @@ export function ColorPickerMenu({
         onChange={(event) => {
           const nextColor = normalizeDocumentColor(event.target.value);
           if (!nextColor) return;
-          if (!COLOR_PRESET_SET.has(nextColor)) {
-            onRememberCustomColor(nextColor);
-          }
-          selectColor(nextColor);
+          void selectColor(nextColor, !COLOR_PRESET_SET.has(nextColor));
         }}
       />
       <button

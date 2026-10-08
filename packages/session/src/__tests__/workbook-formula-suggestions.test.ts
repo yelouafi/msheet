@@ -1,0 +1,38 @@
+import {expect, it} from "vitest";
+import {createWorkbookSession} from "../workbook-session";
+import {getWorkbookFormulaSuggestionsReadModel} from "../workbook-formula-suggestions";
+import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
+it("suggests the longest adjacent run, preferring columns on ties, and opens an editable localized formula", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10, formulaFunctionPacks: [aggregates]}, () => {});
+  await session.pasteText("1\t2\t3\n4\t5\t6");
+  session.selectCell("sheet-1", {row: 2, col: 2});
+  const before = getWorkbookFormulaSuggestionsReadModel(session.snapshot());
+  expect(before.primary).toMatchObject({direction: "column", formula: "=SUM(C1:C2)", enabled: true});
+  expect(before.options.map(option => option.formula)).toEqual(["=SUM(C1:C2)", "=AVERAGE(C1:C2)", "=COUNT(C1:C2)", "=MIN(C1:C2)", "=MAX(C1:C2)"]);
+  session.selectCell("sheet-1", {row: 1, col: 2});
+  expect(getWorkbookFormulaSuggestionsReadModel(session.snapshot()).primary).toMatchObject({direction: "row", formula: "=SUM(A2:B2)"});
+  session.selectCell("sheet-1", {row: 1, col: 1});
+  expect(getWorkbookFormulaSuggestionsReadModel(session.snapshot()).primary.direction).toBe("column");
+  await session.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ",", thousandsSeparator: " "}});
+  session.selectCell("sheet-1", {row: 2, col: 2});
+  session.copySelection();
+  expect(session.snapshot().clipboard).not.toBeNull();
+  const document = session.snapshot().workbook.document();
+  expect(session.startFormulaSuggestion("sum")).toBe(true);
+  expect(session.snapshot().editing?.input).toBe("=SOMME(C1:C2)");
+  expect(session.snapshot().clipboard).toBeNull();
+  expect(session.snapshot().workbook.document()).toEqual(document);
+  expect(session.startFormulaSuggestion("max")).toBe(false);
+  expect(before.primary.formula).toBe("=SUM(C1:C2)");
+  expect((await session.commitEdit())?.status).toBe("committed");
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 2, col: 2})?.input).toBe("=SUM(C1:C2)");
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(document);
+  session.dispose();
+});
+it("offers an empty argument at an empty target and disables suggestions on read limits", () => {
+  const session = createWorkbookSession({rows: 10, cols: 10, calculationLimits: {maxCellReads: 1}}, () => {});
+  expect(getWorkbookFormulaSuggestionsReadModel(session.snapshot()).primary.formula).toBe("=SUM()");
+  session.selectCell("sheet-1", {row: 1, col: 1});
+  expect(getWorkbookFormulaSuggestionsReadModel(session.snapshot())).toMatchObject({limited: true, primary: {enabled: false}});
+  expect(session.startFormulaSuggestion("sum")).toBe(false); expect(session.snapshot().editing).toBeNull(); session.dispose();
+});

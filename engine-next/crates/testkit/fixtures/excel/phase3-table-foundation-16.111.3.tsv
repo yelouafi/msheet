@@ -1,0 +1,34 @@
+# Focused real-Excel witness; not an engine-generated oracle.
+# observed_at=2026-08-31
+# application=Microsoft Excel 16.111.3, License Not Activated
+# host_locale=en_MA; Excel calculation=full rebuild; date_system=1900
+# probe_input=native disposable tables created and manipulated through AppleScript
+# lifecycle=Book3 was the sole pre-existing workbook; every probe workbook was created unsaved and closed with saving no; Book3 remained open
+# base_table=header Item,Amount; data rows A/10,B/20,C/30 unless the case says otherwise
+# result_status: match=current claimed contract; deferred=Excel behavior recorded outside the bounded table slice
+case_id	operation_or_formula	excel_observation	result_status
+data-column-excludes-header	=SUM(SalesTbl[Amount])	60	match
+data-column-excludes-total	show totals row; =SUM(TotalsTbl[Amount])	60; displayed total was also 60	match
+data-column-row-count	show totals row; =ROWS(TotalsTbl[Amount])	3	match
+all-selector-boundary	show totals row; =ROWS(TotalsTbl[#All])	5	deferred
+current-row-inside	=[@Amount]*2 in the three data rows	20,40,60	match
+explicit-current-row-outside	=SalesTbl[@Amount] outside the table	#VALUE!	deferred
+table-rename	SalesTbl -> RevenueTbl	=SUM(RevenueTbl[Amount]); result 60	match
+column-object-rename	Amount -> Net	=SUM(RevenueTbl[Net]); result 60	match
+header-cell-rename	write Gross into the Amount header cell	column metadata became Gross; formula became =SUM(SalesTbl[Gross]); result 60	match
+resize-expand	resize A1:B4 -> A1:B5 and add D/40	formula retained =SUM(RevenueTbl[Net]); result 100	match
+resize-shrink	resize A1:B5 -> A1:B3	formula retained =SUM(ShrinkTbl[Amount]); result 30; excluded cells kept 30,40	match
+empty-table-placeholder	delete the sole list row	list-row count 0; table range remained A1:B2; ROWS(EmptyTbl[Amount])=1; SUM(...)=0	match
+convert-to-range	convert SalesTbl A1:B4 to an ordinary range	=SUM(SalesTbl[Gross]) became =SUM(Sheet1!$B$2:$B$4); result stayed 60	match
+insert-rows-before	insert worksheet rows 1:2 above A1:B4	table moved to A3:B6; structured formula stayed named; result 60	match
+insert-column-before	insert worksheet column A left of A1:B4	table moved to B1:C4; structured formula stayed named; result 60	match
+insert-row-inside	insert worksheet row 3 inside A1:B4	table expanded to A1:B5; ROWS(RowTbl[Amount]) became 4	match
+delete-row-inside	delete worksheet row 3 inside A1:B4	table shrank to A1:B3; SUM(RowDelTbl[Amount]) became 40	match
+insert-column-inside	insert worksheet column B inside A1:B4	table expanded to A1:C4 with Item,Column1,Amount; SUM(ColTbl[Amount]) stayed 60	match
+delete-column-inside	delete Amount worksheet column B from A1:C4	table shrank to A1:B4 with Item,Tax; formula became =SUM(#REF!); result #REF!	match
+partial-insert-down	insert cell B3 shifting down inside A1:B4	AppleScript object model rejected the operation with parameter error -50	match
+partial-insert-right	insert cell B3 shifting right inside A1:B4	AppleScript object model rejected the operation with parameter error -50	match
+copy-from-table	copy B2:B3 to H2:H3	copy succeeded with values 10,20; table stayed in place	match
+copy-into-table	copy 70,80 from H2:H3 to table cells B2:B3	copy succeeded; table values became 70,80,30; SUM became 180	match
+move-from-table	cut B2:B3 and paste to H2:H3	move succeeded; table cells became blank,blank,30; SUM became 30	match
+move-into-table	cut 70,80 from H2:H3 and paste to table cells B2:B3	move succeeded; table values became 70,80,30; SUM became 180	match

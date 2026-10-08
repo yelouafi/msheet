@@ -1,5 +1,6 @@
 import { ConditionalFormatColorScaleFields } from "./conditional-format-color-scale-fields";
 import { ConditionalFormatDataBarFields } from "./conditional-format-data-bar-fields";
+import { ConditionalFormatIconSetFields } from "./conditional-format-icon-set-fields";
 import { ConditionalFormatRegularStyleFields } from "./conditional-format-regular-style-fields";
 import type {
   ConditionalFormatRuleFormActions,
@@ -39,6 +40,9 @@ export function ConditionalFormatRuleOutputFields({
     fontFamily,
     fontSize,
     horizontalAlign,
+    iconSet,
+    iconSetReverse,
+    iconSetShowValue,
     maxColor,
     maxStopType,
     maxStopValue,
@@ -65,6 +69,7 @@ export function ConditionalFormatRuleOutputFields({
   const {
     needsColorScale,
     needsDataBar,
+    needsIconSet,
   } = derived;
   const {
     currencySymbol,
@@ -81,6 +86,8 @@ export function ConditionalFormatRuleOutputFields({
     handleReferenceInputActivity,
     handleReferenceInputChange,
     registerReferenceInput,
+    pickingReferenceTarget,
+    toggleReferencePicking,
   } = referenceEditing;
   const {
     onRememberCustomColor,
@@ -94,6 +101,9 @@ export function ConditionalFormatRuleOutputFields({
     setFillColor,
     setFontFamily,
     setFontSize,
+    setIconSet,
+    setIconSetReverse,
+    setIconSetShowValue,
     setMaxColor,
     setMaxStopValue,
     setMidColor,
@@ -167,6 +177,32 @@ export function ConditionalFormatRuleOutputFields({
           setDataBarShowValue={setDataBarShowValue}
           setMaxStopValue={setMaxStopValue}
           setMinStopValue={setMinStopValue}
+        />
+      ) : needsIconSet ? (
+        <ConditionalFormatIconSetFields
+          iconSet={iconSet}
+          iconSetReverse={iconSetReverse}
+          iconSetShowValue={iconSetShowValue}
+          lowInvalid={minStopInvalid}
+          lowType={minStopType}
+          lowValue={minStopValue}
+          highInvalid={maxStopInvalid}
+          highType={maxStopType}
+          highValue={maxStopValue}
+          clearReferenceTarget={clearReferenceTarget}
+          focusReferenceTarget={focusReferenceTarget}
+          getReferenceInputClass={getReferenceInputClass}
+          handleReferenceInputActivity={handleReferenceInputActivity}
+          handleReferenceInputChange={handleReferenceInputChange}
+          registerReferenceInput={registerReferenceInput}
+          selectColorScaleStopType={selectColorScaleStopType}
+          setIconSet={setIconSet}
+          setIconSetReverse={setIconSetReverse}
+          setIconSetShowValue={setIconSetShowValue}
+          setLowValue={setMinStopValue}
+          setHighValue={setMaxStopValue}
+          pickingReferenceTarget={pickingReferenceTarget}
+          toggleReferencePicking={toggleReferencePicking}
         />
       ) : (
         <ConditionalFormatRegularStyleFields

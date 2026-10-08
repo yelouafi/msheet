@@ -66,6 +66,7 @@ export interface SelectionOverlayModelInput {
 }
 
 export interface SelectionOverlayCommandInput extends SelectionOverlayModelInput {
+  autofillEnabled?: boolean;
   previewBounds?: RectBounds | null;
   spillAnchor?: SelectionOverlaySpillAnchor | null;
 }
@@ -80,6 +81,7 @@ export interface SelectionOverlayHitModel {
 export function createSelectionOverlayCommands({
   layout,
   previewBounds = null,
+  autofillEnabled = true,
   renderTransaction,
   clipOverlays = shouldClipSelectionOverlay(renderTransaction),
   selection,
@@ -91,7 +93,7 @@ export function createSelectionOverlayCommands({
     renderTransaction,
     selection,
   });
-  const previewFrame = hitModel.canAutofill && previewBounds
+  const previewFrame = autofillEnabled && hitModel.canAutofill && previewBounds
     ? adjustNullableSelectionFrame(
         getSelectionOutlineFrame(layout, previewBounds, PREVIEW_BORDER_WIDTH),
         renderTransaction,
@@ -123,7 +125,7 @@ export function createSelectionOverlayCommands({
     commands.push(...getSelectionOutlineSideCommands(spillFrame, "#10b981", "solid"));
   }
 
-  if (hitModel.canAutofill && hitModel.fillHandleRect && hitModel.primaryFrame) {
+  if (autofillEnabled && hitModel.canAutofill && hitModel.fillHandleRect && hitModel.primaryFrame) {
     commands.push({
       ...hitModel.primaryFrame,
       command: {

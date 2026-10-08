@@ -1,4 +1,4 @@
-import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
+import type { ConditionalFormatRuleReadView } from "./spreadsheet-ui-session";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import {
   DEFAULT_COLOR_SCALE_MID_COLOR,
@@ -22,7 +22,7 @@ import { createDefaultConditionalFormatRuleFormValues } from "./conditional-form
 interface HydrateConditionalFormatRuleFormArgs {
   fallbackDateValue: string;
   rangeSeparator: string;
-  rule: ConditionalFormatRule;
+  rule: ConditionalFormatRuleReadView;
   sessionBridge: ConditionalFormatSessionBridge;
 }
 
@@ -34,6 +34,7 @@ export function hydrateConditionalFormatRuleForm({
 }: HydrateConditionalFormatRuleFormArgs): ConditionalFormatRuleDraftValues {
   const regularFormat = rule.condition.type !== "colorScale"
     && rule.condition.type !== "dataBar"
+    && rule.condition.type !== "iconSet"
     ? rule.format
     : undefined;
   const values: ConditionalFormatRuleDraftValues = {
@@ -101,6 +102,16 @@ export function hydrateConditionalFormatRuleForm({
       values.minStopValue = formatColorScaleStopValue(rule.condition.min, sessionBridge);
       values.maxStopType = getColorScaleStopType(rule.condition.max, "max");
       values.maxStopValue = formatColorScaleStopValue(rule.condition.max, sessionBridge);
+      break;
+    case "iconSet":
+      values.operator = "iconSet";
+      values.iconSet = rule.condition.iconSet;
+      values.iconSetReverse = rule.condition.reverse === true;
+      values.iconSetShowValue = rule.condition.showValue !== false;
+      values.minStopType = rule.condition.thresholds[0].type;
+      values.minStopValue = formatColorScaleStopValue(rule.condition.thresholds[0], sessionBridge);
+      values.maxStopType = rule.condition.thresholds[1].type;
+      values.maxStopValue = formatColorScaleStopValue(rule.condition.thresholds[1], sessionBridge);
       break;
     case "rankedValues":
       values.operator = rule.condition.direction === "top" ? "topRankedValues" : "bottomRankedValues";

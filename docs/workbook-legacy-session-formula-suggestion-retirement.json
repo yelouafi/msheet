@@ -1,0 +1,23 @@
+{
+  "increment": 685,
+  "source": "packages/session/src/formula-suggestion-session.ts",
+  "sourceSha256": "af650b32d7dfcb38acd6001b4f9e282955e13c669b870ed9c7ef3b9a7df39ecc",
+  "sourceLines": 244,
+  "test": "packages/session/src/__tests__/formula-suggestion-session.test.ts",
+  "testSha256": "58e2708d59d1ee1e354a1ce8d974e16e84db71942d22cfdae7f0cd2cb65d4f84",
+  "cases": [
+    "infers the adjacent column without crossing nonnumeric cells",
+    "chooses the longer row run, prefers the column on ties, and never includes the target",
+    "offers editable empty-argument formulas when no safe range exists",
+    "localizes suggested function names while keeping the committed formula canonical",
+    "previews without persistence writes, commits once, and round-trips through history and persistence",
+    "cancels a preview without changing the active selection or history"
+  ],
+  "replacement": "packages/session/src/__tests__/workbook-formula-suggestion-retirement.test.ts",
+  "notes": [
+    "Six original scenarios migrated with legacy-import guards.",
+    "Current API accepts the function identifier directly instead of the obsolete startFormulaSuggestion descriptor.",
+    "Serialized current documents replace legacy persisted-state envelopes; reload checks exact documents and calculated values.",
+    "Additional regression checks a subscriber canceling the preview and successfully making a new copy before suggestion cleanup."
+  ]
+}

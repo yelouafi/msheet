@@ -1,0 +1,93 @@
+import type {WorkbookRowHeightResolver} from "./row-height-resolver";
+import { WorkbookRuntime as RuntimeImplementation, type WorkbookRuntimeOptions, type WorkbookLoadOptions, type WorkbookCommit, type WorkbookCommandOutcome, type WorkbookCommandSubmission } from "./WorkbookRuntime";
+import type { CommandRejection } from "./command-rejection";
+import type { WorkbookCommand } from "./commands";
+import type { WorkbookSnapshot } from "./create-workbook-snapshot";
+import type { ReversibleChange } from "./internal/version-store";
+import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
+import type {WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
+import type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell-shift-availability";
+
+/** Public authority over one workbook. All reads are retained snapshots and all
+ * mutations are queued semantic operations or exact restoration of history. */
+export interface WorkbookRuntime {
+  snapshot(): WorkbookSnapshot;
+  attachRowHeightResolver(resolver: WorkbookRowHeightResolver): () => void;
+  refreshRowHeights(): WorkbookCommandSubmission;
+  /** Combine existing exact capabilities; no workbook state is published. */
+  composeHistory(steps: readonly {readonly change: ReversibleChange; readonly direction: "undo" | "redo"}[]): ReversibleChange | null;
+  /** Read-only semantic preparation, shared per current version and query.
+   * A successful check grants no publication authority; commands prepare afresh. */
+  checkCellShift(query: WorkbookCellShiftQuery): Promise<WorkbookCellShiftAvailability>;
+  execute(command: WorkbookCommand): Promise<WorkbookCommandOutcome>;
+  /** Returns correlation identity before any publication. The identity grants
+   * no mutation authority and survives private background re-preparation. */
+  submit(command: WorkbookCommand): WorkbookCommandSubmission;
+  restore(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome>;
+  restoreWithRowHeightRefresh(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome>;
+  subscribe(listener: (commit: WorkbookCommit) => void): () => void;
+  pendingCommandCount(): number;
+  subscribePendingCommands(listener: (count: number) => void): () => void;
+  /** Cancel suspended commands atomically; committed history is unchanged. */
+  cancelPendingCommands(): boolean;
+  /** Trusted host extension installation. Recalculates atomically and returns
+   * history that retains the previous environment as well as its results. */
+  setFormulaFunctionPacks(packs: readonly FormulaFunctionPack[] | WorkbookFormulaFunctionPacks): Promise<WorkbookCommandOutcome>;
+  /** Cancel outstanding work and end mutation authority; snapshots stay valid. */
+  dispose(): void;
+}
+
+/** Development replacement API; full legacy feature/adapter parity is still in
+ * progress. The implementation class and inspection methods never escape. */
+export function createWorkbookRuntime(options: WorkbookRuntimeOptions, onListenerError: (error: unknown) => void): WorkbookRuntime {
+  if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
+  const runtime = new RuntimeImplementation(options, onListenerError);
+  return facade(runtime);
+}
+
+export type WorkbookLoadOutcome = {readonly status: "loaded"; readonly runtime: WorkbookRuntime} | CommandRejection;
+
+/** Validate and reconstruct before creating a new runtime with local history.
+ * Persisted data cannot choose host functions, limits, or observer callbacks. */
+export function loadWorkbookRuntime(document: unknown, options: WorkbookLoadOptions,
+  onListenerError: (error: unknown) => void): WorkbookLoadOutcome {
+  if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
+  const loaded = RuntimeImplementation.fromDocument(document, options, onListenerError);
+  return loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime)});
+}
+
+/** Construct a fresh runtime from adapter-authored data and explicit evaluation
+ * inputs. Formula values are recalculated, manual Pivot captures are retained,
+ * and strict reconstruction validates the complete result before it escapes. */
+export function importWorkbookRuntime(document: unknown, options: WorkbookLoadOptions,
+  onListenerError: (error: unknown) => void): WorkbookLoadOutcome {
+  if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
+  const imported = RuntimeImplementation.fromImport(document, options, onListenerError);
+  return imported.status === "rejected" ? Object.freeze(imported) : Object.freeze({status: "loaded", runtime: facade(imported.runtime)});
+}
+
+function facade(runtime: RuntimeImplementation): WorkbookRuntime {
+  return Object.freeze({
+    snapshot: () => runtime.snapshot(),
+    refreshRowHeights: () => runtime.refreshRowHeights(),
+    composeHistory: (steps: Parameters<WorkbookRuntime["composeHistory"]>[0]) => runtime.composeHistory(steps),
+    attachRowHeightResolver: (resolver: WorkbookRowHeightResolver) => runtime.attachRowHeightResolver(resolver),
+    checkCellShift: (query: WorkbookCellShiftQuery) => runtime.checkCellShift(query),
+    dispose: () => runtime.dispose(),
+    pendingCommandCount: () => runtime.pendingCommandCount(),
+    cancelPendingCommands: () => runtime.cancelPendingCommands(),
+    setFormulaFunctionPacks: (packs: readonly FormulaFunctionPack[] | WorkbookFormulaFunctionPacks) => runtime.setFormulaFunctionPacks(packs),
+    subscribePendingCommands: (listener: (count: number) => void) => {
+      if (typeof listener !== "function") throw new TypeError("Expected a pending command listener.");
+      return runtime.subscribePendingCommands(listener);
+    },
+    execute: (command: WorkbookCommand) => runtime.execute(command),
+    submit: (command: WorkbookCommand) => runtime.submit(command),
+    restore: (change: ReversibleChange, direction: "undo" | "redo") => runtime.restore(change, direction),
+    restoreWithRowHeightRefresh: (change: ReversibleChange, direction: "undo" | "redo") => runtime.restoreWithRowHeightRefresh(change, direction),
+    subscribe: (listener: (commit: WorkbookCommit) => void) => {
+      if (typeof listener !== "function") throw new TypeError("Expected a workbook commit listener.");
+      return runtime.subscribe(listener);
+    },
+  });
+}

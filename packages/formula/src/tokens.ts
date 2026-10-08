@@ -42,4 +42,6 @@ export interface Token {
   type: TokenType;
   value: string;
   position: number;
+  /** Source width when decoding quotes changes the identifier's value width. */
+  sourceLength?: number;
 }

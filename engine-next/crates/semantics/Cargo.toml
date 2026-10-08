@@ -1,0 +1,9 @@
+[package]
+name = "msheet-next-semantics"
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
