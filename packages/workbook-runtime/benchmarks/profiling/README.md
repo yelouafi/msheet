@@ -381,3 +381,12 @@ small real runtime. A deliberate ownership allocation in each guard must increas
 lifetime activity without entering setup/edit counters. It checks zero/short
 branch prefixes and both setup/edit exception cleanup. These are integrity tests,
 not timing measurements.
+
+
+The clean runner resumes accepted case/source/process keys from
+`.tmp/sequence-clean-decisions.jsonl` and increments existing attempt filenames;
+it never overwrites prior captures. Use `PROBE_CASES=current` to finish the two
+remaining monitored original-order repeats from this pass when external work is
+quiet. For an entirely fresh experiment, move the previous sequence captures and
+decision log into a separate directory first. The report distinguishes completed
+runs from pending replication; no synthetic samples fill a missing process.

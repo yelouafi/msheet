@@ -5,7 +5,7 @@ Run from the msheet root with the two archives named in the profiling README.
 Uses macOS ps; it observes jobs and never stops them. PROBE_CASES selects scopes.
 Rejection is based on external load, never latency or outlier size.
 """
-import os,json,subprocess,datetime,time
+import os,json,subprocess,datetime,time,re
 from pathlib import Path
 root=Path.cwd();tmp=root/'.tmp'
 BUILD={'node','bun','forge','solc','rustc','cargo','clang','clang++','cc1','make','ninja'}
@@ -27,9 +27,14 @@ if selected:
  requested=set(selected.split(','))
  if requested-set(c[0] for c in cases):raise ValueError('Unknown PROBE_CASES')
  cases=[c for c in cases if c[0] in requested]
+decisions=tmp/'sequence-clean-decisions.jsonl'
+completed={re.sub(r'-attempt\d+$','',item['label']) for item in [json.loads(line) for line in decisions.read_text().splitlines()] if item['accepted']} if decisions.exists() else set()
 for name,shapes,steps in cases:
  for variant,run in order:
-  attempt=0
+  stem=f'{name}-{variant}-{run}'
+  if stem in completed:
+   print('SKIP completed '+stem,flush=True);continue
+  attempt=max([int(re.search(r'-attempt(\d+)\.log$',p.name)[1]) for p in tmp.glob(f'sequence-clean-{stem}-attempt*.log')],default=0)
   while True:
    attempt+=1;label=f'{name}-{variant}-{run}-attempt{attempt}'
    quiet=0

@@ -59,6 +59,17 @@ worst). The candidate is retained as an experiment and production behavior is
 restored. Original app gates pass on the candidate; no thresholds change. A future
 allocation optimization must measure this mixed/churn control as well as fanout.
 
+The [V2 range sequence investigation](workbook-range-sequence-performance-2026-10-08.md)
+supports shifted maintenance timing: fresh/reordered range execution stays fast,
+while pauses move among setup, warmup and measured edits as preceding branch
+activity changes. Separate Chrome captures reproduce major GC and a shorter,
+mostly separate registration stall in slow V2 range edits; baseline shows the
+same pattern in warmup. These captures do not explain every uninstrumented pause
+or the earlier 406 ms call. The report retains 34 clean sequences, with two
+additional monitored original-order repeats pending a quiet window. Prior guards
+also allocate into the shared heap, so a focused guard-allocation control is the
+next causal experiment. Production remains unchanged and V2 experimental.
+
 ## Historical compiled bulk editing
 
 Historical correctness-phase run: `.tmp/bulk-after-608.log`, original VLRP fixture with
