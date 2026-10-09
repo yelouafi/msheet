@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/quick-check.mjs\"",
+            "timeout": 180,
+            "statusMessage": "quick-check: lint, typecheck, boundaries"
+          }
+        ]
+      }
+    ]
+  }
+}

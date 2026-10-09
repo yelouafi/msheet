@@ -5,6 +5,7 @@ history, not here. Design intent that code cannot explain lives in `/AGENTS.md`.
 
 | Doc | Purpose |
 | --- | --- |
+| [WORKFLOW.md](WORKFLOW.md) | Agent workflow: risk tiers, roles, gates, test policy, escalation |
 | [HISTORY.md](HISTORY.md) | Milestones, why the big rewrite happened, lessons and guardrails — read before large refactors |
 | [roadmap.md](roadmap.md) | Product intent, standing rules, what is done and what remains |
 | [performance.md](performance.md) | Budgets, retained work, open tail-latency problem |

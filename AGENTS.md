@@ -14,6 +14,12 @@ inventories, progress reports or test counts here.
   decisions in the owning package README or in `docs/`, and keep status in git
   history.
 
+## Workflow
+
+Follow [docs/WORKFLOW.md](docs/WORKFLOW.md): classify risk (T0-T3), get
+`staff-reviewer` sign-off before coding T2/T3, run `npm run verify:change`, and
+escalate product, budget and architecture decisions to the owner.
+
 ## Testing
 
 Spreadsheet behavior (formulas, recalc, selection, editing, undo/redo, commands,
