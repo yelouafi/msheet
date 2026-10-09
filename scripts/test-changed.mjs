@@ -68,7 +68,10 @@ const run = (label, command, commandArgs) => {
 if (runCheck) run("npm run check", "npm", ["run", "check"]);
 for (const workspace of plan) {
   run(`typecheck ${workspace.name}`, "node", ["scripts/typecheck.mjs", workspace.name]);
-  const cap = process.env.MSHEET_AGENT_CPUS && /^vitest /.test(workspace.scripts.test ?? "") ? ["--", `--maxWorkers=${agentCpus()}`] : [];
+  // Appended flags only reach a single vitest command, never a chained script.
+  const cap = process.env.MSHEET_AGENT_CPUS && /^vitest [^&|;]*$/.test(workspace.scripts.test ?? "") ? ["--", `--maxWorkers=${agentCpus()}`] : [];
   if (workspace.scripts.test) run(`test ${workspace.name}`, "npm", ["--workspace", workspace.name, "run", "test", ...cap]);
+  // Capacity regressions (*.large.test.ts) run serially in their own step.
+  if (workspace.scripts["test:large"]) run(`test:large ${workspace.name}`, "npm", ["--workspace", workspace.name, "run", "test:large"]);
 }
 console.log("\ntest:changed passed.");
