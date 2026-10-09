@@ -583,27 +583,6 @@ test("replacement portable clipboard preserves multi-area formulas across page r
   expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
 }, 30_000);
 
-test("replacement browser paste accepts the legacy rich clipboard envelope", async () => {
-  await using view = new Bun.WebView({width: 1100, height: 750, dataStore: "ephemeral"});
-  await view.navigate(`${origin}/tests/webview/fixtures/replacement-editor.html`);
-  await waitForExpression(view, `document.querySelector('textarea')?.value`, "short");
-  await view.click('[data-testid="clipboard-setup"]'); await view.click('[data-testid="clipboard-target"]');
-  await waitForExpression(view, `document.querySelector('[data-testid="active-cell"]')?.textContent`, "3,2");
-  await view.evaluate(`(() => {
-    const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
-    const data = new DataTransfer(); data.setData('text/plain', '3\\t6');
-    data.setData('application/x-msheet', JSON.stringify({clipboardMode: 'copy', clipboard: {
-      sourceSheetId: 'legacy', sourceSheetName: 'Source', bounds: {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}},
-      cells: {'0,0': {input: '3', calculatedValue: {kind: 'number', value: 3}, valueText: '3'},
-        '0,1': {input: '=A1*2', calculatedValue: {kind: 'number', value: 6}, valueText: '6'}}
-    }}));
-    grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));
-  })()`);
-  await waitForExpression(view, `JSON.parse(document.querySelector('[data-testid="clipboard-result"]').textContent)?.input`, "=C4*2");
-  expect(await view.evaluate(`JSON.parse(document.querySelector('[data-testid="clipboard-result"]').textContent).value.value`)).toBe(6);
-  expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
-}, 30_000);
-
 test("replacement Paste Special dialog pastes captured formula results and restores focus", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1100, height: 800, dataStore: "ephemeral"});

@@ -79,7 +79,7 @@ capabilities, never a mutable kernel context.
   12 compiled-browser groups (~195 tests).
 - Scope exclusions were stated explicitly and kept: migration from native v0/v1
   files and legacy autosaves is out of scope; XLSX is lossy interchange with
-  diagnostics; the legacy clipboard wire format stays supported.
+  diagnostics; the legacy clipboard wire format was initially kept, then removed pre-release (2026-10).
 - Performance was deliberately deferred until correctness/cleanup finished
   (2026-09-23 → resumed 2026-10-06). That worked: correctness was not traded for
   speed, and budgets were never relaxed.
