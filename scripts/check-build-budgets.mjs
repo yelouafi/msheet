@@ -9,11 +9,11 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // raise a ceiling on their own initiative; stop and ask the owner instead.
 // Earlier per-feature raises: `git log -p scripts/check-build-budgets.mjs`.
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_650_000,
+  largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 4_300_000,
+  totalJavaScriptBytes: 3_700_000,
   totalJavaScriptGzipBytes: 960_000,
-  largestCssBytes: 75_000,
+  largestCssBytes: 59_500,
 });
 
 function formatBytes(bytes) {
