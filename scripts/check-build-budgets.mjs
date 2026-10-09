@@ -12,7 +12,7 @@ const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_650_000,
   largestJavaScriptGzipBytes: 400_000,
   totalJavaScriptBytes: 4_300_000,
-  totalJavaScriptGzipBytes: 1_107_950,
+  totalJavaScriptGzipBytes: 960_000,
   largestCssBytes: 75_000,
 });
 
