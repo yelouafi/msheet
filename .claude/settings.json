@@ -26,9 +26,6 @@
     ]
   },
   "worktree": {
-    "baseRef": "head",
-    "symlinkDirectories": [
-      "node_modules"
-    ]
+    "baseRef": "head"
   }
 }

@@ -53,7 +53,9 @@ Classify every change before starting. When in doubt, go one tier up.
 5. **Implement.** `implementer` gets the spec, the slice, and the exit criteria.
    Tests first or alongside, at the owning layer. When more than one agent edits
    code at the same time, each runs in its own git worktree (Agent
-   `isolation: "worktree"`) and the orchestrator merges; never let parallel
+   `isolation: "worktree"`, which then runs `npm ci --ignore-scripts`; never
+   symlink `node_modules`, since workspace packages would resolve to the main
+   checkout) and the orchestrator merges; never let parallel
    agents share a working tree. The Stop/SubagentStop hook checks each agent's
    own tree and gives its feedback once per stop.
 6. **Gate.** `npm run verify:change` (test-smell lint, affected typecheck and
