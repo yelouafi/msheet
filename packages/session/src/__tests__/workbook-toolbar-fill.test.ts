@@ -43,6 +43,7 @@ it("does not let unrelated merge-planning budgets disable structurally valid fil
     session.select(id, {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 9_988, col: 12}, end: {row: 0, col: 0}}]});
     const model = getWorkbookToolbarFillReadModel(session.snapshot());
     expect(model).toMatchObject({enabled: true, hasMerge: false, limitReached: false});
+    expect(model.directions).toHaveLength(4);
     expect(model.directions.every(direction => direction.enabled)).toBe(true);
   } finally {session.dispose();}
 });

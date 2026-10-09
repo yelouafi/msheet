@@ -1,7 +1,6 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 
-vi.mock("@msheet/workbook", () => {throw new Error("Native import must not load the old engine.");});
 
 it.each([0, 1])("rejects unsupported native version %s before interpreting its document", async version => {
   const adapter = new RuntimeMsheetFormatAdapter({});

@@ -1,10 +1,9 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
 import {parseXlsxWorkbook} from "../index";
 import type {XlsxBridgeDocument} from "../xlsx-bridge-document";
-vi.mock("@msheet/workbook", () => {throw Error("Range move XLSX tests must use current runtime commands.");});
 
 const SOURCE_RANGE = {
   start: { row: 0, col: 0 },

@@ -13,7 +13,6 @@ import {unwrapCellValue} from "../../test-utils/cell-values";
 import type {DisplayLanguageSetting} from "../display-language";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getCurrentCanvasTextOperations, getGridCanvas, findLastCanvasTextOperation} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current settings tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current settings tests must not load the legacy store.");});
 describe("current workspace number formats and settings", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: DisplayLanguageSetting;

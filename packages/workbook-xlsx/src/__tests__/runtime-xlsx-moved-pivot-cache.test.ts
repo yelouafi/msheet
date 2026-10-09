@@ -1,9 +1,8 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {readXlsx} from "@msheet/xlsx";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {parseXlsxWorkbook} from "../index";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Use the current runtime.");});
 
 it.each([false, true])("exports the current manual Pivot source location while retaining its cached values (cross-sheet=%s)", async crossSheet => {
   const runtime = createWorkbookRuntime({rows: 20, cols: 12}, error => {throw error;});

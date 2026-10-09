@@ -1,6 +1,5 @@
 import {expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookRangeFilterHeadersReadModel} from "../runtime";
 import {RANGE_MUTATION_CASE_SEEDS, ReplayableRangeMutationCase, seedLabel} from "./helpers/range-mutation-metamorphic";
@@ -55,6 +54,8 @@ for (const restriction of ["merge", "pivot", "spill", "invalidColumn"] as const)
       expect(await s.execute(command)).toMatchObject({status: "rejected"});
       const after = s.snapshot(); expect(after.workbook).toBe(before.workbook); expect(after.history).toEqual(before.history);
       expect(after.selection).toEqual(before.selection); expect(after.clipboard).toBe(before.clipboard); expect(after.clipboardOverlayVisible).toBe(true);
+      expect(listener.mock.calls).toEqual([]);
+      // lint-tests-disable vacuous-every: a rejected command publishes nothing; emptiness is pinned by toEqual([]) above, the snapshot check guards any future publication
       expect(listener.mock.calls.every(([snapshot]) => snapshot.workbook === before.workbook)).toBe(true);
     } finally {unsubscribe();}
   } finally {s.dispose();}

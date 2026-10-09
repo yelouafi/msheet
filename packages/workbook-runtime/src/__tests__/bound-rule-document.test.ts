@@ -85,6 +85,7 @@ it("clears bound rule coverage through the public command and preserves retained
   expect(cleared.status).toBe("committed"); if (cleared.status !== "committed") throw new Error(JSON.stringify(cleared));
   const after = runtime.snapshot(), rule = after.document().sheets["sheet-1"].conditionalFormats![0];
   expect(rule.ranges).toEqual([{start: {row: 11, col: 0}, end: {row: 15, col: 0}}]);
+  expect(rule.formulaBindings![0].bindings).toHaveLength(1);
   expect(rule.formulaBindings![0].bindings.every(binding => binding.range.start.row >= 11)).toBe(true);
   expect(after.format("sheet-1", {row: 11, col: 0})).toMatchObject({format: {bold: true}});
   const replay = loadWorkbookRuntime(after.document(), {}, () => {});
@@ -259,6 +260,7 @@ it("retains unchanged slots and creates only new operand programs when rule cond
     [after.document().sheets["sheet-1"].dataValidationRules![0], dv]]) {
     expect(rule.formulaBindings).toHaveLength(2);
     expect(rule.formulaBindings![0]).toEqual(original.formulaBindings![0]);
+    expect(rule.formulaBindings![1].bindings).toHaveLength(1);
     expect(rule.formulaBindings![1].bindings.every(binding => binding.transforms.length === 0)).toBe(true);
   }
   expect(after.format("sheet-1", point)).toMatchObject({format: {bold: true}});
@@ -287,6 +289,7 @@ it("preserves surviving rule instances and authors only new coverage when ranges
     expect(at(11)).toBe("=B17>3");
     // New coverage uses the current displayed B7 template for both families.
     expect(at(18)).toBe("=B25>3");
+    expect(bindings).toHaveLength(2);
     expect(bindings.every(item => item.range.start.row >= 10 && item.range.end.row <= 18)).toBe(true);
   }
   expect(after.format("sheet-1", {row: 11, col: 0})).toMatchObject({format: {bold: true}});

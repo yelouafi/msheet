@@ -4,7 +4,6 @@ import type {Immutable} from "@msheet/core/owned-data";
 import {createWorkbookSession, loadWorkbookSession} from "@msheet/session/runtime";
 import {loadWorkbookRuntime, exportWorkbookRangeDocument, importWorkbookRangeDocument, type WorkbookDocument} from "@msheet/workbook-runtime";
 import {describe, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
 type InsertShift = "down" | "right";

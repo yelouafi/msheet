@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use historical wire fixtures");});
 vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import richPayload from "./fixtures/legacy-clipboard-rich.json";

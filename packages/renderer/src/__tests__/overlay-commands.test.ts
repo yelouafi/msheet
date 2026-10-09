@@ -200,6 +200,7 @@ describe("overlay command builders", () => {
       renderTransaction,
     });
 
+    expect(getLineCommands(commands)).toHaveLength(4);
     expect(getLineCommands(commands).every((item) => item.command.lineStyle === "solid")).toBe(true);
   });
 

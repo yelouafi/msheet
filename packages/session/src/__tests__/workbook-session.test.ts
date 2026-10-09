@@ -38,6 +38,7 @@ it("cancels in-flight work without closing the session and then executes queued 
   expect(session.cancelPendingCommands()).toBe(false);
   expect(await pending).toMatchObject({status: "rejected", code: "canceled"});
   expect((await queued).status).toBe("committed");
+  expect(counts.slice(1)).toHaveLength(2);
   expect(cancel).toHaveBeenCalledOnce(); expect(counts[0]).toBe(1); expect(counts.slice(1).every(count => count === 0)).toBe(true);
   expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());

@@ -15,8 +15,10 @@ it("offers all captured modes, normalizes incompatible options and disables edit
   }
   const widths = getWorkbookPasteSpecialReadModel(session.snapshot(), {...options, mode: "column-width"});
   expect(widths.command.options).toEqual({mode: "column-width", operation: "none", skipBlanks: false, transpose: false});
+  expect(widths.operationOptions).toHaveLength(5);
   expect(widths.operationOptions.some(option => option.enabled)).toBe(false);
   session.beginEdit();
+  expect(getWorkbookPasteSpecialReadModel(session.snapshot()).pasteTypeOptions).toHaveLength(5);
   expect(getWorkbookPasteSpecialReadModel(session.snapshot()).pasteTypeOptions.every(option => !option.enabled)).toBe(true);
   expect(values.enabled).toBe(true); session.dispose();
 });

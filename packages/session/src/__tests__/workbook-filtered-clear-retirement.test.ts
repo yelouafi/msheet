@@ -1,6 +1,5 @@
 import {expect,it,vi} from "vitest";
 import {getCellBorderStyle} from "@msheet/core/borders";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
 import {RANGE_MUTATION_CASE_SEEDS,ReplayableRangeMutationCase} from "./helpers/range-mutation-metamorphic";

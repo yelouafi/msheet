@@ -1,6 +1,5 @@
 import {expect, it, vi} from "vitest";
 import type {WorksheetFilterCriterion} from "@msheet/core/types";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookRangeFilterHeadersReadModel, getWorkbookToolbarFilterReadModel} from "../runtime";
 const sheetId = "sheet-1";

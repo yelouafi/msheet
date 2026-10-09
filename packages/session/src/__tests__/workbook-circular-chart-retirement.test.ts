@@ -1,6 +1,5 @@
 import {expect, it, vi} from "vitest";
 import {createChartPointRenderViewModel} from "@msheet/charts";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, createWorkbookChartEditor, getWorkbookChartInsertionReadModel} from "../runtime";
 const sheetId = "sheet-1", objectId = "object-1";

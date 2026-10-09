@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
 it.each(["silent", "throwing", "recording"] as const)("finalizes original cut and exact history despite a failed subscriber with %s reporting", async reporting => {
@@ -20,6 +19,7 @@ it.each(["silent", "throwing", "recording"] as const)("finalizes original cut an
       expect(after.clipboard).toBeNull(); expect(after.clipboardOverlayVisible).toBe(false);
       expect(first).toHaveBeenCalled(); expect(later).toHaveBeenCalledTimes(first.mock.calls.length);
       expect(reporter).toHaveBeenCalledTimes(reporting === "silent" ? 0 : first.mock.calls.length);
+      if (reporting !== "silent") expect(reporter.mock.calls).toHaveLength(1);
       if (reporting !== "silent") expect(reporter.mock.calls.every(([error]) => error instanceof Error && error.message === "Subscriber failed")).toBe(true);
       await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
       expect(s.snapshot().history).toMatchObject({undoDepth: 0, redoDepth: 1});

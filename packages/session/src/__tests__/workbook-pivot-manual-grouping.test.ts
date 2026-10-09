@@ -45,6 +45,7 @@ it("rejects duplicate membership, conflicting names and malformed group edits", 
   expect(session.snapshot().workbook).toBe(before);
   const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
   await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, pivotTables: false}}});
+  expect(read().groups).toHaveLength(1);
   expect(read().target).toBeNull(); expect(read().groups.every(group => !group.removeCommand)).toBe(true); session.dispose();
 });
 it("retains group identity across renames and drops calculations bound to removed groups", async () => {

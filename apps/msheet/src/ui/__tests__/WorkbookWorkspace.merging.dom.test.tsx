@@ -8,7 +8,6 @@ import {WorkbookInteractionController} from "@msheet/interaction";
 import type {CellCoord} from "@msheet/core";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current merge tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current merge tests must not load the legacy store.");});
 describe("current workspace merging", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

@@ -1,10 +1,9 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {parseXlsxWorkbook} from "../index";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
 import type {XlsxBridgeDocument} from "../xlsx-bridge-document";
-vi.mock("@msheet/workbook", () => {throw Error("XLSX cut insertion must use current runtime commands.");});
 
 type InsertShift = "down" | "right";
 

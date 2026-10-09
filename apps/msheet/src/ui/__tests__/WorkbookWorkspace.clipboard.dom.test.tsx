@@ -10,7 +10,6 @@ import type {CellCoord, CellFormat} from "@msheet/core";
 import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, expectClipboardCanvas} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current clipboard tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current clipboard tests must not load the legacy store.");});
 describe("current workspace clipboard, painting and filter commands", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

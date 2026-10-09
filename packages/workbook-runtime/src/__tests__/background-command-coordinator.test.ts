@@ -59,6 +59,7 @@ it("keeps pending observers coherent across completion and reentrant cancellatio
   coordinator.subscribePendingCommands(count => {counts.push(count); throw new Error("Observer failed");});
   const pending = submit([1]);
   expect(await pending.result).toMatchObject({code: "canceled"});
+  expect(counts).toHaveLength(2);
   expect(counts.every(count => count === 0)).toBe(true);
   expect(hostError).toHaveBeenCalled(); expect(coordinator.pendingCommandCount()).toBe(0);
 });
@@ -250,6 +251,7 @@ it("cancels the current re-preparation and ignores its late completion", async (
   first.resolve({status: "prepared", state: {values: [2]}});
   await vi.waitFor(() => expect(reprepare).toHaveBeenCalledTimes(1));
   expect(coordinator.pendingCommandCount()).toBe(1);
+  expect(counts).toHaveLength(3);
   expect(counts.every(count => count === 1)).toBe(true);
   if (write.status !== "committed") throw Error("Expected write");
   await coordinator.restore(write.commit.history, "undo");

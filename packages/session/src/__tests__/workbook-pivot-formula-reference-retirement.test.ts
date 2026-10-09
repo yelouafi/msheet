@@ -3,7 +3,6 @@ import type {CellCoord, CellValue} from "@msheet/core/types";
 import type {PivotTabularCellRole} from "@msheet/pivot";
 import {FORMULA_FUNCTION_PACK as references} from "@msheet/formula-pack-reference";
 import {afterEach, describe, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, type WorkbookSession} from "../runtime";
 interface PivotFormulaFixture {session: WorkbookSession; sheetId: string; pivotTableId: string}

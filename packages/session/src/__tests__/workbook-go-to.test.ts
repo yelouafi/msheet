@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Go To contracts must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Go To contracts must use the current session");});
 import { createWorkbookSession } from "../workbook-session";
 const sheetId = "sheet-1";

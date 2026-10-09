@@ -25,9 +25,11 @@ it("disables merging while editing or selecting multiple areas", () => {
   const session = createWorkbookSession({}, () => {});
   session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}]});
   session.beginEdit();
+  expect(getWorkbookToolbarMergeReadModel(session.snapshot()).options).toHaveLength(3);
   expect(getWorkbookToolbarMergeReadModel(session.snapshot()).options.every(option => !option.enabled)).toBe(true);
   session.cancelEdit();
   session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}, {start: {row: 3, col: 3}, end: {row: 3, col: 3}}]});
+  expect(getWorkbookToolbarMergeReadModel(session.snapshot()).options).toHaveLength(3);
   expect(getWorkbookToolbarMergeReadModel(session.snapshot()).options.every(option => !option.enabled && option.command === null)).toBe(true);
   session.dispose();
 });

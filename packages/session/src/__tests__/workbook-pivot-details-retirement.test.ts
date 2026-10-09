@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 const reads = vi.hoisted(() => ({source: vi.fn(), details: vi.fn()}));
 // Observe real materialization separately from the cheap eligibility query.

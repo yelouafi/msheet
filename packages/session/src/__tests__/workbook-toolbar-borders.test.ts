@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import mergedBorderFixtures from "./fixtures/merged-border-presets-legacy.json";
 import { createWorkbookSession } from "../workbook-session";
@@ -68,6 +67,7 @@ it("derives the active stroke from both width and line style", () => {
   model = getWorkbookToolbarBordersReadModel(session.snapshot());
   expect(model.strokes.filter(stroke => stroke.active).map(stroke => stroke.id)).toEqual(["double"]);
   session.setBorderStyle({width: 2, lineStyle: "dashed"});
+  expect(getWorkbookToolbarBordersReadModel(session.snapshot()).strokes).toHaveLength(6);
   expect(getWorkbookToolbarBordersReadModel(session.snapshot()).strokes.some(stroke => stroke.active)).toBe(false);
   session.dispose();
 });

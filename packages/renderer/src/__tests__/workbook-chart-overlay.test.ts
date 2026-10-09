@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("@msheet/session", () => {throw Error("Must use current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridFrame} from "../workbook-grid-frame";

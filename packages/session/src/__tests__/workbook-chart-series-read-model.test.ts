@@ -50,6 +50,7 @@ it("keeps authored roles and source indexes separate after series reorder", asyn
   expect(model.items[1].authored.color).toBeUndefined();
   session.beginEdit("draft");
   expect(getWorkbookChartSeriesReadModel(session.snapshot(), objectId)).toMatchObject({enabled: false, canEditSources: false, canAddSeries: false});
+  expect(getWorkbookChartSeriesReadModel(session.snapshot(), objectId)!.items).toHaveLength(2);
   expect(getWorkbookChartSeriesReadModel(session.snapshot(), objectId)!.items.every(item => !item.target && !item.removeCommand && !item.resetPresentationCommand)).toBe(true);
   session.cancelEdit();
   await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, editObjects: false}}});

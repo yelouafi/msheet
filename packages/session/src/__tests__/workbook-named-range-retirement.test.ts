@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Name Manager contracts must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Name Manager contracts must use the current session");});
 import {getNamedRangeStorageKey as key} from "@msheet/core/named-ranges";
 import {createWorkbookSession, getWorkbookNamedRangeManagerReadModel as model, type WorkbookSession} from "../runtime";

@@ -44,6 +44,7 @@ it("rejects invalid, stale, editing, protected and non-circular color changes at
   expect(await session.execute(editing)).toMatchObject({status: "rejected", code: "editing"}); session.cancelEdit();
   await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, editObjects: false}}});
   const before = session.snapshot().workbook;
+  expect(getWorkbookChartCategoryReadModel(session.snapshot(), objectId)?.items).toHaveLength(3);
   expect(getWorkbookChartCategoryReadModel(session.snapshot(), objectId)?.items.every(item => item.resetColorCommand === null)).toBe(true);
   expect((await session.execute(command(session, 0, "#abcdef"))).status).toBe("rejected"); expect(session.snapshot().workbook).toBe(before);
   session.dispose();

@@ -1,9 +1,8 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import type {Immutable} from "@msheet/core/owned-data";
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type WorkbookDocument} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 type InsertShift = "down" | "right";
 
 const INSERT_SHIFTS = ["down", "right"] as const;

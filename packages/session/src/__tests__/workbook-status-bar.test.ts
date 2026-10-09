@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Status bar must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Status bar must use the current session");});
 import { createWorkbookSession } from "../workbook-session";
 import { getWorkbookStatusBarReadModel } from "../workbook-status-bar";

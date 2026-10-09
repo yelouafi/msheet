@@ -46,6 +46,7 @@ it("disables protected structural operations and rejects invalid targets", async
   await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
   const result = await session.prepareContextMenu(id, {kind: "row", index: 2});
   if (result.status !== "ready") throw new Error("Expected menu");
+  expect(result.readModel.sections.find(section => section.id === "structure")!.items).toHaveLength(7);
   expect(result.readModel.sections.find(section => section.id === "structure")!.items.every(item => !item.enabled)).toBe(true);
   const before = session.snapshot();
   await expect(session.prepareContextMenu(id, {kind: "cell", row: -1, col: 0})).rejects.toThrow();
@@ -149,6 +150,7 @@ it("disables overflowing and protected cell shifts in the context menu", async (
     menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
     if (menu.status !== "ready") throw Error("Expected protected cell menu");
     const shifts = menu.readModel.sections.find(section => section.id === "cellShift")!.items;
+    expect(shifts.filter(item => item.id.includes(".delete."))).toHaveLength(2);
     expect(shifts.filter(item => item.id.includes(".delete.")).every(item => !item.enabled)).toBe(true);
     expect(shifts.find(item => item.id === "cellShift.insert.row")!.enabled).toBe(false);
     // Local insertion is permitted by the workbook; whole-axis permissions
@@ -225,6 +227,7 @@ it("exposes table context commands only within visible bounds and guards capture
   expect((await session.execute(insert.command!)).status).toBe("rejected");
   expect(session.snapshot().workbook.document()).toEqual(changed);
   await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  expect((await menu(1))!.items).toHaveLength(6);
   expect((await menu(1))!.items.every(item => !item.enabled)).toBe(true);
   session.dispose();
 });

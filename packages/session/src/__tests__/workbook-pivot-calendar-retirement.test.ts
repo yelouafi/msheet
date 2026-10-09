@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {buildDateSerial} from "@msheet/core/temporal";
 import {getPivotDateGroupingFieldId} from "@msheet/pivot";

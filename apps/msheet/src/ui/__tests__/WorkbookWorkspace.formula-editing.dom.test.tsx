@@ -11,7 +11,6 @@ import {DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getGridCanvas, getCurrentCanvasTextOperations, expectFormulaReferenceCanvas, findFormulaReferenceCanvasFillRect, getSelectionCanvasFillRects, findSelectionCanvasFillRect} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current formula tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current formula tests must not load the legacy store.");});
 describe("current workspace formula editing and navigation", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: "en" | "fr";

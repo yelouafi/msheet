@@ -13,7 +13,6 @@ import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {CELL_FONT_FAMILY, CELL_EDITOR_BORDER_WIDTH, CELL_PADDING_X, CELL_PADDING_Y, getCellLineHeightForSize} from "../cell-text-layout";
 import {getOverlayCanvasFillRects, canvasOperations, createMockFontFaceSetController, getCanvasDecorationOperations, mockGridLayout, getGridCanvas, findCanvasFillRect, findLastCanvasFillRectIndex, findLastCanvasTextOperation,
   getCurrentCanvasTextOperations, getSelectionCanvasFillRects, getColumnHeaderCanvas, getRowHeaderCanvas, getCornerHeaderCanvas, getCurrentCanvasFillRectOperations} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current layout tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current layout tests must not load the legacy store.");});
 describe("current workspace layout and text rendering", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

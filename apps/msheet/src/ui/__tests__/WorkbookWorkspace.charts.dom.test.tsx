@@ -9,7 +9,6 @@ import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import type {CellCoord, CellFormat} from "@msheet/core";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getGridCanvas, findLastCanvasFillRectIndex, findLastCanvasTextOperation} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current chart tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current chart tests must not load the legacy store.");});
 describe("current workspace chart and color interactions", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: "en" | "fr";

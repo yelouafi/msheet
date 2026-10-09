@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {buildDateSerial} from "@msheet/core/temporal";

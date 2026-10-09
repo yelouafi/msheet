@@ -46,6 +46,7 @@ it("composes repeated edits on both axes exactly as sequential pointwise project
     expect(readStructuralFormulaBinding(candidates[0], expected.cell, budget())).toBe(expected.formula);
   }
   expect(initial.some(binding => binding.transforms.length === 1)).toBe(true);
+  expect(final).toHaveLength(18);
   expect(final.every(binding => binding.transforms.length >= 3)).toBe(true);
 });
 
@@ -126,6 +127,7 @@ it("inherits only continuous logical coverage across insertion boundaries on eit
         cell.row - donor.cell.row, cell.col - donor.cell.col));
     }
     const external = prepareStructuralFormulaBindings({...input, host: {id: "other", name: "Other"}}, coverage, axis, splice, budget());
+    expect(external.length).toBeGreaterThan(0);
     expect(external.every(binding => binding.transforms.every(step => step.kind === "structural"))).toBe(true);
   }
 });

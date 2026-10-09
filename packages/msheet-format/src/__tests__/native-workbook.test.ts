@@ -1,11 +1,10 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {DEFAULT_WORKSHEET_PRINT_SETTINGS} from "@msheet/core/print-settings";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
 import {RuntimeMsheetFormatAdapter, NativeWorkbookFormatError, RUNTIME_NATIVE_WORKBOOK_VERSION} from "../index";
 import {createRichWorkbook} from "./rich-workbook.fixture";
 
-vi.mock("@msheet/workbook", () => {throw Error("Native format must use the current workbook.");});
 type Runtime = ReturnType<typeof createWorkbookRuntime>;
 const adapter = new RuntimeMsheetFormatAdapter({});
 async function commit(runtime: Runtime, command: WorkbookCommand) {

@@ -57,6 +57,7 @@ it("rejects malformed, non-date, non-axis and protected grouping without mutatio
   const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
   const previous = command("years");
   await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, pivotTables: false}}});
+  expect(grouping().options).toHaveLength(11);
   expect(grouping().options.every(option => !option.command)).toBe(true);
   expect((await session.execute({...previous, expectedRevision: session.snapshot().workbook.revision})).status).toBe("rejected"); session.dispose();
 });

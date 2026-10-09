@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {synchronousPivotComputationExecutor, type PivotComputationExecutor} from "@msheet/pivot";
 import {createWorkbookSession, getWorkbookCellShiftReadModel} from "../runtime";
@@ -10,6 +9,7 @@ it("preserves the original selection and blocks shifts until the editor draft is
   try {
     await s.pasteText("A\tB"); s.goTo("A1:B1"); const before = s.snapshot();
     s.beginEdit(); s.setEditInput("draft"); const editing = s.snapshot();
+    expect(getWorkbookCellShiftReadModel(editing).options).toHaveLength(4);
     expect(getWorkbookCellShiftReadModel(editing).options.every(option => !option.enabled)).toBe(true);
     expect(await s.execute({kind: "session.shiftSelectionCells", axis: "row", operation: "insert"})).toMatchObject({status: "rejected"});
     expect(s.snapshot().workbook).toBe(before.workbook); expect(s.snapshot().editing).toEqual(editing.editing); expect(s.snapshot().history).toEqual(before.history);
@@ -30,9 +30,11 @@ it("keeps the original paste-special draft, range labels and editing availabilit
     const options = {mode: "formula" as const, operation: "add" as const, skipBlanks: true, transpose: true};
     const model = getWorkbookPasteSpecialReadModel(s.snapshot(), options);
     expect(model).toMatchObject({enabled: true, rangeSummary: {source: "A1:A2", target: "D4:E4"}, command: {kind: "session.pasteSpecial", options}});
+    expect(model.operationOptions).toHaveLength(5);
     expect(model.operationOptions.every(option => option.enabled)).toBe(true);
     s.beginEdit(); s.setEditInput("2"); const before = s.snapshot();
     const disabled = getWorkbookPasteSpecialReadModel(before);
+    expect(disabled.pasteTypeOptions).toHaveLength(5);
     expect(disabled.enabled).toBe(false); expect(disabled.pasteTypeOptions.every(option => !option.enabled)).toBe(true);
     expect(await s.execute(model.command)).toMatchObject({status: "rejected"});
     expect(s.snapshot().workbook).toBe(before.workbook); expect(s.snapshot().history).toEqual(before.history); expect(s.snapshot().editing).toEqual(before.editing);

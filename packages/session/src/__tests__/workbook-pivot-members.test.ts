@@ -45,10 +45,12 @@ it("rejects unavailable and forged member targets without changing the workbook"
   for (const invalid of [{...command, memberId: "missing"}, {...command, sheetId: "missing"}, {...command, pivotId: "__proto__"}])
     expect((await session.execute(invalid)).status).toBe("rejected");
   expect(session.snapshot().workbook.document()).toEqual(before);
+  expect(getWorkbookPivotMemberReadModels(session.snapshot(), range)).toHaveLength(2);
   session.beginEdit("draft"); expect(getWorkbookPivotMemberReadModels(session.snapshot(), range).every(item => !item.enabled)).toBe(true);
   expect((await session.execute(command)).status).toBe("rejected"); session.cancelEdit();
   await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
   const protectedBefore = session.snapshot().workbook.document(), protectedControls = getWorkbookPivotMemberReadModels(session.snapshot(), range);
+  expect(protectedControls).toHaveLength(2);
   expect(protectedControls.every(item => !item.enabled)).toBe(true);
   expect((await session.execute(protectedControls[0].command)).status).toBe("rejected");
   expect(session.snapshot().workbook.document()).toEqual(protectedBefore); session.dispose();

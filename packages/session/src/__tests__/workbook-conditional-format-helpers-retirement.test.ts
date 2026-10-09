@@ -1,6 +1,5 @@
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load the legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use the current session");});
 import {createWorkbookSession, createWorkbookConditionalFormatEditor, getWorkbookReferenceHighlightsReadModel} from "../runtime";
 

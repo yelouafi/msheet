@@ -64,6 +64,7 @@ it("uses the active cell for disjoint selections", async () => {
 
 it("allows clearing the entire axis but rejects invalid commands and edits without mutation", async () => {
   const session = createWorkbookSession({rows: 2, cols: 2}, () => {}); session.goTo("A1:B2");
+  expect(getWorkbookStructuralReadModel(session.snapshot()).axes).toHaveLength(2);
   expect(getWorkbookStructuralReadModel(session.snapshot()).axes.every(axis => axis.options[2].enabled)).toBe(true);
   const original = session.snapshot();
   expect((await session.execute(command("row", "delete"))).status).toBe("committed");
@@ -75,6 +76,7 @@ it("allows clearing the entire axis but rejects invalid commands and edits witho
   expect((await session.execute({...command("row", "delete"), operation: "invalid"} as never)).status).toBe("rejected");
   expect(session.snapshot()).toBe(before);
   session.beginEdit(); const editing = session.snapshot();
+  expect(getWorkbookStructuralReadModel(editing).axes).toHaveLength(2);
   expect(getWorkbookStructuralReadModel(editing).axes.every(axis => axis.options.every(option => !option.enabled))).toBe(true);
   expect((await session.execute(command("row", "insertBefore"))).status).toBe("rejected");
   expect(session.snapshot()).toBe(editing); session.dispose();
@@ -85,6 +87,7 @@ it("exposes protected-axis availability and enforces it on execution", async () 
   await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, insertRows: true}}});
   const model = getWorkbookStructuralReadModel(session.snapshot());
   expect(model.axes[0].options.filter(option => option.command.kind === "session.spliceSelection").map(option => option.enabled)).toEqual([true, true, false]);
+  expect(model.axes[1].options).toHaveLength(7);
   expect(model.axes[1].options.every(option => !option.enabled)).toBe(true);
   const before = session.snapshot();
   expect((await session.execute(model.axes[1].options[0].command)).status).toBe("rejected");

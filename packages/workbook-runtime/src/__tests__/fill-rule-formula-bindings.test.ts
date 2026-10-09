@@ -24,6 +24,7 @@ it.each(["down", "up", "left", "right"] as const)("copies resolved historical do
       const expected = copyCellContent({kind: "formula", formula: readStructuralFormulaBinding(original, source, budget())}, source, destination, host.name, budget());
       expect(readStructuralFormulaBinding(output, destination, budget())).toBe(expected.kind === "formula" ? expected.formula : "");
     }
+  expect(bindings).toHaveLength(5);
   expect(bindings.every(binding => binding.transforms.length === 1)).toBe(true);
 });
 it("clips coverage to source lanes and successful target ranges", () => {

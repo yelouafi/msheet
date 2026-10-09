@@ -29,6 +29,7 @@ it("retains independent caller histories through edits on both sheets", () => {
   const report = next.find(owner => owner.callerSheetId === "report")!;
   const point = {row: 12, col: 0}, binding = report.bindings.find(binding => binding.range.start.row <= 12 && binding.range.end.row >= 12)!;
   expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=A17+Report!$B$9");
+  expect(initial.find(owner => owner.callerSheetId === "report")!.bindings).toHaveLength(1);
   expect(initial.find(owner => owner.callerSheetId === "report")!.bindings.every(binding => binding.transforms.length === 1)).toBe(true);
   expect(() => extendStructuralNameBindings([initial[0], initial[0]], sheets.report, "row", new AxisSplice("insert", 20, 5, 1), budget())).toThrow("Duplicate");
 });

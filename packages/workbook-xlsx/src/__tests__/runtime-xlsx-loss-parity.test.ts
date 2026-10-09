@@ -1,7 +1,6 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import oracle from "./fixtures/chart-loss-oracle.json";
 import {decodeBase64} from "../binary-base64";
-vi.mock("@msheet/workbook", () => {throw Error("Runtime chart-loss tests must not load the old engine.");});
 import {createWorkbookRuntime, type ChartDefinition} from "@msheet/workbook-runtime";
 import {readOoxmlArchive} from "@msheet/ooxml";
 import {serializeRuntimeXlsxWorkbook} from "../runtime";

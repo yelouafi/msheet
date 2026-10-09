@@ -1,6 +1,5 @@
 import {expect, it, vi} from "vitest";
 import {buildDateSerial, buildTimeSerial} from "@msheet/core/temporal";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load the legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use the current session");});
 import {createWorkbookSession, createWorkbookDataValidationEditor} from "../runtime";
 

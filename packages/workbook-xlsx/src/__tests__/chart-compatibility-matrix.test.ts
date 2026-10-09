@@ -9,10 +9,9 @@ import {
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import { parseXlsxWorkbook } from "../index";
 
-vi.mock("@msheet/workbook", () => {throw Error("Chart matrix must use current runtime commands.");});
 type Runtime = ReturnType<typeof createWorkbookRuntime>;
 const runtimes: Runtime[] = [];
 function create(options = {}) {const runtime = createWorkbookRuntime(options, error => {throw error;}); runtimes.push(runtime); return runtime;}

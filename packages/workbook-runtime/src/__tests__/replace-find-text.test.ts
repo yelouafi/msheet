@@ -1,6 +1,5 @@
-import { expect, it, vi } from "vitest";
+import { expect, it} from "vitest";
 import oracle from "./fixtures/legacy-replacement-oracle.json";
-vi.mock("@msheet/workbook", () => {throw Error("Current replacement tests must not load the old engine.");});
 import { replaceFindText } from "../replace-find-text";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 const budget = (limits = {}) => createCalculationBudget(resolveCalculationLimits(limits));

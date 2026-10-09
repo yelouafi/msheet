@@ -1,9 +1,8 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {parseRuntimeXlsxWorkbook} from "../runtime";
 import {parseXlsxWorkbook} from "../index";
 import {createInteropImageWorkbook, INTEROP_IMAGE_DATA} from "./fixtures/runtime-interop-image";
-vi.mock("@msheet/workbook", () => {throw Error("Image fixture must use current runtime commands.");});
 it("preserves the external image fixture's exact bytes, metadata and anchor through strict reload", async () => {
   const exported = await createInteropImageWorkbook(), parsed = await parseXlsxWorkbook(exported.bytes);
   expect(exported.warnings).toEqual([]); expect(parsed.warnings).toEqual([]);

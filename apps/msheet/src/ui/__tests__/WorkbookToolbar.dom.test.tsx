@@ -5,7 +5,6 @@ import userEvent from "@testing-library/user-event";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
-vi.mock("@msheet/workbook", () => {throw new Error("Responsive toolbars must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Responsive toolbars must not load the legacy store.");});
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 async function mount() {

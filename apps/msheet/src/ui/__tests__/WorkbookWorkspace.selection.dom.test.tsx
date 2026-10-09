@@ -6,7 +6,6 @@ import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getGridCanvas, getSelectionCanvasFillRects, ROW_HEADER_WIDTH, COL_HEADER_HEIGHT} from "./grid-canvas-dom-test-harness";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
-vi.mock("@msheet/workbook", () => {throw Error("Current selection tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current selection tests must not load the legacy store.");});
 describe("current workspace pointer selection", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

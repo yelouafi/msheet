@@ -1,9 +1,8 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {parseRuntimeXlsxWorkbook} from "../runtime";
 import {parseXlsxWorkbook} from "../index";
 import {createInteropChartWorkbook} from "./fixtures/runtime-interop-charts";
-vi.mock("@msheet/workbook", () => {throw Error("Chart fixture must use current runtime commands.");});
 it("exports all eight external chart families and strictly reloads their combinations and styling", async () => {
   const exported = await createInteropChartWorkbook();
   expect(exported.warnings).toEqual([

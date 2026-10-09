@@ -15,6 +15,7 @@ it("checks explicitly and shares current selection results without changing work
       expect(session.requestCellShiftAvailability()).toBe(first);
       expect(getWorkbookCellShiftReadModel(session.snapshot()).status).toBe("checking");
       await first;
+      expect(getWorkbookCellShiftReadModel(session.snapshot()).options).toHaveLength(4);
       expect(getWorkbookCellShiftReadModel(session.snapshot()).options.every(option => option.enabled)).toBe(true);
       expect(session.requestCellShiftAvailability()).toBe(first);
       expect(published).toHaveBeenCalledTimes(2);

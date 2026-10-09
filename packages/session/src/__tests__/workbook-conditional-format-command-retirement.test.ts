@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load the legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, createWorkbookConditionalFormatEditor, type ConditionalFormatRuleCommand} from "../runtime";
 it("dismisses the submitted copy outline for conditional-format commands while retaining paste data", async () => {

@@ -3,11 +3,10 @@ import type {CellCommentThread, CellRange} from "@msheet/core/types";
 import {DEFAULT_WORKSHEET_PRINT_SETTINGS} from "@msheet/core/print-settings";
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {parseXlsxWorkbook} from "../index";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
 import type {XlsxBridgeDocument} from "../xlsx-bridge-document";
-vi.mock("@msheet/workbook", () => {throw Error("XLSX deletion tests must use current runtime commands.");});
 
 type DeleteShift = "up" | "left";
 

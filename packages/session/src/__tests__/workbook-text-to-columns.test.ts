@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Text to Columns must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Text to Columns must use the current session");});
 import {createWorkbookSession} from "../workbook-session";
 import {getWorkbookTextToColumnsReadModel as read, getWorkbookTextToColumnsAvailability, prepareWorkbookTextToColumns, type WorkbookTextToColumnsCommand} from "../workbook-text-to-columns";

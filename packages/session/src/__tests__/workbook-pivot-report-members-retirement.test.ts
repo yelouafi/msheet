@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, createWorkbookPivotInsertion, getWorkbookPivotEditorReadModel, getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu} from "../runtime";
 const sourceReads = vi.hoisted(() => vi.fn());
@@ -58,6 +57,7 @@ it("retains original report filter members, totals, immutable targets and exact 
     expect(result().includedRecordCount).toBe(0); expect(read().someSelected).toBe(false);
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(cleared.workbook.document());
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(none.workbook.document());
+    expect(initial.members).toHaveLength(2);
     expect(initial.members.every(member => member.selected)).toBe(true);
   } finally {s.dispose();}
 });

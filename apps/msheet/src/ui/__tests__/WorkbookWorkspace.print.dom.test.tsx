@@ -5,7 +5,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {createWorkbookSession, createWorkbookPrintSettingsCommand, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
-vi.mock("@msheet/workbook", () => {throw Error("Print menus must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Print menus must not load the legacy store.");});
 
 describe("current workspace print menus", () => {

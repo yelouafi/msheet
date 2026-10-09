@@ -47,6 +47,7 @@ it("rejects incompatible, empty, stale-owner and protected changes without publi
   expect(session.snapshot().workbook.document()).toEqual(before);
   await session.execute({kind: "slicer.setSelection", objectId: "object-1", values: [{kind: "number", value: 3}]});
   await session.execute({kind: "sheet.protect", sheetId: "sheet-2", definition: {permissions: {...defaults, pivotTables: false}}});
+  expect(model(session).connections).toHaveLength(2);
   expect(model(session).connections.every(connection => connection.command === null)).toBe(true);
   expect(model(session).deleteCommand).toBeNull(); expect(model(session).target).not.toBeNull();
   expect(await session.execute({...model(session).target!, edit: {kind: "connections", pivotIds: ["pivot-1"]}})).toMatchObject({status: "rejected", code: "worksheetProtected"});

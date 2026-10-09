@@ -34,11 +34,13 @@ it("retains explicit chart ownership during reference navigation and disables pr
   expect(getWorkbookChartEditorReadModel(session.snapshot())).toBeNull();
   expect(getWorkbookChartEditorReadModel(session.snapshot(), objectId)).toMatchObject({sheetId, enabled: true});
   session.beginEdit("draft");
+  expect(getWorkbookChartEditorReadModel(session.snapshot(), objectId)!.chartTypes).toHaveLength(8);
   expect(getWorkbookChartEditorReadModel(session.snapshot(), objectId)!.chartTypes.every(choice => choice.command === null)).toBe(true);
   session.cancelEdit();
   await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, editObjects: false}}});
   const protectedModel = getWorkbookChartEditorReadModel(session.snapshot(), objectId)!;
   expect(protectedModel).toMatchObject({enabled: false, source: {enabled: false}, series: {enabled: false}, sources: {enabled: false}});
+  expect(protectedModel.chartTypes).toHaveLength(8);
   expect(protectedModel.chartTypes.every(choice => choice.command === null)).toBe(true);
   expect(getWorkbookChartEditorReadModel(session.snapshot(), "missing")).toBeNull(); session.dispose();
 });

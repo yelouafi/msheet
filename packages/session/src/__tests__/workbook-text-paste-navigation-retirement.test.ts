@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
 it.each([false, true])("keeps a scheduled paste bound to its original sheet after navigation, with explicit cancellation: %s", async cancel => {

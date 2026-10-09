@@ -1,7 +1,6 @@
 import {expect, it, vi} from "vitest";
 import {getCellBorderStyle} from "@msheet/core/borders";
 import type {CellCommentThread} from "@msheet/core/types";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookAutofillReadModel, loadWorkbookSession} from "../runtime";
 const THREAD: CellCommentThread = {

@@ -1,7 +1,6 @@
 import {afterEach, expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACK as logical} from "@msheet/formula-pack-logical";
 import {normalizeBounds} from "@msheet/core/bounds";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookAutofillReadModel, loadWorkbookSession, type WorkbookSession} from "../runtime";
 const sheetId="sheet-1", sessions:WorkbookSession[]=[];

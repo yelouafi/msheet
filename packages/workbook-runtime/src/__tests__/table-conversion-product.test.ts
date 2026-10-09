@@ -33,6 +33,7 @@ it("preserves formulas, filtered rows, table presentation and chart data in one 
     expect(after.cell("sheet-1", {row: 0, col: 0})?.format).toMatchObject({bold: true});
     expect(Object.keys(document.sheets["sheet-1"].borderEdges).length).toBeGreaterThan(0);
     const convertedChart = after.chartData("object-1")!;
+    expect(convertedChart.series).toHaveLength(2);
     expect(convertedChart.series.every(series => series.sourceIndex === undefined)).toBe(true);
     expect(convertedChart).toEqual({...chart, series: chart!.series.map(({sourceIndex: _index, ...series}) => series)});
     const loaded = loadWorkbookRuntime(document, options, () => {});

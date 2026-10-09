@@ -3,7 +3,6 @@ import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession, type WorkbookCreateTableResult, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookCreateTableDialog} from "../WorkbookCreateTableControls";
-vi.mock("@msheet/workbook", () => {throw Error("Create Table must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Create Table must not load the legacy store.");});
 const sessions: WorkbookSession[] = [], onError = vi.fn();
 const createSession = () => {const session = createWorkbookSession({rows: 10, cols: 10}, onError); sessions.push(session); return session;};

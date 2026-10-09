@@ -23,6 +23,7 @@ it("returns dense immutable row-major formatting including blank cells and volat
   expect(Object.isFrozen(entries[0])).toBe(true);
   await commit(runtime, {kind: "conditionalFormat.remove", sheetId, ruleIds: ["rule-1"]});
   expect(snapshot.formats(sheetId, range)).toEqual(entries);
+  expect(runtime.snapshot().formats(sheetId, range)).toHaveLength(9);
   expect(runtime.snapshot().formats(sheetId, range).every(entry => entry.format === undefined)).toBe(true);
 });
 

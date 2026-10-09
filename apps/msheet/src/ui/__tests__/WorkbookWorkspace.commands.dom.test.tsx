@@ -11,7 +11,6 @@ import type {CellCoord} from "@msheet/core";
 import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current command tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current command tests must not load the legacy store.");});
 describe("current workspace command entry points", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
@@ -797,6 +796,7 @@ describe("current workspace command entry points", () => {
     for (const mode of ["insert", "delete"] as const) {
       const model = getWorkbookCellShiftDialogReadModel(before, mode);
       expect(model.enabled).toBe(false);
+      expect(model.options).toHaveLength(4);
       expect(model.options.every(option => !option.enabled)).toBe(true);
     }
 

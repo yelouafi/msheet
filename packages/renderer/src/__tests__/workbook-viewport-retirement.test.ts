@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Viewport contracts must use the current renderer");});
 vi.mock("@msheet/session", () => {throw Error("Viewport contracts must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridViewport} from "../workbook-grid-viewport";

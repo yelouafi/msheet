@@ -14,6 +14,7 @@ it("skips formula rebuilding for a formula-free prepared batch", async () => {
   try {
     const source = importWorkbookRangeDocument(textRange(["North", "South"]));
     expect((await runtime.execute({kind: "range.paste", source, targetSheetId: sheetId, targetStart: {row: 0, col: 0}})).status).toBe("committed");
+    expect(plan.mock.calls).toHaveLength(1);
     expect(plan.mock.calls.some(([options]) => options.full)).toBe(false);
     expect(parse).not.toHaveBeenCalled();
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.input).toBe("South");

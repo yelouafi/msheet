@@ -1,6 +1,5 @@
 import {expect,it,vi} from "vitest";
 import type {CellFormat} from "@msheet/core/types";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession,createWorkbookDataValidationEditor} from "../runtime";
 const sheetId="sheet-1",origin={row:0,col:0};

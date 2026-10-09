@@ -62,6 +62,7 @@ it("owns criterion arrays and disables range headers while editing", async () =>
   expect((await pending).status).toBe("committed");
   expect(session.snapshot().workbook.sheet(sheetId).filters?.f.criteria[0]).toEqual({type: "oneOf", values: ["a"]});
   session.beginEdit("draft");
+  expect(getWorkbookRangeFilterHeadersReadModel(session.snapshot())).toHaveLength(2);
   expect(getWorkbookRangeFilterHeadersReadModel(session.snapshot()).every(header => !header.enabled)).toBe(true);
   session.dispose();
 });

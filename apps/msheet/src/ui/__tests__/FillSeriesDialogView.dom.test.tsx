@@ -14,6 +14,7 @@ it("keeps Tab and Shift+Tab inside the modal controls", async () => {
   await user.tab(); expect(document.activeElement).toBe(first);
   view.getByRole("button", {name: "Outside"}).focus(); await user.tab(); expect(document.activeElement).toBe(first);
 });
+// lint-tests-disable spy-only: onClose being invoked exactly once is the contract
 it("does not close twice when a submitted fill finishes after Escape", async () => {
   let finish!: (handled: boolean) => void;
   const pending = new Promise<boolean>(resolve => {finish = resolve;});
@@ -26,6 +27,7 @@ it("does not close twice when a submitted fill finishes after Escape", async () 
   expect(onClose).toHaveBeenCalledTimes(1);
   fireEvent.submit(view.getByRole("dialog")); expect(onSubmit).toHaveBeenCalledTimes(1);
 });
+// lint-tests-disable spy-only: onClose must not be called after the host unmounts the dialog
 it("does not invoke a stale close handler after the host unmounts a pending dialog", async () => {
   let finish!: (handled: boolean) => void;
   const pending = new Promise<boolean>(resolve => {finish = resolve;});

@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, loadWorkbookSession, createWorkbookConditionalFormatCommand, type WorkbookSession} from "../runtime";
 const sessions: WorkbookSession[] = [];

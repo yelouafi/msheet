@@ -1,7 +1,6 @@
 import fixture0 from "./fixtures/import-table-overrides.json";
 import {decodeBase64} from "../binary-base64";
-import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Runtime XLSX table imports must not load the old engine.");});
+import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeWorkbookXlsxAdapter} from "../runtime";

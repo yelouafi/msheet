@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Find retirement contracts must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Find retirement contracts must use the current session");});
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookSession, type WorkbookSession} from "../runtime";

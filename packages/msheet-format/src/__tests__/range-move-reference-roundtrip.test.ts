@@ -1,7 +1,6 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 type MoveScope = "same-sheet" | "cross-sheet";
 
 const MOVE_SCOPES = ["same-sheet", "cross-sheet"] as const;

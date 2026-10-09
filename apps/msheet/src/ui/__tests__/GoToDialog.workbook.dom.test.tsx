@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createWorkbookSession, executeWorkbookGoToCommand, getWorkbookGoToReadModel } from "@msheet/session/runtime";
 import {GoToDialogContent} from "../GoToDialogView";
 import {WorkbookGoToDialog} from "../WorkbookGoToDialog";
-vi.mock("@msheet/workbook", () => {throw Error("Go To must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Go To must not load the legacy store.");});
 
 afterEach(cleanup);

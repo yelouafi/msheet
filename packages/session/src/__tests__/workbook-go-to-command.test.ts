@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Go To commands must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Go To commands must use the current session");});
 import {getWorkbookGoToReadModel} from "../workbook-go-to-read-model";
 import { createWorkbookSession } from "../workbook-session";

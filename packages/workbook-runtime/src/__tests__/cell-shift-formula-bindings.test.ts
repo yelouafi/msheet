@@ -95,6 +95,7 @@ it("replays successive local shifts, whole-axis edits, sheet rename and copy in 
   for (const [index, binding] of reloaded.entries())
     expect(readStructuralFormulaBinding(binding, binding.range.start, budget()))
       .toBe(readStructuralFormulaBinding(final[index], binding.range.start, budget()).replaceAll("Data!", "Copy!"));
+  expect(initial).toHaveLength(7);
   expect(initial.every(binding => binding.transforms.length <= 2)).toBe(true);
 });
 

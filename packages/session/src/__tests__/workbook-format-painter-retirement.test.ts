@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Painter contracts must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Painter contracts must use the current session");});
 import {getCellBorderStyle} from "@msheet/core/borders";
 import {createWorkbookSession, loadWorkbookSession} from "../runtime";

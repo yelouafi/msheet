@@ -69,6 +69,7 @@ it("rejects copied, stale, editing, and malformed insertion requests without con
     expect(session.snapshot().clipboard).toBe(cut);
     const menu = await session.prepareContextMenu(id, {kind: "cell", row: 4, col: 4});
     if (menu.status !== "ready") throw Error("Expected menu");
+    expect(menu.readModel.sections.find(section => section.id === "insertCut")!.items).toHaveLength(2);
     expect(menu.readModel.sections.find(section => section.id === "insertCut")!.items.every(item => !item.enabled)).toBe(true);
   } finally {session.dispose();}
 });

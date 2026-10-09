@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Go To Special must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Go To Special must use the current session");});
 import {createWorkbookSession, type WorkbookSession} from "../runtime";
 import {executeWorkbookGoToCommand} from "../workbook-go-to-command";

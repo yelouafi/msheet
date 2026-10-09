@@ -1,6 +1,5 @@
 import {expect, it, vi} from "vitest";
 import {buildDateSerial} from "@msheet/core/temporal";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookSlicerInsertionReadModel, getWorkbookTimelineReadModel} from "../runtime";
 
@@ -39,6 +38,7 @@ it("retains the original timeline buckets, contiguous selection, totals and full
     expect(await session.execute(read().levelOptions.find(option => option.level === "year")!.command!)).toMatchObject({status: "committed"});
     snapshots.push(session.snapshot()); expect(read().level).toBe("year"); expect(total()).toEqual({kind: "number", value: 70});
     expect(session.snapshot().history.undoDepth).toBe(4);
+    expect(captured.buckets).toHaveLength(4);
     expect(captured.buckets.every(bucket => bucket.selected)).toBe(true);
     for (let index = snapshots.length - 2; index >= 0; index--) {
       await session.undo(); expect(session.snapshot().workbook.document()).toEqual(snapshots[index].workbook.document());

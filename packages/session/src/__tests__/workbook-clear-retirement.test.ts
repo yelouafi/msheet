@@ -1,6 +1,5 @@
 import {expect,it,vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession,createWorkbookDataValidationEditor,getWorkbookToolbarClearReadModel} from "../runtime";
 const sheetId="sheet-1";
@@ -56,7 +55,7 @@ it("clears content through toolbar descriptors and disables all clear modes duri
   expect(await s.execute(read.options[0].command)).toMatchObject({status:"committed"});expect(s.snapshot().clipboardOverlayVisible).toBe(false);
   expect(s.snapshot().workbook.cell(sheetId,{row:0,col:0})?.input??"").toBe("");expect(s.snapshot().workbook.cell(sheetId,{row:0,col:0})?.format?.bold).toBe(true);
   expect(await s.execute({kind:"session.clearSelection",mode:"invalid"} as never)).toMatchObject({status:"rejected"});
-  s.beginEdit();const editing=s.snapshot();expect(getWorkbookToolbarClearReadModel(editing).options.every(o=>!o.enabled)).toBe(true);
+  s.beginEdit();const editing=s.snapshot();expect(getWorkbookToolbarClearReadModel(editing).options).toHaveLength(3);expect(getWorkbookToolbarClearReadModel(editing).options.every(o=>!o.enabled)).toBe(true);
   expect(await s.clearSelection("all")).toMatchObject({status:"unchanged"});expect(s.snapshot()).toBe(editing);
  }finally{s.dispose();}
 });

@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession} from "../runtime";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
@@ -46,6 +45,8 @@ it.each(restrictions.flatMap(restriction => (["row", "column"] as const).map(axi
         expect(after.workbook).toBe(before.workbook); expect(after.history).toEqual(before.history);
         expect(after.selection).toEqual(before.selection); expect(after.clipboard).toBe(before.clipboard);
         expect(after.clipboardOverlayVisible).toBe(before.clipboardOverlayVisible);
+        expect(listener.mock.calls).toEqual([]);
+        // lint-tests-disable vacuous-every: a rejected command publishes nothing; emptiness is pinned by toEqual([]) above, the snapshot check guards any future publication
         expect(listener.mock.calls.every(([snapshot]) => snapshot.workbook === before.workbook)).toBe(true);
       } finally {unsubscribe();}
     } finally {session.dispose();}

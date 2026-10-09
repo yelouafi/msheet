@@ -13,7 +13,6 @@ import {activeStoredWorkbook, seedLibrary} from "../../__tests__/workbook-librar
 import {mountWorkbookWorkspace} from "../../mount-workbook-workspace";
 import type {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current file tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current file tests must not load the legacy store.");});
 
 describe("current workspace files and hyperlinks", () => {

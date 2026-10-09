@@ -1,10 +1,9 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {getCellBorderStyle} from "@msheet/core/borders";
 import {parseRuntimeXlsxWorkbook} from "../runtime";
 import {parseXlsxWorkbook} from "../index";
 import {createInteropCoreWorkbook, INTEROP_CORE_OPTIONS, INTEROP_CORE_RULES} from "./fixtures/runtime-interop-core";
-vi.mock("@msheet/workbook", () => {throw Error("Core interoperability fixture must use the current runtime.");});
 it("preserves the external core fixture's formulas, table, filters, outlines and formatting", async () => {
   const exported = await createInteropCoreWorkbook();
   expect(exported.warnings.map(warning => warning.code)).toEqual(["dimensions-approximated"]);

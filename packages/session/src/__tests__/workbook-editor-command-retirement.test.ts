@@ -1,5 +1,4 @@
 import {expect,it,vi} from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession,getWorkbookCommandCatalogReadModel} from "../runtime";
 it("commits typed text to the active cell with exact history",async()=>{

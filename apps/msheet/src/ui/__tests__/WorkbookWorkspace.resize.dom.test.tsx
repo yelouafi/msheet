@@ -6,7 +6,6 @@ import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current selection tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current selection tests must not load the legacy store.");});
 describe("current workspace header resizing", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

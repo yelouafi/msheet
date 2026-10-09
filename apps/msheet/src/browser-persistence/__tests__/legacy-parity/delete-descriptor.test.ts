@@ -1,5 +1,4 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 import {loadWorkbookSession, type WorkbookSessionCommand} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";

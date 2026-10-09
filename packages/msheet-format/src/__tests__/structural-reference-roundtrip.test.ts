@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it} from "vitest";
 import type { ChartRangeReference, ChartSheetObjectSpec } from "@msheet/core/types";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 
 const STRUCTURAL_SEEDS = [0x1a2b3c4d, 0x8badf00d] as const;
 

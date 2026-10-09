@@ -8,7 +8,6 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import type {CellCoord} from "@msheet/core";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current navigation tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current navigation tests must not load the legacy store.");});
 describe("current workspace Go To, Find and Replace", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

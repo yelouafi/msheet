@@ -212,6 +212,7 @@ it("moves scope ownership and deletes it atomically with exact history", async (
   if (moved.status !== "committed") throw new Error("Expected move");
   const state = coordinator.read().state;
   expect(state.document.sheets["sheet-2"].conditionalFormats).toEqual([]);
+  expect(state.document.sheets["sheet-1"].conditionalFormats![0].ranges).toHaveLength(1);
   expect(state.document.sheets["sheet-1"].conditionalFormats![0].ranges.every(range => range.start.row >= 5 && range.start.col >= 4)).toBe(true);
   expect(publications).toBe(1);
   await coordinator.restore(moved.commit.history, "undo"); expect(coordinator.read().state).toBe(before);

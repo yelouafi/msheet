@@ -37,6 +37,7 @@ it("reports thrown and rejected clear commands and permits retry", async () => {
   fireEvent.click(view.getByRole("button", {name: "Clear validation"}));
   await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
 });
+// lint-tests-disable spy-only: close/focus callbacks firing exactly once (or not at all after unmount) is the contract
 it("ignores command settlement after escape or unmount", async () => {
   for (const close of ["escape", "unmount"]) {
     const props = makeProps(); let resolve!: (result: {ok: true; changed: boolean}) => void;

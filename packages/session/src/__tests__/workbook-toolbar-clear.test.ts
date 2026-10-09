@@ -20,6 +20,7 @@ it("exposes all clear modes and captures selection before queued work executes",
   expect((await session.execute(model.options[2].command)).status).toBe("committed");
   expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 0})).toBeUndefined();
   session.beginEdit("draft");
+  expect(getWorkbookToolbarClearReadModel(session.snapshot()).options).toHaveLength(3);
   expect(getWorkbookToolbarClearReadModel(session.snapshot()).options.every(option => !option.enabled)).toBe(true);
   const editing = session.snapshot();
   expect((await session.execute(model.primary.command)).status).toBe("unchanged");

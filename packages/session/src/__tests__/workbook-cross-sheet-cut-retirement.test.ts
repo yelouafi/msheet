@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, type WorkbookSession} from "../runtime";
 const source = "sheet-1", target = "sheet-2", origin = {row: 0, col: 0}, destination = {row: 2, col: 2};
@@ -39,6 +38,7 @@ it("rejects an invalid rich cut without publishing source or target changes", as
     const before = s.snapshot(), publications: unknown[] = [];
     const unsubscribe = s.subscribe(snapshot => publications.push(snapshot.workbook));
     try {expect(await s.pasteClipboard()).toMatchObject({status: "rejected", code: "dataValidation"});} finally {unsubscribe();}
+    expect(publications).toHaveLength(1);
     expect(publications.every(workbook => workbook === before.workbook)).toBe(true);
     expect(s.snapshot().workbook).toBe(before.workbook); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(s.snapshot().history).toEqual(before.history); expect(s.snapshot().selection).toEqual(before.selection);

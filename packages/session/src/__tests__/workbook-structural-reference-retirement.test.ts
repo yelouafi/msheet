@@ -2,7 +2,6 @@ import {afterEach, expect, it, vi} from "vitest";
 import {ErrorType} from "@msheet/core/errors";
 import type {CellCoord, CellRange} from "@msheet/core/types";
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, loadWorkbookSession, type WorkbookSession} from "../runtime";
 const sessions: WorkbookSession[] = [];

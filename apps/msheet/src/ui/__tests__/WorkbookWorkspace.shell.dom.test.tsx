@@ -10,7 +10,6 @@ import {DEFAULT_WORKSHEET_PRINT_SETTINGS, type CellCoord, type CellFormat} from 
 import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getSelectionCanvasFillRects, getGridCanvas, getCurrentCanvasTextOperations, createCanvasOperationView, findLastCanvasTextOperation} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current shell tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current shell tests must not load the legacy store.");});
 describe("current workspace shell and status summaries", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

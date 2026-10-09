@@ -6,7 +6,6 @@ import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runti
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current sheet tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current sheet tests must not load the legacy store.");});
 describe("current workspace worksheet tabs", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

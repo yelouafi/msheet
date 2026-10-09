@@ -28,6 +28,7 @@ it("keeps the dialog open when deletion is rejected and Cancel makes no mutation
   fireEvent.click(within(view.getByRole("dialog")).getByRole("button", {name: "Cancel"})); expect(onClose).toHaveBeenCalledOnce();
   expect(session.snapshot().history.undoDepth).toBe(0); view.unmount(); session.dispose();
 });
+// lint-tests-disable spy-only: onClose being invoked exactly once is the contract
 it("suppresses a second close after Escape during a pending deletion", async () => {
   const session = createWorkbookSession({}, () => {});
   await session.createSheet("Budget");

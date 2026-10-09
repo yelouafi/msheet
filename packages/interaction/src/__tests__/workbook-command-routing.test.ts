@@ -1,5 +1,4 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Command routing must not load the legacy workbook");});
 vi.mock("@msheet/session", () => {throw Error("Command routing must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "../index";

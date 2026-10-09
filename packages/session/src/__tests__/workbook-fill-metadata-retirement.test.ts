@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Fill must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Fill must use current session");});
 import {createWorkbookSession} from "../runtime";
 import {getCellBorderStyle} from "@msheet/core/borders";

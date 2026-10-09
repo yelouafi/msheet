@@ -9,7 +9,6 @@ import type {CellCoord} from "@msheet/core";
 import {getCellBorderStyle, type BorderPreset} from "@msheet/core/borders";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getBorderCanvasFillRects, findBorderCanvasFillRect} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current border tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current border tests must not load the legacy store.");});
 describe("current workspace borders", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Current public renderer must not load the retired workbook engine");});
 vi.mock("@msheet/session", () => {throw Error("Current public renderer must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import * as renderer from "../index";

@@ -85,6 +85,7 @@ it("does not change history for no-op show or rejected editing and protection", 
   session.cancelEdit();
   await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
   const protectedSnapshot = session.snapshot();
+  expect(getWorkbookStructuralReadModel(protectedSnapshot).axes).toHaveLength(2);
   expect(getWorkbookStructuralReadModel(protectedSnapshot).axes.every(axis => axis.options.filter(option => option.operation === "hide" || option.operation === "show").every(option => !option.enabled))).toBe(true);
   expect((await session.execute(command("row", "hide"))).status).toBe("rejected"); expect(session.snapshot()).toBe(protectedSnapshot); session.dispose();
 });

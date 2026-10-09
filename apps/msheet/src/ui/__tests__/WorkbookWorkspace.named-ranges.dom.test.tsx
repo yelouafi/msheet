@@ -9,7 +9,6 @@ import type {CellCoord} from "@msheet/core";
 import {getNamedRangeStorageKey} from "@msheet/core/named-ranges";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current name tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current name tests must not load the legacy store.");});
 describe("current workspace named range manager", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: "en" | "fr";

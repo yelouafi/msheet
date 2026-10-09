@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 const planning = vi.hoisted(() => ({mode: "normal" as "normal" | "unavailable" | "throws", calls: vi.fn()}));
 vi.mock("@msheet/workbook-runtime", async importOriginal => {
@@ -26,19 +25,23 @@ it.each(["unavailable", "throws"] as const)("disables original deletion choices 
       await session.requestCellShiftAvailability();
       const model = getWorkbookCellShiftReadModel(session.snapshot());
       expect(model.status).toBe("ready");
+      expect(model.options.filter(option => option.operation === "delete")).toHaveLength(2);
       expect(model.options.filter(option => option.operation === "delete").every(option => !option.enabled)).toBe(true);
       expect(model.retryable).toBe(mode === "throws");
       expect(session.snapshot().workbook).toBe(before.workbook);
       expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
       expect(session.snapshot().history).toEqual(before.history);
       expect(session.snapshot().selection).toEqual(before.selection);
+      expect(publications.mock.calls).toHaveLength(2);
       expect(publications.mock.calls.every(([snapshot]) => snapshot.workbook === before.workbook)).toBe(true);
       expect(planning.calls).toHaveBeenCalledTimes(4);
       if (mode === "throws") {
+        expect(model.options).toHaveLength(4);
         expect(model.options.every(option => option.reason?.code === "cellShiftPlanningFailed" && option.reason.message === "planning failed")).toBe(true);
         expect(report).not.toHaveBeenCalled();
         planning.mode = "normal";
         await session.requestCellShiftAvailability();
+        expect(getWorkbookCellShiftReadModel(session.snapshot()).options).toHaveLength(4);
         expect(getWorkbookCellShiftReadModel(session.snapshot()).options.every(option => option.enabled)).toBe(true);
         expect(session.snapshot().workbook).toBe(before.workbook);
       } else expect(report).not.toHaveBeenCalled();

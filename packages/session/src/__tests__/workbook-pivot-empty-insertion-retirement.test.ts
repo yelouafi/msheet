@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, createWorkbookPivotInsertion, getWorkbookActivePivotReport, getWorkbookPivotEditorReadModel, getWorkbookCellReadModel, getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotReportFilterHeaders} from "../runtime";
 
@@ -30,6 +29,7 @@ it("creates the original empty range-backed report with unassigned fields and ed
       areas: [{area: "filters", items: []}, {area: "columns", items: []}, {area: "rows", items: []}, {area: "values", items: []}],
       presentation: {grandTotals: {mode: "rowsAndColumns", options: [{mode: "rowsAndColumns"}, {mode: "rowsOnly"}, {mode: "columnsOnly"}, {mode: "off"}]}},
     });
+    expect(editor.fields).toHaveLength(3);
     expect(editor.fields.every(field => field.addCommands.some(option => option.command !== null))).toBe(true);
     const range = {start: {row: 0, col: 0}, end: {row: 0, col: 0}};
     expect(report.range).toEqual(range);

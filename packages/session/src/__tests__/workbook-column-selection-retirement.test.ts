@@ -1,6 +1,5 @@
 import {expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, type WorkbookSession, type WorkbookSessionCommand} from "../runtime";
 const sheetId="sheet-1";

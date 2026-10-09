@@ -1,9 +1,8 @@
 import { createChartPointRenderViewModel } from "@msheet/charts";
 import type { ChartRangeReference } from "@msheet/core/types";
 import {createWorkbookSession, type WorkbookSession} from "../runtime";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it} from "vitest";
 
-vi.mock("@msheet/workbook", () => {throw new Error("Seeded charts must use the current workbook.");});
 
 const CASE_SEEDS = [
   0x1020_3040,

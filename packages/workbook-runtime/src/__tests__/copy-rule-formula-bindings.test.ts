@@ -21,7 +21,9 @@ it("copies clipped historical programs and translates each resolved instance exa
     expect(reader.resolve({sheetId: host.id, ruleId: "copy", formula, cell})).toBe(expected.kind === "formula" ? expected.formula : "");
   }
   expect(copied[0].formula).toBe(formula);
+  expect(copied[0].bindings).toHaveLength(4);
   expect(copied[0].bindings.every(binding => binding.basis.anchor.row === 0)).toBe(true);
+  expect(bindings).toHaveLength(5);
   expect(bindings.every(binding => binding.transforms.length === 1)).toBe(true);
 });
 it("keeps empty slots explicit and does not enumerate huge binding coverage", () => {

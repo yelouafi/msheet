@@ -19,6 +19,7 @@ it("steps font sizes in queue order over merged selections and clamps at both li
     await session.execute({kind: "session.stepFontSize", delta}); expect(session.snapshot().workbook.document()).toEqual(atLimit);
   }
   await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, formatCells: false}}});
+  expect(getWorkbookToolbarFormattingReadModel(session.snapshot()).fontSizeSteps).toHaveLength(2);
   expect(getWorkbookToolbarFormattingReadModel(session.snapshot()).fontSizeSteps.every(item => !item.enabled)).toBe(true);
   expect((await session.execute({kind: "session.stepFontSize", delta: -1})).status).toBe("rejected"); session.dispose();
 });
@@ -63,6 +64,7 @@ it("exposes alignment and wrapping commands and follows protection from the capt
   expect(formatted.wrapStyles[1].active).toBe(true);
   expect(before.currentWrapStyle).toBe("overflow");
   expect((await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}}})).status).toBe("committed");
+  expect(getWorkbookToolbarFormattingReadModel(session.snapshot()).textStyles).toHaveLength(4);
   expect(getWorkbookToolbarFormattingReadModel(session.snapshot()).textStyles.every(option => !option.enabled)).toBe(true);
   expect(formatted.enabled).toBe(true);
   expect(await session.execute(formatted.textStyles[0].command)).toMatchObject({status: "rejected", code: "worksheetProtected"});

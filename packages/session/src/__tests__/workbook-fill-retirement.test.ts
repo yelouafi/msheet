@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Fill contracts must not load the legacy workbook engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Fill contracts must use the current session");});
 import {getCellBorderStyle} from "@msheet/core/borders";
 import {createWorkbookSession, type WorkbookSession} from "../runtime";
@@ -45,6 +44,7 @@ it("disables fills for a one-cell, actively edited or merged selection", async (
   const session = setup(); expect(getWorkbookToolbarFillReadModel(session.snapshot()).enabled).toBe(false);
   const single = session.snapshot(); expect((await fill(session)).status).toBe("unchanged"); expect(session.snapshot()).toBe(single);
   select(session, range(0, 2)); session.beginEdit("draft");
+  expect(getWorkbookToolbarFillReadModel(session.snapshot()).directions).toHaveLength(4);
   expect(getWorkbookToolbarFillReadModel(session.snapshot()).directions.every(option => !option.enabled)).toBe(true);
   const before = session.snapshot(); expect((await fill(session)).status).toBe("rejected"); expect(session.snapshot()).toBe(before); session.cancelEdit();
   expect((await session.execute({kind: "cells.merge", sheetId, range: range(1, 2), mode: "all", coveredContent: "reject"})).status).toBe("committed");

@@ -8,12 +8,11 @@ import {
   readOoxmlArchive,
   writeOoxmlArchive,
 } from "@msheet/ooxml";
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import {
   parseXlsxWorkbook,
 } from "../index";
 import { XlsxWorkbookFormatError } from "@msheet/xlsx";
-vi.mock("@msheet/workbook", () => {throw Error("Public workbook tests must not load the old engine.");});
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const runtimes: ReturnType<typeof createWorkbookRuntime>[] = [];
 function create() {const runtime = createWorkbookRuntime(options, error => {throw error;}); runtimes.push(runtime); return runtime;}

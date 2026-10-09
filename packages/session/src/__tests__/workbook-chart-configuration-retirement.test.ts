@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import type {ChartSeriesSpec} from "@msheet/workbook-runtime";
 import {createWorkbookSession, createWorkbookChartEditor} from "../runtime";

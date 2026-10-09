@@ -48,9 +48,11 @@ it("exposes header visibility, filter state and protection/editing availability 
   const {session, sheetId, headers} = await setup(), a = headers[0];
   expect(a.enabled).toBe(true);
   session.beginEdit("draft");
+  expect(getWorkbookTableFilterHeadersReadModel(session.snapshot())).toHaveLength(2);
   expect(getWorkbookTableFilterHeadersReadModel(session.snapshot()).every(header => !header.enabled)).toBe(true);
   session.cancelEdit();
   await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  expect(getWorkbookTableFilterHeadersReadModel(session.snapshot())).toHaveLength(2);
   expect(getWorkbookTableFilterHeadersReadModel(session.snapshot()).every(header => !header.enabled)).toBe(true);
   expect((await session.execute({...a.clearCommand, criterion: {type: "blank"}})).status).toBe("rejected");
   await session.undo();

@@ -50,6 +50,7 @@ it("enables paste variants from captured clipboard data and rechecks authority a
   await session.pasteText("=1+2");
   session.copySelection();
   const captured = variants();
+  expect(captured).toHaveLength(5);
   expect(captured.every(item => item.enabled)).toBe(true);
   session.selectCell("sheet-1", {row: 2, col: 2});
   expect((await session.execute(captured[0].command!)).status).toBe("committed");
@@ -60,6 +61,7 @@ it("enables paste variants from captured clipboard data and rechecks authority a
   expect(variants().every(item => !item.enabled)).toBe(true);
   expect(await session.execute(captured[0].command!)).toMatchObject({status: "rejected", code: "editingUnavailable"});
   session.clearClipboard();
+  expect(captured).toHaveLength(5);
   expect(captured.every(item => item.enabled)).toBe(true);
   session.dispose();
 });
@@ -80,6 +82,7 @@ it("publishes unique plain command identities and dispatches formatting without 
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.fontSize).toBe(18);
   expect(getWorkbookCommandCatalogReadModel(captured)).toEqual(catalog);
   session.beginEdit("draft");
+  expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history")).toHaveLength(92);
   expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history").every(item => !item.enabled)).toBe(true);
   session.dispose();
 });

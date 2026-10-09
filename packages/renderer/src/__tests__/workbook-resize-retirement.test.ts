@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Resize contracts must not load the legacy workbook engine");});
 vi.mock("@msheet/session", () => {throw Error("Resize contracts must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridFrame} from "../workbook-grid-frame";

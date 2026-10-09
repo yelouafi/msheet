@@ -22,6 +22,7 @@ it("describes exact global and local names, values, ranges and editing availabil
   session.beginEdit("draft");
   const editing = getWorkbookNamedRangeManagerReadModel(session.snapshot());
   expect(editing.enabled).toBe(false);
+  expect(editing.items).toHaveLength(3);
   expect(editing.items.every(item => !item.editable && !item.removable && !item.navigable)).toBe(true);
   expect(before.enabled).toBe(true);
   session.dispose();

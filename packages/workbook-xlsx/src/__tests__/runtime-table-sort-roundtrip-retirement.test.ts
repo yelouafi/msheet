@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use the current workbook runtime");});
 vi.mock("@msheet/session", () => {throw Error("Use the current session runtime");});
 import {createWorkbookSession, getWorkbookTableFilterHeadersReadModel} from "@msheet/session/runtime";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";

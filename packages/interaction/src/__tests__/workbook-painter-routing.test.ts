@@ -1,5 +1,4 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Painter routing must not load the legacy workbook");});
 vi.mock("@msheet/session", () => {throw Error("Painter routing must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";

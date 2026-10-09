@@ -1,8 +1,7 @@
 import fixture1 from "./fixtures/import-pivot-owners.json";
 import fixture0 from "./fixtures/import-stale-formula-cache.json";
 import {decodeBase64} from "../binary-base64";
-import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Runtime XLSX imports must not load the old engine.");});
+import {expect, it} from "vitest";
 import {parseRuntimeXlsxWorkbook} from "@msheet/workbook-xlsx/runtime";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";

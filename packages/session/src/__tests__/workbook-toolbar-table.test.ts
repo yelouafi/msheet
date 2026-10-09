@@ -43,6 +43,7 @@ it("uses visible table bounds and disables protected options", async () => {
   await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
   model = getWorkbookToolbarTableReadModel(session.snapshot());
   expect(model.activeTable).not.toBeNull(); expect(model.enabled).toBe(false);
+  expect(model.styleOptions!.options).toHaveLength(7);
   expect(model.styleOptions!.options.every(option => !option.enabled)).toBe(true);
   const before = session.snapshot();
   expect((await session.execute(total.command)).status).toBe("rejected"); expect(session.snapshot()).toBe(before);

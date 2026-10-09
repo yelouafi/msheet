@@ -1,5 +1,4 @@
-import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Fill must use current runtime");});
+import {expect, it} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {getCellBorderStyle} from "@msheet/core/borders";

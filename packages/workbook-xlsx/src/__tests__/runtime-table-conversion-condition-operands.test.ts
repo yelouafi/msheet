@@ -47,6 +47,7 @@ it.each(cases)("preserves historical $label conditional-format operands through 
         {row: 2, col: 1, input: amounts[1]}, {row: 5, col: 2, input: amounts[0]},
       ]})).toMatchObject({status: "committed"});
       expect(flags(loaded.runtime.snapshot())).toEqual([false, true]);
+      expect(loaded.runtime.snapshot().document().sheets[sheetId].conditionalFormats).toHaveLength(2);
       expect(loaded.runtime.snapshot().document().sheets[sheetId].conditionalFormats?.every(rule => rule.stopIfTrue)).toBe(true);
       expect(exported.warnings).toEqual(condition.type === "text" || condition.type === "date" ? [{
         code: "conditional-formats", sheetName: "Sheet1",

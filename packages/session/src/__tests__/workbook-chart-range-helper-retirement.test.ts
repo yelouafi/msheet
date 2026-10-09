@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, createWorkbookChartEditor, getWorkbookReferenceHighlightsReadModel} from "../runtime";
 it("parses and formats source ranges and derives compact source-draft highlights without workbook mutation", async () => {

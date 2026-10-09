@@ -11,7 +11,6 @@ import type {CellCoord} from "@msheet/core";
 import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {COL_HEADER_HEIGHT, ROW_HEADER_WIDTH, getSelectionCanvasFillRects, mockGridLayout, getGridCanvas, getCurrentCanvasFillRectOperations, findLastCanvasTextOperation, hasTableResizeHandleCanvas, hasTableResizePreviewCanvas} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current table tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current table tests must not load the legacy store.");});
 describe("current workspace table commands", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;

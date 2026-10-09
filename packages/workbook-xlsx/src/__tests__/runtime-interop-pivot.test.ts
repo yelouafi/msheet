@@ -1,11 +1,10 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {decodeXlsxCoreWorkbook} from "@msheet/xlsx";
 import {readOoxmlArchive, writeOoxmlArchive} from "@msheet/ooxml";
 import {createPivotTableImportFixture} from "../../external-tests/xlsx-pivot-import-fixture";
 import {parseRuntimeXlsxWorkbook} from "../runtime";
 import {createInteropDateGroupedPivot} from "./fixtures/runtime-interop-pivot";
-vi.mock("@msheet/workbook", () => {throw Error("External Pivot fixture must use the current runtime.");});
 it("exports refreshed date records and year/quarter grouping for external consumers", async () => {
   const input = await writeOoxmlArchive(createPivotTableImportFixture()), original = input.slice();
   const exported = await createInteropDateGroupedPivot(input);

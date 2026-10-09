@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession} from "../runtime";
 const id = "sheet-1", destination = "sheet-2";
@@ -18,6 +17,7 @@ it.each(["write", "delete"] as const)("rejects captured cut menu commands after 
     expect(valid.map(item => [item.id, item.enabled])).toEqual([["insertCut.down", true], ["insertCut.right", true]]);
     await session.execute(mutation === "write" ? {kind: "cells.write", sheetId: id, writes: [{row: 0, col: 0, input: "newer source"}]} : {kind: "sheet.delete", sheetId: id});
     const stale = await insertionItems(session);
+    expect(stale).toHaveLength(2);
     expect(stale.every(item => !item.enabled)).toBe(true);
     const before = session.snapshot();
     for (const item of valid) {

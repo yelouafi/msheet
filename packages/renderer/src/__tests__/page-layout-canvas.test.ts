@@ -82,6 +82,7 @@ describe("page-layout canvas", () => {
     });
 
     expect(ctx.text).toEqual(["Page 1"]);
+    expect(ctx.lines.filter((line) => line.color === PAGE_BREAK_COLOR)).toHaveLength(5);
     expect(ctx.lines.filter((line) => line.color === PAGE_BREAK_COLOR).every((line) => (
       line.y1 <= 100 && line.y2 <= 100
     ))).toBe(true);

@@ -1,7 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {createSelection} from "@msheet/core/selection";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-vi.mock("@msheet/workbook", () => {throw Error("Current interaction flows must not load the legacy workbook");});
 vi.mock("@msheet/session", () => {throw Error("Current interaction flows must use the runtime session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "../index";

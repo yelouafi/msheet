@@ -10,7 +10,7 @@ import {
   writeOoxmlArchive,
   type OoxmlPackage,
 } from "@msheet/ooxml";
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import {
   parseXlsxWorkbook,
   serializeXlsxWorkbook,
@@ -22,7 +22,6 @@ import {
 } from "@msheet/xlsx";
 import {loadWorkbookRuntime, type WorkbookCommand, type ChartDefinition} from "@msheet/workbook-runtime";
 import {parseRuntimeXlsxWorkbook, serializeRuntimeXlsxWorkbook} from "../runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Pivot adapter tests must not load the old engine.");});
 const runtimes: Extract<ReturnType<typeof loadWorkbookRuntime>, {status: "loaded"}>["runtime"][] = [];
 async function loadFixture(bytes: Uint8Array) {
   const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});

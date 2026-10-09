@@ -5,7 +5,6 @@ import {useSyncExternalStore} from "react";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridFrame} from "@msheet/renderer";
 import {WorkbookImageOverlay} from "../WorkbookImageOverlay";
-vi.mock("@msheet/workbook", () => {throw Error("Image overlays must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Image overlays must not load the legacy store.");});
 afterEach(() => {cleanup(); vi.unstubAllGlobals();});
 it("renders image metadata, commits movement and resizing, deletes and restores through undo", async () => {

@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createWorkbookSession } from "@msheet/session/runtime";
 import { createWorkbookCheckboxOverlays, createWorkbookGridWindowInput, createWorkbookGridWindow } from "@msheet/renderer";
 import {WorkbookCheckboxOverlay} from "../WorkbookCheckboxOverlay";
-vi.mock("@msheet/workbook", () => {throw Error("Checkbox overlays must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Checkbox overlays must not load the legacy store.");});
 afterEach(() => {cleanup(); vi.clearAllMocks();});
 it("renders pane-local controls and dispatches their replacement command without legacy interaction", async () => {

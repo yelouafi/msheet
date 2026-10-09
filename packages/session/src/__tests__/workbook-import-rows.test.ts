@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Delimited text must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Delimited text must use the current session");});
 import {createWorkbookSession} from "../workbook-session";
 

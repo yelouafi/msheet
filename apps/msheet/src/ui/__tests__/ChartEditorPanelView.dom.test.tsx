@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import {cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw new Error("Chart panel must not load the legacy workbook.");});
 vi.mock("@msheet/session", () => {throw new Error("Chart panel must use the current session entry point.");});
 import {createWorkbookSession, prepareWorkbookChartReferenceCommand, getWorkbookChartPanelReadModel,
   formatWorkbookChartReference, resolveWorkbookChartReferenceInput, type WorkbookChartReferenceDraft} from "@msheet/session/runtime";

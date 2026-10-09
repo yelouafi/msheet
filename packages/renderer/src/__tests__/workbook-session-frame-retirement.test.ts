@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Session frames must not load the retired workbook engine");});
 vi.mock("@msheet/session", () => {throw Error("Session frames must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridViewport} from "../workbook-grid-viewport";

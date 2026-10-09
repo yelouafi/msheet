@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, type WorkbookSessionCommand} from "../runtime";
 const sheetId = "sheet-1", ownerCell = {row: 2, col: 7};

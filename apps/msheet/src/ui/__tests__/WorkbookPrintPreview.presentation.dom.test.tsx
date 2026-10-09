@@ -3,7 +3,6 @@
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Print preview must not load the legacy workbook engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Print preview must not load the legacy store.");});
 import {createWorkbookSession, createWorkbookPivotInsertion, type WorkbookSession} from "@msheet/session/runtime";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";

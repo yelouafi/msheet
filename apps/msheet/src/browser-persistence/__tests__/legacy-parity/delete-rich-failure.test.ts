@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {createRichDeleteFixture, expectRichDeleteSuccess} from "../../../../../../packages/session/src/__tests__/helpers/workbook-delete-rich-lane";

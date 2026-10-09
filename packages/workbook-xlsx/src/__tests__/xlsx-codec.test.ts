@@ -8,7 +8,7 @@ import {
   readOoxmlPackageGraph,
   writeOoxmlArchive,
 } from "@msheet/ooxml";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it} from "vitest";
 import {
   parseXlsxWorkbook,
   serializeXlsxWorkbook,
@@ -23,7 +23,6 @@ import {RuntimeWorkbookXlsxAdapter, serializeRuntimeXlsxWorkbook, parseRuntimeXl
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {createEmptyCodecDocument} from "./fixtures/codec-empty-document";
 import {expectRuntimeAdapterParity} from "./fixtures/runtime-adapter-parity";
-vi.mock("@msheet/workbook", () => {throw Error("Codec tests must not load the retired engine.");});
 const runtimes: ReturnType<typeof createWorkbookRuntime>[] = [];
 function createRuntime(options: Parameters<typeof createWorkbookRuntime>[0] = {}) {
   const runtime = createWorkbookRuntime(options, error => {throw error;});
@@ -1457,6 +1456,7 @@ describe("XLSX workbook mapping", () => {
     if (!object || object.kind !== "chart") throw new Error("Expected a Bubble chart.");
 
     expect(runtime.snapshot().chartSeriesDefinitions(object.id)?.series[0].xValuesSource).toBeUndefined();
+    expect(runtime.snapshot().chartData(object.id)?.series[0].points).toHaveLength(2);
     expect(runtime.snapshot().chartData(object.id)?.series[0].points.every(point => point.x === undefined)).toBe(true);
 
     const serialized = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
