@@ -53,9 +53,8 @@ only through the browser. Add or update a test with every behavior change.
 
 - Pre-release: there is no real user data. Do not add migration, readers for older
   native formats or other backward-compatibility code for persisted documents and
-  autosaves; change the format freely and regenerate fixtures. Revisit at first
-  release. The legacy clipboard wire format is still supported; do not
-  remove it merely because it is named "legacy".
+  autosaves; change the format freely and regenerate fixtures. This also
+  applies to clipboard formats. Revisit at first release.
 - Native saves are the lossless contract. XLSX has intentional losses: preserve
   diagnostics rather than silently flattening unsupported semantics or claiming
   lossless external-application resaves. Consult the adapter's documented policies
