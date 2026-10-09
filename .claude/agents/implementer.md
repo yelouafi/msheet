@@ -19,7 +19,12 @@ Rules:
   or edit unrelated files. Do not write docs or status files.
 - Do not commit.
 
-Before reporting, run `npm run verify:change`. For every surviving mutant in
+While iterating, run only the owning package's tests (`npm --workspace <pkg> run
+test`, or a single test file) and `npm run typecheck -- <pkg>`; the full gate is
+slow for runtime changes. If you work in a git worktree, run
+`npm ci --ignore-scripts` first and never symlink `node_modules`.
+
+Before reporting, run `npm run verify:change` once. For every surviving mutant in
 code you wrote or changed: add a behavior test that kills it, or explain why it
 is equivalent or intentionally unspecified.
 
