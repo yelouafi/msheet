@@ -19,3 +19,5 @@ Thumbs.db
 
 # Agent worktrees
 .claude/worktrees/
+.stryker-tmp/
+reports/

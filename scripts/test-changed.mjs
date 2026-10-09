@@ -1,5 +1,6 @@
 import {spawnSync} from "node:child_process";
 import {readWorkspaces, topologicalOrder, withReverseDependents, root} from "./workspaces.mjs";
+import {changedFiles, isGlobalConfigFile, ownerWorkspace, parseBaseFlag} from "./changed-files.mjs";
 
 // Usage: node scripts/test-changed.mjs [--base <ref>] [--all] [--dry-run]
 // Runs typecheck + tests for workspaces changed since the base (default: merge-base
@@ -7,15 +8,8 @@ import {readWorkspaces, topologicalOrder, withReverseDependents, root} from "./w
 // their transitive dependents.
 const args = process.argv.slice(2);
 const flag = name => args.includes(name);
-const baseIndex = args.indexOf("--base");
-if (baseIndex >= 0 && !args[baseIndex + 1]) throw Error("--base requires a ref");
+const baseRef = parseBaseFlag(args);
 const dryRun = flag("--dry-run"), all = flag("--all");
-
-const git = (...gitArgs) => {
-  const result = spawnSync("git", gitArgs, {cwd: root, encoding: "utf8"});
-  if (result.status !== 0) throw Error(`git ${gitArgs.join(" ")} failed: ${result.stderr.trim()}`);
-  return result.stdout.split("\n").filter(Boolean);
-};
 
 const graph = readWorkspaces();
 const order = topologicalOrder(graph);
@@ -26,17 +20,11 @@ if (all) {
   runCheck = true;
   notes.push("--all: every workspace plus repository checks");
 } else {
-  const upstream = spawnSync("git", ["rev-parse", "--verify", "--quiet", "@{upstream}"], {cwd: root, encoding: "utf8"});
-  const defaultBase = upstream.status === 0 ? git("merge-base", "HEAD", "@{upstream}")[0] : "HEAD";
-  const base = baseIndex >= 0 ? args[baseIndex + 1] : defaultBase;
-  const files = [...new Set([
-    ...git("diff", "--name-only", base),
-    ...git("ls-files", "--others", "--exclude-standard"),
-  ])].sort();
+  const {base, files} = changedFiles(baseRef);
   notes.push(`base ${base.slice(0, 12)}, ${files.length} changed file(s)`);
   const changed = new Set(), outside = [];
   for (const file of files) {
-    const owner = graph.workspaces.filter(workspace => file.startsWith(`${workspace.dir}/`)).sort((a, b) => b.dir.length - a.dir.length)[0];
+    const owner = ownerWorkspace(graph.workspaces, file);
     if (owner) changed.add(owner.name);
     else outside.push(file);
   }
@@ -47,6 +35,13 @@ if (all) {
   runCheck = checkFiles.length > 0;
   if (checkFiles.length > 0) notes.push(`non-workspace files (run npm run check): ${checkFiles.join(", ")}`);
   if (outside.length > checkFiles.length) notes.push(`docs-only paths ignored: ${outside.filter(docsOnly).join(", ")}`);
+  const global = files.filter(isGlobalConfigFile);
+  if (global.length > 0) {
+    // Root manifests, lockfile and base configs can change any workspace's behavior.
+    for (const workspace of order) changed.add(workspace.name);
+    runCheck = true;
+    notes.push(`global config changed (all workspaces): ${global.join(", ")}`);
+  }
   affected = withReverseDependents(graph, changed);
   if (changed.size > 0) notes.push(`changed: ${[...changed].join(", ")}`);
 }

@@ -14,7 +14,10 @@
     "preview": "npm --workspace @msheet/app run preview",
     "typecheck": "node scripts/typecheck.mjs",
     "test:changed": "node scripts/test-changed.mjs",
-    "check": "npm run check:boundaries && npm run check:omitted-arguments && npm run check:e2e",
+    "lint:tests": "node scripts/lint-tests.mjs",
+    "mutation": "node scripts/mutation.mjs",
+    "verify:change": "node scripts/verify-change.mjs",
+    "check": "npm run check:boundaries && npm run check:omitted-arguments && npm run check:e2e && npm run check:scripts",
     "check:bundle-size": "node scripts/check-build-budgets.mjs",
     "check:omitted-arguments": "node scripts/audit-omitted-arguments.mjs",
     "check:boundaries": "node --test scripts/workbook-publication-boundary.test.mjs && node scripts/check-package-boundaries.mjs",
@@ -37,6 +40,12 @@
     "test:webview:smoke": "npm --workspace @msheet/app run test:webview:smoke",
     "test:release": "npm test && node scripts/run-e2e.mjs && npm run check:bundle-size",
     "test:e2e": "npm run build && node scripts/run-e2e.mjs",
-    "check:e2e": "node --test scripts/e2e-summary.test.mjs"
+    "check:e2e": "node --test scripts/e2e-summary.test.mjs",
+    "check:scripts": "node --test scripts/changed-files.test.mjs scripts/mutation.test.mjs scripts/lint-tests.test.mjs scripts/workspaces.test.mjs",
+    "codex:challenge": "node scripts/codex-challenge.mjs"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "10.0.0",
+    "@stryker-mutator/vitest-runner": "10.0.0"
   }
 }
