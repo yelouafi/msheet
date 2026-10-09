@@ -1,0 +1,94 @@
+# Product roadmap
+
+Consolidated from the everyday-spreadsheet, PivotTable and charts roadmaps
+(last updated 2026-08-20; each was 80-110KB with per-slice progress logs). Those
+files are in git history. This file keeps product intent, standing rules, what
+is done, and what remains open. Package names in the old roadmaps predate the
+runtime rewrite: `packages/workbook` is now `packages/workbook-runtime`.
+
+## North star
+
+`msheet` should feel complete for ordinary spreadsheet work: create/open,
+enter and organize, inspect and validate, save and exchange, print or export,
+reopen without losing meaning. Not a clone of every Excel/Sheets feature.
+
+## Standing rules
+
+1. Ship complete vertical slices (model, session, persistence, undo/redo and
+   structural-edit semantics) — never a button with undefined semantics.
+2. Durable model is separate from browser effects (file pickers, downloads,
+   print, clipboard, focus stay app-side).
+3. Printing paginates workbook content from print settings; it is not a viewport
+   screenshot.
+4. React never derives spreadsheet meaning or geometry; session owns semantics,
+   renderer owns geometry (see `/AGENTS.md`).
+5. Preserve workbook meaning across copy/paste, fill, sort, row/column edits,
+   sheet operations, persistence and file round trips.
+6. Keep `locale`, `functionLanguage` and `displayLanguage` separate.
+7. Menus, toolbar, context menus, shortcuts and the command finder dispatch the
+   same command descriptors.
+8. A milestone is done only when its exit criteria pass at the owning layers.
+
+## Everyday spreadsheet foundation
+
+**Done:** command shell and status bar; printing and page setup; native files and
+XLSX baseline; data validation, dropdowns, checkboxes; sheet organization and
+worksheet views; everyday editing and data cleanup. A bounded release gate
+protects this foundation ([release-hardening-gate.md](release-hardening-gate.md)).
+
+**Deliberately deferred:**
+- Links/notes/protection/auditing: hyperlinks are productized; the durable
+  metadata for notes, threaded comments and protection exists and survives
+  edits/persistence/XLSX, but local note/comment UI, protection enforcement and
+  formula-auditing UI are not built.
+- Broader hardening: living compatibility matrix, accessibility coverage for
+  menus/dialogs/print preview, narrow-window and keyboard-only acceptance,
+  large-workbook budgets for status/validation/pagination/grouping/import/export,
+  user-visible recovery warnings, English/French coverage review.
+
+## PivotTables
+
+**Done (milestones 0-6):** headless kernel; durable definition and protected
+generated region; first user-facing pivot; everyday Excel analysis; grouping and
+value calculations; spreadsheet/exploration integration (GETPIVOTDATA etc.);
+shared sources, slicers and timelines.
+
+**Invariants to preserve:**
+- The definition is durable; the result is derived (local sources may rederive on
+  load; keep the source/cache abstraction explicit).
+- The result is a protected generated region: participates in cell resolution,
+  has semantic roles, rejects direct edits, grows/shrinks atomically, detects
+  collisions before replacing, is distinct from spill cells.
+- Stable ids (pivot/source/field/measure) — never labels. Header rename must not
+  create a different field.
+- Refresh is atomic: on source error or collision keep the previous valid result.
+- Aggregation is layout-independent (member trees → totals → layout).
+- `displayLanguage` never reaches workbook/session/renderer/persistence.
+
+**Open (milestone 7, not started; needs its own roadmap first):** multiple
+related tables and relationships, distinct count, model measures, external
+connections, async refresh lifecycle, persisted caches, advanced Excel
+definition/cache import-export (calculated/OLAP sources, grouped item-selection
+filters, explicit date bounds, sub-day grouping remain unsupported). Power Pivot,
+DAX, Power BI, cube functions, DB credential management are out of scope absent
+a separate product decision.
+
+## Charts
+
+**Done:** floating sheet-object foundation; range-bound charts; data-bound
+editing; everyday Excel editing parity; combo and secondary-axis charts; Bubble
+v1; durable PivotCharts with native OOXML binding.
+
+**Open, in priority order:**
+- Advanced types: histogram, Pareto, waterfall, funnel, box-and-whisker, radar,
+  stock, treemap, sunburst. Late/likely out: surface, 3D, map, templates, chart
+  sheets.
+- Analysis: trendlines (incl. moving average, R²), error bars, log axes, date
+  axes, fuller blank-cell handling, per-point formatting/label overrides.
+- Sparklines as a sibling track (cell-format/renderer concern, not a sheet
+  object): line, column, win/loss, high/low/first/last/negative markers.
+- Unresolved product decisions: how hidden/filtered rows affect chart data;
+  formatted vs raw values as chart source; theme colors vs separate chart
+  palette; chart/frozen-pane overlap; print/export of chart objects.
+
+Bubble resolution rules live in [bubble-chart-contract.md](bubble-chart-contract.md).

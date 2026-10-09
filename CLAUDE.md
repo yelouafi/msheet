@@ -1,7 +1,22 @@
 # msheet
 
-### Headless engine (`packages/engine/src/engine/`)
+@AGENTS.md
 
-Self-contained module — every production import resolves inside `packages/engine/src/engine/`. No DOM, no React, no Zustand. Can run in Node, workers, and now lives as a standalone workspace package.
+## Orientation
 
-Any change to engine logic (formulas, recalc, selection, editing, undo/redo, commands) must be validated with headless tests in `packages/engine/src/engine/__tests__/`. These tests are the primary safety net — they cover the full interaction surface: cell editing, formula ref insertion (click, drag, arrow keys), cross-sheet refs, clipboard, history, and formatting. If you add or modify an engine behavior, add a corresponding test case before considering it done.
+- TypeScript workspace: `packages/*` and `apps/msheet`. The old `packages/workbook`
+  kernel and the Rust `engine-next` experiment are gone (git history only); read
+  `docs/HISTORY.md` before proposing a rewrite or a long autonomous loop.
+- `docs/README.md` indexes the few remaining documents; `docs/HISTORY.md` records lessons and guardrails. Do not create
+  progress logs, per-increment audit JSON, or "report" files; record durable
+  decisions in the owning package README or in `docs/`, and keep status in git
+  history.
+
+## Testing
+
+Spreadsheet behavior (formulas, recalc, selection, editing, undo/redo, commands,
+clipboard, formatting) must be validated by headless tests at its owning
+package (`workbook-runtime`, `session`, `interaction`, `formula-pack-*`) — not
+only through the browser. Add or update a test with every behavior change.
+`npm run check` runs repository checks; `npm test` runs everything; E2E is in
+`docs/e2e-testing.md`.

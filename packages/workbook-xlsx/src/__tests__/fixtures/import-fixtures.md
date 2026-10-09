@@ -86,3 +86,5 @@ fixture SHA-256 values are in `docs/workbook-xlsx-codec-table-capture-1027.json`
 The clone helpers preserve test ownership. Keep the tests' raw mutations visible:
 they deliberately exercise missing total cells and independently persisted filter
 state. Do not replace these inputs with runtime normalization.
+
+Note: the `docs/workbook-xlsx-*-retirement-*.json` and `*-capture-*.json` provenance files cited above were removed in the docs cleanup; recover them from git history if the original capture evidence is needed.

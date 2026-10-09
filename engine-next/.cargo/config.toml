@@ -1,5 +1,0 @@
-[alias]
-check-native = "check --workspace --all-targets --all-features --locked"
-check-wasm = "check --workspace --target wasm32-unknown-unknown --all-features --locked"
-build-wasm = "build --workspace --target wasm32-unknown-unknown --all-features --locked"
-clippy-wasm = "clippy --workspace --target wasm32-unknown-unknown --all-features --locked -- -D warnings"

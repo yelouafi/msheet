@@ -1,6 +1,5 @@
 # Clipboard interoperability evidence
 
-Current verification is reconciled in `workbook-transfer-audit-1079.json`.
 Earlier failed native/WebKit attempts remain diagnostic history; later passes
 below supersede their verification status.
 

@@ -73,4 +73,4 @@ Large-workbook timing and retained-memory acceptance remain separate performance
 work. `bulk-edit-performance`, `persistence-performance` and `pivot-performance`
 are not silently included in the correctness gate or relabeled as passing. Run
 their existing benchmark commands and consult
-[the performance backlog](workbook-deferred-performance.md); preserve their budgets.
+[the performance status](performance.md); preserve their budgets.

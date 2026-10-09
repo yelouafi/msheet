@@ -165,6 +165,4 @@ Every future XLSX slice must maintain:
 
 - [XLSX Compatibility Contract](./xlsx-compatibility.md)
 - [XLSX Conformance Harness](./xlsx-conformance-harness.md)
-- [Everyday Spreadsheet Roadmap](./everyday-spreadsheet-roadmap.md)
-- [Charts Roadmap](./charts-roadmap.md)
-- [PivotTables Roadmap](./pivot-tables-roadmap.md)
+- [Product roadmap](./roadmap.md)

@@ -1,8 +1,10 @@
 # Workbook runtime
 
-Development replacement for `@msheet/workbook`. The public command and snapshot
-boundary is available, but this package does **not** yet replace the legacy engine
-end to end. Feature parity, document adapters and consumer migration are ongoing.
+The workbook engine: immutable published workbook versions mutated only through
+semantic commands that are prepared on detached state and published atomically.
+It replaced the former mutable `@msheet/workbook` kernel (removed 2026-09-30; see
+`docs/HISTORY.md` for why). The app, session and native/XLSX adapters all consume
+this package.
 
 `createWorkbookRuntime(options, onListenerError)` creates an empty workbook and
 returns a frozen facade. The error reporter is required: observer failures are
@@ -60,19 +62,19 @@ future adapters. Cells are sparse logical coordinate records, with authored inpu
 separate from retained formula/spill results. Manual Pivot source snapshots and
 layouts are retained even when source cells have since changed. Export is bounded
 and excludes storage topology, dependency indexes, history and allocator state.
-This document contract belongs to the replacement package; existing adapters still
-use the legacy contract. This package's export can be loaded through its own
-loading API; file-format conversion remains the adapter's responsibility.
+This format-neutral document contract belongs to this package and is the one
+contract all adapters (native `msheet-format`, `workbook-xlsx`) read and write.
+The export can be loaded through the loading API; file-format conversion remains
+the adapter's responsibility.
 
 The public entry point does not export the implementation class, raw state,
 storage editors, preparation functions, publication authority or generic mutable
 contexts. Feature participants cannot import the package facade. The source-only
 development class still provides inspection for internal tests.
 
-Construction supports blank workbooks and validated documents. Format adapter
-integration, complete command coverage and app migration must be completed before production
-adoption. The full required gates are tracked in the repository's
-`docs/workbook-runtime-rewrite.md`.
+Construction supports blank workbooks and validated documents. Format adapters,
+the full command set and the app are integrated in production; the rewrite's
+step-by-step log was removed from the tree (git history).
 
 `runtime.submit(command)` returns a frozen ticket with `identity`, `result`, and
 `cancel()`. Cancellation affects that submission only, including before it starts

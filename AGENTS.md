@@ -34,7 +34,7 @@ inventories, progress reports or test counts here.
   lossless external-application resaves. Consult the adapter's documented policies
   when changing a mapping.
 - Performance work was deferred from the correctness refactor. Outstanding gaps
-  and reproduction notes live in [the performance backlog](docs/workbook-deferred-performance.md).
+  and reproduction notes live in [the performance status](docs/performance.md).
   Remeasure before choosing optimizations; do not relax budgets to obtain a pass.
 
 ## Assessment scope

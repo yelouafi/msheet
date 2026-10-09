@@ -1,0 +1,189 @@
+# Performance status
+
+Consolidated from the 2026-09 deferred-performance log and the 2026-10-07/08
+investigation reports. The per-pass reports, raw samples (840-sample matrices),
+CPU/GC profiles and evidence JSON were removed from the tree; they remain in git
+history (see "History" below). Remeasure before choosing an optimization, and
+never relax a budget to obtain a pass.
+
+## Acceptance gates (unchanged)
+
+Gates are enforced by tests/scripts, not by this document; read the numbers there.
+
+- **Bulk edit** — `apps/msheet/tests/webview/bulk-edit-performance.test.ts`
+  (`npm run bench:bulk-edit`), VLRP fixture: 9,989 rows × 13 fields, 107,384
+  stored cells, 129,857 selected positions. Targets: paste < 1,000 ms; clear,
+  undo-clear and redo-clear < 500 ms; paste main-thread gap < 200 ms;
+  interaction latency < 200 ms; handler < 16 ms; input-to-observed-frame < 100 ms.
+- **Autosave** — `apps/msheet/tests/webview/persistence-performance.test.ts`
+  (`npm run bench:persistence`): edit-to-complete-save **< 1,500 ms** and
+  main-thread gap **< 75 ms**, plus strict native decoding and IndexedDB restore.
+- **Bundle** — `scripts/check-build-budgets.mjs` (`npm run check:bundle-size`).
+- Resource limits, atomicity, cancellation, ownership and save integrity are
+  correctness requirements, not performance trade-offs.
+
+Use the repo-local `msheet-bun-webview` skill, ephemeral storage, an idle machine,
+and never run timing benchmarks alongside builds or test suites.
+
+### Latest acceptance results (2026-10-07, final production build)
+
+Three sequential samples, not minima selected across attempts; all original
+gates passed:
+
+| Measurement | Samples (ms) | Target |
+| --- | --- | --- |
+| Paste | 943 / 933 / 965 | < 1,000 |
+| Clear | 300 / 299 / 305 | < 500 |
+| Undo clear | 178 / 197 / 179 | < 500 |
+| Redo clear | 42 / 42 / 43 | < 500 |
+| Paste main-thread gap | 140 / 141 / 142 | < 200 |
+| Interaction latency | 83.8 / 86.8 / 76.8 | < 200 |
+| Input-to-observed-frame | 73 / 76 / 65 | < 100 |
+| Autosave | 709 / 800 / 738 | < 1,500 |
+| Autosave main-thread gap | 68 / 72 / 65 | < 75 |
+
+**Limited headroom caveat:** paste and the autosave main-thread gap pass narrowly.
+The samples ran after completed browser suites with no concurrent heavy output and
+do not guarantee worst-case behavior under arbitrary desktop load. Earlier
+attempts in the same pass missed (paste 1,071 ms; reruns under load: paste
+1,359 ms, clear 1,191 ms, autosave 2,193 ms) — expect flakes on a busy host and
+rerun on an idle one before concluding a regression. No fixture, assertion or
+limit was reduced to obtain the passes. (Older failing numbers from before the
+October work, e.g. paste 1,684 ms / clear 1,174 ms / autosave 2,297 ms, are
+superseded.)
+
+**Bundle (2026-10-07 final build, all gates passing).** Measured with the budget
+checker's gzip method (Vite's rounded output differs):
+
+| Measurement | Result | Ceiling |
+| --- | ---: | ---: |
+| Total JavaScript | 3,602,377 B | 4,300,000 B |
+| Total JavaScript gzip | 934,133 B | 1,107,950 B |
+| Largest JavaScript | 1,465,799 B | 1,650,000 B |
+| Largest JavaScript gzip | 387,597 B | 400,000 B |
+| Largest CSS | 58,121 B | 75,000 B |
+
+The largest chunk is still the ~1.46 MB runtime chunk, and Vite's >500 kB
+chunk-size warning remains. (September's over-budget readings, e.g. increment 949
+at 1,986 gzip bytes over, predate the October work and are superseded.) Rerun
+`npm run check:bundle-size` after production changes; budgets may be tightened by
+deliberate code-splitting, never raised to absorb growth.
+
+## Retained optimizations (2026-10-07/08)
+
+- **Clear / merge availability:** clear carries validated rectangles and visits
+  stored content only; merge availability inspects geometry without building
+  covered-coordinate mutation plans.
+- **Calculation:** one private editor for deletions and replacement values,
+  finalized after spill stabilization; unchanged results keep persistent roots;
+  ASTs of literals/bare refs/unary/binary operators stay inside the evaluator
+  (calls, names, ranges, arrays still copy); read collectors promote to dedup
+  maps lazily. Fanout −34%, unchanged-result chain −40% (headless Bun controls).
+- **Dependency index:** prunes column bounds as well as row bounds (1,024-formula
+  horizontal chain: 18,455 node visits instead of 1,049,600); reverse-index
+  edits are batched (branch-switch control 623 → 407 ms).
+- **Session/renderer:** content reads and canvas content scopes survive
+  selection-only changes; foreground cache uses content-aware keys.
+
+## Open problem: tail latency from ownership registration
+
+Fanout/range edits occasionally stall for hundreds of ms (e.g. 406 ms call in a
+765 ms transaction in Chrome; 973 ms fanout outlier in Vitest). Established:
+
+- Long calls come from the private ownership registry (`WeakSet.add`, backing
+  table replacement); they reproduce in Node and Chrome, not in WKWebView samples.
+  A fanout edit makes ~77.5k registrations.
+- Pauses move between setup, warmup and measured edits depending on preceding
+  branch churn, so they look like shifted GC/maintenance, not a steady
+  range-execution cost. Major GC contributes in Chrome but does not explain every
+  pause.
+- **Rejected experiments (production unchanged):**
+  - Partitioned private-WeakSet registry — lower per-call maxima, no net benefit.
+  - Removing 10,001 temporary presence wrappers per fanout edit (77.5k → 67.5k
+    registrations) — better fanout median/p95 but range tail after branch churn
+    regressed (worst 30.4 → 133.5 ms). Any future allocation work must measure
+    this mixed/churn control, not just fanout.
+  - V2 range execution stays experimental.
+- Next causal experiment proposed: a focused control for allocation by the
+  ownership *guards* (they also allocate into the shared heap).
+
+## Unresolved leads (all unmeasured unless stated)
+
+Carried forward from the 2026-09 deferred-performance log. None has a target;
+measure first, preserve exact semantics, and do not weaken atomic publication,
+cancellation or ownership guards.
+
+**Runtime / UI**
+- Formula fanout/chain: 10,000-formula fanout was ~533 ms and a chain ~252 ms
+  (increment 591) vs. legacy ~22/12 ms observations — environment-specific, not
+  targets. Rerun `npm run bench:formula:large -- --run` (Node 24). October
+  improved this (see above) but fanout outliers remain.
+- Retained memory: distinct-formula churn leaves variable residuals (one sample
+  16.47 MiB / 162k objects); heap paths were incomplete, so no leak is
+  established. Artifacts: `packages/workbook-runtime/benchmarks/` (`retained-*`).
+  A demonstrated live-ownership leak is a correctness bug.
+- Canvas paint scheduling: the old repaint queue/coalescing was removed;
+  `WorkbookGridCanvas` paints in layout effects. Coalescing under held-arrow
+  navigation and rapid pointer movement is unproven — measure paint and
+  publication frequency, and redundant row-height text measurement.
+- Single-cell read allocation: `getWorkbookCellReadModel` allocates per call
+  (batch reads are cached); cross-selection read reuse and paste-history
+  allocation are unmeasured.
+- Tiled clipboard paste: copy into a larger selection builds one batch with a
+  range paste per tile; large repeats may cost batch preparation and history
+  allocation. Measure before building a dedicated planner.
+- Pivot: atomic-source-write model does not cancel synchronously when a field
+  command arrives (preemption benefit unmeasured); slicer busy-metadata
+  enumerates objects across worksheets and same-source selections serialize.
+- Table conversion: schema retention, formula-owner scans, chart-vector
+  resolution and candidate recalculation on large tables with many CF/validation/
+  name bindings; source-category reads for explicit chart ranges.
+- Startup / bundle: eager capture of formula definitions for file formats, the
+  1.46 MB runtime chunk, and startup/memory (browser tests prove behavior, not
+  responsiveness).
+
+**XLSX import/export**
+- Hidden-row recovery under active filters repeats private imports (bounded by
+  hidden-row count + 1); cost on large filtered workbooks with cross-filter
+  dependency chains is unmeasured.
+- Percent-format classification compiles per cell (no reuse); retained Pivot
+  cache records add storage proportional to rows × fields; imported source
+  captures are calculated then re-verified (deliberate duplicate work); shared-
+  cache/many-report workloads untested.
+- Export: empty-runtime creation for settings-loss defaults; qualified-name
+  rewriting and auxiliary-name reservation scans over all string values;
+  per-worksheet name-binding proofs; relocated/explicit Pivot source schema
+  comparisons per exported report.
+- Caller-specific conditional-format/validation rule expansion to cell-level
+  XLSX rules (bounded at 65,534 cells per rule; excess fails rather than
+  silently changing conditions). Grouping equivalent translated expressions is
+  allowed only if anchors, order and aggregate semantics stay exact.
+- Scatter independent category retention adds a pass over the label map
+  (include in large-chart profiling).
+
+**Process notes**
+- Default-concurrency workspace runs under load produced spurious failures in 16
+  files that all passed with one/two workers; treat runner capacity as a
+  separate issue from product regressions.
+- The legacy `bench:pivot` command was removed with the old package; if a pivot
+  comparison is needed, port its workload to the current
+  `benchmarks/table-pivot-chart.ts` in `packages/workbook-runtime`.
+
+## Reproducing
+
+The phase/CPU/GC harness, Node/Chrome controls, native dump switches and the
+prototype switch live in `packages/workbook-runtime/benchmarks/profiling/`
+(see its README). Run measurements sequentially on an otherwise idle host,
+separate from builds and test suites; compare fresh-process medians of at least
+three processes per variant, retain outliers, and check values/replay stamps
+outside the timers.
+
+## History
+
+The full reports, evidence JSON and raw profile archives were last present at
+commit `06018fb6`; restore any file with `git show 06018fb6:<path>`:
+
+- `docs/workbook-deferred-performance.md` (September log with per-increment notes)
+- `docs/workbook-performance-2026-10-07.md` (bulk/autosave/bundle acceptance pass)
+- `docs/workbook-{formula,dependency,ownership,allocation,range-sequence}-performance-2026-10-08.{md,json}`
+- `docs/workbook-{dependency,ownership,allocation,range-sequence}-profiles-2026-10-08.zip`

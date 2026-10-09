@@ -259,9 +259,20 @@ occurred. Entry counts are the table's occupied/deleted counts, not independentl
 measured reachability: unreachable keys can remain occupied until collection.
 
 
-The [allocation follow-up](../../../../docs/workbook-allocation-performance-2026-10-08.md)
+The allocation follow-up report (removed from the working tree in the docs
+cleanup; summary in [docs/performance.md](../../../../docs/performance.md))
 records engine/source/binary hashes, matched uninstrumented browser controls,
-caller attribution and the complete captured native path. To reproduce the Node
+caller attribution and the complete captured native path. Retrieve it, its
+evidence JSON and its raw profile archive from git history:
+
+```sh
+git show 06018fb6:docs/workbook-allocation-performance-2026-10-08.md
+git show 06018fb6:docs/workbook-allocation-performance-2026-10-08.json
+git show 06018fb6:docs/workbook-allocation-profiles-2026-10-08.zip > allocation-profiles.zip
+```
+
+(`06018fb6` is the last commit that contains the 2026-10-08 performance reports,
+including the formula, dependency, ownership and range-sequence ones.) To reproduce the Node
 native diagnostic, verify the official v24.13.1 tarball against its SHASUMS256.txt,
 unpack it separately, and generate the pinned source into its
 `deps/v8/src/objects/objects.cc`. In that checkout run:

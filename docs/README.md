@@ -1,0 +1,21 @@
+# Documentation index
+
+Keep this directory small. Status, progress logs and audit trails belong in git
+history, not here. Design intent that code cannot explain lives in `/AGENTS.md`.
+
+| Doc | Purpose |
+| --- | --- |
+| [HISTORY.md](HISTORY.md) | Milestones, why the big rewrite happened, lessons and guardrails — read before large refactors |
+| [roadmap.md](roadmap.md) | Product intent, standing rules, what is done and what remains |
+| [performance.md](performance.md) | Budgets, retained work, open tail-latency problem |
+| [known-gaps.md](known-gaps.md) | Missing/divergent formula functions; conditional-format gaps |
+| [e2e-testing.md](e2e-testing.md) | Browser E2E / release gate |
+| [release-hardening-gate.md](release-hardening-gate.md) | What the release gate protects |
+| [xlsx-compatibility.md](xlsx-compatibility.md) | XLSX mapping policy and intentional losses |
+| [xlsx-conformance-harness.md](xlsx-conformance-harness.md) | XLSX validation harness |
+| [ooxml-roadmap.md](ooxml-roadmap.md) | OOXML layer scope (complete) |
+| [bubble-chart-contract.md](bubble-chart-contract.md) | Bubble chart behavior spec |
+| [modularization-boundaries.md](modularization-boundaries.md) | Package dependency direction (enforced by `check:boundaries`) |
+| [named-range-manager.md](named-range-manager.md) | Named-range ownership contract |
+| [workbook-background-preparation.md](workbook-background-preparation.md) | Command-coordinator background preparation contract |
+| [workbook-clipboard-interoperability.md](workbook-clipboard-interoperability.md) | Clipboard interop evidence |
