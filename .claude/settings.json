@@ -27,5 +27,8 @@
   },
   "worktree": {
     "baseRef": "head"
+  },
+  "env": {
+    "MSHEET_AGENT_CPUS": "4"
   }
 }

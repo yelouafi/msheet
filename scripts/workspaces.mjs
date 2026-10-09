@@ -1,6 +1,11 @@
+import {availableParallelism} from "node:os";
 import {readFileSync, readdirSync, existsSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
+
+// CPU share for one agent's tools (typecheck, vitest, Stryker). Several agents run
+// in parallel; set MSHEET_AGENT_CPUS so they do not each claim every core.
+export const agentCpus = () => Math.max(1, Number(process.env.MSHEET_AGENT_CPUS) || availableParallelism());
 
 export const root = fileURLToPath(new URL("../", import.meta.url));
 

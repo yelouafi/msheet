@@ -1,9 +1,8 @@
 import {spawn} from "node:child_process";
 import {existsSync} from "node:fs";
-import {availableParallelism} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {readWorkspaces, root} from "./workspaces.mjs";
+import {agentCpus, readWorkspaces, root} from "./workspaces.mjs";
 
 // `tsc --noEmit` for every workspace, or only the named ones. Cross-package
 // imports resolve to sources (package exports point at src), so no build order
@@ -26,7 +25,7 @@ export async function typecheck(names = []) {
       if (code !== 0) failures.push(`== ${workspace.name} ==\n${Buffer.concat(output)}`);
     }
   };
-  await Promise.all(Array.from({length: Math.min(availableParallelism(), targets.length)}, worker));
+  await Promise.all(Array.from({length: Math.min(agentCpus(), targets.length)}, worker));
   if (failures.length > 0) throw Error(`Typecheck failed:\n${failures.join("\n")}`);
   console.log(`Typecheck passed for ${targets.length} workspace(s).`);
 }

@@ -1,17 +1,19 @@
-import {spawnSync} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
 import ts from "typescript";
 import {cpus} from "node:os";
 import {mkdirSync, readFileSync, writeFileSync, existsSync, rmSync} from "node:fs";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {readWorkspaces, root} from "./workspaces.mjs";
-import {changedFiles, isSourceFile} from "./changed-files.mjs";
+import {agentCpus, readWorkspaces, root} from "./workspaces.mjs";
+import {changedFiles, defaultBase, isSourceFile} from "./changed-files.mjs";
 import {relatedTests} from "./mutation/related-tests.mjs";
 import {countStatuses, formatSurvivor, groupByWorkspace, survivorsFromReport} from "./mutation/report.mjs";
 
-// Usage: node scripts/mutation.mjs [--base <ref>] [--allow-untested <file>]... [files...]
-// Mutation-tests source files (default: changed source files) against only the test
-// files that transitively import them. Survivors are reported, not fatal: each one
+// Usage: node scripts/mutation.mjs [--base <ref>] [--allow-untested <file>]...
+//          [--budget-minutes <n>] [--whole-files] [--selection-only] [files...]
+// Mutation-tests the changed lines of changed source files (explicit files and
+// --whole-files: entire files) against only the test files that transitively
+// import them, within a wall-clock budget (default 15 min, MUTATION_BUDGET_MINUTES). Survivors are reported, not fatal: each one
 // must be killed by a new assertion or justified as an equivalent mutant.
 // A source file with no related tests makes the run INCOMPLETE (non-zero) unless it is
 // named with --allow-untested (type-only or declarative files).
@@ -19,9 +21,14 @@ import {countStatuses, formatSurvivor, groupByWorkspace, survivorsFromReport} fr
 // Splits repeatable `--allow-untested <file>` pairs and `--base <ref>` out of argv.
 export function parseMutationArgs(argv) {
   const rest = [], allowUntested = [];
-  let base;
+  let selectionOnly = false, base, budgetMinutes = process.env.MUTATION_BUDGET_MINUTES ? Number(process.env.MUTATION_BUDGET_MINUTES) : 15, wholeFiles = false;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--allow-untested") {
+    if (argv[i] === "--whole-files") wholeFiles = true;
+    else if (argv[i] === "--selection-only") selectionOnly = true;
+    else if (argv[i] === "--budget-minutes") {
+      budgetMinutes = Number(argv[++i]);
+      if (!Number.isFinite(budgetMinutes) || budgetMinutes < 0) throw Error("--budget-minutes requires a number >= 0 (0 = unlimited)");
+    } else if (argv[i] === "--allow-untested") {
       if (!argv[i + 1]) throw Error("--allow-untested requires a file");
       allowUntested.push(argv[++i]);
     } else if (argv[i] === "--base") {
@@ -29,7 +36,28 @@ export function parseMutationArgs(argv) {
       base = argv[++i];
     } else rest.push(argv[i]);
   }
-  return {base, allowUntested, files: rest.filter(arg => !arg.startsWith("--"))};
+  return {base, allowUntested, budgetMinutes, wholeFiles, selectionOnly, files: rest.filter(arg => !arg.startsWith("--"))};
+}
+
+// Added/changed line ranges of a file from `git diff -U0` output (new-file side).
+// The gate checks that tests cover the change, so only these lines are mutated.
+export function parseHunkRanges(diff) {
+  const ranges = [];
+  for (const match of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(match[1]), count = match[2] === undefined ? 1 : Number(match[2]);
+    if (count === 0) continue;
+    const end = start + count - 1, last = ranges.at(-1);
+    if (last && start <= last[1] + 1) last[1] = Math.max(last[1], end);
+    else ranges.push([start, end]);
+  }
+  return ranges;
+}
+
+function changedLineRanges(base, repoFile) {
+  const tracked = spawnSync("git", ["ls-files", "--error-unmatch", repoFile], {cwd: root, encoding: "utf8"});
+  if (tracked.status !== 0) return null; // untracked: the whole file is new
+  const diff = spawnSync("git", ["diff", "-U0", base ?? defaultBase(), "--", repoFile], {cwd: root, encoding: "utf8", maxBuffer: 1 << 26});
+  return parseHunkRanges(diff.stdout);
 }
 
 // Mutants that actually exercised tests: everything except Ignored (static, excluded) mutants.
@@ -37,7 +65,7 @@ export function realMutantCount(reportFile) {
   return (reportFile?.mutants ?? []).filter(mutant => mutant.status !== "Ignored").length;
 }
 
-export const incomplete = result => result.noRelatedTests.length > 0;
+export const incomplete = result => result.noRelatedTests.length > 0 || result.overBudget.length > 0;
 export const mutationExitCode = result => result.failed.length > 0 || incomplete(result) ? 1 : 0;
 
 // True when the file emits JavaScript. Type-only modules have nothing to mutate and
@@ -55,32 +83,44 @@ const realEffects = {
   changedFiles: base => changedFiles(base).files,
   relatedTests,
   exists: existsSync,
+  changedLineRanges,
   writeConfig: (file, config) => { mkdirSync(join(file, ".."), {recursive: true}); writeFileSync(file, JSON.stringify(config, null, 2)); },
   removeReport: file => rmSync(file, {force: true}),
   readReport: file => existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined,
   // The sandbox lives inside the package, where `vitest run src/__tests__` would also
   // match its instrumented copies; never leave it behind, even after an abort.
-  runStryker: (configFile, cwd, tests) => {
+  // Over budget, the whole Stryker process group (runner + workers) is killed and
+  // the run is reported as incomplete rather than left grinding.
+  runStryker: (configFile, cwd, tests, budgetMinutes) => new Promise(resolve => {
     const sandbox = join(cwd, ".stryker-tmp");
     rmSync(sandbox, {recursive: true, force: true});
-    try {
-      return spawnSync("npx", ["stryker", "run", configFile], {
-        cwd, stdio: ["ignore", "inherit", "inherit"], env: {...process.env, MUTATION_TESTS: tests.join(",")},
-      }).status;
-    } finally {
+    const child = spawn("npx", ["stryker", "run", configFile], {
+      cwd, detached: true, stdio: ["ignore", "inherit", "inherit"], env: {...process.env, MUTATION_TESTS: tests.join(",")},
+    });
+    let overBudget = false;
+    const timer = budgetMinutes > 0 ? setTimeout(() => {
+      overBudget = true;
+      try { process.kill(-child.pid, "SIGKILL"); } catch {}
+    }, budgetMinutes * 60_000) : null;
+    child.on("exit", status => {
+      if (timer) clearTimeout(timer);
       rmSync(sandbox, {recursive: true, force: true});
-    }
-  },
-  concurrency: Math.max(1, Math.floor(cpus().length / 2)),
+      resolve(overBudget ? "over-budget" : status);
+    });
+  }),
+  concurrency: Math.max(1, Number(process.env.MUTATION_CONCURRENCY)
+    || (process.env.MSHEET_AGENT_CPUS ? Math.floor(agentCpus() / 2) : Math.floor(cpus().length / 4))),
 };
 
 export async function runMutation(argv, {log = console.log, ...overrides} = {}) {
   const fx = {...realEffects, ...overrides};
-  const {base, allowUntested, files: explicit} = parseMutationArgs(argv);
+  const {base, allowUntested, budgetMinutes, wholeFiles, selectionOnly, files: explicit} = parseMutationArgs(argv);
+  // Explicit files are mutated whole; changed files only on their changed lines.
+  const lineScoped = !wholeFiles && explicit.length === 0;
   const {workspaces} = fx.readWorkspaces();
   const files = explicit.length ? explicit : fx.changedFiles(base).filter(isSourceFile);
   const {groups, unowned} = groupByWorkspace(workspaces, files);
-  const result = {survivors: [], noRelatedTests: [], allowedUntested: [], noMutants: [], viaBarrel: [], skipped: [...unowned], failed: [], ran: 0, statuses: {}, cleanFiles: 0};
+  const result = {survivors: [], noRelatedTests: [], allowedUntested: [], noMutants: [], viaBarrel: [], skipped: [...unowned], failed: [], overBudget: [], ran: 0, statuses: {}, cleanFiles: 0};
   if (files.length === 0) log("mutation: no changed source files.");
   for (const file of unowned) log(`mutation: ${file} is not under a workspace; skipped.`);
 
@@ -101,6 +141,15 @@ export async function runMutation(argv, {log = console.log, ...overrides} = {}) 
       if (allowUntested.includes(repoPath)) { result.allowedUntested.push(repoPath); log(`mutation: ${repoPath}: no related tests (allowed by --allow-untested).`); }
       else { result.noRelatedTests.push(repoPath); log(`mutation: ${repoPath}: no related tests (no test imports it, even through barrels).`); }
     }
+    // --selection-only: the cheap "every changed source has a related test" check, no Stryker.
+    if (selectionOnly) continue;
+    const mutate = [];
+    for (const file of [...targets]) {
+      const ranges = lineScoped ? fx.changedLineRanges(base, `${workspace.dir}/${file}`) : null;
+      if (ranges === null) { mutate.push(file); continue; }
+      if (ranges.length === 0) { targets.splice(targets.indexOf(file), 1); result.noMutants.push(`${workspace.dir}/${file}`); log(`mutation: ${workspace.dir}/${file}: only deletions, nothing to mutate.`); continue; }
+      for (const [start, end] of ranges) mutate.push(`${file}:${start}-${end}`);
+    }
     if (targets.length === 0) continue;
     const tests = [...new Set(targets.flatMap(file => byTarget[file]))].sort();
     const slug = workspace.name.replace(/^@msheet\//, "");
@@ -110,7 +159,7 @@ export async function runMutation(argv, {log = console.log, ...overrides} = {}) 
     fx.writeConfig(configFile, {
       testRunner: "vitest",
       coverageAnalysis: "perTest",
-      mutate: targets,
+      mutate,
       vitest: {configFile: join(root, "scripts/mutation/vitest.config.mjs")},
       reporters: ["json"],
       jsonReporter: {fileName: reportFile},
@@ -120,8 +169,9 @@ export async function runMutation(argv, {log = console.log, ...overrides} = {}) 
       cleanTempDir: true,
       disableTypeChecks: true,
     });
-    log(`\nmutation ${workspace.name}: ${targets.length} file(s), ${tests.length} related test file(s), concurrency ${fx.concurrency}`);
-    const status = fx.runStryker(configFile, pkgDir, tests);
+    log(`\nmutation ${workspace.name}: ${targets.length} file(s)${lineScoped ? ` (${mutate.length} changed-line range(s))` : ""}, ${tests.length} related test file(s), concurrency ${fx.concurrency}, budget ${budgetMinutes || "unlimited"} min`);
+    const status = await fx.runStryker(configFile, pkgDir, tests, budgetMinutes);
+    if (status === "over-budget") { result.overBudget.push(workspace.name); log(`mutation: ${workspace.name} exceeded the ${budgetMinutes}-minute budget; run stopped.`); continue; }
     const report = status === 0 ? fx.readReport(reportFile) : undefined;
     if (!report) { result.failed.push(workspace.name); log(`mutation: Stryker failed for ${workspace.name} (exit ${status}).`); continue; }
     result.ran += 1;
@@ -143,7 +193,8 @@ export async function runMutation(argv, {log = console.log, ...overrides} = {}) 
   } else if (result.cleanFiles > 0) log("No survivors in files that generated mutants.");
   if (result.noMutants.length) log(`Files with no mutants generated (${result.noMutants.length}): ${result.noMutants.join(", ")}`);
   if (result.allowedUntested.length) log(`Allowed untested (${result.allowedUntested.length}): ${result.allowedUntested.join(", ")}`);
-  if (incomplete(result)) log(`INCOMPLETE: untested changed source (${result.noRelatedTests.length}): ${result.noRelatedTests.join(", ")}\n  Add tests, or pass --allow-untested <file> for type-only/declarative files.`);
+  if (result.overBudget.length) log(`INCOMPLETE: mutation budget exceeded for ${result.overBudget.join(", ")}. Split the change, or rerun with --budget-minutes <n> (0 = unlimited) and report the time.`);
+  if (result.noRelatedTests.length) log(`INCOMPLETE: untested changed source (${result.noRelatedTests.length}): ${result.noRelatedTests.join(", ")}\n  Add tests, or pass --allow-untested <file> for type-only/declarative files.`);
   return result;
 }
 

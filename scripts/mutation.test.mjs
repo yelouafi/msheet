@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {importerGraph, relatedTests, relativeImports, resolveImport, selectTests, selectTestsWithFallback} from "./mutation/related-tests.mjs";
-import {mutationExitCode, parseMutationArgs, realMutantCount, runMutation} from "./mutation.mjs";
+import {mutationExitCode, parseHunkRanges, parseMutationArgs, realMutantCount, runMutation} from "./mutation.mjs";
 import {countStatuses, formatSurvivor, groupByWorkspace, survivorsFromReport} from "./mutation/report.mjs";
 
 const files = {
@@ -25,6 +25,10 @@ test("resolves .js specifiers and directory indexes", () => {
 });
 test("selects tests that import the target directly or transitively", () => {
   assert.deepEqual(selectTests(graph, ["/p/src/target.ts"]), ["/p/src/__tests__/direct.test.ts", "/p/src/__tests__/user.test.ts"]);
+});
+test("never selects capacity regressions named *.large.test.ts", () => {
+  const sources = {"/p/src/target.ts": "", "/p/src/__tests__/a.test.ts": "import '../target';", "/p/src/__tests__/big.large.test.ts": "import '../target';"};
+  assert.deepEqual(selectTests(importerGraph(sources, file => file in sources), ["/p/src/target.ts"]), ["/p/src/__tests__/a.test.ts"]);
 });
 test("strict selection stops at barrel files instead of selecting every test", () => {
   assert.ok(!selectTests(graph, ["/p/src/target.ts"]).includes("/p/src/__tests__/barrel.test.ts"));
@@ -75,7 +79,7 @@ test("lists survived and uncovered mutants only, in file:line order", () => {
 });
 
 test("parses repeatable --allow-untested, --base and positional files", () => {
-  assert.deepEqual(parseMutationArgs(["--base", "main", "--allow-untested", "a.ts", "b.ts", "--allow-untested", "c.ts"]), {base: "main", allowUntested: ["a.ts", "c.ts"], files: ["b.ts"]});
+  assert.deepEqual(parseMutationArgs(["--base", "main", "--allow-untested", "a.ts", "b.ts", "--allow-untested", "c.ts"]), {base: "main", allowUntested: ["a.ts", "c.ts"], budgetMinutes: 15, wholeFiles: false, selectionOnly: false, files: ["b.ts"]});
   assert.throws(() => parseMutationArgs(["--allow-untested"]), /requires a file/);
 });
 test("ignored-only mutants do not count as real mutants", () => {
@@ -152,4 +156,46 @@ test("runMutation skips deleted source files without calling Stryker", async () 
   assert.deepEqual(result.skipped, ["packages/pkg/src/gone.ts"]);
   assert.equal(ran.length, 0);
   assert.equal(mutationExitCode(result), 0);
+});
+
+test("changed-line ranges come from the new-file side of each hunk, merged when adjacent", () => {
+  const diff = "@@ -3,0 +4,2 @@\n+a\n+b\n@@ -10 +12 @@\n-x\n+y\n@@ -11,2 +13,0 @@\n-z\n@@ -20,1 +14,3 @@\n";
+  assert.deepEqual(parseHunkRanges(diff), [[4, 5], [12, 12], [14, 16]]);
+  assert.deepEqual(parseHunkRanges("@@ -1 +12 @@\n@@ -2,0 +13,2 @@\n"), [[12, 14]]);
+  assert.deepEqual(parseHunkRanges(""), []);
+});
+
+test("budget and scope flags parse; a negative budget is refused", () => {
+  assert.deepEqual(parseMutationArgs(["--budget-minutes", "0", "--whole-files", "a.ts"]).budgetMinutes, 0);
+  assert.equal(parseMutationArgs(["--whole-files"]).wholeFiles, true);
+  assert.throws(() => parseMutationArgs(["--budget-minutes", "-1"]));
+});
+
+test("changed files mutate only their changed lines; a run over budget is incomplete", async () => {
+  const configs = [];
+  const result = await runMutation([], {log: () => {},
+    readWorkspaces: () => ({workspaces: [{name: "@msheet/p", dir: "packages/p"}]}),
+    changedFiles: () => ["packages/p/src/a.ts", "packages/p/src/gone.ts"],
+    exists: () => true, hasRuntimeCode: () => true,
+    changedLineRanges: (base, file) => file.endsWith("a.ts") ? [[3, 4], [9, 9]] : [],
+    relatedTests: (dir, files) => ({byTarget: Object.fromEntries(files.map(f => [f, ["src/__tests__/a.test.ts"]]))}),
+    writeConfig: (file, config) => configs.push(config), removeReport: () => {},
+    runStryker: async () => "over-budget", readReport: () => undefined, concurrency: 1});
+  assert.deepEqual(configs[0].mutate, ["src/a.ts:3-4", "src/a.ts:9-9"]);
+  assert.deepEqual(result.noMutants, ["packages/p/src/gone.ts"]);
+  assert.deepEqual(result.overBudget, ["@msheet/p"]);
+  assert.equal(mutationExitCode(result), 1);
+});
+
+test("--selection-only reports untested changed source without running Stryker", async () => {
+  const result = await runMutation(["--selection-only"], {log: () => {},
+    readWorkspaces: () => ({workspaces: [{name: "@msheet/p", dir: "packages/p"}]}),
+    changedFiles: () => ["packages/p/src/a.ts", "packages/p/src/b.ts"],
+    exists: () => true, hasRuntimeCode: () => true, changedLineRanges: () => [[1, 1]],
+    relatedTests: (dir, files) => ({byTarget: {"src/a.ts": ["src/__tests__/a.test.ts"], "src/b.ts": []}}),
+    writeConfig: () => { throw Error("must not configure Stryker"); }, removeReport: () => {},
+    runStryker: () => { throw Error("must not run Stryker"); }, readReport: () => undefined, concurrency: 1});
+  assert.deepEqual(result.noRelatedTests, ["packages/p/src/b.ts"]);
+  assert.equal(result.ran, 0);
+  assert.equal(mutationExitCode(result), 1);
 });

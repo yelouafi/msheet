@@ -59,14 +59,15 @@ Classify every change before starting. When in doubt, go one tier up.
    agents share a working tree. The Stop/SubagentStop hook checks each agent's
    own tree and gives its feedback once per stop.
 6. **Gate.** `npm run verify:change` (test-smell lint, affected typecheck and
-   tests, mutation testing on changed source). Changed source that no test
-   imports fails the gate; `--allow-untested <file>` is only for declarative
-   files and is justified in the commit. Every surviving mutant is either
-   killed by a behavior test or justified (equivalent, or intentionally
-   unspecified) in the commit message. Mutation testing only probes code that
-   exists: it cannot notice behavior that was never written (a missing clamp, an
-   unhandled structural edit). Missing behavior is caught by spec exit criteria
-   and the challenge step, not by the mutation score.
+   tests, untested-source check). Changed source that no test imports fails the
+   gate; `--allow-untested <file>` is only for declarative files and is
+   justified in the commit. Mutation testing is opt-in
+   (`verify:change -- --mutation`, or `npm run mutation` on named files): use it
+   when the staff reviewer or the challenge suspects weak tests in specific
+   files, then kill or justify each survivor. It is changed-line scoped and
+   time-budgeted, but still costly on core packages, and it cannot notice
+   behavior that was never written; spec exit criteria, differential checks
+   and the challenge step catch that.
 7. **Challenge (T2/T3).** `npm run codex:challenge` on the diff. The
    orchestrator adjudicates each finding; confirmed findings get a failing test
    first, then a fix.
@@ -81,8 +82,8 @@ Classify every change before starting. When in doubt, go one tier up.
 - Tests assert observable behavior at the owning layer: results, published
   state, command availability, persisted documents. Spy/call-count assertions
   only when the call itself is the contract.
-- A new test must be able to fail: it kills at least one mutant or encodes a
-  specified edge case. Oracle values are literals (from Excel where relevant),
+- A new test must be able to fail: it encodes a specified behavior or edge case
+  that a plausible bug would break. Oracle values are literals (from Excel where relevant),
   never recomputed with the code under test.
 - Collection assertions also pin presence/size (`every()` on an empty array is
   true). `npm run lint:tests` enforces the cheap cases.

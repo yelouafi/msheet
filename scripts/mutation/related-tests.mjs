@@ -27,6 +27,10 @@ export function importerGraph(sources, exists) {
   return importers;
 }
 
+// `*.large.test.ts` files are multi-minute capacity regressions with their own npm
+// script; mutation runs one test process per mutant and must not select them.
+const mutationTest = file => /\.test\.tsx?$/.test(file) && !/\.large\.test\.tsx?$/.test(file);
+
 // Test files that transitively import any target. With `followBarrels` false, propagation stops
 // at barrel files (index/runtime): through them nearly every test in the package is selected.
 export function selectTests(importers, targets, {followBarrels = false} = {}) {
@@ -38,7 +42,7 @@ export function selectTests(importers, targets, {followBarrels = false} = {}) {
       if (!seen.has(importer)) { seen.add(importer); queue.push(importer); }
     }
   }
-  return [...seen].filter(file => /\.test\.tsx?$/.test(file) && !targets.includes(file)).sort();
+  return [...seen].filter(file => mutationTest(file) && !targets.includes(file)).sort();
 }
 
 // Strict (stop-at-barrel) selection first; a target with no strict tests falls back to following
