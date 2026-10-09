@@ -55,6 +55,7 @@ only through the browser. Add or update a test with every behavior change.
 - Performance work was deferred from the correctness refactor. Outstanding gaps
   and reproduction notes live in [the performance status](docs/performance.md).
   Remeasure before choosing optimizations; do not relax budgets to obtain a pass.
+- Never raise a bundle ceiling in `scripts/check-build-budgets.mjs` on your own; stop and ask the owner (policy in that file).
 
 ## Assessment scope
 

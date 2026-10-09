@@ -12,8 +12,8 @@ Use Bun.WebView for repo-local UI inspection and quick screenshots. Keep headles
 ## Workflow
 
 1. Validate behavior with the existing automated tests first.
-   Engine changes still require coverage in `packages/engine/src/engine/__tests__/`.
-   UI regressions should keep `apps/msheet/src/ui/__tests__/Spreadsheet.dom.test.tsx` and `apps/msheet/tests/webview/smoke.test.ts` healthy.
+   Spreadsheet behavior needs headless coverage in its owning package (`workbook-runtime`, `session`, `interaction`, `formula-pack-*`; see `AGENTS.md`).
+   UI regressions should keep the jsdom tests in `apps/msheet/src/ui/__tests__/` (e.g. `WorkbookGrid.dom.test.tsx`, `WorkbookWorkspace.shell.dom.test.tsx`) and the browser tests in `apps/msheet/tests/webview/` (`npm run test:webview:smoke`) healthy.
 2. For ad-hoc visual feedback, run the bundled capture script instead of opening MCP browser tools:
 
 ```bash
@@ -29,11 +29,11 @@ bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --url http://127.0.0.1
 
 4. Drive the app with stable hooks that already exist in the repo:
    - `[data-testid="grid-viewport-canvas"]`
-   - `[data-testid="active-cell-label"]`
+   - `[data-testid="active-cell-label"]` (name box)
    - `textarea[aria-label="Formula bar"]`
-   - `[data-testid="sheet-tab"]`
-   - `[data-testid="add-sheet-button"]`
-5. For repeatable browser assertions, extend `apps/msheet/tests/webview/smoke.test.ts` instead of building one-off MCP flows.
+   - `[data-testid="workbook-sheet-tabs"]` containing `[role="tab"]` sheet tabs
+   - `button[aria-label="Add sheet"]` (English UI)
+5. For repeatable browser assertions, add a `apps/msheet/tests/webview/smoke-*.test.ts` (with a shared `workbook-*-behavior.ts` helper) instead of building one-off MCP flows.
 
 ## Rules
 
@@ -41,7 +41,7 @@ bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --url http://127.0.0.1
 - Use MCP only if Bun.WebView is blocked or you need something outside this repo-local browser loop.
 - Save screenshots and temporary artifacts under `.tmp/`.
 - Keep browser checks small and deterministic.
-- Reuse the smoke test utilities when you need a richer browser flow than the capture script provides.
+- Reuse `apps/msheet/tests/webview/harness.ts` and the `workbook-*` helpers when you need a richer browser flow than the capture script provides.
 
 ## Capture Script
 
@@ -66,7 +66,7 @@ bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --dev
 bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --dev --click-cell 0,1
 
 # Click the add-sheet button, wait 500ms, then capture
-bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --dev --click '[data-testid="add-sheet-button"]' --delay 500
+bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --dev --click 'button[aria-label="Add sheet"]' --delay 500
 
 # Add a visual annotation through page JS before capture
 bun ./.codex/skills/msheet-bun-webview/scripts/capture.ts --dev --eval "document.body.style.outline='4px solid red'"
