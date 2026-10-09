@@ -51,7 +51,11 @@ Classify every change before starting. When in doubt, go one tier up.
    undo, UI where relevant) that can ship alone. A slice should fit one
    implementer run; split otherwise.
 5. **Implement.** `implementer` gets the spec, the slice, and the exit criteria.
-   Tests first or alongside, at the owning layer.
+   Tests first or alongside, at the owning layer. When more than one agent edits
+   code at the same time, each runs in its own git worktree (Agent
+   `isolation: "worktree"`) and the orchestrator merges; never let parallel
+   agents share a working tree. The Stop/SubagentStop hook checks each agent's
+   own tree and gives its feedback once per stop.
 6. **Gate.** `npm run verify:change` (test-smell lint, affected typecheck and
    tests, mutation testing on changed source). Changed source that no test
    imports fails the gate; `--allow-untested <file>` is only for declarative
