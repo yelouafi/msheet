@@ -29,6 +29,21 @@ reopen without losing meaning. Not a clone of every Excel/Sheets feature.
    same command descriptors.
 8. A milestone is done only when its exit criteria pass at the owning layers.
 
+## Persistence reliability (M1, in progress)
+
+Owner decisions, 2026-10-09:
+- Anything that can be saved can be reopened; resource limits surface while
+  editing, never as an unopenable save. Tested target: 1M filled cells built by
+  ordinary edits save and reopen with identical content, within the 64 MiB native
+  file cap (compact native encoding). Browser time/memory budgets follow in M3.
+- When saved results disagree with recomputation on open, recompute the whole
+  derived chain, open, and warn with the count. Opening alone never rewrites the
+  stored file; recomputed results persist with the next edit.
+- Saves carry an optional calculation-semantics stamp so the warning can tell an
+  engine change from an unexpected disagreement.
+- An unopenable autosave must not block the app: offer a new workbook while
+  keeping (and offering to download) the stored copy.
+
 ## Everyday spreadsheet foundation
 
 **Done:** command shell and status bar; printing and page setup; native files and

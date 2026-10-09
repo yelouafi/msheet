@@ -51,8 +51,10 @@ only through the browser. Add or update a test with every behavior change.
 
 ## Compatibility and scope
 
-- Migration from historical native v0/v1 files and legacy autosaves is explicitly
-  out of scope. The legacy clipboard wire format is still supported; do not
+- Pre-release: there is no real user data. Do not add migration, readers for older
+  native formats or other backward-compatibility code for persisted documents and
+  autosaves; change the format freely and regenerate fixtures. Revisit at first
+  release. The legacy clipboard wire format is still supported; do not
   remove it merely because it is named "legacy".
 - Native saves are the lossless contract. XLSX has intentional losses: preserve
   diagnostics rather than silently flattening unsupported semantics or claiming
