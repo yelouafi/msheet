@@ -35,9 +35,9 @@ test("replacement duplicate dialog selects keys and persists compaction through 
     await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'OK').click()`);
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
     await expectInput("A3", "Coffee"); await expectInput("A4", "");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await expectInput("A3", "tea"); await expectInput("A4", "Coffee");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+    await view.click('button[aria-label="Redo"]');
     await expectInput("A3", "Coffee");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
     await view.navigate(origin + "/");

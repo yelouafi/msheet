@@ -32,14 +32,17 @@ test("exports native autosaves through a real worker while the browser event loo
       const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object'
         ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;
       let rejected = false;
+      const repliesBeforeInvalid = replies;
       try {await exporter.exportDocument({...document, sheets: null});} catch {rejected = true;}
+      // Captured external documents are validated before worker submission.
+      const rejectedBeforeWorker = replies === repliesBeforeInvalid;
       const retry = await exporter.exportDocument(document); exporter.dispose();
-      return JSON.stringify({created, terminated, replies, ticks, dispatchMs, elapsedMs, rejected,
+      return JSON.stringify({created, terminated, replies, ticks, dispatchMs, elapsedMs, rejected, rejectedBeforeWorker,
         retryEqual: new TextDecoder().decode(retry) === new TextDecoder().decode(bytes),
         equal: JSON.stringify(stable(imported.document)) === JSON.stringify(stable(document))});
     } finally {exporter.dispose(); clearInterval(timer); window.Worker = NativeWorker; runtime.dispose();}
   })()`)));
-  expect(result).toMatchObject({created: 1, terminated: 1, replies: 3, rejected: true, equal: true, retryEqual: true});
+  expect(result).toMatchObject({created: 1, terminated: 1, replies: 2, rejected: true, rejectedBeforeWorker: true, equal: true, retryEqual: true});
   expect(result.ticks).toBeGreaterThan(1);
   console.log("Native worker export:", result);
 }, 60_000);

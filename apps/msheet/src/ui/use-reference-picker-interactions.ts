@@ -18,11 +18,14 @@ export function useReferencePickerInteractions({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
+      event.stopPropagation();
       cancelRef.current();
     };
-    document.addEventListener("keydown", handleKeyDown);
+    // Picking owns Escape even when the grid would consume it for clipboard
+    // cancellation. Observe it before the grid's React key handler.
+    document.addEventListener("keydown", handleKeyDown, true);
     return () => {
-      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [active]);
 }

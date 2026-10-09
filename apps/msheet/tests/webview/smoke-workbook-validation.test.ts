@@ -4,7 +4,7 @@ test("replacement validation dialog persists rules and restores clearing through
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   const click = async (text: string) => {
-    await view.evaluate(`Array.from((document.querySelector('[role=dialog]') ?? document).querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(text)}).click()`);
+    await view.evaluate(`Array.from((document.querySelector('[role=dialog]') ?? document).querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(text)} || button.getAttribute('aria-label') === ${JSON.stringify(text)}).click()`);
   };
   const open = async () => {
     await click("Data validation");

@@ -22,7 +22,8 @@
     "test:webview:runtime-release": "npm run test:webview:release",
     "test:webview:clipboard": "npm run build && MSHEET_SYSTEM_CLIPBOARD_TESTS=1 MSHEET_SYSTEM_CLIPBOARD_EXTERNAL=1 bun test ./tests/webview/system-clipboard.test.ts",
     "test:webview:smoke": "for test_file in tests/webview/smoke-*.test.ts; do bun test \"$test_file\" || exit 1; done",
-    "test:webview": "for test_file in tests/webview/*.test.ts; do bun test \"$test_file\" || exit 1; done"
+    "test:webview": "for test_file in tests/webview/*.test.ts; do bun test \"$test_file\" || exit 1; done",
+    "test:e2e": "npm run build && node ../../scripts/run-e2e.mjs"
   },
   "dependencies": {
     "@msheet/formula-packs-full-preset": "1.0.0",

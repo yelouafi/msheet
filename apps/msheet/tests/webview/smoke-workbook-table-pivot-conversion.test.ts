@@ -13,7 +13,7 @@ test("Pivot-backed table conversion retains the report through toolbar history, 
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-formula-bar"] input')?.value`, reference);
   };
   const clickButton = async (text: string) => {
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(text)}).click()`);
+    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(text)} || button.getAttribute('aria-label') === ${JSON.stringify(text)}).click()`);
   };
   const savedDocument = async () => {
     await view.evaluate(`window.__conversionDownload = null`);

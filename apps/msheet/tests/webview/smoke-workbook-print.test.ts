@@ -28,7 +28,7 @@ test("replacement print preview edits settings, prints, undoes and persists", as
     await Bun.write(new URL('../../../../.tmp/workbook-print-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
     await waitForExpression(view, `!document.querySelector('[data-testid="print-preview"]')`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(node => node.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await click("workbook-print-preview"); await ready();
     expect(await view.evaluate(`document.querySelector('[data-testid="print-gridlines"]')?.checked`)).toBe(false);
     expect(await view.evaluate(`document.querySelector('[data-testid="print-scope"]')?.value`)).toBe("selection");

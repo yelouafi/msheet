@@ -855,10 +855,13 @@ it("applies preset text and background colors from the toolbar and can reset the
       });
     });
 
-    // Escape returns to the full colored overview.
-    fireEvent.keyDown(document, { key: "Escape" });
+    // Escape belongs to the picker while the grid has keyboard focus.
+    const beforeCancel = documentSnapshot(), grid = within(container).getByTestId("workbook-grid");
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, { key: "Escape" });
     await waitFor(() => {
       expect(getActiveReferenceHighlights()).toHaveLength(5);
+      expect(documentSnapshot()).toEqual(beforeCancel);
     });
   });
 

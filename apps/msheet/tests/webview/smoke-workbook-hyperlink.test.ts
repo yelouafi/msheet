@@ -35,7 +35,7 @@ test("replacement hyperlinks edit, follow, undo, remove and persist", async () =
     await click("hyperlink-remove");
     await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.querySelector('[data-testid="workbook-hyperlink-follow"]')?.disabled`, "true");
     expect(await view.evaluate(`document.querySelector('textarea[aria-label="Formula bar"]').value`)).toBe("Visit site");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(node => node.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `!document.querySelector('[data-testid="workbook-hyperlink-follow"]').disabled`, "true");
     expect(await view.evaluate(`performance.getEntriesByType('resource').filter(entry => entry.name.includes('/store/spreadsheet-store')).length`)).toBe(0);
   } catch (error) {await captureFailure(view, "workbook-hyperlink"); throw error;}

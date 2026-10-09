@@ -1,10 +1,12 @@
 import {test} from "bun:test";
+import {clickWorkbookButton} from "./workbook-test-controls";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 test("replacement conditional-format panel creates and manages persisted rules", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   const panel = '[data-testid="workbook-conditional-format-panel"]';
   const click = async (text: string, inPanel = true) => {
+    if (!inPanel) {await clickWorkbookButton(view, text); return;}
     await view.evaluate(`Array.from(${inPanel ? "document.querySelector(" + JSON.stringify(panel) + ")" : "document"}.querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(text)}).click()`);
   };
   try {

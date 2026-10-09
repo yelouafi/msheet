@@ -1,3 +1,4 @@
+import {clickWorkbookButton} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 test("replacement table row controls append body rows through deletion undo and persisted reload", async () => {
@@ -28,7 +29,7 @@ test("replacement table row controls append body rows through deletion undo and 
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, "Name");
     await inputAt("A1", "Name");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Create table').click()`);
+    await clickWorkbookButton(view, "Create table");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-create-table-range"]')`, "true");
     await view.evaluate(`document.querySelector('[role="dialog"] button[type="submit"]').click()`);
     await waitForExpression(view, `document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length`, "2");
@@ -44,7 +45,7 @@ test("replacement table row controls append body rows through deletion undo and 
     await editRow("delete");
     await inputAt("A5", "");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "false");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await inputAt("A5", "");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");

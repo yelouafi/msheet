@@ -96,7 +96,7 @@ test("replacement grid routes cell hits, typing, commit and keyboard navigation"
   await view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     const clientX = rect.left + 160, clientY = rect.top + 65;
-    document.elementFromPoint(clientX, clientY).dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,button:0,clientX,clientY}));
+    document.elementFromPoint(clientX, clientY).dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,isPrimary:true,button:0,clientX,clientY}));
   })()`);
   await waitForExpression(view, `document.querySelector('[data-testid="active-cell"]').textContent`, "1,1");
   await pressKey(view, "h");
@@ -121,7 +121,7 @@ test("replacement grid retains released drag ranges across edit commit and formu
     await view.evaluate(`(() => {
       const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
       for (const [type, point] of [['pointerdown', ${JSON.stringify(from)}], ['pointermove', ${JSON.stringify(to)}], ['pointerup', ${JSON.stringify(to)}]]) {
-        root.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, pointerId:${pointerId}, button:0, clientX:rect.left+point.x, clientY:rect.top+point.y}));
+        root.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, isPrimary:true, pointerId:${pointerId}, button:0, clientX:rect.left+point.x, clientY:rect.top+point.y}));
       }
     })()`);
   };
@@ -146,7 +146,7 @@ test("replacement wheel scrolling keeps painted cells, hit testing and editor pl
   await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new WheelEvent('wheel', {bubbles:true,cancelable:true,deltaY:240}))`);
   await view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
-    const init = {bubbles:true,cancelable:true,pointerId:1,button:0,clientX:rect.left+160,clientY:rect.top+65};
+    const init = {bubbles:true,cancelable:true,isPrimary:true,pointerId:1,button:0,clientX:rect.left+160,clientY:rect.top+65};
     grid.dispatchEvent(new PointerEvent('pointerdown', init)); grid.dispatchEvent(new PointerEvent('pointerup', init));
   })()`);
   await waitForExpression(view, `document.querySelector('[data-testid="active-cell"]').textContent`, "11,1");
@@ -220,7 +220,7 @@ test("replacement growing editor leaves scrollbar tracks available for pointer i
   await pressKey(view, "Escape");
   await view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    const init = {bubbles:true,cancelable:true,pointerId:1,button:0,clientX:rect.left+900,clientY:rect.top+445};
+    const init = {bubbles:true,cancelable:true,isPrimary:true,pointerId:1,button:0,clientX:rect.left+900,clientY:rect.top+445};
     root.dispatchEvent(new PointerEvent('pointerdown', init)); root.dispatchEvent(new PointerEvent('pointerup', init));
   })()`);
   await pressKey(view, "x");
@@ -245,7 +245,7 @@ test("replacement selection and formula drags autoscroll until pointer release",
   await pressKey(view, "Escape");
   const pointer = async (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,pointerId:5,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
+    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,isPrimary:true,pointerId:5,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
   })()`);
   await pointer("pointerdown", 160, 65); await pointer("pointermove", 160, 600);
   await waitForExpression(view, `String(JSON.parse(document.querySelector('[data-testid="selection"]').textContent)[0].end.row >= 25)`, "true");
@@ -271,7 +271,7 @@ test("replacement formula header drags insert whole columns and rows", async () 
   await pressKey(view, "Escape"); await pressKey(view, "=");
   const pointer = async (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,pointerId:7,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
+    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,isPrimary:true,pointerId:7,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
   })()`);
   await pointer("pointerdown", 200, 10); await pointer("pointermove", 400, 10); await pointer("pointerup", 400, 10);
   await waitForExpression(view, `document.querySelector('textarea')?.value`, "=B1:D100");
@@ -327,7 +327,7 @@ test("replacement header resize previews and commits a column width", async () =
   await pressKey(view, "Escape");
   const pointer = async (type: string, x: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,pointerId:2,button:0,clientX:rect.left+${x},clientY:rect.top+10}));
+    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,isPrimary:true,pointerId:2,button:0,clientX:rect.left+${x},clientY:rect.top+10}));
   })()`);
   await pointer("pointermove", 150);
   await waitForExpression(view, `getComputedStyle(document.querySelector('canvas')).cursor`, "col-resize");
@@ -349,13 +349,13 @@ test("replacement grid header hits select complete rows and columns", async () =
   await pressKey(view, "Escape");
   const click = async (x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    document.elementFromPoint(rect.left+${x},rect.top+${y}).dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,pointerId:1,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
+    document.elementFromPoint(rect.left+${x},rect.top+${y}).dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,isPrimary:true,pointerId:1,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
   })()`);
   await click(20, 65);
   await waitForExpression(view, `document.querySelector('[data-testid="selection"]').textContent`, JSON.stringify([{start:{row:1,col:0},end:{row:1,col:29}}]));
   await view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    const init = {bubbles:true,cancelable:true,pointerId:1,clientX:rect.left+20,clientY:rect.top+115};
+    const init = {bubbles:true,cancelable:true,isPrimary:true,pointerId:1,clientX:rect.left+20,clientY:rect.top+115};
     root.dispatchEvent(new PointerEvent('pointermove', init)); root.dispatchEvent(new PointerEvent('pointerup', init));
   })()`);
   await waitForExpression(view, `document.querySelector('[data-testid="selection"]').textContent`, JSON.stringify([{start:{row:1,col:0},end:{row:3,col:29}}]));
@@ -454,7 +454,7 @@ test("replacement table handle previews, commits and cancels resizing", async ()
   await waitForExpression(view, readRange, original);
   const pointer = (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, button: 0, pointerId: 31, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
+    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, isPrimary: true, button: 0, pointerId: 31, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
   })()`);
   await pointer("pointerdown", 250, 96); await pointer("pointermove", 350, 144);
   expect(await view.evaluate(readRange)).toBe(original);
@@ -476,7 +476,7 @@ test("replacement table resize autoscrolls while the pointer stays beyond the gr
   const depth = Number(await view.evaluate(`document.querySelector('[data-testid="undo-depth"]').textContent`));
   const pointer = (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, button: 0, pointerId: 41, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
+    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, isPrimary: true, button: 0, pointerId: 41, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
   })()`);
   await pointer("pointerdown", 250, 96); await pointer("pointermove", 1100, 580);
   await view.evaluate(`new Promise(resolve => {let remaining = 45; const tick = () => --remaining ? requestAnimationFrame(tick) : resolve(true); requestAnimationFrame(tick);})`);
@@ -534,7 +534,7 @@ test("replacement autofill previews a series, commits once and cancels Escape", 
   const depth = Number(await view.evaluate(`document.querySelector('[data-testid="undo-depth"]').textContent`));
   const pointer = (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, button: 0, pointerId: 51, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
+    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, isPrimary: true, button: 0, pointerId: 51, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
   })()`);
   await pointer("pointerdown", 150, 72); await pointer("pointermove", 100, 130);
   expect(await view.evaluate(`document.querySelector('[data-testid="cell-a5"]').textContent`)).toBe("");

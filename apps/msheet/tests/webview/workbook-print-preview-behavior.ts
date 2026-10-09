@@ -17,8 +17,8 @@ async function fixture(view: Bun.WebView, origin: string, commands: readonly Wor
   await ui.wait(`document.querySelector('[data-testid="workbook-name"]')?.textContent`, name); await ui.saved();
   const ready = () => ui.wait(`document.querySelector('[data-testid="print-preview"]')?.getAttribute('aria-busy')`, "false");
   const open = async () => {await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'); grid.focus(); grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'p', ctrlKey: true, bubbles: true, cancelable: true}));})()`); await ready();};
-  const click = async (id: string) => {await view.evaluate(`document.querySelector('[data-testid="${id}"]').scrollIntoView({block: 'center'})`); await view.click(`[data-testid="${id}"]`);};
-  const select = async (id: string, value: string) => {await view.evaluate(`(() => {const input = document.querySelector('[data-testid="${id}"]'); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);};
+  const click = async (id: string) => {await ready(); await view.evaluate(`document.querySelector('[data-testid="${id}"]').scrollIntoView({block: 'center'})`); await view.click(`[data-testid="${id}"]`); await ready();};
+  const select = async (id: string, value: string) => {await ready(); await view.evaluate(`(() => {const input = document.querySelector('[data-testid="${id}"]'); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('change', {bubbles: true}));})()`); await ready();};
   return {...ui, ready, open, click, select};
 }
 export async function exercisePrintSetup(view: Bun.WebView, origin: string) {
@@ -50,8 +50,10 @@ export async function exercisePrintSetup(view: Bun.WebView, origin: string) {
   await ui.wait(`document.querySelectorAll('[data-testid="print-border"]').length > 0`);
   await ui.wait(`(() => {const cell = Array.from(document.querySelectorAll('[data-testid="print-preview-page"] div')).find(entry => entry.textContent.trim() === '1250'); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(254, 243, 199)");
   await ui.select("header-left-field-kind", "text"); await ui.wait(`!!document.querySelector('[data-testid="header-left-custom-text"]')`);
+  await ui.ready();
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="header-left-custom-text"]'); input.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Quarterly report'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
   await view.evaluate(`document.querySelector('[data-testid="header-left-custom-text"]').blur()`);
+  await ui.ready();
   await ui.select("footer-center-field-kind", "page-number");
   await ui.wait(`Array.from(document.querySelectorAll('[data-testid="print-header-left"]')).map(node => node.textContent.trim()).join(',')`, "Quarterly report,Quarterly report,Quarterly report,Quarterly report");
   await ui.wait(`Array.from(document.querySelectorAll('[data-testid="print-footer-center"]')).map(node => node.textContent.trim()).join(',')`, "1,2,3,4");

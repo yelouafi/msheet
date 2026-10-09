@@ -5,9 +5,10 @@ interface FormulaBarNameBoxProps {
   commitNameBoxValue: (value: string) => WorkbookNameBoxCommitResult | Promise<WorkbookNameBoxCommitResult>;
   isEditing: boolean;
   nameBoxDisplay: string;
+  returnFocusToGrid?: () => void;
 }
 
-export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay}: FormulaBarNameBoxProps) {
+export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay, returnFocusToGrid}: FormulaBarNameBoxProps) {
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
   const [isNameBoxInvalid, setIsNameBoxInvalid] = useState(false);
   const [nameBoxValue, setNameBoxValue] = useState(nameBoxDisplay);
@@ -39,6 +40,7 @@ export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay
       setIsNameBoxInvalid(false);
       if (preserveInvalidState && document.activeElement === inputRef.current) {
         suppressBlur.current = true; inputRef.current?.blur();
+        returnFocusToGrid?.();
       }
     } else if (preserveInvalidState) {
       setIsNameBoxInvalid(true);
@@ -74,6 +76,7 @@ export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay
       if (event.key === "Enter") {event.preventDefault(); void commitDraftValue(event.currentTarget.value, true);}
       if (event.key === "Escape") {
         event.preventDefault(); epoch.current++; resetNameBox(); suppressBlur.current = true; event.currentTarget.blur();
+        returnFocusToGrid?.();
       }
     }}
   />;

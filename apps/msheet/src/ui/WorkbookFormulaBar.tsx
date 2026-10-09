@@ -47,7 +47,8 @@ export function WorkbookFormulaBar({session, controller, displayLanguage, onOutc
   };
   const assist = model.assist.status === "available" ? model.assist : null;
   return <><div className="flex shrink-0 items-stretch border-b border-gray-300 bg-white" data-testid="workbook-formula-bar" style={{height: expanded ? 96 : 32}}>
-    <FormulaBarNameBox commitNameBoxValue={value => session.commitNameBoxValue(value)} isEditing={model.editing} nameBoxDisplay={model.nameBox.label} />
+    <FormulaBarNameBox commitNameBoxValue={value => session.commitNameBoxValue(value)} isEditing={model.editing} nameBoxDisplay={model.nameBox.label}
+      returnFocusToGrid={returnFocusToGrid} />
     <span className="px-1 pt-1 text-sm italic text-gray-400">fx</span>
     <textarea aria-label="Formula bar" ref={inputRef} value={compositionText ?? model.input} readOnly={model.readOnly}
       className="min-w-0 flex-1 resize-none px-1 py-1 text-sm outline-none" spellCheck={false}

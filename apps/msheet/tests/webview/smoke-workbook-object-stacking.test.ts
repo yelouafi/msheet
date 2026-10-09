@@ -8,6 +8,7 @@ test("charts and slicers share authored stacking order and deterministic ties", 
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
     for (const slicerZIndex of [2, 1, 0]) {
+    const previousWorkbook = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
     await view.evaluate(`(async () => {
       const {createWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/runtime.ts');
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
@@ -26,13 +27,18 @@ test("charts and slicers share authored stacking order and deterministic ties", 
       const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
       files.items.add(new File([bytes], 'Pivot.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
     })()`);
-
-
-
+      await waitForExpression(view, `document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(previousWorkbook)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
       const topId = slicerZIndex >= 1 ? "workbook-slicer-object-2" : "workbook-chart-object-1";
       await waitForExpression(view, `(() => {const element = document.querySelector('[data-testid="${topId}"]'); if (!element) return false;
         const rect = element.getBoundingClientRect(); return document.elementFromPoint(rect.left + 25, rect.top + 20)?.closest('[data-testid="${topId}"]') === element;})()`, "true");
     }
     await Bun.write(new URL('../../../../.tmp/workbook-object-stacking-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-  } catch (error) {await captureFailure(view, "workbook-object-stacking"); throw error;}
+  } catch (error) {
+    console.error(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="workbook-slicer-object-"], [data-testid^="workbook-chart-object-"]')).map(element => {
+      const rect = element.getBoundingClientRect(); return {id: element.dataset.testid, zIndex: getComputedStyle(element).zIndex,
+        pointerEvents: getComputedStyle(element).pointerEvents, rect: {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
+        hit: document.elementFromPoint(rect.left + 25, rect.top + 20)?.outerHTML.slice(0, 500)};
+    })`));
+    await captureFailure(view, "workbook-object-stacking"); throw error;
+  }
 }, 60_000);

@@ -1,3 +1,4 @@
+import {clickWorkbookButton} from "./workbook-test-controls";
 import {expect, test} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
 import {resolve} from "node:path";
@@ -101,7 +102,7 @@ test("replacement PivotTable panel edits fields and persists its report", async 
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-axis-presentation-month"] input[type="checkbox"]')?.checked === true`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-pivot-panel"] button')).find(button => button.textContent === 'Delete PivotTable').click()`);
     await waitForExpression(view, `!document.querySelector('[data-testid="workbook-pivot-panel"]')`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'Revenue'`, "true");
   } catch (error) {await captureFailure(view, "workbook-pivot-editor"); throw error;}
 }, 30_000);
@@ -116,7 +117,7 @@ test("creates a PivotTable from the toolbar and restores it after reload", async
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Month\\tSales\\nJan\\t10\\nFeb\\t20');
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Create PivotTable').click()`);
+    await clickWorkbookButton(view, "Create PivotTable");
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-insert-source"]')?.textContent.includes('A1:B3')`, "true");
     await view.click('[role="dialog"] input[type="checkbox"]');
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-create-dialog-browser.png', import.meta.url), await view.screenshot({format: "png"}));
@@ -238,6 +239,7 @@ test("creates and renames a manual group and restores it after reload", async ()
       document.querySelectorAll('${selector} input[type="checkbox"]').forEach(input => input.click());})()`);
     await view.evaluate(`document.querySelectorAll('${selector} form')[1].dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-axis-presentation-month:manual-group"]')`, "true");
+    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-pivot-panel"] fieldset').disabled && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`(() => {const input = document.querySelectorAll('${selector} input:not([type="checkbox"])')[1];
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'First quarter'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
     await view.evaluate(`document.querySelector('${selector} form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);

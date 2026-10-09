@@ -29,7 +29,7 @@ test("replacement grid renders imported charts, selects/deletes and restores wit
     await Bun.write(new URL('../../../../.tmp/workbook-chart-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `!document.querySelector('[data-testid="workbook-chart-object-1"]')`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `document.querySelector('[data-testid="chart-bar-object-1-0-2"]')?.getAttribute('data-value') === '35'`, "true");
   } catch (error) {await captureFailure(view, "workbook-chart"); throw error;}
 }, 30_000);

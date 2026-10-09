@@ -134,6 +134,10 @@ export async function exerciseConditionalIconSets(view: Bun.WebView, origin: str
   await ui.button("Conditional formatting"); await ui.button("New rule");
   await view.click('[data-testid="conditional-format-rule-family-select"]'); await ui.button("Visual", '[data-testid="conditional-format-rule-family-menu"]');
   await view.click('[data-testid="conditional-format-rule-option-select"]'); await ui.button("Icon set", '[data-testid="conditional-format-rule-option-menu"]');
+  // The previous dropdown restores its trigger on the next animation frame.
+  // Wait for that handoff before moving focus into the icon-set keyboard menu.
+  await view.evaluate(`new Promise(resolve => requestAnimationFrame(() => resolve(true)))`);
+  await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "conditional-format-rule-option-select");
   const picker = '[data-testid="conditional-format-icon-set-select"]', menu = '[data-testid="conditional-format-icon-set-menu"]';
   await ui.wait(`!!document.querySelector('${picker}')`); await view.evaluate(`document.querySelector('${picker}').focus()`); await ui.key("ArrowDown");
   const focused = (id: string) => ui.wait(`document.activeElement?.getAttribute('data-testid')`, `conditional-format-icon-set-option-${id}`);

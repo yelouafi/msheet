@@ -1,3 +1,4 @@
+import {clickWorkbookButton, failNextLibraryOperation} from "./workbook-test-controls";
 import {expect, test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 
@@ -7,14 +8,7 @@ test("replacement workspace saves independently and restores after reload", asyn
   try {
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
-    await view.evaluate(`(async () => {
-      const {IndexedDbPersistenceBackend} = await import('/src/browser-persistence/backend.ts');
-      const save = IndexedDbPersistenceBackend.prototype.save;
-      IndexedDbPersistenceBackend.prototype.save = async function(raw) {
-        IndexedDbPersistenceBackend.prototype.save = save;
-        throw new Error('Simulated temporary storage failure');
-      };
-    })()`);
+    await failNextLibraryOperation(view, "save");
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '42');
@@ -83,7 +77,7 @@ test("replacement workspace saves independently and restores after reload", asyn
     await Bun.write(new URL('../../../../.tmp/workbook-delete-dialog-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Delete sheet').click()`);
     await waitForExpression(view, `document.querySelectorAll('[role="tab"]').length === 1`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `document.querySelectorAll('[role="tab"]').length === 2`, "true");
     await view.evaluate(`(() => {
       Array.from(document.querySelectorAll('[role="tab"]')).find(tab => tab.textContent === 'Budget').click();
@@ -99,7 +93,8 @@ test("replacement workspace saves independently and restores after reload", asyn
     await waitForExpression(view, `document.querySelector('button[aria-label="Bold (Ctrl+B)"]')?.getAttribute('aria-pressed') === 'true'`, "true");
     await view.evaluate(`document.querySelector('button[aria-label="Align Center"]').click()`);
     await waitForExpression(view, `document.querySelector('button[aria-label="Align Center"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Borders"]'); select.value = 'outer'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    await clickWorkbookButton(view, "Borders");
+    await clickWorkbookButton(view, "Outside Borders");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ''`, "true");
@@ -113,8 +108,9 @@ test("replacement workspace saves independently and restores after reload", asyn
     await Bun.write(new URL('../../../../.tmp/workbook-border-style-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`(() => {
       document.querySelector('[data-testid="workbook-border-style-controls"]').open = false;
-      const select = document.querySelector('select[aria-label="Borders"]'); select.value = 'outer'; select.dispatchEvent(new Event('change', {bubbles: true}));
     })()`);
+    await clickWorkbookButton(view, "Borders");
+    await clickWorkbookButton(view, "Outside Borders");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))`);
     await view.evaluate(`(() => {
@@ -155,9 +151,9 @@ test("replacement workspace saves independently and restores after reload", asyn
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Name'`, "true");
     await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Clear options"]'); select.value = 'content'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ''`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Name'`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Create filter').click()`);
+    await clickWorkbookButton(view, "Create filter");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-filter-3"]') && !!document.querySelector('[data-testid="workbook-table-filter-4"]')`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-table-filter-3"]').click()`);
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-filter-menu"]')`, "true");
