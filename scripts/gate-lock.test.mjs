@@ -5,7 +5,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {withGateLock} from "./gate-lock.mjs";
 
-const fresh = () => { const dir = join(mkdtempSync(join(tmpdir(), "gate-")), "lock"); process.env.MSHEET_GATE_LOCK_DIR = dir; return dir; };
+// Tests may run inside a gate that already holds the lock; start from a clean slate.
+const fresh = () => { delete process.env.MSHEET_GATE_LOCK_HELD; const dir = join(mkdtempSync(join(tmpdir(), "gate-")), "lock"); process.env.MSHEET_GATE_LOCK_DIR = dir; return dir; };
 
 test("a second run waits until the first releases the lock", async () => {
   const dir = fresh(), order = [];
