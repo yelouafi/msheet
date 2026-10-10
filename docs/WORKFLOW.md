@@ -38,7 +38,7 @@ Classify every change before starting. When in doubt, go one tier up.
 
 1. **Intake.** Restate the request as user-visible behavior. Name the Excel (or
    Sheets) reference behavior when it exists; if unknown, find out before
-   designing. Classify the tier.
+   designing (probe real Excel: [excel-probing.md](excel-probing.md)). Classify the tier.
 2. **Spec (T2/T3).** A few paragraphs in the task, not a new doc: behavior,
    owning layer per AGENTS.md, persistence/undo/structural-edit semantics
    (roadmap rule 1: no button with undefined semantics), exit criteria as
