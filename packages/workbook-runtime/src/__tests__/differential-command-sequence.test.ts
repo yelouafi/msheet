@@ -9,15 +9,13 @@ const seeds = single !== undefined ? [Number(single)] : Array.from({length: coun
 // listed here, each with its finding reference. HARNESS_INCLUDE_EXCLUDED=1 re-enables them to
 // reproduce the findings (e.g. HARNESS_INCLUDE_EXCLUDED=1 npm ... run test:harness -- --seed 102).
 //
-// TODO(finding F1/F2, see M1 S6 report): "spill" is excluded. Overlapping or self-referencing
-// dynamic-array spills make the live (incremental) result differ from the rebuild that load
-// performs, so strict load rejects the runtime's own export ("Saved cell result disagrees with
-// reconstructed calculation"):
-//  F1 a #CYCLE! that existed through a spill's extent survives replacing the spill anchor
-//     (seed 102: A6 =SEQUENCE(4,2); then A6 =B8&"-"&E3 -> live #CYCLE!, rebuild "-").
-//  F2 spill collisions/cycles through spill extents resolve by edit history, not by a
-//     rebuildable order (seed 190: C10 =TRANSPOSE(D4:F12) then B11 =SEQUENCE(3,3) -> live
-//     C10 #SPILL!, rebuild C10 #CYCLE!).
+// TODO(finding F2, see M1 S6 report): "spill" is excluded until the spill-collision-priority slice (S3). Cycles
+// through spills are fixed (S1: stale #CYCLE! through a replaced anchor; S2: circular formulas keep their geometry
+// with #CYCLE! in every cell, deterministically). What remains is which of two colliding spills wins, which today
+// follows evaluation order and so differs between the incremental path and the strict reload:
+//   seed 83  A2:B9*2 at F11 and TRANSPOSE(C3:D13) at B14 collide; the winner depends on what is read first.
+//   seeds 687 and 719 (601..1500) involve overlapping circular spills and are not yet minimized to a cause.
+// With the family included, seeds 1..600 fail only at 83.
 const EXCLUDED: readonly HarnessFamily[] = harnessEnv.HARNESS_INCLUDE_EXCLUDED ? [] : ["spill"];
 const families = FAMILIES.filter(family => !EXCLUDED.includes(family));
 
@@ -43,8 +41,9 @@ it.each(seeds)("seed %i: every committed step survives strict export->load and u
 }, 120_000);
 
 // Seeds that exposed spill-recalculation divergences and now pass with the spill family included
-// (F1: stale #CYCLE! through a replaced anchor's old range; reads made before a spill landed).
-it.each([102, 141, 156, 160])("pinned spill regression seed %i passes with every family", async seed => {
+// (S1: stale #CYCLE! through a replaced anchor's old range, reads made before a spill landed;
+// S2: cycles through spill extents, which used to differ live vs reload or throw "did not stabilize").
+it.each([80, 102, 110, 122, 129, 134, 141, 156, 160, 172, 174, 182, 190, 192, 228, 230, 293, 465, 1054])("pinned spill regression seed %i passes with every family", async seed => {
   const report = await checkSeed(seed, FAMILIES);
   expect(report, report ?? "").toBeNull();
 }, 120_000);

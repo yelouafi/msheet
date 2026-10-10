@@ -70,6 +70,17 @@ export class CalculationReads {
     this.#tables = add(this.#tables, {name: name?.toUpperCase() ?? null, sheetId}, tableEqual);
   }
   function(id: string, volatile: boolean): void { this.#functions = add(this.#functions, {id, volatile}, functionKeyEqual, functionKey); }
+  /** Also depend on everything `other` read. */
+  merge(other: CalculationReads): void {
+    const reads = other.finish();
+    for (const read of reads.visibility) this.visibility(read.sheet, read.row, read.kind);
+    for (const read of reads.tables) this.table(read.name ?? undefined, read.sheetId);
+    for (const read of reads.functions) this.function(read.id, read.volatile);
+    for (const read of reads.occupancy) this.range("occupancy", read);
+    for (const read of reads.values) this.range("values", read);
+    for (const read of reads.inputs) this.range("inputs", read);
+    for (const read of reads.names) this.name(read.name, read.qualifier ?? undefined, read.sheetId);
+  }
   finish(previous?: CalculationDependencies): CalculationDependencies {
     const retained = previous && ownData(previous);
     const visibility = finish(this.#visibility, retained?.visibility, visibilityEqual);

@@ -16,11 +16,14 @@ the runtime's own save is rejected on strict reload. Reproduce with
 `HARNESS_INCLUDE_EXCLUDED=1 npm --workspace @msheet/workbook-runtime run test:harness -- --seed N`;
 the spill family is excluded from the default seed set until fixed.
 
-- F2 spill collisions and cycles through spill extents depend on edit order
-  (e.g. seeds 190, 182, 129): live `#SPILL!` vs rebuild `#CYCLE!`, or a
-  live cycle where the rebuild spills. The correct (Excel) semantics must be
-  decided before fixing (decided 2026-10-10, see roadmap M1). Failing seeds
-  with spill included: 80, 83, 110, 122, 129, 134, 172, 182, 190, 192.
+- F2 spill collisions: which of two colliding spills wins still follows
+  evaluation order, so live and reload can disagree (seed 83; cycle-free repro
+  D5 `=SEQUENCE(12,2)`, B10 `=SEQUENCE(2,3)`, F4 `=SUM(B9:B13)`). Fixed by the
+  collision-priority slice next (owner decision 2026-10-10, roadmap M1).
+- F3 rare path dependence of the cycle tie-break (seed 687, after a structural
+  edit and undo; also 719, which predates S2): a non-settling cycle is frozen
+  as plain `#CYCLE!` live but spills or blocks on reload. Found only beyond 600
+  seeds; not minimized.
 
 ## Formula coverage
 

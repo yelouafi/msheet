@@ -223,6 +223,8 @@ it("propagates a cycle through a formula's own spill child", async () => {
   const runtime = create();
   expect((await write(runtime, [{ row: 0, col: 0, input: "={1,1}+B1" }])).status).toBe("committed");
   expect(value(runtime, 0, 0)).toMatchObject({ kind: "error", type: "#CYCLE!" });
+  // Owner decision Q2: the cycle keeps its A1:B1 geometry and every cell of it is #CYCLE!.
+  expect(value(runtime, 0, 1)).toMatchObject({ kind: "error", type: "#CYCLE!" });
   expect((await write(runtime, [{ row: 0, col: 0, input: "={2,3}" }])).status).toBe("committed");
   expect(value(runtime, 0, 0)).toEqual({ kind: "number", value: 2 });
   expect(value(runtime, 0, 1)).toEqual({ kind: "number", value: 3 });
@@ -238,7 +240,8 @@ it("marks every evaluated cycle participant while allowing a downstream error ha
   expect(value(runtime, 0, 0)).toMatchObject({ kind: "error", type: "#CYCLE!" });
   expect(value(runtime, 0, 2)).toMatchObject({ kind: "error", type: "#CYCLE!" });
   expect(value(runtime, 0, 3)).toEqual({ kind: "number", value: 9 });
-  expect(value(runtime, 0, 1)).toBeNull();
+  // Owner decision Q2: the member keeps its A1:B1 spill, so B1 is #CYCLE! instead of blank.
+  expect(value(runtime, 0, 1)).toMatchObject({ kind: "error", type: "#CYCLE!" });
   await write(runtime, [{ row: 0, col: 2, input: "4" }]);
   expect(value(runtime, 0, 0)).toEqual({ kind: "number", value: 5 });
   expect(value(runtime, 0, 1)).toEqual({ kind: "number", value: 5 });

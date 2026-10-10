@@ -45,8 +45,12 @@ export interface CalculationSheet {
   readonly merges: Readonly<Record<string, Immutable<MergeRegion>>>;
 }
 
+/** First pass whose cycle diagnoses are frozen (see the tie-break in planCalculation). */
+const FREEZE_CYCLES_FROM_PASS = 2;
+
 interface Location { sheetId: string; row: number; col: number }
 const locationKey = (location: Location) => JSON.stringify([location.sheetId, location.row, location.col]);
+const locationOfKey = (key: string): Location => { const [sheetId, row, col] = JSON.parse(key) as [string, number, number]; return { sheetId, row, col }; };
 
 /** Derive dirty formula projections from committed read dependencies. The
  * persistent reverse index is updated with trace deltas; all work remains discardable. */
@@ -235,13 +239,51 @@ export function* planCalculation(input: {
     }
     return clean;
   }
-  let aliases = previousAliases;
-  // Once evaluation proves a cycle, removing its failed spill must not make
-  // the next topology pass forget the dependency and oscillate indefinitely.
-  const cycleKeys = new Set<string>();
-  // Cycle diagnoses survive topology passes; so must the reads proving them.
-  const cycleReads = new Map<string, CalculationReads>();
-  for (let pass = 0; pass <= selected.dirty.size + 1; pass++) {
+  // A full recalculation starts as a load does, without the old spills (everything is dirty and they would only order the work).
+  let aliases = input.full ? new Map<string, Location>() : previousAliases;
+  // Circular formulas (owner decision Q2): a cycle member keeps its spill geometry, which comes
+  // from evaluating it with the members of its own cycle reading as blank (Excel's starting
+  // value), and every cell of that range then shows #CYCLE!. Whether a formula is a member can
+  // itself depend on the geometry (a spill that covers a cell its own source reads), so cycles are
+  // found afresh in every pass and a pass settles only when the cycles it flagged are the ones it
+  // found. Three rules make the settled result a function of the authored workbook alone, i.e.
+  // equal to what a load recomputes:
+  //  1. Members are the strongly connected components of the reads (closeComponent), not just the
+  //     formulas on the path that met the cycle, so membership does not depend on evaluation order.
+  //     Components found by one pass are flagged from the start of the next.
+  //  2. Tie-break: some geometries have no fixed point (membership flips with the geometry it
+  //     causes). From pass FREEZE_CYCLES_FROM_PASS on, a formula whose membership changed between
+  //     consecutive passes is frozen as a plain #CYCLE! without a spill, for the rest of the
+  //     command. Only the flipping formulas are frozen, so unrelated cycles in the same command
+  //     keep their geometry; if even that does not settle (it should not happen) an edit is rejected
+  //     as a calculation limit and a load publishes the last pass, so a user's file still opens.
+  //  3. A command that met a circular spill or a blocked spill is calculated a second time from scratch
+  //     (ignoring the old spills of the formulas involved and of what they block; the rest keep their
+  //     first-run results unless the second run changes cells they read), as a load would, because such results can
+  //     have more than one consistent answer and the incremental path may have reached another.
+  let restarted = false;
+  // Formulas involved in a blocked spill or a circular spill (the blocked formula, whoever blocks it,
+  // the members), accumulated over the passes of the first run.
+  const contested = new Set<string>();
+  // While the restart runs only these are calculated again; the rest keep their first-run results.
+  let restartScope: Set<string> | undefined;
+  let firstRun: { editors: Map<string, CellEditor<CalculatedCell>>; observed: Map<string, CalculationReads>; projectedAliases: Map<string, Location> } | undefined;
+  const frozenCycles = new Map<string, { reads: CalculationReads; group: string }>();
+  let seededCycles = new Map<string, string>();
+  let previousMemberExtents = new Map<string, string>();
+  for (let pass = 0; ; pass++) {
+    // Cycle member -> its cycle (the least member key). Members of one cycle read each other
+    // as blank; a member reading another cycle's member sees that cycle's #CYCLE!.
+    const cycleKeys = new Map<string, string>([...seededCycles, ...[...frozenCycles].map(([key, frozen]): [string, string] => [key, frozen.group])]);
+    // Tarjan's strongly connected components over the reads of this pass (see closeComponent).
+    const components = new Map<string, { index: number; low: number; stacked: boolean }>();
+    const componentStack: string[] = [];
+    const selfReads = new Set<string>();
+    const exactCycles = new Map<string, string>();
+    let lateMember = false;
+    // Off only while a member is evaluated as if its cycle were broken (see calculate).
+    let blankMemberReads = true;
+    const sameCycle = (a: string | undefined, b: string) => blankMemberReads && a !== undefined && cycleKeys.has(a) && cycleKeys.get(a) === cycleKeys.get(b);
     const passDirty = new Set(selected.dirty);
     const passDirtyCount = passDirty.size;
     const editors = yield* cleanProjection();
@@ -269,8 +311,11 @@ export function* planCalculation(input: {
     // cursor. Each new spill is checked against them when it is placed, so a workbook
     // without spills pays one rectangle per range read.
     let staleRead = false;
-    const singleReads = new Set<string>();
-    type ReadRect = { sheetId: string; top: number; left: number; bottom: number; right: number };
+    // Each read remembers who made it: a cycle member reading a cell that another member's spill
+    // later covers saw blank, which is exactly what members read of each other, so it is not stale.
+    const singleReads = new Map<string, string | undefined>();
+    const moreReaders = new Map<string, Set<string | undefined>>(); // only for cells read by several formulas
+    type ReadRect = { sheetId: string; top: number; left: number; bottom: number; right: number; reader: string | undefined };
     const finishedRangeReads: ReadRect[] = [];
     const activeRangeReads: (ReadRect & { cursor: number })[] = [];
     const projectedAliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));
@@ -300,7 +345,14 @@ export function* planCalculation(input: {
       if (!sheetId || !Number.isSafeInteger(row) || row < 0 || !Number.isSafeInteger(col) || col < 0) return new SpreadsheetError(ErrorType.REF);
       const location = { sheetId, row, col };
       const key = locationKey(location);
-      if (programAt(location, key).present) return calculate(location);
+      // A cycle member starts from blank when it reads another member (Excel's
+      // starting value); the members' results are then replaced by #CYCLE!.
+      const reader = activePath[activePath.length - 1];
+      if (programAt(location, key).present) {
+        const value = calculate(location);
+        noteRead(reader, key);
+        return sameCycle(reader, key) ? null : value;
+      }
       // The first pass has no spill map of its own: the previous version's range
       // of a re-evaluated anchor is stale, so an anchor's old result must not
       // feed (or cycle through) its own new evaluation.
@@ -310,9 +362,16 @@ export function* planCalculation(input: {
         // must revisit readers even when the new spill no longer covers this cell.
         collector()?.range("values", { sheet: input.sheets[anchor.sheetId].name, top: anchor.row, left: anchor.col, bottom: anchor.row, right: anchor.col });
         calculate(anchor);
-        if (cycleKeys.has(locationKey(anchor))) return new SpreadsheetError(ErrorType.CYCLE);
+        noteRead(reader, locationKey(anchor));
+        if (cycleKeys.has(locationKey(anchor))) return sameCycle(reader, locationKey(anchor)) ? null : new SpreadsheetError(ErrorType.CYCLE);
       }
-      if (record) singleReads.add(key);
+      if (record) {
+        if (!singleReads.has(key)) singleReads.set(key, reader);
+        else if (singleReads.get(key) !== reader) {
+          const others = moreReaders.get(key);
+          if (others) others.add(reader); else moreReaders.set(key, new Set([reader]));
+        }
+      }
       return currentValue(location);
     }
 
@@ -375,7 +434,16 @@ export function* planCalculation(input: {
           || authored.value.content.input.trim() !== "" || authored.value.content.value !== null)) blocked = true;
         if (projectedAliases.has(locationKey(target))) blocked = true;
       }
-      if (blocked) { write(location, { value: storeValue(new SpreadsheetError(ErrorType.SPILL)) }); return; }
+      if (blocked) {
+        contested.add(locationKey(location));
+        for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
+          const targetKey = locationKey({ ...location, row: location.row + row, col: location.col + col });
+          const anchor = projectedAliases.get(targetKey);
+          if (anchor) contested.add(locationKey(anchor));
+          else if ((row || col) && programAt({ ...location, row: location.row + row, col: location.col + col }, targetKey).present) contested.add(targetKey);
+        }
+        write(location, { value: storeValue(new SpreadsheetError(ErrorType.SPILL)) }); return;
+      }
       if (!staleRead) staleRead = spillLandsOnRead(location, array.height, array.width);
       for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
         const target = { ...location, row: location.row + row, col: location.col + col };
@@ -393,8 +461,13 @@ export function* planCalculation(input: {
     // Did any read of the spill's non-anchor cells already happen in this pass?
     function spillLandsOnRead(anchor: Location, height: number, width: number): boolean {
       const bottom = anchor.row + height - 1, right = anchor.col + width - 1;
+      // Reads by cycle members of a cycle member's spill are exempt (see singleReads).
+      const anchorKey = locationKey(anchor);
+      const stale = (reader: string | undefined) => !sameCycle(reader, anchorKey);
       if (singleReads.size) for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) {
-        if ((r || c) && singleReads.has(locationKey({ sheetId: anchor.sheetId, row: anchor.row + r, col: anchor.col + c }))) return true;
+        if (!r && !c) continue;
+        const cell = locationKey({ sheetId: anchor.sheetId, row: anchor.row + r, col: anchor.col + c });
+        if (singleReads.has(cell) && (stale(singleReads.get(cell)) || [...moreReaders.get(cell) ?? []].some(stale))) return true;
       }
       const overlap = (rect: ReadRect) => {
         if (rect.sheetId !== anchor.sheetId) return undefined;
@@ -406,15 +479,26 @@ export function* planCalculation(input: {
       for (const rect of finishedRangeReads) {
         const hit = overlap(rect);
         // The anchor itself is a formula cell, read through calculate(), never stale.
-        if (hit && !(hit.cells === 1 && hit.top === anchor.row && hit.left === anchor.col)) return true;
+        if (hit && !(hit.cells === 1 && hit.top === anchor.row && hit.left === anchor.col) && stale(rect.reader)) return true;
       }
       for (const rect of activeRangeReads) {
         const hit = overlap(rect);
-        if (!hit || (hit.cells === 1 && hit.top === anchor.row && hit.left === anchor.col)) continue;
+        if (!hit || (hit.cells === 1 && hit.top === anchor.row && hit.left === anchor.col) || !stale(rect.reader)) continue;
         // Only cells before the cursor (row-major) were read already.
         if ((hit.top - rect.top) * (rect.right - rect.left + 1) + hit.left - rect.left < rect.cursor) return true;
       }
       return false;
+    }
+
+    // A circular formula keeps its spill geometry (as in Excel) but every cell of it
+    // is #CYCLE! (owner decision Q2 replaces Excel's order-dependent 0/stale values).
+    function cycleShaped(value: FormulaResult): FormulaResult {
+      const cycle = () => new SpreadsheetError(ErrorType.CYCLE);
+      if (!isArrayLikeValue(value)) return cycle();
+      const array = toArrayLikeResult(value);
+      if (!Number.isSafeInteger(array.height) || !Number.isSafeInteger(array.width) || array.height < 1 || array.width < 1) return cycle();
+      return { kind: "array", height: array.height, width: array.width,
+        values: Array.from({ length: array.height }, () => Array.from({ length: array.width }, cycle)) } as FormulaResult;
     }
 
     function getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
@@ -426,7 +510,7 @@ export function* planCalculation(input: {
       charge("maxMaterializedCells", height * width);
       const values: CellValue[][] = [];
       const sheetId = sheetIdsByName.get(sheet.toUpperCase());
-      const active = sheetId === undefined ? undefined : { sheetId, top: startRow, left: startCol, bottom: endRow, right: endCol, cursor: 0 };
+      const active = sheetId === undefined ? undefined : { sheetId, top: startRow, left: startCol, bottom: endRow, right: endCol, cursor: 0, reader: activePath[activePath.length - 1] };
       if (active) activeRangeReads.push(active);
       try {
         for (let row = startRow; row <= endRow; row++) {
@@ -575,20 +659,74 @@ export function* planCalculation(input: {
         };
     }
 
+    // Make `participants` one cycle, merging any cycle they already belong to.
+    function flagCycle(participants: readonly string[]): void {
+      const merged = new Set(participants.map(participant => cycleKeys.get(participant) ?? participant));
+      const group = [...merged].reduce((least, id) => id < least ? id : least);
+      for (const [member, id] of cycleKeys) if (merged.has(id)) cycleKeys.set(member, group);
+      for (const participant of participants) cycleKeys.set(participant, group);
+    }
+
+    // `reader` read formula `target`: while the target's component is still open the reader belongs to it.
+    function noteRead(reader: string | undefined, target: string): void {
+      if (reader === undefined) return;
+      const read = components.get(target);
+      if (!read?.stacked) return;
+      const node = components.get(reader)!;
+      if (read.low < node.low) node.low = read.low;
+      if (reader === target) selfReads.add(reader);
+    }
+
+    // A finished formula that is the root of a component closes it. Depth-first detection alone
+    // only flags the formulas on the path that met the cycle, so a member reached later by another
+    // route would escape (and which ones escape would depend on evaluation order); the component
+    // is every member, whatever the order.
+    function closeComponent(key: string): void {
+      if (components.get(key)!.low !== components.get(key)!.index) return;
+      const members: string[] = [];
+      let member: string;
+      do { member = componentStack.pop()!; components.get(member)!.stacked = false; members.push(member); } while (member !== key);
+      if (members.length === 1 && !selfReads.has(key)) return;
+      if (members.some(participant => !cycleKeys.has(participant))) lateMember = true;
+      flagCycle(members);
+      for (const participant of members) exactCycles.set(participant, cycleKeys.get(participant)!);
+    }
+
+    // A member's blank-read result says nothing about where it would spill if its cycle did not
+    // exist, yet that is where it lands the moment a neighbouring change breaks the cycle (a
+    // later write on those cells blocks or frees it). Reading the members' results as an outsider
+    // does makes the member depend on the occupancy of that range too, so it is revisited then.
+    // It runs after every formula of the pass is calculated, so that nothing evaluated for the first
+    // time can see members as non-blank.
+    const brokenCycleShapes: { location: Location; key: string; evaluateAgain: () => FormulaResult }[] = [];
+    function noteBrokenCycleShapes(): void {
+      blankMemberReads = false;
+      try {
+        for (const { location, key, evaluateAgain } of brokenCycleShapes) isolateComputation(input.budget, () => {
+          activePath.push(key);
+          let natural: FormulaResult;
+          try { natural = evaluateAgain(); } finally { activePath.pop(); }
+          if (fatal) throw fatal;
+          if (!isArrayLikeValue(natural)) return;
+          const { height, width } = toArrayLikeResult(natural);
+          if (!Number.isSafeInteger(height) || !Number.isSafeInteger(width) || height < 1 || width < 1 || height * width === 1) return;
+          observed.get(key)!.range("occupancy", { sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
+            bottom: location.row + height - 1, right: location.col + width - 1 });
+        });
+      } finally { blankMemberReads = true; }
+    }
+
     function calculate(location: Location): CellValue {
       const key = locationKey(location);
       if (!passDirty.has(key)) return currentValue(location);
       if (states.get(key) === "done") return currentValue(location);
       if (states.get(key) === "evaluating") {
-        for (let index = activePath.indexOf(key); index < activePath.length; index++) {
-          const participant = activePath[index];
-          cycleKeys.add(participant);
-          cycleReads.set(participant, observed.get(participant)!);
-        }
-        return new SpreadsheetError(ErrorType.CYCLE);
+        flagCycle(activePath.slice(activePath.indexOf(key)));
+        return currentValue(location);
       }
-      if (cycleKeys.has(key)) {
-        observed.set(key, cycleReads.get(key)!);
+      const frozen = frozenCycles.get(key);
+      if (frozen) {
+        observed.set(key, frozen.reads);
         write(location, { value: storeValue(new SpreadsheetError(ErrorType.CYCLE)) });
         states.set(key, "done");
         return currentValue(location);
@@ -603,19 +741,59 @@ export function* planCalculation(input: {
         charge("maxFormulaEvaluations");
         states.set(key, "evaluating");
         observed.set(key, new CalculationReads());
+        const order = components.size;
+        components.set(key, { index: order, low: order, stacked: true });
+        componentStack.push(key);
         activePath.push(key);
-        const value = program.value.kind === "invalid"
+        const run = () => program.value.kind === "invalid"
           ? new SpreadsheetError(ErrorType.NAME, program.value.message)
           // Eligibility excludes all paths that expose AST nodes to extensions.
           : evaluate(program.value.canEvaluateOwnedAst ? program.value.ast as ASTNode
             : detachData<ASTNode>(program.value.ast), makeContext(location));
+        const value = run();
         if (fatal) throw fatal; // The evaluator converts thrown errors to spreadsheet values.
-        project(location, cycleKeys.has(key) ? new SpreadsheetError(ErrorType.CYCLE) : value);
+        const member = cycleKeys.has(key);
+        if (member && isArrayLikeValue(value)) contested.add(key);
+        project(location, member ? cycleShaped(value) : value);
+        if (member && !frozenCycles.has(key)) brokenCycleShapes.push({ location, key, evaluateAgain: run });
         activePath.pop();
         depth--;
         states.set(key, "done");
+        closeComponent(key);
         return currentValue(location);
       });
+    }
+
+    // Did the restart change any cell that a formula outside its scope has read?
+    function escapesRestartScope(): boolean {
+      if (!restartScope || !firstRun) return false;
+      const changed = new Map<string, { top: number; left: number; bottom: number; right: number }>();
+      const extent = (editorSet: Map<string, CellEditor<CalculatedCell>>, location: Location) => {
+        const cell = editorSet.get(location.sheetId)!.read(location.row, location.col);
+        return cell.present && cell.value.spill?.kind === "anchor" ? cell.value.spill : { height: 1, width: 1 };
+      };
+      for (const key of restartScope) {
+        const location = locationOfKey(key);
+        const before = extent(firstRun.editors, location), after = extent(editors, location);
+        for (let r = 0; r < Math.max(before.height, after.height); r++) for (let c = 0; c < Math.max(before.width, after.width); c++) {
+          const was = firstRun.editors.get(location.sheetId)!.read(location.row + r, location.col + c);
+          const is = editors.get(location.sheetId)!.read(location.row + r, location.col + c);
+          if (was.present === is.present && (!was.present || equalData(was.value, (is as typeof was).value))) continue;
+          const row = location.row + r, col = location.col + c, box = changed.get(location.sheetId);
+          changed.set(location.sheetId, box ? { top: Math.min(box.top, row), left: Math.min(box.left, col), bottom: Math.max(box.bottom, row), right: Math.max(box.right, col) }
+            : { top: row, left: col, bottom: row, right: col });
+        }
+      }
+      if (!changed.size) return false;
+      for (const key of passDirty) {
+        if (restartScope.has(key) || !observed.has(key)) continue;
+        const reads = observed.get(key)!.finish();
+        for (const range of [...reads.values, ...reads.occupancy]) {
+          const sheetId = sheetIdsByName.get(range.sheet.toUpperCase()), box = sheetId === undefined ? undefined : changed.get(sheetId);
+          if (box && range.top <= box.bottom && range.bottom >= box.top && range.left <= box.right && range.right >= box.left) return true;
+        }
+      }
+      return false;
     }
 
     function structuredDependencies(references: readonly Immutable<StructuredReferenceNode>[], location: Location) {
@@ -651,21 +829,77 @@ export function* planCalculation(input: {
       resolveSheet: name => sheetIdsByName.get(name.toUpperCase()),
       chargeEdge: () => charge("maxDependencyEdges"),
     });
+    // The restart calculates only its scope; everything else dirty keeps what the first run left.
+    if (restartScope && firstRun) for (const key of passDirty) {
+      if (restartScope.has(key)) continue;
+      const location = locationOfKey(key), old = firstRun.editors.get(location.sheetId)!.read(location.row, location.col);
+      if (old.present) {
+        write(location, old.value);
+        if (old.value.spill?.kind === "anchor") {
+          const { height, width } = old.value.spill;
+          for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) {
+            if (!r && !c) continue;
+            const target = { ...location, row: location.row + r, col: location.col + c };
+            const child = firstRun.editors.get(location.sheetId)!.read(target.row, target.col);
+            if (child.present) write(target, child.value);
+            projectedAliases.set(locationKey(target), location);
+          }
+          const previous = requiredGrid[location.sheetId] ?? { rows: 0, cols: 0 };
+          requiredGrid[location.sheetId] = { rows: Math.max(previous.rows, location.row + height), cols: Math.max(previous.cols, location.col + width) };
+        }
+      }
+      if (firstRun.observed.has(key)) observed.set(key, firstRun.observed.get(key)!);
+      states.set(key, "done");
+    }
     // Static references order work; only references actually evaluated establish a cycle.
     for (const location of order) {
       if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
       calculate(location);
     }
+    noteBrokenCycleShapes();
     for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {
       const before = aliases.get(key), after = projectedAliases.get(key);
       if (before && after && locationKey(before) === locationKey(after)) continue;
       const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
       selected.invalidate({ sheet: input.sheets[sheetId].name, top: row, bottom: row, left: col, right: col }, false);
     }
-    const stable = !staleRead && passDirtyCount === selected.dirty.size && aliases.size === projectedAliases.size && [...aliases].every(([key, anchor]) => {
+    // Flags that do not match the components found (a member reached late, or a seed whose cycle
+    // vanished) were read with the wrong blank/#CYCLE! split, so the pass is repeated with the
+    // components it found.
+    const cyclesAgree = !lateMember && cycleKeys.size - frozenCycles.size === exactCycles.size
+      && [...exactCycles.keys()].every(key => cycleKeys.has(key));
+    const settledPass = cyclesAgree && !staleRead && passDirtyCount === selected.dirty.size && aliases.size === projectedAliases.size && [...aliases].every(([key, anchor]) => {
       const next = projectedAliases.get(key);
       return next !== undefined && locationKey(anchor) === locationKey(next);
     });
+    // The tie-break should make every command settle well inside this bound. If it does not, an edit is
+    // rejected (an unsettled result could differ from what a load computes, and the file would not reopen);
+    // a load has nothing to reject and publishes the last pass, which is deterministic.
+    const outOfPasses = pass > selected.dirty.size + 2 + FREEZE_CYCLES_FROM_PASS + frozenCycles.size;
+    if (!settledPass && outOfPasses && !input.full) exceed("maxFormulaEvaluations");
+    const stable = settledPass || outOfPasses;
+    if (settledPass && restartScope && escapesRestartScope()) {
+      // The restart changed cells that a formula outside the scope has read: calculate everything dirty again.
+      restartScope = undefined;
+      firstRun = undefined;
+      frozenCycles.clear();
+      pass = -1;
+      seededCycles = new Map();
+      previousMemberExtents = new Map();
+      aliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));
+      continue;
+    }
+    if (settledPass && contested.size && !restarted && !input.full) {
+      restarted = true;
+      restartScope = new Set([...contested, ...cycleKeys.keys()].filter(key => passDirty.has(key) && programAt(locationOfKey(key), key).present));
+      firstRun = { editors, observed, projectedAliases };
+      aliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));
+      frozenCycles.clear();
+      pass = -1;
+      seededCycles = new Map();
+      previousMemberExtents = new Map();
+      continue;
+    }
     if (stable) {
       // Finalize once against the original projection. Equal recalculated values
       // cancel provisional deletions and retain the original persistent branches.
@@ -730,9 +964,29 @@ export function* planCalculation(input: {
       for (const [id, editor] of evaluationEditors) formulaEvaluations[id] = (yield* editor.planFinishCells());
       return Object.freeze({ formulaEvaluations, cells, programs, dependencies, readIndex, volatileFormulas, spillAnchors, requiredGrid });
     }
+    const memberExtents = new Map<string, string>();
+    for (const key of exactCycles.keys()) {
+      const at = locationOfKey(key), cell = editors.get(at.sheetId)!.read(at.row, at.col);
+      memberExtents.set(key, cell.present && cell.value.spill?.kind === "anchor" ? `${cell.value.spill.height}x${cell.value.spill.width}` : "1x1");
+    }
+    if (pass >= FREEZE_CYCLES_FROM_PASS) {
+      // A frozen formula is not evaluated again, so what it depends on must cover everything that
+      // could unfreeze it: the reads of every member of its cycle (editing a partner, or removing it).
+      const groupOf = (key: string) => exactCycles.get(key) ?? seededCycles.get(key)!;
+      const known = new Set([...exactCycles.keys(), ...seededCycles.keys()]);
+      for (const key of known) {
+        // Flipping: member in one pass and not the next, or a member whose spill keeps changing size.
+        const flips = exactCycles.has(key) !== seededCycles.has(key) || memberExtents.get(key) !== previousMemberExtents.get(key);
+        if (!flips || !observed.has(key)) continue;
+        const reads = new CalculationReads();
+        for (const member of known) if (groupOf(member) === groupOf(key) && observed.has(member)) reads.merge(observed.get(member)!);
+        frozenCycles.set(key, { reads, group: groupOf(key) });
+      }
+    }
+    seededCycles = exactCycles;
+    previousMemberExtents = memberExtents;
     aliases = projectedAliases;
   }
-  throw new Error("Formula spill dependencies did not stabilize.");
 }
 
 /** Inline consumer for synchronous preparation and document reconstruction.
