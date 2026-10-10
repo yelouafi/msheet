@@ -39,6 +39,10 @@ Owner decisions, 2026-10-09:
 - When saved results disagree with recomputation on open, recompute the whole
   derived chain, open, and warn with the count. Opening alone never rewrites the
   stored file; recomputed results persist with the next edit.
+- A formula that exceeds a calculation limit while a workbook is opened does not
+  reject the file: that cell shows a resource error and is counted in the same
+  warning, so raising or lowering limits never makes a save unopenable.
+  Structurally invalid files are still rejected.
 - Saves carry an optional calculation-semantics stamp so the warning can tell an
   engine change from an unexpected disagreement.
 - An unopenable autosave must not block the app: offer a new workbook while
