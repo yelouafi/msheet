@@ -3,6 +3,7 @@ import {fileURLToPath} from "node:url";
 import {root} from "./workspaces.mjs";
 import {parseBaseFlag} from "./changed-files.mjs";
 import {incomplete, runMutation} from "./mutation.mjs";
+import {withGateLock} from "./gate-lock.mjs";
 
 // Usage: node scripts/verify-change.mjs [--base <ref>] [--mutation] [--allow-untested <file>]...
 // Per-change gate: lint:tests (changed) -> test:changed -> untested-source check (changed source
@@ -40,14 +41,16 @@ const summarize = mutation => {
   }
 };
 
-let mutation;
-let ok = run("lint:tests (changed)", "scripts/lint-tests.mjs") && run("test:changed", "scripts/test-changed.mjs");
-if (ok) {
-  console.log(withMutation ? "\n=== mutation (changed lines)" : "\n=== untested-source check");
-  const started = Date.now();
-  mutation = await runMutation([...baseArgs, ...allowArgs, ...(withMutation ? [] : ["--selection-only"])]);
-  steps.push({label: withMutation ? "mutation run" : "untested-source check", ok: mutation.failed.length === 0 && !incomplete(mutation), seconds: (Date.now() - started) / 1000});
-  ok = mutation.failed.length === 0 && !incomplete(mutation);
-}
-summarize(mutation);
-process.exit(ok ? 0 : 1);
+await withGateLock("verify:change", async () => {
+  let mutation;
+  let ok = run("lint:tests (changed)", "scripts/lint-tests.mjs") && run("test:changed", "scripts/test-changed.mjs");
+  if (ok) {
+    console.log(withMutation ? "\n=== mutation (changed lines)" : "\n=== untested-source check");
+    const started = Date.now();
+    mutation = await runMutation([...baseArgs, ...allowArgs, ...(withMutation ? [] : ["--selection-only"])]);
+    steps.push({label: withMutation ? "mutation run" : "untested-source check", ok: mutation.failed.length === 0 && !incomplete(mutation), seconds: (Date.now() - started) / 1000});
+    ok = mutation.failed.length === 0 && !incomplete(mutation);
+  }
+  summarize(mutation);
+  process.exit(ok ? 0 : 1);
+});

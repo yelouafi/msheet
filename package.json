@@ -41,8 +41,9 @@
     "test:release": "npm test && node scripts/run-e2e.mjs && npm run check:bundle-size",
     "test:e2e": "npm run build && node scripts/run-e2e.mjs",
     "check:e2e": "node --test scripts/e2e-summary.test.mjs",
-    "check:scripts": "node --test scripts/changed-files.test.mjs scripts/mutation.test.mjs scripts/lint-tests.test.mjs scripts/workspaces.test.mjs",
-    "codex:challenge": "node scripts/codex-challenge.mjs"
+    "check:scripts": "node --test scripts/changed-files.test.mjs scripts/mutation.test.mjs scripts/lint-tests.test.mjs scripts/workspaces.test.mjs scripts/gate-lock.test.mjs",
+    "codex:challenge": "node scripts/codex-challenge.mjs",
+    "test:milestone": "node scripts/test-milestone.mjs"
   },
   "devDependencies": {
     "@stryker-mutator/core": "10.0.0",

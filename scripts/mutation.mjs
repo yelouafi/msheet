@@ -5,6 +5,7 @@ import {mkdirSync, readFileSync, writeFileSync, existsSync, rmSync} from "node:f
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {agentCpus, readWorkspaces, root} from "./workspaces.mjs";
+import {withGateLock} from "./gate-lock.mjs";
 import {changedFiles, defaultBase, isSourceFile} from "./changed-files.mjs";
 import {relatedTests} from "./mutation/related-tests.mjs";
 import {countStatuses, formatSurvivor, groupByWorkspace, survivorsFromReport} from "./mutation/report.mjs";
@@ -199,6 +200,6 @@ export async function runMutation(argv, {log = console.log, ...overrides} = {}) 
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const result = await runMutation(process.argv.slice(2));
+  const result = await withGateLock("mutation", () => runMutation(process.argv.slice(2)));
   process.exit(mutationExitCode(result));
 }

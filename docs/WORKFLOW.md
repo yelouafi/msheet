@@ -77,6 +77,25 @@ Classify every change before starting. When in doubt, go one tier up.
 9. **Commit.** One slice per commit. The message states tier, what was verified,
    and survivor justifications. No progress docs.
 
+## Verification cadence
+
+Run each check at the frequency below; the expensive ones are not skipped, only
+scheduled. Heavy runs (`verify:change`, `test:changed`, `mutation`,
+`test:milestone`) take a machine-wide gate lock, so a second one waits instead
+of competing; each is capped at `MSHEET_AGENT_CPUS` cores (project setting).
+At most two implementers run in parallel, each in its own worktree, and only
+for independent slices.
+
+| Level | When | What | Who |
+| --- | --- | --- | --- |
+| L0 | Every agent turn | Lint changed tests, typecheck changed and dependent workspaces, boundaries | Stop/SubagentStop hook (automatic) |
+| L1 | While iterating | The owning package's tests or a single test file | Implementer, as often as useful |
+| L2 | Once per slice, before commit | `npm run verify:change` | Implementer once; orchestrator commits |
+| L3 | Once per milestone, at a time the owner approves | `npm run test:milestone`: full `npm test`, capacity tests, harness at full seed count, browser E2E, bundle budgets | Orchestrator, after asking the owner |
+| L4 | On demand | Targeted `npm run mutation <files>`; `npm run codex:challenge` on T2/T3 slices; capacity or harness runs while changing persistence | Staff reviewer or orchestrator |
+
+There is no CI: `.github/workflows/e2e.yml` is manual-only.
+
 ## Test policy
 
 - Tests assert observable behavior at the owning layer: results, published

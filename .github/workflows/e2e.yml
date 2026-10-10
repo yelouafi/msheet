@@ -1,8 +1,8 @@
 name: Release checks
 
+# Manual only: the owner runs the full suite locally (npm run test:milestone, see
+# docs/WORKFLOW.md). Re-enable push triggers only with a CI budget.
 on:
-  pull_request:
-  push:
   workflow_dispatch:
 
 permissions:

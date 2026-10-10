@@ -1,5 +1,6 @@
 import {spawnSync} from "node:child_process";
 import {agentCpus, readWorkspaces, topologicalOrder, withReverseDependents, root} from "./workspaces.mjs";
+import {withGateLock} from "./gate-lock.mjs";
 import {changedFiles, isGlobalConfigFile, ownerWorkspace, parseBaseFlag} from "./changed-files.mjs";
 
 // Usage: node scripts/test-changed.mjs [--base <ref>] [--all] [--dry-run]
@@ -65,13 +66,15 @@ const run = (label, command, commandArgs) => {
     process.exit(result.status ?? 1);
   }
 };
-if (runCheck) run("npm run check", "npm", ["run", "check"]);
-for (const workspace of plan) {
-  run(`typecheck ${workspace.name}`, "node", ["scripts/typecheck.mjs", workspace.name]);
-  // Appended flags only reach a single vitest command, never a chained script.
-  const cap = process.env.MSHEET_AGENT_CPUS && /^vitest [^&|;]*$/.test(workspace.scripts.test ?? "") ? ["--", `--maxWorkers=${agentCpus()}`] : [];
-  if (workspace.scripts.test) run(`test ${workspace.name}`, "npm", ["--workspace", workspace.name, "run", "test", ...cap]);
-  // Capacity regressions (*.large.test.ts) run serially in their own step.
-  if (workspace.scripts["test:large"]) run(`test:large ${workspace.name}`, "npm", ["--workspace", workspace.name, "run", "test:large"]);
-}
-console.log("\ntest:changed passed.");
+await withGateLock("test:changed", () => {
+  if (runCheck) run("npm run check", "npm", ["run", "check"]);
+  for (const workspace of plan) {
+    run(`typecheck ${workspace.name}`, "node", ["scripts/typecheck.mjs", workspace.name]);
+    // Appended flags only reach a single vitest command, never a chained script.
+    const cap = process.env.MSHEET_AGENT_CPUS && /^vitest [^&|;]*$/.test(workspace.scripts.test ?? "") ? ["--", `--maxWorkers=${agentCpus()}`] : [];
+    if (workspace.scripts.test) run(`test ${workspace.name}`, "npm", ["--workspace", workspace.name, "run", "test", ...cap]);
+    // Capacity regressions (*.large.test.ts) run serially in their own step.
+    if (workspace.scripts["test:large"]) run(`test:large ${workspace.name}`, "npm", ["--workspace", workspace.name, "run", "test:large"]);
+  }
+  console.log("\ntest:changed passed.");
+});
