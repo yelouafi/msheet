@@ -7,6 +7,7 @@ import type { ReversibleChange } from "./internal/version-store";
 import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
 import type {WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
 import type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell-shift-availability";
+import type {WorkbookLoadReport} from "./load-report";
 
 /** Public authority over one workbook. All reads are retained snapshots and all
  * mutations are queued semantic operations or exact restoration of history. */
@@ -45,7 +46,9 @@ export function createWorkbookRuntime(options: WorkbookRuntimeOptions, onListene
   return facade(runtime);
 }
 
-export type WorkbookLoadOutcome = {readonly status: "loaded"; readonly runtime: WorkbookRuntime} | CommandRejection;
+/** A loaded workbook comes with what recalculation found different from the saved
+ * results (all zero for a strict load, and for an import, which is strict). */
+export type WorkbookLoadOutcome = {readonly status: "loaded"; readonly runtime: WorkbookRuntime; readonly report: WorkbookLoadReport} | CommandRejection;
 
 /** Validate and reconstruct before creating a new runtime with local history.
  * Persisted data cannot choose host functions, limits, or observer callbacks. */
@@ -53,7 +56,7 @@ export function loadWorkbookRuntime(document: unknown, options: WorkbookLoadOpti
   onListenerError: (error: unknown) => void): WorkbookLoadOutcome {
   if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
   const loaded = RuntimeImplementation.fromDocument(document, options, onListenerError);
-  return loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime)});
+  return loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime), report: loaded.report});
 }
 
 /** Cooperative form of loadWorkbookRuntime: the host `preparationScheduler`
@@ -64,7 +67,7 @@ export function startLoadWorkbookRuntime(document: unknown, options: WorkbookLoa
   if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
   const load = RuntimeImplementation.startFromDocument(document, options, onListenerError);
   return Object.freeze({cancel: load.cancel, result: load.result.then((loaded): WorkbookLoadOutcome =>
-    loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime)}))});
+    loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime), report: loaded.report}))});
 }
 
 /** Construct a fresh runtime from adapter-authored data and explicit evaluation
@@ -74,7 +77,7 @@ export function importWorkbookRuntime(document: unknown, options: WorkbookLoadOp
   onListenerError: (error: unknown) => void): WorkbookLoadOutcome {
   if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
   const imported = RuntimeImplementation.fromImport(document, options, onListenerError);
-  return imported.status === "rejected" ? Object.freeze(imported) : Object.freeze({status: "loaded", runtime: facade(imported.runtime)});
+  return imported.status === "rejected" ? Object.freeze(imported) : Object.freeze({status: "loaded", runtime: facade(imported.runtime), report: imported.report});
 }
 
 function facade(runtime: RuntimeImplementation): WorkbookRuntime {

@@ -2,8 +2,6 @@ import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { reconstructDocumentPivots } from "../reconstruct-document-pivots";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
-import { CellEditor } from "../internal/cell-store";
-import type { AuthoredCell } from "../model/workbook";
 
 const budget = (options = {}) => createCalculationBudget(resolveCalculationLimits(options));
 function input(runtime: WorkbookRuntime) {
@@ -36,16 +34,6 @@ it("rebuilds generated providers before validating downstream automatic captures
   expect(restored.generated).toEqual(state.calculation.generated);
   expect(restored.pivots["pivot-2"].sourceSnapshot.records).toEqual([{amount: {kind: "number", value: 3}}]);
   expect(Object.isFrozen(restored.generated["sheet-1"])).toBe(true);
-});
-
-it("rejects individually valid results whose current source cells disagree", async () => {
-  for (const policy of ["manual", "onSourceChange"] as const) {
-    const runtime = await fixture(policy), original = input(runtime);
-    const editor = new CellEditor<AuthoredCell>(original.sheets["sheet-1"].cells);
-    editor.set(1, 0, {content: {kind: "literal", input: "99", value: {kind: "number", value: 99}}});
-    expect(() => reconstructDocumentPivots({...original, sheets: {...original.sheets, "sheet-1": {...original.sheets["sheet-1"], cells: editor.finish().cells}}}, budget())).toThrow(TypeError);
-    expect(reconstructDocumentPivots(original, budget()).pivots).toEqual(runtime.read().state.calculation.pivots);
-  }
 });
 
 it("preserves deliberately stale manual results and their generated cells", async () => {

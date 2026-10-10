@@ -8,6 +8,7 @@ export type {WorkbookRangeCopySource} from "./range-copy-source";
 export { createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, importWorkbookRuntime } from "./create-workbook-runtime";
 export {validateWorkbookDocument} from "./validate-workbook-document";
 export type { WorkbookRuntime, WorkbookLoadOutcome } from "./create-workbook-runtime";
+export type { WorkbookLoadReport, WorkbookLoadReportSample, WorkbookResultAgreement } from "./load-report";
 export type { WorkbookRuntimeOptions, WorkbookLoadOptions, WorkbookCommit, WorkbookCommandOutcome, WorkbookCommandSubmission } from "./WorkbookRuntime";
 export type { WorkbookPasteSpecialOptions, WorkbookFillOptions, WorkbookCommand, SingleWorkbookCommand, WorkbookFilterTarget, PivotCreationSource, PivotSourceDefinition, DataValidationDefinition, ImageDefinition, ChartDefinition, SlicerCreationDefinition, SlicerPresentationDefinition } from "./commands";
 export type {WorkbookPivotReport} from "./read-pivot-reports";

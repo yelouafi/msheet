@@ -30,10 +30,17 @@ function decodeResult(input: unknown): CalculatedCell {
 /** Validate cached result topology before restoring any workbook. Completeness
  * follows from unique coordinates plus a count per bounded anchor rectangle;
  * no dense rectangle walk is needed. Authored/formula/generated ownership must
- * additionally be validated by document assembly. */
+ * additionally be validated by document assembly.
+ *
+ * With `topology: "claims"` only the records are decoded. Loading treats saved
+ * results as a cache to compare with recalculation, and saved spill rectangles
+ * as claims that the loader itself hardens (see planSavedSpillClaims): a
+ * rectangle that is incomplete, overlapping or outside the worksheet is a
+ * counted disagreement there, not an undecodable file. */
 export function prepareDocumentCalculatedCells(input: unknown, grid: {readonly rows: number; readonly cols: number},
-  limits: CalculationLimits, budget: CalculationBudget) {
+  limits: CalculationLimits, budget: CalculationBudget, options: {readonly topology?: "validate" | "claims"} = {}) {
   const cells = prepareDocumentCellRecords<CalculatedCell>(input, grid, decodeResult, budget);
+  if (options.topology === "claims") return ownData(cells);
   const children = new Map<string, number>();
   for (const [row, col, cell] of storedCells<CalculatedCell>(cells)) {
     budget.charge("maxCellReads", 1);

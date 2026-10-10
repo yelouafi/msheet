@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {CalculationLimitError, createCalculationBudget, createComputationScopedBudget, createUnmeteredBudget, isolateComputation,
+import {CalculationLimitError, createCalculationBudget, createComputationScopedBudget, createUnmeteredBudget, isolatedComputationBudget, isolateComputation,
   resolveCalculationLimits} from "../model/calculation-limits";
 
 const limits = resolveCalculationLimits({maxCellReads: 10, maxMaterializedCells: 10, maxExpressionSteps: 10, maxFormulaEvaluations: 10, maxDependencyEdges: 10});
@@ -73,5 +73,24 @@ describe("computation scoped budget", () => {
     isolateComputation(budget, () => budget.charge("maxCellReads", 6));
     expect(budget.remaining("maxCellReads")).toBe(4);
     expect(() => isolateComputation(budget, () => budget.charge("maxCellReads", 5))).toThrow(CalculationLimitError);
+  });
+});
+
+describe("isolated computation budget", () => {
+  it("gives a suspended computation one fresh set of limits across its separate charges", () => {
+    const budget = createComputationScopedBudget(limits);
+    const first = isolatedComputationBudget(budget), second = isolatedComputationBudget(budget);
+    first.charge("maxCellReads", 6);
+    budget.charge("maxCellReads", 1_000_000); // work outside any computation stays unmetered
+    second.charge("maxCellReads", 10);
+    expect(first.remaining("maxCellReads")).toBe(4);
+    expect(second.remaining("maxCellReads")).toBe(0);
+    expect(() => first.charge("maxCellReads", 5)).toThrow(new CalculationLimitError("maxCellReads"));
+    expect(budget.remaining("maxCellReads")).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  it("is the budget itself when it is an edit budget", () => {
+    const budget = createCalculationBudget(limits);
+    expect(isolatedComputationBudget(budget)).toBe(budget);
   });
 });

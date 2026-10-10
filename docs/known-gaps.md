@@ -24,6 +24,14 @@ bug remains, found with
   reload (live `#CYCLE!`, reload `#SPILL!` for a spill blocked by a formula in
   its range). Not minimized beyond the six steps the harness reports.
 
+## Loading and calculation limits (M1 S4)
+
+Loading a saved workbook is meant to tolerate a formula that exceeds a calculation
+limit (S4b: the cell shows `#CALC!` and is counted). Limit errors that are not
+inside one cell formula's own budget still reject the load with `calculationLimit`:
+colour-filter format reads, one PivotTable calculation, and a filter/Pivot settle
+loop that needs more than `maxDynamicDepth` passes.
+
 ## Formula coverage
 
 Verified absent from the full-preset registry (2026-10-09):

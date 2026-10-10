@@ -1,7 +1,6 @@
 import {decodeAutomaticRows} from "./automatic-row-heights";
 import {readEnvironmentNumeric} from "./formula-environment";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
-import type { CellRange } from "@msheet/core/types";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { WorkbookState, CalculatedCell, FormulaEvaluationInput } from "./model/workbook";
 import type { CellStore } from "./internal/cell-store";
@@ -11,18 +10,29 @@ import { decodeDocumentEvaluation } from "./model/document-evaluation";
 import { prepareDocumentCalculatedCells } from "./features/document-calculated-cells";
 import { decodeDocumentFormulaEvaluations } from "./features/document-formula-evaluations";
 import { decodeDocumentFilteredRows } from "./features/document-filtered-rows";
-import { validateDocumentCellOwnership } from "./features/document-cell-ownership";
 import { reconstructDocumentPivots } from "./reconstruct-document-pivots";
 import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
-import { planReconstructDocumentFormulas } from "./reconstruct-document-formulas";
-import { planReconstructDocumentVisibility } from "./reconstruct-document-visibility";
+import { planDocumentFormulaCalculation } from "./prepare-document-formula-calculation";
+import { planWorkbookCandidate } from "./prepare-workbook-candidate";
+import { advanceDisagreeingManualRevisions, countChangedPivots, withholdInconsistentAutomaticPivots } from "./reconstruct-document-pivot-agreement";
+import { compareDocumentResultAgreement, countChangedFilterRows } from "./features/document-result-agreement";
+import { LOAD_REPORT_SAMPLE_LIMIT, createLoadReport, describeLoadDisagreement, type WorkbookLoadReport, type WorkbookResultAgreement } from "./load-report";
 import { validateDocumentPivotConsumers } from "./features/document-pivot-consumers";
 import { restoreDocumentIdentities } from "./restore-document-identities";
 
 /** Reconstruct the complete calculation privately from validated authored owners
  * and untrusted logical results. This does not authorize the authored document,
- * construct a runtime or publish a version. Loading restores identity cursors
- * only after historical Pivot captures have been independently validated. */
+ * construct a runtime or publish a version.
+ *
+ * One pipeline serves both agreement modes, shaped like a workbook import:
+ * calculate every formula from the authored cells (saved evaluation records and
+ * spill claims are retained inputs), settle Pivot refreshes and filter
+ * visibility against that calculation (saved Pivot results and filtered rows
+ * seed the loop as they seed a live command), then compare the outcome with the
+ * saved results and report what differs. "recompute" returns the recomputed
+ * workbook; "strict" returns it only when the report is all zero. Structural
+ * decoding failures and workbooks whose filters or Pivots never settle are
+ * refused in both modes. */
 export function reconstructDocumentResults(...args: Parameters<typeof planReconstructDocumentResults>) {
   return runPivotCalculationPlan(planReconstructDocumentResults(...args));
 }
@@ -32,8 +42,9 @@ export function reconstructDocumentResults(...args: Parameters<typeof planRecons
  * publishes nothing. */
 export function* planReconstructDocumentResults(authored: Immutable<Pick<WorkbookState, "document"> &
   (Pick<WorkbookState, "identities"> | {nextBorderOrder: number})>, input: unknown,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget):
-  PivotCalculationPlan<{status: "rejected"; code: string; message: string} | {status: "unchanged"} | {status: "prepared"; state: Immutable<WorkbookState>}> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget,
+  agreement: WorkbookResultAgreement = "strict"):
+  PivotCalculationPlan<{status: "rejected"; code: string; message: string} | {status: "unchanged"} | {status: "prepared"; state: Immutable<WorkbookState>; report: WorkbookLoadReport}> {
   const data = readDocumentRecord(input, ["evaluation", "formulaEvaluations", "cells", "pivots", "filteredRows", "automaticRows"]);
   const evaluation = decodeDocumentEvaluation(data.evaluation), document = authored.document, ids = Object.keys(document.sheets);
   function catalog(input: unknown) {
@@ -48,37 +59,44 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
   const savedCells = catalog(data.cells), savedEvaluations = catalog(data.formulaEvaluations);
   const cells: Record<string, CellStore<CalculatedCell>> = Object.create(null);
   const formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>> = Object.create(null);
-  const blockers: Record<string, Immutable<CellRange>[]> = Object.create(null);
   yield;
   for (const id of ids) {
     yield;
     const sheet = document.sheets[id], grid = {rows: sheet.gridRows, cols: sheet.gridCols};
-    cells[id] = prepareDocumentCalculatedCells(savedCells[id].value, grid, limits, budget);
+    cells[id] = prepareDocumentCalculatedCells(savedCells[id].value, grid, limits, budget, {topology: "claims"});
     formulaEvaluations[id] = decodeDocumentFormulaEvaluations(savedEvaluations[id].value, sheet.cells, grid, budget);
-    blockers[id] = Object.values(sheet.merges);
-    budget.charge("maxMaterializedCells", blockers[id].length);
   }
   const filteredRows = decodeDocumentFilteredRows(data.filteredRows, document.sheets, budget);
-  const {pivots, generated} = reconstructDocumentPivots({results: data.pivots, owners: document.pivotTables, sources: document.pivotSources,
-    sheets: document.sheets, calculatedCells: cells, tables: document.tables, locale: document.settings.locale}, budget, readEnvironmentNumeric(registry));
+  const {pivots, generated, disagreeing} = reconstructDocumentPivots({results: data.pivots, owners: document.pivotTables, sources: document.pivotSources,
+    sheets: document.sheets, tables: document.tables, locale: document.settings.locale}, budget, readEnvironmentNumeric(registry));
   validateDocumentPivotConsumers(document.namedRanges, document.sheets, document.pivotTables, pivots, budget);
-  for (const table of Object.values(document.tables)) {
-    budget.charge("maxMaterializedCells", 1); blockers[table.sheetId].push(table.range);
-  }
-  for (const [id, sheet] of Object.entries(generated)) for (const region of sheet.regions) {
-    budget.charge("maxMaterializedCells", 1); blockers[id].push(region.range);
-  }
-  for (const id of ids) {
-    yield;
-    validateDocumentCellOwnership({authored: document.sheets[id].cells, calculated: cells[id], blockedSpillRanges: blockers[id]}, budget);
-  }
   const identities = "identities" in authored ? authored.identities
     : restoreDocumentIdentities(document, pivots, authored.nextBorderOrder, budget);
   const automaticRows = decodeAutomaticRows(data.automaticRows, document.sheets, budget);
-  const candidate = ownData({document, identities, evaluation, ...(automaticRows.length ? {automaticRows} : {}), calculation: {tableDefinitions: document.tables, cells, formulaEvaluations,
+  const saved = ownData({document, identities, evaluation, ...(automaticRows.length ? {automaticRows} : {}), calculation: {tableDefinitions: document.tables, cells, formulaEvaluations,
     programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, filteredRows, pivots, generated}});
-  const replay = yield* planReconstructDocumentFormulas(candidate, registry, limits, budget);
-  if (replay.status !== "prepared") return replay;
-  const verifiedVisibility = yield* planReconstructDocumentVisibility(replay.state, registry, limits, budget);
-  return {status: "prepared" as const, state: ownData({...replay.state, calculation: {...replay.state.calculation, filteredRows: verifiedVisibility}})};
+  const calculated = yield* planDocumentFormulaCalculation(saved, registry, limits, budget, saved.calculation.formulaEvaluations);
+  if (calculated.status !== "prepared") return calculated;
+  // The saved state is the base of the settle loop, as a published version is the base of a command:
+  // a saved result whose inputs are unchanged is kept, anything else is derived again.
+  const settled = yield* planWorkbookCandidate(withholdInconsistentAutomaticPivots(saved, budget), ownData(calculated.state),
+    registry, limits, new Date(evaluation.time), budget, {}, {replaySeeds: true});
+  if (settled.status !== "prepared") return settled;
+  const state = advanceDisagreeingManualRevisions(ownData(settled.state), budget);
+
+  let changedCells = 0, changedFilterRows = 0;
+  const samples: WorkbookLoadReport["samples"][number][] = [];
+  for (const id of state.document.sheetOrder) {
+    yield;
+    const compared = compareDocumentResultAgreement(saved.calculation.cells[id] ?? null,
+      state.calculation.cells[id] ?? null, budget, LOAD_REPORT_SAMPLE_LIMIT);
+    changedCells += compared.changed;
+    for (const sample of compared.samples) if (samples.length < LOAD_REPORT_SAMPLE_LIMIT) samples.push({sheetId: id, ...sample, reason: "changed"});
+    changedFilterRows += countChangedFilterRows(saved.calculation.filteredRows[id], state.calculation.filteredRows[id], budget);
+  }
+  const report = createLoadReport({changedCells, changedFilterRows, changedPivots: countChangedPivots(saved, state, budget, disagreeing),
+    droppedClaimCells: calculated.droppedClaimCells, resourceErrors: 0, samples, semanticsChanged: false, savedSemantics: null});
+  const disagreement = describeLoadDisagreement(report);
+  if (agreement === "strict" && disagreement) throw new TypeError(disagreement);
+  return {status: "prepared" as const, state, report};
 }

@@ -31,6 +31,7 @@ export function* planSettledPivotRefresh(
   now: Date,
   budget: CalculationBudget,
   retainedSources: RetainedPivotSources = {},
+  options: {readonly replaySeeds?: boolean} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
   const ids = orderPivotRefreshIds(candidate.document.pivotTables, candidate.document.sheetOrder, refreshIds, budget);
   const liveIds = ids.filter(id => !Object.hasOwn(retainedSources, id));
@@ -66,14 +67,14 @@ export function* planSettledPivotRefresh(
             return !equalData(data, result);
           });
           if (!changes) continue;
-          const installed = (yield* planPivotRefreshInstallation(commandBase, current, partial, registry, limits, now, budget));
+          const installed = (yield* planPivotRefreshInstallation(commandBase, current, partial, registry, limits, now, budget, options));
           if (installed.status !== "prepared") return installed;
           current = ownData(installed.state); progressed = true; break;
         }
         if (progressed) continue;
         return proposal;
       }
-      const installed = (yield* planPivotRefreshInstallation(commandBase, current, proposal, registry, limits, now, budget));
+      const installed = (yield* planPivotRefreshInstallation(commandBase, current, proposal, registry, limits, now, budget, options));
       if (installed.status !== "prepared") return installed;
       const next = ownData(installed.state);
       const sources = new Map<string, ReturnType<typeof captureCandidatePivotSource>>();

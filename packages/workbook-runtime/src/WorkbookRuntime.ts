@@ -24,6 +24,7 @@ import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import { prepareWorkbookImport } from "./prepare-workbook-import";
 import { prepareWorkbookDocument, startWorkbookDocumentPreparation } from "./prepare-workbook-document";
 import {ownData, type Immutable} from "./internal/owned-data";
+import type {WorkbookResultAgreement} from "./load-report";
 import type { WorkbookCommandFeedback } from "./command-feedback";
 import {prepareFormulaEnvironment} from "./prepare-formula-environment";
 import {createWorkbookFormulaEnvironment, resolveCapturedFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
@@ -47,7 +48,11 @@ export type WorkbookRuntimeOptions = NonNullable<Parameters<typeof createEmptyWo
   readonly pivotComputationExecutor?: PivotComputationExecutor;
   readonly preparationScheduler?: WorkbookPreparationScheduler;
 };
-export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "numericBackend" | "calculationLimits" | "formulaFunctionPacks" | "capturedFormulaFunctionPacks" | "pivotComputationExecutor" | "preparationScheduler">;
+export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "numericBackend" | "calculationLimits" | "formulaFunctionPacks" | "capturedFormulaFunctionPacks" | "pivotComputationExecutor" | "preparationScheduler"> & {
+  /** "strict" (default) refuses a document whose saved results differ from recalculation; "recompute" opens the recalculated
+   * workbook and reports the differences. A host choice, never read from the document. */
+  readonly resultAgreement?: WorkbookResultAgreement;
+};
 interface PreparedRuntime {
   readonly state: Immutable<WorkbookState>;
   readonly limits: CalculationLimits;
@@ -156,10 +161,10 @@ export class WorkbookRuntime {
   static fromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
-    const prepared = prepareWorkbookDocument(input, registry, limits);
+    const prepared = prepareWorkbookDocument(input, registry, limits, readResultAgreement(options));
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
-    return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+    return {status: "loaded" as const, report: prepared.report, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
   }
 
   /** Cooperative load: the host scheduler runs between bounded steps. Cancelling
@@ -167,13 +172,13 @@ export class WorkbookRuntime {
   static startFromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
-    const preparation = startWorkbookDocumentPreparation(input, registry, limits, options.preparationScheduler);
+    const preparation = startWorkbookDocumentPreparation(input, registry, limits, options.preparationScheduler, readResultAgreement(options));
     let cancelled = false;
     const result = preparation.result.then(prepared => {
       if (cancelled) return {status: "rejected" as const, code: "loadCancelled", message: "Workbook loading was cancelled."};
       if (prepared.status === "rejected") return prepared;
       if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
-      return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+      return {status: "loaded" as const, report: prepared.report, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
     }, error => {
       if (cancelled) return {status: "rejected" as const, code: "loadCancelled", message: "Workbook loading was cancelled."};
       throw error;
@@ -187,7 +192,7 @@ export class WorkbookRuntime {
     const prepared = prepareWorkbookImport(input, registry, limits);
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document import did not produce a complete state.");
-    return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+    return {status: "loaded" as const, report: prepared.report, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
   }
 
   /** Internal development inspection; excluded from the eventual public facade. */
@@ -325,6 +330,12 @@ export class WorkbookRuntime {
       ? Object.freeze({status: "committed", commit: this.#commit(outcome.commit), ...feedback})
       : Object.freeze({status: "unchanged", snapshot: this.#snapshot(outcome.version), ...feedback});
   }
+}
+
+function readResultAgreement(options: WorkbookLoadOptions): WorkbookResultAgreement {
+  const agreement = options.resultAgreement ?? "strict";
+  if (agreement !== "strict" && agreement !== "recompute") throw new TypeError("Expected strict or recompute result agreement.");
+  return agreement;
 }
 
 // Keep a retained host cancellation probe outside any workbook lexical scope.

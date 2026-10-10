@@ -12,7 +12,8 @@ it.each([false, true])("preserves formula-looking literal text with explicitSour
     content: {kind: "literal" as const, input, value: input, ...(explicitSource ? {source: {kind: "text" as const}} : {})},
   }}));
   const document = {...base, sheets: {...base.sheets, "sheet-1": {...base.sheets["sheet-1"], cells}}};
-  const loaded = loadWorkbookRuntime(document, {}, () => {});
+  // The hand-built document has no literal caches, which a strict load counts as differences; recompute opens it as saved.
+  const loaded = loadWorkbookRuntime(document, {resultAgreement: "recompute"}, () => {});
   if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
     const before = loaded.runtime.snapshot(), beforeDocument = before.document();

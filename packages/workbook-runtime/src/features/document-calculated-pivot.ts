@@ -13,9 +13,12 @@ const fields = {definition: true, fields: true, result: true, sourceMembers: tru
 
 /** Recompute from retained inputs, then require the saved output to agree.
  * Current worksheet cells and workbook locale never participate. Owner-definition
- * agreement and placement remain whole-document checks. */
+ * agreement and placement remain whole-document checks. The result is always the
+ * recomputed output; with `onDisagreement` a saved output that differs from it is
+ * reported there (once) instead of rejected, which is how loading counts it. */
 export function decodeDocumentCalculatedPivot(input: unknown,
-  source: {readonly id: string; readonly revision: number}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend): Immutable<CalculatedPivot> {
+  source: {readonly id: string; readonly revision: number}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend,
+  onDisagreement?: () => void): Immutable<CalculatedPivot> {
   const value = readDocumentRecord(input, Object.keys(fields));
   const revision = (input: unknown) => {
     if (typeof input !== "number" || !Number.isSafeInteger(input) || input < 1) throw new TypeError("Invalid retained Pivot revision.");
@@ -31,7 +34,11 @@ export function decodeDocumentCalculatedPivot(input: unknown,
   const definitionSnapshot = decodeDocumentPivotDefinition(value.definitionSnapshot, budget, numericBackend);
   const reconstructed = preparePivotCalculation({source: sourceSnapshot, definition: definitionSnapshot, locale: value.locale, budget, numericBackend});
   for (const key of ["definition", "fields", "result", "sourceMembers", "layout"] as const) {
-    validateDocumentDerivedData(value[key], reconstructed[key], budget);
+    try { validateDocumentDerivedData(value[key], reconstructed[key], budget); }
+    catch (error) {
+      if (!onDisagreement || !(error instanceof TypeError)) throw error;
+      onDisagreement(); break;
+    }
   }
   return ownData({...reconstructed, sourceRevision, resultRevision});
 }

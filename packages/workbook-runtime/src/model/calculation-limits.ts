@@ -127,3 +127,15 @@ export function isolateComputation<T>(budget: CalculationBudget, computation: ()
 export function beginComputation(budget: CalculationBudget): <T>(computation: () => T) => T {
   return "beginComputation" in budget ? (budget as ComputationScopedBudget).beginComputation() : computation => computation();
 }
+
+/** One captured computation (such as a Pivot calculation) that is suspended and
+ * resumed by the host: every charge it makes accumulates against one fresh set
+ * of per-command limits when loading a document; identity on edit budgets. */
+export function isolatedComputationBudget(budget: CalculationBudget): CalculationBudget {
+  if (!("beginComputation" in budget)) return budget;
+  const run = (budget as ComputationScopedBudget).beginComputation();
+  return Object.freeze({
+    remaining: (limit: CumulativeCalculationLimit) => run(() => budget.remaining(limit)),
+    charge: (limit: CumulativeCalculationLimit, amount: number) => run(() => budget.charge(limit, amount)),
+  });
+}

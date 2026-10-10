@@ -2,14 +2,8 @@ import {describe, expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime} from "../index";
 import {WorkbookRuntime} from "../WorkbookRuntime";
-import {createFormulaEnvironment} from "../formula-environment";
-import {reconstructDocumentVisibility} from "../reconstruct-document-visibility";
-import {createCalculationBudget, createComputationScopedBudget, resolveCalculationLimits} from "../model/calculation-limits";
 
 const packs = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-const registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
-const defaults = resolveCalculationLimits();
-const limitsOf = (options: Parameters<typeof resolveCalculationLimits>[0]) => resolveCalculationLimits(options);
 const cancelled = {status: "rejected", code: "loadCancelled", message: "Workbook loading was cancelled."};
 
 describe("dependency ordering is metered per formula", () => {
@@ -87,19 +81,16 @@ describe("conditional-format reads during visibility reconstruction are separate
 
   it("rejects when a single format computation exceeds its limit", async () => {
     const runtime = await colorFiltered();
-    const state = runtime.read().state;
-    expect(reconstructDocumentVisibility(state, registry, defaults, createComputationScopedBudget(defaults))).toEqual({"sheet-1": {5: true}});
-    const tight = limitsOf({maxCellReads: 21});
-    expect(() => reconstructDocumentVisibility(state, registry, tight, createComputationScopedBudget(tight))).toThrow("Calculation limit exceeded: maxCellReads");
     const document = runtime.snapshot().document();
-    expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxCellReads: 21}}, () => {})).toMatchObject({status: "rejected", code: "calculationLimit"});
+    const loaded = loadWorkbookRuntime(document, packs, () => {});
+    if (loaded.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(loaded)}`);
+    expect(loaded.runtime.snapshot().document().results.filteredRows["sheet-1"]).toEqual({5: true});
+    loaded.runtime.dispose();
+    expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxCellReads: 21}}, () => {})).toMatchObject({status: "rejected", code: "calculationLimit", message: "Calculation limit exceeded: maxCellReads"});
   });
 
   it("loads strictly when each computation fits though the aggregate exceeds the limit", async () => {
     const runtime = await colorFiltered();
-    const state = runtime.read().state, limits = limitsOf({maxCellReads: 25});
-    expect(() => reconstructDocumentVisibility(state, registry, limits, createCalculationBudget(limits))).toThrow("Calculation limit exceeded: maxCellReads");
-    expect(reconstructDocumentVisibility(state, registry, limits, createComputationScopedBudget(limits))).toEqual({"sheet-1": {5: true}});
     const loaded = loadWorkbookRuntime(runtime.snapshot().document(), {...packs, calculationLimits: {maxCellReads: 25}}, () => {});
     if (loaded.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(loaded)}`);
     expect(loaded.runtime.snapshot().document().results.filteredRows["sheet-1"]).toEqual({5: true});

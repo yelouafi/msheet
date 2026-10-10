@@ -42,23 +42,71 @@ export function* planDocumentFormulaCalculation(candidate: Immutable<WorkbookSta
     changes[id] = entries;
     literalCells[id] = yield* literals.planFinish();
   }
-  // The saved spills are the claims the recomputation ranks colliding spills by (see claimHolder in
-  // calculation.ts); everything else of the saved results is only verified afterwards.
-  const claims: Record<string, CellStore<{readonly height: number; readonly width: number}>> = Object.create(null);
-  for (const [id, sheet] of Object.entries(candidate.document.sheets)) {
-    const held = new CellStoreBuilder<{readonly height: number; readonly width: number}>();
-    for (const [row, col, saved] of storedCells<CalculatedCell>(candidate.calculation.cells[id] ?? null)) {
-      budget.charge("maxCellReads", 1);
-      if (++work % 128 === 0) yield;
-      const authored = saved.spill?.kind === "anchor" ? readStoredCell<AuthoredCell>(sheet.cells, row, col) : undefined;
-      if (saved.spill?.kind === "anchor" && authored?.present && authored.value.content.kind === "formula")
-        held.add(row, col, {height: saved.spill.height, width: saved.spill.width});
-    }
-    claims[id] = yield* held.planFinish();
-  }
+  const {claims, droppedClaimCells} = yield* planSavedSpillClaims(candidate, limits, budget);
   const empty = ownData({...candidate, calculation: {...candidate.calculation, cells: literalCells, programs: {}, dependencies: {},
     readIndex: {}, volatileFormulas: {}, spillAnchors: claims, formulaEvaluations: {}}});
   const prepared = yield* planCalculatedState(empty, changes, registry, limits, new Date(candidate.evaluation.time), budget, false,
     {replayEvaluations});
-  return prepared;
+  return prepared.status === "prepared" ? {...prepared, droppedClaimCells} : prepared;
+}
+
+type SpillClaims = Record<string, CellStore<{readonly height: number; readonly width: number}>>;
+
+/** The spills a candidate's saved results show are the claims that the
+ * recalculation ranks colliding spills by (see claimHolder in calculation.ts);
+ * everything else of the saved results is only compared afterwards. A claim
+ * must sit on an authored formula. Saved results are untrusted, so a claim that
+ * leaves its worksheet, exceeds the array limit or overlaps another claim is
+ * dropped (it then holds nothing) and its area is reported; the survivors are
+ * disjoint, so which spill a cell is held by never depends on iteration order.
+ * Claims of a workbook that is not loaded from a file never conflict. */
+export function* planSavedSpillClaims(candidate: Immutable<WorkbookState>, limits: CalculationLimits, budget: CalculationBudget):
+  Generator<void, {readonly claims: SpillClaims; readonly droppedClaimCells: number}, unknown> {
+  type Claim = {sheetId: string; row: number; col: number; height: number; width: number};
+  const claimed: Claim[] = [], dropped = new Set<Claim>();
+  let work = 0;
+  for (const [id, sheet] of Object.entries(candidate.document.sheets)) {
+    for (const [row, col, saved] of storedCells<CalculatedCell>(candidate.calculation.cells[id] ?? null)) {
+      budget.charge("maxCellReads", 1);
+      if (++work % 128 === 0) yield;
+      if (saved.spill?.kind !== "anchor") continue;
+      const authored = readStoredCell<AuthoredCell>(sheet.cells, row, col);
+      if (!authored.present || authored.value.content.kind !== "formula") continue;
+      const claim = {sheetId: id, row, col, height: saved.spill.height, width: saved.spill.width};
+      claimed.push(claim);
+      if (claim.height > sheet.gridRows - row || claim.width > sheet.gridCols - col
+        || claim.height > limits.maxArrayCells / claim.width) dropped.add(claim);
+    }
+  }
+  // Overlap is decided between rectangles, never by walking their cells: a saved claim can be as large as
+  // the worksheet, and an invalid claim still contests the cells it names. Claims are swept by top row
+  // against those still open, so honest (disjoint) claims cost one comparison per open neighbour.
+  const bySheet = new Map<string, Claim[]>();
+  for (const claim of claimed) {
+    const list = bySheet.get(claim.sheetId);
+    if (list) list.push(claim); else bySheet.set(claim.sheetId, [claim]);
+  }
+  for (const list of bySheet.values()) {
+    list.sort((a, b) => a.row - b.row || a.col - b.col);
+    let open: Claim[] = [];
+    for (const claim of list) {
+      open = open.filter(other => other.row + other.height > claim.row);
+      for (const other of open) {
+        budget.charge("maxDependencyEdges", 1);
+        if (++work % 128 === 0) yield;
+        if (other.col < claim.col + claim.width && claim.col < other.col + other.width) { dropped.add(claim); dropped.add(other); }
+      }
+      open.push(claim);
+    }
+  }
+  const held: Record<string, CellStoreBuilder<{readonly height: number; readonly width: number}>> = Object.create(null);
+  for (const id of Object.keys(candidate.document.sheets)) held[id] = new CellStoreBuilder();
+  let droppedClaimCells = 0;
+  for (const claim of claimed) {
+    if (dropped.has(claim)) droppedClaimCells = Math.min(Number.MAX_SAFE_INTEGER, droppedClaimCells + claim.height * claim.width);
+    else held[claim.sheetId].add(claim.row, claim.col, {height: claim.height, width: claim.width});
+  }
+  const claims: SpillClaims = Object.create(null);
+  for (const [id, builder] of Object.entries(held)) claims[id] = yield* builder.planFinish();
+  return {claims, droppedClaimCells};
 }

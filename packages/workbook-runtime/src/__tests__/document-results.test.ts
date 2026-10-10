@@ -14,9 +14,12 @@ it("rebuilds nonempty literal caches while keeping annotation-only cells sparse"
   const before = runtime.snapshot().document();
   const document = {...before, results: {...before.results, cells: {...before.results.cells,
     [sheetId]: before.results.cells[sheetId].filter(cell => cell.row !== 0 || cell.col !== 0)}}};
-  const loaded = loadWorkbookRuntime(document, {}, () => {});
+  // A file without a literal cache is no fixed point of load and save, so it is a counted difference: strict refuses it.
+  expect(loadWorkbookRuntime(document, {}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
+  const loaded = loadWorkbookRuntime(document, {resultAgreement: "recompute"}, () => {});
   expect(loaded.status, JSON.stringify(loaded)).toBe("loaded");
   if (loaded.status !== "loaded") throw Error(loaded.status);
+  expect(loaded.report).toMatchObject({changedCells: 1, samples: [{sheetId, row: 0, col: 0, reason: "changed"}]});
   expect(loaded.runtime.snapshot().document()).toEqual(before);
   expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toEqual({kind: "number", value: 3});
   expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 6});
