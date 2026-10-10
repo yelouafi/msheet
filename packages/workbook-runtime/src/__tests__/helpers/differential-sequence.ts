@@ -1,0 +1,224 @@
+import {FORMULA_FUNCTION_PACKS as fullPreset} from "@msheet/formula-packs-full-preset";
+import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type WorkbookHistoryChange, type WorkbookRuntime} from "../../index";
+
+/**
+ * Seeded differential command-sequence harness. Public runtime API only.
+ *
+ * A seed generates a list of steps (public commands plus undo/redo). After every
+ * committed step the document is exported, strictly loaded (load already rejects
+ * saved results that differ from recomputed ones) and compared with the live
+ * document, so an incremental-vs-rebuild divergence is reported at the step that
+ * caused it. After the sequence, undoing everything must equal the initial
+ * version and redoing everything must equal the final version.
+ *
+ * Extension point (second run): add a family to `FAMILIES` with a generator in
+ * `GENERATORS` (names, tables, sheet add/rename/delete). Nothing else changes.
+ */
+export type HarnessStep = WorkbookCommand | {readonly kind: "@undo"} | {readonly kind: "@redo"};
+export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history";
+export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history"];
+
+export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
+export interface HarnessConfig {readonly rows: number; readonly cols: number; readonly sheets: number; readonly length: number}
+
+export function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const SHEET_NAMES = ["Sheet1", "Sheet2", "Sheet3"];
+const column = (index: number): string => String.fromCharCode(65 + index);
+const a1 = (row: number, col: number): string => `${column(col)}${row + 1}`;
+
+export function configFor(seed: number): HarnessConfig {
+  const random = mulberry32(seed ^ 0x9e3779b9);
+  return {rows: 30, cols: 12, sheets: 1 + Math.floor(random() * 3), length: 20 + Math.floor(random() * 41)};
+}
+
+export function generateSteps(seed: number, config: HarnessConfig, families: readonly HarnessFamily[] = FAMILIES): HarnessStep[] {
+  const random = mulberry32(seed);
+  const int = (n: number): number => Math.floor(random() * n);
+  const pick = <T>(items: readonly T[]): T => items[int(items.length)];
+  // Activity is concentrated in the top-left so ranges, formulas and moves collide.
+  const hotRows = 14, hotCols = 6;
+  const sheetId = (): string => `sheet-${1 + int(config.sheets)}`;
+  const cell = () => ({row: int(hotRows), col: int(hotCols)});
+  const range = () => {
+    const a = cell(), b = cell();
+    return {start: {row: Math.min(a.row, b.row), col: Math.min(a.col, b.col)}, end: {row: Math.max(a.row, b.row), col: Math.max(a.col, b.col)}};
+  };
+  const rangeText = (): string => { const r = range(); return `${a1(r.start.row, r.start.col)}:${a1(r.end.row, r.end.col)}`; };
+  const ref = (): string => { const c = cell(); return (config.sheets > 1 && random() < 0.3 ? `${pick(SHEET_NAMES.slice(0, config.sheets))}!` : "") + a1(c.row, c.col); };
+  const write = (input: string, interpretation?: "text"): WorkbookCommand => {
+    const c = cell();
+    return {kind: "cells.write", sheetId: sheetId(), writes: [{...c, input, ...(interpretation ? {interpretation} : {})}]};
+  };
+  const literal = (): string => pick([
+    () => String(int(100)), () => String(-int(50) / 4), () => pick(["alpha", "beta", "gamma", "delta"]), () => pick(["TRUE", "FALSE"]),
+    () => `2024-0${1 + int(9)}-1${int(9)}`, () => "", () => `${int(9)}.${int(99)}E2`, () => "#N/A", () => "'quoted", () => " padded ",
+  ])();
+  const GENERATORS: Record<Exclude<HarnessFamily, "history">, () => HarnessStep> = {
+    write: () => random() < 0.15 ? write(String(int(20)), "text") : write(literal()),
+    formula: () => write(pick([
+      () => `=SUM(${rangeText()})`, () => `=IF(${ref()}>3,${ref()},"x")`, () => `=${ref()}+${ref()}*2`, () => `=${ref()}&"-"&${ref()}`,
+      () => `=COUNT(${rangeText()})+1`, () => `=MAX(${rangeText()})-MIN(${rangeText()})`, () => `=IFERROR(${ref()}/${ref()},0)`,
+      () => `=AVERAGE(${rangeText()})`,
+    ])()),
+    spill: () => write(pick([
+      () => `=SEQUENCE(${1 + int(4)},${1 + int(3)})`, () => `=TRANSPOSE(${rangeText()})`, () => `=SORT(${rangeText()})`,
+      () => `=UNIQUE(${rangeText()})`, () => `=${rangeText()}*2`, () => `=FILTER(${rangeText()},${rangeText()}>3,"none")`,
+    ])()),
+    structure: () => ({kind: "sheet.spliceAxis", sheetId: sheetId(), axis: pick(["row", "column"] as const),
+      operation: pick(["insert", "delete"] as const), index: int(hotRows), count: 1 + int(2)}),
+    move: () => { const r = range(), sid = sheetId(); return {kind: "range.move", sourceSheetId: sid, sourceRange: r,
+      targetSheetId: random() < 0.3 ? sheetId() : sid, targetStart: cell()}; },
+    sort: () => { const r = range(); return {kind: "range.sort", sheetId: sheetId(), range: r, hasHeaders: random() < 0.3,
+      keys: [{kind: "value", col: r.start.col + int(r.end.col - r.start.col + 1), order: pick(["asc", "desc"] as const)}]}; },
+  };
+  const active = families.filter(family => family !== "history");
+  const steps: HarnessStep[] = [];
+  for (let i = 0; i < config.length; i++) {
+    if (families.includes("history") && random() < 0.2) steps.push({kind: random() < 0.6 ? "@undo" : "@redo"});
+    else steps.push(GENERATORS[pick(active) as Exclude<HarnessFamily, "history">]());
+  }
+  return steps;
+}
+
+/** Environment access without Node typings (the package type-checks against DOM libs only). */
+export const harnessEnv: Readonly<Record<string, string | undefined>> =
+  (globalThis as {process?: {env: Record<string, string | undefined>}}).process?.env ?? {};
+
+function equalJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (typeof left !== "object" || typeof right !== "object" || !left || !right || Array.isArray(left) !== Array.isArray(right)) return false;
+  const leftKeys = Object.keys(left), rightKeys = Object.keys(right);
+  return leftKeys.length === rightKeys.length && leftKeys.every(key => Object.hasOwn(right, key)
+    && equalJson((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
+}
+
+const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+/** First differing path between two JSON values, for readable failure text. */
+export function firstDifference(left: unknown, right: unknown, path = "$"): string | null {
+  if (equalJson(left, right)) return null;
+  if (typeof left === "object" && typeof right === "object" && left && right && Array.isArray(left) === Array.isArray(right)) {
+    const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+    for (const key of [...keys].sort()) {
+      const diff = firstDifference((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key], `${path}.${key}`);
+      if (diff) return diff;
+    }
+  }
+  return `${path}: expected=${JSON.stringify(left)?.slice(0, 200)} actual=${JSON.stringify(right)?.slice(0, 200)}`;
+}
+
+function strictRoundTrip(runtime: WorkbookRuntime): string | null {
+  const live = json(runtime.snapshot().document());
+  let outcome;
+  try {
+    outcome = loadWorkbookRuntime(json(live), {formulaFunctionPacks: fullPreset}, () => {});
+  } catch (error) {
+    return `load threw: ${String(error)}`;
+  }
+  if (outcome.status !== "loaded") return `load rejected the exported document: ${JSON.stringify(outcome).slice(0, 300)}`;
+  try {
+    const diff = firstDifference(live, json(outcome.runtime.snapshot().document()));
+    return diff ? `reloaded document differs from live (incremental vs rebuild): ${diff}` : null;
+  } finally { outcome.runtime.dispose(); }
+}
+
+/** Run one step list. Returns the first failure, or null when everything agrees. */
+export async function runSequence(steps: readonly HarnessStep[], config: HarnessConfig): Promise<HarnessFailure | null> {
+  const runtime = createWorkbookRuntime({rows: config.rows, cols: config.cols, formulaFunctionPacks: fullPreset}, () => {});
+  try {
+    for (let index = 1; index < config.sheets; index++) {
+      const outcome = await runtime.execute({kind: "sheet.create", name: SHEET_NAMES[index]});
+      if (outcome.status !== "committed") return {stepIndex: -1, step: {kind: "@undo"}, reason: `setup failed: ${JSON.stringify(outcome)}`};
+    }
+    // documents[d] is the exact version after d applied (not undone) commits.
+    const stack: WorkbookHistoryChange[] = [], redo: WorkbookHistoryChange[] = [];
+    const documents: unknown[] = [json(runtime.snapshot().document())];
+    for (let stepIndex = 0; stepIndex < steps.length; stepIndex++) {
+      const step = steps[stepIndex];
+      const fail = (reason: string): HarnessFailure => ({stepIndex, step, reason});
+      let committed = false;
+      if (step.kind === "@undo" || step.kind === "@redo") {
+        const source = step.kind === "@undo" ? stack : redo, change = source.pop();
+        if (!change) continue;
+        const outcome = await runtime.restore(change, step.kind === "@undo" ? "undo" : "redo");
+        if (outcome.status !== "committed") return fail(`${step.kind} was not committed: ${JSON.stringify(outcome).slice(0, 300)}`);
+        (step.kind === "@undo" ? redo : stack).push(change);
+        const depth = stack.length, actual = json(runtime.snapshot().document());
+        const diff = firstDifference(documents[depth], actual);
+        if (diff) return fail(`${step.kind} did not restore the exact recorded version ${depth}: ${diff}`);
+        committed = true;
+      } else {
+        const outcome = await runtime.execute(step);
+        if (outcome.status === "committed") {
+          stack.push(outcome.commit.history); redo.length = 0;
+          documents.length = stack.length; documents.push(json(runtime.snapshot().document()));
+          committed = true;
+        }
+      }
+      if (committed) {
+        const reason = strictRoundTrip(runtime);
+        if (reason) return fail(reason);
+      }
+    }
+    const final = json(runtime.snapshot().document());
+    const depthAtEnd = stack.length;
+    // Rewind everything, then replay everything: ends must equal the recorded versions.
+    const undone: WorkbookHistoryChange[] = [];
+    while (stack.length) {
+      const change = stack.pop()!, outcome = await runtime.restore(change, "undo");
+      if (outcome.status !== "committed") return {stepIndex: steps.length, step: "final-undo", reason: `undo to depth ${stack.length} rejected: ${JSON.stringify(outcome).slice(0, 300)}`};
+      undone.push(change);
+    }
+    const initialDiff = firstDifference(documents[0], json(runtime.snapshot().document()));
+    if (initialDiff) return {stepIndex: steps.length, step: "final-undo", reason: `undo of all ${depthAtEnd} commits did not restore the initial version: ${initialDiff}`};
+    while (undone.length) {
+      const change = undone.pop()!, outcome = await runtime.restore(change, "redo");
+      if (outcome.status !== "committed") return {stepIndex: steps.length, step: "final-redo", reason: `redo rejected: ${JSON.stringify(outcome).slice(0, 300)}`};
+    }
+    const finalDiff = firstDifference(final, json(runtime.snapshot().document()));
+    if (finalDiff) return {stepIndex: steps.length, step: "final-redo", reason: `redo of all ${depthAtEnd} commits did not restore the final version: ${finalDiff}`};
+    return null;
+  } finally { runtime.dispose(); }
+}
+
+/** Delta-debugging (ddmin) over the step list, preserving "still fails". */
+export async function shrink(steps: readonly HarnessStep[], config: HarnessConfig, budget = 400): Promise<HarnessStep[]> {
+  let current = [...steps], granularity = 2, runs = 0;
+  while (current.length >= 2 && runs < budget) {
+    const size = Math.ceil(current.length / granularity);
+    let reduced = false;
+    for (let start = 0; start < current.length && runs < budget; start += size) {
+      const candidate = [...current.slice(0, start), ...current.slice(start + size)];
+      if (!candidate.length) continue;
+      runs++;
+      if (await runSequence(candidate, config)) { current = candidate; granularity = Math.max(granularity - 1, 2); reduced = true; break; }
+    }
+    if (!reduced) { if (granularity >= current.length) break; granularity = Math.min(current.length, granularity * 2); }
+  }
+  return current;
+}
+
+/** Runs a seed; on failure returns a reproducible report (seed, step, minimized commands). */
+export async function checkSeed(seed: number, families: readonly HarnessFamily[] = FAMILIES): Promise<string | null> {
+  const config = configFor(seed), steps = generateSteps(seed, config, families);
+  const failure = await runSequence(steps, config);
+  if (!failure) return null;
+  const minimal = await shrink(steps, config);
+  const again = await runSequence(minimal, config);
+  return [`differential harness failure: seed=${seed} step=${failure.stepIndex} of ${steps.length}`,
+    `reason: ${failure.reason}`, `failing step: ${JSON.stringify(failure.step)}`,
+    `config: ${JSON.stringify(config)}`,
+    `replay: HARNESS_SEED=${seed} npm --workspace @msheet/workbook-runtime run test:harness`,
+    `minimized (${minimal.length} steps${again ? `, step ${again.stepIndex}: ${again.reason}` : ", no longer fails?"}):`,
+    ...minimal.map((step, i) => `  ${i}: ${JSON.stringify(step)}`)].join("\n");
+}

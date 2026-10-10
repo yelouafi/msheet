@@ -9,6 +9,21 @@ source of truth for what exists — this file records only what is *missing or
 deliberately different*. Re-verify an item against the registry/tests before
 scheduling work on it.
 
+## Spill recalculation (found by the differential harness, 2026-10-10)
+
+Open correctness bugs: the incremental result differs from a full rebuild, so
+the runtime's own save is rejected on strict reload. Reproduce with
+`HARNESS_INCLUDE_EXCLUDED=1 npm --workspace @msheet/workbook-runtime run test:harness -- --seed N`;
+the spill family is excluded from the default seed set until fixed.
+
+- F1 stale `#CYCLE!` after replacing a spill anchor (seeds 102, 141): e.g.
+  A6 `=SEQUENCE(4,2)` then A6 `=B8&"-"&E3` stays `#CYCLE!`; rebuild gives `"-"`.
+- F2 spill collisions and cycles through spill extents depend on edit order
+  (seeds 190, 182, 192, 152, 129): live `#SPILL!` vs rebuild `#CYCLE!`, or a
+  live cycle where the rebuild spills. The correct (Excel) semantics must be
+  decided before fixing. Other failing seeds with the same signature: 12, 80,
+  83, 110, 116, 122, 134, 156, 160, 172.
+
 ## Formula coverage
 
 Verified absent from the full-preset registry (2026-10-09):

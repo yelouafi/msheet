@@ -25,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm --workspace @msheet/workbook-runtime run test:harness -- --seeds 200
       - run: npm run check:bundle-size
 
   e2e:

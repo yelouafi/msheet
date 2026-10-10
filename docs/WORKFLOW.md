@@ -106,6 +106,7 @@ There is no CI: `.github/workflows/e2e.yml` is manual-only.
   never recomputed with the code under test.
 - Collection assertions also pin presence/size (`every()` on an empty array is
   true). `npm run lint:tests` enforces the cheap cases.
+- Command sequences (writes, structure, move, sort, undo/redo) are also checked by the seeded differential harness in `workbook-runtime` (strict export-load after every step); a small seed set runs in the package suite, the full 200 seeds run in L3 (`npm run test:milestone`), and `npm --workspace @msheet/workbook-runtime run test:harness -- --seed N` replays a failure.
 - Do not mass-delete or mass-rewrite tests. Remove a test only with a stated
   replacement or proof it is redundant. Prefer differential checks (rebuild from
   authored state equals the incremental result) for derived state.
