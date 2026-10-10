@@ -4,7 +4,8 @@
 // Procedure, safety rules and the trial-licence limits: docs/excel-probing.md.
 //
 // cases.json: {"cases": [{"id": "...", "note": "...", "read": ["A1", "B2"],
-//   "steps": [{"set": {"A1": "={1;2;3}"}}, {"clear": ["A1"]}, {"rebuild": true}]}]}
+//   "steps": [{"set": {"A1": "={1;2;3}"}}, {"clear": ["A1"]}, {"move": {"from": "A1", "to": "C1"}},
+//   {"rebuild": true}]}]}
 // Every case runs in its own new, unsaved workbook that is closed with
 // `saving no`, including on errors. After each step the listed cells are read
 // (`string value` and `formula2`) without forcing a rebuild, so the snapshot
@@ -28,6 +29,7 @@ function stepScript(step) {
   if (step.set) return Object.entries(step.set).map(([cell, input]) => `set formula2 of range ${address(cell)} of ws to ${quote(input)}`).join("\n");
   if (step.clear) return step.clear.map(cell => `clear contents range ${address(cell)} of ws`).join("\n");
   if (step.rebuild) return "calculate full rebuild";
+  if (step.move) return `cut (range ${address(step.move.from)} of ws)\npaste worksheet ws destination (range ${address(step.move.to)} of ws)`;
   throw new Error(`unknown step ${JSON.stringify(step)}`);
 }
 
