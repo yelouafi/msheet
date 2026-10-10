@@ -2,18 +2,19 @@ import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {root} from "./workspaces.mjs";
 import {parseBaseFlag} from "./changed-files.mjs";
-import {incomplete, runMutation} from "./mutation.mjs";
+import {MUTATION_DISABLED, incomplete, runMutation} from "./mutation.mjs";
 import {withGateLock} from "./gate-lock.mjs";
 
-// Usage: node scripts/verify-change.mjs [--base <ref>] [--mutation] [--allow-untested <file>]...
+// Usage: node scripts/verify-change.mjs [--base <ref>] [--allow-untested <file>]...
 // Per-change gate: lint:tests (changed) -> test:changed -> untested-source check (changed source
-// that no test imports fails), then one summary. Mutation testing is opt-in (--mutation): use it
-// when a reviewer suspects weak tests in specific files; survivors are then killed or justified.
+// that no test imports fails), then one summary. Mutation testing (--mutation) is disabled by the
+// owner until further notice.
 const args = process.argv.slice(2);
 const base = parseBaseFlag(args);
 const baseArgs = base ? ["--base", base] : [];
 const allowArgs = args.flatMap((arg, i) => arg === "--allow-untested" ? [arg, args[i + 1]] : []);
-const withMutation = args.includes("--mutation");
+if (args.includes("--mutation")) { console.error(`verify:change: ${MUTATION_DISABLED}`); process.exit(2); }
+const withMutation = false;
 const steps = [];
 
 const run = (label, script) => {

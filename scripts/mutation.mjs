@@ -199,7 +199,12 @@ export async function runMutation(argv, {log = console.log, ...overrides} = {}) 
   return result;
 }
 
+// Mutation testing is disabled by the owner until further notice (2026-10-10); only the
+// cheap untested-source check (--selection-only) still runs. Re-enable by removing this guard.
+export const MUTATION_DISABLED = "mutation testing is disabled by the owner until further notice; only --selection-only runs";
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (!process.argv.includes("--selection-only")) { console.error(`mutation: ${MUTATION_DISABLED}`); process.exit(2); }
   const result = await withGateLock("mutation", () => runMutation(process.argv.slice(2)));
   process.exit(mutationExitCode(result));
 }

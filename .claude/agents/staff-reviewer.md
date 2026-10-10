@@ -35,8 +35,8 @@ grep, running a focused test to check a claim).
   the HISTORY bug shapes; any of them is blocking.
 
 **Diff (T3 end, or on request).** Same lens, plus: are the tests able to fail
-(no vacuous collection assertions, no spies pinning internals; request a
-targeted `npm run mutation <files>` run where you suspect weak tests), and does anything contradict the spec.
+(no vacuous collection assertions, no spies pinning internals; where you suspect
+weak tests, name the branches to check with manual mutants; Stryker is disabled), and does anything contradict the spec.
 
 **Roadmap sequencing.** Order work by: open silent-failure risks first, then
 ergonomics of existing features, then breadth. Name prerequisites that would be

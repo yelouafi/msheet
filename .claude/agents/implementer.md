@@ -24,9 +24,9 @@ test -- --maxWorkers=$MSHEET_AGENT_CPUS`, or a single test file) and `npm run ty
 slow for runtime changes. If you work in a git worktree, run
 `npm ci --ignore-scripts` first and never symlink `node_modules`.
 
-Before reporting, run `npm run verify:change` once. Run mutation testing only if
-the task asks for it; then, for every surviving mutant in code you changed, add a
-behavior test that kills it or explain why it is equivalent.
+Before reporting, run `npm run verify:change` once. Mutation testing (Stryker) is
+disabled until further notice; if asked to check test strength, make a few manual
+mutants of your new branches and confirm the focused tests fail.
 
 Report: files changed, tests added (what each proves), gate results with
 timings, survivor dispositions, open questions. Report failures verbatim; never

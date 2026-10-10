@@ -61,13 +61,11 @@ Classify every change before starting. When in doubt, go one tier up.
 6. **Gate.** `npm run verify:change` (test-smell lint, affected typecheck and
    tests, untested-source check). Changed source that no test imports fails the
    gate; `--allow-untested <file>` is only for declarative files and is
-   justified in the commit. Mutation testing is opt-in
-   (`verify:change -- --mutation`, or `npm run mutation` on named files): use it
-   when the staff reviewer or the challenge suspects weak tests in specific
-   files, then kill or justify each survivor. It is changed-line scoped and
-   time-budgeted, but still costly on core packages, and it cannot notice
-   behavior that was never written; spec exit criteria, differential checks
-   and the challenge step catch that.
+   justified in the commit. Mutation testing (Stryker) is disabled by the
+   owner until further notice: do not run or request it. When a reviewer
+   suspects weak tests, make a few manual mutants of the new branches and
+   check the focused tests fail; spec exit criteria, differential checks and
+   the challenge step catch unwritten behavior.
 7. **Challenge (T2/T3).** `npm run codex:challenge` on the diff. The
    orchestrator adjudicates each finding; confirmed findings get a failing test
    first, then a fix.
@@ -80,7 +78,7 @@ Classify every change before starting. When in doubt, go one tier up.
 ## Verification cadence
 
 Run each check at the frequency below; the expensive ones are not skipped, only
-scheduled. Heavy runs (`verify:change`, `test:changed`, `mutation`,
+scheduled. Heavy runs (`verify:change`, `test:changed`,
 `test:milestone`) take a machine-wide gate lock, so a second one waits instead
 of competing; each is capped at `MSHEET_AGENT_CPUS` cores (project setting).
 At most two implementers run in parallel, each in its own worktree, and only
@@ -92,7 +90,7 @@ for independent slices.
 | L1 | While iterating | The owning package's tests or a single test file | Implementer, as often as useful |
 | L2 | Once per slice, before commit | `npm run verify:change` | Implementer once; orchestrator commits |
 | L3 | Once per milestone, at a time the owner approves | `npm run test:milestone`: full `npm test`, capacity tests, harness at full seed count, browser E2E, bundle budgets | Orchestrator, after asking the owner |
-| L4 | On demand | Targeted `npm run mutation <files>`; `npm run codex:challenge` on T2/T3 slices; capacity or harness runs while changing persistence | Staff reviewer or orchestrator |
+| L4 | On demand | `npm run codex:challenge` on T2/T3 slices; capacity or harness runs while changing persistence | Staff reviewer or orchestrator |
 
 There is no CI: `.github/workflows/e2e.yml` is manual-only.
 
