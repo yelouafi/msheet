@@ -41,3 +41,10 @@ it.each(seeds)("seed %i: every committed step survives strict export->load and u
   const report = await checkSeed(seed, families);
   expect(report, report ?? "").toBeNull();
 }, 120_000);
+
+// Seeds that exposed spill-recalculation divergences and now pass with the spill family included
+// (F1: stale #CYCLE! through a replaced anchor's old range; reads made before a spill landed).
+it.each([102, 141, 156, 160])("pinned spill regression seed %i passes with every family", async seed => {
+  const report = await checkSeed(seed, FAMILIES);
+  expect(report, report ?? "").toBeNull();
+}, 120_000);

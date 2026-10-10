@@ -263,6 +263,16 @@ export function* planCalculation(input: {
     }));
     const activeNames = new Set<string>();
     const expressionDepth = new WeakMap<object, number>();
+    // A spill that lands on a cell some formula already read this pass makes that read stale,
+    // so the pass cannot settle. Reads are not recorded per cell: single-cell reads go in a key
+    // set, finished range reads are kept as rectangles, and a range read in progress keeps its
+    // cursor. Each new spill is checked against them when it is placed, so a workbook
+    // without spills pays one rectangle per range read.
+    let staleRead = false;
+    const singleReads = new Set<string>();
+    type ReadRect = { sheetId: string; top: number; left: number; bottom: number; right: number };
+    const finishedRangeReads: ReadRect[] = [];
+    const activeRangeReads: (ReadRect & { cursor: number })[] = [];
     const projectedAliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));
     const requiredGrid: Record<string, { rows: number; cols: number }> = {};
 
@@ -291,11 +301,18 @@ export function* planCalculation(input: {
       const location = { sheetId, row, col };
       const key = locationKey(location);
       if (programAt(location, key).present) return calculate(location);
-      const anchor = projectedAliases.get(key) ?? aliases.get(key);
+      // The first pass has no spill map of its own: the previous version's range
+      // of a re-evaluated anchor is stale, so an anchor's old result must not
+      // feed (or cycle through) its own new evaluation.
+      const anchor = projectedAliases.get(key) ?? (pass > 0 ? aliases.get(key) : undefined);
       if (anchor) {
+        // A cell inside a spill depends on the cell that owns it: editing the anchor
+        // must revisit readers even when the new spill no longer covers this cell.
+        collector()?.range("values", { sheet: input.sheets[anchor.sheetId].name, top: anchor.row, left: anchor.col, bottom: anchor.row, right: anchor.col });
         calculate(anchor);
         if (cycleKeys.has(locationKey(anchor))) return new SpreadsheetError(ErrorType.CYCLE);
       }
+      if (record) singleReads.add(key);
       return currentValue(location);
     }
 
@@ -359,6 +376,7 @@ export function* planCalculation(input: {
         if (projectedAliases.has(locationKey(target))) blocked = true;
       }
       if (blocked) { write(location, { value: storeValue(new SpreadsheetError(ErrorType.SPILL)) }); return; }
+      if (!staleRead) staleRead = spillLandsOnRead(location, array.height, array.width);
       for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
         const target = { ...location, row: location.row + row, col: location.col + col };
         write(target, { value: values[row][col], spill: !row && !col
@@ -372,6 +390,33 @@ export function* planCalculation(input: {
       };
     }
 
+    // Did any read of the spill's non-anchor cells already happen in this pass?
+    function spillLandsOnRead(anchor: Location, height: number, width: number): boolean {
+      const bottom = anchor.row + height - 1, right = anchor.col + width - 1;
+      if (singleReads.size) for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) {
+        if ((r || c) && singleReads.has(locationKey({ sheetId: anchor.sheetId, row: anchor.row + r, col: anchor.col + c }))) return true;
+      }
+      const overlap = (rect: ReadRect) => {
+        if (rect.sheetId !== anchor.sheetId) return undefined;
+        const top = Math.max(rect.top, anchor.row), left = Math.max(rect.left, anchor.col);
+        const lastRow = Math.min(rect.bottom, bottom), lastCol = Math.min(rect.right, right);
+        if (top > lastRow || left > lastCol) return undefined;
+        return { top, left, cells: (lastRow - top + 1) * (lastCol - left + 1) };
+      };
+      for (const rect of finishedRangeReads) {
+        const hit = overlap(rect);
+        // The anchor itself is a formula cell, read through calculate(), never stale.
+        if (hit && !(hit.cells === 1 && hit.top === anchor.row && hit.left === anchor.col)) return true;
+      }
+      for (const rect of activeRangeReads) {
+        const hit = overlap(rect);
+        if (!hit || (hit.cells === 1 && hit.top === anchor.row && hit.left === anchor.col)) continue;
+        // Only cells before the cursor (row-major) were read already.
+        if ((hit.top - rect.top) * (rect.right - rect.left + 1) + hit.left - rect.left < rect.cursor) return true;
+      }
+      return false;
+    }
+
     function getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
       collector()?.range("values", { sheet, top: startRow, left: startCol, bottom: endRow, right: endCol });
       const height = endRow - startRow + 1, width = endCol - startCol + 1;
@@ -380,11 +425,20 @@ export function* planCalculation(input: {
       if (height > input.budget.remaining("maxCellReads") / width) exceed("maxCellReads");
       charge("maxMaterializedCells", height * width);
       const values: CellValue[][] = [];
-      for (let row = startRow; row <= endRow; row++) {
-        const line: CellValue[] = [];
-        for (let col = startCol; col <= endCol; col++) line.push(read(sheet, row, col, false));
-        values.push(line);
-      }
+      const sheetId = sheetIdsByName.get(sheet.toUpperCase());
+      const active = sheetId === undefined ? undefined : { sheetId, top: startRow, left: startCol, bottom: endRow, right: endCol, cursor: 0 };
+      if (active) activeRangeReads.push(active);
+      try {
+        for (let row = startRow; row <= endRow; row++) {
+          const line: CellValue[] = [];
+          for (let col = startCol; col <= endCol; col++) {
+            if (active) active.cursor = (row - startRow) * width + col - startCol;
+            line.push(read(sheet, row, col, false));
+          }
+          values.push(line);
+        }
+      } finally { if (active) activeRangeReads.pop(); }
+      if (active) finishedRangeReads.push(active);
       return values;
     }
 
@@ -608,7 +662,7 @@ export function* planCalculation(input: {
       const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
       selected.invalidate({ sheet: input.sheets[sheetId].name, top: row, bottom: row, left: col, right: col }, false);
     }
-    const stable = passDirtyCount === selected.dirty.size && aliases.size === projectedAliases.size && [...aliases].every(([key, anchor]) => {
+    const stable = !staleRead && passDirtyCount === selected.dirty.size && aliases.size === projectedAliases.size && [...aliases].every(([key, anchor]) => {
       const next = projectedAliases.get(key);
       return next !== undefined && locationKey(anchor) === locationKey(next);
     });

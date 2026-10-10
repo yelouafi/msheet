@@ -16,13 +16,11 @@ the runtime's own save is rejected on strict reload. Reproduce with
 `HARNESS_INCLUDE_EXCLUDED=1 npm --workspace @msheet/workbook-runtime run test:harness -- --seed N`;
 the spill family is excluded from the default seed set until fixed.
 
-- F1 stale `#CYCLE!` after replacing a spill anchor (seeds 102, 141): e.g.
-  A6 `=SEQUENCE(4,2)` then A6 `=B8&"-"&E3` stays `#CYCLE!`; rebuild gives `"-"`.
 - F2 spill collisions and cycles through spill extents depend on edit order
-  (seeds 190, 182, 192, 152, 129): live `#SPILL!` vs rebuild `#CYCLE!`, or a
+  (e.g. seeds 190, 182, 129): live `#SPILL!` vs rebuild `#CYCLE!`, or a
   live cycle where the rebuild spills. The correct (Excel) semantics must be
-  decided before fixing. Other failing seeds with the same signature: 12, 80,
-  83, 110, 116, 122, 134, 156, 160, 172.
+  decided before fixing (decided 2026-10-10, see roadmap M1). Failing seeds
+  with spill included: 80, 83, 110, 122, 129, 134, 172, 182, 190, 192.
 
 ## Formula coverage
 

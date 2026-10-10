@@ -133,7 +133,7 @@ function strictRoundTrip(runtime: WorkbookRuntime): string | null {
 }
 
 /** Run one step list. Returns the first failure, or null when everything agrees. */
-export async function runSequence(steps: readonly HarnessStep[], config: HarnessConfig): Promise<HarnessFailure | null> {
+export async function runSequence(steps: readonly HarnessStep[], config: HarnessConfig, rejections?: string[]): Promise<HarnessFailure | null> {
   const runtime = createWorkbookRuntime({rows: config.rows, cols: config.cols, formulaFunctionPacks: fullPreset}, () => {});
   try {
     for (let index = 1; index < config.sheets; index++) {
@@ -159,6 +159,7 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
         committed = true;
       } else {
         const outcome = await runtime.execute(step);
+        if (outcome.status !== "committed") rejections?.push(`${stepIndex}:${outcome.status === "rejected" ? outcome.code : outcome.status}`);
         if (outcome.status === "committed") {
           stack.push(outcome.commit.history); redo.length = 0;
           documents.length = stack.length; documents.push(json(runtime.snapshot().document()));
@@ -208,10 +209,23 @@ export async function shrink(steps: readonly HarnessStep[], config: HarnessConfi
   return current;
 }
 
+/** Codes the generator legitimately produces: a write that changes nothing, and structural/move/sort commands whose random geometry is invalid. */
+export const EXPECTED_REJECTION_CODES: readonly string[] = ["unchanged", "invalidStructuralEdit", "invalidRangeMove", "invalidSort"];
+
+/** Rejection codes ("<step>:<code>") the commands of a seed produced; a rejected command is skipped by the run. */
+export async function rejectionsOf(seed: number, families: readonly HarnessFamily[] = FAMILIES): Promise<string[]> {
+  const config = configFor(seed), rejections: string[] = [];
+  await runSequence(generateSteps(seed, config, families), config, rejections);
+  return rejections;
+}
+
 /** Runs a seed; on failure returns a reproducible report (seed, step, minimized commands). */
 export async function checkSeed(seed: number, families: readonly HarnessFamily[] = FAMILIES): Promise<string | null> {
   const config = configFor(seed), steps = generateSteps(seed, config, families);
-  const failure = await runSequence(steps, config);
+  const rejections: string[] = [];
+  const failure = await runSequence(steps, config, rejections);
+  const unexpected = rejections.filter(entry => !EXPECTED_REJECTION_CODES.includes(entry.slice(entry.indexOf(":") + 1)));
+  if (!failure && unexpected.length) return `differential harness: seed=${seed} had unexpected command rejections (step:code): ${unexpected.join(", ")}`;
   if (!failure) return null;
   const minimal = await shrink(steps, config);
   const again = await runSequence(minimal, config);
