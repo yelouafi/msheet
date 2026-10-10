@@ -35,6 +35,36 @@ a comment naming the Excel version and date.
   Translate probe cases into those.
 - Keystroke (UI) entry would need macOS Accessibility permission for the
   terminal, which is not granted; ask the owner before relying on it.
-- Structural edits (insert/delete rows), moves and sorts are not in the tool
-  yet; add a step kind when a probe needs one (Excel's `insert into range`,
-  `delete range`, and `cut` + `paste worksheet` for native moves).
+- Step kinds: `set`, `clear`, `move` (native cut + paste), `copy`, `bold`,
+  `clearFormats`, `rebuild`. Structural edits (insert/delete rows) and sorts are
+  not in the tool yet; add a step kind when a probe needs one (Excel's
+  `insert into range`, `delete range`). Sheet duplication was probed with a
+  one-off script (`copy worksheet ws after ws`).
+
+## Recorded results
+
+Excel 16.113.3 (2026-10-10), spill collisions. Cases lived in the scratchpad
+(`c1`..`c6`, `dup`); the msheet tests that cite "Excel 16.113.3 2026-10-10" are in
+`packages/workbook-runtime/src/__tests__/spill-collision-priority.test.ts` and
+`spill-cycle-geometry.test.ts`. A2 `={1,2}` and B1 `={10;20}` meet on B2.
+
+| Case | Excel result |
+| --- | --- |
+| c1 A2 entered first / B1 first | the first entered keeps its cells; the other is `#SPILL!`; same after full rebuild |
+| c1 far anchors (D5 first, then E1 over E5) | D5 keeps E5 although E1 is earlier in row-major order |
+| c1 clear the winner | the loser spills; entering the cleared formula again makes it the newcomer (`#SPILL!`) |
+| c1 re-enter the winner with new values / re-enter the loser | the winner keeps its claim / the loser stays `#SPILL!` |
+| c3 winner shrinks, then regrows | the loser takes the freed cell; the regrown winner is `#SPILL!` |
+| c3 a spill grows into a cell another showing spill holds | the grower is `#SPILL!` |
+| c3 two newcomers freed together (typed value cleared) | Excel's own unsaved edit order decides; msheet uses the upper-left anchor (documented divergence) |
+| c4 move the winner away / back onto the loser | the loser spills / the moved formula is a newcomer (`#SPILL!`) |
+| c2 formula whose spill covers a cell it reads | keeps its spill geometry, flagged circular, with order-dependent values (msheet shows `#CYCLE!` in every cell) |
+| c5 bold, then clear formats on the winner | keeps its cells |
+| c5 a cell the winner references is moved (formula rewritten) / a precedent value is edited | keeps its cells |
+| c5 paste of an identical formula onto the winner | keeps its cells |
+| c5 paste of a different formula onto the winner | newcomer: `#SPILL!`, the loser wins |
+| c6 a different formula typed into the winner (`=COLUMN(C1:D1)`) | keeps its cells |
+| dup duplicate the sheet (Move/Copy, create a copy) | the copy shows the same winner, also after full rebuild |
+
+Rule these results give: a claim is released only when a placement (paste, fill,
+move target) puts a different formula in the anchor.

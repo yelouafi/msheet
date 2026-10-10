@@ -75,16 +75,20 @@ it("matches forced full derivation through a seeded dynamic-reference and spill 
   }
 });
 
-it("reconsiders clean spill owners when a new crossing projection changes collision order", async () => {
+it("keeps the cells of a clean spill owner against a crossing projection that is entered later", async () => {
+  // A2 ={1,2,3} shows A2:C2 and holds B2; B1 becomes ={4;5;6}, which would cover B2 (Excel 16.113.3 2026-10-10: the spill that
+  // was showing keeps its cells and the newcomer is #SPILL!). Entering B1 as a plain value again releases nothing.
   const runtime = new WorkbookRuntime({}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
     {row: 1, col: 0, input: "={1,2,3}"}, {row: 0, col: 1, input: "=5"},
   ]});
   await write(runtime, 0, 1, "={4;5;6}");
-  expect(value(runtime, 0, 1)).toEqual({kind: "number", value: 4});
-  expect(value(runtime, 1, 0)).toMatchObject({kind: "error", type: "#SPILL!"});
-  expect(value(runtime, 1, 1)).toEqual({kind: "number", value: 5});
+  expect(value(runtime, 0, 1)).toMatchObject({kind: "error", type: "#SPILL!"});
+  expect(value(runtime, 1, 0)).toEqual({kind: "number", value: 1});
+  expect(value(runtime, 1, 1)).toEqual({kind: "number", value: 2});
+  expect(value(runtime, 2, 1)).toBeNull();
   await write(runtime, 0, 1, "=7");
+  expect(value(runtime, 0, 1)).toEqual({kind: "number", value: 7});
   expect(value(runtime, 1, 0)).toEqual({kind: "number", value: 1});
   expect(value(runtime, 1, 1)).toEqual({kind: "number", value: 2});
   expect(value(runtime, 2, 1)).toBeNull();

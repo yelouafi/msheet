@@ -112,7 +112,7 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
           cells: cells.cells, gridRows: destination.rows, gridCols: destination.cols}}}})}),
       validationSteps, tableEditCoords: ownData(tableEditCoords)};
     let prepared: Preparation<WorkbookState> = !cells.changes.length && !metadataChanged ? {status: "unchanged"}
-      : yield* planAuthoredCellChanges(candidate, target.id, {...cells, requiredRows, requiredCols}, registry, limits, now, budget);
+      : yield* planAuthoredCellChanges(candidate, target.id, {...cells, requiredRows, requiredCols}, registry, limits, now, budget, {placement: true});
     if (prepared.status === "unchanged" && metadataChanged)
       prepared = (yield* planAuthoredCellChanges(candidate, target.id, {cells: target.cells, changes: [], requiredRows, requiredCols}, registry, limits, now, budget));
     if (prepared.status === "rejected") return prepared;

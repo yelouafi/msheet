@@ -84,7 +84,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
     const requiredRows = command.targetRange.end.row + 1, requiredCols = command.targetRange.end.col + 1;
     const authored = !prepared.changes.length && requiredRows <= sheet.gridRows && requiredCols <= sheet.gridCols
       ? {status: "unchanged" as const}
-      : yield* planAuthoredCellChanges(state, sheet.id, {...prepared, requiredRows, requiredCols}, registry, limits, now, budget);
+      : yield* planAuthoredCellChanges(state, sheet.id, {...prepared, requiredRows, requiredCols}, registry, limits, now, budget, {placement: true});
     if (authored.status === "rejected") return authored;
     const tables = yield* planTableRangeEdits(authored.status === "prepared" ? ownData(authored.state) : state,
       sheet.id, prepared.affected, registry, limits, now, budget);

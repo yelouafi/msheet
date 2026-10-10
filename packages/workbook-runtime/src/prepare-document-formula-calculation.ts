@@ -42,8 +42,22 @@ export function* planDocumentFormulaCalculation(candidate: Immutable<WorkbookSta
     changes[id] = entries;
     literalCells[id] = yield* literals.planFinish();
   }
+  // The saved spills are the claims the recomputation ranks colliding spills by (see claimHolder in
+  // calculation.ts); everything else of the saved results is only verified afterwards.
+  const claims: Record<string, CellStore<{readonly height: number; readonly width: number}>> = Object.create(null);
+  for (const [id, sheet] of Object.entries(candidate.document.sheets)) {
+    const held = new CellStoreBuilder<{readonly height: number; readonly width: number}>();
+    for (const [row, col, saved] of storedCells<CalculatedCell>(candidate.calculation.cells[id] ?? null)) {
+      budget.charge("maxCellReads", 1);
+      if (++work % 128 === 0) yield;
+      const authored = saved.spill?.kind === "anchor" ? readStoredCell<AuthoredCell>(sheet.cells, row, col) : undefined;
+      if (saved.spill?.kind === "anchor" && authored?.present && authored.value.content.kind === "formula")
+        held.add(row, col, {height: saved.spill.height, width: saved.spill.width});
+    }
+    claims[id] = yield* held.planFinish();
+  }
   const empty = ownData({...candidate, calculation: {...candidate.calculation, cells: literalCells, programs: {}, dependencies: {},
-    readIndex: {}, volatileFormulas: {}, spillAnchors: {}, formulaEvaluations: {}}});
+    readIndex: {}, volatileFormulas: {}, spillAnchors: claims, formulaEvaluations: {}}});
   const prepared = yield* planCalculatedState(empty, changes, registry, limits, new Date(candidate.evaluation.time), budget, false,
     {replayEvaluations});
   return prepared;

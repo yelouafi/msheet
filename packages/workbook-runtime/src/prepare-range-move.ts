@@ -103,7 +103,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const prepared: Parameters<typeof planAuthoredWorkbookChanges>[1] = Object.fromEntries(cells.map(change =>
       [change.sheetId, {...change, tableOverrideChanges: change.sheetId === target.id
         ? change.changes.filter(cell => isCoordInBounds(targetBounds, cell)) : [], requiredRows: sheets[change.sheetId].gridRows, requiredCols: sheets[change.sheetId].gridCols}]));
-    const authored = yield* planAuthoredWorkbookChanges(candidate, prepared, registry, limits, now, budget, {incremental: false});
+    const authored = yield* planAuthoredWorkbookChanges(candidate, prepared, registry, limits, now, budget, {incremental: false, placement: true});
     if (authored.status !== "prepared") return authored;
     // Table expansion and inference cannot change a workbook with no tables.
     // Avoid scanning and sorting its entire destination after calculation.

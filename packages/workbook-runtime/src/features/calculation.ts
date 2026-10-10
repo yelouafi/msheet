@@ -70,6 +70,12 @@ export function* planCalculation(input: {
   readonly previousCells: Readonly<Record<string, CellStore<CalculatedCell>>>;
   readonly previousVolatileFormulas: Readonly<Record<string, CellStore<true>>>;
   readonly previousSpillAnchors: Readonly<Record<string, CellStore<{ readonly height: number; readonly width: number }>>>;
+  /** The spills that hold their cells in the version being replaced (see claimHolder). They default to
+   * the previous version's spills; a command that moves anchors supplies them at their new places. */
+  readonly claims?: Readonly<Record<string, CellStore<{ readonly height: number; readonly width: number }>>>;
+  /** What a placement command (paste, fill, move target) wrote: an anchor whose formula it changed is a
+   * newcomer and holds nothing. Typed writes, automatic reference rewrites and formatting keep claims. */
+  readonly placed?: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>;
   readonly previousReadIndex: ReadIndex;
   readonly previousDependencies: Readonly<Record<string, CellStore<CalculationDependencies>>>;
   readonly previousPrograms: Readonly<Record<string, CellStore<FormulaProgram>>>;
@@ -126,6 +132,13 @@ export function* planCalculation(input: {
     ? new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<CalculatedCell>(input.previousCells[id] ?? null)])) : undefined;
   const initialLiteralSheets = new Set(input.initialLiteralProjectionSheets ?? []);
   let workSinceCheckpoint = 0;
+  const releasedClaims = new Set<string>();
+  for (const [sheetId, placed] of Object.entries(input.placed ?? {})) for (const change of placed) {
+    const after = change.after.present ? change.after.value.content : undefined;
+    const before = change.before.present ? change.before.value.content : undefined;
+    if (after?.kind === "formula" && !(before?.kind === "formula" && before.formula === after.formula))
+      releasedClaims.add(locationKey({ sheetId, row: change.row, col: change.col }));
+  }
   for (const [sheetId, changes] of Object.entries(input.changes)) {
     const editor = new CellEditor<FormulaProgram>(programs[sheetId] ?? null);
     for (const change of changes) {
@@ -169,11 +182,42 @@ export function* planCalculation(input: {
   const nameFormulas = createNameFormulaReader(input.budget, input.registry);
   const resolvePivotData = createPivotDataResolver(input.pivots ?? {}, input.pivotResults ?? {}, input.budget, input.settings.locale, readEnvironmentNumeric(input.registry));
   const sheetIdsByName = new Map(Object.entries(input.sheets).map(([id, sheet]) => [sheet.name.toUpperCase(), id]));
-  const previousAliases = new Map<string, Location>();
-  for (const [sheetId, store] of Object.entries(input.previousSpillAnchors)) for (const [row, col, spill] of storedCells(store)) {
-    for (let r = 0; r < spill.height; r++) for (let c = 0; c < spill.width; c++) {
-      if (r || c) previousAliases.set(locationKey({ sheetId, row: row + r, col: col + c }), { sheetId, row, col });
+  const spillCells = (anchors: NonNullable<typeof input.claims>) => {
+    const owners = new Map<string, Location>();
+    for (const [sheetId, store] of Object.entries(anchors)) for (const [row, col, spill] of storedCells(store)) {
+      for (let r = 0; r < spill.height; r++) for (let c = 0; c < spill.width; c++) {
+        if (r || c) owners.set(locationKey({ sheetId, row: row + r, col: col + c }), { sheetId, row, col });
+      }
     }
+    return owners;
+  };
+  const previousAliases = spillCells(input.previousSpillAnchors);
+  let claimAliases = input.claims ? spillCells(input.claims) : previousAliases;
+  // Who holds a cell when two spills want it (owner decision Q1; Excel 16.113.3, probed 2026-10-10).
+  // A spill HOLDS the cells it shows in the version being replaced: the cells of the anchors in its
+  // spill index (calculation.spillAnchors, which is exactly the spill anchors among the saved/calculated
+  // cells of that version, so a load derives the same holders from a document as the live run had).
+  // A formula that shows #SPILL! or a plain #CYCLE! holds nothing, while a circular spill that keeps
+  // its shape holds it. A spill whose anchor is rewritten by a cell write keeps what it holds; one
+  // written by any other command (paste, fill, move) is a newcomer and holds nothing, which
+  // releasedClaims records. Structural edits carry the held rectangle with its anchor (input.claims).
+  // Two spills that overlap are ranked by claimWinner, a function of this holding and of the anchors
+  // alone, never of evaluation order.
+  // A spill that loses is blocked: it shows #SPILL! (not #CYCLE!) even when its formula is circular, because
+  // only a spill that is placed has the shape of a circular one and nothing is placed here.
+  const claimHolder = (cell: string): string | undefined => {
+    const anchor = claimAliases.get(cell);
+    if (!anchor) return undefined;
+    const key = locationKey(anchor);
+    return releasedClaims.has(key) ? undefined : key;
+  };
+  /** The spill that keeps the cells `overlap` of two rival spills: the one that held any of them
+   * (when both did, or neither, the upper-left anchor, a documented divergence from Excel's unsaved order). */
+  function claimWinner(a: string, b: string, overlap: readonly string[]): string {
+    const aHeld = overlap.some(cell => claimHolder(cell) === a), bHeld = overlap.some(cell => claimHolder(cell) === b);
+    if (aHeld !== bHeld) return aHeld ? a : b;
+    const first = locationOfKey(a), second = locationOfKey(b);
+    return first.row < second.row || first.row === second.row && first.col < second.col ? a : b;
   }
   if (input.pivotDataChanged) {
     for (const [sheetId, store] of Object.entries(input.previousDependencies)) for (const [row, col, dependencies] of storedCells<CalculationDependencies>(store)) {
@@ -432,18 +476,38 @@ export function* planCalculation(input: {
         const authored = readStoredCell(sheet.cells, target.row, target.col);
         if (authored.present && (authored.value.content.kind === "formula"
           || authored.value.content.input.trim() !== "" || authored.value.content.value !== null)) blocked = true;
-        if (projectedAliases.has(locationKey(target))) blocked = true;
       }
+      // Other spills on the cells: the ones already placed in this pass, and (a hint, verified at the end
+      // of the pass) the ones the previous pass placed that this pass has not reached yet.
+      const placedRivals = new Map<string, string[]>(), hintedRivals = new Map<string, string[]>();
+      const self = locationKey(location);
+      if (!blocked) for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
+        if (!row && !col) continue;
+        const cell = locationKey({ ...location, row: location.row + row, col: location.col + col });
+        const placed = projectedAliases.get(cell);
+        const prior = placed ? undefined : aliases.get(cell);
+        const rival = placed ?? prior;
+        if (!rival) continue;
+        const rivalKey = locationKey(rival);
+        if (rivalKey === self) continue;
+        const rivals = placed ? placedRivals : hintedRivals;
+        const cells = rivals.get(rivalKey);
+        if (cells) cells.push(cell); else rivals.set(rivalKey, [cell]);
+        contested.add(self).add(rivalKey);
+      }
+      // A rival that outranks this spill blocks it. A hinted rival (placed by the previous pass) that this pass
+      // does not place after all changes the placements, so the pass does not settle and the block is lifted.
+      if ([...placedRivals, ...hintedRivals].some(([rival, cells]) => claimWinner(self, rival, cells) !== self)) blocked = true;
       if (blocked) {
-        contested.add(locationKey(location));
+        contested.add(self);
+        for (const rival of [...placedRivals.keys(), ...hintedRivals.keys()]) contested.add(rival);
         for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
           const targetKey = locationKey({ ...location, row: location.row + row, col: location.col + col });
-          const anchor = projectedAliases.get(targetKey);
-          if (anchor) contested.add(locationKey(anchor));
-          else if ((row || col) && programAt({ ...location, row: location.row + row, col: location.col + col }, targetKey).present) contested.add(targetKey);
+          if ((row || col) && programAt({ ...location, row: location.row + row, col: location.col + col }, targetKey).present) contested.add(targetKey);
         }
         write(location, { value: storeValue(new SpreadsheetError(ErrorType.SPILL)) }); return;
       }
+      for (const rival of placedRivals.keys()) evict(rival);
       if (!staleRead) staleRead = spillLandsOnRead(location, array.height, array.width);
       for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
         const target = { ...location, row: location.row + row, col: location.col + col };
@@ -456,6 +520,24 @@ export function* planCalculation(input: {
       requiredGrid[location.sheetId] = {
         rows: Math.max(previous.rows, location.row + array.height), cols: Math.max(previous.cols, location.col + array.width),
       };
+    }
+
+    // A spill that outranks one already placed takes its cells: the placed one shows #SPILL! and the
+    // pass is repeated (its readers saw the old cells). Only a spill calculated in this pass can lose: a
+    // spill kept from the previous version holds every cell it covers, so no rival outranks it. A pass limit
+    // bounds a command whose rankings do not settle.
+    function evict(key: string): void {
+      const at = locationOfKey(key), cell = editors.get(at.sheetId)!.read(at.row, at.col);
+      if (!cell.present || cell.value.spill?.kind !== "anchor") return;
+      const { height, width } = cell.value.spill;
+      for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
+        if (!row && !col) continue;
+        editors.get(at.sheetId)!.delete(at.row + row, at.col + col);
+        projectedAliases.delete(locationKey({ ...at, row: at.row + row, col: at.col + col }));
+      }
+      write(at, { value: storeValue(new SpreadsheetError(ErrorType.SPILL)) });
+      selected.invalidate({ sheet: input.sheets[at.sheetId].name, top: at.row, left: at.col, bottom: at.row + height - 1, right: at.col + width - 1 }, false);
+      staleRead = true;
     }
 
     // Did any read of the spill's non-anchor cells already happen in this pass?
@@ -891,6 +973,10 @@ export function* planCalculation(input: {
     }
     if (settledPass && contested.size && !restarted && !input.full) {
       restarted = true;
+      // The second run is what a load of the first run's result would compute: it ranks colliding spills by
+      // what that result shows, which is what a reload of it would find in the document.
+      claimAliases = new Map(projectedAliases);
+      releasedClaims.clear();
       restartScope = new Set([...contested, ...cycleKeys.keys()].filter(key => passDirty.has(key) && programAt(locationOfKey(key), key).present));
       firstRun = { editors, observed, projectedAliases };
       aliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));

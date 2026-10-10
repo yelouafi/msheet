@@ -85,6 +85,8 @@ export function* planSheetCopy(state: Immutable<WorkbookState>, sheetId: string,
     budget.charge("maxMaterializedCells", 1);
     changes.push({row, col, before: {present: false}, after: {present: true, value}});
   }
-  const result = (yield* planCalculatedState(candidate, {[sheet.id]: changes}, registry, limits, now, budget));
+  const result = (yield* planCalculatedState(candidate, {[sheet.id]: changes}, registry, limits, now, budget, false,
+    // The copy shows the winners the source shows.
+    {claims: {...state.calculation.spillAnchors, [sheet.id]: state.calculation.spillAnchors[sheetId] ?? null}}));
   return result.status === "prepared" ? {...result, retainedPivots} : result;
 }

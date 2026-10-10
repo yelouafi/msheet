@@ -23,19 +23,22 @@ type PreparedCells = {
 
 /** Single-sheet host entry point; settlement is shared with workbook-wide moves. */
 export function* planAuthoredCellChanges(state: Immutable<WorkbookState>, sheetId: string, prepared: PreparedCells,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
-  return yield* planAuthoredWorkbookChanges(state, {[sheetId]: prepared}, registry, limits, now, budget);
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget, options: {readonly placement?: boolean} = {}): PivotCalculationPlan<Preparation<WorkbookState>> {
+  return yield* planAuthoredWorkbookChanges(state, {[sheetId]: prepared}, registry, limits, now, budget, options);
 }
 
 /** Install every final authored store before normalizing headers, rewriting
  * structured references and calculating. All work remains provisional. */
 export function* planAuthoredWorkbookChanges(state: Immutable<WorkbookState>, prepared: Readonly<Record<string, PreparedCells>>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date,
-  budget: CalculationBudget, options: {readonly incremental?: boolean} = {}): PivotCalculationPlan<Preparation<WorkbookState>> {
+  budget: CalculationBudget, options: {readonly incremental?: boolean; readonly placement?: boolean} = {}): PivotCalculationPlan<Preparation<WorkbookState>> {
   const document = state.document, sheets = {...document.sheets};
   const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {};
   let tables = document.tables;
   let normalizedHeaders = false;
+  // A placement writes its sources into the target: those writes, not the automatic rewrites around them.
+  const placed: Record<string, readonly CellChange<AuthoredCell>[]> = {};
+  if (options.placement) for (const [id, input] of Object.entries(prepared)) placed[id] = input.tableOverrideChanges ?? input.changes;
   const renamed: ReturnType<typeof prepareTableHeaders>["renamed"] = [];
   try {
     for (const sheetId of Object.keys(prepared)) {
@@ -89,9 +92,9 @@ export function* planAuthoredWorkbookChanges(state: Immutable<WorkbookState>, pr
       for (const [sheetId, rewrittenChanges] of Object.entries(rewritten.changes))
         changes[sheetId] = [...(changes[sheetId] ?? []), ...rewrittenChanges];
       return yield* planCalculatedState(ownData({...state, document: {...document, sheets: rewritten.sheets,
-        tables: rewritten.tables, namedRanges: rewritten.names}}), changes, registry, limits, now, budget);
+        tables: rewritten.tables, namedRanges: rewritten.names}}), changes, registry, limits, now, budget, false, {placed});
     }
-    return yield* planCalculatedState({...state, document: {...document, sheets, namedRanges, tables}}, changes, registry, limits, now, budget, options.incremental ?? true);
+    return yield* planCalculatedState({...state, document: {...document, sheets, namedRanges, tables}}, changes, registry, limits, now, budget, options.incremental ?? true, {placed});
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     throw error;

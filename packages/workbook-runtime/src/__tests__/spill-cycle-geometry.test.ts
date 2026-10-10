@@ -72,17 +72,17 @@ it("two formulas that each read the other's spill form a cycle whichever is ente
   }
 });
 
-it("a TRANSPOSE that reads its own spill and a SEQUENCE over it resolve the same in both entry orders (seed 190 shape)", async () => {
-  // C10 =TRANSPOSE(D4:F12) spills 3x9 over D10:K12, inside its own source: circular, geometry kept (Q2: all #CYCLE!).
-  // B11 =SEQUENCE(3,3) wants B11:D13, which overlaps that spill. Excel's winner depends on entry order
-  // (B11 first: C10 #SPILL!; C10 first: C10 spills, flagged circular, B11 #SPILL!). Today C10 wins in both orders;
-  // the spill-collision-priority slice (S3) decides the order-dependent part. What is pinned here is determinism
-  // and that live equals the strict reload.
-  const expectedCells = {C10: "#CYCLE![3x9]", B11: "#SPILL!"};
-  for (const steps of [[write("B11", "=SEQUENCE(3,3)"), write("C10", "=TRANSPOSE(D4:F12)")], [write("C10", "=TRANSPOSE(D4:F12)"), write("B11", "=SEQUENCE(3,3)")]]) {
-    await expectConsistent(steps);
-    expect(shape(await resultsAfter(steps))).toEqual({cells: expectedCells, children: {"#CYCLE![child]": 26}});
-  }
+it("a TRANSPOSE that reads its own spill and a SEQUENCE over it: the one that was showing keeps the cells (seed 190 shape)", async () => {
+  // C10 =TRANSPOSE(D4:F12) spills 3x9 over C10:K12, inside its own source: circular, geometry kept (Q2: all #CYCLE!).
+  // B11 =SEQUENCE(3,3) wants B11:D13, which overlaps that spill. Excel 16.113.3 2026-10-10: the one entered
+  // first keeps the cells and the newcomer is #SPILL! (B11 first: C10 #SPILL!; C10 first: C10 spills, flagged
+  // circular, B11 #SPILL!). Owner decision Q1.
+  const b11First = [write("B11", "=SEQUENCE(3,3)"), write("C10", "=TRANSPOSE(D4:F12)")];
+  await expectConsistent(b11First);
+  expect(shape(await resultsAfter(b11First))).toEqual({cells: {B11: "1[3x3]", C10: "#SPILL!"}, children: {"2[child]": 1, "3[child]": 1, "4[child]": 1, "5[child]": 1, "6[child]": 1, "7[child]": 1, "8[child]": 1, "9[child]": 1}});
+  const c10First = [write("C10", "=TRANSPOSE(D4:F12)"), write("B11", "=SEQUENCE(3,3)")];
+  await expectConsistent(c10First);
+  expect(shape(await resultsAfter(c10First))).toEqual({cells: {C10: "#CYCLE![3x9]", B11: "#SPILL!"}, children: {"#CYCLE![child]": 26}});
 });
 
 it("a spill that reads itself through a second formula never fails the command or the reload (seed 129 shape)", async () => {
@@ -164,7 +164,5 @@ it("a formula frozen by the tie-break is recalculated when the cycle it belonged
   expect(await resultsAfter(steps)).toEqual({A1: "1", A4: "1[2x1]", A5: "2[child]"});
 });
 
-// S3 target (spill-collision-priority slice), no cycle involved, deliberately not a test yet (the repo's test lint
-// forbids skipped tests): D5 =SEQUENCE(12,2), then B10 =SEQUENCE(2,3), then F4 =SUM(B9:B13) must pass runSequence.
-// A spill that is showing keeps its cells, so live shows D5 spilled and #SPILL! at B10, but the reload evaluates B10
-// first (F4 reads it) and gives it the cells. Turn this into a test when S3 lands.
+// The cycle-free collision that used to follow evaluation order (D5 =SEQUENCE(12,2), B10 =SEQUENCE(2,3), F4 =SUM(B9:B13))
+// is pinned in spill-collision-priority.test.ts.

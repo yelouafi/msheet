@@ -40,9 +40,10 @@ it("an unrelated volatile extension runs once per command even when a blocked sp
   } finally { runtime.dispose(); }
 });
 
-it("a reader of cells the restart changes is calculated again (seed 197 shape with a reader)", async () => {
-  // Calculated from scratch, F13 =UNIQUE(E5:F13) (circular, 2x2) keeps F14 and E14 =B10:E13*2 is #SPILL!. The first run
-  // had it the other way round, so H1 =F14 (outside the restart's scope) read 0 there and must read #CYCLE! after it.
+it("a reader outside the restart sees the spill that kept its cells, not the circular one that grew over them (seed 197 shape)", async () => {
+  // E14 =B10:E13*2 spills 4x4 first and holds F14; when F10 grows F13 =UNIQUE(E5:F13) (circular) to two rows it would
+  // cover F14, which E14 holds, so F13 is #SPILL! (Excel 16.113.3 2026-10-10: a growing spill never takes cells
+  // another showing spill holds) and H1 =F14, outside the restart's scope, reads E14's 0.
   const steps: WorkbookCommand[] = [write([{row: 0, col: 7, input: "=F14"}]), write([{row: 1, col: 1, input: "=IFERROR(F14/D4,0)"}]),
     write([{row: 12, col: 5, input: "=UNIQUE(E5:F13)"}]), write([{row: 13, col: 4, input: "=B10:E13*2"}]), write([{row: 9, col: 5, input: "=SUM(A4:A8)"}])];
   const rejections: string[] = [];
@@ -51,8 +52,9 @@ it("a reader of cells the restart changes is calculated again (seed 197 shape wi
   const runtime = createWorkbookRuntime({rows: 30, cols: 12, formulaFunctionPacks: fullPreset}, () => {});
   try {
     for (const step of steps) expect((await runtime.execute(step)).status).toBe("committed");
-    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 7})?.value).toEqual({kind: "error", type: "#CYCLE!"});
-    expect(runtime.snapshot().cell("sheet-1", {row: 13, col: 4})?.value).toEqual({kind: "error", type: "#SPILL!"});
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 7})?.value).toEqual({kind: "number", value: 0});
+    expect(runtime.snapshot().cell("sheet-1", {row: 12, col: 5})?.value).toEqual({kind: "error", type: "#SPILL!"});
+    expect(runtime.snapshot().cell("sheet-1", {row: 13, col: 4})?.value).toEqual({kind: "number", value: 0});
   } finally { runtime.dispose(); }
 });
 
@@ -68,5 +70,19 @@ it("volatile results of formulas inside the restart's scope survive reload and u
     for (const step of steps) expect((await runtime.execute(step)).status).toBe("committed");
     expect(runtime.snapshot().cell("sheet-1", {row: 8, col: 0})?.value).toMatchObject({kind: "number"});
     expect(runtime.snapshot().cell("sheet-1", {row: 11, col: 1})?.value).toMatchObject({kind: "number"});
+  } finally { runtime.dispose(); }
+});
+
+it("a reader outside the restart's scope sees the cell the restart finally shows (A2 spill with a volatile, H1 =B2, a loser B1)", async () => {
+  let calls = 0;
+  const counter = {functions: [{id: "counter", canonicalName: "COUNTER", category: "test", volatile: true, impl: () => ({kind: "number" as const, value: ++calls})}]};
+  const runtime = createWorkbookRuntime({rows: 20, cols: 10, formulaFunctionPacks: [...fullPreset, counter]}, () => {});
+  try {
+    for (const command of [write([{row: 1, col: 0, input: "={1,2}+COUNTER()"}]), write([{row: 0, col: 7, input: "=B2"}]), write([{row: 0, col: 1, input: "={10;20}"}])])
+      expect((await runtime.execute(command)).status).toBe("committed");
+    const b2 = runtime.snapshot().cell("sheet-1", {row: 1, col: 1})?.value;
+    expect(b2).toMatchObject({kind: "number"});
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "error", type: "#SPILL!"});
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 7})?.value).toEqual(b2);
   } finally { runtime.dispose(); }
 });

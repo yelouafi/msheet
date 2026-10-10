@@ -114,7 +114,7 @@ export function *planRangeFill(state: Immutable<WorkbookState>, command: Immutab
       document: {...state.document, sheets: {...state.document.sheets, [original.id]: {...original, borderEdges: borders.edges,
         ...(rulesChanged ? {dataValidationRules: rules.dataValidationRules, conditionalFormats: rules.conditionalFormats} : {})}}}});
     const authored = !cells.changes.length && !rulesChanged && !bordersChanged ? {status: "unchanged" as const}
-      : yield* planAuthoredCellChanges(candidate, original.id, {...cells, requiredRows: original.gridRows, requiredCols: original.gridCols}, registry, limits, now, budget);
+      : yield* planAuthoredCellChanges(candidate, original.id, {...cells, requiredRows: original.gridRows, requiredCols: original.gridCols}, registry, limits, now, budget, {placement: true});
     if (authored.status === "rejected") return authored;
     const orderedCoords = [...coords.values()].sort((a, b) => {
       budget.charge("maxExpressionSteps", 1);

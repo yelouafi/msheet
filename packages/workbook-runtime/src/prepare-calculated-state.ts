@@ -21,7 +21,11 @@ export function* planCalculatedState(
   now: Date,
   budget: CalculationBudget,
   incremental = false,
-  options: {readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>; readonly initialLiteralProjectionSheets?: readonly string[]} = {},
+  options: {readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>; readonly initialLiteralProjectionSheets?: readonly string[];
+    /** Spills that hold their cells where the candidate's anchors moved (structural edits); default: the candidate's own. */
+    readonly claims?: Readonly<Record<string, CellStore<{readonly height: number; readonly width: number}>>>;
+    /** The cells a placement command (paste, fill, move target) wrote: an anchor among them whose formula changed is a newcomer and holds nothing. */
+    readonly placed?: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
   let document = candidate.document;
   let calculation: ReturnType<typeof prepareCalculation>;
@@ -42,6 +46,7 @@ export function* planCalculatedState(
       filteredRows: candidate.calculation.filteredRows, visibilityChanged: options.visibilityChanged,
       sheets: document.sheets, names: document.namedRanges, previousCells: candidate.calculation.cells,
       previousVolatileFormulas: candidate.calculation.volatileFormulas, previousSpillAnchors: candidate.calculation.spillAnchors,
+      claims: options.claims, placed: options.placed,
       previousReadIndex: candidate.calculation.readIndex, previousPrograms: candidate.calculation.programs, previousDependencies: candidate.calculation.dependencies, changes,
       initialLiteralProjectionSheets: options.initialLiteralProjectionSheets,
       generated, previousGenerated: candidate.calculation.generated,

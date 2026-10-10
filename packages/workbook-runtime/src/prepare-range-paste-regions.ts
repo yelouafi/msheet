@@ -136,7 +136,7 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
         [sheet.id]: {...sheet, cells: original.cells, gridRows: original.gridRows, gridCols: original.gridCols,
           dataValidationRules, conditionalFormats}}}});
       let authored = yield* planAuthoredCellChanges(metadata, sheet.id, {...cells,
-        requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, now, budget);
+        requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, now, budget, {placement: true});
       if (authored.status === "unchanged") authored = yield* planAuthoredCellChanges(metadata, sheet.id,
         {cells: original.cells, changes: [], requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, now, budget);
       if (authored.status === "rejected") return authored;

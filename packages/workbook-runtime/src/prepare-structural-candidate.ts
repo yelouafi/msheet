@@ -16,6 +16,7 @@ import { ownData, type Immutable } from "./internal/owned-data";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { planStructuralWorkbookTables } from "./prepare-structural-workbook-tables";
 import { planCalculatedState } from "./prepare-calculated-state";
+import { planMovedSpillClaims } from "./features/spill-claims";
 import { planWorkbookCandidate } from "./prepare-workbook-candidate";
 
 /** Private integration of structural participants with the normal calculation
@@ -63,7 +64,8 @@ export function* planStructuralCandidate(base: Immutable<WorkbookState>, sheetId
     const authored = yield* planStructuralWorkbookTables(document, sheetId, axis, kind, index, count,
       base.identities.nextTableColumn, budget, nextPivotField, generatedRegions, expandTableId, registry);
     const calculated = (yield* planCalculatedState(ownData({...base, document: authored.document,
-      identities: {...base.identities, nextTableColumn: authored.nextTableColumn, nextPivotField: authored.nextPivotField}}), authored.changes, registry, limits, now, budget));
+      identities: {...base.identities, nextTableColumn: authored.nextTableColumn, nextPivotField: authored.nextPivotField}}), authored.changes, registry, limits, now, budget, false,
+      {claims: yield* planMovedSpillClaims(base.calculation.spillAnchors, sheetId, cell => { const mapped = splice.mapIndex(cell[axis]); return mapped === null ? null : { ...cell, [axis]: mapped }; }, budget)}));
     if (calculated.status !== "prepared") return calculated;
     const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, now, budget);
     if (settled.status !== "prepared") return settled;
