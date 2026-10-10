@@ -55,3 +55,75 @@ export function createCalculationBudget(limits: CalculationLimits): CalculationB
     },
   });
 }
+
+const UNMETERED = Number.MAX_SAFE_INTEGER;
+
+/** Accounting for file-proportional work (decoding, catalogs, ownership and
+ * agreement checks, encoding). That work is bounded by the byte cap on the
+ * stored document, not by calculation limits, so nothing is ever exhausted. */
+export function createUnmeteredBudget(): CalculationBudget {
+  return Object.freeze({
+    remaining: () => UNMETERED,
+    charge: (_limit: CumulativeCalculationLimit, amount: number) => {
+      if (!Number.isSafeInteger(amount) || amount < 0) throw new TypeError("Invalid calculation resource charge.");
+    },
+  });
+}
+
+/** Document loading budget: charges are unmetered except inside `isolate`, which
+ * gives one single computation (a formula evaluation, a format read) a fresh
+ * budget with the full per-command limits. Any computation admitted by an edit
+ * therefore fits on load, while a hostile single computation is still stopped.
+ * A limit hit inside a scope is rethrown when the scope ends, even if the
+ * evaluator swallowed the original error. Root orchestration only; features
+ * receive it as an ordinary CalculationBudget. */
+export interface ComputationScopedBudget extends CalculationBudget {
+  /** One computation's budget, re-enterable: charges made inside any `run` call
+   * accumulate against the same fresh limits. A limit hit inside is rethrown at
+   * the end of that `run`, even if the computation swallowed it. */
+  beginComputation(): <T>(computation: () => T) => T;
+  isolate<T>(computation: () => T): T;
+}
+
+export function createComputationScopedBudget(limits: CalculationLimits): ComputationScopedBudget {
+  const unmetered = createUnmeteredBudget();
+  const scopes: CalculationBudget[] = [];
+  const active = () => scopes[scopes.length - 1] ?? unmetered;
+  function beginComputation() {
+    const scope = createCalculationBudget(limits);
+    let failure: CalculationLimitError | undefined;
+    const metered: CalculationBudget = Object.freeze({
+      remaining: scope.remaining,
+      charge(limit: CumulativeCalculationLimit, amount: number) {
+        try { scope.charge(limit, amount); }
+        catch (error) { if (error instanceof CalculationLimitError) failure ??= error; throw error; }
+      },
+    });
+    return <T>(computation: () => T): T => {
+      scopes.push(metered);
+      try {
+        const result = computation();
+        if (failure) throw failure;
+        return result;
+      } finally { scopes.pop(); }
+    };
+  }
+  return Object.freeze({
+    remaining: (limit: CumulativeCalculationLimit) => active().remaining(limit),
+    charge: (limit: CumulativeCalculationLimit, amount: number) => active().charge(limit, amount),
+    beginComputation,
+    isolate: <T>(computation: () => T): T => beginComputation()(computation),
+  });
+}
+
+/** Run one single computation in its own scope when the budget provides them;
+ * edit budgets are cumulative per command and run it unchanged. */
+export function isolateComputation<T>(budget: CalculationBudget, computation: () => T): T {
+  return "isolate" in budget ? (budget as ComputationScopedBudget).isolate(computation) : computation();
+}
+
+/** A re-enterable scope for work that interleaves with yields (see
+ * `beginComputation`); identity on cumulative edit budgets. */
+export function beginComputation(budget: CalculationBudget): <T>(computation: () => T) => T {
+  return "beginComputation" in budget ? (budget as ComputationScopedBudget).beginComputation() : computation => computation();
+}

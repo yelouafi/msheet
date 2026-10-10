@@ -64,6 +64,9 @@ export function* planFormulaOrder(input: {
   readonly references: (location: FormulaLocation) => readonly FormulaReference[];
   readonly resolveSheet: (name: string, current: string) => string | undefined;
   readonly chargeEdge: () => void;
+  /** Called once per formula; the returned runner wraps every reference lookup
+   * and edge charge for that formula so they share one computation budget. */
+  readonly beginFormula?: () => <T>(work: () => T) => T;
 }) {
   let work = 0;
   const checkpoint = () => ++work % 128 === 0;
@@ -115,8 +118,9 @@ export function* planFormulaOrder(input: {
 
   function* dependencies(location: FormulaLocation): Generator<void, string[], unknown> {
     const result = new Set<string>();
-    function add(target: string) { if (!result.has(target)) { input.chargeEdge(); result.add(target); } }
-    for (const reference of input.references(location)) {
+    const run = input.beginFormula?.() ?? (<T>(work: () => T) => work());
+    function add(target: string) { if (!result.has(target)) { run(() => input.chargeEdge()); result.add(target); } }
+    for (const reference of run(() => input.references(location))) {
       if (checkpoint()) yield;
       const sheetId = reference.sheet === null ? location.sheetId : input.resolveSheet(reference.sheet, location.sheetId);
       if (!sheetId) continue;

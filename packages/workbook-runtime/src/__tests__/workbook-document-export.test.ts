@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createWorkbookRuntime, CalculationLimitError, type WorkbookCommand, type WorkbookRuntime } from "@msheet/workbook-runtime";
+import { createWorkbookRuntime, type WorkbookCommand, type WorkbookRuntime } from "@msheet/workbook-runtime";
 
 async function commit(runtime: WorkbookRuntime, command: WorkbookCommand) {
   const result = await runtime.execute(command);
@@ -61,11 +61,12 @@ it("exports sparse logical cells without traversing a huge blank worksheet grid"
   expect(document.sheets["sheet-1"].cells[0]).toMatchObject({row: 999_999_999, col: 999_999_999});
 });
 
-it("bounds export allocation and leaves retained reads and command processing usable after failure", async () => {
+it("exports regardless of calculation limits and leaves retained reads and command processing usable", async () => {
   const runtime = createWorkbookRuntime({calculationLimits: {maxMaterializedCells: 4}}, () => {});
   const initial = runtime.snapshot();
   for (let row = 0; row < 3; row++) await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [{row, col: 0, input: "7"}]});
-  expect(() => runtime.snapshot().document()).toThrow(CalculationLimitError);
+  const exported = runtime.snapshot().document();
+  expect(exported.sheets["sheet-1"].cells.map(cell => [cell.row, cell.col])).toEqual([[0, 0], [1, 0], [2, 0]]);
   expect(initial.document().sheets["sheet-1"].cells).toEqual([]);
   expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 7});
   await commit(runtime, {kind: "sheet.setGridlines", sheetId: "sheet-1", visible: false});

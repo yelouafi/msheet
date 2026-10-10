@@ -26,12 +26,13 @@ it("rejects a failed scheduler without publishing partial data or poisoning the 
   expect(await snapshot.documentAsync(async () => {})).toEqual(snapshot.document());
 });
 
-it("preserves document read budgets across asynchronous batches", async () => {
+it("exports a document larger than the calculation limits across asynchronous batches", async () => {
   const runtime = createWorkbookRuntime({rows: 200, cols: 1, calculationLimits: {maxMaterializedCells: 300}}, () => {});
   for (let row = 0; row < 200; row++) expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row, col: 0, input: "text"}]})).status).toBe("committed");
   const snapshot = runtime.snapshot(); runtime.dispose();
-  expect(() => snapshot.document()).toThrow("maxMaterializedCells");
+  const direct = snapshot.document();
+  expect(direct.sheets["sheet-1"].cells).toHaveLength(200);
   const schedule = vi.fn(async () => {});
-  await expect(snapshot.documentAsync(schedule)).rejects.toThrow("maxMaterializedCells");
+  expect(await snapshot.documentAsync(schedule)).toEqual(direct);
   expect(schedule).toHaveBeenCalled();
 });

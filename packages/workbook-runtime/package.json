@@ -10,7 +10,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.parity.json --noEmit",
-    "test": "vitest run src/__tests__",
+    "test": "vitest run src/__tests__ --exclude '**/*.large.test.ts'",
+    "test:large": "NODE_OPTIONS=--max-old-space-size=8192 vitest run src/__tests__/large-document-persistence.large.test.ts --logHeapUsage",
     "bench:memory": "bun benchmarks/retained-memory.ts",
     "bench:cells": "bun benchmarks/cell-storage.ts",
     "bench:workloads": "bun benchmarks/workloads.ts",

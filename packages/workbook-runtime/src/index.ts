@@ -5,7 +5,7 @@ export {captureWorkbookFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} 
 /** Capture host numeric methods before deferring runtime or adapter creation. */
 export {createOwnedNumericBackend as captureWorkbookNumericBackend} from "@msheet/core/numeric";
 export type {WorkbookRangeCopySource} from "./range-copy-source";
-export { createWorkbookRuntime, loadWorkbookRuntime, importWorkbookRuntime } from "./create-workbook-runtime";
+export { createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, importWorkbookRuntime } from "./create-workbook-runtime";
 export {validateWorkbookDocument} from "./validate-workbook-document";
 export type { WorkbookRuntime, WorkbookLoadOutcome } from "./create-workbook-runtime";
 export type { WorkbookRuntimeOptions, WorkbookLoadOptions, WorkbookCommit, WorkbookCommandOutcome, WorkbookCommandSubmission } from "./WorkbookRuntime";

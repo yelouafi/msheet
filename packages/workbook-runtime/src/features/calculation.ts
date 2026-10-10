@@ -31,7 +31,7 @@ import { equalData } from "../internal/equal-data";
 import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationInput } from "../model/workbook";
 import type { FormulaProgram } from "../model/formula-program";
 import { collectFormulaDependencies, planFormulaOrder } from "./formula-order";
-import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit } from "../model/calculation-limits";
+import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateComputation, beginComputation } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
 import { storeFormulaScalarValue } from "../model/formula-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
@@ -541,22 +541,27 @@ export function* planCalculation(input: {
       }
       const program = programAt(location, key);
       if (!program.present) return currentValue(location);
-      if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth");
-      charge("maxFormulaEvaluations");
-      states.set(key, "evaluating");
-      observed.set(key, new CalculationReads());
-      activePath.push(key);
-      const value = program.value.kind === "invalid"
-        ? new SpreadsheetError(ErrorType.NAME, program.value.message)
-        // Eligibility excludes all paths that expose AST nodes to extensions.
-        : evaluate(program.value.canEvaluateOwnedAst ? program.value.ast as ASTNode
-          : detachData<ASTNode>(program.value.ast), makeContext(location));
-      if (fatal) throw fatal; // The evaluator converts thrown errors to spreadsheet values.
-      project(location, cycleKeys.has(key) ? new SpreadsheetError(ErrorType.CYCLE) : value);
-      activePath.pop();
-      depth--;
-      states.set(key, "done");
-      return currentValue(location);
+      // Document loading meters each formula as its own computation; edits keep
+      // one cumulative budget for the command. Dependencies opened while reading
+      // get their own scope, so this one covers only this formula's work.
+      return isolateComputation(input.budget, () => {
+        if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth");
+        charge("maxFormulaEvaluations");
+        states.set(key, "evaluating");
+        observed.set(key, new CalculationReads());
+        activePath.push(key);
+        const value = program.value.kind === "invalid"
+          ? new SpreadsheetError(ErrorType.NAME, program.value.message)
+          // Eligibility excludes all paths that expose AST nodes to extensions.
+          : evaluate(program.value.canEvaluateOwnedAst ? program.value.ast as ASTNode
+            : detachData<ASTNode>(program.value.ast), makeContext(location));
+        if (fatal) throw fatal; // The evaluator converts thrown errors to spreadsheet values.
+        project(location, cycleKeys.has(key) ? new SpreadsheetError(ErrorType.CYCLE) : value);
+        activePath.pop();
+        depth--;
+        states.set(key, "done");
+        return currentValue(location);
+      });
     }
 
     function structuredDependencies(references: readonly Immutable<StructuredReferenceNode>[], location: Location) {
@@ -578,15 +583,17 @@ export function* planCalculation(input: {
       references: location => {
         const program = programAt(location);
         if (!program.present || program.value.kind !== "compiled") return [];
-        return [...program.value.references, ...structuredDependencies(program.value.structuredReferences, location), ...expandNameDependencies({
+        const compiled = program.value;
+        return [...compiled.references, ...structuredDependencies(compiled.structuredReferences, location), ...expandNameDependencies({
           structuredReferences: structuredDependencies, nameFormulas,
-          references: program.value.names, names: input.names, location,
+          references: compiled.names, names: input.names, location,
           sheetIdForName: name => sheetIdsByName.get(name.toUpperCase()),
           nameForSheetId: id => input.sheets[id]?.name,
           workbookName: input.settings.workbookName, registry: input.registry,
           chargeExpansion: () => charge("maxDependencyEdges"),
         })];
       },
+      beginFormula: () => beginComputation(input.budget),
       resolveSheet: name => sheetIdsByName.get(name.toUpperCase()),
       chargeEdge: () => charge("maxDependencyEdges"),
     });

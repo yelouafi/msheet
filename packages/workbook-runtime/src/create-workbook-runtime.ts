@@ -56,6 +56,17 @@ export function loadWorkbookRuntime(document: unknown, options: WorkbookLoadOpti
   return loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime)});
 }
 
+/** Cooperative form of loadWorkbookRuntime: the host `preparationScheduler`
+ * runs between bounded steps. cancel() settles the result with a
+ * `loadCancelled` rejection and no runtime is ever created. */
+export function startLoadWorkbookRuntime(document: unknown, options: WorkbookLoadOptions,
+  onListenerError: (error: unknown) => void) {
+  if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
+  const load = RuntimeImplementation.startFromDocument(document, options, onListenerError);
+  return Object.freeze({cancel: load.cancel, result: load.result.then((loaded): WorkbookLoadOutcome =>
+    loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime)}))});
+}
+
 /** Construct a fresh runtime from adapter-authored data and explicit evaluation
  * inputs. Formula values are recalculated, manual Pivot captures are retained,
  * and strict reconstruction validates the complete result before it escapes. */

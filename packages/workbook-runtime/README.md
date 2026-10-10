@@ -17,6 +17,25 @@ without a runtime. Loading options contain host-owned formula packs,
 calculation limits and an optional Pivot executor. The loaded runtime has fresh
 local history and the same public methods as a blank runtime; it never mutates or replaces an existing runtime.
 
+`startLoadWorkbookRuntime(document, options, onListenerError)` is the cooperative
+form: it returns `{result, cancel}`. The host `preparationScheduler` runs between
+bounded steps, and `cancel()` settles `result` with a `loadCancelled` rejection;
+a cancelled or rejected load never creates a runtime or publishes anything.
+
+Calculation limits are per computation, not per document. An edit command shares
+one cumulative budget across everything it recalculates. Loading and export
+(`document()`, `documentAsync()`, `validateWorkbookDocument`) are different:
+decoding, catalogs, ownership and agreement checks, and encoding are
+file-proportional work bounded by the stored byte size, so they are never charged
+against calculation limits. Rebuilding formulas on load (and the effective format
+reads that verify filter visibility) charge a fresh single-computation scope per
+formula, with the full per-command limits, so any formula an edit admitted loads
+again while a single hostile computation is still rejected with `calculationLimit`.
+The scope is a root-orchestration capability (`createComputationScopedBudget`);
+features still receive only an ordinary `CalculationBudget`. Per-array and
+dynamic-depth limits always apply per computation. XLSX import keeps its single
+cumulative budget.
+
 The core read and mutation methods are:
 
 - `snapshot()` returns a retained immutable read of the current version. Repeated

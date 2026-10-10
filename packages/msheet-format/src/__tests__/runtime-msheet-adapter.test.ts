@@ -72,8 +72,13 @@ it("bounds bytes and semantic work and validates exports before invoking seriali
   const small = new RuntimeMsheetFormatAdapter({...options, maxFileBytes: 10});
   await expect(small.import(new Uint8Array(11))).rejects.toMatchObject({code: "invalid-envelope"});
   await expect(small.export(document)).rejects.toMatchObject({code: "invalid-envelope"});
+  // Calculation limits bound each computation, not the document: a document of
+  // cheap formulas exports under tiny limits, a formula over the limit does not.
   const limited = new RuntimeMsheetFormatAdapter({...options, calculationLimits: {maxCellReads: 1}});
-  await expect(limited.export(document)).rejects.toMatchObject({code: "invalid-document"});
+  expect((await limited.export(document)).bytes.length).toBeGreaterThan(0);
+  const summing = createWorkbookRuntime({rows: 20, cols: 5, ...options}, () => {});
+  await summing.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "1"}, {row: 1, col: 0, input: "2"}, {row: 0, col: 1, input: "=SUM(A1:A2)"}]});
+  await expect(limited.export(summing.snapshot().document())).rejects.toMatchObject({code: "invalid-document"});
   const getter = vi.fn(), input = {...document}; Object.defineProperty(input, "sheets", {get: getter});
   const adapter = new RuntimeMsheetFormatAdapter(options);
   await expect(adapter.export(input)).rejects.toMatchObject({code: "invalid-document"});

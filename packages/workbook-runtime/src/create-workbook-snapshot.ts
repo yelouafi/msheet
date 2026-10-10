@@ -52,7 +52,7 @@ import { type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { Version } from "./internal/version-store";
 import { createWeakValueCache } from "./internal/weak-value-cache";
-import { CalculationLimitError, createCalculationBudget, type CalculationLimits } from "./model/calculation-limits";
+import { CalculationLimitError, createCalculationBudget, createUnmeteredBudget, type CalculationLimits } from "./model/calculation-limits";
 import { storeDomainData } from "./model/domain-data";
 import type { AuthoredRangeFilter, WorkbookSettings, WorkbookState } from "./model/workbook";
 
@@ -377,11 +377,11 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       return result;
     },
     document: () => {
-      const document = exportWorkbookDocument(state, createCalculationBudget(limits));
+      const document = exportWorkbookDocument(state, createUnmeteredBudget());
       return committed ? markCommittedWorkbookDocument(document) : document;
     },
     async documentAsync(schedule: WorkbookPreparationScheduler) {
-      const plan = planExportWorkbookDocument(state, createCalculationBudget(limits));
+      const plan = planExportWorkbookDocument(state, createUnmeteredBudget());
       try {
         let step = plan.next();
         while (!step.done) {await schedule(); step = plan.next();}

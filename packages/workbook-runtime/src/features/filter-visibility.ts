@@ -15,7 +15,16 @@ import { ownData, type Immutable } from "../internal/owned-data";
 
 /** Derive visibility from candidate values. Only criterion cells are read;
  * dense excluded-row output and every inspected row consume command budget. */
-export function prepareFilterVisibility(input: {
+export function prepareFilterVisibility(...args: Parameters<typeof planFilterVisibility>): Readonly<Record<number, boolean>> {
+  const plan = planFilterVisibility(...args);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
+}
+
+/** The same derivation as a resumable plan: it yields every 1,024 inspected rows
+ * so cooperative loading stays responsive over very tall filtered ranges. */
+export function* planFilterVisibility(input: {
   readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "cells" | "filters">>;
   readonly tables: readonly Immutable<SpreadsheetTable>[];
   readonly calculated: CellStore<CalculatedCell>;
@@ -23,7 +32,7 @@ export function prepareFilterVisibility(input: {
   readonly previous: Readonly<Record<number, boolean>>;
   /** Read-only composition bound to the current private candidate. */
   readonly readEffectiveFormat?: (row: number, col: number) => Immutable<NonNullable<CellData["format"]>> | undefined;
-}, budget: CalculationBudget): Readonly<Record<number, boolean>> {
+}, budget: CalculationBudget): Generator<void, Readonly<Record<number, boolean>>, unknown> {
   const regions: {top: number; bottom: number; left: number; right: number; criteria: Readonly<Record<number, Immutable<WorksheetFilterCriterion>>>}[] = [];
   const localTables: Immutable<SpreadsheetTable>[] = [];
   for (const range of Object.values(input.sheet.filters ?? {})) {
@@ -40,11 +49,13 @@ export function prepareFilterVisibility(input: {
     if (bounds) regions.push({top: bounds.topLeft.row, bottom: bounds.bottomRight.row, left: bounds.topLeft.col, right: bounds.bottomRight.col, criteria: table.filter.criteria});
   }
   const filtered: Record<number, boolean> = Object.create(null);
+  let inspected = 0;
   for (const region of regions) {
     const criteria = Object.entries(region.criteria).map(([col, criterion]) => [Number(col), detachData<WorksheetFilterCriterion>(criterion)] as const)
       .filter(([col]) => Number.isSafeInteger(col) && col >= region.left && col <= region.right);
     if (!criteria.length || region.top > region.bottom) continue;
     for (let row = region.top; row <= region.bottom; row++) {
+      if (++inspected % 1024 === 0) yield;
       budget.charge("maxCellReads", 1);
       if (filtered[row]) continue;
       for (const [col, criterion] of criteria) {

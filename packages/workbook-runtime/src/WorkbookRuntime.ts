@@ -22,7 +22,7 @@ import type { PivotComputationExecutor } from "@msheet/pivot";
 import { createFormulaEnvironment, sameFormulaEnvironment, readEnvironmentNumeric, bindFormulaEnvironmentNumeric } from "./formula-environment";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import { prepareWorkbookImport } from "./prepare-workbook-import";
-import { prepareWorkbookDocument } from "./prepare-workbook-document";
+import { prepareWorkbookDocument, startWorkbookDocumentPreparation } from "./prepare-workbook-document";
 import {ownData, type Immutable} from "./internal/owned-data";
 import type { WorkbookCommandFeedback } from "./command-feedback";
 import {prepareFormulaEnvironment} from "./prepare-formula-environment";
@@ -160,6 +160,25 @@ export class WorkbookRuntime {
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
     return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+  }
+
+  /** Cooperative load: the host scheduler runs between bounded steps. Cancelling
+   * (or any failure) creates no runtime and publishes nothing. */
+  static startFromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+    const limits = resolveCalculationLimits(options.calculationLimits);
+    const registry = createWorkbookFormulaEnvironment(options);
+    const preparation = startWorkbookDocumentPreparation(input, registry, limits, options.preparationScheduler);
+    let cancelled = false;
+    const result = preparation.result.then(prepared => {
+      if (cancelled) return {status: "rejected" as const, code: "loadCancelled", message: "Workbook loading was cancelled."};
+      if (prepared.status === "rejected") return prepared;
+      if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
+      return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+    }, error => {
+      if (cancelled) return {status: "rejected" as const, code: "loadCancelled", message: "Workbook loading was cancelled."};
+      throw error;
+    });
+    return Object.freeze({result, cancel() {cancelled = true; preparation.cancel();}});
   }
 
   static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {

@@ -36,6 +36,9 @@ export function startPivotCalculationPlan<Result>(plan: PivotCalculationPlan<Res
         if (step.value === undefined) {
           if (schedule) {
             const scheduled = schedule();
+            // A host may cancel from inside its own scheduler, before any relay
+            // exists to observe it; never wait on a pause nobody can cancel.
+            if (cancelled) throw new Error("Workbook preparation canceled.");
             if (scheduled) {
               const pause = startPreparationPause(() => scheduled);
               active = pause;

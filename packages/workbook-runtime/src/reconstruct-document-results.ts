@@ -13,8 +13,9 @@ import { decodeDocumentFormulaEvaluations } from "./features/document-formula-ev
 import { decodeDocumentFilteredRows } from "./features/document-filtered-rows";
 import { validateDocumentCellOwnership } from "./features/document-cell-ownership";
 import { reconstructDocumentPivots } from "./reconstruct-document-pivots";
-import { reconstructDocumentFormulas } from "./reconstruct-document-formulas";
-import { reconstructDocumentVisibility } from "./reconstruct-document-visibility";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
+import { planReconstructDocumentFormulas } from "./reconstruct-document-formulas";
+import { planReconstructDocumentVisibility } from "./reconstruct-document-visibility";
 import { validateDocumentPivotConsumers } from "./features/document-pivot-consumers";
 import { restoreDocumentIdentities } from "./restore-document-identities";
 
@@ -22,9 +23,17 @@ import { restoreDocumentIdentities } from "./restore-document-identities";
  * and untrusted logical results. This does not authorize the authored document,
  * construct a runtime or publish a version. Loading restores identity cursors
  * only after historical Pivot captures have been independently validated. */
-export function reconstructDocumentResults(authored: Immutable<Pick<WorkbookState, "document"> &
+export function reconstructDocumentResults(...args: Parameters<typeof planReconstructDocumentResults>) {
+  return runPivotCalculationPlan(planReconstructDocumentResults(...args));
+}
+
+/** The same reconstruction as a resumable plan. It yields between catalogs and
+ * worksheets and through formula replay; a host that stops resuming it
+ * publishes nothing. */
+export function* planReconstructDocumentResults(authored: Immutable<Pick<WorkbookState, "document"> &
   (Pick<WorkbookState, "identities"> | {nextBorderOrder: number})>, input: unknown,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget) {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget):
+  PivotCalculationPlan<{status: "rejected"; code: string; message: string} | {status: "unchanged"} | {status: "prepared"; state: Immutable<WorkbookState>}> {
   const data = readDocumentRecord(input, ["evaluation", "formulaEvaluations", "cells", "pivots", "filteredRows", "automaticRows"]);
   const evaluation = decodeDocumentEvaluation(data.evaluation), document = authored.document, ids = Object.keys(document.sheets);
   function catalog(input: unknown) {
@@ -40,7 +49,9 @@ export function reconstructDocumentResults(authored: Immutable<Pick<WorkbookStat
   const cells: Record<string, CellStore<CalculatedCell>> = Object.create(null);
   const formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>> = Object.create(null);
   const blockers: Record<string, Immutable<CellRange>[]> = Object.create(null);
+  yield;
   for (const id of ids) {
+    yield;
     const sheet = document.sheets[id], grid = {rows: sheet.gridRows, cols: sheet.gridCols};
     cells[id] = prepareDocumentCalculatedCells(savedCells[id].value, grid, limits, budget);
     formulaEvaluations[id] = decodeDocumentFormulaEvaluations(savedEvaluations[id].value, sheet.cells, grid, budget);
@@ -57,14 +68,17 @@ export function reconstructDocumentResults(authored: Immutable<Pick<WorkbookStat
   for (const [id, sheet] of Object.entries(generated)) for (const region of sheet.regions) {
     budget.charge("maxMaterializedCells", 1); blockers[id].push(region.range);
   }
-  for (const id of ids) validateDocumentCellOwnership({authored: document.sheets[id].cells, calculated: cells[id], blockedSpillRanges: blockers[id]}, budget);
+  for (const id of ids) {
+    yield;
+    validateDocumentCellOwnership({authored: document.sheets[id].cells, calculated: cells[id], blockedSpillRanges: blockers[id]}, budget);
+  }
   const identities = "identities" in authored ? authored.identities
     : restoreDocumentIdentities(document, pivots, authored.nextBorderOrder, budget);
   const automaticRows = decodeAutomaticRows(data.automaticRows, document.sheets, budget);
   const candidate = ownData({document, identities, evaluation, ...(automaticRows.length ? {automaticRows} : {}), calculation: {tableDefinitions: document.tables, cells, formulaEvaluations,
     programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, filteredRows, pivots, generated}});
-  const replay = reconstructDocumentFormulas(candidate, registry, limits, budget);
+  const replay = yield* planReconstructDocumentFormulas(candidate, registry, limits, budget);
   if (replay.status !== "prepared") return replay;
-  const verifiedVisibility = reconstructDocumentVisibility(replay.state, registry, limits, budget);
+  const verifiedVisibility = yield* planReconstructDocumentVisibility(replay.state, registry, limits, budget);
   return {status: "prepared" as const, state: ownData({...replay.state, calculation: {...replay.state.calculation, filteredRows: verifiedVisibility}})};
 }
