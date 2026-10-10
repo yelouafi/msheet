@@ -37,8 +37,12 @@ Owner decisions, 2026-10-09:
   ordinary edits save and reopen with identical content, within the 64 MiB native
   file cap (compact native encoding). Browser time/memory budgets follow in M3.
 - When saved results disagree with recomputation on open, recompute the whole
-  derived chain, open, and warn with the count. Opening alone never rewrites the
-  stored file; recomputed results persist with the next edit.
+  derived chain and open silently, like Excel (owner, 2026-10-10; replaces the
+  earlier "warn with the count"). The runtime still reports the differences for
+  tests and diagnostics; formulas over a limit show `#CALC!`. Opening alone never
+  rewrites the stored file; recomputed results persist with the next edit.
+- Opening a file whose filters and auto-refresh PivotTables never settle is
+  refused with a specific error (startup recovery keeps the stored copy).
 - A formula that exceeds a calculation limit while a workbook is opened does not
   reject the file: that cell shows a resource error and is counted in the same
   warning, so raising or lowering limits never makes a save unopenable.
