@@ -1,6 +1,9 @@
 import type { UiMessageKey } from "./contract";
 
 export const EN_UI_MESSAGES = {
+    "recovery.unopenable": "The saved workbook could not be opened, so a new workbook was started. The saved copy is kept in this browser.",
+    "recovery.download": "Download saved copy",
+    "recovery.dismiss": "Dismiss",
     "library.saveAsNew": "Save as new workbook",
     "library.reloadSaved": "Reopen saved version",
     "library.discardConfirm": "Discard your unsaved changes and reopen the version saved in this browser? Download a copy first if you want to keep them.",

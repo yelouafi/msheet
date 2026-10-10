@@ -56,7 +56,7 @@ import type {WorkbookPersistenceState} from "../browser-persistence/workbook-ses
 
 const directionLabels = {down: "fill.down", up: "fill.up", left: "fill.left", right: "fill.right"} as const satisfies Record<string, UiMessageKey>;
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, onDisplayLanguageChange, onNewWorkbook, workbookName, workbookId, library}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onNewWorkbook, workbookName, workbookId, library}: {
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
   library?: WorkbookLibraryControls;
@@ -68,6 +68,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   onSaveCopy?: () => Promise<void>;
   onDownloadXlsx?: () => Promise<void>;
   fileNotice?: WorkbookFileNotice;
+  /** Shown when startup could not open the stored workbook and began a new one. */
+  unopenableNotice?: {onDownload: () => void; onDismiss: () => void};
   session: WorkbookSession;
   controller: WorkbookInteractionController;
   viewport?: {width: number; height: number; scrollLeft: number; scrollTop: number};
@@ -334,6 +336,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         onClick={onRetrySave}>{t("workbook.retrySave")}</button> : null}
     </div> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
+    {unopenableNotice ? <div role="alert" data-testid="unopenable-workbook-notice" className="flex shrink-0 flex-wrap items-center gap-3 px-3 py-1 text-sm text-amber-900">
+      <span>{t("recovery.unopenable")}</span>
+      <button type="button" className="rounded px-3 py-1 underline hover:bg-gray-100" onClick={unopenableNotice.onDownload}>{t("recovery.download")}</button>
+      <button type="button" className="rounded px-3 py-1 underline hover:bg-gray-100" onClick={unopenableNotice.onDismiss}>{t("recovery.dismiss")}</button>
+    </div> : null}
     <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}

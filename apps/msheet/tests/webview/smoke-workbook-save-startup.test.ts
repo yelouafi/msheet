@@ -35,3 +35,19 @@ test("a non-text native record blocks startup without overwriting saved data", a
   expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-grid"]')`)).toBe(false);
   expect(await view.evaluate(readActiveLibraryDocument)).toEqual({unexpected: true});
 }, 30_000);
+
+test("an unopenable stored workbook starts a new one with a notice and keeps the stored copy", async () => {
+  await using view = new Bun.WebView({width: 1200, height: 800, dataStore: "ephemeral"});
+  await view.navigate(origin + "/");
+  await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
+  await view.evaluate(writeActiveLibraryDocument("not a workbook"));
+  await view.navigate(origin + "/");
+  await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
+  expect(await view.evaluate(`document.querySelector('[data-testid="unopenable-workbook-notice"]')?.textContent.includes('could not be opened')`)).toBe(true);
+  expect(await view.evaluate(`(async () => {
+    const open = indexedDB.open('msheet-workbook-library', 1);
+    const db = await new Promise(resolve => {open.onsuccess = () => resolve(open.result);});
+    const values = await new Promise(resolve => {const request = db.transaction('documents').objectStore('documents').getAll(); request.onsuccess = () => resolve(request.result);});
+    db.close(); return values.includes('not a workbook') && values.length;
+  })()`)).toBe(2);
+}, 30_000);

@@ -1,4 +1,7 @@
 export type UiMessageKey =
+  | "recovery.unopenable"
+  | "recovery.download"
+  | "recovery.dismiss"
   | "library.saveAsNew"
   | "library.reloadSaved"
   | "library.discardConfirm"

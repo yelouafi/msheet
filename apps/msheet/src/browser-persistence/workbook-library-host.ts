@@ -33,7 +33,16 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   };
   const entries = await repository.list(), activeId = await repository.active();
   const initial = entries.find(entry => entry.id === activeId) ?? entries[0];
-  current = await prepare(initial ? await repository.get(initial.id) : await blank());
+  const storedInitial = initial ? await repository.get(initial.id) : undefined;
+  // An unopenable stored copy stays untouched as its own library entry: the
+  // new workbook has a different ID, so autosave can never overwrite it.
+  let unopenable: StoredWorkbook | null = null;
+  try {current = await prepare(storedInitial ?? await blank());}
+  catch (error) {
+    if (!storedInitial) throw error;
+    options.onError(error); unopenable = storedInitial;
+    current = await prepare(await blank());
+  }
   try {await repository.setActive(current.entry.id);} catch (error) {current.persistence.dispose(); throw error;}
   const ensureSaved = async () => {
     if (current.persistence.session.snapshot().editing || current.persistence.session.snapshot().pendingCommandCount)
@@ -133,6 +142,11 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       if (id === current.entry.id) return current.persistence.session.snapshot().workbook.document();
       return (await adapter.import(new TextEncoder().encode((await repository.get(id)).document))).document;
     },
+    /** Set when startup could not open the stored workbook; its copy is still in the library. */
+    get unopenable() {return unopenable ? {entry: unopenable.entry} : null;},
+    /** The stored copy exactly as saved (UTF-8 of the stored text), even when it cannot be opened. */
+    unopenableBytes() {return unopenable ? new TextEncoder().encode(unopenable.document) : null;},
+    dismissUnopenable() {if (unopenable) {unopenable = null; publish();}},
     retry() {current.persistence.retry();},
     async saveAsNew() {
       return operate(async () => {

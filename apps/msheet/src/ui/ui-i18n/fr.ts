@@ -1,6 +1,9 @@
 import type { UiMessageKey } from "./contract";
 
 export const FR_UI_MESSAGES = {
+    "recovery.unopenable": "Le classeur enregistré n’a pas pu être ouvert ; un nouveau classeur a été créé. La copie enregistrée est conservée dans ce navigateur.",
+    "recovery.download": "Télécharger la copie enregistrée",
+    "recovery.dismiss": "Ignorer",
     "library.saveAsNew": "Enregistrer comme nouveau classeur",
     "library.reloadSaved": "Rouvrir la version enregistrée",
     "library.discardConfirm": "Abandonner vos modifications non enregistrées et rouvrir la version enregistrée dans ce navigateur ? Téléchargez une copie pour les conserver.",

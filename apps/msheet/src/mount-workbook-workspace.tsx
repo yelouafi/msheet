@@ -65,7 +65,11 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
           duplicate: host.duplicate, remove: host.remove, download: id => download("msheet", id), reloadSaved: host.reloadSaved, saveAsNew: host.saveAsNew}}
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy ? "saving" : host.state}
-        onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice} onError={report} />
+        onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
+        unopenableNotice={host.unopenable ? {onDismiss: () => host.dismissUnopenable(), onDownload: () => {
+          const bytes = host.unopenableBytes(), stored = host.unopenable;
+          if (bytes && stored) downloadBytes(bytes, `${stored.entry.fileName ?? "workbook"}.msheet`, "application/octet-stream");
+        }} : undefined} onError={report} />
     </div></StrictMode>);
   };
   // Save publications can arrive during React events or preparation tasks.
