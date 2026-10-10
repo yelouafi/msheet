@@ -5,7 +5,7 @@
 //
 // cases.json: {"cases": [{"id": "...", "note": "...", "read": ["A1", "B2"],
 //   "steps": [{"set": {"A1": "={1;2;3}"}}, {"clear": ["A1"]}, {"move": {"from": "A1", "to": "C1"}},
-//   {"rebuild": true}]}]}
+//   {"copy": {"from": "A1", "to": "E1"}}, {"bold": ["A1"]}, {"clearFormats": ["A1"]}, {"rebuild": true}]}]}
 // Every case runs in its own new, unsaved workbook that is closed with
 // `saving no`, including on errors. After each step the listed cells are read
 // (`string value` and `formula2`) without forcing a rebuild, so the snapshot
@@ -29,6 +29,9 @@ function stepScript(step) {
   if (step.set) return Object.entries(step.set).map(([cell, input]) => `set formula2 of range ${address(cell)} of ws to ${quote(input)}`).join("\n");
   if (step.clear) return step.clear.map(cell => `clear contents range ${address(cell)} of ws`).join("\n");
   if (step.rebuild) return "calculate full rebuild";
+  if (step.copy) return `copy range (range ${address(step.copy.from)} of ws)\npaste worksheet ws destination (range ${address(step.copy.to)} of ws)`;
+  if (step.bold) return step.bold.map(cell => `set bold of font object of range ${address(cell)} of ws to true`).join("\n");
+  if (step.clearFormats) return step.clearFormats.map(cell => `clear formats range ${address(cell)} of ws`).join("\n");
   if (step.move) return `cut (range ${address(step.move.from)} of ws)\npaste worksheet ws destination (range ${address(step.move.to)} of ws)`;
   throw new Error(`unknown step ${JSON.stringify(step)}`);
 }
