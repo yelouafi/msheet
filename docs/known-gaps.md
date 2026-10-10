@@ -26,11 +26,15 @@ bug remains, found with
 
 ## Loading and calculation limits (M1 S4)
 
-Loading a saved workbook is meant to tolerate a formula that exceeds a calculation
-limit (S4b: the cell shows `#CALC!` and is counted). Limit errors that are not
-inside one cell formula's own budget still reject the load with `calculationLimit`:
-colour-filter format reads, one PivotTable calculation, and a filter/Pivot settle
-loop that needs more than `maxDynamicDepth` passes.
+Opening a workbook with `resultAgreement: "recompute"` keeps a cell formula that
+exceeds a calculation limit as `#CALC!` and counts it in the load report
+(`resourceErrors`); strict loading and live commands still reject with
+`calculationLimit`. Limit errors that are not inside one cell formula's own budget
+still reject the load in both modes: colour-filter format reads, one PivotTable
+calculation, a formula's static dependency ordering (`maxDependencyEdges`),
+nesting deeper than `maxDynamicDepth`, a filter/Pivot settle loop that needs more
+than `maxDynamicDepth` passes, and limits reached through defined-name or
+GETPIVOTDATA resolution.
 
 ## Formula coverage
 

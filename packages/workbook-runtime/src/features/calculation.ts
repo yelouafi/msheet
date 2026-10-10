@@ -31,7 +31,7 @@ import { equalData } from "../internal/equal-data";
 import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationInput } from "../model/workbook";
 import type { FormulaProgram } from "../model/formula-program";
 import { collectFormulaDependencies, planFormulaOrder } from "./formula-order";
-import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateComputation, beginComputation } from "../model/calculation-limits";
+import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateComputation, beginComputation, formulaLimitLedger } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
 import { storeFormulaScalarValue } from "../model/formula-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
@@ -103,6 +103,16 @@ export function* planCalculation(input: {
   }
   let depth = 0;
   let fatal: Error | undefined;
+  // Loading with tolerance: a limit exceeded inside one cell formula's own budget scope becomes #CALC! for
+  // that cell and is recorded in the load's ledger. Limits that span formulas (maxDynamicDepth) stay fatal.
+  const limitLedger = formulaLimitLedger(input.budget);
+  const tolerableFormulaLimit = (error: Error | undefined) =>
+    limitLedger && error instanceof CalculationLimitError && error.limit !== "maxDynamicDepth" ? error : undefined;
+  const takeFormulaLimit = (before: Error | undefined): boolean => {
+    if (before !== undefined || !tolerableFormulaLimit(fatal)) return false;
+    fatal = undefined;
+    return true;
+  };
   function exceed(limit: keyof CalculationLimits): never { fatal ??= new CalculationLimitError(limit); throw fatal; }
   function charge(limit: CumulativeCalculationLimit, amount = 1): void {
     try { input.budget.charge(limit, amount); }
@@ -784,18 +794,46 @@ export function* planCalculation(input: {
     function noteBrokenCycleShapes(): void {
       blankMemberReads = false;
       try {
-        for (const { location, key, evaluateAgain } of brokenCycleShapes) isolateComputation(input.budget, () => {
+        for (const { location, key, evaluateAgain } of brokenCycleShapes) {
+          let tolerated = false;
+          try { isolateComputation(input.budget, () => {
+          const before = fatal;
           activePath.push(key);
           let natural: FormulaResult;
           try { natural = evaluateAgain(); } finally { activePath.pop(); }
-          if (fatal) throw fatal;
+          if (fatal) {
+            if (!takeFormulaLimit(before)) throw fatal;
+            // The probe is part of this cell's own evaluation: it is a resource error, shown without a shape.
+            tolerated = true;
+            collapseToResourceError(location);
+            return;
+          }
           if (!isArrayLikeValue(natural)) return;
           const { height, width } = toArrayLikeResult(natural);
           if (!Number.isSafeInteger(height) || !Number.isSafeInteger(width) || height < 1 || width < 1 || height * width === 1) return;
           observed.get(key)!.range("occupancy", { sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
             bottom: location.row + height - 1, right: location.col + width - 1 });
-        });
+          }); } catch (error) { if (!(tolerated && error instanceof CalculationLimitError)) throw error; }
+        }
       } finally { blankMemberReads = true; }
+    }
+
+    // A cell whose tolerated limit was hit after it was projected: #CALC! without any spill, recorded in the ledger.
+    // The anchors no longer match the previous pass, so the pass repeats and its readers recalculate.
+    function collapseToResourceError(location: Location): void {
+      const cell = editors.get(location.sheetId)!.read(location.row, location.col);
+      if (cell.present && cell.value.spill?.kind === "anchor") {
+        const { height, width } = cell.value.spill;
+        for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) {
+          if (!r && !c) continue;
+          editors.get(location.sheetId)!.delete(location.row + r, location.col + c);
+          projectedAliases.delete(locationKey({ ...location, row: location.row + r, col: location.col + c }));
+        }
+        selected.invalidate({ sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
+          bottom: location.row + height - 1, right: location.col + width - 1 }, false);
+      }
+      write(location, { value: storeValue(new SpreadsheetError(ErrorType.CALC)) });
+      limitLedger?.settle(location.sheetId, location.row, location.col, true);
     }
 
     function calculate(location: Location): CellValue {
@@ -809,6 +847,7 @@ export function* planCalculation(input: {
       const frozen = frozenCycles.get(key);
       if (frozen) {
         observed.set(key, frozen.reads);
+        limitLedger?.settle(location.sheetId, location.row, location.col, false);
         write(location, { value: storeValue(new SpreadsheetError(ErrorType.CYCLE)) });
         states.set(key, "done");
         return currentValue(location);
@@ -818,7 +857,15 @@ export function* planCalculation(input: {
       // Document loading meters each formula as its own computation; edits keep
       // one cumulative budget for the command. Dependencies opened while reading
       // get their own scope, so this one covers only this formula's work.
+      let tolerated = false;
+      try {
       return isolateComputation(input.budget, () => {
+        // A tolerated limit belongs to the one formula that hit it. A formula evaluated while an outer
+        // formula's tolerated limit is pending (a dynamic reference) starts clean and the outer limit is restored after.
+        const inherited = tolerableFormulaLimit(fatal);
+        if (inherited) fatal = undefined;
+        try {
+        const before = fatal;
         if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth");
         charge("maxFormulaEvaluations");
         states.set(key, "evaluating");
@@ -832,18 +879,35 @@ export function* planCalculation(input: {
           // Eligibility excludes all paths that expose AST nodes to extensions.
           : evaluate(program.value.canEvaluateOwnedAst ? program.value.ast as ASTNode
             : detachData<ASTNode>(program.value.ast), makeContext(location));
-        const value = run();
-        if (fatal) throw fatal; // The evaluator converts thrown errors to spreadsheet values.
+        let value = run();
+        // The evaluator converts thrown errors to spreadsheet values.
+        let exceeded = false;
+        if (fatal) {
+          if (!takeFormulaLimit(before)) throw fatal;
+          exceeded = tolerated = true; value = new SpreadsheetError(ErrorType.CALC);
+        }
         const member = cycleKeys.has(key);
         if (member && isArrayLikeValue(value)) contested.add(key);
-        project(location, member ? cycleShaped(value) : value);
-        if (member && !frozenCycles.has(key)) brokenCycleShapes.push({ location, key, evaluateAgain: run });
+        try { project(location, member && !exceeded ? cycleShaped(value) : value); }
+        catch (error) {
+          if (exceeded || error !== fatal || !takeFormulaLimit(before)) throw error;
+          exceeded = tolerated = true;
+          project(location, new SpreadsheetError(ErrorType.CALC));
+        }
+        limitLedger?.settle(location.sheetId, location.row, location.col, exceeded);
+        if (member && !exceeded && !frozenCycles.has(key)) brokenCycleShapes.push({ location, key, evaluateAgain: run });
         activePath.pop();
         depth--;
         states.set(key, "done");
         closeComponent(key);
         return currentValue(location);
+        } finally { if (inherited && fatal === undefined) fatal = inherited; }
       });
+      } catch (error) {
+        // The scope rethrows a limit it recorded even though this formula's evaluation was completed above.
+        if (tolerated && error instanceof CalculationLimitError) return currentValue(location);
+        throw error;
+      }
     }
 
     // Did the restart change any cell that a formula outside its scope has read?

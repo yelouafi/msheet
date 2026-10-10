@@ -3,7 +3,7 @@ import fixture0 from "./fixtures/import-stale-formula-cache.json";
 import {decodeBase64} from "../binary-base64";
 import {expect, it} from "vitest";
 import {parseRuntimeXlsxWorkbook} from "@msheet/workbook-xlsx/runtime";
-import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
+import {CALCULATION_SEMANTICS_VERSION, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {parseXlsxWorkbook} from "../index";
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
@@ -17,7 +17,7 @@ it("recalculates imported formulas into a strictly reloadable runtime document",
   expect(imported.document.sheets[importedId].cells.find(cell => cell.row === 1)?.data.content).toEqual({kind: "formula", formula: "=SUM(A1,2)"});
   expect(imported.document.results.cells[importedId].find(cell => cell.row === 1)?.data.value).toEqual({kind: "number", value: 12});
   expect(imported.document.results.cells[importedId].find(cell => cell.row === 2)?.data.value).toMatchObject({kind: "error", type: "#DIV/0!"});
-  expect(imported.document.results.evaluation).toEqual(evaluation);
+  expect(imported.document.results.evaluation).toEqual({...evaluation, calculationSemantics: CALCULATION_SEMANTICS_VERSION});
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   expect(loaded.status).toBe("loaded");
   if (loaded.status === "loaded") loaded.runtime.dispose();

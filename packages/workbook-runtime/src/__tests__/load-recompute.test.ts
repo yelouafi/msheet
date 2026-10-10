@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-import {createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, type WorkbookLoadReport, type WorkbookRuntime} from "../index";
+import {createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, type WorkbookLoadReport, type WorkbookRuntime, CALCULATION_SEMANTICS_VERSION} from "../index";
 
 // Loading one pipeline, two modes: recompute opens what recalculation produces
 // and reports the differences from the saved results; strict refuses unless the
@@ -10,7 +10,7 @@ import {createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, ty
 
 const packs = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const NOTHING: WorkbookLoadReport = {changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0,
-  samples: [], semanticsChanged: false, savedSemantics: null};
+  samples: [], semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION};
 type Doc = any;
 
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));

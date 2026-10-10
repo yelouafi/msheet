@@ -29,11 +29,16 @@ describe("per-formula load accounting", () => {
     loaded.runtime.dispose();
   });
 
-  it("still rejects a document whose single formula exceeds a per-formula limit", async () => {
+  it("a document whose single formula exceeds a per-formula limit is rejected by a strict load and opens with #CALC! when recomputing", async () => {
     const document = await expensiveFormulaDocument();
     for (const limits of [{maxCellReads: 49}, {maxMaterializedCells: 49}]) {
       expect(loadWorkbookRuntime(document, {...packs, calculationLimits: limits}, error => {throw error;}))
         .toMatchObject({status: "rejected", code: "calculationLimit"});
+      const recomputed = loadWorkbookRuntime(document, {...packs, calculationLimits: limits, resultAgreement: "recompute"}, error => {throw error;});
+      if (recomputed.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(recomputed)}`);
+      expect([0, 1, 2].map(row => recomputed.runtime.snapshot().cell("sheet-1", {row, col: 1})?.value)).toEqual(Array(3).fill({kind: "error", type: "#CALC!"}));
+      expect(recomputed.report).toMatchObject({resourceErrors: 3, changedCells: 3});
+      recomputed.runtime.dispose();
       expect(validateWorkbookDocument(document, {...packs, calculationLimits: limits})).toMatchObject({status: "rejected", code: "calculationLimit"});
     }
   });

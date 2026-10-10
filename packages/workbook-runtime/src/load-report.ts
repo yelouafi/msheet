@@ -26,7 +26,7 @@ export interface WorkbookLoadReport {
   /** Cells covered by saved spill claims that were ignored because they
    * overlapped another claim, left the worksheet or exceeded the array limit. */
   readonly droppedClaimCells: number;
-  /** Formulas that exceeded a calculation limit (reserved; 0 until limits are tolerated on load). */
+  /** Formulas that exceeded a calculation limit ("recompute" shows #CALC! in each; "strict" rejects instead). */
   readonly resourceErrors: number;
   /** At most LOAD_REPORT_SAMPLE_LIMIT addresses, in sheet order then row-major. */
   readonly samples: readonly WorkbookLoadReportSample[];

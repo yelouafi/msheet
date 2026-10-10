@@ -26,7 +26,8 @@ export interface WorkbookDocument extends Omit<AuthoredWorkbook, "sheets"> {
   sheets: Record<string, WorkbookDocumentSheet>;
   results: {
     automaticRows?: readonly import("./row-height-resolver").WorkbookAutomaticRowHeight[];
-    evaluation: Immutable<WorkbookState["evaluation"]>;
+    /** `calculationSemantics` is the engine's CALCULATION_SEMANTICS_VERSION when the file was written; absent in files that predate it. */
+    evaluation: Immutable<WorkbookState["evaluation"]> & {calculationSemantics?: number};
     formulaEvaluations: Record<string, readonly {readonly row: number; readonly col: number; readonly data: Immutable<WorkbookState["evaluation"]>}[]>;
     cells: Record<string, readonly WorkbookDocumentResultCell[]>;
     pivots: Immutable<Record<string, CalculatedPivot>>;

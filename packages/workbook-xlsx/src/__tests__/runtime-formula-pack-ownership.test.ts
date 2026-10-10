@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {createWorkbookRuntime} from "@msheet/workbook-runtime";
+import {CALCULATION_SEMANTICS_VERSION, createWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeWorkbookXlsxAdapter} from "../runtime-workbook-xlsx-adapter";
 
 it("owns formula metadata at adapter construction rather than reading later caller mutations", async () => {
@@ -31,6 +31,6 @@ it("owns direct parser options and evaluation before asynchronous archive decodi
     evaluation.time = 999999999; evaluation.randomSeed = 100;
     const imported = await pending, id = imported.document.sheetOrder[0];
     expect(imported.document.results.cells[id].find(cell => cell.row === 0 && cell.col === 0)?.data.value).toEqual({kind: "number", value: 7});
-    expect(imported.document.results.evaluation).toEqual({time: 123456789, randomSeed: 42});
+    expect(imported.document.results.evaluation).toEqual({time: 123456789, randomSeed: 42, calculationSemantics: CALCULATION_SEMANTICS_VERSION});
   } finally {runtime.dispose();}
 });

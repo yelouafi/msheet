@@ -1,3 +1,4 @@
+import { CALCULATION_SEMANTICS_VERSION } from "./model/calculation-semantics";
 import { storedCells, type CellStore } from "./internal/cell-store";
 import { ownData, createOwnedArrayBuilder, type Immutable } from "./internal/owned-data";
 import type { CalculationBudget } from "./model/calculation-limits";
@@ -29,7 +30,7 @@ export function* planExportWorkbookDocument(state: Immutable<WorkbookState>, bud
     cells[id] = yield* records(state.calculation.cells[id] ?? null);
   }
   budget.charge("maxMaterializedCells", state.automaticRows?.length ?? 0);
-  return ownData({...state.document, sheets, results: {...(state.automaticRows?.length ? {automaticRows: state.automaticRows} : {}), evaluation: state.evaluation,
+  return ownData({...state.document, sheets, results: {...(state.automaticRows?.length ? {automaticRows: state.automaticRows} : {}), evaluation: {...state.evaluation, calculationSemantics: CALCULATION_SEMANTICS_VERSION},
     formulaEvaluations, cells, pivots: state.calculation.pivots, filteredRows: state.calculation.filteredRows}});
 }
 

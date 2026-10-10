@@ -4,7 +4,8 @@ import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { WorkbookState, CalculatedCell, FormulaEvaluationInput } from "./model/workbook";
 import type { CellStore } from "./internal/cell-store";
-import type { CalculationBudget, CalculationLimits } from "./model/calculation-limits";
+import { formulaLimitLedger, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
+import { CALCULATION_SEMANTICS_VERSION } from "./model/calculation-semantics";
 import { readDocumentRecord } from "./model/document-record";
 import { decodeDocumentEvaluation } from "./model/document-evaluation";
 import { prepareDocumentCalculatedCells } from "./features/document-calculated-cells";
@@ -46,7 +47,7 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
   agreement: WorkbookResultAgreement = "strict"):
   PivotCalculationPlan<{status: "rejected"; code: string; message: string} | {status: "unchanged"} | {status: "prepared"; state: Immutable<WorkbookState>; report: WorkbookLoadReport}> {
   const data = readDocumentRecord(input, ["evaluation", "formulaEvaluations", "cells", "pivots", "filteredRows", "automaticRows"]);
-  const evaluation = decodeDocumentEvaluation(data.evaluation), document = authored.document, ids = Object.keys(document.sheets);
+  const {calculationSemantics: savedSemantics, ...evaluation} = decodeDocumentEvaluation(data.evaluation), document = authored.document, ids = Object.keys(document.sheets);
   function catalog(input: unknown) {
     if (!input || typeof input !== "object" || Array.isArray(input)
       || ![null, Object.prototype].includes(Object.getPrototypeOf(input))) throw new TypeError("Invalid document result sheet catalog.");
@@ -84,6 +85,7 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
   if (settled.status !== "prepared") return settled;
   const state = advanceDisagreeingManualRevisions(ownData(settled.state), budget);
 
+  const ledger = formulaLimitLedger(budget);
   let changedCells = 0, changedFilterRows = 0;
   const samples: WorkbookLoadReport["samples"][number][] = [];
   for (const id of state.document.sheetOrder) {
@@ -91,11 +93,17 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
     const compared = compareDocumentResultAgreement(saved.calculation.cells[id] ?? null,
       state.calculation.cells[id] ?? null, budget, LOAD_REPORT_SAMPLE_LIMIT);
     changedCells += compared.changed;
-    for (const sample of compared.samples) if (samples.length < LOAD_REPORT_SAMPLE_LIMIT) samples.push({sheetId: id, ...sample, reason: "changed"});
+    // One sample per address, row-major; a resource error outranks a changed value at the same address.
+    const found = new Map<string, WorkbookLoadReport["samples"][number]>();
+    for (const sample of compared.samples) found.set(`${sample.row},${sample.col}`, {sheetId: id, ...sample, reason: "changed"});
+    for (const address of ledger?.addresses(id).slice(0, LOAD_REPORT_SAMPLE_LIMIT) ?? []) found.set(`${address.row},${address.col}`, {sheetId: id, ...address, reason: "resourceLimit"});
+    for (const sample of [...found.values()].sort((a, b) => a.row - b.row || a.col - b.col))
+      if (samples.length < LOAD_REPORT_SAMPLE_LIMIT) samples.push(sample);
     changedFilterRows += countChangedFilterRows(saved.calculation.filteredRows[id], state.calculation.filteredRows[id], budget);
   }
   const report = createLoadReport({changedCells, changedFilterRows, changedPivots: countChangedPivots(saved, state, budget, disagreeing),
-    droppedClaimCells: calculated.droppedClaimCells, resourceErrors: 0, samples, semanticsChanged: false, savedSemantics: null});
+    droppedClaimCells: calculated.droppedClaimCells, resourceErrors: ledger?.count() ?? 0, samples,
+    semanticsChanged: savedSemantics !== undefined && savedSemantics !== CALCULATION_SEMANTICS_VERSION, savedSemantics: savedSemantics ?? null});
   const disagreement = describeLoadDisagreement(report);
   if (agreement === "strict" && disagreement) throw new TypeError(disagreement);
   return {status: "prepared" as const, state, report};

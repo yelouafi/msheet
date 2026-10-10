@@ -78,6 +78,9 @@ export function createUnmeteredBudget(): CalculationBudget {
  * evaluator swallowed the original error. Root orchestration only; features
  * receive it as an ordinary CalculationBudget. */
 export interface ComputationScopedBudget extends CalculationBudget {
+  /** Present only when the host loads a document and asks for formulas that exceed a limit to be kept as
+   * resource errors (see FormulaLimitLedger). Live commands never have it, so they keep rejecting. */
+  readonly formulaLimits?: FormulaLimitLedger;
   /** One computation's budget, re-enterable: charges made inside any `run` call
    * accumulate against the same fresh limits. A limit hit inside is rethrown at
    * the end of that `run`, even if the computation swallowed it. */
@@ -85,7 +88,35 @@ export interface ComputationScopedBudget extends CalculationBudget {
   isolate<T>(computation: () => T): T;
 }
 
-export function createComputationScopedBudget(limits: CalculationLimits): ComputationScopedBudget {
+/** The runtime's own record of which cell formulas exceeded a calculation limit during a load: those
+ * cells show #CALC!, but an ordinary #CALC! (an empty FILTER) is never in it. Each evaluation of a
+ * formula settles its entry, so the last evaluation wins; values are never scanned. */
+export interface FormulaLimitLedger {
+  settle(sheetId: string, row: number, col: number, exceeded: boolean): void;
+  /** Distinct addresses currently recorded, row-major per sheet. */
+  addresses(sheetId: string): readonly {readonly row: number; readonly col: number}[];
+  count(): number;
+}
+
+export function createFormulaLimitLedger(): FormulaLimitLedger {
+  const bySheet = new Map<string, Map<string, {row: number; col: number}>>();
+  let count = 0;
+  return Object.freeze({
+    settle(sheetId: string, row: number, col: number, exceeded: boolean) {
+      let cells = bySheet.get(sheetId);
+      const key = `${row},${col}`;
+      if (exceeded) {
+        if (!cells) bySheet.set(sheetId, cells = new Map());
+        if (!cells.has(key)) { cells.set(key, {row, col}); count++; }
+      } else if (cells?.delete(key)) count--;
+    },
+    addresses: (sheetId: string) => [...bySheet.get(sheetId)?.values() ?? []].sort((a, b) => a.row - b.row || a.col - b.col),
+    count: () => count,
+  });
+}
+
+export function createComputationScopedBudget(limits: CalculationLimits, options: {readonly tolerateFormulaLimits?: boolean} = {}): ComputationScopedBudget {
+  const formulaLimits = options.tolerateFormulaLimits ? createFormulaLimitLedger() : undefined;
   const unmetered = createUnmeteredBudget();
   const scopes: CalculationBudget[] = [];
   const active = () => scopes[scopes.length - 1] ?? unmetered;
@@ -109,6 +140,7 @@ export function createComputationScopedBudget(limits: CalculationLimits): Comput
     };
   }
   return Object.freeze({
+    ...(formulaLimits ? {formulaLimits} : {}),
     remaining: (limit: CumulativeCalculationLimit) => active().remaining(limit),
     charge: (limit: CumulativeCalculationLimit, amount: number) => active().charge(limit, amount),
     beginComputation,
@@ -138,4 +170,9 @@ export function isolatedComputationBudget(budget: CalculationBudget): Calculatio
     remaining: (limit: CumulativeCalculationLimit) => run(() => budget.remaining(limit)),
     charge: (limit: CumulativeCalculationLimit, amount: number) => run(() => budget.charge(limit, amount)),
   });
+}
+
+/** The load's resource-error record, when the host asked for tolerance (see ComputationScopedBudget). */
+export function formulaLimitLedger(budget: CalculationBudget): FormulaLimitLedger | undefined {
+  return "formulaLimits" in budget ? (budget as ComputationScopedBudget).formulaLimits : undefined;
 }
