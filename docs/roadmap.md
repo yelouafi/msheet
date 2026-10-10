@@ -48,6 +48,15 @@ Owner decisions, 2026-10-09:
 - An unopenable autosave must not block the app: offer a new workbook while
   keeping (and offering to download) the stored copy.
 
+Owner decisions, 2026-10-10 (spill recalculation; Excel 16.113.3 probed):
+- Live results always equal what a reload recomputes, independent of edit order.
+- Spill collisions follow Excel: a spill already showing keeps its cells and a
+  newcomer shows `#SPILL!`. Between two newcomers the upper-left anchor wins
+  (Excel uses unsaved edit order there; documented divergence). Native saves
+  carry the active spill claims; XLSX import does not read Excel's yet.
+- A circular formula keeps its spill geometry, as in Excel, but every cell of
+  it shows `#CYCLE!` instead of Excel's order-dependent 0/stale values.
+
 ## Everyday spreadsheet foundation
 
 **Done:** command shell and status bar; printing and page setup; native files and
