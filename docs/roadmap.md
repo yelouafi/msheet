@@ -60,6 +60,9 @@ Owner decisions, 2026-10-11 (after the S4 review):
 - Limits outside one cell formula that still reject a load (colour-filter
   format reads, one PivotTable calculation, `maxDependencyEdges`, defined-name
   and GETPIVOTDATA resolution, the settle loop) stay a documented gap until M3.
+- An edit is never refused because its formulas cost too much in total; only
+  each cell formula has a limit. Long recalculations are M3 work (time budget
+  and cancel), not refusals.
 
 Owner decisions, 2026-10-10 (spill recalculation; Excel 16.113.3 probed):
 - Live results always equal what a reload recomputes, independent of edit order.
