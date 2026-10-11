@@ -6,7 +6,7 @@ import {MUTATION_DISABLED, incomplete, runMutation} from "./mutation.mjs";
 import {withGateLock} from "./gate-lock.mjs";
 
 // Usage: node scripts/verify-change.mjs [--base <ref>] [--allow-untested <file>]...
-// Per-change gate: lint:tests (changed) -> test:changed -> untested-source check (changed source
+// Per-change gate: corpus base check -> lint:tests (changed) -> test:changed -> untested-source check (changed source
 // that no test imports fails), then one summary. Mutation testing (--mutation) is disabled by the
 // owner until further notice.
 const args = process.argv.slice(2);
@@ -44,7 +44,7 @@ const summarize = mutation => {
 
 await withGateLock("verify:change", async () => {
   let mutation;
-  let ok = run("lint:tests (changed)", "scripts/lint-tests.mjs") && run("test:changed", "scripts/test-changed.mjs");
+  let ok = run("corpus base check", "scripts/check-corpus-base.mjs") && run("lint:tests (changed)", "scripts/lint-tests.mjs") && run("test:changed", "scripts/test-changed.mjs");
   if (ok) {
     console.log(withMutation ? "\n=== mutation (changed lines)" : "\n=== untested-source check");
     const started = Date.now();

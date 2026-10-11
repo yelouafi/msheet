@@ -1,10 +1,9 @@
-import {CALCULATION_SEMANTICS_VERSION} from "@msheet/workbook-runtime";
 import {corpusJson, semanticCorpusProjection, type CorpusProjection} from "./corpus-projection";
 
 export interface CorpusCandidate {
   readonly name: string;
   readonly native: string;
-  readonly results: CorpusProjection;
+  readonly results: CorpusProjection | Parameters<typeof semanticCorpusProjection>[0];
   readonly previousNative?: string;
   readonly previousResults?: string;
 }
@@ -44,18 +43,21 @@ export function planCorpusRegeneration(candidates: readonly CorpusCandidate[]) {
   let bumped = false, changed = false;
   const writes: {name: string; native?: string; results?: string}[] = [];
   for (const candidate of candidates) {
-    const nextText = corpusJson(candidate.results);
+    // Historical fixtures can still carry presentation metadata on either side.
+    const next = semanticCorpusProjection(candidate.results as Parameters<typeof semanticCorpusProjection>[0]);
+    const nextText = corpusJson(next);
     let writeResults = candidate.previousResults === undefined;
     if (candidate.previousResults !== undefined) {
       const rawPrevious = JSON.parse(candidate.previousResults) as Parameters<typeof semanticCorpusProjection>[0];
       const previous = semanticCorpusProjection(rawPrevious);
-      const differences = changedPaths(previous, candidate.results).filter(path => path !== "calculationSemantics");
-      const forbidden = changedPaths(withAdditions(previous, candidate.results), candidate.results).filter(path => path !== "calculationSemantics");
-      if (previous.calculationSemantics === CALCULATION_SEMANTICS_VERSION && forbidden.length)
-        throw new Error(`Corpus ${candidate.name}: results changed under calculation stamp ${CALCULATION_SEMANTICS_VERSION}: ${forbidden.join(", ")}; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
-      bumped ||= previous.calculationSemantics !== CALCULATION_SEMANTICS_VERSION;
+      const differences = changedPaths(previous, next).filter(path => path !== "calculationSemantics");
+      const forbidden = changedPaths(withAdditions(previous, next), next).filter(path => path !== "calculationSemantics");
+      const stampChanged = previous.calculationSemantics !== next.calculationSemantics;
+      if (!stampChanged && forbidden.length)
+        throw new Error(`Corpus ${candidate.name}: results changed under calculation stamp ${next.calculationSemantics}: ${forbidden.join(", ")}; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
+      bumped ||= stampChanged;
       changed ||= differences.length > 0;
-      writeResults = previous.calculationSemantics !== CALCULATION_SEMANTICS_VERSION || differences.length > 0 || changedPaths(rawPrevious, previous).length > 0;
+      writeResults = stampChanged || differences.length > 0 || changedPaths(rawPrevious, previous).length > 0;
     }
     const native = candidate.previousNative === candidate.native ? undefined : candidate.native;
     // Equal semantic projections preserve bytes unless removing obsolete presentation fields.

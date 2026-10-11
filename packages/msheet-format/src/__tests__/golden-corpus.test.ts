@@ -8,6 +8,13 @@ import {corpusJson, projectCorpus, type CorpusProjection} from "./helpers/corpus
 import {CORPUS_WORKBOOKS} from "./helpers/corpus-workbooks";
 import {planCorpusRegeneration, type CorpusCandidate} from "./helpers/corpus-regeneration";
 
+const projectedCellCounts: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  rich: {"sheet-1": 16, "sheet-2": 4}, "literals-errors": {"sheet-1": 16},
+  "refs-names-tables": {"sheet-1": 10, "sheet-2": 3, "sheet-3": 7}, "spills-cycles": {"sheet-1": 31},
+  "volatile-limits": {"sheet-1": 13}, "filters-cf": {"sheet-1": 25, "sheet-2": 1, "sheet-3": 3},
+  pivots: {"sheet-1": 19, "sheet-2": 12, "sheet-3": 4}, "structural-history": {"sheet-1": 4, "sheet-2": 4},
+};
+
 beforeEach(() => vi.stubEnv("TZ", "UTC"));
 afterEach(() => vi.unstubAllEnvs());
 if (regeneratingCorpus) {
@@ -32,6 +39,20 @@ if (regeneratingCorpus) {
   });
 } else {
   describe.each(CORPUS_WORKBOOKS)("golden corpus $name", workbook => {
+    it("R1 forbids dormant intents by matching every key to a projected address", async () => {
+      const {runtime, intents} = await workbook.create();
+      try {
+        const projection = projectCorpus(runtime.snapshot(), workbook.options, intents);
+        const counts = projectedCellCounts[workbook.name];
+        expect(Object.keys(projection.sheets).sort()).toEqual(Object.keys(counts).sort());
+        expect(Object.keys(intents).sort()).toEqual(Object.keys(counts).sort());
+        for (const [sheetId, count] of Object.entries(counts)) {
+          const addresses = Object.keys(projection.sheets[sheetId].cells).sort();
+          expect(addresses).toHaveLength(count);
+          expect(Object.keys(intents[sheetId]).sort()).toEqual(addresses);
+        }
+      } finally {runtime.dispose();}
+    });
     it("(a) recomputes with the exact zero report and also imports strictly", async () => {
       const bytes = await gzipNativeTestFile(await readCorpusFile(workbook.name, "msheet"));
       // Decode for the report without the adapter's recomputation erasing disagreements.
@@ -75,11 +96,13 @@ if (regeneratingCorpus) {
       const results = JSON.parse(await readCorpusFile(workbook.name, "results")) as CorpusProjection;
       expect(results.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
     });
-    it("(e) reproduces the committed projection through ordinary commands", async () => {
+    it("(e) reproduces the committed projection and native envelope through ordinary commands", async () => {
       const {runtime, intents} = await workbook.create();
       try {
         const results = JSON.parse(await readCorpusFile(workbook.name, "results"));
         expect(projectCorpus(runtime.snapshot(), workbook.options, intents)).toEqual(results);
+        const exported = await new RuntimeMsheetFormatAdapter(workbook.options).export(runtime.snapshot().document());
+        expect(corpusJson(JSON.parse(await readNativeTestFile(exported.bytes)))).toBe(await readCorpusFile(workbook.name, "msheet"));
       } finally {runtime.dispose();}
     });
   });

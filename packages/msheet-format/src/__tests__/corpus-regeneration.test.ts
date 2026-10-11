@@ -15,6 +15,14 @@ it("refuses same-stamp semantic drift with the fixture, address and stamp before
   expect(() => planCorpusRegeneration([candidate, {...candidate, name: "changed", results: changed}])).toThrow(
     `Corpus changed: results changed under calculation stamp ${CALCULATION_SEMANTICS_VERSION}: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
 });
+it("refuses same-stamp semantic drift in historical fixtures", () => {
+  const historical = {...results, calculationSemantics: 1};
+  const changed = {...historical, sheets: {"sheet-1": {...historical.sheets["sheet-1"], cells: {A1: {
+    ...historical.sheets["sheet-1"].cells.A1, value: {kind: "number" as const, value: 3},
+  }}}}};
+  expect(() => planCorpusRegeneration([{...candidate, results: changed, previousResults: corpusJson(historical)}])).toThrow(
+    "Corpus example: results changed under calculation stamp 1: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.");
+});
 it("refuses a stamp-only bump across the complete corpus", () => {
   expect(() => planCorpusRegeneration([{...candidate, previousResults: corpusJson({...results, calculationSemantics: CALCULATION_SEMANTICS_VERSION - 1})}])).toThrow(
     "Calculation stamp bumped with no changed corpus results: add a corpus cell that exhibits this change. No files written.");
@@ -49,6 +57,29 @@ it("permits added addresses and newly filtered rows without changing existing re
     A2: {input: "20", value: {kind: "number" as const, value: 20}, spill: null, intent: "New filtered row."}}, filteredRows: {1: true as const}}}};
   expect(planCorpusRegeneration([{...candidate, results: added}])).toEqual([{name: "example", native: "new native\n", results: corpusJson(added)}]);
 });
+it("R2 throws for a new child without an intent even when the anchor extent is unchanged", async () => {
+  const workbook = CORPUS_WORKBOOKS[3], {runtime, intents} = await workbook.create();
+  try {
+    const snapshot = runtime.snapshot(), document = snapshot.document();
+    const previous = projectCorpus(snapshot, workbook.options, intents);
+    expect(Object.keys(previous.sheets["sheet-1"].cells)).toHaveLength(31);
+    expect(previous.sheets["sheet-1"].cells.G7.spill).toEqual({kind: "anchor", height: 2, width: 1});
+    expect(intents["sheet-1"]).not.toHaveProperty("G9");
+    const child = {input: "", value: {kind: "number" as const, value: 3}, spill: {kind: "child" as const, anchor: {row: 6, col: 6}}};
+    const leaked = {...snapshot,
+      document: () => ({...document, results: {...document.results, cells: {...document.results.cells,
+        "sheet-1": [...document.results.cells["sheet-1"], {row: 8, col: 6, data: {value: child.value, spill: child.spill}}],
+      }}}),
+      cell: (sheetId: string, coord: {row: number; col: number}) => sheetId === "sheet-1" && coord.row === 8 && coord.col === 6
+        ? child : snapshot.cell(sheetId, coord),
+    };
+    expect(leaked.document().results.cells["sheet-1"]).toHaveLength(32);
+    expect(leaked.cell("sheet-1", {row: 6, col: 6})?.spill).toEqual({kind: "anchor", height: 2, width: 1});
+    expect(leaked.cell("sheet-1", {row: 8, col: 6})).toEqual(child);
+    expect(() => planCorpusRegeneration([{...candidate, previousResults: corpusJson(previous),
+      results: projectCorpus(leaked, workbook.options, intents)}])).toThrow("Missing corpus intent: sheet-1!G9");
+  } finally {runtime.dispose();}
+});
 it("refuses removed addresses under the same stamp", () => {
   const removed = {...results, sheets: {"sheet-1": {...results.sheets["sheet-1"], cells: {}}}};
   expect(() => planCorpusRegeneration([{...candidate, results: removed}])).toThrow(
@@ -81,5 +112,9 @@ it("omits Pivot number formats and styles from semantic results and permits pres
     const changed = projectCorpus({...snapshot, document: () => presented}, workbook.options, intents);
     expect(changed).toEqual(original);
     expect(planCorpusRegeneration([{...candidate, results: changed, previousResults: corpusJson(original)}])).toEqual([{name: "example", native: "new native\n"}]);
+    const historical = {...original, pivots: presented.results.pivots};
+    expect(planCorpusRegeneration([{...candidate, results: historical, previousResults: corpusJson(historical)}])).toEqual([
+      {name: "example", native: "new native\n", results: corpusJson(original)},
+    ]);
   } finally {runtime.dispose();}
 });

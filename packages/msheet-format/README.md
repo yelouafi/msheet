@@ -84,7 +84,19 @@ Projection comparisons ignore object-key order, including inside arrays. Pivot
 number formats and styles stay in native envelopes but are excluded from semantic
 projections; removing those metadata fields regenerates the projection shape
 without changing the calculation stamp.
+Added addresses are safe because projection throws `Missing corpus intent` for
+any address without a matching generator intent. Dormant intents are forbidden:
+every intent key must project an address, as the corpus tests assert. An engine
+change therefore cannot silently fill a pre-authorized empty address.
+`verify:change` compares working-tree fixtures with HEAD, then checks every commit
+touching the corpus in `base..HEAD` against its first parent. The range base comes
+from `scripts/changed-files.mjs` (upstream merge-base, otherwise HEAD, or `--base`).
+Every comparison uses the regeneration planner with the fixtures' recorded
+stamps and rejects disappeared fixture pairs. This catches committed hand edits
+even when the upstream base predates the corpus or later commits restore the
+fixtures. New workbooks absent in the comparison's parent remain allowed.
 Repeating regeneration is idempotent. The normal suite checks recompute reports
 (including literal resource-error counts), strict gzip import, exact native
-re-export, public-read projections, current stamps and generator replay. The
+re-export, public-read projections, current stamps and generator replay of both
+the projection and the exact native envelope. The
 rich encoding oracle also retains its independent literal RAND assertion.
