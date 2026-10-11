@@ -1,0 +1,1486 @@
+{
+  "format": "msheet",
+  "version": 3,
+  "document": {
+    "workbook": {
+      "settings": {
+        "locale": "en-US",
+        "functionLanguage": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "thousandsSeparator": "",
+        "currencySymbol": "",
+        "workbookName": null
+      },
+      "defaultGrid": {
+        "rows": 40,
+        "cols": 16
+      },
+      "customColors": [],
+      "sheetOrder": [
+        "sheet-1",
+        "sheet-2",
+        "sheet-3"
+      ],
+      "namedRanges": {},
+      "tables": {
+        "table-1": {
+          "id": "table-1",
+          "name": "PivotSales",
+          "sheetId": "sheet-1",
+          "range": {
+            "start": {
+              "row": 0,
+              "col": 0
+            },
+            "end": {
+              "row": 4,
+              "col": 2
+            }
+          },
+          "hasHeaders": true,
+          "columns": [
+            {
+              "id": "column_1",
+              "name": "Region",
+              "index": 0
+            },
+            {
+              "id": "column_2",
+              "name": "Status",
+              "index": 1
+            },
+            {
+              "id": "column_3",
+              "name": "Amount",
+              "index": 2
+            }
+          ],
+          "style": {
+            "showHeaderRow": true,
+            "showFilterButtons": true,
+            "bandedRows": true,
+            "bandedColumns": false,
+            "firstColumn": false,
+            "lastColumn": false
+          }
+        }
+      },
+      "pivotSources": {
+        "pivot-source-1": {
+          "id": "pivot-source-1",
+          "revision": 2,
+          "refreshPolicy": "onSourceChange",
+          "kind": "table",
+          "tableId": "table-1"
+        },
+        "pivot-source-2": {
+          "id": "pivot-source-2",
+          "revision": 2,
+          "refreshPolicy": "manual",
+          "kind": "table",
+          "tableId": "table-1"
+        }
+      },
+      "pivotTables": {
+        "pivot-1": {
+          "id": "pivot-1",
+          "name": "AutomaticSales",
+          "sourceId": "pivot-source-1",
+          "sheetId": "sheet-2",
+          "anchor": {
+            "row": 0,
+            "col": 0
+          },
+          "definition": {
+            "rowFieldIds": [
+              "column_1"
+            ],
+            "columnFieldIds": [],
+            "filters": [
+              {
+                "id": "keep",
+                "fieldId": "column_2",
+                "kind": "items",
+                "mode": "include",
+                "items": [
+                  "Keep"
+                ]
+              }
+            ],
+            "measures": [
+              {
+                "id": "sum",
+                "sourceFieldId": "column_3",
+                "caption": "Sum",
+                "summarizeBy": "sum"
+              },
+              {
+                "id": "share",
+                "sourceFieldId": "column_3",
+                "caption": "Share",
+                "summarizeBy": "sum",
+                "valueCalculation": {
+                  "kind": "percentOfGrandTotal"
+                }
+              }
+            ],
+            "collapsedRowMemberIds": [],
+            "collapsedColumnMemberIds": [],
+            "grandTotalMode": "rowsAndColumns",
+            "subtotals": [],
+            "reportLayout": "tabular",
+            "repeatItemLabels": true,
+            "dateGroupings": [],
+            "numericGroupings": [],
+            "manualGroupings": [
+              {
+                "fieldId": "column_1",
+                "fieldName": "Areas",
+                "groups": [
+                  {
+                    "id": "ab",
+                    "name": "AB",
+                    "items": [
+                      "A",
+                      "B"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "showItemsWithNoDataFieldIds": [],
+            "sort": [],
+            "style": {
+              "styleId": "none",
+              "showRowHeaders": true,
+              "showColumnHeaders": true,
+              "bandedRows": false,
+              "bandedColumns": false
+            }
+          }
+        },
+        "pivot-2": {
+          "id": "pivot-2",
+          "name": "ManualSales",
+          "sourceId": "pivot-source-2",
+          "sheetId": "sheet-3",
+          "anchor": {
+            "row": 0,
+            "col": 0
+          },
+          "definition": {
+            "rowFieldIds": [],
+            "columnFieldIds": [],
+            "filters": [],
+            "measures": [
+              {
+                "id": "sum",
+                "sourceFieldId": "column_3",
+                "caption": "Sum",
+                "summarizeBy": "sum"
+              }
+            ],
+            "collapsedRowMemberIds": [],
+            "collapsedColumnMemberIds": [],
+            "grandTotalMode": "rowsAndColumns",
+            "subtotals": [],
+            "reportLayout": "tabular",
+            "repeatItemLabels": true,
+            "dateGroupings": [],
+            "numericGroupings": [],
+            "manualGroupings": [],
+            "showItemsWithNoDataFieldIds": [],
+            "sort": [],
+            "style": {
+              "styleId": "none",
+              "showRowHeaders": true,
+              "showColumnHeaders": true,
+              "bandedRows": false,
+              "bandedColumns": false
+            }
+          }
+        }
+      },
+      "sheetObjects": {}
+    },
+    "sheets": {
+      "sheet-1": {
+        "id": "sheet-1",
+        "name": "Sheet1",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [
+            0,
+            0,
+            3,
+            0,
+            4,
+            1,
+            1,
+            0,
+            3,
+            1,
+            4,
+            1,
+            2,
+            0,
+            3,
+            2,
+            4,
+            1,
+            3,
+            0,
+            3,
+            4,
+            0,
+            3
+          ],
+          "residuals": [
+            {
+              "content": {
+                "kind": "literal",
+                "source": {
+                  "kind": "text"
+                }
+              }
+            },
+            {
+              "content": {
+                "kind": "formula"
+              }
+            },
+            {
+              "content": {
+                "kind": "literal",
+                "source": {
+                  "kind": "number",
+                  "fractionDigits": 0,
+                  "isPercent": false
+                }
+              }
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            2,
+            1,
+            0,
+            0,
+            2,
+            1,
+            0,
+            0,
+            2,
+            0,
+            0,
+            2
+          ],
+          "values": [
+            "Region",
+            "Status",
+            "Amount",
+            "=GETPIVOTDATA(\"Sum\",Automatic!$A$1)",
+            "A",
+            "Keep",
+            30,
+            "=GETPIVOTDATA(\"Sum\",Manual!$A$1)",
+            "B",
+            "Keep",
+            30,
+            "=E1*2",
+            "C",
+            "Keep",
+            60,
+            "C",
+            "Drop",
+            100
+          ],
+          "inputs": []
+        }
+      },
+      "sheet-2": {
+        "id": "sheet-2",
+        "name": "Automatic",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [],
+          "residuals": [],
+          "indices": [],
+          "values": [],
+          "inputs": []
+        }
+      },
+      "sheet-3": {
+        "id": "sheet-3",
+        "name": "Manual",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [],
+          "residuals": [],
+          "indices": [],
+          "values": [],
+          "inputs": []
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "time": 1735690020000,
+        "randomSeed": 1073741824,
+        "calculationSemantics": 2
+      },
+      "formulaEvaluations": {
+        "sheet-1": {
+          "runs": [
+            0,
+            4,
+            1,
+            1,
+            4,
+            1,
+            2,
+            4,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735690020000,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0
+          ]
+        },
+        "sheet-2": {
+          "runs": [],
+          "pairs": [],
+          "indices": []
+        },
+        "sheet-3": {
+          "runs": [],
+          "pairs": [],
+          "indices": []
+        }
+      },
+      "cells": {
+        "sheet-1": {
+          "runs": [
+            0,
+            0,
+            3,
+            0,
+            4,
+            1,
+            1,
+            0,
+            3,
+            1,
+            4,
+            1,
+            2,
+            0,
+            3,
+            2,
+            4,
+            1,
+            3,
+            0,
+            3,
+            4,
+            0,
+            3
+          ],
+          "residuals": [
+            {}
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "values": [
+            [],
+            [],
+            [],
+            120,
+            [],
+            [],
+            [],
+            200,
+            [],
+            [],
+            [],
+            240,
+            [],
+            [],
+            [],
+            [],
+            [],
+            []
+          ],
+          "inputs": []
+        },
+        "sheet-2": {
+          "runs": [],
+          "residuals": [],
+          "indices": [],
+          "values": [],
+          "inputs": []
+        },
+        "sheet-3": {
+          "runs": [],
+          "residuals": [],
+          "indices": [],
+          "values": [],
+          "inputs": []
+        }
+      },
+      "pivots": {
+        "pivot-1": {
+          "definition": {
+            "rowFieldIds": [
+              "column_1:manual-group"
+            ],
+            "columnFieldIds": [],
+            "filters": [
+              {
+                "id": "keep",
+                "fieldId": "column_2",
+                "kind": "items",
+                "mode": "include",
+                "items": [
+                  "Keep"
+                ]
+              }
+            ],
+            "measures": [
+              {
+                "id": "sum",
+                "sourceFieldId": "column_3",
+                "caption": "Sum",
+                "summarizeBy": "sum"
+              },
+              {
+                "id": "share",
+                "sourceFieldId": "column_3",
+                "caption": "Share",
+                "summarizeBy": "sum",
+                "valueCalculation": {
+                  "kind": "percentOfGrandTotal"
+                }
+              }
+            ],
+            "collapsedRowMemberIds": [],
+            "collapsedColumnMemberIds": [],
+            "grandTotalMode": "rowsAndColumns",
+            "subtotals": [],
+            "reportLayout": "tabular",
+            "repeatItemLabels": true,
+            "dateGroupings": [],
+            "numericGroupings": [],
+            "manualGroupings": [
+              {
+                "fieldId": "column_1",
+                "fieldName": "Areas",
+                "groups": [
+                  {
+                    "id": "ab",
+                    "name": "AB",
+                    "items": [
+                      "A",
+                      "B"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "showItemsWithNoDataFieldIds": [],
+            "sort": [],
+            "style": {
+              "styleId": "none",
+              "showRowHeaders": true,
+              "showColumnHeaders": true,
+              "bandedRows": false,
+              "bandedColumns": false
+            }
+          },
+          "fields": [
+            {
+              "id": "column_1",
+              "name": "Region",
+              "sourceColumn": 0,
+              "kind": "text"
+            },
+            {
+              "id": "column_2",
+              "name": "Status",
+              "sourceColumn": 1,
+              "kind": "text"
+            },
+            {
+              "id": "column_3",
+              "name": "Amount",
+              "sourceColumn": 2,
+              "kind": "number"
+            },
+            {
+              "id": "column_1:manual-group",
+              "name": "Areas",
+              "sourceColumn": 0,
+              "kind": "text",
+              "manualGrouping": {
+                "sourceFieldId": "column_1",
+                "groups": [
+                  {
+                    "id": "ab",
+                    "name": "AB"
+                  }
+                ]
+              }
+            }
+          ],
+          "result": {
+            "rowTree": [
+              {
+                "id": "pivot-member:21:column_1:manual-group17:manual-group:2:ab",
+                "fieldId": "column_1:manual-group",
+                "memberKey": "manual-group:2:ab",
+                "value": "\u0000pivot-manual-group:ab",
+                "displayValue": "AB",
+                "recordCount": 2,
+                "children": []
+              },
+              {
+                "id": "pivot-member:21:column_1:manual-group10:string:1:C",
+                "fieldId": "column_1:manual-group",
+                "memberKey": "string:1:C",
+                "value": "C",
+                "displayValue": "C",
+                "recordCount": 1,
+                "children": []
+              }
+            ],
+            "columnTree": [],
+            "measures": [
+              {
+                "id": "sum",
+                "sourceFieldId": "column_3",
+                "caption": "Sum",
+                "summarizeBy": "sum"
+              },
+              {
+                "id": "share",
+                "sourceFieldId": "column_3",
+                "caption": "Share",
+                "summarizeBy": "sum",
+                "valueCalculation": {
+                  "kind": "percentOfGrandTotal"
+                },
+                "displayFormat": "0.00%"
+              }
+            ],
+            "cells": [
+              {
+                "value": {
+                  "kind": "number",
+                  "value": 60
+                },
+                "role": "value",
+                "coordinates": {
+                  "row": [
+                    {
+                      "fieldId": "column_1:manual-group",
+                      "memberId": "pivot-member:21:column_1:manual-group17:manual-group:2:ab",
+                      "memberKey": "manual-group:2:ab",
+                      "value": "\u0000pivot-manual-group:ab",
+                      "displayValue": "AB"
+                    }
+                  ],
+                  "column": [],
+                  "measureId": "sum"
+                },
+                "sourceRecordCount": 2,
+                "nonBlankValueCount": 2,
+                "numericValueCount": 2
+              },
+              {
+                "value": {
+                  "kind": "number",
+                  "value": 0.5
+                },
+                "role": "value",
+                "coordinates": {
+                  "row": [
+                    {
+                      "fieldId": "column_1:manual-group",
+                      "memberId": "pivot-member:21:column_1:manual-group17:manual-group:2:ab",
+                      "memberKey": "manual-group:2:ab",
+                      "value": "\u0000pivot-manual-group:ab",
+                      "displayValue": "AB"
+                    }
+                  ],
+                  "column": [],
+                  "measureId": "share"
+                },
+                "sourceRecordCount": 2,
+                "nonBlankValueCount": 2,
+                "numericValueCount": 2
+              },
+              {
+                "value": {
+                  "kind": "number",
+                  "value": 60
+                },
+                "role": "value",
+                "coordinates": {
+                  "row": [
+                    {
+                      "fieldId": "column_1:manual-group",
+                      "memberId": "pivot-member:21:column_1:manual-group10:string:1:C",
+                      "memberKey": "string:1:C",
+                      "value": "C",
+                      "displayValue": "C"
+                    }
+                  ],
+                  "column": [],
+                  "measureId": "sum"
+                },
+                "sourceRecordCount": 1,
+                "nonBlankValueCount": 1,
+                "numericValueCount": 1
+              },
+              {
+                "value": {
+                  "kind": "number",
+                  "value": 0.5
+                },
+                "role": "value",
+                "coordinates": {
+                  "row": [
+                    {
+                      "fieldId": "column_1:manual-group",
+                      "memberId": "pivot-member:21:column_1:manual-group10:string:1:C",
+                      "memberKey": "string:1:C",
+                      "value": "C",
+                      "displayValue": "C"
+                    }
+                  ],
+                  "column": [],
+                  "measureId": "share"
+                },
+                "sourceRecordCount": 1,
+                "nonBlankValueCount": 1,
+                "numericValueCount": 1
+              },
+              {
+                "value": {
+                  "kind": "number",
+                  "value": 120
+                },
+                "role": "grandTotal",
+                "coordinates": {
+                  "row": [],
+                  "column": [],
+                  "measureId": "sum"
+                },
+                "sourceRecordCount": 3,
+                "nonBlankValueCount": 3,
+                "numericValueCount": 3
+              },
+              {
+                "value": {
+                  "kind": "number",
+                  "value": 1
+                },
+                "role": "grandTotal",
+                "coordinates": {
+                  "row": [],
+                  "column": [],
+                  "measureId": "share"
+                },
+                "sourceRecordCount": 3,
+                "nonBlankValueCount": 3,
+                "numericValueCount": 3
+              }
+            ],
+            "groupCells": [],
+            "sourceRecordCount": 4,
+            "includedRecordCount": 3
+          },
+          "sourceMembers": [
+            {
+              "fieldId": "column_1",
+              "value": "A",
+              "count": 1
+            },
+            {
+              "fieldId": "column_1",
+              "value": "B",
+              "count": 1
+            },
+            {
+              "fieldId": "column_1",
+              "value": "C",
+              "count": 2
+            },
+            {
+              "fieldId": "column_2",
+              "value": "Keep",
+              "count": 3
+            },
+            {
+              "fieldId": "column_2",
+              "value": "Drop",
+              "count": 1
+            },
+            {
+              "fieldId": "column_3",
+              "value": {
+                "kind": "number",
+                "value": 30
+              },
+              "count": 2
+            },
+            {
+              "fieldId": "column_3",
+              "value": {
+                "kind": "number",
+                "value": 60
+              },
+              "count": 1
+            },
+            {
+              "fieldId": "column_3",
+              "value": {
+                "kind": "number",
+                "value": 100
+              },
+              "count": 1
+            },
+            {
+              "fieldId": "column_1:manual-group",
+              "value": "\u0000pivot-manual-group:ab",
+              "count": 2
+            },
+            {
+              "fieldId": "column_1:manual-group",
+              "value": "C",
+              "count": 2
+            }
+          ],
+          "layout": {
+            "width": 3,
+            "height": 4,
+            "headerRowCount": 1,
+            "rowHeaderColumnCount": 1,
+            "cells": [
+              {
+                "offset": {
+                  "row": 0,
+                  "col": 0
+                },
+                "value": "Areas",
+                "role": "rowFieldHeader",
+                "fieldId": "column_1:manual-group"
+              },
+              {
+                "offset": {
+                  "row": 0,
+                  "col": 1
+                },
+                "value": "Sum",
+                "role": "measureHeader",
+                "measureId": "sum"
+              },
+              {
+                "offset": {
+                  "row": 0,
+                  "col": 2
+                },
+                "value": "Share",
+                "role": "measureHeader",
+                "measureId": "share"
+              },
+              {
+                "offset": {
+                  "row": 1,
+                  "col": 0
+                },
+                "value": "AB",
+                "role": "rowMember",
+                "fieldId": "column_1:manual-group",
+                "memberId": "pivot-member:21:column_1:manual-group17:manual-group:2:ab"
+              },
+              {
+                "offset": {
+                  "row": 1,
+                  "col": 1
+                },
+                "value": {
+                  "kind": "number",
+                  "value": 60
+                },
+                "role": "value",
+                "measureId": "sum",
+                "coordinates": {
+                  "row": [
+                    {
+                      "fieldId": "column_1:manual-group",
+                      "memberId": "pivot-member:21:column_1:manual-group17:manual-group:2:ab",
+                      "memberKey": "manual-group:2:ab",
+                      "value": "\u0000pivot-manual-group:ab",
+                      "displayValue": "AB"
+                    }
+                  ],
+                  "column": [],
+                  "measureId": "sum"
+                }
+              },
+              {
+                "offset": {
+                  "row": 1,
+                  "col": 2
+                },
+                "value": {
+                  "kind": "number",
+                  "value": 0.5
+                },
+                "role": "value",
+                "displayFormat": "0.00%",
+                "measureId": "share",
+                "coordinates": {
+                  "row": [
+                    {
+                      "fieldId": "column_1:manual-group",
+                      "memberId": "pivot-member:21:column_1:manual-group17:manual-group:2:ab",
+                      "memberKey": "manual-group:2:ab",
+                      "value": "\u0000pivot-manual-group:ab",
+                      "displayValue": "AB"
+                    }
+                  ],
+                  "column": [],
+                  "measureId": "share"
+                }
+              },
+              {
+                "offset": {
+                  "row": 2,
+                  "col": 0
+                },
+                "value": "C",
+                "role": "rowMember",
+                "fieldId": "column_1:manual-group",
+                "memberId": "pivot-member:21:column_1:manual-group10:string:1:C"
+              },
+              {
+                "offset": {
+                  "row": 2,
+                  "col": 1
+                },
+                "value": {
+                  "kind": "number",
+                  "value": 60
+                },
+                "role": "value",
+                "measureId": "sum",
+                "coordinates": {
+                  "row": [
+                    {
+                      "fieldId": "column_1:manual-group",
+                      "memberId": "pivot-member:21:column_1:manual-group10:string:1:C",
+                      "memberKey": "string:1:C",
+                      "value": "C",
+                      "displayValue": "C"
+                    }
+                  ],
+                  "column": [],
+                  "measureId": "sum"
+                }
+              },
+              {
+                "offset": {
+                  "row": 2,
+                  "col": 2
+                },
+                "value": {
+                  "kind": "number",
+                  "value": 0.5
+                },
+                "role": "value",
+                "displayFormat": "0.00%",
+                "measureId": "share",
+                "coordinates": {
+                  "row": [
+                    {
+                      "fieldId": "column_1:manual-group",
+                      "memberId": "pivot-member:21:column_1:manual-group10:string:1:C",
+                      "memberKey": "string:1:C",
+                      "value": "C",
+                      "displayValue": "C"
+                    }
+                  ],
+                  "column": [],
+                  "measureId": "share"
+                }
+              },
+              {
+                "offset": {
+                  "row": 3,
+                  "col": 0
+                },
+                "value": "Grand Total",
+                "role": "grandTotalLabel"
+              },
+              {
+                "offset": {
+                  "row": 3,
+                  "col": 1
+                },
+                "value": {
+                  "kind": "number",
+                  "value": 120
+                },
+                "role": "grandTotal",
+                "measureId": "sum",
+                "coordinates": {
+                  "row": [],
+                  "column": [],
+                  "measureId": "sum"
+                }
+              },
+              {
+                "offset": {
+                  "row": 3,
+                  "col": 2
+                },
+                "value": {
+                  "kind": "number",
+                  "value": 1
+                },
+                "role": "grandTotal",
+                "displayFormat": "0.00%",
+                "measureId": "share",
+                "coordinates": {
+                  "row": [],
+                  "column": [],
+                  "measureId": "share"
+                }
+              }
+            ]
+          },
+          "sourceSnapshot": {
+            "source": {
+              "id": "pivot-source-1",
+              "revision": 2,
+              "refreshPolicy": "onSourceChange",
+              "kind": "table",
+              "tableId": "table-1"
+            },
+            "sheetId": "sheet-1",
+            "fields": [
+              {
+                "id": "column_1",
+                "name": "Region",
+                "sourceColumn": 0,
+                "kind": "text"
+              },
+              {
+                "id": "column_2",
+                "name": "Status",
+                "sourceColumn": 1,
+                "kind": "text"
+              },
+              {
+                "id": "column_3",
+                "name": "Amount",
+                "sourceColumn": 2,
+                "kind": "number"
+              }
+            ],
+            "headerRow": 0,
+            "dataRange": {
+              "start": {
+                "row": 1,
+                "col": 0
+              },
+              "end": {
+                "row": 4,
+                "col": 2
+              }
+            },
+            "records": [
+              {
+                "column_1": "A",
+                "column_2": "Keep",
+                "column_3": {
+                  "kind": "number",
+                  "value": 30
+                }
+              },
+              {
+                "column_1": "B",
+                "column_2": "Keep",
+                "column_3": {
+                  "kind": "number",
+                  "value": 30
+                }
+              },
+              {
+                "column_1": "C",
+                "column_2": "Keep",
+                "column_3": {
+                  "kind": "number",
+                  "value": 60
+                }
+              },
+              {
+                "column_1": "C",
+                "column_2": "Drop",
+                "column_3": {
+                  "kind": "number",
+                  "value": 100
+                }
+              }
+            ],
+            "sourceRows": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "definitionSnapshot": {
+            "rowFieldIds": [
+              "column_1"
+            ],
+            "columnFieldIds": [],
+            "filters": [
+              {
+                "id": "keep",
+                "fieldId": "column_2",
+                "kind": "items",
+                "mode": "include",
+                "items": [
+                  "Keep"
+                ]
+              }
+            ],
+            "measures": [
+              {
+                "id": "sum",
+                "sourceFieldId": "column_3",
+                "caption": "Sum",
+                "summarizeBy": "sum"
+              },
+              {
+                "id": "share",
+                "sourceFieldId": "column_3",
+                "caption": "Share",
+                "summarizeBy": "sum",
+                "valueCalculation": {
+                  "kind": "percentOfGrandTotal"
+                }
+              }
+            ],
+            "collapsedRowMemberIds": [],
+            "collapsedColumnMemberIds": [],
+            "grandTotalMode": "rowsAndColumns",
+            "subtotals": [],
+            "reportLayout": "tabular",
+            "repeatItemLabels": true,
+            "dateGroupings": [],
+            "numericGroupings": [],
+            "manualGroupings": [
+              {
+                "fieldId": "column_1",
+                "fieldName": "Areas",
+                "groups": [
+                  {
+                    "id": "ab",
+                    "name": "AB",
+                    "items": [
+                      "A",
+                      "B"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "showItemsWithNoDataFieldIds": [],
+            "sort": [],
+            "style": {
+              "styleId": "none",
+              "showRowHeaders": true,
+              "showColumnHeaders": true,
+              "bandedRows": false,
+              "bandedColumns": false
+            }
+          },
+          "locale": "en-US",
+          "sourceRevision": 2,
+          "resultRevision": 2
+        },
+        "pivot-2": {
+          "definition": {
+            "rowFieldIds": [],
+            "columnFieldIds": [],
+            "filters": [],
+            "measures": [
+              {
+                "id": "sum",
+                "sourceFieldId": "column_3",
+                "caption": "Sum",
+                "summarizeBy": "sum"
+              }
+            ],
+            "collapsedRowMemberIds": [],
+            "collapsedColumnMemberIds": [],
+            "grandTotalMode": "rowsAndColumns",
+            "subtotals": [],
+            "reportLayout": "tabular",
+            "repeatItemLabels": true,
+            "dateGroupings": [],
+            "numericGroupings": [],
+            "manualGroupings": [],
+            "showItemsWithNoDataFieldIds": [],
+            "sort": [],
+            "style": {
+              "styleId": "none",
+              "showRowHeaders": true,
+              "showColumnHeaders": true,
+              "bandedRows": false,
+              "bandedColumns": false
+            }
+          },
+          "fields": [
+            {
+              "id": "column_1",
+              "name": "Region",
+              "sourceColumn": 0,
+              "kind": "text"
+            },
+            {
+              "id": "column_2",
+              "name": "Status",
+              "sourceColumn": 1,
+              "kind": "text"
+            },
+            {
+              "id": "column_3",
+              "name": "Amount",
+              "sourceColumn": 2,
+              "kind": "number"
+            }
+          ],
+          "result": {
+            "rowTree": [],
+            "columnTree": [],
+            "measures": [
+              {
+                "id": "sum",
+                "sourceFieldId": "column_3",
+                "caption": "Sum",
+                "summarizeBy": "sum"
+              }
+            ],
+            "cells": [
+              {
+                "value": {
+                  "kind": "number",
+                  "value": 200
+                },
+                "role": "grandTotal",
+                "coordinates": {
+                  "row": [],
+                  "column": [],
+                  "measureId": "sum"
+                },
+                "sourceRecordCount": 4,
+                "nonBlankValueCount": 4,
+                "numericValueCount": 4
+              }
+            ],
+            "groupCells": [],
+            "sourceRecordCount": 4,
+            "includedRecordCount": 4
+          },
+          "sourceMembers": [
+            {
+              "fieldId": "column_1",
+              "value": "A",
+              "count": 1
+            },
+            {
+              "fieldId": "column_1",
+              "value": "B",
+              "count": 1
+            },
+            {
+              "fieldId": "column_1",
+              "value": "C",
+              "count": 2
+            },
+            {
+              "fieldId": "column_2",
+              "value": "Keep",
+              "count": 3
+            },
+            {
+              "fieldId": "column_2",
+              "value": "Drop",
+              "count": 1
+            },
+            {
+              "fieldId": "column_3",
+              "value": {
+                "kind": "number",
+                "value": 10
+              },
+              "count": 1
+            },
+            {
+              "fieldId": "column_3",
+              "value": {
+                "kind": "number",
+                "value": 30
+              },
+              "count": 1
+            },
+            {
+              "fieldId": "column_3",
+              "value": {
+                "kind": "number",
+                "value": 60
+              },
+              "count": 1
+            },
+            {
+              "fieldId": "column_3",
+              "value": {
+                "kind": "number",
+                "value": 100
+              },
+              "count": 1
+            }
+          ],
+          "layout": {
+            "width": 2,
+            "height": 2,
+            "headerRowCount": 1,
+            "rowHeaderColumnCount": 1,
+            "cells": [
+              {
+                "offset": {
+                  "row": 0,
+                  "col": 0
+                },
+                "value": null,
+                "role": "blank"
+              },
+              {
+                "offset": {
+                  "row": 0,
+                  "col": 1
+                },
+                "value": "Sum",
+                "role": "measureHeader",
+                "measureId": "sum"
+              },
+              {
+                "offset": {
+                  "row": 1,
+                  "col": 0
+                },
+                "value": "Grand Total",
+                "role": "grandTotalLabel"
+              },
+              {
+                "offset": {
+                  "row": 1,
+                  "col": 1
+                },
+                "value": {
+                  "kind": "number",
+                  "value": 200
+                },
+                "role": "grandTotal",
+                "measureId": "sum",
+                "coordinates": {
+                  "row": [],
+                  "column": [],
+                  "measureId": "sum"
+                }
+              }
+            ]
+          },
+          "sourceSnapshot": {
+            "source": {
+              "id": "pivot-source-2",
+              "revision": 1,
+              "refreshPolicy": "manual",
+              "kind": "table",
+              "tableId": "table-1"
+            },
+            "sheetId": "sheet-1",
+            "fields": [
+              {
+                "id": "column_1",
+                "name": "Region",
+                "sourceColumn": 0,
+                "kind": "text"
+              },
+              {
+                "id": "column_2",
+                "name": "Status",
+                "sourceColumn": 1,
+                "kind": "text"
+              },
+              {
+                "id": "column_3",
+                "name": "Amount",
+                "sourceColumn": 2,
+                "kind": "number"
+              }
+            ],
+            "headerRow": 0,
+            "dataRange": {
+              "start": {
+                "row": 1,
+                "col": 0
+              },
+              "end": {
+                "row": 4,
+                "col": 2
+              }
+            },
+            "records": [
+              {
+                "column_1": "A",
+                "column_2": "Keep",
+                "column_3": {
+                  "kind": "number",
+                  "value": 10
+                }
+              },
+              {
+                "column_1": "B",
+                "column_2": "Keep",
+                "column_3": {
+                  "kind": "number",
+                  "value": 30
+                }
+              },
+              {
+                "column_1": "C",
+                "column_2": "Keep",
+                "column_3": {
+                  "kind": "number",
+                  "value": 60
+                }
+              },
+              {
+                "column_1": "C",
+                "column_2": "Drop",
+                "column_3": {
+                  "kind": "number",
+                  "value": 100
+                }
+              }
+            ],
+            "sourceRows": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "definitionSnapshot": {
+            "rowFieldIds": [],
+            "columnFieldIds": [],
+            "filters": [],
+            "measures": [
+              {
+                "id": "sum",
+                "sourceFieldId": "column_3",
+                "caption": "Sum",
+                "summarizeBy": "sum"
+              }
+            ],
+            "collapsedRowMemberIds": [],
+            "collapsedColumnMemberIds": [],
+            "grandTotalMode": "rowsAndColumns",
+            "subtotals": [],
+            "reportLayout": "tabular",
+            "repeatItemLabels": true,
+            "dateGroupings": [],
+            "numericGroupings": [],
+            "manualGroupings": [],
+            "showItemsWithNoDataFieldIds": [],
+            "sort": [],
+            "style": {
+              "styleId": "none",
+              "showRowHeaders": true,
+              "showColumnHeaders": true,
+              "bandedRows": false,
+              "bandedColumns": false
+            }
+          },
+          "locale": "en-US",
+          "sourceRevision": 1,
+          "resultRevision": 1
+        }
+      },
+      "filteredRows": {
+        "sheet-1": {},
+        "sheet-2": {},
+        "sheet-3": {}
+      }
+    },
+    "errors": []
+  }
+}

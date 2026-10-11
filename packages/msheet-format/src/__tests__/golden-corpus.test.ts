@@ -28,7 +28,7 @@ if (regeneratingCorpus) {
       if (write.native !== undefined) await writeCorpusFile(write.name, "msheet", write.native);
       if (write.results !== undefined) await writeCorpusFile(write.name, "results", write.results);
     }
-    expect(candidates.map(candidate => candidate.name)).toEqual(["rich", "literals-errors", "refs-names-tables", "spills-cycles"]);
+    expect(candidates.map(candidate => candidate.name)).toEqual(["rich", "literals-errors", "refs-names-tables", "spills-cycles", "volatile-limits", "filters-cf", "pivots", "structural-history"]);
   });
 } else {
   describe.each(CORPUS_WORKBOOKS)("golden corpus $name", workbook => {

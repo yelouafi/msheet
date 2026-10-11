@@ -1,0 +1,248 @@
+{
+  "format": "msheet",
+  "version": 3,
+  "document": {
+    "workbook": {
+      "settings": {
+        "locale": "en-US",
+        "functionLanguage": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "thousandsSeparator": "",
+        "currencySymbol": "",
+        "workbookName": null
+      },
+      "defaultGrid": {
+        "rows": 40,
+        "cols": 16
+      },
+      "customColors": [],
+      "sheetOrder": [
+        "sheet-2",
+        "sheet-1"
+      ],
+      "namedRanges": {},
+      "tables": {},
+      "pivotSources": {},
+      "pivotTables": {},
+      "sheetObjects": {}
+    },
+    "sheets": {
+      "sheet-2": {
+        "id": "sheet-2",
+        "name": "Observer",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [
+            0,
+            0,
+            3,
+            1,
+            0,
+            1
+          ],
+          "residuals": [
+            {
+              "content": {
+                "kind": "formula"
+              }
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "values": [
+            "=Ledger!D5",
+            "=#REF!",
+            "=#REF!",
+            "=#REF!"
+          ],
+          "inputs": []
+        }
+      },
+      "sheet-1": {
+        "id": "sheet-1",
+        "name": "Ledger",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [
+            4,
+            3,
+            2,
+            5,
+            3,
+            2
+          ],
+          "residuals": [
+            {
+              "content": {
+                "kind": "literal",
+                "source": {
+                  "kind": "number",
+                  "fractionDigits": 0,
+                  "isPercent": false
+                }
+              }
+            },
+            {
+              "content": {
+                "kind": "formula"
+              }
+            }
+          ],
+          "indices": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "values": [
+            1,
+            "=D5*10",
+            3,
+            "=D6*10"
+          ],
+          "inputs": []
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "time": 1735690560000,
+        "randomSeed": 1073741824,
+        "calculationSemantics": 2
+      },
+      "formulaEvaluations": {
+        "sheet-2": {
+          "runs": [
+            0,
+            0,
+            3,
+            1,
+            0,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735690560000,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "sheet-1": {
+          "runs": [
+            4,
+            4,
+            1,
+            5,
+            4,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735690560000,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            0
+          ]
+        }
+      },
+      "cells": {
+        "sheet-2": {
+          "runs": [
+            0,
+            0,
+            3,
+            1,
+            0,
+            1
+          ],
+          "residuals": [
+            {}
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "values": [
+            1,
+            [
+              0
+            ],
+            [
+              0
+            ],
+            [
+              0
+            ]
+          ],
+          "inputs": []
+        },
+        "sheet-1": {
+          "runs": [
+            4,
+            3,
+            2,
+            5,
+            3,
+            2
+          ],
+          "residuals": [
+            {}
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "values": [
+            [],
+            10,
+            [],
+            30
+          ],
+          "inputs": []
+        }
+      },
+      "pivots": {},
+      "filteredRows": {
+        "sheet-1": {},
+        "sheet-2": {}
+      }
+    },
+    "errors": [
+      {
+        "type": "#REF!"
+      }
+    ]
+  }
+}

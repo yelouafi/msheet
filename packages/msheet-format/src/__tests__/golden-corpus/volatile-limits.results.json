@@ -1,0 +1,190 @@
+{
+  "calculationSemantics": 2,
+  "limits": {
+    "maxArrayCells": 4
+  },
+  "sheets": {
+    "sheet-1": {
+      "name": "Sheet1",
+      "cells": {
+        "A1": {
+          "input": "=RAND()",
+          "value": {
+            "kind": "number",
+            "value": 0.7041992351878434
+          },
+          "spill": null,
+          "time": 1735689960000,
+          "randomSeed": 1879048192,
+          "intent": "RAND is authored with a separate command seed."
+        },
+        "C1": {
+          "input": "=RANDARRAY(2,2)",
+          "value": {
+            "kind": "number",
+            "value": 0.829548574751243
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 2,
+            "width": 2
+          },
+          "time": 1735689960000,
+          "randomSeed": 1879048192,
+          "intent": "RANDARRAY spills four independently seeded values."
+        },
+        "D1": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0.6488635542336851
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 2
+            }
+          },
+          "intent": "RANDARRAY child."
+        },
+        "F1": {
+          "input": "=SEQUENCE(4)",
+          "value": {
+            "kind": "number",
+            "value": 1
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 4,
+            "width": 1
+          },
+          "time": 1735689900000,
+          "randomSeed": 1610612736,
+          "intent": "Four array cells exactly meet explicit maxArrayCells=4."
+        },
+        "H1": {
+          "input": "=SEQUENCE(5)",
+          "value": {
+            "kind": "error",
+            "type": "#CALC!"
+          },
+          "spill": null,
+          "time": 1735689960000,
+          "randomSeed": 1879048192,
+          "intent": "Five array cells exceed maxArrayCells=4 by one and record CALC."
+        },
+        "A2": {
+          "input": "=RANDBETWEEN(10,20)",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "time": 1735689960000,
+          "randomSeed": 1879048192,
+          "intent": "RANDBETWEEN is authored with a separate command seed."
+        },
+        "C2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0.253155910409987
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 2
+            }
+          },
+          "intent": "RANDARRAY child."
+        },
+        "D2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0.08474534936249256
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 2
+            }
+          },
+          "intent": "RANDARRAY child."
+        },
+        "F2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 5
+            }
+          },
+          "intent": "At-limit sequence child."
+        },
+        "F3": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 3
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 5
+            }
+          },
+          "intent": "At-limit sequence child."
+        },
+        "A4": {
+          "input": "=NOW()",
+          "value": {
+            "kind": "number",
+            "value": 45658.004166666666
+          },
+          "spill": null,
+          "time": 1735689960000,
+          "randomSeed": 1879048192,
+          "intent": "NOW is authored with a separate command clock."
+        },
+        "F4": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 4
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 5
+            }
+          },
+          "intent": "At-limit sequence child."
+        },
+        "A5": {
+          "input": "=TODAY()",
+          "value": {
+            "kind": "number",
+            "value": 45658
+          },
+          "spill": null,
+          "time": 1735689960000,
+          "randomSeed": 1879048192,
+          "intent": "TODAY truncates the latest recalculation clock to a date."
+        }
+      },
+      "filteredRows": {}
+    }
+  },
+  "pivots": {}
+}

@@ -1,6 +1,6 @@
 import {vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-import {createWorkbookRuntime, type WorkbookCommand, type WorkbookLoadOptions, type WorkbookRuntime} from "@msheet/workbook-runtime";
+import {createWorkbookRuntime, type WorkbookCommand, type WorkbookLoadOptions, type WorkbookRuntime, type WorkbookHistoryChange} from "@msheet/workbook-runtime";
 import {createRichEncodingWorkbook, RICH_ENCODING_OPTIONS} from "./rich-encoding-workbook";
 import {type CorpusIntents} from "./corpus-projection";
 
@@ -14,18 +14,20 @@ function coordinate(address: string) {
   for (const letter of match[1]) col = col * 26 + letter.charCodeAt(0) - 64;
   return {row: Number(match[2]) - 1, col: col - 1};
 }
-async function build(run: (commit: (command: WorkbookCommand) => Promise<void>, write: (sheetId: string, entries: readonly Entry[]) => Promise<void>, intents: Record<string, Record<string, string>>) => Promise<void>) {
+async function build(run: (commit: (command: WorkbookCommand) => Promise<void>, write: (sheetId: string, entries: readonly Entry[]) => Promise<void>, intents: Record<string, Record<string, string>>, undoRedoLast: () => Promise<void>) => Promise<void>, buildOptions: WorkbookLoadOptions = options, varyRandom = false) {
   vi.useFakeTimers({toFake: ["Date"]});
   const random = vi.spyOn(Math, "random");
-  const runtime = createWorkbookRuntime({rows: 40, cols: 16, settings, ...options}, error => {throw error;});
+  const runtime = createWorkbookRuntime({rows: 40, cols: 16, settings, ...buildOptions}, error => {throw error;});
   const intents: Record<string, Record<string, string>> = {};
   let commandIndex = 0;
+  let lastHistory: WorkbookHistoryChange | undefined;
   const commit = async (command: WorkbookCommand) => {
     // Every command captures explicit inputs, even commands without volatile formulas.
     vi.setSystemTime(1735689600000 + commandIndex++ * 60000);
-    random.mockReturnValue(0.25);
+    random.mockReturnValue(varyRandom ? commandIndex / 16 : 0.25);
     const outcome = await runtime.execute(command);
     if (outcome.status !== "committed") throw new Error(`Corpus command ${command.kind}: ${JSON.stringify(outcome)}`);
+    lastHistory = outcome.commit.history;
   };
   const write = async (sheetId: string, entries: readonly Entry[]) => {
     const sheetIntents = intents[sheetId] ??= {};
@@ -34,7 +36,14 @@ async function build(run: (commit: (command: WorkbookCommand) => Promise<void>, 
       return {...coordinate(address), input};
     })});
   };
-  try {await run(commit, write, intents); return {runtime, intents};}
+  const undoRedoLast = async () => {
+    if (!lastHistory) throw new Error("Missing corpus history");
+    for (const direction of ["undo", "redo"] as const) {
+      const outcome = await runtime.restore(lastHistory, direction);
+      if (outcome.status !== "committed") throw new Error(`Corpus ${direction}: ${JSON.stringify(outcome)}`);
+    }
+  };
+  try {await run(commit, write, intents, undoRedoLast); return {runtime, intents};}
   catch (error) {runtime.dispose(); throw error;}
   finally {random.mockRestore(); vi.useRealTimers();}
 }
@@ -127,6 +136,129 @@ async function spillsCycles() {
   });
 }
 
+const volatileOptions = {...options, calculationLimits: {maxArrayCells: 4}};
+// Volatile formulas refresh on each later command; their saved evaluation inputs
+// therefore share the final command clock and seed despite separate authoring.
+async function volatileLimits() {
+  return build(async (_commit, write, intents) => {
+    for (const entry of [
+      ["A1", "=RAND()", "RAND is authored with a separate command seed."],
+      ["A2", "=RANDBETWEEN(10,20)", "RANDBETWEEN is authored with a separate command seed."],
+      ["C1", "=RANDARRAY(2,2)", "RANDARRAY spills four independently seeded values."],
+      ["A4", "=NOW()", "NOW is authored with a separate command clock."],
+      ["A5", "=TODAY()", "TODAY truncates the latest recalculation clock to a date."],
+      ["F1", "=SEQUENCE(4)", "Four array cells exactly meet explicit maxArrayCells=4."],
+      ["H1", "=SEQUENCE(5)", "Five array cells exceed maxArrayCells=4 by one and record CALC."],
+    ] as const) await write("sheet-1", [entry]);
+    Object.assign(intents["sheet-1"], {D1: "RANDARRAY child.", C2: "RANDARRAY child.", D2: "RANDARRAY child.",
+      F2: "At-limit sequence child.", F3: "At-limit sequence child.", F4: "At-limit sequence child."});
+  }, volatileOptions, true);
+}
+async function filtersCf() {
+  return build(async (commit, write) => {
+    await commit({kind: "sheet.create", name: "Threshold"});
+    await commit({kind: "sheet.create", name: "Settled"});
+    await write("sheet-2", [["A1", "4", "Cross-sheet conditional colour threshold."]]);
+    await write("sheet-1", [
+      ["A1", "Status", "Value-filter header."], ["B1", "Amount", "Custom-filter measure header."], ["C1", "Score", "Conditional-colour filter header."],
+      ["A2", "Keep", "Passes value filter; rejected by colour."], ["B2", "10", "Colour-excluded amount."], ["C2", "1", "Below cross-sheet colour threshold."],
+      ["A3", "Drop", "Rejected by value filter."], ["B3", "20", "Value-excluded amount."], ["C3", "5", "Would pass colour filter."],
+      ["A4", "Keep", "First visible table row."], ["B4", "30", "Visible amount at custom upper bound."], ["C4", "5", "Above cross-sheet threshold."],
+      ["A5", "Keep", "Passes value and colour, fails custom filter."], ["B5", "40", "Amount above custom upper bound."], ["C5", "5", "Custom-excluded row has conditional colour."],
+      ["A6", "Keep", "Second visible table row."], ["B6", "25", "Second visible amount."], ["C6", "6", "Above cross-sheet threshold."],
+      ["E1", "=SUBTOTAL(9,B2:B6)", "SUBTOTAL excludes rows hidden by table filters."],
+      ["E2", "=AGGREGATE(9,5,B2:B6)", "AGGREGATE excludes the same filtered rows."],
+    ]);
+    await commit({kind: "table.create", sheetId: "sheet-1", name: "FilteredSales", start: {row: 0, col: 0}, end: {row: 5, col: 2}});
+    await commit({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {
+      ranges: [{start: {row: 1, col: 2}, end: {row: 5, col: 2}}],
+      condition: {type: "formula", formula: "=C2>Threshold!$A$1"}, format: {bgColor: "#0000ff"},
+    }});
+    await write("sheet-3", [["A1", "Settled total", "Second filter header."],
+      ["A2", "=Sheet1!E1+Sheet1!E2", "Filtered aggregates feed the second filter through the settle loop."],
+      ["A3", "=A2+50", "Second-filter survivor after the first filter settles."]]);
+    await commit({kind: "filter.set", target: {kind: "range", sheetId: "sheet-3"},
+      range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true,
+      criteria: {0: {type: "greaterThan", value: 120}}});
+    await commit({kind: "filter.set", target: {kind: "table", sheetId: "sheet-1", tableId: "table-1"}, criteria: {
+      0: {type: "oneOf", values: ["Keep"]},
+      1: {type: "compound", operator: "and", criteria: [{type: "greaterThanOrEqual", value: 20}, {type: "lessThanOrEqual", value: 30}]},
+      2: {type: "color", target: "bgColor", color: "#0000ff"},
+    }});
+  });
+}
+async function pivots() {
+  return build(async (commit, write, intents) => {
+    await commit({kind: "sheet.create", name: "Automatic"});
+    await commit({kind: "sheet.create", name: "Manual"});
+    await write("sheet-1", [["A1", "Region", "Grouping field."], ["B1", "Status", "Pivot report-filter field."], ["C1", "Amount", "Pivot measure."],
+      ["A2", "A", "First grouped region."], ["B2", "Keep", "Included record."], ["C2", "10", "Edited after manual capture."],
+      ["A3", "B", "Second grouped region."], ["B3", "Keep", "Included grouped record."], ["C3", "30", "Second amount."],
+      ["A4", "C", "Ungrouped region."], ["B4", "Keep", "Included ungrouped record."], ["C4", "60", "Ungrouped amount."],
+      ["A5", "C", "Filtered region record."], ["B5", "Drop", "Excluded from automatic Pivot."], ["C5", "100", "Excluded automatic amount; retained in manual total."]]);
+    await commit({kind: "table.create", sheetId: "sheet-1", name: "PivotSales", start: {row: 0, col: 0}, end: {row: 4, col: 2}});
+    await commit({kind: "pivot.create", name: "AutomaticSales", sheetId: "sheet-2", anchor: {row: 0, col: 0},
+      source: {kind: "table", tableId: "table-1", refreshPolicy: "onSourceChange"}, definition: {
+        rowFieldIds: ["column_1"], columnFieldIds: [],
+        manualGroupings: [{fieldId: "column_1", fieldName: "Areas", groups: [{id: "ab", name: "AB", items: ["A", "B"]}]}],
+        filters: [{id: "keep", kind: "items", fieldId: "column_2", mode: "include", items: ["Keep"]}],
+        measures: [{id: "sum", sourceFieldId: "column_3", caption: "Sum", summarizeBy: "sum"},
+          {id: "share", sourceFieldId: "column_3", caption: "Share", summarizeBy: "sum", valueCalculation: {kind: "percentOfGrandTotal"}}],
+      }});
+    await commit({kind: "pivot.create", name: "ManualSales", sheetId: "sheet-3", anchor: {row: 0, col: 0},
+      source: {kind: "table", tableId: "table-1", refreshPolicy: "manual"}, definition: {
+        rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "column_3", caption: "Sum", summarizeBy: "sum"}],
+      }});
+    await write("sheet-1", [["E1", '=GETPIVOTDATA("Sum",Automatic!$A$1)', "Automatic GETPIVOTDATA follows source edits."],
+      ["E2", '=GETPIVOTDATA("Sum",Manual!$A$1)', "Manual GETPIVOTDATA keeps pre-edit capture."],
+      ["E3", "=E1*2", "Automatic Pivot feeds a dependent formula."]]);
+    await write("sheet-1", [["C2", "30", "Source edit refreshes automatic Pivot but preserves manual snapshot."]]);
+    intents["sheet-2"] = {A1: "Automatic grouping caption.", B1: "Automatic sum caption.", C1: "Percent-of-total caption.",
+      A2: "Combined A/B group.", B2: "Refreshed group sum.", C2: "Combined group share of filtered grand total.",
+      A3: "Ungrouped C member.", B3: "Ungrouped sum excludes Drop.", C3: "Ungrouped share of filtered grand total.",
+      A4: "Automatic grand total caption.", B4: "Automatic filtered grand total.", C4: "Automatic total share."};
+    intents["sheet-3"] = {A1: "Manual empty corner.", B1: "Manual sum caption.", A2: "Manual grand total caption.", B2: "Manual stale total retains pre-edit values."};
+  });
+}
+async function structuralHistory() {
+  return build(async (commit, write, intents, undoRedoLast) => {
+    await commit({kind: "sheet.create", name: "Observer"});
+    await commit({kind: "sheet.create", name: "Retired"});
+    await write("sheet-1", [["A1", "3", "Initial sort record."], ["A2", "1", "Initial smallest sort record."], ["A3", "2", "Initial middle sort record."],
+      ["B1", "=A1*10", "Formula seed for fill, move and sort."], ["C1", "99", "Target for later column deletion."]]);
+    await write("sheet-3", [["A1", "9", "Deleted-sheet reference target."]]);
+    await write("sheet-2", [["A1", "=Sheet1!A1", "Reference follows axis splices, range move and sheet rename."],
+      ["A2", "=Sheet1!A2", "Row deletion eventually invalidates this moved reference."],
+      ["B1", "=Sheet1!C1", "Column deletion eventually invalidates this moved reference."],
+      ["C1", "=Retired!A1", "Sheet deletion invalidates this reference."]]);
+    await commit({kind: "range.fill", sheetId: "sheet-1", range: {start: {row: 0, col: 1}, end: {row: 2, col: 1}}, options: {kind: "copy", direction: "down"}});
+    await undoRedoLast();
+    for (const axis of ["row", "column"] as const) {
+      await commit({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis, operation: "insert", index: 0, count: 1});
+      await undoRedoLast();
+      await commit({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis, operation: "delete", index: 0, count: 1});
+    }
+    await commit({kind: "range.move", sourceSheetId: "sheet-1", sourceRange: {start: {row: 0, col: 0}, end: {row: 2, col: 2}}, targetSheetId: "sheet-1", targetStart: {row: 4, col: 3}});
+    await undoRedoLast();
+    await commit({kind: "range.sort", sheetId: "sheet-1", range: {start: {row: 4, col: 3}, end: {row: 6, col: 5}}, hasHeaders: false, keys: [{kind: "value", col: 3, order: "asc"}]});
+    await undoRedoLast();
+    await commit({kind: "sheet.rename", sheetId: "sheet-1", name: "Ledger"});
+    await undoRedoLast();
+    await commit({kind: "sheet.moveBefore", sheetId: "sheet-2", beforeSheetId: "sheet-1"});
+    await undoRedoLast();
+    await commit({kind: "sheet.delete", sheetId: "sheet-3"});
+    await undoRedoLast();
+    await commit({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "row", operation: "delete", index: 5, count: 1});
+    await undoRedoLast();
+    await commit({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "delete", index: 5, count: 1});
+    await undoRedoLast();
+    // Structural REF errors have no message in this engine; rewritten numeric references also guard the result.
+    intents["sheet-1"] = {D5: "Smallest sorted value survives row and column deletion.", D6: "Largest sorted value shifts up after row deletion.",
+      E5: "Filled formula follows the smallest sorted record through range move.", E6: "Filled formula follows the largest sorted record after row deletion."};
+    delete intents["sheet-3"];
+  });
+}
+
 export const RICH_CORPUS_INTENTS: CorpusIntents = {
   "sheet-1": {A1: "Decimal spelling, bold and number format.", C1: "Canonicalized 007, hyperlink and note.", A2: "Percent literal.", B2: "Boolean literal.", C2: "Apostrophe text literal.",
     E1: "Four-cell SEQUENCE exactly at the array limit.", F1: "Sequence child.", E2: "Sequence child.", F2: "Sequence child.",
@@ -148,5 +280,9 @@ export const CORPUS_WORKBOOKS: readonly CorpusWorkbook[] = [
   {name: "literals-errors", options, resourceErrors: 0, resourceSamples: [], create: literalsErrors},
   {name: "refs-names-tables", options, resourceErrors: 0, resourceSamples: [], create: refsNamesTables},
   {name: "spills-cycles", options, resourceErrors: 0, resourceSamples: [], create: spillsCycles},
+  {name: "volatile-limits", options: volatileOptions, resourceErrors: 1, resourceSamples: [{sheetId: "sheet-1", row: 0, col: 7, reason: "resourceLimit"}], create: volatileLimits},
+  {name: "filters-cf", options, resourceErrors: 0, resourceSamples: [], create: filtersCf},
+  {name: "pivots", options, resourceErrors: 0, resourceSamples: [], create: pivots},
+  {name: "structural-history", options, resourceErrors: 0, resourceSamples: [], create: structuralHistory},
 ];
 export {coordinate as corpusCoordinate};
