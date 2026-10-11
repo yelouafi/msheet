@@ -1,6 +1,104 @@
 import { CellStoreBuilder } from "../internal/cell-store-builder";
-import { storedCells, type CellStore } from "../internal/cell-store";
+import { storedCells, type CellEditor, type CellStore } from "../internal/cell-store";
 import type { CalculationBudget } from "../model/calculation-limits";
+import type { CalculatedCell } from "../model/workbook";
+
+export interface Location { sheetId: string; row: number; col: number }
+export const locationKey = (location: Location) => JSON.stringify([location.sheetId, location.row, location.col]);
+export const locationOfKey = (key: string): Location => { const [sheetId, row, col] = JSON.parse(key) as [string, number, number]; return { sheetId, row, col }; };
+
+/** A spill rectangle: its upper-left anchor and extent. */
+export interface SpillRect { readonly row: number; readonly col: number; readonly height: number; readonly width: number }
+
+/** The array limit for a spill of this extent (a quotient, so a huge extent never overflows). */
+export const spillWithinArrayLimit = (height: number, width: number, maxArrayCells: number): boolean => height <= maxArrayCells / width;
+
+/** A saved claim must also fit the worksheet grid from its anchor. */
+export const spillFitsGrid = (rect: SpillRect, gridRows: number, gridCols: number): boolean =>
+  rect.height <= gridRows - rect.row && rect.width <= gridCols - rect.col;
+
+/** The single definition of a valid claim shape, used on load (planSavedSpillClaims) and by the placement
+ * limit: it fits the grid and the array limit. Overlap between claims is decided over the whole set
+ * with `spillRectsOverlap`. */
+export const isValidSpillClaim = (rect: SpillRect, gridRows: number, gridCols: number, maxArrayCells: number): boolean =>
+  spillFitsGrid(rect, gridRows, gridCols) && spillWithinArrayLimit(rect.height, rect.width, maxArrayCells);
+
+/** Do two rectangles of one worksheet share a cell? Decided between rectangles, never by walking their cells. */
+export const spillRectsOverlap = (a: SpillRect, b: SpillRect): boolean =>
+  a.row < b.row + b.height && b.row < a.row + a.height && a.col < b.col + b.width && b.col < a.col + a.width;
+
+/** Maps every non-anchor cell of the given spills to its anchor. */
+export function spillCells(anchors: Readonly<Record<string, CellStore<{ readonly height: number; readonly width: number }>>>): Map<string, Location> {
+  const owners = new Map<string, Location>();
+  for (const [sheetId, store] of Object.entries(anchors)) for (const [row, col, spill] of storedCells(store)) {
+    for (let r = 0; r < spill.height; r++) for (let c = 0; c < spill.width; c++) {
+      if (r || c) owners.set(locationKey({ sheetId, row: row + r, col: col + c }), { sheetId, row, col });
+    }
+  }
+  return owners;
+}
+
+/** Who holds a cell when two spills want it (owner decision Q1; Excel 16.113.3, probed 2026-10-10).
+ * `heldAliases` maps the cells shown by the version being replaced to their anchors (read on each call, as
+ * the caller replaces it when a restart adopts the placed spills); `releasedClaims` holds the anchors a
+ * placement rewrote with a different formula, which hold nothing. */
+export function createSpillClaims(heldAliases: () => ReadonlyMap<string, Location>, releasedClaims: ReadonlySet<string>) {
+  const claimHolder = (cell: string): string | undefined => {
+    const anchor = heldAliases().get(cell);
+    if (!anchor) return undefined;
+    const key = locationKey(anchor);
+    return releasedClaims.has(key) ? undefined : key;
+  };
+  /** The spill that keeps the cells `overlap` of two rival spills: the one that held any of them
+   * (when both did, or neither, the upper-left anchor, a documented divergence from Excel's unsaved order). */
+  function claimWinner(a: string, b: string, overlap: readonly string[]): string {
+    const aHeld = overlap.some(cell => claimHolder(cell) === a), bHeld = overlap.some(cell => claimHolder(cell) === b);
+    if (aHeld !== bHeld) return aHeld ? a : b;
+    const first = locationOfKey(a), second = locationOfKey(b);
+    return first.row < second.row || first.row === second.row && first.col < second.col ? a : b;
+  }
+  return { claimHolder, claimWinner };
+}
+
+/** The other spills on the cells of the spill `height` x `width` at `anchor` (its own anchor excluded): the
+ * ones already placed in this pass, and (a hint, verified at the end of the pass) the ones the previous pass
+ * placed that this pass has not reached yet. Each maps a rival anchor to the cells contested with it;
+ * `contested` lists the keys (self and rivals) that took part in a collision. */
+export function scanSpillRivals(anchor: Location, height: number, width: number, placedAliases: ReadonlyMap<string, Location>,
+  hintAliases: ReadonlyMap<string, Location>): { placedRivals: Map<string, string[]>; hintedRivals: Map<string, string[]>; contested: string[] } {
+  const placedRivals = new Map<string, string[]>(), hintedRivals = new Map<string, string[]>(), contested: string[] = [];
+  const self = locationKey(anchor);
+  for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
+    if (!row && !col) continue;
+    const cell = locationKey({ ...anchor, row: anchor.row + row, col: anchor.col + col });
+    const placed = placedAliases.get(cell);
+    const rival = placed ?? hintAliases.get(cell);
+    if (!rival) continue;
+    const rivalKey = locationKey(rival);
+    if (rivalKey === self) continue;
+    const rivals = placed ? placedRivals : hintedRivals;
+    const cells = rivals.get(rivalKey);
+    if (cells) cells.push(cell); else rivals.set(rivalKey, [cell]);
+    contested.push(self, rivalKey);
+  }
+  return { placedRivals, hintedRivals, contested };
+}
+
+/** Collapses the spill anchored at `at`: deletes its member cells and their aliases and returns its extent,
+ * leaving the anchor for the caller to rewrite. Returns undefined when `at` holds no spill anchor. It is
+ * the one entry point both for a placed spill that is evicted and for one that collapses to a resource error. */
+export function collapseSpillMembers(editor: CellEditor<CalculatedCell>, projectedAliases: Map<string, Location>, at: Location):
+  { height: number; width: number } | undefined {
+  const cell = editor.read(at.row, at.col);
+  if (!cell.present || cell.value.spill?.kind !== "anchor") return undefined;
+  const { height, width } = cell.value.spill;
+  for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
+    if (!row && !col) continue;
+    editor.delete(at.row + row, at.col + col);
+    projectedAliases.delete(locationKey({ ...at, row: at.row + row, col: at.col + col }));
+  }
+  return { height, width };
+}
 
 type SpillExtent = { readonly height: number; readonly width: number };
 

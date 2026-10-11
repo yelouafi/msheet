@@ -1,4 +1,5 @@
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import {isValidSpillClaim, spillRectsOverlap} from "./features/spill-claims";
 import { ownData, type Immutable } from "./internal/owned-data";
 import {CellStoreBuilder} from "./internal/cell-store-builder";
 import { readStoredCell, storedCells, type CellChange, type CellStore } from "./internal/cell-store";
@@ -53,7 +54,7 @@ export function* planDocumentFormulaCalculation(candidate: Immutable<WorkbookSta
 type SpillClaims = Record<string, CellStore<{readonly height: number; readonly width: number}>>;
 
 /** The spills a candidate's saved results show are the claims that the
- * recalculation ranks colliding spills by (see claimHolder in calculation.ts);
+ * recalculation ranks colliding spills by (see claimWinner in spill-claims.ts);
  * everything else of the saved results is only compared afterwards. A claim
  * must sit on an authored formula. Saved results are untrusted, so a claim that
  * leaves its worksheet, exceeds the array limit or overlaps another claim is
@@ -74,8 +75,7 @@ export function* planSavedSpillClaims(candidate: Immutable<WorkbookState>, limit
       if (!authored.present || authored.value.content.kind !== "formula") continue;
       const claim = {sheetId: id, row, col, height: saved.spill.height, width: saved.spill.width};
       claimed.push(claim);
-      if (claim.height > sheet.gridRows - row || claim.width > sheet.gridCols - col
-        || claim.height > limits.maxArrayCells / claim.width) dropped.add(claim);
+      if (!isValidSpillClaim(claim, sheet.gridRows, sheet.gridCols, limits.maxArrayCells)) dropped.add(claim);
     }
   }
   // Overlap is decided between rectangles, never by walking their cells: a saved claim can be as large as
@@ -94,7 +94,7 @@ export function* planSavedSpillClaims(candidate: Immutable<WorkbookState>, limit
       for (const other of open) {
         budget.charge("maxDependencyEdges", 1);
         if (++work % 128 === 0) yield;
-        if (other.col < claim.col + claim.width && claim.col < other.col + other.width) { dropped.add(claim); dropped.add(other); }
+        if (spillRectsOverlap(other, claim)) { dropped.add(claim); dropped.add(other); }
       }
       open.push(claim);
     }

@@ -36,6 +36,7 @@ import { restoreValue, storeValue } from "../model/value";
 import { storeFormulaScalarValue } from "../model/formula-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import type { GeneratedCell, GeneratedSheet } from "../model/generated-sheet";
+import { collapseSpillMembers, createSpillClaims, locationKey, locationOfKey, scanSpillRivals, spillCells, spillWithinArrayLimit, type Location } from "./spill-claims";
 
 export interface CalculationSheet {
   readonly rowGroups?: readonly Immutable<WorksheetOutlineGroup>[];
@@ -48,9 +49,6 @@ export interface CalculationSheet {
 /** First pass whose cycle diagnoses are frozen (see the tie-break in planCalculation). */
 const FREEZE_CYCLES_FROM_PASS = 2;
 
-interface Location { sheetId: string; row: number; col: number }
-const locationKey = (location: Location) => JSON.stringify([location.sheetId, location.row, location.col]);
-const locationOfKey = (key: string): Location => { const [sheetId, row, col] = JSON.parse(key) as [string, number, number]; return { sheetId, row, col }; };
 
 /** Derive dirty formula projections from committed read dependencies. The
  * persistent reverse index is updated with trace deltas; all work remains discardable. */
@@ -70,7 +68,7 @@ export function* planCalculation(input: {
   readonly previousCells: Readonly<Record<string, CellStore<CalculatedCell>>>;
   readonly previousVolatileFormulas: Readonly<Record<string, CellStore<true>>>;
   readonly previousSpillAnchors: Readonly<Record<string, CellStore<{ readonly height: number; readonly width: number }>>>;
-  /** The spills that hold their cells in the version being replaced (see claimHolder). They default to
+  /** The spills that hold their cells in the version being replaced (see claimWinner in spill-claims.ts). They default to
    * the previous version's spills; a command that moves anchors supplies them at their new places. */
   readonly claims?: Readonly<Record<string, CellStore<{ readonly height: number; readonly width: number }>>>;
   /** What a placement command (paste, fill, move target) wrote: an anchor whose formula it changed is a
@@ -192,15 +190,6 @@ export function* planCalculation(input: {
   const nameFormulas = createNameFormulaReader(input.budget, input.registry);
   const resolvePivotData = createPivotDataResolver(input.pivots ?? {}, input.pivotResults ?? {}, input.budget, input.settings.locale, readEnvironmentNumeric(input.registry));
   const sheetIdsByName = new Map(Object.entries(input.sheets).map(([id, sheet]) => [sheet.name.toUpperCase(), id]));
-  const spillCells = (anchors: NonNullable<typeof input.claims>) => {
-    const owners = new Map<string, Location>();
-    for (const [sheetId, store] of Object.entries(anchors)) for (const [row, col, spill] of storedCells(store)) {
-      for (let r = 0; r < spill.height; r++) for (let c = 0; c < spill.width; c++) {
-        if (r || c) owners.set(locationKey({ sheetId, row: row + r, col: col + c }), { sheetId, row, col });
-      }
-    }
-    return owners;
-  };
   const previousAliases = spillCells(input.previousSpillAnchors);
   let claimAliases = input.claims ? spillCells(input.claims) : previousAliases;
   // Who holds a cell when two spills want it (owner decision Q1; Excel 16.113.3, probed 2026-10-10).
@@ -215,20 +204,7 @@ export function* planCalculation(input: {
   // alone, never of evaluation order.
   // A spill that loses is blocked: it shows #SPILL! (not #CYCLE!) even when its formula is circular, because
   // only a spill that is placed has the shape of a circular one and nothing is placed here.
-  const claimHolder = (cell: string): string | undefined => {
-    const anchor = claimAliases.get(cell);
-    if (!anchor) return undefined;
-    const key = locationKey(anchor);
-    return releasedClaims.has(key) ? undefined : key;
-  };
-  /** The spill that keeps the cells `overlap` of two rival spills: the one that held any of them
-   * (when both did, or neither, the upper-left anchor, a documented divergence from Excel's unsaved order). */
-  function claimWinner(a: string, b: string, overlap: readonly string[]): string {
-    const aHeld = overlap.some(cell => claimHolder(cell) === a), bHeld = overlap.some(cell => claimHolder(cell) === b);
-    if (aHeld !== bHeld) return aHeld ? a : b;
-    const first = locationOfKey(a), second = locationOfKey(b);
-    return first.row < second.row || first.row === second.row && first.col < second.col ? a : b;
-  }
+  const { claimWinner } = createSpillClaims(() => claimAliases, releasedClaims);
   if (input.pivotDataChanged) {
     for (const [sheetId, store] of Object.entries(input.previousDependencies)) for (const [row, col, dependencies] of storedCells<CalculationDependencies>(store)) {
       charge("maxDependencyEdges");
@@ -438,7 +414,7 @@ export function* planCalculation(input: {
         || !Number.isSafeInteger(location.row + array.height) || !Number.isSafeInteger(location.col + array.width)) {
         write(location, {value: storeValue(new SpreadsheetError(ErrorType.VALUE))}); return;
       }
-      if (array.height > input.limits.maxArrayCells / array.width) exceed("maxArrayCells");
+      if (!spillWithinArrayLimit(array.height, array.width, input.limits.maxArrayCells)) exceed("maxArrayCells");
       charge("maxMaterializedCells", array.height * array.width);
       const sheet = input.sheets[location.sheetId];
       let values;
@@ -489,22 +465,11 @@ export function* planCalculation(input: {
       }
       // Other spills on the cells: the ones already placed in this pass, and (a hint, verified at the end
       // of the pass) the ones the previous pass placed that this pass has not reached yet.
-      const placedRivals = new Map<string, string[]>(), hintedRivals = new Map<string, string[]>();
       const self = locationKey(location);
-      if (!blocked) for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
-        if (!row && !col) continue;
-        const cell = locationKey({ ...location, row: location.row + row, col: location.col + col });
-        const placed = projectedAliases.get(cell);
-        const prior = placed ? undefined : aliases.get(cell);
-        const rival = placed ?? prior;
-        if (!rival) continue;
-        const rivalKey = locationKey(rival);
-        if (rivalKey === self) continue;
-        const rivals = placed ? placedRivals : hintedRivals;
-        const cells = rivals.get(rivalKey);
-        if (cells) cells.push(cell); else rivals.set(rivalKey, [cell]);
-        contested.add(self).add(rivalKey);
-      }
+      const { placedRivals, hintedRivals, contested: collided } = blocked
+        ? { placedRivals: new Map<string, string[]>(), hintedRivals: new Map<string, string[]>(), contested: [] }
+        : scanSpillRivals(location, array.height, array.width, projectedAliases, aliases);
+      for (const key of collided) contested.add(key);
       // A rival that outranks this spill blocks it. A hinted rival (placed by the previous pass) that this pass
       // does not place after all changes the placements, so the pass does not settle and the block is lifted.
       if ([...placedRivals, ...hintedRivals].some(([rival, cells]) => claimWinner(self, rival, cells) !== self)) blocked = true;
@@ -537,14 +502,9 @@ export function* planCalculation(input: {
     // spill kept from the previous version holds every cell it covers, so no rival outranks it. A pass limit
     // bounds a command whose rankings do not settle.
     function evict(key: string): void {
-      const at = locationOfKey(key), cell = editors.get(at.sheetId)!.read(at.row, at.col);
-      if (!cell.present || cell.value.spill?.kind !== "anchor") return;
-      const { height, width } = cell.value.spill;
-      for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
-        if (!row && !col) continue;
-        editors.get(at.sheetId)!.delete(at.row + row, at.col + col);
-        projectedAliases.delete(locationKey({ ...at, row: at.row + row, col: at.col + col }));
-      }
+      const at = locationOfKey(key), extent = collapseSpillMembers(editors.get(at.sheetId)!, projectedAliases, at);
+      if (!extent) return;
+      const { height, width } = extent;
       write(at, { value: storeValue(new SpreadsheetError(ErrorType.SPILL)) });
       selected.invalidate({ sheet: input.sheets[at.sheetId].name, top: at.row, left: at.col, bottom: at.row + height - 1, right: at.col + width - 1 }, false);
       staleRead = true;
@@ -821,17 +781,9 @@ export function* planCalculation(input: {
     // A cell whose tolerated limit was hit after it was projected: #CALC! without any spill, recorded in the ledger.
     // The anchors no longer match the previous pass, so the pass repeats and its readers recalculate.
     function collapseToResourceError(location: Location): void {
-      const cell = editors.get(location.sheetId)!.read(location.row, location.col);
-      if (cell.present && cell.value.spill?.kind === "anchor") {
-        const { height, width } = cell.value.spill;
-        for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) {
-          if (!r && !c) continue;
-          editors.get(location.sheetId)!.delete(location.row + r, location.col + c);
-          projectedAliases.delete(locationKey({ ...location, row: location.row + r, col: location.col + c }));
-        }
-        selected.invalidate({ sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
-          bottom: location.row + height - 1, right: location.col + width - 1 }, false);
-      }
+      const extent = collapseSpillMembers(editors.get(location.sheetId)!, projectedAliases, location);
+      if (extent) selected.invalidate({ sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
+        bottom: location.row + extent.height - 1, right: location.col + extent.width - 1 }, false);
       write(location, { value: storeValue(new SpreadsheetError(ErrorType.CALC)) });
       limitLedger?.settle(location.sheetId, location.row, location.col, true);
     }
