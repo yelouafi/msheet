@@ -1,22 +1,23 @@
+import {readNativeTestFile} from "./helpers/native-test-file";
 import {expect, it} from "vitest";
 import {validateWorkbookDocument} from "@msheet/workbook-runtime/validation";
 import {encodeRuntimeMsheetFile, exportRuntimeMsheet, NATIVE_WORKBOOK_MAX_FILE_BYTES} from "@msheet/msheet-format/runtime-export";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 import {createRichEncodingWorkbook, RICH_ENCODING_OPTIONS} from "./helpers/rich-encoding-workbook";
 
-it("synchronously encodes validated rich documents as native v3 files shared with runtime export", async () => {
+it("asynchronously encodes validated rich documents as native v3 files shared with runtime export", async () => {
   const runtime = await createRichEncodingWorkbook();
   try {
     const source = runtime.snapshot().document();
     const validated = validateWorkbookDocument(source, {...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     expect(validated.status).toBe("validated");
     if (validated.status !== "validated") throw new Error(validated.message);
-    const bytes = encodeRuntimeMsheetFile(validated.document);
+    const bytes = await encodeRuntimeMsheetFile(validated.document);
     expect(bytes).toBeInstanceOf(Uint8Array);
-    expect(JSON.parse(new TextDecoder().decode(bytes))).toMatchObject({format: "msheet", version: 3});
-    const exported = exportRuntimeMsheet(source, RICH_ENCODING_OPTIONS);
+    expect(JSON.parse(await readNativeTestFile(bytes))).toMatchObject({format: "msheet", version: 3});
+    const exported = await exportRuntimeMsheet(source, RICH_ENCODING_OPTIONS);
     expect(exported.diagnostics).toEqual([]);
-    expect(exported.bytes).toEqual(bytes);
+    expect(JSON.parse(await readNativeTestFile(exported.bytes))).toEqual(JSON.parse(await readNativeTestFile(bytes)));
     const adapter = new RuntimeMsheetFormatAdapter({...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     const imported = await adapter.import(bytes);
     expect(imported.diagnostics).toEqual([]);
@@ -33,11 +34,7 @@ it("applies the native file cap after v3 serialization and preserves configurabl
   try {
     const source = runtime.snapshot().document();
     expect(NATIVE_WORKBOOK_MAX_FILE_BYTES).toBe(67_108_864);
-    expect(() => encodeRuntimeMsheetFile(source, 10)).toThrowError(expect.objectContaining({
-      code: "invalid-envelope", message: "Native workbook exceeds the file byte limit.",
-    }));
-    expect(() => exportRuntimeMsheet(source, {...RICH_ENCODING_OPTIONS, maxFileBytes: 10})).toThrowError(expect.objectContaining({
-      code: "invalid-envelope", message: "Native workbook exceeds the file byte limit.",
-    }));
+    await expect(encodeRuntimeMsheetFile(source, 10)).rejects.toMatchObject({code: "too-large", message: "Native workbook exceeds the file byte limit."});
+    await expect(exportRuntimeMsheet(source, {...RICH_ENCODING_OPTIONS, maxFileBytes: 10})).rejects.toMatchObject({code: "too-large", message: "Native workbook exceeds the file byte limit."});
   } finally {runtime.dispose();}
 });

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {gzipNativeTestFile} from "../../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {installIndexedDb} from "../../browser-persistence/__tests__/indexeddb-test-storage";
 import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
@@ -356,7 +357,7 @@ describe("current workspace files and hyperlinks", () => {
       fireEvent.change(within(container).getByTestId("workbook-open-file"), {
         target: {
           files: [new File([exportedBlob], "Quarterly plan.msheet", {
-            type: "application/vnd.msheet+json",
+            type: "application/vnd.msheet",
           })],
         },
       });
@@ -395,7 +396,7 @@ describe("current workspace files and hyperlinks", () => {
 
     fireEvent.change(input, {
       target: {
-        files: [new File(["{"], "broken.msheet", { type: "application/vnd.msheet+json" })],
+        files: [new File([await gzipNativeTestFile("{")], "broken.msheet", { type: "application/vnd.msheet" })],
       },
     });
 

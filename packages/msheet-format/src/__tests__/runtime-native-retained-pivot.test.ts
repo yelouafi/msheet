@@ -1,3 +1,4 @@
+import {readNativeTestFile} from "./helpers/native-test-file";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
@@ -31,8 +32,8 @@ it.each([false, true])("retains manual Pivot captures through native bytes and h
   expect(encoded.diagnostics).toEqual([]);
   expect(decoded.diagnostics).toEqual([]);
   expect(decoded.document).toEqual(document);
-  expect(encoded.bytes).toEqual(originalBytes);
-  expect((await adapter.export(decoded.document)).bytes).toEqual(originalBytes);
+  expect(JSON.parse(await readNativeTestFile(encoded.bytes))).toEqual(JSON.parse(await readNativeTestFile(originalBytes)));
+  expect(JSON.parse(await readNativeTestFile((await adapter.export(decoded.document)).bytes))).toEqual(JSON.parse(await readNativeTestFile(originalBytes)));
   expect(runtime.snapshot()).toBe(before);
   const loaded = loadWorkbookRuntime(decoded.document, options, () => {});
   if (loaded.status !== "loaded") throw Error(loaded.message);
@@ -57,7 +58,7 @@ it.each([false, true])("retains manual Pivot captures through native bytes and h
     expect((await adapter.import((await adapter.export(after)).bytes)).document).toEqual(after);
     await loaded.runtime.restore(refreshed.commit.history, "undo");
     expect(loaded.runtime.snapshot().document()).toEqual(document);
-    expect((await adapter.export(loaded.runtime.snapshot().document())).bytes).toEqual(originalBytes);
+    expect(JSON.parse(await readNativeTestFile((await adapter.export(loaded.runtime.snapshot().document())).bytes))).toEqual(JSON.parse(await readNativeTestFile(originalBytes)));
     await loaded.runtime.restore(refreshed.commit.history, "redo");
     expect(loaded.runtime.snapshot().document()).toEqual(after);
     expect(runtime.snapshot()).toBe(before);

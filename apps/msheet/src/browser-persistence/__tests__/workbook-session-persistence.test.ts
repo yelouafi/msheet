@@ -1,3 +1,4 @@
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {expect, it, vi} from "vitest";
 import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "../workbook-session-persistence";
 import type {BrowserPersistenceBackend} from "../backend";
@@ -264,4 +265,32 @@ it("keeps the current workbook when creating its replacement host fails", async 
   expect(owner.session).toBe(previous); expect(previous.snapshot()).toBe(before);
   expect(() => owner.replaceDocument(undefined as never)).toThrow("Expected a workbook document");
   expect(owner.session).toBe(previous); owner.dispose(); await owner.flush();
+});
+
+it("keeps an edit committed after export exceeds the document cap and saves it on retry", async () => {
+  let limited = true;
+  const saved: Uint8Array[] = [], errors: unknown[] = [], states: WorkbookPersistenceState[] = [];
+  const owner = await openPersistedWorkbookSession({backend: {load: async () => null, save: async bytes => {saved.push(bytes);}},
+    runtime: {}, onError: error => errors.push(error), onState: state => states.push(state),
+    exportDocument: async document => (await new RuntimeMsheetFormatAdapter(limited ? {maxDocumentBytes: 1} : {}).export(document)).bytes});
+  try {
+    expect((await owner.session.pasteText("42")).status).toBe("committed");
+    const committed = owner.session.snapshot();
+    await owner.flush();
+    expect(owner.state).toBe("error");
+    expect(states.at(-1)).toBe("error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({code: "too-large"});
+    expect(saved).toHaveLength(0);
+    expect(owner.session.snapshot()).toBe(committed);
+    expect(committed.workbook.cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 42});
+    expect(committed.history.undoDepth).toBe(1);
+    limited = false; owner.retry(); await owner.flush();
+    expect(owner.state).toBe("saved");
+    expect(states.at(-1)).toBe("saved");
+    expect(saved).toHaveLength(1);
+    expect((await new RuntimeMsheetFormatAdapter({}).import(saved[0])).document).toEqual(committed.workbook.document());
+    expect(owner.session.snapshot()).toBe(committed);
+    expect(errors).toHaveLength(1);
+  } finally {owner.dispose(); await owner.flush();}
 });

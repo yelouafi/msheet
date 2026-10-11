@@ -48,8 +48,13 @@ Remaining gaps, owner-deferred to M3:
 
 Native v3 compacts cell lists; large non-cell payloads, including manual Pivot
 source snapshots and `automaticRows`, remain plain JSON and are outside M1's
-capacity scope (owner Q2). A large snapshot can exceed the default 64 MiB file
-cap even when the cell profile fits. The save fails loudly, the successful edit
+capacity scope (owner Q2). Native files are gzip-compressed v3 JSON, with a
+default 64 MiB compressed file cap and a 256 MiB decompressed document cap.
+Export checks the document cap before compression; import aborts streaming
+decompression when it crosses that cap. A large snapshot can exceed either cap
+even when the cell profile fits. IndexedDB stores opaque Uint8Array native
+bytes and is required; there is no localStorage fallback. Clipboard envelopes
+remain JSON text, with compression explicitly outside this slice. The save fails loudly, the successful edit
 stays committed, and the host reports failure and allows retry. Cell encoding
 is checked on 50,000-cell typical and all-formula profiles; the separate S3
 one-million-cell proof is still required.

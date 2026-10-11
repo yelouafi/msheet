@@ -263,6 +263,7 @@ export const FR_UI_MESSAGES = {
     "file.saveCopyFailed": "Impossible de sauvegarder une copie. Réessayez.",
     "file.saveCopy": "Enregistrer une copie",
     "file.downloadXlsx": "Télécharger au format XLSX",
+    "file.openError.invalidCompression": "La compression gzip du fichier de classeur est invalide.",
     "file.openError.invalidJson": "Le fichier ne contient pas de JSON valide.",
     "file.openError.invalidEnvelope": "Le fichier n’est pas un classeur msheet.",
     "file.openError.invalidDocument": "Les données du classeur sont incomplètes ou non valides.",

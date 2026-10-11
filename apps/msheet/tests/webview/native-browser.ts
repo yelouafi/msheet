@@ -2,7 +2,7 @@ import {expect} from "bun:test";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-import {readActiveLibraryDocument} from "./workbook-library-storage";
+import {readActiveLibraryBytes} from "./workbook-library-storage";
 
 /** Native input only. evaluate is reserved for observations and diagnostics. */
 export async function nativeWorkbookBrowser(view: Bun.WebView, origin: string) {
@@ -45,10 +45,10 @@ export async function nativeWorkbookBrowser(view: Bun.WebView, origin: string) {
   };
   const document = async () => {
     await saved();
-    const raw = await view.evaluate(readActiveLibraryDocument);
-    expect(typeof raw).toBe("string");
+    const raw = await view.evaluate(readActiveLibraryBytes);
+    expect(Array.isArray(raw)).toBe(true);
     return (await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS})
-      .import(new TextEncoder().encode(String(raw)))).document;
+      .import(new Uint8Array(raw as number[]))).document;
   };
   await view.navigate("about:blank");
   await view.cdp("Storage.clearDataForOrigin", {origin, storageTypes: "all"});

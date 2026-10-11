@@ -26,3 +26,14 @@ it("explains unsupported versions and stale opens instead of treating them as un
   fireEvent.change(input, {target: {files: [file]}});
   await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The workbook changed while the file was opening. Please open it again."));
 });
+
+it.each([
+  ["en", "invalid-compression", "The workbook file has invalid gzip compression."],
+  ["fr", "invalid-compression", "La compression gzip du fichier de classeur est invalide."],
+  ["en", "too-large", "The workbook file is too large."],
+  ["fr", "too-large", "Le fichier du classeur est trop volumineux."],
+] as const)("explains %s native %s errors", async (displayLanguage, code, message) => {
+  const view = render(<WorkbookOpenButton displayLanguage={displayLanguage} openFile={async () => {throw {code};}} />);
+  fireEvent.change(view.getByTestId("workbook-open-file"), {target: {files: [new File(["bad"], "Workbook.msheet")]}});
+  await waitFor(() => expect(view.getByRole("alert").textContent).toBe(message));
+});

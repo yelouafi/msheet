@@ -22,10 +22,10 @@ it("drains captured saves before disposing the workspace's reused export worker"
     terminate = vi.fn();
     postMessage = vi.fn<(request: NativeExportRequest) => void>();
     constructor(_url: URL, options: WorkerOptions) {if (options.name === "msheet-native-export") workers.push(this);}
-    finish(index: number) {
+    async finish(index: number) {
       const request = this.postMessage.mock.calls[index][0];
       if (request.kind !== undefined) throw Error("Expected a small document transfer.");
-      const {bytes} = exportRuntimeMsheet(request.document);
+      const {bytes} = await exportRuntimeMsheet(request.document);
       // A real worker transfer creates the typed array in the receiving realm.
       this.onmessage!({data: {id: request.id, status: "exported", bytes: new Uint8Array(bytes)}} as MessageEvent);
     }
@@ -41,10 +41,10 @@ it("drains captured saves before disposing the workspace's reused export worker"
   expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "2"}]})).status).toBe("committed");
   unmount(); unmount(); expect(root.unmount).toHaveBeenCalledOnce();
   expect(workers[0].terminate).not.toHaveBeenCalled();
-  workers[0].finish(0);
+  await workers[0].finish(0);
   await vi.waitFor(() => expect(workers[0].postMessage).toHaveBeenCalledTimes(2));
   expect(workers[0].terminate).not.toHaveBeenCalled();
-  workers[0].finish(1);
+  await workers[0].finish(1);
   await vi.waitFor(() => expect(workers[0].terminate).toHaveBeenCalledOnce());
   expect(workers).toHaveLength(1);
   const saved = await new RuntimeMsheetFormatAdapter({}).import((await activeStoredWorkbook()).document);

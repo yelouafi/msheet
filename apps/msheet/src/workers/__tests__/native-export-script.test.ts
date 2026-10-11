@@ -23,6 +23,7 @@ it("exports the rich S1 document through the real worker handler as reloadable n
     }
     expect(responses).toHaveLength(1);
     expect(responses[0]).toMatchObject({id: 1, status: "exported"});
+    expect(Array.from(responses[0].bytes.slice(0, 3))).toEqual([0x1f, 0x8b, 0x08]);
     const adapter = new RuntimeMsheetFormatAdapter({...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     const imported = await adapter.import(responses[0].bytes);
     expect(imported.diagnostics).toEqual([]);

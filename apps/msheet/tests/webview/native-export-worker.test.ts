@@ -38,7 +38,7 @@ test("exports native autosaves through a real worker while the browser event loo
       const rejectedBeforeWorker = replies === repliesBeforeInvalid;
       const retry = await exporter.exportDocument(document); exporter.dispose();
       return JSON.stringify({created, terminated, replies, ticks, dispatchMs, elapsedMs, rejected, rejectedBeforeWorker,
-        retryEqual: new TextDecoder().decode(retry) === new TextDecoder().decode(bytes),
+        retryEqual: JSON.stringify(stable((await new RuntimeMsheetFormatAdapter({}).import(retry)).document)) === JSON.stringify(stable(imported.document)),
         equal: JSON.stringify(stable(imported.document)) === JSON.stringify(stable(document))});
     } finally {exporter.dispose(); clearInterval(timer); window.Worker = NativeWorker; runtime.dispose();}
   })()`)));

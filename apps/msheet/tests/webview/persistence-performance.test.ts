@@ -1,4 +1,4 @@
-import {readActiveLibraryDocument} from "./workbook-library-storage";
+import {readActiveLibraryBytes} from "./workbook-library-storage";
 import {afterAll, beforeAll, expect, test} from "bun:test";
 import {resolve} from "node:path";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
@@ -128,8 +128,8 @@ test("keeps VLRP-scale autosave responsive and restores it from IndexedDB", asyn
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));
     })`))) as {autosaveMs: number; autosaveResponsivenessSamples: number; maxAutosaveMainThreadGapMs: number};
     console.log("Compiled VLRP-scale persistence benchmark", result);
-    const raw = await view.evaluate(readActiveLibraryDocument) as string;
-    const document = (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document;
+    const raw = await view.evaluate(readActiveLibraryBytes) as number[];
+    const document = (await new RuntimeMsheetFormatAdapter({}).import(new Uint8Array(raw))).document;
     const cells = document.sheets[document.sheetOrder[0]!]!.cells;
     expect(cells.length).toBeGreaterThan(90_000);
     expect(cells.find(cell => cell.row === 0 && cell.col === 0)?.data.content?.input).toBe("Updated field");

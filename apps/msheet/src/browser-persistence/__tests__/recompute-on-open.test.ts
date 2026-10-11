@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {gzipNativeTestFile, readNativeTestFile} from "../../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {installIndexedDb} from "./indexeddb-test-storage";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
@@ -24,10 +25,10 @@ async function staleDocument(limits?: object) {
   const source = createWorkbookSession({rows: 20, cols: 10, ...packs, calculationLimits: limits}, () => {});
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}, {row: 1, col: 0, input: "=A1*10"}]});
   const bytes = (await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes; source.dispose();
-  const text = new TextDecoder().decode(bytes);
+  const text = await readNativeTestFile(bytes);
   const stale = text.replace('"values":[2,20]', '"values":[99,20]');
   expect(stale).not.toBe(text);
-  return new TextEncoder().encode(stale);
+  return await gzipNativeTestFile(stale);
 }
 async function strictReport(raw: Uint8Array, calculationLimits?: {maxCellReads: number}) {
   const runtime = {...packs, calculationLimits};
@@ -174,7 +175,7 @@ it("opens a stale autosave recomputed, without saving or marking modified; the f
   expect(backend.save.mock.calls).toHaveLength(1);
   expect(await strictReport(raw!)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0, samples: [],
     semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
-  expect(JSON.parse(new TextDecoder().decode(raw!)).document.results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
+  expect(JSON.parse(await readNativeTestFile(raw!)).document.results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
   owner.dispose();
 });
 
@@ -247,12 +248,12 @@ it("opens an over-limit formula as #CALC! through the library host", async () =>
 
 it("still routes a structurally invalid stored copy to startup recovery in recompute mode", async () => {
   const stale = await staleDocument();
-  const parsed = JSON.parse(new TextDecoder().decode(stale));
+  const parsed = JSON.parse(await readNativeTestFile(stale));
   const cells = parsed.document.sheets["sheet-1"].cells;
   cells.runs.push(...cells.runs.slice(0, 3));
   cells.indices.push(cells.indices[0]);
   cells.values.push(cells.values[0]);
-  const broken = new TextEncoder().encode(JSON.stringify(parsed));
+  const broken = await gzipNativeTestFile(JSON.stringify(parsed));
   const repository = new IndexedDbWorkbookLibrary(indexedDB), record = await repository.create(broken);
   await repository.setActive(record.entry.id);
   const onError = vi.fn();

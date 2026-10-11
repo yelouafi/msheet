@@ -1,3 +1,4 @@
+import {readNativeTestFile} from "./helpers/native-test-file";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "../runtime-msheet-adapter";
@@ -70,7 +71,7 @@ it("exports the loaded rich v3 oracle unchanged after normalizing workbook calcu
     const document = runtime.snapshot().document(), adapter = new RuntimeMsheetFormatAdapter({...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     const exported = await adapter.export(document);
     expect(exported.diagnostics).toEqual([]);
-    expect(JSON.parse(new TextDecoder().decode(exported.bytes)).version).toBe(3);
+    expect(JSON.parse(await readNativeTestFile(exported.bytes)).version).toBe(3);
     const imported = await adapter.import(exported.bytes);
     expect(imported.diagnostics).toEqual([]);
     expect(normalizeSemantics(imported.document)).toEqual(normalizeSemantics(document));
@@ -79,7 +80,7 @@ it("exports the loaded rich v3 oracle unchanged after normalizing workbook calcu
     if (loaded.status !== "loaded") throw new Error(loaded.message);
     try {
       expect(normalizeSemantics(loaded.runtime.snapshot().document())).toEqual(normalizeSemantics(document));
-      expect((await adapter.export(loaded.runtime.snapshot().document())).bytes).toEqual(exported.bytes);
+      expect(JSON.parse(await readNativeTestFile((await adapter.export(loaded.runtime.snapshot().document())).bytes))).toEqual(JSON.parse(await readNativeTestFile(exported.bytes)));
     } finally {loaded.runtime.dispose();}
     expect(runtime.snapshot().document()).toEqual(document);
   } finally {runtime.dispose();}

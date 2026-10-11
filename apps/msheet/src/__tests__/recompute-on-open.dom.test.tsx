@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {readNativeTestFile, gzipNativeTestFile} from "../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {installIndexedDb} from "../browser-persistence/__tests__/indexeddb-test-storage";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {act, within} from "@testing-library/react";
@@ -42,10 +43,10 @@ const stored = activeStoredWorkbook;
 it("opens a stale autosave recomputed with no notice and no write; the first edit saves a strictly reloadable copy", async () => {
   const source = createWorkbookSession({rows: 20, cols: 10, ...packs}, () => {});
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]});
-  const text = new TextDecoder().decode((await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes); source.dispose();
+  const text = await readNativeTestFile((await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes); source.dispose();
   const staleText = text.replace('"values":[2]', '"values":[99]');
   expect(staleText).not.toBe(text);
-  await seedLibrary(new TextEncoder().encode(staleText));
+  await seedLibrary(await gzipNativeTestFile(staleText));
   const before = await stored();
   const screen = await mount();
   expect(screen.queryByTestId("unopenable-workbook-notice")).toBeNull();

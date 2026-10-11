@@ -2,8 +2,9 @@ import {captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
 import { validateWorkbookDocument, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type { WorkbookFormatAdapter, WorkbookFormatDiagnostic } from "@msheet/workbook-io";
-import { NativeWorkbookFormatError, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_MIME_TYPE, NATIVE_WORKBOOK_MAX_FILE_BYTES } from "./native-envelope";
+import { NativeWorkbookFormatError, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_MIME_TYPE, NATIVE_WORKBOOK_MAX_FILE_BYTES, NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES, checkNativeByteLimit } from "./native-envelope";
 import {exportRuntimeMsheet, RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
+import {gunzipNativeBytes} from "./native-compression";
 import {decodeNativeDocumentV3} from "./native-document-v3";
 export {RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
 
@@ -14,6 +15,8 @@ export type RuntimeWorkbookDocument = ReturnType<WorkbookSnapshot["document"]>;
 export interface RuntimeMsheetAdapterOptions extends WorkbookLoadOptions {
   /** Bound encoded input/output before admitting files to the host. */
   readonly maxFileBytes?: number;
+  /** Bound decompressed envelope JSON on both import and export. */
+  readonly maxDocumentBytes?: number;
 }
 
 /** Native v3 persists the replacement document, including retained calculation
@@ -21,12 +24,15 @@ export interface RuntimeMsheetAdapterOptions extends WorkbookLoadOptions {
 export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<RuntimeWorkbookDocument, WorkbookFormatDiagnostic> {
   readonly format = {id: "msheet", extension: NATIVE_WORKBOOK_EXTENSION, mimeType: NATIVE_WORKBOOK_MIME_TYPE} as const;
   readonly #maxFileBytes: number;
+  readonly #maxDocumentBytes: number;
   readonly #options: WorkbookLoadOptions;
   readonly #importAgreement: WorkbookLoadOptions["resultAgreement"];
 
   constructor(options: RuntimeMsheetAdapterOptions) {
     this.#maxFileBytes = options.maxFileBytes ?? NATIVE_WORKBOOK_MAX_FILE_BYTES;
-    if (!Number.isSafeInteger(this.#maxFileBytes) || this.#maxFileBytes < 1) throw new TypeError("Expected a positive native file byte limit.");
+    checkNativeByteLimit(this.#maxFileBytes, "file");
+    this.#maxDocumentBytes = options.maxDocumentBytes ?? NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES;
+    checkNativeByteLimit(this.#maxDocumentBytes, "document");
     // A host choice for opening only: export and validation of published state stay strict.
     this.#importAgreement = options.resultAgreement;
     this.#options = {numericBackend: options.numericBackend === undefined ? undefined : createOwnedNumericBackend(options.numericBackend),
@@ -43,10 +49,11 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
   }
 
   async import(bytes: Uint8Array) {
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength > this.#maxFileBytes)
-      throw new NativeWorkbookFormatError("invalid-envelope", "Native workbook exceeds the file byte limit or is not a byte buffer.");
+    if (!(bytes instanceof Uint8Array)) throw new NativeWorkbookFormatError("invalid-envelope", "Expected a native workbook byte buffer.");
+    if (bytes.byteLength > this.#maxFileBytes) throw new NativeWorkbookFormatError("too-large", "Native workbook exceeds the file byte limit.");
+    const json = await gunzipNativeBytes(bytes, this.#maxDocumentBytes);
     let envelope: unknown;
-    try {envelope = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(bytes));}
+    try {envelope = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(json));}
     catch {throw new NativeWorkbookFormatError("invalid-json", "The workbook file is not valid UTF-8 JSON.");}
     if (!envelope || typeof envelope !== "object" || Array.isArray(envelope))
       throw new NativeWorkbookFormatError("invalid-envelope", "Expected a native workbook envelope.");
@@ -61,6 +68,6 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
   }
 
   async export(document: RuntimeWorkbookDocument) {
-    return exportRuntimeMsheet(document, {...this.#options, maxFileBytes: this.#maxFileBytes});
+    return exportRuntimeMsheet(document, {...this.#options, maxFileBytes: this.#maxFileBytes, maxDocumentBytes: this.#maxDocumentBytes});
   }
 }

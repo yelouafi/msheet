@@ -1,3 +1,4 @@
+import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
 import {decodeNativeDocumentV3, encodeNativeDocumentV3} from "../native-document-v3";
 import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
@@ -23,12 +24,12 @@ it.each(["range", "table"] as const)("retains independent manual and %s filter h
     expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
     expect(imported.document).toEqual(document);
     for (const corrupt of ["filter", "subtotal"] as const) {
-      const envelope = JSON.parse(new TextDecoder().decode(exported.bytes));
+      const envelope = JSON.parse(await readNativeTestFile(exported.bytes));
       envelope.document = decodeNativeDocumentV3(envelope.document);
       if (corrupt === "filter") envelope.document.results.filteredRows[sheetId] = {};
       else envelope.document.results.cells[sheetId].find((cell: {row: number; col: number}) => cell.row === 0 && cell.col === 2).data.value = {kind: "number", value: 10};
       envelope.document = encodeNativeDocumentV3(envelope.document);
-      await expect(adapter.import(new TextEncoder().encode(JSON.stringify(envelope)))).rejects.toMatchObject({code: "invalid-document"});
+      await expect(adapter.import(await gzipNativeTestFile(JSON.stringify(envelope)))).rejects.toMatchObject({code: "invalid-document"});
     }
     const loaded = loadWorkbookRuntime(imported.document, options, () => {});
     if (loaded.status !== "loaded") throw Error(loaded.message);

@@ -1,4 +1,5 @@
-import {readActiveLibraryDocument, readActiveLibraryRecord, readActiveSplitPreferences, writeActiveLibraryDocument} from "./workbook-library-storage";
+import {readNativeTestFile} from "../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
+import {readActiveLibraryBytes, readActiveLibraryDocument, readActiveLibraryRecord, readActiveSplitPreferences, writeActiveLibraryDocument} from "./workbook-library-storage";
 import {afterAll, beforeAll, expect, test} from "bun:test";
 import {resolve} from "node:path";
 import {readdir} from "node:fs/promises";
@@ -90,9 +91,9 @@ test("compiled app pastes external quoted text with formulas and exact saved his
   const settled = async (input: string) => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(input)}
     && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   const savedDocument = async () => {
-    const raw = await readRecord(view, "workbook-runtime-v2-autosave");
-    expect(raw).not.toBeNull();
-    return (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw!))).document;
+    const bytes = await readSavedBytes(view);
+    expect(bytes).not.toBeNull();
+    return (await new RuntimeMsheetFormatAdapter({}).import(bytes!)).document;
   };
   await settled("Label");
   const after = await savedDocument();
@@ -145,7 +146,7 @@ test("compiled XLSX import preserves calculated-column overrides and totals thro
     && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   await settled();
   const raw = await readRecord(view, "workbook-runtime-v2-autosave"); expect(raw).not.toBeNull();
-  const saved = (await new RuntimeMsheetFormatAdapter(options).import(new TextEncoder().encode(raw!))).document;
+  const saved = (await new RuntimeMsheetFormatAdapter(options).import((await readSavedBytes(view))!)).document;
   expect(Object.values(saved.tables)[0].columns[2]).toMatchObject({calculatedFormulaOverrides: {1: true, 2: true}, totalOverride: {kind: "formula", formula: "=SUBTOTAL(109,[Amount])"}});
   const loaded = loadWorkbookRuntime(saved, options, () => {});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
@@ -521,7 +522,7 @@ test("compiled replacement shows proposed range-list choices for warned and reje
     await using view = new Bun.WebView({width: 1000, height: 700, dataStore: "ephemeral"});
     await view.navigate(origin);
     await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]')`);
-    const saved = new TextDecoder().decode(bytes);
+    const saved = await readNativeTestFile(bytes);
     await writeRecord(view, "workbook-runtime-v2-autosave", saved);
     await view.navigate(origin);
     await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
@@ -588,6 +589,23 @@ async function seedBytes() {
   runtime.dispose(); return [...bytes];
 }
 
+async function readSavedBytes(view: Bun.WebView, workbookId?: string): Promise<Uint8Array | null> {
+  const expression = workbookId === undefined ? readActiveLibraryBytes : `new Promise((resolve, reject) => {
+    const open = indexedDB.open('msheet-workbook-library', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('documents', 'readonly');
+      let bytes = null;
+      const request = tx.objectStore('documents').get(${JSON.stringify(workbookId)});
+      request.onsuccess = () => {if (request.result instanceof Uint8Array) bytes = Array.from(request.result);};
+      tx.oncomplete = () => {db.close(); resolve(bytes);};
+      tx.onabort = tx.onerror = () => {db.close(); reject(tx.error);};
+    };
+  })`;
+  const bytes = await view.evaluate(expression) as number[] | null;
+  return bytes === null ? null : new Uint8Array(bytes);
+}
+
 async function readRecord(view: Bun.WebView, key: string): Promise<string | null> {
   if (key === "workbook-runtime-v2-autosave") return await view.evaluate(readActiveLibraryDocument) as string | null;
   return await view.evaluate(`new Promise((resolve, reject) => {
@@ -642,7 +660,7 @@ test("compiled replacement starts without a development query, imports, calculat
   await view.evaluate(`(() => {window.__failSave = false; Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Retry save').click();})()`);
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !document.querySelector('[role="alert"]')`);
   const savedAfterRetry = await readRecord(view, "workbook-runtime-v2-autosave");
-  expect(JSON.parse(savedAfterRetry!).document.pivotTables["pivot-1"].definition.measures[0].summarizeBy).toBe("sum");
+  expect(JSON.parse(savedAfterRetry!).document.workbook.pivotTables["pivot-1"].definition.measures[0].summarizeBy).toBe("sum");
   await view.evaluate(`(() => {
     const blobs = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = blob => {const url = create(blob); blobs.set(url, blob); return url;};
@@ -655,7 +673,7 @@ test("compiled replacement starts without a development query, imports, calculat
   await wait(view, `!!window.__downloadBytes`);
   const downloaded = new Uint8Array(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__downloadBytes)`))));
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
-  expect((await adapter.import(downloaded)).document).toEqual((await adapter.import(new TextEncoder().encode(savedAfterRetry!))).document);
+  expect((await adapter.import(downloaded)).document).toEqual((await adapter.import((await readSavedBytes(view))!)).document);
   await view.evaluate(`(() => {window.__downloadBytes = null; Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Download as XLSX').click();})()`);
   await wait(view, `!!window.__downloadBytes`);
   const xlsx = new Uint8Array(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__downloadBytes)`))));
@@ -675,7 +693,7 @@ test("compiled replacement starts without a development query, imports, calculat
   let xlsxSave: string | null = null;
   do {xlsxSave = await readRecord(view, "workbook-runtime-v2-autosave"); if (xlsxSave !== savedAfterRetry) break; await Bun.sleep(50);} while (Date.now() < deadline);
   expect(xlsxSave).not.toBe(savedAfterRetry);
-  expect(withoutEvaluationInputs((await adapter.import(new TextEncoder().encode(xlsxSave!))).document)).toEqual(withoutEvaluationInputs(importedXlsx.document));
+  expect(withoutEvaluationInputs((await adapter.import((await readSavedBytes(view))!)).document)).toEqual(withoutEvaluationInputs(importedXlsx.document));
   expect(requests.some(path => /native-export\.worker-[^/]+\.js$/.test(path))).toBe(true);
   expect(requests.some(path => /pivot-computation\.worker-[^/]+\.js$/.test(path))).toBe(true);
   expect(requests.some(path => path.startsWith("/src/") || path.startsWith("/@"))).toBe(false);
@@ -707,9 +725,9 @@ test("compiled startup ignores obsolete autosaves and reopens current native sav
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]')`);
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
-  expect(JSON.parse((await readRecord(view, "workbook-runtime-v2-autosave"))!).document.sheets["sheet-1"].cells).toHaveLength(0);
+  expect((await new RuntimeMsheetFormatAdapter({}).import((await readSavedBytes(view))!)).document.sheets["sheet-1"].cells).toHaveLength(0);
   expect(await readRecord(view, "autosave")).toBe(obsolete);
-  const current = new TextDecoder().decode(new Uint8Array(await seedBytes()));
+  const current = await readNativeTestFile(new Uint8Array(await seedBytes()));
   await writeRecord(view, "workbook-runtime-v2-autosave", current);
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-sum"] select')`);
@@ -718,16 +736,34 @@ test("compiled startup ignores obsolete autosaves and reopens current native sav
   expect(await readRecord(view, "autosave")).toBe(obsolete);
 }, 60_000);
 
-test("compiled replacement preserves an unreadable save instead of autosaving a blank workbook", async () => {
+test("compiled startup preserves an unreadable save while a new blank workbook autosaves edits", async () => {
   await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]')`);
   await writeRecord(view, "workbook-runtime-v2-autosave", "broken save");
+  const brokenId = await view.evaluate(`(${readActiveLibraryRecord}).then(record => record.entry.id)`) as string;
+  const brokenBytes = await readSavedBytes(view, brokenId);
+  expect(brokenBytes).not.toBeNull();
+  expect(brokenBytes!.byteLength).toBeGreaterThan(0);
   await view.navigate(origin);
-  await wait(view, `document.querySelector('[role="alert"]')?.textContent.includes('Unable to load spreadsheet')`);
-  expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBe("broken save");
-  expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-workspace"]')`)).toBe(false);
-  expect(await view.evaluate(`window.__releaseWorkers.created`)).toBe(0);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]')
+    && !!document.querySelector('[data-testid="workbook-grid"]')
+    && document.querySelector('[data-testid="unopenable-workbook-notice"]')?.textContent.includes('could not be opened')`);
+  expect(await readSavedBytes(view, brokenId)).toEqual(brokenBytes);
+  const adapter = new RuntimeMsheetFormatAdapter({});
+  expect((await adapter.import((await readSavedBytes(view))!)).document.sheets["sheet-1"].cells).toEqual([]);
+  const newId = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`) as string;
+  expect(newId).not.toBe(brokenId);
+  await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
+    const data = new DataTransfer(); data.setData('text/plain', '7');
+    grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '7'
+    && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  const saved = (await adapter.import((await readSavedBytes(view))!)).document;
+  expect(saved.sheets["sheet-1"].cells).toHaveLength(1);
+  expect(saved.sheets["sheet-1"].cells[0]).toMatchObject({row: 0, col: 0, data: {content: {input: "7"}}});
+  expect(await view.evaluate(`(${readActiveLibraryRecord}).then(record => record.entry.id)`)).toBe(newId);
+  expect(await readSavedBytes(view, brokenId)).toEqual(brokenBytes);
 }, 30_000);
 
 test("compiled replacement duplicates a selected chart through the workspace control", async () => {
@@ -742,7 +778,7 @@ test("compiled replacement duplicates a selected chart through the workspace con
   await using view = new Bun.WebView({width: 1200, height: 800, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-workspace"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(bytes));
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(bytes));
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-chart-object-1"]')`);
   await view.evaluate(`document.querySelector('[data-testid="workbook-chart-object-1"]').focus()`);
@@ -859,9 +895,9 @@ test("compiled workbook header persists renames, follows undo and names download
   expect(await view.evaluate(`(${readActiveLibraryRecord}).then(record => record.entry.name)`)).toBeNull();
   await rename("Annual Budget");
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
-  const saved = await readRecord(view, "workbook-runtime-v2-autosave");
+  const saved = await readSavedBytes(view); expect(saved).not.toBeNull();
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
-  expect((await adapter.import(new TextEncoder().encode(saved!))).document.settings.workbookName).toBe("Annual Budget");
+  expect((await adapter.import(saved!)).document.settings.workbookName).toBe("Annual Budget");
   await view.navigate(origin);
   await wait(view, `document.querySelector('[data-testid="workbook-name"]')?.textContent === 'Annual Budget'`);
   await view.evaluate(`HTMLAnchorElement.prototype.click = function() {if (this.download) window.__identityDownload = this.download;}`);
@@ -961,9 +997,9 @@ test("compiled sheet context commands target inactive tabs and show accessible m
   await wait(view, `document.activeElement?.getAttribute('data-sheet-id') === 'sheet-1' && !document.querySelector('[role="dialog"]')`);
   expect(await view.evaluate(`document.querySelectorAll('[role="tab"]').length`)).toBe(2);
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
-  const raw = await readRecord(view, "workbook-runtime-v2-autosave");
+  const bytes = await readSavedBytes(view); expect(bytes).not.toBeNull();
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
-  const restored = loadWorkbookRuntime((await adapter.import(new TextEncoder().encode(raw!))).document, {}, () => {});
+  const restored = loadWorkbookRuntime((await adapter.import(bytes!)).document, {}, () => {});
   expect(restored.status).toBe("loaded");
   if (restored.status !== "loaded") throw Error(restored.message);
   try {
@@ -1044,8 +1080,8 @@ test("compiled wrapping expands the row in one save and restores exact dimension
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   const saved = async () => {
-    const raw = await readRecord(view, "workbook-runtime-v2-autosave"); expect(raw).not.toBeNull();
-    return (await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw!))).document;
+    const bytes = await readSavedBytes(view); expect(bytes).not.toBeNull();
+    return (await new RuntimeMsheetFormatAdapter({}).import(bytes!)).document;
   };
   const before = await saved(), saves = await view.evaluate(`window.__releaseWorkers.saves`);
   expect(before.sheets["sheet-1"].rowHeights[0]).toBeUndefined();
@@ -1084,10 +1120,10 @@ test("compiled initial and font-loaded row reflow saves geometry without adding 
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes));
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes));
   await view.navigate(origin);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally' && window.__releaseWorkers.saves > 0`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const initial = await saved(), height = initial.sheets["sheet-1"].rowHeights[0];
   expect(height).toBeGreaterThan(24);
   expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
@@ -1132,11 +1168,11 @@ test("compiled undo remeasures older font geometry in one save and preserves red
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes));
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes));
   await view.navigate(origin);
   const settled = (text: string) => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   await settled(original); await wait(view, `window.__releaseWorkers.saves > 0`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const initial = await saved();
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
     const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(shorter)});
@@ -1176,10 +1212,10 @@ test("compiled native reload retains automatic row minimum through shrink undo a
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes));
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes));
   await view.navigate(origin);
   const settled = (text: string) => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   await settled(original); await wait(view, `window.__releaseWorkers.saves > 0`);
   const expanded = await saved();
   expect(expanded.sheets["sheet-1"].rowHeights[0]).toBeGreaterThan(40);
@@ -1206,7 +1242,7 @@ test("compiled color pickers apply presets remember custom colors and reset", as
   const adapter = new RuntimeMsheetFormatAdapter({});
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   await clickToolbarControl(view, 'button[aria-label="Text color"]');
   await wait(view, `!!document.querySelector('[aria-label="Use text color #34a853"]')`);
   await view.evaluate(`document.querySelector('[aria-label="Use text color #34a853"]').click()`);
@@ -1239,9 +1275,9 @@ test("compiled conditional formatting retains drag references and persists new-r
   const initial = runtime.snapshot().document(), seed = await adapter.export(initial); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin);
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes)); await view.navigate(origin);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '9'`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const panel = '[data-testid="workbook-conditional-format-panel"]';
   const clickText = async (text: string, root = panel) => {
     const lookup = `Array.from(document.querySelector(${JSON.stringify(root)})?.querySelectorAll('button') ?? []).find(button => (button.getAttribute("aria-label") ?? button.textContent.trim()) === ${JSON.stringify(text)})`;
@@ -1287,7 +1323,7 @@ test("compiled Ctrl and Command drags preserve disjoint cell and header ranges t
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin);
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes)); await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   const gesture = async (start: [number, number], end: [number, number], modifier: "ctrlKey" | "metaKey") => {
     for (const [type, point] of [["pointerdown", start], ["pointermove", end], ["pointerup", end]] as const) {
@@ -1300,7 +1336,7 @@ test("compiled Ctrl and Command drags preserve disjoint cell and header ranges t
   await Bun.write(resolve(artifacts, "workbook-disjoint-selection.png"), await view.screenshot({format: "png"}));
   await clickToolbarControl(view, 'button[aria-label="Bold (Ctrl+B)"]');
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const after = await saved(), expected = new Set(["0,0", "2,2", "2,3", "3,2", "3,3"]);
   for (let row = 0; row < 20; row++) expected.add(`${row},4`);
   for (let col = 0; col < 10; col++) expected.add(`6,${col}`);
@@ -1324,7 +1360,7 @@ test("compiled selected-column resize previews before one saved undoable commit"
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin);
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes)); await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   const pointer = async (type: string, x: number, ctrlKey = false) => {
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect(); grid.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, cancelable: true, pointerId: 9, pointerType: 'mouse', isPrimary: true, button: 0, buttons: ${type === "pointerup" ? 0 : 1}, ctrlKey: ${ctrlKey}, clientX: rect.left + ${x}, clientY: rect.top + 12}));})()`);
@@ -1339,7 +1375,7 @@ test("compiled selected-column resize previews before one saved undoable commit"
   await Bun.write(resolve(artifacts, "workbook-selected-resize.png"), await view.screenshot({format: "png"}));
   await pointer("pointerup", 470);
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const after = await saved();
   expect(after.sheets["sheet-1"].columnWidths).toEqual({1: 120, 3: 120});
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
@@ -1360,7 +1396,7 @@ test("compiled header double-click auto-fits disjoint columns and multiline rows
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin);
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes)); await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   const event = async (type: string, x: number, y: number, ctrlKey = false) => {
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect(); grid.dispatchEvent(new ${type === "dblclick" ? "MouseEvent" : "PointerEvent"}(${JSON.stringify(type)}, {bubbles: true, cancelable: true, pointerId: 9, pointerType: 'mouse', isPrimary: true, button: 0, buttons: ${type === "pointerdown" ? 1 : 0}, ctrlKey: ${ctrlKey}, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));})()`);
@@ -1370,7 +1406,7 @@ test("compiled header double-click auto-fits disjoint columns and multiline rows
   }
   await event("dblclick", 310, 12);
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const columns = await saved();
   expect(columns.sheets["sheet-1"].columnWidths[0]).toBe(30);
   expect(columns.sheets["sheet-1"].columnWidths[2]).toBeGreaterThan(100);
@@ -1408,9 +1444,9 @@ test("compiled rapid off-grid selection and formula autofill preserve validation
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin);
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes)); await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  const saved = async () => (await adapter.import(new TextEncoder().encode((await readRecord(view, "workbook-runtime-v2-autosave"))!))).document;
+  const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const before = await saved();
   const drag = async (start: [number, number], end: [number, number]) => {
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
@@ -1456,7 +1492,7 @@ test("compiled spill-child selection shows localized values in the formula bar w
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin);
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes)); await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   const before = await readRecord(view, "workbook-runtime-v2-autosave");
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
@@ -1478,7 +1514,7 @@ test("compiled temporal cells retain localized canvas text and grid pointers dis
   const seed = await adapter.export(runtime.snapshot().document()); runtime.dispose();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await writeRecord(view, "workbook-runtime-v2-autosave", new TextDecoder().decode(seed.bytes)); await view.navigate(origin + "?temporalTextProbe");
+  await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes)); await view.navigate(origin + "?temporalTextProbe");
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   const before = await readRecord(view, "workbook-runtime-v2-autosave");
   for (const pointerType of ["mouse", "touch"]) {

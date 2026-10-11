@@ -1,5 +1,6 @@
 import {expect} from "bun:test";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
+import {readNativeTestFile} from "../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {openWorkbookBrowser} from "./workbook-browser";
 
 export async function exercisePortableNativeWorkbook(view: Bun.WebView, origin: string) {
@@ -17,9 +18,9 @@ export async function exercisePortableNativeWorkbook(view: Bun.WebView, origin: 
   const fresh = async () => {await shortcut("n"); await ui.wait(`['Untitled spreadsheet', 'Feuille de calcul sans titre'].includes(document.querySelector('[data-testid="workbook-name"]')?.textContent)`); await ui.value(""); await ui.saved(); expect(await ui.cell(0, 0)).toBeUndefined();};
   await ui.paste("Portable original\t=1+2"); await ui.value("Portable original");
   const original = await ui.document(); await save(1, "Untitled spreadsheet.msheet");
-  const raw = String(await view.evaluate(`window.__portableDownloads[0].blob.text()`));
-  expect(JSON.parse(raw)).toMatchObject({format: "msheet", version: 2});
-  expect((await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(raw))).document).toEqual(original);
+  const bytes = new Uint8Array(await view.evaluate(`window.__portableDownloads[0].blob.arrayBuffer().then(buffer => Array.from(new Uint8Array(buffer)))`) as number[]);
+  expect(JSON.parse(await readNativeTestFile(bytes))).toMatchObject({format: "msheet", version: 3});
+  expect((await new RuntimeMsheetFormatAdapter({}).import(bytes)).document).toEqual(original);
   expect(await ui.cell(0, 1)).toMatchObject({input: "=1+2", value: {kind: "number", value: 3}});
   await fresh(); await ui.settings({"Display language": "fr"}); await french();
   await open(0, "Quarterly.msheet"); await name("Quarterly"); await ui.value("Portable original"); await french();

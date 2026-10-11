@@ -1,4 +1,4 @@
-import {readActiveLibraryDocument} from "./workbook-library-storage";
+import {readActiveLibraryBytes} from "./workbook-library-storage";
 import {expect} from "bun:test";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
@@ -40,9 +40,9 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
   };
   const document = async () => {
     await saved();
-    const raw = await view.evaluate(readActiveLibraryDocument);
-    expect(typeof raw).toBe("string");
-    return (await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(new TextEncoder().encode(String(raw)))).document;
+    const raw = await view.evaluate(readActiveLibraryBytes);
+    expect(Array.isArray(raw)).toBe(true);
+    return (await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(new Uint8Array(raw as number[]))).document;
   };
   const cell = async (row: number, col: number) => {
     const doc = await document(), loaded = loadWorkbookRuntime(doc, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});

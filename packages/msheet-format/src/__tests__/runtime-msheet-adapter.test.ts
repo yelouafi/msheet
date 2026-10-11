@@ -1,3 +1,4 @@
+import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
 import {decodeNativeDocumentV3} from "../native-document-v3";
 import { expect, it, vi } from "vitest";
 import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
@@ -43,7 +44,7 @@ it("round-trips native v3 retained results, authored overrides and Unicode throu
   const runtime = await fixture(), before = runtime.snapshot(), adapter = new RuntimeMsheetFormatAdapter(options);
   const exported = await adapter.export(before.document());
   expect(exported.diagnostics).toEqual([]);
-  expect(JSON.parse(new TextDecoder().decode(exported.bytes)).version).toBe(3);
+  expect(JSON.parse(await readNativeTestFile(exported.bytes)).version).toBe(3);
   const imported = await adapter.import(exported.bytes);
   expect(imported.document).toEqual(before.document()); expect(imported.diagnostics).toEqual([]);
   // Only this assertion installs ambient defaults: native loading must still
@@ -60,20 +61,20 @@ it("round-trips native v3 retained results, authored overrides and Unicode throu
 
 it("rejects malformed encoding/envelopes and unsupported native versions", async () => {
   const adapter = new RuntimeMsheetFormatAdapter({});
-  await expect(adapter.import(new Uint8Array([255]))).rejects.toMatchObject({code: "invalid-json"});
+  await expect(adapter.import(new Uint8Array([255]))).rejects.toMatchObject({code: "invalid-compression"});
   for (const [value, code] of [[null, "invalid-envelope"], [{format: "other", version: 3}, "invalid-envelope"],
     [{format: "msheet", version: 1, document: {}}, "unsupported-version"], [{format: "msheet", version: 2, document: {}}, "unsupported-version"],
     [{format: "msheet", version: 3}, "invalid-envelope"], [{format: "msheet", version: 3, document: {}, extra: true}, "invalid-envelope"],
     [{format: "msheet", version: 3, document: {}}, "invalid-document"]]) {
-    await expect(adapter.import(new TextEncoder().encode(JSON.stringify(value)))).rejects.toMatchObject({code});
+    await expect(adapter.import(await gzipNativeTestFile(JSON.stringify(value)))).rejects.toMatchObject({code});
   }
 });
 
 it("bounds bytes and semantic work and validates exports before invoking serialization hooks", async () => {
   const runtime = await fixture(), document = runtime.snapshot().document();
   const small = new RuntimeMsheetFormatAdapter({...options, maxFileBytes: 10});
-  await expect(small.import(new Uint8Array(11))).rejects.toMatchObject({code: "invalid-envelope"});
-  await expect(small.export(document)).rejects.toMatchObject({code: "invalid-envelope"});
+  await expect(small.import(new Uint8Array(11))).rejects.toMatchObject({code: "too-large"});
+  await expect(small.export(document)).rejects.toMatchObject({code: "too-large"});
   // Calculation limits bound each computation, not the document: a document of
   // cheap formulas exports under tiny limits, a formula over the limit does not.
   const limited = new RuntimeMsheetFormatAdapter({...options, calculationLimits: {maxCellReads: 1}});
@@ -144,10 +145,10 @@ it("exposes the shared native error identity without requiring legacy document v
   expect(runtimeEntry.NativeWorkbookFormatError).toBe(legacyEntry.NativeWorkbookFormatError);
   try {
     await new runtimeEntry.RuntimeMsheetFormatAdapter({}).import(new Uint8Array([255]));
-    throw new Error("Malformed UTF-8 was accepted");
+    throw new Error("Malformed compression was accepted");
   } catch (error) {
     expect(error).toBeInstanceOf(runtimeEntry.NativeWorkbookFormatError);
-    expect(error).toMatchObject({code: "invalid-json"});
+    expect(error).toMatchObject({code: "invalid-compression"});
   }
 });
 it("round-trips retained Bubble source layout while the chart is displayed as Pie", async () => {
@@ -191,14 +192,14 @@ it("imports stale saved results only when the host chose recompute, and never re
   const runtime = createWorkbookRuntime({rows: 20, cols: 5, ...options}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]});
   const strictAdapter = new RuntimeMsheetFormatAdapter(options);
-  const text = new TextDecoder().decode((await strictAdapter.export(runtime.snapshot().document())).bytes);
-  const stale = new TextEncoder().encode(text.replace('"values":[2]', '"values":[99]'));
-  expect(stale.byteLength).toBe(new TextEncoder().encode(text).byteLength + 1);
+  const text = await readNativeTestFile((await strictAdapter.export(runtime.snapshot().document())).bytes);
+  const stale = await gzipNativeTestFile(text.replace('"values":[2]', '"values":[99]'));
+  expect(JSON.parse(await readNativeTestFile(stale)).document.results.cells["sheet-1"].values).toEqual([99]);
   await expect(strictAdapter.import(stale)).rejects.toMatchObject({code: "invalid-document"});
   const recompute = new RuntimeMsheetFormatAdapter({...options, resultAgreement: "recompute"});
   const imported = await recompute.import(stale);
   expect(imported.document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 2}}}]);
-  const staleDocument = decodeNativeDocumentV3(JSON.parse(new TextDecoder().decode(stale)).document);
+  const staleDocument = decodeNativeDocumentV3(JSON.parse(await readNativeTestFile(stale)).document);
   await expect(recompute.export(staleDocument)).rejects.toMatchObject({code: "invalid-document"});
 });
 
@@ -213,7 +214,7 @@ it("exports a document whose over-limit formula is already recorded as #CALC!, a
   const adapter = new RuntimeMsheetFormatAdapter(limits);
   const exported = await adapter.export(published);
   // Load the exported document itself (no repairing import) so the saved bytes must already agree.
-  const savedDocument = decodeNativeDocumentV3(JSON.parse(new TextDecoder().decode(exported.bytes)).document);
+  const savedDocument = decodeNativeDocumentV3(JSON.parse(await readNativeTestFile(exported.bytes)).document);
   const reloaded = loadWorkbookRuntime(savedDocument, {...limits, resultAgreement: "strict"}, () => {});
   if (reloaded.status !== "loaded") throw Error(reloaded.message);
   expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0});
@@ -250,5 +251,5 @@ it("exportRuntimeMsheet validates strictly even when the caller asks for recompu
   const stale = JSON.parse(JSON.stringify(live.snapshot().document()));
   const cell = stale.results.cells["sheet-1"].find((c: {row: number; col: number}) => c.row === 0 && c.col === 0);
   cell.data.value = {kind: "number", value: 99};
-  expect(() => exportRuntimeMsheet(stale, {resultAgreement: "recompute"} as never)).toThrowError(expect.objectContaining({code: "invalid-document"}));
+  await expect(exportRuntimeMsheet(stale, {resultAgreement: "recompute"} as never)).rejects.toMatchObject({code: "invalid-document"});
 });

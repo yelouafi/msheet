@@ -1,3 +1,4 @@
+import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookDocument} from "@msheet/workbook-runtime";
 import {decodeNativeDocumentV3, encodeNativeDocumentV3} from "../native-document-v3";
@@ -66,6 +67,7 @@ it("round-trips the rich S1 oracle exactly in original list order and strictly l
     expect(decoded.results.formulaEvaluations["sheet-1"]).toHaveLength(5);
     const adapter = new RuntimeMsheetFormatAdapter({...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     const exported = await adapter.export(document), imported = await adapter.import(exported.bytes);
+    expect(Array.from(exported.bytes.slice(0, 3))).toEqual([0x1f, 0x8b, 0x08]);
     expect(imported.document).toEqual(document);
     expect(imported.diagnostics).toEqual([]);
     const loaded = loadWorkbookRuntime(imported.document, {...RICH_ENCODING_OPTIONS, resultAgreement: "strict"}, error => {throw error;});
@@ -120,7 +122,7 @@ it("preserves full authored numeric precision and input through codec, adapter b
     expect(decoded).toEqual(document);
     const adapter = new RuntimeMsheetFormatAdapter({resultAgreement: "strict"});
     const exported = await adapter.export(document);
-    const envelope = JSON.parse(new TextDecoder().decode(exported.bytes));
+    const envelope = JSON.parse(await readNativeTestFile(exported.bytes));
     expect(envelope.document.sheets["sheet-1"].cells.values).toEqual([0.30000000000000004]);
     expect(envelope.document.sheets["sheet-1"].cells.inputs).toEqual([]);
     const imported = await adapter.import(exported.bytes);
@@ -154,7 +156,7 @@ it.each(["codec", "strict", "recompute"] as const)("rejects duplicate sparse inp
     if (mode === "codec") {
       expect(() => decodeNativeDocumentV3(wire)).toThrowError(expect.objectContaining({code: "invalid-document"}));
     } else {
-      const bytes = new TextEncoder().encode(JSON.stringify({format: "msheet", version: 3, document: wire}));
+      const bytes = await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 3, document: wire}));
       await expect(new RuntimeMsheetFormatAdapter({resultAgreement: mode}).import(bytes)).rejects.toMatchObject({code: "invalid-document"});
     }
     expect(runtime.snapshot().document()).toEqual(document);
@@ -198,7 +200,7 @@ it.each(["short authored", "short result", "short evaluations", "intern index", 
         case "extra key": authored.cells.extra = true; break;
       }
       expect(() => decodeNativeDocumentV3(wire)).toThrowError(expect.objectContaining({code: "invalid-document"}));
-      const bytes = new TextEncoder().encode(JSON.stringify({format: "msheet", version: 3, document: wire}));
+      const bytes = await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 3, document: wire}));
       await expect(new RuntimeMsheetFormatAdapter(RICH_ENCODING_OPTIONS).import(bytes)).rejects.toMatchObject({code: "invalid-document"});
     } finally {runtime.dispose();}
   });
@@ -229,8 +231,13 @@ it.each(["typical", "all-formula"])("fits the %s 50k command-built cell profile 
     expect(document.results.cells["sheet-1"]).toHaveLength(50000);
     expect(document.results.formulaEvaluations["sheet-1"]).toHaveLength(profile === "typical" ? 10000 : 50000);
     expect(decodeNativeDocumentV3(encodeNativeDocumentV3(document))).toEqual(document);
-    const {bytes} = await new RuntimeMsheetFormatAdapter({}).export(document);
-    console.log(`${profile}: ${bytes.byteLength} bytes / 50000 cells = ${bytes.byteLength / 50000} B/cell`);
-    expect(bytes.byteLength).toBeLessThanOrEqual(50000 * (profile === "typical" ? 32 : 56));
+    const adapter = new RuntimeMsheetFormatAdapter({});
+    const {bytes} = await adapter.export(document);
+    expect(Array.from(bytes.slice(0, 3))).toEqual([0x1f, 0x8b, 0x08]);
+    expect((await adapter.import(bytes)).document).toEqual(document);
+    const jsonBytes = new TextEncoder().encode(await readNativeTestFile(bytes)).byteLength;
+    console.log(`${profile}: gzip ${bytes.byteLength} bytes (${bytes.byteLength / 50000} B/cell), JSON ${jsonBytes} bytes (${jsonBytes / 50000} B/cell)`);
+    expect(jsonBytes).toBeLessThanOrEqual(50000 * (profile === "typical" ? 32 : 56));
+    expect(bytes.byteLength).toBeLessThanOrEqual(50000 * (profile === "typical" ? 6 : 9.5));
   } finally {runtime.dispose();}
 }, 120000);

@@ -1,4 +1,5 @@
 import {expect} from "bun:test";
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 
 /** The same everyday lifecycle runs against development and compiled hosts.
  * All authored changes go through browser controls; downloads supply the oracle. */
@@ -23,6 +24,10 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   const saved = () => wait(`document.querySelector('[role="status"]')?.textContent`, "Saved locally");
   const saveCopy = async (count: number) => {
     await key("s", true); await wait(`String(window.__lifecycleDownloads.length)`, String(count));
+  };
+  const downloadedDocument = async (index: number) => {
+    const bytes = await view.evaluate(`window.__lifecycleDownloads[${index}].blob.arrayBuffer().then(buffer => Array.from(new Uint8Array(buffer)))`) as number[];
+    return (await new RuntimeMsheetFormatAdapter({}).import(new Uint8Array(bytes))).document;
   };
   const newWorkbook = async () => {
     const previousId = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
@@ -76,15 +81,21 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await view.click('[data-testid="print-browser-button"]'); expect(await view.evaluate(`window.__lifecyclePrinted`)).toBe(true);
   await view.click('button[aria-label="Close print preview"]'); await wait(`!document.querySelector('[data-testid="print-preview"]')`);
   await saved(); await saveCopy(2);
-  expect(await view.evaluate(`(async () => {const entry = window.__lifecycleDownloads[1], doc = JSON.parse(await entry.blob.text()).document, sheet = doc.sheets[doc.sheetOrder[0]];
-    return JSON.stringify({name: entry.name, orientation: sheet.printSettings.orientation, validation: sheet.dataValidationRules[0].condition.source.values});})()`))
-    .toBe(JSON.stringify({name: "Lifecycle.msheet", orientation: "landscape", validation: ["North", "South"]}));
+  const savedDocument = await downloadedDocument(1), savedSheet = savedDocument.sheets[savedDocument.sheetOrder[0]!]!;
+  expect(savedSheet.dataValidationRules).toHaveLength(1);
+  const savedCondition = savedSheet.dataValidationRules![0]!.condition;
+  expect({name: await view.evaluate(`window.__lifecycleDownloads[1].name`), orientation: savedSheet.printSettings?.orientation,
+    validation: savedCondition.kind === "list" && savedCondition.source.kind === "literal" ? savedCondition.source.values : null})
+    .toEqual({name: "Lifecycle.msheet", orientation: "landscape", validation: ["North", "South"]});
   await newWorkbook(); await openCopy(1, "Lifecycle-roundtrip.msheet");
   await inputAt("B2", "1250"); await inputAt("B3", "=B2*2"); await inputAt("A2", "South");
   await saveCopy(3);
-  expect(await view.evaluate(`(async () => {const doc = JSON.parse(await window.__lifecycleDownloads[2].blob.text()).document, sheet = doc.sheets[doc.sheetOrder[0]];
-    return JSON.stringify({orientation: sheet.printSettings.orientation, validation: sheet.dataValidationRules[0].condition.source.values});})()`))
-    .toBe(JSON.stringify({orientation: "landscape", validation: ["North", "South"]}));
+  const reopenedDocument = await downloadedDocument(2), reopenedSheet = reopenedDocument.sheets[reopenedDocument.sheetOrder[0]!]!;
+  expect(reopenedSheet.dataValidationRules).toHaveLength(1);
+  const reopenedCondition = reopenedSheet.dataValidationRules![0]!.condition;
+  expect({orientation: reopenedSheet.printSettings?.orientation,
+    validation: reopenedCondition.kind === "list" && reopenedCondition.source.kind === "literal" ? reopenedCondition.source.values : null})
+    .toEqual({orientation: "landscape", validation: ["North", "South"]});
   expect(await view.evaluate(`window.__lifecycleDownloads[2].name`)).toBe("Lifecycle-roundtrip.msheet");
   await newWorkbook(); await saveCopy(4);
   expect(await view.evaluate(`window.__lifecycleDownloads[3].name`)).toBe("Untitled spreadsheet.msheet");

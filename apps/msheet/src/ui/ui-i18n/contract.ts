@@ -269,6 +269,7 @@ export type UiMessageKey =
   | "file.saveCopyFailed"
   | "file.saveCopy"
   | "file.downloadXlsx"
+  | "file.openError.invalidCompression"
   | "file.openError.invalidJson"
   | "file.openError.invalidEnvelope"
   | "file.openError.invalidDocument"

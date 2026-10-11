@@ -263,6 +263,7 @@ export const EN_UI_MESSAGES = {
     "file.saveCopyFailed": "Could not save a copy. Please try again.",
     "file.saveCopy": "Save a Copy",
     "file.downloadXlsx": "Download as XLSX",
+    "file.openError.invalidCompression": "The workbook file has invalid gzip compression.",
     "file.openError.invalidJson": "The file is not valid JSON.",
     "file.openError.invalidEnvelope": "The file is not an msheet workbook.",
     "file.openError.invalidDocument": "The workbook data is incomplete or invalid.",

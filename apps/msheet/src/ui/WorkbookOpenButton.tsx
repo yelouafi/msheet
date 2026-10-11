@@ -5,6 +5,7 @@ import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 const errorLabels: Record<string, UiMessageKey> = {
   "invalid-file": "file.xlsx.openError.invalidFile", "empty-workbook": "file.xlsx.openError.emptyWorkbook",
+  "invalid-compression": "file.openError.invalidCompression", "too-large": "file.openError.tooLarge",
   "invalid-json": "file.openError.invalidJson", "invalid-envelope": "file.openError.invalidEnvelope",
   "invalid-document": "file.openError.invalidDocument", "unsupported-version": "file.openError.unsupportedVersion",
   "workbook-changed": "file.openError.changed", "file-too-large": "file.openError.tooLarge",
