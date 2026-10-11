@@ -1,0 +1,430 @@
+{
+  "calculationSemantics": 2,
+  "limits": {},
+  "sheets": {
+    "sheet-1": {
+      "name": "Sheet1",
+      "cells": {
+        "A1": {
+          "input": "=SEQUENCE(3,2,10,2)",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 3,
+            "width": 2
+          },
+          "time": 1735689660000,
+          "randomSeed": 1073741824,
+          "intent": "Two-dimensional sequence with explicit start and step."
+        },
+        "B1": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 12
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 0
+            }
+          },
+          "intent": "Sequence child."
+        },
+        "D1": {
+          "input": "=FILTER(A1:B3,A1:A3>10)",
+          "value": {
+            "kind": "number",
+            "value": 14
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 2,
+            "width": 2
+          },
+          "time": 1735689660000,
+          "randomSeed": 1073741824,
+          "intent": "FILTER keeps the last two sequence rows."
+        },
+        "E1": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 16
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 3
+            }
+          },
+          "intent": "Filtered child."
+        },
+        "G1": {
+          "input": "=SORT({3;1;2})",
+          "value": {
+            "kind": "number",
+            "value": 1
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 3,
+            "width": 1
+          },
+          "time": 1735689660000,
+          "randomSeed": 1073741824,
+          "intent": "SORT returns ascending values."
+        },
+        "I1": {
+          "input": "=UNIQUE({2;2;1})",
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 2,
+            "width": 1
+          },
+          "time": 1735689660000,
+          "randomSeed": 1073741824,
+          "intent": "UNIQUE preserves first-occurrence order."
+        },
+        "A2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 14
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 0
+            }
+          },
+          "intent": "Sequence child."
+        },
+        "B2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 16
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 0
+            }
+          },
+          "intent": "Sequence child."
+        },
+        "D2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 18
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 3
+            }
+          },
+          "intent": "Filtered child."
+        },
+        "E2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 20
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 3
+            }
+          },
+          "intent": "Filtered child."
+        },
+        "G2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 6
+            }
+          },
+          "intent": "Sorted child."
+        },
+        "I2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 1
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 8
+            }
+          },
+          "intent": "Unique child."
+        },
+        "A3": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 18
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 0
+            }
+          },
+          "intent": "Sequence child."
+        },
+        "B3": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 20
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 0
+            }
+          },
+          "intent": "Sequence child."
+        },
+        "G3": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 3
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 6
+            }
+          },
+          "intent": "Sorted child."
+        },
+        "A6": {
+          "input": "=SEQUENCE(2)",
+          "value": {
+            "kind": "error",
+            "type": "#SPILL!"
+          },
+          "spill": null,
+          "time": 1735689660000,
+          "randomSeed": 1073741824,
+          "intent": "Spill blocked by the literal below."
+        },
+        "E6": {
+          "input": "={10;20}",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 2,
+            "width": 1
+          },
+          "time": 1735689780000,
+          "randomSeed": 1073741824,
+          "intent": "Upper-left newcomer wins shared E7."
+        },
+        "G6": {
+          "input": "2",
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "spill": null,
+          "intent": "Height edit shrinks and preserves surviving claims."
+        },
+        "J6": {
+          "input": "Header",
+          "value": "Header",
+          "spill": null,
+          "intent": "Table blocks a spill even in its empty body."
+        },
+        "A7": {
+          "input": "block",
+          "value": "block",
+          "spill": null,
+          "intent": "Literal spill obstruction."
+        },
+        "D7": {
+          "input": "={1,2}",
+          "value": {
+            "kind": "error",
+            "type": "#SPILL!"
+          },
+          "spill": null,
+          "time": 1735689780000,
+          "randomSeed": 1073741824,
+          "intent": "Left newcomer loses the overlap when both become free."
+        },
+        "E7": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 20
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 5,
+              "col": 4
+            }
+          },
+          "intent": "Child of the winning upper-left newcomer."
+        },
+        "G7": {
+          "input": "=SEQUENCE(G6)",
+          "value": {
+            "kind": "number",
+            "value": 1
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 2,
+            "width": 1
+          },
+          "time": 1735689780000,
+          "randomSeed": 1073741824,
+          "intent": "Spill shrinks from four rows to two after edit."
+        },
+        "I7": {
+          "input": "=SEQUENCE(1,2)",
+          "value": {
+            "kind": "error",
+            "type": "#SPILL!"
+          },
+          "spill": null,
+          "time": 1735689720000,
+          "randomSeed": 1073741824,
+          "intent": "Spill into table body is blocked."
+        },
+        "G8": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 6,
+              "col": 6
+            }
+          },
+          "intent": "Surviving child of shrunk spill."
+        },
+        "A13": {
+          "input": "=B13+1",
+          "value": {
+            "kind": "error",
+            "type": "#CYCLE!"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "First half of two-cell cycle."
+        },
+        "B13": {
+          "input": "=A13+1",
+          "value": {
+            "kind": "error",
+            "type": "#CYCLE!"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Second half of two-cell cycle."
+        },
+        "D13": {
+          "input": "=D13+1",
+          "value": {
+            "kind": "error",
+            "type": "#CYCLE!"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Self-reference cycle."
+        },
+        "F13": {
+          "input": "={1;2;3}+F15",
+          "value": {
+            "kind": "error",
+            "type": "#CYCLE!"
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 3,
+            "width": 1
+          },
+          "time": 1735689660000,
+          "randomSeed": 1073741824,
+          "intent": "Circular spill retains three-cell geometry with CYCLE errors."
+        },
+        "F14": {
+          "input": "",
+          "value": {
+            "kind": "error",
+            "type": "#CYCLE!"
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 12,
+              "col": 5
+            }
+          },
+          "intent": "Circular spill child remains CYCLE."
+        },
+        "F15": {
+          "input": "",
+          "value": {
+            "kind": "error",
+            "type": "#CYCLE!"
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 12,
+              "col": 5
+            }
+          },
+          "intent": "Circular spill child remains CYCLE."
+        }
+      },
+      "filteredRows": {}
+    }
+  },
+  "pivots": {}
+}

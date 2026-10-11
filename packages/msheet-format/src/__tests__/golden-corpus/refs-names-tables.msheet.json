@@ -1,0 +1,531 @@
+{
+  "format": "msheet",
+  "version": 3,
+  "document": {
+    "workbook": {
+      "settings": {
+        "locale": "en-US",
+        "functionLanguage": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "thousandsSeparator": "",
+        "currencySymbol": "",
+        "workbookName": null
+      },
+      "defaultGrid": {
+        "rows": 40,
+        "cols": 16
+      },
+      "customColors": [],
+      "sheetOrder": [
+        "sheet-1",
+        "sheet-2",
+        "sheet-3"
+      ],
+      "namedRanges": {
+        "RATE": {
+          "name": "Rate",
+          "sheetId": "sheet-1",
+          "start": {
+            "row": 0,
+            "col": 0
+          },
+          "end": {
+            "row": 0,
+            "col": 0
+          },
+          "scope": {
+            "kind": "workbook"
+          }
+        },
+        "worksheet:sheet-2:RATE": {
+          "name": "Rate",
+          "sheetId": "sheet-2",
+          "start": {
+            "row": 0,
+            "col": 0
+          },
+          "end": {
+            "row": 0,
+            "col": 0
+          },
+          "scope": {
+            "kind": "worksheet",
+            "sheetId": "sheet-2"
+          }
+        }
+      },
+      "tables": {
+        "table-1": {
+          "id": "table-1",
+          "name": "Sales",
+          "sheetId": "sheet-1",
+          "range": {
+            "start": {
+              "row": 0,
+              "col": 3
+            },
+            "end": {
+              "row": 3,
+              "col": 4
+            }
+          },
+          "hasHeaders": true,
+          "columns": [
+            {
+              "id": "column_1",
+              "name": "Item",
+              "index": 0
+            },
+            {
+              "id": "column_2",
+              "name": "Amount",
+              "index": 1,
+              "total": {
+                "function": "sum"
+              }
+            }
+          ],
+          "showTotals": true,
+          "style": {
+            "showHeaderRow": true,
+            "showFilterButtons": true,
+            "bandedRows": true,
+            "bandedColumns": false,
+            "firstColumn": false,
+            "lastColumn": false
+          }
+        }
+      },
+      "pivotSources": {},
+      "pivotTables": {},
+      "sheetObjects": {}
+    },
+    "sheets": {
+      "sheet-1": {
+        "id": "sheet-1",
+        "name": "Sheet1",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [
+            0,
+            0,
+            1,
+            0,
+            3,
+            2,
+            1,
+            0,
+            1,
+            1,
+            3,
+            2,
+            2,
+            3,
+            2,
+            3,
+            3,
+            2
+          ],
+          "residuals": [
+            {
+              "content": {
+                "kind": "literal",
+                "source": {
+                  "kind": "number",
+                  "fractionDigits": 0,
+                  "isPercent": false
+                }
+              }
+            },
+            {
+              "content": {
+                "kind": "literal",
+                "source": {
+                  "kind": "text"
+                }
+              }
+            },
+            {
+              "content": {
+                "kind": "formula"
+              }
+            }
+          ],
+          "indices": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            2
+          ],
+          "values": [
+            5,
+            "Item",
+            "Amount",
+            9,
+            "apple",
+            3,
+            "pear",
+            7,
+            "Total",
+            "=SUBTOTAL(109,Sales[Amount])"
+          ],
+          "inputs": []
+        }
+      },
+      "sheet-2": {
+        "id": "sheet-2",
+        "name": "Inputs",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [
+            0,
+            0,
+            2,
+            1,
+            1,
+            1
+          ],
+          "residuals": [
+            {
+              "content": {
+                "kind": "literal",
+                "source": {
+                  "kind": "number",
+                  "fractionDigits": 0,
+                  "isPercent": false
+                }
+              }
+            },
+            {
+              "content": {
+                "kind": "formula"
+              }
+            }
+          ],
+          "indices": [
+            0,
+            1,
+            1
+          ],
+          "values": [
+            17,
+            "=Sheet1!A1+Rate",
+            "=Sheet1!A2"
+          ],
+          "inputs": []
+        }
+      },
+      "sheet-3": {
+        "id": "sheet-3",
+        "name": "Report",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            2,
+            0,
+            1,
+            2,
+            2,
+            1,
+            3,
+            0,
+            1,
+            3,
+            2,
+            1,
+            5,
+            0,
+            1
+          ],
+          "residuals": [
+            {
+              "content": {
+                "kind": "formula"
+              }
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "values": [
+            "=Inputs!B1+Rate",
+            "=Inputs!Rate",
+            "=SUM(Sales[Amount])",
+            "=INDIRECT(\"Inputs!A1\")",
+            "=Sales[[#Totals],[Amount]]",
+            "=OFFSET(Sheet1!A1,1,0)",
+            "=LAMBDA(amount,amount*3)(Rate)"
+          ],
+          "inputs": []
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "time": 1735690260000,
+        "randomSeed": 1073741824,
+        "calculationSemantics": 2
+      },
+      "formulaEvaluations": {
+        "sheet-1": {
+          "runs": [
+            3,
+            4,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735690080000,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0
+          ]
+        },
+        "sheet-2": {
+          "runs": [
+            0,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735690200000,
+              "randomSeed": 1073741824
+            },
+            {
+              "time": 1735690260000,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            1
+          ]
+        },
+        "sheet-3": {
+          "runs": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            2,
+            0,
+            1,
+            2,
+            2,
+            1,
+            3,
+            0,
+            1,
+            3,
+            2,
+            1,
+            5,
+            0,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735690200000,
+              "randomSeed": 1073741824
+            },
+            {
+              "time": 1735690140000,
+              "randomSeed": 1073741824
+            },
+            {
+              "time": 1735690260000,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            1,
+            2,
+            1,
+            2,
+            1
+          ]
+        }
+      },
+      "cells": {
+        "sheet-1": {
+          "runs": [
+            0,
+            0,
+            1,
+            0,
+            3,
+            2,
+            1,
+            0,
+            1,
+            1,
+            3,
+            2,
+            2,
+            3,
+            2,
+            3,
+            3,
+            2
+          ],
+          "residuals": [
+            {}
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "values": [
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            10
+          ],
+          "inputs": []
+        },
+        "sheet-2": {
+          "runs": [
+            0,
+            0,
+            2,
+            1,
+            1,
+            1
+          ],
+          "residuals": [
+            {}
+          ],
+          "indices": [
+            0,
+            0,
+            0
+          ],
+          "values": [
+            [],
+            22,
+            9
+          ],
+          "inputs": []
+        },
+        "sheet-3": {
+          "runs": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            2,
+            0,
+            1,
+            2,
+            2,
+            1,
+            3,
+            0,
+            1,
+            3,
+            2,
+            1,
+            5,
+            0,
+            1
+          ],
+          "residuals": [
+            {}
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "values": [
+            27,
+            17,
+            10,
+            17,
+            10,
+            9,
+            15
+          ],
+          "inputs": []
+        }
+      },
+      "pivots": {},
+      "filteredRows": {
+        "sheet-1": {},
+        "sheet-2": {},
+        "sheet-3": {}
+      }
+    },
+    "errors": []
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "calculationSemantics": 2,
+  "limits": {},
+  "sheets": {
+    "sheet-1": {
+      "name": "Sheet1",
+      "cells": {
+        "A1": {
+          "input": "7",
+          "value": {
+            "kind": "number",
+            "value": 7
+          },
+          "spill": null,
+          "intent": "Leading zero numeric entry canonicalizes to 7."
+        },
+        "C1": {
+          "input": "=FIND(\"z\",\"abc\")",
+          "value": {
+            "kind": "error",
+            "type": "#VALUE!"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "VALUE error from FIND (engine has no message)."
+        },
+        "E1": {
+          "input": "=A4+2",
+          "value": {
+            "kind": "number",
+            "value": 125
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Text-number arithmetic coerces 123."
+        },
+        "A2": {
+          "input": "50%",
+          "value": {
+            "kind": "number",
+            "value": 0.5
+          },
+          "spill": null,
+          "intent": "Percent entry retains its authored spelling."
+        },
+        "C2": {
+          "input": "=SQRT(-1)",
+          "value": {
+            "kind": "error",
+            "type": "#NUM!"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "NUM error from SQRT (engine has no message)."
+        },
+        "E2": {
+          "input": "=SUM(A5)",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "SUM ignores a referenced boolean."
+        },
+        "G2": {
+          "input": "=\"\"",
+          "value": "",
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Formula returns empty text rather than an absent cell."
+        },
+        "A3": {
+          "input": "1/2/2025",
+          "value": {
+            "kind": "number",
+            "value": 45659
+          },
+          "spill": null,
+          "intent": "en-US date entry means January 2, 2025."
+        },
+        "C3": {
+          "input": "=MissingFunction(1)",
+          "value": {
+            "kind": "error",
+            "type": "#NAME?",
+            "message": "Unknown function: MissingFunction"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "NAME error with unknown-function message."
+        },
+        "E3": {
+          "input": "=A5+1",
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Arithmetic coerces TRUE to one."
+        },
+        "A4": {
+          "input": "'123",
+          "value": "123",
+          "spill": null,
+          "intent": "Apostrophe forces numeric-looking text."
+        },
+        "C4": {
+          "input": "=1/0",
+          "value": {
+            "kind": "error",
+            "type": "#DIV/0!"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Division by zero."
+        },
+        "E4": {
+          "input": "=IF(G1=\"\",11,22)",
+          "value": {
+            "kind": "number",
+            "value": 11
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Absent G1 compares equal to empty text."
+        },
+        "A5": {
+          "input": "TRUE",
+          "value": true,
+          "spill": null,
+          "intent": "Typed boolean."
+        },
+        "E5": {
+          "input": "=ISBLANK(G1)",
+          "value": true,
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Absent cell is blank."
+        },
+        "E6": {
+          "input": "=ISBLANK(G2)",
+          "value": false,
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Empty-text formula is not blank."
+        }
+      },
+      "filteredRows": {}
+    }
+  },
+  "pivots": {}
+}

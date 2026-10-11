@@ -56,3 +56,29 @@ decompressed bytes. Compressed ceilings are 6 B/cell for the typical profile and
 manual Pivot source snapshots and automatic row metadata, are not compacted
 in M1. An over-cap save fails loudly; the successful edit remains committed
 and the host can report the save failure and allow retry.
+
+## Golden calculation corpus
+
+The command generators in `src/__tests__/helpers/corpus-workbooks.ts` freeze
+small workbooks as readable `golden-corpus/*.results.json` and native v3
+`*.msheet.json` envelopes. Clock and random inputs are pinned for every command;
+tests pin UTC and generators use the workbook locale `en-US` with canonical
+function language. `limits` records host overrides (an empty object uses host
+defaults). Gzip is produced in memory during tests, never committed.
+
+When calculation behavior changes, bump `CALCULATION_SEMANTICS_VERSION` in
+workbook-runtime in the same change, then run
+`npm --workspace @msheet/msheet-format run corpus:regenerate`. Review each
+changed address, value and error message in the results diff before accepting
+it. Name the affected cell families and reason in the eventual commit. Never
+hand-edit the corpus files. If the change is not exhibited by a corpus cell, add
+such a cell to its command generator before bumping.
+
+Regeneration validates all workbooks before writing: a changed projection under
+the same stamp refuses, and a bump without changed results refuses with
+“add a corpus cell that exhibits this change”. With unchanged results and stamp,
+a format-only change writes only native envelopes and preserves results bytes.
+Repeating regeneration is idempotent. The normal suite checks recompute reports
+(including literal resource-error counts), strict gzip import, exact native
+re-export, public-read projections, current stamps and generator replay. The
+rich encoding oracle also retains its independent literal RAND assertion.

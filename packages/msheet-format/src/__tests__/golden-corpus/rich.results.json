@@ -1,0 +1,451 @@
+{
+  "calculationSemantics": 2,
+  "limits": {
+    "maxArrayCells": 4
+  },
+  "sheets": {
+    "sheet-1": {
+      "name": "Sheet1",
+      "cells": {
+        "A1": {
+          "input": "1.50",
+          "value": {
+            "kind": "number",
+            "value": 1.5
+          },
+          "spill": null,
+          "intent": "Decimal spelling, bold and number format."
+        },
+        "C1": {
+          "input": "7",
+          "value": {
+            "kind": "number",
+            "value": 7
+          },
+          "spill": null,
+          "intent": "Canonicalized 007, hyperlink and note."
+        },
+        "E1": {
+          "input": "=SEQUENCE(2,2)",
+          "value": {
+            "kind": "number",
+            "value": 1
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 2,
+            "width": 2
+          },
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Four-cell SEQUENCE exactly at the array limit."
+        },
+        "F1": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 2
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 4
+            }
+          },
+          "intent": "Sequence child."
+        },
+        "A2": {
+          "input": "50%",
+          "value": {
+            "kind": "number",
+            "value": 0.5
+          },
+          "spill": null,
+          "intent": "Percent literal."
+        },
+        "B2": {
+          "input": "TRUE",
+          "value": true,
+          "spill": null,
+          "intent": "Boolean literal."
+        },
+        "C2": {
+          "input": "'123",
+          "value": "123",
+          "spill": null,
+          "intent": "Apostrophe text literal."
+        },
+        "E2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 3
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 4
+            }
+          },
+          "intent": "Sequence child."
+        },
+        "F2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 4
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 0,
+              "col": 4
+            }
+          },
+          "intent": "Sequence child."
+        },
+        "A4": {
+          "input": "=SEQUENCE(5)",
+          "value": {
+            "kind": "error",
+            "type": "#CALC!"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Five-cell SEQUENCE exceeds the four-cell array limit."
+        },
+        "B4": {
+          "input": "=1/0",
+          "value": {
+            "kind": "error",
+            "type": "#DIV/0!"
+          },
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "Division by zero."
+        },
+        "A5": {
+          "input": "Amount",
+          "value": "Amount",
+          "spill": null,
+          "intent": "Manual Pivot source header."
+        },
+        "A6": {
+          "input": "30",
+          "value": {
+            "kind": "number",
+            "value": 30
+          },
+          "spill": null,
+          "intent": "Live source edited after manual Pivot capture."
+        },
+        "A7": {
+          "input": "7",
+          "value": {
+            "kind": "number",
+            "value": 7
+          },
+          "spill": null,
+          "intent": "Second Pivot source amount."
+        },
+        "A9": {
+          "input": "=RAND()",
+          "value": {
+            "kind": "number",
+            "value": 0.5878328636754304
+          },
+          "spill": null,
+          "time": 1735776000000,
+          "randomSeed": 3221225472,
+          "intent": "RAND retains the seed from the separate NOW command."
+        },
+        "B9": {
+          "input": "=NOW()",
+          "value": {
+            "kind": "number",
+            "value": 45659
+          },
+          "spill": null,
+          "time": 1735776000000,
+          "randomSeed": 3221225472,
+          "intent": "NOW retains its own command clock."
+        }
+      },
+      "filteredRows": {}
+    },
+    "sheet-2": {
+      "name": "Report",
+      "cells": {
+        "A1": {
+          "input": "",
+          "value": null,
+          "spill": null,
+          "intent": "Empty corner of the manual Pivot layout."
+        },
+        "B1": {
+          "input": "",
+          "value": "Sum",
+          "spill": null,
+          "intent": "Manual Pivot measure caption."
+        },
+        "A2": {
+          "input": "",
+          "value": "Grand Total",
+          "spill": null,
+          "intent": "Manual Pivot total caption."
+        },
+        "B2": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "intent": "Manual Pivot retains 3 + 7 despite the source edit."
+        }
+      },
+      "filteredRows": {}
+    }
+  },
+  "pivots": {
+    "pivot-1": {
+      "definition": {
+        "rowFieldIds": [],
+        "columnFieldIds": [],
+        "filters": [],
+        "measures": [
+          {
+            "id": "sum",
+            "sourceFieldId": "amount",
+            "caption": "Sum",
+            "summarizeBy": "sum"
+          }
+        ],
+        "collapsedRowMemberIds": [],
+        "collapsedColumnMemberIds": [],
+        "grandTotalMode": "rowsAndColumns",
+        "subtotals": [],
+        "reportLayout": "tabular",
+        "repeatItemLabels": true,
+        "dateGroupings": [],
+        "numericGroupings": [],
+        "manualGroupings": [],
+        "showItemsWithNoDataFieldIds": [],
+        "sort": [],
+        "style": {
+          "styleId": "none",
+          "showRowHeaders": true,
+          "showColumnHeaders": true,
+          "bandedRows": false,
+          "bandedColumns": false
+        }
+      },
+      "fields": [
+        {
+          "id": "amount",
+          "kind": "number",
+          "name": "Amount",
+          "sourceColumn": 0
+        }
+      ],
+      "result": {
+        "rowTree": [],
+        "columnTree": [],
+        "measures": [
+          {
+            "id": "sum",
+            "sourceFieldId": "amount",
+            "caption": "Sum",
+            "summarizeBy": "sum"
+          }
+        ],
+        "cells": [
+          {
+            "value": {
+              "kind": "number",
+              "value": 10
+            },
+            "role": "grandTotal",
+            "coordinates": {
+              "row": [],
+              "column": [],
+              "measureId": "sum"
+            },
+            "sourceRecordCount": 2,
+            "nonBlankValueCount": 2,
+            "numericValueCount": 2
+          }
+        ],
+        "groupCells": [],
+        "sourceRecordCount": 2,
+        "includedRecordCount": 2
+      },
+      "sourceMembers": [
+        {
+          "fieldId": "amount",
+          "value": {
+            "kind": "number",
+            "value": 3
+          },
+          "count": 1
+        },
+        {
+          "fieldId": "amount",
+          "value": {
+            "kind": "number",
+            "value": 7
+          },
+          "count": 1
+        }
+      ],
+      "layout": {
+        "width": 2,
+        "height": 2,
+        "headerRowCount": 1,
+        "rowHeaderColumnCount": 1,
+        "cells": [
+          {
+            "offset": {
+              "row": 0,
+              "col": 0
+            },
+            "value": null,
+            "role": "blank"
+          },
+          {
+            "offset": {
+              "row": 0,
+              "col": 1
+            },
+            "value": "Sum",
+            "role": "measureHeader",
+            "measureId": "sum"
+          },
+          {
+            "offset": {
+              "row": 1,
+              "col": 0
+            },
+            "value": "Grand Total",
+            "role": "grandTotalLabel"
+          },
+          {
+            "offset": {
+              "row": 1,
+              "col": 1
+            },
+            "value": {
+              "kind": "number",
+              "value": 10
+            },
+            "role": "grandTotal",
+            "measureId": "sum",
+            "coordinates": {
+              "row": [],
+              "column": [],
+              "measureId": "sum"
+            }
+          }
+        ]
+      },
+      "sourceSnapshot": {
+        "source": {
+          "id": "pivot-source-1",
+          "kind": "range",
+          "revision": 1,
+          "refreshPolicy": "manual",
+          "sheetId": "sheet-1",
+          "range": {
+            "start": {
+              "row": 4,
+              "col": 0
+            },
+            "end": {
+              "row": 6,
+              "col": 0
+            }
+          },
+          "fieldIds": [
+            "amount"
+          ]
+        },
+        "sheetId": "sheet-1",
+        "fields": [
+          {
+            "id": "amount",
+            "kind": "number",
+            "name": "Amount",
+            "sourceColumn": 0
+          }
+        ],
+        "records": [
+          {
+            "amount": {
+              "kind": "number",
+              "value": 3
+            }
+          },
+          {
+            "amount": {
+              "kind": "number",
+              "value": 7
+            }
+          }
+        ],
+        "sourceRows": [
+          5,
+          6
+        ],
+        "headerRow": 4,
+        "dataRange": {
+          "start": {
+            "row": 5,
+            "col": 0
+          },
+          "end": {
+            "row": 6,
+            "col": 0
+          }
+        }
+      },
+      "definitionSnapshot": {
+        "rowFieldIds": [],
+        "columnFieldIds": [],
+        "filters": [],
+        "measures": [
+          {
+            "id": "sum",
+            "sourceFieldId": "amount",
+            "caption": "Sum",
+            "summarizeBy": "sum"
+          }
+        ],
+        "collapsedRowMemberIds": [],
+        "collapsedColumnMemberIds": [],
+        "grandTotalMode": "rowsAndColumns",
+        "subtotals": [],
+        "reportLayout": "tabular",
+        "repeatItemLabels": true,
+        "dateGroupings": [],
+        "numericGroupings": [],
+        "manualGroupings": [],
+        "showItemsWithNoDataFieldIds": [],
+        "sort": [],
+        "style": {
+          "styleId": "none",
+          "showRowHeaders": true,
+          "showColumnHeaders": true,
+          "bandedRows": false,
+          "bandedColumns": false
+        }
+      },
+      "locale": "en-US",
+      "resultRevision": 1,
+      "sourceRevision": 1
+    }
+  }
+}

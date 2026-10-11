@@ -64,6 +64,10 @@ one-million-cell proof is still required.
 Verified absent from the full-preset registry (2026-10-09):
 
 - **Lookup/reference:** `GROUPBY`, `PIVOTBY`, `RTD`
+- **Formula language (verified 2026-10-11, found by the golden corpus):** `LET`
+  (`#NAME?` unknown function); the spill-range operator `A1#` and implicit
+  intersection `@` are parse errors; typing an error literal such as `#N/A`
+  stores text, where Excel stores the error value.
 - **Statistical:** `AVERAGE.WEIGHTED`, `MARGINOFERROR`
 - **Information:** `CELL`, `INFO`, `ISDATE`, `ISEMAIL`, `ISOMITTED`, `SHEETS`, `STOCKHISTORY`
 - **Engineering:** `IMLOG`

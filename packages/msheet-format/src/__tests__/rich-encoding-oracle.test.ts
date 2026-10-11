@@ -1,16 +1,14 @@
-import {readNativeTestFile} from "./helpers/native-test-file";
+import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
+import {readCorpusFile} from "./helpers/corpus-files.mjs";
+import {projectCorpus} from "./helpers/corpus-projection";
+import {RICH_CORPUS_INTENTS} from "./helpers/corpus-workbooks";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
-import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "../runtime-msheet-adapter";
+import {CALCULATION_SEMANTICS_VERSION, loadWorkbookRuntime} from "@msheet/workbook-runtime";
+import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 import {createRichEncodingWorkbook, RICH_ENCODING_OPTIONS} from "./helpers/rich-encoding-workbook";
 
 beforeEach(() => vi.stubEnv("TZ", "UTC"));
 afterEach(() => vi.unstubAllEnvs());
-
-function normalizeSemantics(document: RuntimeWorkbookDocument) {
-  const {time, randomSeed} = document.results.evaluation;
-  return {...document, results: {...document.results, evaluation: {time, randomSeed}}};
-}
 
 it("builds the rich encoding oracle from commands with literal inputs, metadata, gaps, spills, separate volatile commands and a manual Pivot", async () => {
   const runtime = await createRichEncodingWorkbook();
@@ -47,7 +45,7 @@ it("builds the rich encoding oracle from commands with literal inputs, metadata,
       {row: 8, col: 1, data: {time: 1735776000000, randomSeed: 3221225472}},
     ]);
     expect([snapshot.cell(sheetId, {row: 8, col: 0})?.input, snapshot.cell(sheetId, {row: 8, col: 1})?.input]).toEqual(["=RAND()", "=NOW()"]);
-    expect(document.results.evaluation).toEqual({time: 1735862400000, randomSeed: 2147483648, calculationSemantics: 2});
+    expect(document.results.evaluation).toEqual({time: 1735862400000, randomSeed: 2147483648, calculationSemantics: CALCULATION_SEMANTICS_VERSION});
     // Seed 3221225472 hashes owner ["cell","sheet-1",8,0] to 1318458957;
     // the first seeded draw is 2524722925 / 2^32 (independently derived with uint32 arithmetic).
     expect(snapshot.cell(sheetId, {row: 8, col: 0})?.value).toEqual({kind: "number", value: 0.5878328636754304});
@@ -65,21 +63,24 @@ it("builds the rich encoding oracle from commands with literal inputs, metadata,
   } finally {runtime.dispose();}
 });
 
-it("exports the loaded rich v3 oracle unchanged after normalizing workbook calculation semantics", async () => {
+it("exports the committed rich v3 corpus unchanged with complete document agreement", async () => {
   const runtime = await createRichEncodingWorkbook();
   try {
     const document = runtime.snapshot().document(), adapter = new RuntimeMsheetFormatAdapter({...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     const exported = await adapter.export(document);
     expect(exported.diagnostics).toEqual([]);
     expect(JSON.parse(await readNativeTestFile(exported.bytes)).version).toBe(3);
-    const imported = await adapter.import(exported.bytes);
+    const native = await readCorpusFile("rich", "msheet");
+    expect(JSON.parse(await readNativeTestFile(exported.bytes))).toEqual(JSON.parse(native));
+    const imported = await adapter.import(await gzipNativeTestFile(native));
     expect(imported.diagnostics).toEqual([]);
-    expect(normalizeSemantics(imported.document)).toEqual(normalizeSemantics(document));
+    expect(imported.document).toEqual(document);
     const loaded = loadWorkbookRuntime(imported.document, {...RICH_ENCODING_OPTIONS, resultAgreement: "strict"}, error => {throw error;});
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw new Error(loaded.message);
     try {
-      expect(normalizeSemantics(loaded.runtime.snapshot().document())).toEqual(normalizeSemantics(document));
+      expect(loaded.runtime.snapshot().document()).toEqual(document);
+      expect(projectCorpus(loaded.runtime.snapshot(), RICH_ENCODING_OPTIONS, RICH_CORPUS_INTENTS)).toEqual(JSON.parse(await readCorpusFile("rich", "results")));
       expect(JSON.parse(await readNativeTestFile((await adapter.export(loaded.runtime.snapshot().document())).bytes))).toEqual(JSON.parse(await readNativeTestFile(exported.bytes)));
     } finally {loaded.runtime.dispose();}
     expect(runtime.snapshot().document()).toEqual(document);
@@ -95,7 +96,7 @@ it("strictly loads the rich oracle with zero differences and exactly one recorde
     try {
       expect(loaded.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
         resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 3, col: 0, reason: "resourceLimit"}],
-        semanticsChanged: false, savedSemantics: 2});
+        semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
       expect(loaded.runtime.snapshot().cell("sheet-1", {row: 3, col: 0})?.value).toEqual({kind: "error", type: "#CALC!"});
       expect(loaded.runtime.snapshot().cell("sheet-1", {row: 3, col: 1})?.value).toEqual({kind: "error", type: "#DIV/0!"});
     } finally {loaded.runtime.dispose();}

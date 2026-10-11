@@ -13,9 +13,12 @@ export async function createRichEncodingWorkbook() {
   vi.useFakeTimers({toFake: ["Date"]});
   vi.setSystemTime(new Date("2025-01-01T00:00:00Z"));
   const random = vi.spyOn(Math, "random").mockReturnValue(0.25);
-  const runtime = createWorkbookRuntime({rows: 20, cols: 12, ...RICH_ENCODING_OPTIONS}, error => {throw error;});
+  const runtime = createWorkbookRuntime({rows: 20, cols: 12, settings: {locale: "en-US", functionLanguage: ""}, ...RICH_ENCODING_OPTIONS}, error => {throw error;});
   const sheetId = "sheet-1";
+  let time = 1735689600000, randomValue = 0.25;
   const commit = async (command: WorkbookCommand) => {
+    vi.setSystemTime(time);
+    random.mockReturnValue(randomValue);
     const outcome = await runtime.execute(command);
     if (outcome.status !== "committed") throw new Error(`Fixture command ${command.kind}: ${JSON.stringify(outcome)}`);
   };
@@ -40,11 +43,9 @@ export async function createRichEncodingWorkbook() {
     // A manual Pivot retains 3 + 7 after its live source changes to 30 + 7.
     await commit({kind: "cells.write", sheetId, writes: [{row: 5, col: 0, input: "30"}]});
     await commit({kind: "cells.write", sheetId, writes: [{row: 8, col: 0, input: "=RAND()"}]});
-    random.mockReturnValue(0.75);
-    vi.setSystemTime(new Date("2025-01-02T00:00:00Z"));
+    randomValue = 0.75; time = 1735776000000;
     await commit({kind: "cells.write", sheetId, writes: [{row: 8, col: 1, input: "=NOW()"}]});
-    random.mockReturnValue(0.5);
-    vi.setSystemTime(new Date("2025-01-03T00:00:00Z"));
+    randomValue = 0.5; time = 1735862400000;
     await commit({kind: "sheet.setGridlines", sheetId, visible: false});
     return runtime;
   } catch (error) {runtime.dispose(); throw error;}

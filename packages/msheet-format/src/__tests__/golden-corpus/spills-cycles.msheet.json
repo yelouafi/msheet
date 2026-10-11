@@ -1,0 +1,538 @@
+{
+  "format": "msheet",
+  "version": 3,
+  "document": {
+    "workbook": {
+      "settings": {
+        "locale": "en-US",
+        "functionLanguage": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "thousandsSeparator": "",
+        "currencySymbol": "",
+        "workbookName": null
+      },
+      "defaultGrid": {
+        "rows": 40,
+        "cols": 16
+      },
+      "customColors": [],
+      "sheetOrder": [
+        "sheet-1"
+      ],
+      "namedRanges": {},
+      "tables": {
+        "table-1": {
+          "id": "table-1",
+          "name": "Obstacle",
+          "sheetId": "sheet-1",
+          "range": {
+            "start": {
+              "row": 5,
+              "col": 9
+            },
+            "end": {
+              "row": 7,
+              "col": 9
+            }
+          },
+          "hasHeaders": true,
+          "columns": [
+            {
+              "id": "column_1",
+              "name": "Header",
+              "index": 0
+            }
+          ],
+          "style": {
+            "showHeaderRow": true,
+            "showFilterButtons": true,
+            "bandedRows": true,
+            "bandedColumns": false,
+            "firstColumn": false,
+            "lastColumn": false
+          }
+        }
+      },
+      "pivotSources": {},
+      "pivotTables": {},
+      "sheetObjects": {}
+    },
+    "sheets": {
+      "sheet-1": {
+        "id": "sheet-1",
+        "name": "Sheet1",
+        "gridRows": 40,
+        "gridCols": 16,
+        "visibility": "visible",
+        "showGridlines": true,
+        "borderEdges": {},
+        "merges": {},
+        "columnWidths": {},
+        "rowHeights": {},
+        "cells": {
+          "runs": [
+            0,
+            0,
+            1,
+            0,
+            3,
+            1,
+            0,
+            6,
+            1,
+            0,
+            8,
+            1,
+            5,
+            0,
+            1,
+            5,
+            4,
+            1,
+            5,
+            6,
+            1,
+            5,
+            9,
+            1,
+            6,
+            0,
+            1,
+            6,
+            3,
+            1,
+            6,
+            6,
+            1,
+            6,
+            8,
+            1,
+            12,
+            0,
+            2,
+            12,
+            3,
+            1,
+            12,
+            5,
+            1
+          ],
+          "residuals": [
+            {
+              "content": {
+                "kind": "formula"
+              }
+            },
+            {
+              "content": {
+                "kind": "literal",
+                "source": {
+                  "kind": "number",
+                  "fractionDigits": 0,
+                  "isPercent": false
+                }
+              }
+            },
+            {
+              "content": {
+                "kind": "literal",
+                "source": {
+                  "kind": "text"
+                }
+              }
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "values": [
+            "=SEQUENCE(3,2,10,2)",
+            "=FILTER(A1:B3,A1:A3>10)",
+            "=SORT({3;1;2})",
+            "=UNIQUE({2;2;1})",
+            "=SEQUENCE(2)",
+            "={10;20}",
+            2,
+            "Header",
+            "block",
+            "={1,2}",
+            "=SEQUENCE(G6)",
+            "=SEQUENCE(1,2)",
+            "=B13+1",
+            "=A13+1",
+            "=D13+1",
+            "={1;2;3}+F15"
+          ],
+          "inputs": []
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "time": 1735689780000,
+        "randomSeed": 1073741824,
+        "calculationSemantics": 2
+      },
+      "formulaEvaluations": {
+        "sheet-1": {
+          "runs": [
+            0,
+            0,
+            1,
+            0,
+            3,
+            1,
+            0,
+            6,
+            1,
+            0,
+            8,
+            1,
+            5,
+            0,
+            1,
+            5,
+            4,
+            1,
+            6,
+            3,
+            1,
+            6,
+            6,
+            1,
+            6,
+            8,
+            1,
+            12,
+            0,
+            2,
+            12,
+            3,
+            1,
+            12,
+            5,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735689660000,
+              "randomSeed": 1073741824
+            },
+            {
+              "time": 1735689780000,
+              "randomSeed": 1073741824
+            },
+            {
+              "time": 1735689720000,
+              "randomSeed": 1073741824
+            },
+            {
+              "time": 1735689600000,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            2,
+            3,
+            3,
+            3,
+            0
+          ]
+        }
+      },
+      "cells": {
+        "sheet-1": {
+          "runs": [
+            0,
+            0,
+            2,
+            0,
+            3,
+            2,
+            0,
+            6,
+            1,
+            0,
+            8,
+            1,
+            1,
+            0,
+            2,
+            1,
+            3,
+            2,
+            1,
+            6,
+            1,
+            1,
+            8,
+            1,
+            2,
+            0,
+            2,
+            2,
+            6,
+            1,
+            5,
+            0,
+            1,
+            5,
+            4,
+            1,
+            5,
+            6,
+            1,
+            5,
+            9,
+            1,
+            6,
+            0,
+            1,
+            6,
+            3,
+            2,
+            6,
+            6,
+            1,
+            6,
+            8,
+            1,
+            7,
+            6,
+            1,
+            12,
+            0,
+            2,
+            12,
+            3,
+            1,
+            12,
+            5,
+            1,
+            13,
+            5,
+            1,
+            14,
+            5,
+            1
+          ],
+          "residuals": [
+            {
+              "spill": {
+                "kind": "anchor",
+                "height": 3,
+                "width": 2
+              }
+            },
+            {
+              "spill": {
+                "kind": "child",
+                "anchor": {
+                  "row": 0,
+                  "col": 0
+                }
+              }
+            },
+            {
+              "spill": {
+                "kind": "anchor",
+                "height": 2,
+                "width": 2
+              }
+            },
+            {
+              "spill": {
+                "kind": "child",
+                "anchor": {
+                  "row": 0,
+                  "col": 3
+                }
+              }
+            },
+            {
+              "spill": {
+                "kind": "anchor",
+                "height": 3,
+                "width": 1
+              }
+            },
+            {
+              "spill": {
+                "kind": "anchor",
+                "height": 2,
+                "width": 1
+              }
+            },
+            {
+              "spill": {
+                "kind": "child",
+                "anchor": {
+                  "row": 0,
+                  "col": 6
+                }
+              }
+            },
+            {
+              "spill": {
+                "kind": "child",
+                "anchor": {
+                  "row": 0,
+                  "col": 8
+                }
+              }
+            },
+            {},
+            {
+              "spill": {
+                "kind": "child",
+                "anchor": {
+                  "row": 5,
+                  "col": 4
+                }
+              }
+            },
+            {
+              "spill": {
+                "kind": "child",
+                "anchor": {
+                  "row": 6,
+                  "col": 6
+                }
+              }
+            },
+            {
+              "spill": {
+                "kind": "child",
+                "anchor": {
+                  "row": 12,
+                  "col": 5
+                }
+              }
+            }
+          ],
+          "indices": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            1,
+            1,
+            3,
+            3,
+            6,
+            7,
+            1,
+            1,
+            6,
+            8,
+            5,
+            8,
+            8,
+            8,
+            8,
+            9,
+            5,
+            8,
+            10,
+            8,
+            8,
+            8,
+            4,
+            11,
+            11
+          ],
+          "values": [
+            10,
+            12,
+            14,
+            16,
+            1,
+            2,
+            14,
+            16,
+            18,
+            20,
+            2,
+            1,
+            18,
+            20,
+            3,
+            [
+              0
+            ],
+            10,
+            [],
+            [],
+            [],
+            [
+              0
+            ],
+            20,
+            1,
+            [
+              0
+            ],
+            2,
+            [
+              1
+            ],
+            [
+              1
+            ],
+            [
+              1
+            ],
+            [
+              1
+            ],
+            [
+              1
+            ],
+            [
+              1
+            ]
+          ],
+          "inputs": []
+        }
+      },
+      "pivots": {},
+      "filteredRows": {
+        "sheet-1": {}
+      }
+    },
+    "errors": [
+      {
+        "type": "#SPILL!"
+      },
+      {
+        "type": "#CYCLE!"
+      }
+    ]
+  }
+}
