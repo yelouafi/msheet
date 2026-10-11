@@ -33,13 +33,13 @@ describe("per-formula load accounting", () => {
     const document = await expensiveFormulaDocument();
     for (const limits of [{maxCellReads: 49}, {maxMaterializedCells: 49}]) {
       expect(loadWorkbookRuntime(document, {...packs, calculationLimits: limits}, error => {throw error;}))
-        .toMatchObject({status: "rejected", code: "calculationLimit"});
+        .toMatchObject({status: "rejected", code: "invalidDocument", message: "Saved results disagree with recalculation: 3 cell result(s)."});
       const recomputed = loadWorkbookRuntime(document, {...packs, calculationLimits: limits, resultAgreement: "recompute"}, error => {throw error;});
       if (recomputed.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(recomputed)}`);
       expect([0, 1, 2].map(row => recomputed.runtime.snapshot().cell("sheet-1", {row, col: 1})?.value)).toEqual(Array(3).fill({kind: "error", type: "#CALC!"}));
       expect(recomputed.report).toMatchObject({resourceErrors: 3, changedCells: 3});
       recomputed.runtime.dispose();
-      expect(validateWorkbookDocument(document, {...packs, calculationLimits: limits})).toMatchObject({status: "rejected", code: "calculationLimit"});
+      expect(validateWorkbookDocument(document, {...packs, calculationLimits: limits})).toMatchObject({status: "rejected", code: "invalidDocument"});
     }
   });
 
@@ -48,7 +48,7 @@ describe("per-formula load accounting", () => {
     const values = Array.from({length: 50}, (_, row) => ({row, col: 0, input: String(row + 1)}));
     await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [...values, {row: 0, col: 1, input: "=SUM(A1:A50*2)"}]});
     const document = runtime.snapshot().document();
-    expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxExpressionSteps: 1}}, () => {})).toMatchObject({status: "rejected", code: "calculationLimit"});
+    expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxExpressionSteps: 1}}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
     expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxExpressionSteps: 1000}}, () => {}).status).toBe("loaded");
   });
 
@@ -56,7 +56,7 @@ describe("per-formula load accounting", () => {
     const runtime = createWorkbookRuntime(packs, error => {throw error;});
     await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=SEQUENCE(10,10)"}]});
     const document = runtime.snapshot().document();
-    expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxArrayCells: 99}}, () => {})).toMatchObject({status: "rejected", code: "calculationLimit"});
+    expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxArrayCells: 99}}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
     expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxArrayCells: 100}}, () => {}).status).toBe("loaded");
   });
 });

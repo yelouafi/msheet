@@ -70,3 +70,12 @@ it("validates host callbacks and reports bounded read errors through the public 
   expect(() => runtime.snapshot().cells("sheet-1", {start: {row: 0, col: 0}, end: {row: 1, col: 1}}))
     .toThrow(api.CalculationLimitError);
 });
+
+it("document validation accepts no option to tolerate recorded resource errors", () => {
+  type ValidationOptions = NonNullable<Parameters<typeof api.validateWorkbookDocument>[1]>;
+  const keys = ["calculationLimits", "capturedFormulaFunctionPacks", "formulaFunctionPacks", "numericBackend", "resultAgreement"] as const satisfies readonly (keyof ValidationOptions)[];
+  // @ts-expect-error acceptRecordedResourceErrors was removed: a recorded #CALC! agrees under plain strict validation.
+  const removed: ValidationOptions = {acceptRecordedResourceErrors: true};
+  expect(keys).toHaveLength(5);
+  expect(Object.keys(removed)).toEqual(["acceptRecordedResourceErrors"]);
+});

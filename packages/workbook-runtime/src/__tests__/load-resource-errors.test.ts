@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import {validateWorkbookDocument} from "../validate-workbook-document";
 import {CALCULATION_SEMANTICS_VERSION, createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, type WorkbookRuntime} from "../index";
 
 // A formula that exceeds a calculation limit while a document loads shows #CALC! in "recompute" mode and is
@@ -50,7 +51,7 @@ describe("formulas over a calculation limit on load", () => {
   it("is rejected by a strict load", async () => {
     const document = await fixture();
     expect(loadWorkbookRuntime(json(document), LOW, error => {throw error;}))
-      .toMatchObject({status: "rejected", code: "calculationLimit", message: "Calculation limit exceeded: maxCellReads"});
+      .toMatchObject({status: "rejected", code: "invalidDocument", message: "Saved results disagree with recalculation: 3 cell result(s)."});
     expect(loadWorkbookRuntime(json(document), {...LOW, resultAgreement: "strict"}, error => {throw error;}).status).toBe("rejected");
     expect(loadWorkbookRuntime(json(document), {...packs, calculationLimits: {maxCellReads: 50}}, error => {throw error;}).status).toBe("loaded");
   });
@@ -63,7 +64,7 @@ describe("formulas over a calculation limit on load", () => {
     const document = json(runtime.snapshot().document());
     // [limit, first over-limit address, resource errors]: the step limit also stops SEQUENCE(10,1) and SEQUENCE(2,2).
     for (const [limits, address, count] of [[{maxMaterializedCells: 49}, [0, 1], 1], [{maxExpressionSteps: 1}, [0, 1], 3], [{maxArrayCells: 3}, [0, 1], 3]] as const) {
-      expect(loadWorkbookRuntime(json(document), {...packs, calculationLimits: limits}, () => {})).toMatchObject({status: "rejected", code: "calculationLimit"});
+      expect(loadWorkbookRuntime(json(document), {...packs, calculationLimits: limits}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
       const loaded = recompute(document, {...packs, calculationLimits: limits});
       expect(value(loaded.runtime, address[0], address[1])).toMatchObject(CALC);
       expect(loaded.report.resourceErrors).toBe(count);
@@ -99,11 +100,38 @@ describe("formulas over a calculation limit on load", () => {
     expect(value(again.runtime, 0, 1)).toMatchObject(CALC);
     expect(again.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 1,
       samples: [{sheetId: "sheet-1", row: 0, col: 1, reason: "resourceLimit"}], semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
-    expect(loadWorkbookRuntime(json(saved), LOW, () => {})).toMatchObject({status: "rejected", code: "calculationLimit"});
+    // Strict agrees with a saved #CALC! that recomputes to #CALC!: the resource error is informational.
+    const strict = loadWorkbookRuntime(json(saved), LOW, error => {throw error;});
+    if (strict.status !== "loaded") throw new Error(`Strict rejected: ${JSON.stringify(strict)}`);
+    expect(strict.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+      samples: [{sheetId: "sheet-1", row: 0, col: 1, reason: "resourceLimit"}]});
+    const cooperativeStrict = await startLoadWorkbookRuntime(json(saved), LOW, error => {throw error;}).result;
+    if (cooperativeStrict.status !== "loaded") throw new Error(`Strict rejected: ${JSON.stringify(cooperativeStrict)}`);
+    expect(cooperativeStrict.report).toEqual(strict.report);
+    cooperativeStrict.runtime.dispose();
+    expect(value(strict.runtime, 0, 1)).toMatchObject(CALC);
+    strict.runtime.dispose();
     // Under roomy limits the formula recovers and the report shows no resource error.
     const recovered = recompute(saved, packs);
     expect(value(recovered.runtime, 0, 1)).toEqual({kind: "number", value: 1275});
     expect(recovered.report).toMatchObject({resourceErrors: 0, changedCells: 3});
+  });
+
+  it("strict: one saved value that recomputes to #CALC! is exactly one changed cell, and a saved #CALC! agrees", async () => {
+    const runtime = createWorkbookRuntime({rows: 60, cols: 8, ...packs, calculationLimits: SUM_LIMITS}, error => {throw error;});
+    await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      ...Array.from({length: 50}, (_, row) => ({row, col: 0, input: String(row + 1)})), {row: 0, col: 1, input: "=SUM(A1:A50)"}]});
+    const document = json(runtime.snapshot().document());
+    runtime.dispose();
+    expect(loadWorkbookRuntime(json(document), LOW, () => {}))
+      .toMatchObject({status: "rejected", code: "invalidDocument", message: "Saved results disagree with recalculation: 1 cell result(s)."});
+    const recomputed = recompute(document);
+    expect(recomputed.report).toMatchObject({resourceErrors: 1, changedCells: 1});
+    const reopened = loadWorkbookRuntime(json(recomputed.runtime.snapshot().document()), LOW, error => {throw error;});
+    if (reopened.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(reopened)}`);
+    expect(reopened.report).toMatchObject({resourceErrors: 1, changedCells: 0,
+      samples: [{sheetId: "sheet-1", row: 0, col: 1, reason: "resourceLimit"}]});
+    expect(validateWorkbookDocument(recomputed.runtime.snapshot().document(), LOW).status).toBe("validated");
   });
 
   it("the cooperative load returns the same report", async () => {
@@ -192,5 +220,26 @@ describe("calculation semantics stamp", () => {
       document.results.evaluation.calculationSemantics = bad;
       expect(loadWorkbookRuntime(document, packs, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
     }
+  });
+});
+
+describe("maxFormulaEvaluations is a per-formula limit on load", () => {
+  it("a name reference over the limit is #CALC!: strict rejects the saved value, recompute opens it, and the export reloads strictly", async () => {
+    const runtime = createWorkbookRuntime({rows: 5, cols: 5, ...packs}, error => {throw error;});
+    expect((await runtime.execute({kind: "name.setFormula", name: "N", sheetId: "sheet-1", baseCell: {row: 0, col: 0}, refersTo: "=1"})).status).toBe("committed");
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "=N+N"}]})).status).toBe("committed");
+    const document = json(runtime.snapshot().document()) as Doc;
+    runtime.dispose();
+    const limits = {...packs, calculationLimits: {maxFormulaEvaluations: 1}};
+    expect(loadWorkbookRuntime(json(document), limits, () => {}))
+      .toMatchObject({status: "rejected", code: "invalidDocument", message: "Saved results disagree with recalculation: 1 cell result(s)."});
+    const recomputed = recompute(document, limits);
+    expect(value(recomputed.runtime, 0, 1)).toMatchObject(CALC);
+    expect(recomputed.report).toMatchObject({resourceErrors: 1, changedCells: 1});
+    const exported = validateWorkbookDocument(recomputed.runtime.snapshot().document(), limits);
+    if (exported.status !== "validated") throw new Error(`Rejected: ${JSON.stringify(exported)}`);
+    const reopened = loadWorkbookRuntime(json(exported.document), limits, error => {throw error;});
+    if (reopened.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(reopened)}`);
+    expect(reopened.report).toMatchObject({resourceErrors: 1, changedCells: 0});
   });
 });

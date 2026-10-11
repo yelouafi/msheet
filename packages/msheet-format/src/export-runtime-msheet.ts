@@ -10,7 +10,7 @@ export const RUNTIME_NATIVE_WORKBOOK_VERSION = 2;
 export function exportRuntimeMsheet(document: RuntimeWorkbookDocument, options: RuntimeMsheetAdapterOptions = {}) {
   const maxFileBytes = options.maxFileBytes ?? 64 * 1024 * 1024;
   if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1) throw new TypeError("Expected a positive native file byte limit.");
-  const validated = validateWorkbookDocument(document, {...options, acceptRecordedResourceErrors: true});
+  const validated = validateWorkbookDocument(document, {...options, resultAgreement: "strict"});
   if (validated.status !== "validated") throw new NativeWorkbookFormatError("invalid-document", validated.message);
   const bytes = encodeNativeWorkbookEnvelope(validated.document, RUNTIME_NATIVE_WORKBOOK_VERSION, maxFileBytes);
   return {bytes, diagnostics: []};

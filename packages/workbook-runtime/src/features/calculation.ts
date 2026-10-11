@@ -101,7 +101,7 @@ export function* planCalculation(input: {
   }
   let depth = 0;
   let fatal: Error | undefined;
-  // Loading with tolerance: a limit exceeded inside one cell formula's own budget scope becomes #CALC! for
+  // Loading (any result agreement) tolerates: a limit exceeded inside one cell formula's own budget scope becomes #CALC! for
   // that cell and is recorded in the load's ledger. Limits that span formulas (maxDynamicDepth) stay fatal.
   const limitLedger = formulaLimitLedger(input.budget);
   const tolerableFormulaLimit = (error: Error | undefined) =>

@@ -79,7 +79,7 @@ it("rejects incomplete data, accessors and late result corruption without changi
 it("applies host limits to the complete loading path and handles a blank workbook", async () => {
   const runtime = await fixture();
   for (const options of [{maxCellReads: 1}, {maxMaterializedCells: 1}]) {
-    expect(prepareWorkbookDocument(runtime.snapshot().document(), registry, resolveCalculationLimits(options))).toMatchObject({status: "rejected", code: "calculationLimit"});
+    expect(prepareWorkbookDocument(runtime.snapshot().document(), registry, resolveCalculationLimits(options))).toMatchObject({status: "rejected", code: "invalidDocument"});
   }
   const blank = new WorkbookRuntime({}, () => {});
   expect(prepareWorkbookDocument(blank.snapshot().document(), registry, limits).status).toBe("prepared");

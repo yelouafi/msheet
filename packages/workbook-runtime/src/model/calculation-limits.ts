@@ -78,9 +78,10 @@ export function createUnmeteredBudget(): CalculationBudget {
  * evaluator swallowed the original error. Root orchestration only; features
  * receive it as an ordinary CalculationBudget. */
 export interface ComputationScopedBudget extends CalculationBudget {
-  /** Present only when the host loads a document and asks for formulas that exceed a limit to be kept as
-   * resource errors (see FormulaLimitLedger). Live commands never have it, so they keep rejecting. */
-  readonly formulaLimits?: FormulaLimitLedger;
+  /** Every load keeps a formula that exceeds a limit as a #CALC! resource error, whatever the result
+   * agreement, and records it here (see FormulaLimitLedger). Live commands never have a scoped budget, so
+   * they keep rejecting (S4d-2). */
+  readonly formulaLimits: FormulaLimitLedger;
   /** One computation's budget, re-enterable: charges made inside any `run` call
    * accumulate against the same fresh limits. A limit hit inside is rethrown at
    * the end of that `run`, even if the computation swallowed it. */
@@ -115,8 +116,8 @@ export function createFormulaLimitLedger(): FormulaLimitLedger {
   });
 }
 
-export function createComputationScopedBudget(limits: CalculationLimits, options: {readonly tolerateFormulaLimits?: boolean} = {}): ComputationScopedBudget {
-  const formulaLimits = options.tolerateFormulaLimits ? createFormulaLimitLedger() : undefined;
+export function createComputationScopedBudget(limits: CalculationLimits): ComputationScopedBudget {
+  const formulaLimits = createFormulaLimitLedger();
   const unmetered = createUnmeteredBudget();
   const scopes: CalculationBudget[] = [];
   const active = () => scopes[scopes.length - 1] ?? unmetered;
@@ -140,7 +141,7 @@ export function createComputationScopedBudget(limits: CalculationLimits, options
     };
   }
   return Object.freeze({
-    ...(formulaLimits ? {formulaLimits} : {}),
+    formulaLimits,
     remaining: (limit: CumulativeCalculationLimit) => active().remaining(limit),
     charge: (limit: CumulativeCalculationLimit, amount: number) => active().charge(limit, amount),
     beginComputation,
@@ -172,7 +173,7 @@ export function isolatedComputationBudget(budget: CalculationBudget): Calculatio
   });
 }
 
-/** The load's resource-error record, when the host asked for tolerance (see ComputationScopedBudget). */
+/** The load's resource-error record, of a document load (see ComputationScopedBudget). */
 export function formulaLimitLedger(budget: CalculationBudget): FormulaLimitLedger | undefined {
   return "formulaLimits" in budget ? (budget as ComputationScopedBudget).formulaLimits : undefined;
 }

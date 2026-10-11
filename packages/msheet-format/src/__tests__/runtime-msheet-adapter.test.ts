@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
+import { exportRuntimeMsheet } from "../export-runtime-msheet";
 import { createWorkbookRuntime, loadWorkbookRuntime } from "@msheet/workbook-runtime";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import {setDefaultFormulaFunctionPacks} from "@msheet/formula-language";
@@ -212,7 +213,7 @@ it("exports a document whose over-limit formula is already recorded as #CALC!, a
   const exported = await adapter.export(published);
   // Load the exported document itself (no repairing import) so the saved bytes must already agree.
   const savedDocument = JSON.parse(new TextDecoder().decode(exported.bytes)).document;
-  const reloaded = loadWorkbookRuntime(savedDocument, {...limits, resultAgreement: "recompute"}, () => {});
+  const reloaded = loadWorkbookRuntime(savedDocument, {...limits, resultAgreement: "strict"}, () => {});
   if (reloaded.status !== "loaded") throw Error(reloaded.message);
   expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0});
   expect(reloaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "error", type: "#CALC!"});
@@ -240,4 +241,13 @@ it("refuses to export a filter-visibility disagreement even when resource errors
   const tampered = JSON.parse(JSON.stringify(published));
   tampered.results.filteredRows[sheetId] = {};
   await expect(adapter.export(tampered)).rejects.toMatchObject({code: "invalid-document"});
+});
+
+it("exportRuntimeMsheet validates strictly even when the caller asks for recompute", async () => {
+  const live = createWorkbookRuntime({rows: 5, cols: 5}, () => {});
+  await live.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]});
+  const stale = JSON.parse(JSON.stringify(live.snapshot().document()));
+  const cell = stale.results.cells["sheet-1"].find((c: {row: number; col: number}) => c.row === 0 && c.col === 0);
+  cell.data.value = {kind: "number", value: 99};
+  expect(() => exportRuntimeMsheet(stale, {resultAgreement: "recompute"} as never)).toThrowError(expect.objectContaining({code: "invalid-document"}));
 });

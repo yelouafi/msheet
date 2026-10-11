@@ -44,7 +44,7 @@ describe("a nested evaluation does not inherit the outer formula's limit", () =>
 describe("a cycle member's second evaluation", () => {
   it("is a resource error of that cell, not a rejected load", async () => {
     const document = await build([...ones, {row: 0, col: 0, input: "=IF(ISERROR(A1),SUM(C1:C50),SEQUENCE(3))"}, {row: 0, col: 1, input: "=A1"}]);
-    expect(loadWorkbookRuntime(json(document), LOW, () => {})).toMatchObject({status: "rejected", code: "calculationLimit"});
+    expect(loadWorkbookRuntime(json(document), LOW, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
     const loaded = recompute(document);
     expect(value(loaded.runtime, 0, 0)).toMatchObject(CALC);
     expect(value(loaded.runtime, 1, 0)).toBeUndefined();

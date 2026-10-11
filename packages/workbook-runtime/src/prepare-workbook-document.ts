@@ -19,7 +19,7 @@ import type { WorkbookResultAgreement } from "./load-report";
  * the full per-command limits, so anything an edit admitted loads again. */
 function* planWorkbookDocument(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits,
   agreement: WorkbookResultAgreement) {
-  const budget = createComputationScopedBudget(limits, {tolerateFormulaLimits: agreement === "recompute"});
+  const budget = createComputationScopedBudget(limits);
   try {
     const {results, ...authored} = readDocumentRecord(input, [...Object.keys(documentAuthoredFields), "results"]);
     yield;

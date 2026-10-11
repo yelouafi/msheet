@@ -34,6 +34,6 @@ it("validates a large document under tiny limits but rejects a formula exceeding
   const summing = createWorkbookRuntime({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
   await summing.execute({kind: "cells.write", sheetId: "sheet-1", writes: [...writes, {row: 0, col: 1, input: "=SUM(A1:A20)"}]});
   expect(validateWorkbookDocument(summing.snapshot().document(), {...limits, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}))
-    .toMatchObject({status: "rejected", code: "calculationLimit"});
+    .toMatchObject({status: "rejected", code: "invalidDocument"});
   plain.dispose(); summing.dispose();
 });
