@@ -39,7 +39,13 @@ GETPIVOTDATA resolution.
 Saving accepts `#CALC!` cells the document already records as resource errors.
 Because live commands still reject, a live command that recalculates such a
 cell fails after opening: editing one of its precedents, or a workbook rename,
-which includes the library's "duplicate".
+which includes the library's "duplicate". Ordinary edits also recalculate
+volatile formulas, so if such a cell is or depends on `NOW`, `TODAY` or `RAND`
+(for example `=COUNTIFS(A:A,">"&TODAY())`), every edit is rejected and the
+workbook opens but cannot be edited. A stored copy holding a resource error
+reloads only in recompute mode, never strictly. msheet never saves an
+over-limit formula itself, so this needs a limit or semantics change, or a file
+from elsewhere.
 
 ## Formula coverage
 
