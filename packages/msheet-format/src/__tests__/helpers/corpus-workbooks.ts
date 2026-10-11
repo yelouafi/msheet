@@ -1,4 +1,4 @@
-import {vi} from "vitest";
+import {expect, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, type WorkbookCommand, type WorkbookLoadOptions, type WorkbookRuntime, type WorkbookHistoryChange} from "@msheet/workbook-runtime";
 import {createRichEncodingWorkbook, RICH_ENCODING_OPTIONS} from "./rich-encoding-workbook";
@@ -21,13 +21,18 @@ async function build(run: (commit: (command: WorkbookCommand) => Promise<void>, 
   const intents: Record<string, Record<string, string>> = {};
   let commandIndex = 0;
   let lastHistory: WorkbookHistoryChange | undefined;
+  let lastBefore = runtime.snapshot().document(), lastAfter = lastBefore;
+  let lastCommand: WorkbookCommand["kind"] | undefined;
+  const checkedHistoryCommands: WorkbookCommand["kind"][] = [];
   const commit = async (command: WorkbookCommand) => {
     // Every command captures explicit inputs, even commands without volatile formulas.
     vi.setSystemTime(1735689600000 + commandIndex++ * 60000);
     random.mockReturnValue(varyRandom ? commandIndex / 16 : 0.25);
+    const before = runtime.snapshot().document();
     const outcome = await runtime.execute(command);
     if (outcome.status !== "committed") throw new Error(`Corpus command ${command.kind}: ${JSON.stringify(outcome)}`);
     lastHistory = outcome.commit.history;
+    lastBefore = before; lastAfter = runtime.snapshot().document(); lastCommand = command.kind;
   };
   const write = async (sheetId: string, entries: readonly Entry[]) => {
     const sheetIntents = intents[sheetId] ??= {};
@@ -37,13 +42,16 @@ async function build(run: (commit: (command: WorkbookCommand) => Promise<void>, 
     })});
   };
   const undoRedoLast = async () => {
-    if (!lastHistory) throw new Error("Missing corpus history");
+    if (!lastHistory || !lastCommand) throw new Error("Missing corpus history");
+    expect(lastAfter, `${lastCommand} changes the document`).not.toEqual(lastBefore);
     for (const direction of ["undo", "redo"] as const) {
       const outcome = await runtime.restore(lastHistory, direction);
       if (outcome.status !== "committed") throw new Error(`Corpus ${direction}: ${JSON.stringify(outcome)}`);
+      expect(runtime.snapshot().document(), `${lastCommand} ${direction} restores the exact document`).toEqual(direction === "undo" ? lastBefore : lastAfter);
     }
+    checkedHistoryCommands.push(lastCommand);
   };
-  try {await run(commit, write, intents, undoRedoLast); return {runtime, intents};}
+  try {await run(commit, write, intents, undoRedoLast); return {runtime, intents, checkedHistoryCommands};}
   catch (error) {runtime.dispose(); throw error;}
   finally {random.mockRestore(); vi.useRealTimers();}
 }
@@ -166,12 +174,16 @@ async function filtersCf() {
       ["A4", "Keep", "First visible table row."], ["B4", "30", "Visible amount at custom upper bound."], ["C4", "5", "Above cross-sheet threshold."],
       ["A5", "Keep", "Passes value and colour, fails custom filter."], ["B5", "40", "Amount above custom upper bound."], ["C5", "5", "Custom-excluded row has conditional colour."],
       ["A6", "Keep", "Second visible table row."], ["B6", "25", "Second visible amount."], ["C6", "6", "Above cross-sheet threshold."],
+      ["A7", "Keep", "Passes value and numeric filters; rejected only by conditional colour."],
+      ["B7", "20", "Colour-only excluded amount at custom lower bound."], ["C7", "1", "Below cross-sheet conditional colour threshold."],
+      ["E3", "=SUBTOTAL(9,B2:B7)", "SUBTOTAL includes the added row but excludes it by conditional colour."],
+      ["E4", "=AGGREGATE(9,5,B2:B7)", "AGGREGATE includes the added row but excludes it by conditional colour."],
       ["E1", "=SUBTOTAL(9,B2:B6)", "SUBTOTAL excludes rows hidden by table filters."],
       ["E2", "=AGGREGATE(9,5,B2:B6)", "AGGREGATE excludes the same filtered rows."],
     ]);
-    await commit({kind: "table.create", sheetId: "sheet-1", name: "FilteredSales", start: {row: 0, col: 0}, end: {row: 5, col: 2}});
+    await commit({kind: "table.create", sheetId: "sheet-1", name: "FilteredSales", start: {row: 0, col: 0}, end: {row: 6, col: 2}});
     await commit({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {
-      ranges: [{start: {row: 1, col: 2}, end: {row: 5, col: 2}}],
+      ranges: [{start: {row: 1, col: 2}, end: {row: 6, col: 2}}],
       condition: {type: "formula", formula: "=C2>Threshold!$A$1"}, format: {bgColor: "#0000ff"},
     }});
     await write("sheet-3", [["A1", "Settled total", "Second filter header."],
@@ -211,7 +223,8 @@ async function pivots() {
       }});
     await write("sheet-1", [["E1", '=GETPIVOTDATA("Sum",Automatic!$A$1)', "Automatic GETPIVOTDATA follows source edits."],
       ["E2", '=GETPIVOTDATA("Sum",Manual!$A$1)', "Manual GETPIVOTDATA keeps pre-edit capture."],
-      ["E3", "=E1*2", "Automatic Pivot feeds a dependent formula."]]);
+      ["E3", "=E1*2", "Automatic Pivot feeds a dependent formula."],
+      ["E4", '=GETPIVOTDATA("Missing",Automatic!$A$1)', "REF error retains the exact missing Pivot data-field message."]]);
     await write("sheet-1", [["C2", "30", "Source edit refreshes automatic Pivot but preserves manual snapshot."]]);
     intents["sheet-2"] = {A1: "Automatic grouping caption.", B1: "Automatic sum caption.", C1: "Percent-of-total caption.",
       A2: "Combined A/B group.", B2: "Refreshed group sum.", C2: "Combined group share of filtered grand total.",
@@ -271,7 +284,7 @@ export interface CorpusWorkbook {
   readonly options: WorkbookLoadOptions;
   readonly resourceErrors: number;
   readonly resourceSamples: readonly {sheetId: string; row: number; col: number; reason: "resourceLimit"}[];
-  create(): Promise<{runtime: WorkbookRuntime; intents: CorpusIntents}>;
+  create(): Promise<{runtime: WorkbookRuntime; intents: CorpusIntents; checkedHistoryCommands?: readonly WorkbookCommand["kind"][]}>;
 }
 export const CORPUS_WORKBOOKS: readonly CorpusWorkbook[] = [
   {name: "rich", options: RICH_ENCODING_OPTIONS, resourceErrors: 1,

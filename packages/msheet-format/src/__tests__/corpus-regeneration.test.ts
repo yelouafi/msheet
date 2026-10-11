@@ -1,5 +1,7 @@
 import {expect, it} from "vitest";
 import {CALCULATION_SEMANTICS_VERSION} from "@msheet/workbook-runtime";
+import {CORPUS_WORKBOOKS} from "./helpers/corpus-workbooks";
+import {projectCorpus} from "./helpers/corpus-projection";
 import {corpusJson, type CorpusProjection} from "./helpers/corpus-projection";
 import {planCorpusRegeneration} from "./helpers/corpus-regeneration";
 
@@ -33,4 +35,51 @@ it("is idempotent and permits initial command-generated fixtures", () => {
   expect(planCorpusRegeneration([{name: "example", native: "new native\n", results}])).toEqual([
     {name: "example", native: "new native\n", results: corpusJson(results)},
   ]);
+});
+
+it.each(["native", "results"] as const)("refuses an incomplete fixture pair with only %s present before returning any writes", present => {
+  const changed = {...results, sheets: {"sheet-1": {...results.sheets["sheet-1"], cells: {A1: {...results.sheets["sheet-1"].cells.A1, value: {kind: "number" as const, value: 3}}}}}};
+  expect(() => planCorpusRegeneration([candidate, {...candidate, name: "incomplete", results: changed,
+    previousNative: present === "native" ? "old native\n" : undefined,
+    previousResults: present === "results" ? corpusJson(results) : undefined}])).toThrow(
+    "Corpus incomplete: incomplete fixture pair (native/results). No files written.");
+});
+it("permits added addresses and newly filtered rows without changing existing results or the stamp", () => {
+  const added = {...results, sheets: {"sheet-1": {...results.sheets["sheet-1"], cells: {...results.sheets["sheet-1"].cells,
+    A2: {input: "20", value: {kind: "number" as const, value: 20}, spill: null, intent: "New filtered row."}}, filteredRows: {1: true as const}}}};
+  expect(planCorpusRegeneration([{...candidate, results: added}])).toEqual([{name: "example", native: "new native\n", results: corpusJson(added)}]);
+});
+it("refuses removed addresses under the same stamp", () => {
+  const removed = {...results, sheets: {"sheet-1": {...results.sheets["sheet-1"], cells: {}}}};
+  expect(() => planCorpusRegeneration([{...candidate, results: removed}])).toThrow(
+    `Corpus example: results changed under calculation stamp ${CALCULATION_SEMANTICS_VERSION}: sheets.sheet-1.cells.A1; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
+});
+it("compares reordered object keys inside Pivot field arrays structurally and writes only native JSON", async () => {
+  const workbook = CORPUS_WORKBOOKS[6], {runtime, intents} = await workbook.create();
+  try {
+    const original = projectCorpus(runtime.snapshot(), workbook.options, intents);
+    expect(original.pivots["pivot-1"].fields).toHaveLength(4);
+    const reordered = {...original, pivots: {...original.pivots, "pivot-1": {...original.pivots["pivot-1"], fields:
+      original.pivots["pivot-1"].fields.map(field => Object.fromEntries(Object.entries(field).reverse()) as typeof field)}}};
+    expect(planCorpusRegeneration([{...candidate, results: reordered, previousResults: corpusJson(original)}])).toEqual([{name: "example", native: "new native\n"}]);
+  } finally {runtime.dispose();}
+});
+it("omits Pivot number formats and styles from semantic results and permits presentation-only native writes", async () => {
+  const workbook = CORPUS_WORKBOOKS[6], {runtime, intents} = await workbook.create();
+  try {
+    const snapshot = runtime.snapshot(), original = projectCorpus(snapshot, workbook.options, intents);
+    const document = snapshot.document(), pivot = document.results.pivots["pivot-1"];
+    expect(pivot.result.measures).toHaveLength(2);
+    expect(pivot.result.measures[1].displayFormat).toBe("0.00%");
+    expect(original.pivots["pivot-1"].result.measures[1]).not.toHaveProperty("displayFormat");
+    expect(original.pivots["pivot-1"].definition).not.toHaveProperty("style");
+    const presented = {...document, results: {...document.results, pivots: {...document.results.pivots, "pivot-1": {...pivot,
+      result: {...pivot.result, measures: [pivot.result.measures[0], {...pivot.result.measures[1], displayFormat: "0%"}]},
+      definition: {...pivot.definition, style: {...pivot.definition.style, bandedRows: true}},
+      layout: {...pivot.layout, cells: pivot.layout.cells.map(cell => cell.measureId === "share" ? {...cell, displayFormat: "0%"} : cell)},
+    }}}};
+    const changed = projectCorpus({...snapshot, document: () => presented}, workbook.options, intents);
+    expect(changed).toEqual(original);
+    expect(planCorpusRegeneration([{...candidate, results: changed, previousResults: corpusJson(original)}])).toEqual([{name: "example", native: "new native\n"}]);
+  } finally {runtime.dispose();}
 });

@@ -10,8 +10,30 @@ export function corpusAddress(row: number, col: number): string {
 /** Preserve encoder key order: a format-only ordering change must remain visible. */
 export function corpusJson(value: unknown): string {return JSON.stringify(value, null, 2) + "\n";}
 
+function withoutDisplayFormat<T extends {readonly displayFormat?: string}>(value: T) {
+  const {displayFormat: _displayFormat, ...semantic} = value;
+  return semantic;
+}
+function withoutStyle<T extends {readonly style?: unknown}>(value: T) {
+  const {style: _style, ...semantic} = value;
+  return semantic;
+}
+
+/** Presentation-only metadata has no calculation stamp. Preserve all result data. */
+export function semanticCorpusProjection(projection: ReturnType<typeof projectRawCorpus>) {
+  return {...projection, pivots: Object.fromEntries(Object.entries(projection.pivots).map(([id, pivot]) => [id, {
+    ...pivot,
+    definition: {...withoutStyle(pivot.definition), measures: pivot.definition.measures.map(withoutDisplayFormat)},
+    definitionSnapshot: {...withoutStyle(pivot.definitionSnapshot), measures: pivot.definitionSnapshot.measures.map(withoutDisplayFormat)},
+    fields: pivot.fields.map(withoutDisplayFormat),
+    result: {...pivot.result, measures: pivot.result.measures.map(withoutDisplayFormat)},
+    layout: {...pivot.layout, cells: pivot.layout.cells.map(withoutDisplayFormat)},
+    sourceSnapshot: {...pivot.sourceSnapshot, fields: pivot.sourceSnapshot.fields.map(withoutDisplayFormat)},
+  }]))};
+}
+
 /** Only public reads; no wire-format fields or runtime implementation state. */
-export function projectCorpus(snapshot: WorkbookSnapshot, options: WorkbookLoadOptions, intents: CorpusIntents) {
+function projectRawCorpus(snapshot: WorkbookSnapshot, options: WorkbookLoadOptions, intents: CorpusIntents) {
   const document = snapshot.document();
   const sheets = Object.fromEntries(snapshot.sheets.map(sheet => {
     const coordinates = new Map<string, {row: number; col: number}>();
@@ -35,5 +57,8 @@ export function projectCorpus(snapshot: WorkbookSnapshot, options: WorkbookLoadO
   }));
   return {calculationSemantics: document.results.evaluation.calculationSemantics,
     limits: options.calculationLimits ?? {}, sheets, pivots: document.results.pivots};
+}
+export function projectCorpus(snapshot: WorkbookSnapshot, options: WorkbookLoadOptions, intents: CorpusIntents) {
+  return semanticCorpusProjection(projectRawCorpus(snapshot, options, intents));
 }
 export type CorpusProjection = ReturnType<typeof projectCorpus>;

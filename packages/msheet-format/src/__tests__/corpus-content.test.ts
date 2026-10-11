@@ -1,4 +1,7 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
+import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
+import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
+import {projectCorpus} from "./helpers/corpus-projection";
 import {CORPUS_WORKBOOKS, corpusCoordinate} from "./helpers/corpus-workbooks";
 
 beforeEach(() => vi.stubEnv("TZ", "UTC"));
@@ -102,8 +105,8 @@ it("filters-cf publishes value, custom and cross-sheet conditional-colour filter
   try {
     const snapshot = runtime.snapshot(), document = snapshot.document();
     expect(document.sheetOrder).toEqual(["sheet-1", "sheet-2", "sheet-3"]);
-    expect(document.sheetOrder.map(id => document.sheets[id].cells.length)).toEqual([20, 1, 3]);
-    expect(document.sheetOrder.map(id => document.results.cells[id].length)).toEqual([20, 1, 3]);
+    expect(document.sheetOrder.map(id => document.sheets[id].cells.length)).toEqual([25, 1, 3]);
+    expect(document.sheetOrder.map(id => document.results.cells[id].length)).toEqual([25, 1, 3]);
     expect(Object.keys(snapshot.tables)).toEqual(["table-1"]);
     expect(snapshot.tables["table-1"].filter?.criteria).toEqual({
       0: {type: "oneOf", values: ["Keep"]},
@@ -114,10 +117,12 @@ it("filters-cf publishes value, custom and cross-sheet conditional-colour filter
     expect(document.sheets["sheet-1"].conditionalFormats?.[0].condition).toEqual({type: "formula", formula: "=C2>Threshold!$A$1"});
     expect(Object.keys(document.sheets["sheet-3"].filters ?? {})).toEqual(["default"]);
     expect(document.sheets["sheet-3"].filters?.default.criteria).toEqual({0: {type: "greaterThan", value: 120}});
-    expect(snapshot.sheet("sheet-1").filteredRows).toEqual({1: true, 2: true, 4: true});
+    expect(snapshot.sheet("sheet-1").filteredRows).toEqual({1: true, 2: true, 4: true, 6: true});
     expect(snapshot.sheet("sheet-2").filteredRows).toEqual({});
     expect(snapshot.sheet("sheet-3").filteredRows).toEqual({1: true});
-    expect(["E1", "E2"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.value)).toEqual([number(55), number(55)]);
+    expect(["A7", "B7", "C7"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.value)).toEqual(["Keep", number(20), number(1)]);
+    expect(["E1", "E2", "E3", "E4"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.value)).toEqual([number(55), number(55), number(55), number(55)]);
+    expect(["E3", "E4"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.input)).toEqual(["=SUBTOTAL(9,B2:B7)", "=AGGREGATE(9,5,B2:B7)"]);
     expect(["A2", "A3"].map(address => snapshot.cell("sheet-3", corpusCoordinate(address))?.value)).toEqual([number(110), number(160)]);
   } finally {runtime.dispose();}
 });
@@ -126,7 +131,7 @@ it("pivots publishes automatic grouped filtered shares and formula consumers whi
   try {
     const snapshot = runtime.snapshot(), document = snapshot.document();
     expect(document.sheetOrder).toEqual(["sheet-1", "sheet-2", "sheet-3"]);
-    expect(document.sheetOrder.map(id => document.sheets[id].cells.length)).toEqual([18, 0, 0]);
+    expect(document.sheetOrder.map(id => document.sheets[id].cells.length)).toEqual([19, 0, 0]);
     expect(Object.keys(snapshot.tables)).toEqual(["table-1"]);
     expect(Object.keys(document.pivotSources)).toEqual(["pivot-source-1", "pivot-source-2"]);
     expect(Object.keys(document.pivotTables)).toEqual(["pivot-1", "pivot-2"]);
@@ -178,4 +183,37 @@ it("structural-history publishes filled sorted moved formulas, rewritten referen
       {kind: "error", type: "#REF!"}, {kind: "error", type: "#REF!"}, {kind: "error", type: "#REF!"},
     ]);
   } finally {runtime.dispose();}
+});
+
+it("pivots retains the exact missing-data-field REF message through replay and strict reload", async () => {
+  const workbook = CORPUS_WORKBOOKS[6], {runtime, intents} = await workbook.create();
+  let reloaded: ReturnType<typeof loadWorkbookRuntime> | undefined;
+  try {
+    const snapshot = runtime.snapshot();
+    expect(snapshot.document().sheets["sheet-1"].cells).toHaveLength(19);
+    expect(snapshot.document().results.cells["sheet-1"]).toHaveLength(19);
+    expect(snapshot.cell("sheet-1", corpusCoordinate("E4"))?.input).toBe('=GETPIVOTDATA("Missing",Automatic!$A$1)');
+    const error = {kind: "error", type: "#REF!", message: 'PivotTable data field "Missing" does not exist.'};
+    expect(snapshot.cell("sheet-1", corpusCoordinate("E4"))?.value).toEqual(error);
+    const adapter = new RuntimeMsheetFormatAdapter({...workbook.options, resultAgreement: "strict"});
+    const exported = await adapter.export(snapshot.document());
+    expect(exported.diagnostics).toEqual([]);
+    const imported = await adapter.import(exported.bytes);
+    expect(imported.diagnostics).toEqual([]);
+    reloaded = loadWorkbookRuntime(imported.document, {...workbook.options, resultAgreement: "strict"}, failure => {throw failure;});
+    expect(reloaded.status).toBe("loaded");
+    if (reloaded.status !== "loaded") throw new Error(reloaded.message);
+    expect(reloaded.runtime.snapshot().cell("sheet-1", corpusCoordinate("E4"))?.value).toEqual(error);
+    expect(projectCorpus(reloaded.runtime.snapshot(), workbook.options, intents).sheets["sheet-1"].cells.E4.value).toEqual(error);
+  } finally {runtime.dispose(); if (reloaded?.status === "loaded") reloaded.runtime.dispose();}
+});
+
+it("structural-history restores exact before and after documents for all ten selected commands", async () => {
+  const built = await CORPUS_WORKBOOKS[7].create();
+  try {
+    expect(built.checkedHistoryCommands).toEqual([
+      "range.fill", "sheet.spliceAxis", "sheet.spliceAxis", "range.move", "range.sort",
+      "sheet.rename", "sheet.moveBefore", "sheet.delete", "sheet.spliceAxis", "sheet.spliceAxis",
+    ]);
+  } finally {built.runtime.dispose();}
 });

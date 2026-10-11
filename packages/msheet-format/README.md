@@ -74,10 +74,16 @@ it. Name the affected cell families and reason in the eventual commit. Never
 hand-edit the corpus files. If the change is not exhibited by a corpus cell, add
 such a cell to its command generator before bumping.
 
-Regeneration validates all workbooks before writing: a changed projection under
-the same stamp refuses, and a bump without changed results refuses with
+Regeneration validates all workbooks before writing and refuses incomplete
+native/results pairs. Changing or removing existing results under the same stamp
+refuses; adding cell addresses and filtered visibility for wholly new rows is
+allowed. A bump without changed results refuses with
 “add a corpus cell that exhibits this change”. With unchanged results and stamp,
 a format-only change writes only native envelopes and preserves results bytes.
+Projection comparisons ignore object-key order, including inside arrays. Pivot
+number formats and styles stay in native envelopes but are excluded from semantic
+projections; removing those metadata fields regenerates the projection shape
+without changing the calculation stamp.
 Repeating regeneration is idempotent. The normal suite checks recompute reports
 (including literal resource-error counts), strict gzip import, exact native
 re-export, public-read projections, current stamps and generator replay. The

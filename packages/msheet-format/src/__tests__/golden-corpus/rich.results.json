@@ -235,14 +235,7 @@
         "numericGroupings": [],
         "manualGroupings": [],
         "showItemsWithNoDataFieldIds": [],
-        "sort": [],
-        "style": {
-          "styleId": "none",
-          "showRowHeaders": true,
-          "showColumnHeaders": true,
-          "bandedRows": false,
-          "bandedColumns": false
-        }
+        "sort": []
       },
       "fields": [
         {
@@ -434,14 +427,7 @@
         "numericGroupings": [],
         "manualGroupings": [],
         "showItemsWithNoDataFieldIds": [],
-        "sort": [],
-        "style": {
-          "styleId": "none",
-          "showRowHeaders": true,
-          "showColumnHeaders": true,
-          "bandedRows": false,
-          "bandedColumns": false
-        }
+        "sort": []
       },
       "locale": "en-US",
       "resultRevision": 1,
