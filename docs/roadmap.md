@@ -68,6 +68,8 @@ Owner decisions, 2026-10-11 (after the S4 review):
   scope; a save over the cap fails visibly and the edit stays committed.
 - Native files are columnar JSON compressed with gzip (owner, 2026-10-11),
   stored as bytes; reading enforces a decompressed-size cap as well as the file cap.
+- Browser persistence requires IndexedDB; the localStorage fallback is removed
+  and the app refuses to start without IndexedDB (owner, 2026-10-11).
 - An edit is never refused because its formulas cost too much in total; only
   each cell formula has a limit. Long recalculations are M3 work (time budget
   and cancel), not refusals.
