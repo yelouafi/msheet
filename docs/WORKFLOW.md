@@ -13,12 +13,15 @@ never append status.
 | Owner | human | Product intent, scope, answers to escalations |
 | Orchestrator | main Claude session | Classifies risk, writes the spec, delegates, adjudicates findings, commits |
 | `staff-reviewer` | Claude Opus agent | Design and slice review before code; diff review on T2/T3; roadmap sequencing |
-| `implementer` | Claude Sonnet agent | Implements one slice with tests; runs the gate |
+| Codex implement | GPT-6.1 sol (high) via `npm run codex:implement -- --task <file>` | Implements one slice with tests; runs the gate |
 | `gate-runner` | Claude Haiku agent | Runs gates and summarizes failures; never edits |
 | `ux-reviewer` | Claude Sonnet agent | Screenshots + rubric review of UI changes |
 | Codex challenge | GPT-6.1 sol (high) via `npm run codex:challenge` | Adversarial, narrow, deep: missed mutations, broken invariants |
 
-Use the cheapest role that can do the job. Codex is thorough but tunnel-visioned:
+Claude is reserved for senior roles (orchestration, staff review); implementation
+goes to Codex (owner, 2026-10-11). The `implementer` Claude agent remains only as a
+fallback when Codex is unavailable; gates stay with `gate-runner` (Haiku). Use the cheapest role
+that can do the job. Codex is thorough but tunnel-visioned:
 every Codex finding is verified by the orchestrator (reproduce with a test, or
 reject with a reason) before anyone acts on it. The same applies to any agent
 report: claims are evidence, not facts.
@@ -50,7 +53,7 @@ Classify every change before starting. When in doubt, go one tier up.
 4. **Slices.** Each slice is a complete vertical (model, session, persistence,
    undo, UI where relevant) that can ship alone. A slice should fit one
    implementer run; split otherwise.
-5. **Implement.** `implementer` gets the spec, the slice, and the exit criteria.
+5. **Implement.** `npm run codex:implement` gets the spec, the slice, and the exit criteria.
    Tests first or alongside, at the owning layer. When more than one agent edits
    code at the same time, each runs in its own git worktree (Agent
    `isolation: "worktree"`, which then runs `npm ci --ignore-scripts`; never

@@ -43,6 +43,7 @@
     "check:e2e": "node --test scripts/e2e-summary.test.mjs",
     "check:scripts": "node --test scripts/changed-files.test.mjs scripts/mutation.test.mjs scripts/lint-tests.test.mjs scripts/workspaces.test.mjs scripts/gate-lock.test.mjs",
     "codex:challenge": "node scripts/codex-challenge.mjs",
+    "codex:implement": "node scripts/codex-implement.mjs",
     "test:milestone": "node scripts/test-milestone.mjs"
   },
   "devDependencies": {
