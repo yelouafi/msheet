@@ -63,6 +63,8 @@ const counts: Record<Family, {changedCells: number; changedFilterRows: number; c
 };
 const editedCellCounts: Record<string, number> = {rich: 17, "literals-errors": 17, "refs-names-tables": 11,
   "spills-cycles": 32, "volatile-limits": 14, "filters-cf": 26, pivots: 20, "structural-history": 5};
+const variantCounts: Record<string, number> = {rich: 17, "literals-errors": 8, "refs-names-tables": 5,
+  "spills-cycles": 11, "volatile-limits": 17, "filters-cf": 8, pivots: 11, "structural-history": 8};
 const zero = {changedCells: 0, changedFilterRows: 0, changedPivots: 0};
 
 function perturb(document: WorkbookDocument, target: Perturbation) {
@@ -118,8 +120,12 @@ describe.each(CORPUS_WORKBOOKS)("S7a $name", workbook => {
     ...cases[workbook.name].perturbations.flatMap(target => [
       {name: `${target.family} N-1`, stamp: CALCULATION_SEMANTICS_VERSION - 1, semanticsChanged: true, target},
       {name: `${target.family} N`, stamp: CALCULATION_SEMANTICS_VERSION, semanticsChanged: false, target},
+      {name: `${target.family} N+1`, stamp: CALCULATION_SEMANTICS_VERSION + 1, semanticsChanged: true, target},
     ]),
   ];
+  it("pins the stamp-only pair and N-1, N, N+1 perturbation variant count", () => {
+    expect(variants).toHaveLength(variantCounts[workbook.name]);
+  });
   it.each(variants)("E1-E4 $name: recompute restores the oracle; strict rejects only disagreement", async variant => {
     const envelope = JSON.parse(await readCorpusFile(workbook.name, "msheet"));
     const document = decodeNativeDocumentV3(envelope.document);

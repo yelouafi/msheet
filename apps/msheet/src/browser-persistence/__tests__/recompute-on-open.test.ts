@@ -212,6 +212,42 @@ it("opens stale library entries recomputed through the library host: startup, op
   host.dispose();
 });
 
+it("E9 silently opens a stamp 1 IndexedDB autosave without rewriting it, then stamps the first edit with 2", async () => {
+  const older = JSON.parse(await readNativeTestFile(await staleDocument()));
+  expect(older.document.results.evaluation.calculationSemantics).toBe(2);
+  older.document.results.evaluation.calculationSemantics = 1;
+  const stored = await gzipNativeTestFile(JSON.stringify(older));
+  const repository = new IndexedDbWorkbookLibrary(indexedDB), record = await repository.create(stored);
+  await repository.setActive(record.entry.id);
+  const errors: unknown[] = [];
+  const host = await openWorkbookLibraryHost(repository, {runtime: packs, onError: error => errors.push(error)});
+  try {
+    expect(host.unopenable).toBeNull();
+    expect(host.entry.id).toBe(record.entry.id);
+    expect(host.state).toBe("saved");
+    expect(value(host.session, A1)).toEqual({kind: "number", value: 2});
+    expect(value(host.session, A2)).toEqual({kind: "number", value: 20});
+    await host.flush();
+    expect(await repository.list()).toHaveLength(1);
+    const afterOpen = await repository.get(record.entry.id);
+    expect(afterOpen.entry.version).toBe(1);
+    expect(afterOpen.document).toEqual(stored);
+    expect(JSON.parse(await readNativeTestFile(afterOpen.document))).toEqual(older);
+    expect(errors).toEqual([]);
+    expect((await host.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 0, input: "5"}]})).status).toBe("committed");
+    expect(value(host.session, {row: 2, col: 0})).toEqual({kind: "number", value: 5});
+    await host.flush();
+    expect(host.state).toBe("saved");
+    expect(await repository.list()).toHaveLength(1);
+    const saved = await repository.get(record.entry.id);
+    expect(saved.entry.version).toBe(2);
+    expect(JSON.parse(await readNativeTestFile(saved.document)).document.results.evaluation.calculationSemantics).toBe(2);
+    expect(await strictReport(saved.document)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0,
+      droppedClaimCells: 0, resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: 2});
+    expect(errors).toEqual([]);
+  } finally {host.dispose();}
+});
+
 it("opens a stale native file recomputed through the library host's file import", async () => {
   const bytes = await staleDocument();
   const file = {name: "stale.msheet", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)} as unknown as File;
