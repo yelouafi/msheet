@@ -1,0 +1,62 @@
+import {expect, it} from "vitest";
+import {createWorkbookRuntime, importWorkbookRuntime, loadWorkbookRuntime} from "../index";
+import {decodeDocumentEvaluation, decodeFormulaEvaluationInput} from "../model/document-evaluation";
+
+it("decodes only formula clock and seed while retaining the workbook semantics stamp", () => {
+  expect(decodeDocumentEvaluation({time: 0, randomSeed: 0, calculationSemantics: 2})).toEqual({time: 0, randomSeed: 0, calculationSemantics: 2});
+  for (const time of [-8640000000000000, 0, 8640000000000000]) {
+    expect(decodeFormulaEvaluationInput({time, randomSeed: 4294967295})).toEqual({time, randomSeed: 4294967295});
+  }
+  for (const patch of [{time: Infinity}, {time: 8640000000000001}, {time: -8640000000000001, randomSeed: 0}, {time: 0.5}, {randomSeed: -1},
+    {randomSeed: 4294967296}, {randomSeed: 1.5}, {calculationSemantics: 2}, {other: true}]) {
+    expect(() => decodeFormulaEvaluationInput({time: 0, randomSeed: 0, ...patch})).toThrow("Invalid document evaluation inputs.");
+  }
+  const input = {time: 0, randomSeed: 1}, decoded = decodeFormulaEvaluationInput(input);
+  input.randomSeed = 99;
+  expect(decoded).toEqual({time: 0, randomSeed: 1});
+  expect(Object.isFrozen(decoded)).toBe(true);
+});
+
+it("rejects a workbook calculation semantics stamp in a per-formula evaluation record", async () => {
+  const runtime = createWorkbookRuntime({rows: 4, cols: 4}, error => {throw error;});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]})).status).toBe("committed");
+    const document = runtime.snapshot().document();
+    expect(document.results.formulaEvaluations["sheet-1"]).toHaveLength(1);
+    expect(document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 2}}}]);
+    const tampered = {...document, results: {...document.results, formulaEvaluations: {"sheet-1": [
+      {row: 0, col: 0, data: {...document.results.formulaEvaluations["sheet-1"][0].data, calculationSemantics: 2}},
+    ]}}};
+    const loaded = loadWorkbookRuntime(tampered, {resultAgreement: "strict"}, error => {throw error;});
+    if (loaded.status === "loaded") loaded.runtime.dispose();
+    expect(loaded).toEqual({status: "rejected", code: "invalidDocument", message: "Invalid document evaluation inputs."});
+    expect(runtime.snapshot().document()).toEqual(document);
+  } finally {runtime.dispose();}
+});
+
+it("imports workbook evaluation inputs without publishing the semantics stamp in formula records", async () => {
+  const runtime = createWorkbookRuntime({rows: 4, cols: 4}, error => {throw error;});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]})).status).toBe("committed");
+    const source = runtime.snapshot().document(), {results, ...authored} = source;
+    expect(results.evaluation.calculationSemantics).toBe(2);
+    const imported = importWorkbookRuntime({authored, retainedPivots: {}, evaluation: {time: 0, randomSeed: 1, calculationSemantics: 2}}, {}, error => {throw error;});
+    expect(imported.status, JSON.stringify(imported)).toBe("loaded");
+    if (imported.status !== "loaded") throw new Error(imported.message);
+    try {
+      const document = imported.runtime.snapshot().document();
+      expect(document.results.formulaEvaluations["sheet-1"]).toEqual([
+        {row: 0, col: 0, data: {time: 0, randomSeed: 1}},
+      ]);
+      expect(document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 2}}}]);
+      expect(document.results.evaluation).toEqual({time: 0, randomSeed: 1, calculationSemantics: 2});
+      expect(document.sheets).toEqual(source.sheets);
+      const loaded = loadWorkbookRuntime(document, {resultAgreement: "strict"}, error => {throw error;});
+      expect(loaded.status).toBe("loaded");
+      if (loaded.status !== "loaded") throw new Error(loaded.message);
+      try {expect(loaded.runtime.snapshot().document()).toEqual(document);}
+      finally {loaded.runtime.dispose();}
+    } finally {imported.runtime.dispose();}
+    expect(runtime.snapshot().document()).toEqual(source);
+  } finally {runtime.dispose();}
+});

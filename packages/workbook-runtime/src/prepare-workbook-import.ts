@@ -25,7 +25,8 @@ export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionR
   const budget = createLoadBudget(limits);
   try {
     const value = readDocumentRecord(input, ["authored", "retainedPivots", "capturedPivotSources", "rebuildPivots", "reconcileTables", "evaluation"]);
-    const evaluation = decodeDocumentEvaluation(value.evaluation);
+    const {time, randomSeed} = decodeDocumentEvaluation(value.evaluation);
+    const evaluation = {time, randomSeed};
     const {document, nextBorderOrder} = decodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry), value.reconcileTables);
     const rebuildInput = value.rebuildPivots === undefined ? [] : value.rebuildPivots;
     if (!Array.isArray(rebuildInput)) throw new TypeError("Invalid import Pivot rebuild list.");
