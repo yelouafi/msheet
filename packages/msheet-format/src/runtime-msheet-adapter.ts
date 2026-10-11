@@ -21,10 +21,13 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
   readonly format = {id: "msheet", extension: NATIVE_WORKBOOK_EXTENSION, mimeType: NATIVE_WORKBOOK_MIME_TYPE} as const;
   readonly #maxFileBytes: number;
   readonly #options: WorkbookLoadOptions;
+  readonly #importAgreement: WorkbookLoadOptions["resultAgreement"];
 
   constructor(options: RuntimeMsheetAdapterOptions) {
     this.#maxFileBytes = options.maxFileBytes ?? 64 * 1024 * 1024;
     if (!Number.isSafeInteger(this.#maxFileBytes) || this.#maxFileBytes < 1) throw new TypeError("Expected a positive native file byte limit.");
+    // A host choice for opening only: export and validation of published state stay strict.
+    this.#importAgreement = options.resultAgreement;
     this.#options = {numericBackend: options.numericBackend === undefined ? undefined : createOwnedNumericBackend(options.numericBackend),
       calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
       capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks))};
@@ -33,7 +36,7 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
   #document(input: unknown): RuntimeWorkbookDocument {
     // Loading validates and owns all nested data before JSON serialization can
     // encounter caller getters or toJSON hooks. No commands/subscribers exist.
-    const validated = validateWorkbookDocument(input, this.#options);
+    const validated = validateWorkbookDocument(input, {...this.#options, resultAgreement: this.#importAgreement});
     if (validated.status !== "validated") throw new NativeWorkbookFormatError("invalid-document", validated.message);
     return validated.document;
   }

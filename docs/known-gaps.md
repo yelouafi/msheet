@@ -36,6 +36,11 @@ nesting deeper than `maxDynamicDepth`, a filter/Pivot settle loop that needs mor
 than `maxDynamicDepth` passes, and limits reached through defined-name or
 GETPIVOTDATA resolution.
 
+Saving accepts `#CALC!` cells the document already records as resource errors.
+Because live commands still reject, a live command that recalculates such a
+cell fails after opening: editing one of its precedents, or a workbook rename,
+which includes the library's "duplicate".
+
 ## Formula coverage
 
 Verified absent from the full-preset registry (2026-10-09):

@@ -184,3 +184,60 @@ it.each([null, 40])("round-trips automatic row minimum %j through native bytes",
   const shrunk = await adapter.import((await adapter.export(loaded.runtime.snapshot().document())).bytes);
   expect(shrunk.document.results.automaticRows).toBeUndefined(); loaded.runtime.dispose();
 });
+
+it("imports stale saved results only when the host chose recompute, and never relaxes export", async () => {
+  const runtime = createWorkbookRuntime({rows: 20, cols: 5, ...options}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]});
+  const strictAdapter = new RuntimeMsheetFormatAdapter(options);
+  const text = new TextDecoder().decode((await strictAdapter.export(runtime.snapshot().document())).bytes);
+  const stale = new TextEncoder().encode(text.replace('"value":{"kind":"number","value":2}', '"value":{"kind":"number","value":99}'));
+  expect(stale.byteLength).toBe(new TextEncoder().encode(text).byteLength + 1);
+  await expect(strictAdapter.import(stale)).rejects.toMatchObject({code: "invalid-document"});
+  const recompute = new RuntimeMsheetFormatAdapter({...options, resultAgreement: "recompute"});
+  const imported = await recompute.import(stale);
+  expect(imported.document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 2}}}]);
+  const staleDocument = JSON.parse(new TextDecoder().decode(stale)).document;
+  await expect(recompute.export(staleDocument)).rejects.toMatchObject({code: "invalid-document"});
+});
+
+it("exports a document whose over-limit formula is already recorded as #CALC!, and rejects any other disagreement", async () => {
+  const live = createWorkbookRuntime({rows: 60, cols: 5, ...options}, () => {});
+  await live.execute({kind: "cells.write", sheetId: "sheet-1", writes: [...Array.from({length: 50}, (_, row) => ({row, col: 2, input: "1"})),
+    {row: 0, col: 0, input: "=SUM(C1:C50)"}, {row: 0, col: 1, input: "=7"}]});
+  const limits = {...options, calculationLimits: {maxCellReads: 10}};
+  const opened = loadWorkbookRuntime(live.snapshot().document(), {...limits, resultAgreement: "recompute"}, () => {});
+  if (opened.status !== "loaded") throw Error(opened.message);
+  const published = opened.runtime.snapshot().document();
+  const adapter = new RuntimeMsheetFormatAdapter(limits);
+  const exported = await adapter.export(published);
+  // Load the exported document itself (no repairing import) so the saved bytes must already agree.
+  const savedDocument = JSON.parse(new TextDecoder().decode(exported.bytes)).document;
+  const reloaded = loadWorkbookRuntime(savedDocument, {...limits, resultAgreement: "recompute"}, () => {});
+  if (reloaded.status !== "loaded") throw Error(reloaded.message);
+  expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0});
+  expect(reloaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "error", type: "#CALC!"});
+  expect(reloaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 7});
+  // A different disagreement in the same document is still refused.
+  const tampered = JSON.parse(JSON.stringify(published));
+  tampered.results.cells["sheet-1"].find((cell: {row: number; col: number}) => cell.row === 0 && cell.col === 1).data.value = {kind: "number", value: 8};
+  await expect(adapter.export(tampered)).rejects.toMatchObject({code: "invalid-document"});
+});
+
+it("refuses to export a filter-visibility disagreement even when resource errors are accepted", async () => {
+  const live = createWorkbookRuntime({rows: 60, cols: 5, ...options}, () => {}), sheetId = "sheet-1";
+  const commit = async (command: Parameters<typeof live.execute>[0]) => expect(await live.execute(command)).toMatchObject({status: "committed"});
+  await commit({kind: "cells.write", sheetId, writes: [...Array.from({length: 50}, (_, row) => ({row, col: 2, input: "1"})),
+    {row: 0, col: 3, input: "=SUM(C1:C50)"}, {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "7"}, {row: 2, col: 0, input: "3"}]});
+  await commit({kind: "table.create", sheetId, name: "Amounts", start: {row: 0, col: 0}, end: {row: 2, col: 0}});
+  await commit({kind: "filter.set", target: {kind: "table", sheetId, tableId: "table-1"}, criteria: {0: {type: "greaterThan", value: 5}}});
+  const limits = {...options, calculationLimits: {maxCellReads: 10}};
+  const opened = loadWorkbookRuntime(live.snapshot().document(), {...limits, resultAgreement: "recompute"}, () => {});
+  if (opened.status !== "loaded") throw Error(opened.message);
+  const published = opened.runtime.snapshot().document();
+  expect(published.results.filteredRows[sheetId]).toEqual({2: true});
+  const adapter = new RuntimeMsheetFormatAdapter(limits);
+  expect((await adapter.export(published)).bytes.length).toBeGreaterThan(0);
+  const tampered = JSON.parse(JSON.stringify(published));
+  tampered.results.filteredRows[sheetId] = {};
+  await expect(adapter.export(tampered)).rejects.toMatchObject({code: "invalid-document"});
+});

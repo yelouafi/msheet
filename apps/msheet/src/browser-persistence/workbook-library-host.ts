@@ -13,7 +13,7 @@ interface OpenWorkbook {entry: WorkbookLibraryEntry; persistence: Persistence; s
 
 /** App-owned library lifecycle. Spreadsheet renames go through session commands. */
 export async function openWorkbookLibraryHost(repository: WorkbookLibraryRepository, options: Options) {
-  const adapter = new RuntimeMsheetFormatAdapter(options.runtime);
+  const adapter = new RuntimeMsheetFormatAdapter({...options.runtime, resultAgreement: "recompute"});
   const listeners = new Set<() => void>();
   let current: OpenWorkbook, busy = false, disposed = false;
   let importRequest = 0;
@@ -43,7 +43,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     options.onError(error); unopenable = storedInitial;
     current = await prepare(await blank());
   }
-  try {await repository.setActive(current.entry.id);} catch (error) {current.persistence.dispose(); throw error;}
+  try {if (activeId !== current.entry.id) await repository.setActive(current.entry.id);} catch (error) {current.persistence.dispose(); throw error;}
   const ensureSaved = async () => {
     if (current.persistence.session.snapshot().editing || current.persistence.session.snapshot().pendingCommandCount)
       throw new Error("Finish the current edit before managing workbooks.");
@@ -115,7 +115,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
         // Stage the renamed document before adding the new library entry.
         const source = await repository.get(id);
         const document = (await adapter.import(new TextEncoder().encode(source.document))).document;
-        const loaded = loadWorkbookSession(document, options.runtime, options.onError);
+        const loaded = loadWorkbookSession(document, {...options.runtime, resultAgreement: "recompute"}, options.onError);
         if (loaded.status !== "loaded") throw new Error(loaded.message);
         let clone: StoredWorkbook;
         try {

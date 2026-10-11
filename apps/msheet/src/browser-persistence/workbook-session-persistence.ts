@@ -30,7 +30,7 @@ export async function openPersistedWorkbookSession(options: {
       ?? (options.runtime.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.runtime.formulaFunctionPacks)),
     numericBackend: options.runtime.numericBackend === undefined ? undefined : captureWorkbookNumericBackend(options.runtime.numericBackend),
     calculationLimits: options.runtime.calculationLimits === undefined ? undefined : {...options.runtime.calculationLimits}};
-  const adapter = new RuntimeMsheetFormatAdapter(runtime);
+  const adapter = new RuntimeMsheetFormatAdapter({...runtime, resultAgreement: "recompute"});
   const raw = await backend.load();
   const openSession = (document?: RuntimeWorkbookDocument) => {
     const executor = options.createPivotExecutor?.();
@@ -39,10 +39,12 @@ export async function openPersistedWorkbookSession(options: {
       catch (error) {try {onError(error);} catch { /* Cleanup must not break ownership transfer. */ }}
     };
     try {
+      // Opening recomputes silently (owner decision): the stored results may differ
+      // from the current engine's, and opening neither saves nor marks modified.
       const settings = {...runtime, pivotComputationExecutor: executor,
         preparationScheduler: options.createPreparationScheduler?.()};
       const loaded = document === undefined ? {status: "loaded" as const, session: createWorkbookSession(settings, onError)}
-        : loadWorkbookSession(document, settings, onError);
+        : loadWorkbookSession(document, {...settings, resultAgreement: "recompute"}, onError);
       if (loaded.status !== "loaded") throw new Error(loaded.message);
       return {session: loaded.session, dispose() {try {loaded.session.dispose();} finally {disposeExecutor();}}};
     } catch (error) {disposeExecutor(); throw error;}
