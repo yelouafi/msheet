@@ -47,8 +47,9 @@ Owner decisions, 2026-10-09:
   reject the file: that cell shows a resource error and is counted in the same
   warning, so raising or lowering limits never makes a save unopenable.
   Structurally invalid files are still rejected.
-- Saves carry an optional calculation-semantics stamp so the warning can tell an
-  engine change from an unexpected disagreement.
+- Saves carry a calculation-semantics stamp, required in native files (owner,
+  2026-10-11; replaces "optional"). A file from an older or newer engine opens
+  with the same silent recompute; its saved spill claims still decide collisions.
 - An unopenable autosave must not block the app: offer a new workbook while
   keeping (and offering to download) the stored copy.
 
