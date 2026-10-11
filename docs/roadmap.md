@@ -62,7 +62,8 @@ Owner decisions, 2026-10-11 (after the S4 review):
   shape: an ordinary `#CALC!` error value, no marker; it is re-derived on load.
 - Limits outside one cell formula that still reject a load (colour-filter
   format reads, one PivotTable calculation, `maxDependencyEdges`, defined-name
-  and GETPIVOTDATA resolution, the settle loop) stay a documented gap until M3.
+  and GETPIVOTDATA resolution, the settle loop, and `maxDynamicDepth` including
+  its evaluation-order dependence) stay a documented gap until M3.
 - Native capacity (compact encoding): 1M typical-mix cells and 500k all-formula
   cells must save and reopen within the caps at the default heap (owner,
   2026-10-11, after measurement); all-formula 1M moves to M3 memory work. Large non-cell
@@ -84,6 +85,16 @@ Owner decisions, 2026-10-10 (spill recalculation; Excel 16.113.3 probed):
   carry the active spill claims; XLSX import does not read Excel's yet.
 - A circular formula keeps its spill geometry, as in Excel, but every cell of
   it shows `#CYCLE!` instead of Excel's order-dependent 0/stale values.
+
+
+## M2: silent Excel divergences and bundle headroom (next, owner 2026-10-11)
+
+Fix answers that are plausibly wrong without any visible error before adding
+formula breadth: a typed error literal such as `#N/A` must be stored as an
+error, not text; implicit intersection on XLSX import (probe Excel first); the
+remaining live-versus-reload spill case (harness seed 687). Make bundle room
+(code-splitting) before breadth, since the bundle sits at ~99% of its ceilings.
+Formula breadth (`@`, `A1#`, `LET`) comes after M3.
 
 ## Everyday spreadsheet foundation
 
