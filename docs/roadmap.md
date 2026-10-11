@@ -62,8 +62,9 @@ Owner decisions, 2026-10-11 (after the S4 review):
 - Limits outside one cell formula that still reject a load (colour-filter
   format reads, one PivotTable calculation, `maxDependencyEdges`, defined-name
   and GETPIVOTDATA resolution, the settle loop) stay a documented gap until M3.
-- Native capacity (compact encoding): 1M cells must save and reopen within the
-  64 MiB cap for both a typical mix and an all-formula profile. Large non-cell
+- Native capacity (compact encoding): 1M typical-mix cells and 500k all-formula
+  cells must save and reopen within the caps at the default heap (owner,
+  2026-10-11, after measurement); all-formula 1M moves to M3 memory work. Large non-cell
   payloads (manual Pivot source snapshots, automatic row heights) are out of M1
   scope; a save over the cap fails visibly and the edit stays committed.
 - Native files are columnar JSON compressed with gzip (owner, 2026-10-11),
