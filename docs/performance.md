@@ -114,6 +114,15 @@ measure first, preserve exact semantics, and do not weaken atomic publication,
 cancellation or ownership guards.
 
 **Runtime / UI**
+- Native 1M capacity (M3 input, Node 24.13.1): the typical 10-column
+  6-number/2-text/2-formula profile, built through 20k `cells.write` batches,
+  builds in 39.26 s at 8 GiB heap and 37.68 s at 16 GiB. Both strict adapter
+  exports abort with `FATAL ERROR: invalid table size Allocation failed -
+  JavaScript heap out of memory`; stacks show `WeakSetPrototypeAdd` /
+  `EphemeronHashTable` growth. The 16 GiB run's batch/phase-sampled peak heap/RSS
+  is 6,297/6,692 B per cell (6.30/6.69 GB); its last GC log reaches 6,595.8 MiB
+  heap. Export/import times and gzip/JSON bytes per cell remain unmeasured;
+  the all-formula profile was not run after this prerequisite failure.
 - Formula fanout/chain: 10,000-formula fanout was ~533 ms and a chain ~252 ms
   (increment 591) vs. legacy ~22/12 ms observations — environment-specific, not
   targets. Rerun `npm run bench:formula:large -- --run` (Node 24). October
