@@ -52,6 +52,15 @@ Owner decisions, 2026-10-09:
 - An unopenable autosave must not block the app: offer a new workbook while
   keeping (and offering to download) the stored copy.
 
+Owner decisions, 2026-10-11 (after the S4 review):
+- A live edit that makes one cell formula exceed a calculation limit shows
+  `#CALC!` in that cell, as opening does; only work outside one cell formula's
+  own budget refuses the command (Excel never refuses an edit for cost). Decide
+  the persisted shape before the compact native encoding.
+- Limits outside one cell formula that still reject a load (colour-filter
+  format reads, one PivotTable calculation, `maxDependencyEdges`, defined-name
+  and GETPIVOTDATA resolution, the settle loop) stay a documented gap until M3.
+
 Owner decisions, 2026-10-10 (spill recalculation; Excel 16.113.3 probed):
 - Live results always equal what a reload recomputes, independent of edit order.
 - Spill collisions follow Excel: a spill already showing keeps its cells and a
