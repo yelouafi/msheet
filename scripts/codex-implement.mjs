@@ -42,7 +42,10 @@ Rules:
 
 While iterating, run only the owning package's tests (\`npm --workspace <pkg> run
 test -- --maxWorkers=${cpus}\` or a single test file) and \`npm run typecheck -- <pkg>\`.
-Before reporting, run \`MSHEET_AGENT_CPUS=${cpus} npm run verify:change\` once.
+Before reporting, run \`MSHEET_GATE_LOCK_DIR=.tmp/gate-lock MSHEET_AGENT_CPUS=${cpus} npm run verify:change\`
+once (the sandbox cannot write the default lock under .git). A failure only in
+WorkbookWorkspace.resize.dom.test.tsx "clamps row resize drag" is known to fail
+inside the Codex sandbox (it passes outside it): report it and move on.
 Mutation testing is disabled: when asked for mutants, apply each manual mutant,
 confirm a focused test fails, and revert it.
 

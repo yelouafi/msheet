@@ -57,9 +57,15 @@ Owner decisions, 2026-10-11 (after the S4 review):
   `#CALC!` in that cell, as opening does; only work outside one cell formula's
   own budget refuses the command (Excel never refuses an edit for cost). Decide
   the persisted shape before the compact native encoding.
+- **Done:** live `#CALC!`, per-formula limits and strict reload agreement. Persisted
+  shape: an ordinary `#CALC!` error value, no marker; it is re-derived on load.
 - Limits outside one cell formula that still reject a load (colour-filter
   format reads, one PivotTable calculation, `maxDependencyEdges`, defined-name
   and GETPIVOTDATA resolution, the settle loop) stay a documented gap until M3.
+- Native capacity (compact encoding): 1M cells must save and reopen within the
+  64 MiB cap for both a typical mix and an all-formula profile. Large non-cell
+  payloads (manual Pivot source snapshots, automatic row heights) are out of M1
+  scope; a save over the cap fails visibly and the edit stays committed.
 - An edit is never refused because its formulas cost too much in total; only
   each cell formula has a limit. Long recalculations are M3 work (time budget
   and cancel), not refusals.

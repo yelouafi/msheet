@@ -9,7 +9,7 @@ import {openWorkbookLibraryHost} from "../workbook-library-host";
 import {LIBRARY_STORAGE_KEY, LocalStorageWorkbookLibrary} from "../workbook-library";
 
 beforeEach(() => {const encoder = new TextEncoder(); vi.stubGlobal("TextEncoder", class {encode(value?: string) {return new Uint8Array(encoder.encode(value));}});});
-afterEach(() => {vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
+afterEach(() => {vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 
 const packs = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const A1 = {row: 0, col: 0}, A2 = {row: 1, col: 0};
@@ -26,13 +26,133 @@ async function staleDocument(limits?: object) {
   expect(stale).not.toBe(text);
   return stale;
 }
-async function strictReport(raw: string) {
-  const {document} = await new RuntimeMsheetFormatAdapter(packs).import(new TextEncoder().encode(raw));
-  const loaded = loadWorkbookRuntime(document, packs, error => {throw error;});
+async function strictReport(raw: string, calculationLimits?: {maxCellReads: number}) {
+  const runtime = {...packs, calculationLimits};
+  const {document} = await new RuntimeMsheetFormatAdapter(runtime).import(new TextEncoder().encode(raw));
+  const loaded = loadWorkbookRuntime(document, runtime, error => {throw error;});
   if (loaded.status !== "loaded") throw new Error(`Strict reload rejected: ${JSON.stringify(loaded)}`);
   loaded.runtime.dispose();
   return loaded.report;
 }
+
+async function calculationLimitDocument(volatile = false) {
+  const source = createWorkbookSession({rows: 30, cols: 4, ...packs, calculationLimits: {maxCellReads: 5}}, error => {throw error;});
+  try {
+    expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: volatile ? "=B1+SUM(C1:C20)" : "7"},
+      {row: 0, col: 1, input: volatile ? "=TODAY()" : "3"},
+    ]})).status).toBe("committed");
+    return new TextDecoder().decode((await new RuntimeMsheetFormatAdapter({...packs, calculationLimits: {maxCellReads: 5}})
+      .export(source.snapshot().workbook.document())).bytes);
+  } finally {source.dispose();}
+}
+
+it("autosaves a live #CALC! edit and silently reopens a strictly agreeing stored copy under the same limits", async () => {
+  const limits = {maxCellReads: 5};
+  const repository = new LocalStorageWorkbookLibrary(localStorage), record = await repository.create(await calculationLimitDocument());
+  await repository.setActive(record.entry.id);
+  const errors: unknown[] = [];
+  const options = {runtime: {...packs, calculationLimits: limits}, onError: (error: unknown) => {errors.push(error);}};
+  const host = await openWorkbookLibraryHost(repository, options);
+  try {
+    expect(host.unopenable).toBeNull();
+    expect(value(host.session, A1)).toEqual({kind: "number", value: 7});
+    expect((await host.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{...A1, input: "=SUM(C1:C20)"}]})).status).toBe("committed");
+    expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
+    await host.flush();
+    expect(host.state).toBe("saved");
+    const saved = await repository.get(record.entry.id);
+    expect(saved.entry.version).toBe(2);
+    expect(await strictReport(saved.document, limits)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0,
+      droppedClaimCells: 0, resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 0, col: 0, reason: "resourceLimit"}],
+      semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
+    host.dispose();
+    const before = localStorage.getItem(LIBRARY_STORAGE_KEY);
+    const reopened = await openWorkbookLibraryHost(repository, options);
+    try {
+      expect(reopened.unopenable).toBeNull();
+      expect(reopened.entry.id).toBe(record.entry.id);
+      expect(value(reopened.session, A1)).toEqual({kind: "error", type: "#CALC!"});
+      await reopened.flush();
+      expect(reopened.state).toBe("saved");
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe(before);
+      expect(errors).toEqual([]);
+    } finally {reopened.dispose();}
+  } finally {host.dispose();}
+});
+
+it("duplicates and renames library workbooks holding a recorded #CALC!", async () => {
+  const limits = {maxCellReads: 5};
+  const repository = new LocalStorageWorkbookLibrary(localStorage);
+  const source = await repository.create(await calculationLimitDocument(true));
+  await repository.setActive(source.entry.id);
+  const errors: unknown[] = [];
+  const host = await openWorkbookLibraryHost(repository, {runtime: {...packs, calculationLimits: limits}, onError: error => errors.push(error)});
+  try {
+    expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
+    await host.duplicate(source.entry.id, "Copy");
+    const copyId = host.entry.id;
+    expect(copyId).not.toBe(source.entry.id);
+    expect(host.entry.name).toBe("Copy");
+    expect(host.session.snapshot().workbook.settings.workbookName).toBe("Copy");
+    expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
+    expect(host.state).toBe("saved");
+    await host.rename(copyId, "Renamed copy");
+    expect(host.entry.name).toBe("Renamed copy");
+    expect(host.session.snapshot().workbook.settings.workbookName).toBe("Renamed copy");
+    expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
+    expect(host.state).toBe("saved");
+    await host.rename(source.entry.id, "Renamed original");
+    const entries = await host.list();
+    expect(entries).toHaveLength(2);
+    expect(entries.find(entry => entry.id === source.entry.id)?.name).toBe("Renamed original");
+    expect(entries.find(entry => entry.id === copyId)?.name).toBe("Renamed copy");
+    for (const id of [source.entry.id, copyId]) {
+      const saved = await repository.get(id);
+      expect(JSON.parse(saved.document).document.settings.workbookName).toBe(id === source.entry.id ? "Renamed original" : "Renamed copy");
+      await host.open(id);
+      expect(host.entry.id).toBe(id);
+      expect(host.session.snapshot().workbook.cell("sheet-1", A1)?.input).toBe("=B1+SUM(C1:C20)");
+      expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
+      expect(host.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("=TODAY()");
+      expect(await strictReport(saved.document, limits)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0,
+        droppedClaimCells: 0, resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 0, col: 0, reason: "resourceLimit"}],
+        semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
+    }
+    expect(errors).toEqual([]);
+  } finally {host.dispose();}
+});
+
+it("recalculates TODAY() and autosaves an unrelated edit when a recorded #CALC! depends on it", async () => {
+  vi.useFakeTimers({toFake: ["Date"]});
+  vi.setSystemTime(new Date("2024-01-01T12:00:00Z"));
+  const limits = {maxCellReads: 5};
+  const repository = new LocalStorageWorkbookLibrary(localStorage), record = await repository.create(await calculationLimitDocument(true));
+  await repository.setActive(record.entry.id);
+  const errors: unknown[] = [];
+  const host = await openWorkbookLibraryHost(repository, {runtime: {...packs, calculationLimits: limits}, onError: error => errors.push(error)});
+  try {
+    expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
+    expect(host.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("=TODAY()");
+    expect(value(host.session, {row: 0, col: 1})).toEqual({kind: "number", value: 45292});
+    vi.setSystemTime(new Date("2024-01-02T12:00:00Z"));
+    expect((await host.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 3, input: "5"}]})).status).toBe("committed");
+    expect(value(host.session, {row: 0, col: 1})).toEqual({kind: "number", value: 45293});
+    expect(value(host.session, {row: 0, col: 3})).toEqual({kind: "number", value: 5});
+    expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
+    await host.flush();
+    expect(host.state).toBe("saved");
+    const saved = await repository.get(record.entry.id);
+    expect(saved.entry.version).toBe(2);
+    const savedCells = JSON.parse(saved.document).document.results.cells["sheet-1"] as {row: number; col: number; data: {value: unknown}}[];
+    expect(savedCells).toHaveLength(3);
+    expect(savedCells.find(cell => cell.row === 0 && cell.col === 0)?.data.value).toEqual({kind: "error", type: "#CALC!"});
+    expect(savedCells.find(cell => cell.row === 0 && cell.col === 1)?.data.value).toEqual({kind: "number", value: 45293});
+    expect(savedCells.find(cell => cell.row === 0 && cell.col === 3)?.data.value).toEqual({kind: "number", value: 5});
+    expect((await strictReport(saved.document, limits)).changedCells).toBe(0);
+    expect(errors).toEqual([]);
+  } finally {host.dispose();}
+});
 
 it("opens a stale autosave recomputed, without saving or marking modified; the first edit saves a strictly reloadable copy", async () => {
   const stored = await staleDocument();

@@ -26,26 +26,23 @@ bug remains, found with
 
 ## Loading and calculation limits (M1 S4)
 
-Opening a workbook with `resultAgreement: "recompute"` keeps a cell formula that
-exceeds a calculation limit as `#CALC!` and counts it in the load report
-(`resourceErrors`); strict loading and live commands still reject with
-`calculationLimit`. Limit errors that are not inside one cell formula's own budget
-still reject the load in both modes: colour-filter format reads, one PivotTable
-calculation, a formula's static dependency ordering (`maxDependencyEdges`),
-nesting deeper than `maxDynamicDepth`, a filter/Pivot settle loop that needs more
-than `maxDynamicDepth` passes, and limits reached through defined-name or
-GETPIVOTDATA resolution.
+Each cell formula has its own calculation limits. Exceeding them shows `#CALC!`
+live, on import and on load; the total cost of formulas never refuses an edit.
+Strict loading accepts a recorded `#CALC!` that agrees with recomputation, and
+the load report's `resourceErrors` count is informational. Only work outside one
+formula's own scope refuses a command with `calculationLimit`.
 
-Saving accepts `#CALC!` cells the document already records as resource errors.
-Because live commands still reject, a live command that recalculates such a
-cell fails after opening: editing one of its precedents, or a workbook rename,
-which includes the library's "duplicate". Ordinary edits also recalculate
-volatile formulas, so if such a cell is or depends on `NOW`, `TODAY` or `RAND`
-(for example `=COUNTIFS(A:A,">"&TODAY())`), every edit is rejected and the
-workbook opens but cannot be edited. A stored copy holding a resource error
-reloads only in recompute mode, never strictly. msheet never saves an
-over-limit formula itself, so this needs a limit or semantics change, or a file
-from elsewhere.
+Remaining gaps, owner-deferred to M3:
+
+- Limits outside a cell formula can still reject a load: colour-filter format
+  reads exceeding a single computation's limit, one PivotTable calculation,
+  static dependency ordering (`maxDependencyEdges`), nesting deeper than
+  `maxDynamicDepth`, defined-name/GETPIVOTDATA resolution, and the filter/Pivot
+  settle loop.
+- `maxDynamicDepth` depends on evaluation order. A live commit can produce a
+  document that strict validation rejects; autosave then fails repeatedly while
+  the edit stays committed.
+- Long recalculations have no time budget or cancel until M3.
 
 ## Formula coverage
 
