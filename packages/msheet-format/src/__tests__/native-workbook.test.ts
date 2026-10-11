@@ -1,3 +1,4 @@
+import {decodeNativeDocumentV3, encodeNativeDocumentV3} from "../native-document-v3";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {DEFAULT_WORKSHEET_PRINT_SETTINGS} from "@msheet/core/print-settings";
@@ -94,7 +95,7 @@ it("keeps caller mutations isolated from the source workbook", async () => {
   try {
     await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Original"}]});
     const bytes = (await adapter.export(runtime.snapshot().document())).bytes;
-    const caller = JSON.parse(new TextDecoder().decode(bytes));
+    const caller = JSON.parse(JSON.stringify({document: decodeNativeDocumentV3(JSON.parse(new TextDecoder().decode(bytes)).document)}));
     caller.document.sheets["sheet-1"].cells[0].data.content.input = "Changed outside";
     caller.document.sheetOrder.push("not-a-sheet");
     expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.input).toBe("Original");
@@ -104,9 +105,9 @@ it("keeps caller mutations isolated from the source workbook", async () => {
 });
 it.each([
   ["invalid-json", "{"],
-  ["invalid-envelope", JSON.stringify({version: 2, document: {}})],
+  ["invalid-envelope", JSON.stringify({version: 3, document: {}})],
   ["unsupported-version", JSON.stringify({format: "msheet", version: 99, document: {}})],
-  ["invalid-document", JSON.stringify({format: "msheet", version: 2, document: {}})],
+  ["invalid-document", JSON.stringify({format: "msheet", version: 3, document: {}})],
 ])("rejects %s files with a typed error", async (code, text) => {
   await expect(adapter.import(new TextEncoder().encode(text))).rejects.toBeInstanceOf(NativeWorkbookFormatError);
   await expect(adapter.import(new TextEncoder().encode(text))).rejects.toMatchObject({code});
@@ -148,7 +149,7 @@ it.each(["sheet-order", "visibility", "all-hidden", "gridlines", "tab-color", "c
       }
       const before = JSON.stringify(malformed);
       await expect(adapter.export(malformed)).rejects.toMatchObject({code: "invalid-document"});
-      await expect(adapter.import(new TextEncoder().encode(JSON.stringify({format: "msheet", version: 2, document: malformed}))))
+      await expect(adapter.import(new TextEncoder().encode(JSON.stringify({format: "msheet", version: 3, document: encodeNativeDocumentV3(malformed)}))))
         .rejects.toMatchObject({code: "invalid-document"});
       expect(JSON.stringify(malformed)).toBe(before); expect(runtime.snapshot().document()).toEqual(source);
     } finally {runtime.dispose();}

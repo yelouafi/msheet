@@ -22,7 +22,7 @@ async function staleDocument(limits?: object) {
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}, {row: 1, col: 0, input: "=A1*10"}]});
   const bytes = (await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes; source.dispose();
   const text = new TextDecoder().decode(bytes);
-  const stale = text.replace('"value":{"kind":"number","value":2}', '"value":{"kind":"number","value":99}');
+  const stale = text.replace('"values":[2,20]', '"values":[99,20]');
   expect(stale).not.toBe(text);
   return stale;
 }
@@ -109,7 +109,7 @@ it("duplicates and renames library workbooks holding a recorded #CALC!", async (
     expect(entries.find(entry => entry.id === copyId)?.name).toBe("Renamed copy");
     for (const id of [source.entry.id, copyId]) {
       const saved = await repository.get(id);
-      expect(JSON.parse(saved.document).document.settings.workbookName).toBe(id === source.entry.id ? "Renamed original" : "Renamed copy");
+      expect((await new RuntimeMsheetFormatAdapter({...packs, calculationLimits: limits}).import(new TextEncoder().encode(saved.document))).document.settings.workbookName).toBe(id === source.entry.id ? "Renamed original" : "Renamed copy");
       await host.open(id);
       expect(host.entry.id).toBe(id);
       expect(host.session.snapshot().workbook.cell("sheet-1", A1)?.input).toBe("=B1+SUM(C1:C20)");
@@ -144,7 +144,7 @@ it("recalculates TODAY() and autosaves an unrelated edit when a recorded #CALC! 
     expect(host.state).toBe("saved");
     const saved = await repository.get(record.entry.id);
     expect(saved.entry.version).toBe(2);
-    const savedCells = JSON.parse(saved.document).document.results.cells["sheet-1"] as {row: number; col: number; data: {value: unknown}}[];
+    const savedCells = (await new RuntimeMsheetFormatAdapter({...packs, calculationLimits: limits}).import(new TextEncoder().encode(saved.document))).document.results.cells["sheet-1"];
     expect(savedCells).toHaveLength(3);
     expect(savedCells.find(cell => cell.row === 0 && cell.col === 0)?.data.value).toEqual({kind: "error", type: "#CALC!"});
     expect(savedCells.find(cell => cell.row === 0 && cell.col === 1)?.data.value).toEqual({kind: "number", value: 45293});
@@ -239,7 +239,7 @@ it("opens an over-limit formula as #CALC! through the library host", async () =>
   expect((await host.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 3, input: "5"}]})).status).toBe("committed");
   await host.flush();
   expect(host.state).toBe("saved");
-  const savedCells = JSON.parse((await repository.get(host.entry.id)).document).document.results.cells["sheet-1"] as {row: number; col: number; data: {value: unknown}}[];
+  const savedCells = (await new RuntimeMsheetFormatAdapter({...packs, calculationLimits: limits}).import(new TextEncoder().encode((await repository.get(host.entry.id)).document))).document.results.cells["sheet-1"];
   expect(savedCells.find(cell => cell.row === 0 && cell.col === 0)!.data.value).toEqual({kind: "error", type: "#CALC!"});
   host.dispose();
 });
@@ -248,7 +248,9 @@ it("still routes a structurally invalid stored copy to startup recovery in recom
   const stale = await staleDocument();
   const parsed = JSON.parse(stale);
   const cells = parsed.document.sheets["sheet-1"].cells;
-  parsed.document.sheets["sheet-1"].cells = [...cells, cells[0]];
+  cells.runs.push(...cells.runs.slice(0, 3));
+  cells.indices.push(cells.indices[0]);
+  cells.values.push(cells.values[0]);
   const broken = JSON.stringify(parsed);
   const repository = new LocalStorageWorkbookLibrary(localStorage), record = await repository.create(broken);
   await repository.setActive(record.entry.id);

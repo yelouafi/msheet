@@ -43,7 +43,7 @@ it("opens a stale autosave recomputed with no notice and no write; the first edi
   const source = createWorkbookSession({rows: 20, cols: 10, ...packs}, () => {});
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]});
   const text = new TextDecoder().decode((await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes); source.dispose();
-  const staleText = text.replace('"value":{"kind":"number","value":2}', '"value":{"kind":"number","value":99}');
+  const staleText = text.replace('"values":[2]', '"values":[99]');
   expect(staleText).not.toBe(text);
   await seedLibrary(staleText);
   const before = stored();

@@ -1,4 +1,4 @@
-import type {RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
+import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {expect, it, vi} from "vitest";
 import {openPersistedWorkbookSession} from "../workbook-session-persistence";
 
@@ -31,6 +31,6 @@ it("reports preparation failure without writing and retries the retained latest 
   expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({message: "yield failed"}));
   owner.retry(); await owner.flush();
   expect(save).toHaveBeenCalledOnce(); expect(states.at(-1)).toBe("saved");
-  expect(JSON.parse(save.mock.calls[0][0]).document.sheets["sheet-1"].cells).toHaveLength(300);
+  expect((await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(save.mock.calls[0][0]))).document.sheets["sheet-1"].cells).toHaveLength(300);
   owner.dispose();
 });

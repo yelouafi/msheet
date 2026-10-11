@@ -1,3 +1,4 @@
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {expect, it, vi} from "vitest";
 import {numberBackend} from "@msheet/core/numeric";
 import {openPersistedWorkbookSession} from "../workbook-session-persistence";
@@ -18,7 +19,11 @@ it("captures host formula definitions before storage load and retains them acros
     expect(owner.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 7});
     await owner.flush();
     expect(onError).not.toHaveBeenCalled();
-    expect(JSON.parse(saved.at(-1)!).document.results.cells["sheet-1"][0].data.value).toEqual({kind: "number", value: 7});
+    const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: [{functions: [
+      {...definition, impl: () => ({kind: "number", value: 7})},
+    ]}]});
+    const imported = await adapter.import(new TextEncoder().encode(saved.at(-1)!));
+    expect(imported.document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 7}}}]);
   };
   try {
     await write();

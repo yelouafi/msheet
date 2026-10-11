@@ -1,3 +1,4 @@
+import {decodeNativeDocumentV3, encodeNativeDocumentV3} from "../native-document-v3";
 import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
@@ -23,8 +24,10 @@ it.each(["range", "table"] as const)("retains independent manual and %s filter h
     expect(imported.document).toEqual(document);
     for (const corrupt of ["filter", "subtotal"] as const) {
       const envelope = JSON.parse(new TextDecoder().decode(exported.bytes));
+      envelope.document = decodeNativeDocumentV3(envelope.document);
       if (corrupt === "filter") envelope.document.results.filteredRows[sheetId] = {};
       else envelope.document.results.cells[sheetId].find((cell: {row: number; col: number}) => cell.row === 0 && cell.col === 2).data.value = {kind: "number", value: 10};
+      envelope.document = encodeNativeDocumentV3(envelope.document);
       await expect(adapter.import(new TextEncoder().encode(JSON.stringify(envelope)))).rejects.toMatchObject({code: "invalid-document"});
     }
     const loaded = loadWorkbookRuntime(imported.document, options, () => {});

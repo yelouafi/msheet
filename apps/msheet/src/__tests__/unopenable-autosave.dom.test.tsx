@@ -49,10 +49,10 @@ it("starts a usable new workbook with a notice, keeping the unopenable stored co
   expect(screen.getByTestId("unopenable-workbook-notice").textContent).toContain("could not be opened");
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined();
   await act(async () => {expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "7"}]})).status).toBe("committed");});
-  await vi.waitFor(() => {
+  await vi.waitFor(async () => {
     const current = library();
     expect(current.activeId).not.toBe(storedId);
-    expect(JSON.parse(current.workbooks.find(record => record.entry.id === current.activeId)!.document).document.sheets["sheet-1"].cells).toHaveLength(1);
+    expect((await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(current.workbooks.find(record => record.entry.id === current.activeId)!.document))).document.sheets["sheet-1"].cells).toHaveLength(1);
   });
   const current = library();
   expect(current.workbooks).toHaveLength(2);

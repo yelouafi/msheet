@@ -2,6 +2,7 @@ import {captureWorkbookDocument, isCommittedWorkbookDocument, captureWorkbookFor
 import {validateWorkbookDocument} from "@msheet/workbook-runtime/validation";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import type {RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
+import {NATIVE_WORKBOOK_MAX_FILE_BYTES} from "@msheet/msheet-format/runtime-export";
 
 import {planNativeExportTransfer} from "./native-export-transfer";
 import {createWorkbookPreparationScheduler} from "../browser-persistence/preparation-scheduler";
@@ -30,7 +31,7 @@ export function createNativeWorkbookExporter(
       const result = event.data, job = pending.get(result?.id);
       // Completed request ids can arrive late; malformed ids cannot be associated safely.
       if (!job && Number.isSafeInteger(result?.id) && result.id > 0 && result.id <= sequence) return;
-      if (!job || !(result?.status === "exported" && result.bytes instanceof Uint8Array && result.bytes.length > 0 && result.bytes.length <= 64 * 1024 * 1024
+      if (!job || !(result?.status === "exported" && result.bytes instanceof Uint8Array && result.bytes.length > 0 && result.bytes.length <= NATIVE_WORKBOOK_MAX_FILE_BYTES
         || result?.status === "rejected" && typeof result.message === "string")) {
         reset(new Error("Invalid native export worker response.")); return;
       }

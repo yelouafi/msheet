@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createWorkbookRuntime, type WorkbookCommandOutcome} from "@msheet/workbook-runtime";
-import {RuntimeMsheetFormatAdapter} from "../src/runtime-msheet-adapter";
+import {encodeNativeDocumentV3} from "../src/native-document-v3";
+import {RUNTIME_NATIVE_WORKBOOK_VERSION, RuntimeMsheetFormatAdapter} from "../src/runtime-msheet-adapter";
 
 // Run with Bun from the repository root. Timings are observations, not CI limits.
 const rows = Number(process.argv[2] ?? 10_000);
@@ -32,9 +33,10 @@ const captureStart = performance.now(), document = snapshot.document();
 const captureMs = performance.now() - captureStart;
 const adapter = new RuntimeMsheetFormatAdapter({});
 const samples = [];
+const compactDocument = encodeNativeDocumentV3(document);
 for (let sample = 0; sample < 4; sample++) {
   const jsonStart = performance.now();
-  const baseline = new TextEncoder().encode(JSON.stringify({format: "msheet", version: 2, document}));
+  const baseline = new TextEncoder().encode(JSON.stringify({format: "msheet", version: RUNTIME_NATIVE_WORKBOOK_VERSION, document: compactDocument}));
   const jsonMs = performance.now() - jsonStart;
   const start = performance.now(), pending = adapter.export(document);
   const synchronousExportMs = performance.now() - start;

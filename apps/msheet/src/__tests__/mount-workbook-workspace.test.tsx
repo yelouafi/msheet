@@ -3,6 +3,7 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import type {ReactElement} from "react";
 import type {Root} from "react-dom/client";
 import type {WorkbookSession} from "@msheet/session/runtime";
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {exportRuntimeMsheet} from "@msheet/msheet-format/runtime-export";
 import {activeStoredWorkbook} from "./workbook-library-test-storage";
 import {mountWorkbookWorkspace} from "../mount-workbook-workspace";
@@ -45,7 +46,7 @@ it("drains captured saves before disposing the workspace's reused export worker"
   workers[0].finish(1);
   await vi.waitFor(() => expect(workers[0].terminate).toHaveBeenCalledOnce());
   expect(workers).toHaveLength(1);
-  const saved = JSON.parse(activeStoredWorkbook().document);
+  const saved = await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(activeStoredWorkbook().document));
   expect(saved.document.sheets["sheet-1"].cells).toMatchObject([{row: 0, col: 0, data: {content: {input: "2"}}}]);
 });
 
@@ -65,7 +66,7 @@ it("starts with no current save even when obsolete recovery records are corrupt"
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined();
   expect(activeStoredWorkbook().entry.name).toBeNull();
   expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+2"}]})).status).toBe("committed");
-  await vi.waitFor(() => expect(JSON.parse(activeStoredWorkbook().document).document.sheets["sheet-1"].cells).toHaveLength(1));
+  await vi.waitFor(async () => expect((await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(activeStoredWorkbook().document))).document.sheets["sheet-1"].cells).toHaveLength(1));
   unmount(); unmount = undefined;
   render.mockClear();
   unmount = await mountWorkbookWorkspace(root);

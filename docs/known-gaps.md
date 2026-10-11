@@ -44,6 +44,16 @@ Remaining gaps, owner-deferred to M3:
   the edit stays committed.
 - Long recalculations have no time budget or cancel until M3.
 
+## Native file capacity (M1 encoding)
+
+Native v3 compacts cell lists; large non-cell payloads, including manual Pivot
+source snapshots and `automaticRows`, remain plain JSON and are outside M1's
+capacity scope (owner Q2). A large snapshot can exceed the default 64 MiB file
+cap even when the cell profile fits. The save fails loudly, the successful edit
+stays committed, and the host reports failure and allows retry. Cell encoding
+is checked on 50,000-cell typical and all-formula profiles; the separate S3
+one-million-cell proof is still required.
+
 ## Formula coverage
 
 Verified absent from the full-preset registry (2026-10-09):

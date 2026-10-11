@@ -2,8 +2,9 @@ import {captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
 import { validateWorkbookDocument, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type { WorkbookFormatAdapter, WorkbookFormatDiagnostic } from "@msheet/workbook-io";
-import { NativeWorkbookFormatError, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_MIME_TYPE } from "./native-envelope";
+import { NativeWorkbookFormatError, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_MIME_TYPE, NATIVE_WORKBOOK_MAX_FILE_BYTES } from "./native-envelope";
 import {exportRuntimeMsheet, RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
+import {decodeNativeDocumentV3} from "./native-document-v3";
 export {RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
 
 export {NativeWorkbookFormatError} from "./native-envelope";
@@ -15,7 +16,7 @@ export interface RuntimeMsheetAdapterOptions extends WorkbookLoadOptions {
   readonly maxFileBytes?: number;
 }
 
-/** Native v2 persists the replacement document, including retained calculation
+/** Native v3 persists the replacement document, including retained calculation
  * inputs and authored overrides. Historical native versions are unsupported. */
 export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<RuntimeWorkbookDocument, WorkbookFormatDiagnostic> {
   readonly format = {id: "msheet", extension: NATIVE_WORKBOOK_EXTENSION, mimeType: NATIVE_WORKBOOK_MIME_TYPE} as const;
@@ -24,7 +25,7 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
   readonly #importAgreement: WorkbookLoadOptions["resultAgreement"];
 
   constructor(options: RuntimeMsheetAdapterOptions) {
-    this.#maxFileBytes = options.maxFileBytes ?? 64 * 1024 * 1024;
+    this.#maxFileBytes = options.maxFileBytes ?? NATIVE_WORKBOOK_MAX_FILE_BYTES;
     if (!Number.isSafeInteger(this.#maxFileBytes) || this.#maxFileBytes < 1) throw new TypeError("Expected a positive native file byte limit.");
     // A host choice for opening only: export and validation of published state stay strict.
     this.#importAgreement = options.resultAgreement;
@@ -56,7 +57,7 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
       throw new NativeWorkbookFormatError("unsupported-version", "This native workbook version is not supported.");
     if (Object.keys(value).some(key => !["format", "version", "document"].includes(key)) || !("document" in value))
       throw new NativeWorkbookFormatError("invalid-envelope", "Invalid native workbook envelope fields.");
-    return {document: this.#document(value.document), diagnostics: []};
+    return {document: this.#document(decodeNativeDocumentV3(value.document)), diagnostics: []};
   }
 
   async export(document: RuntimeWorkbookDocument) {

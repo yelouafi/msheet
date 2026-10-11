@@ -64,13 +64,13 @@ it("builds the rich encoding oracle from commands with literal inputs, metadata,
   } finally {runtime.dispose();}
 });
 
-it("exports the loaded rich v2 oracle unchanged after normalizing workbook calculation semantics", async () => {
+it("exports the loaded rich v3 oracle unchanged after normalizing workbook calculation semantics", async () => {
   const runtime = await createRichEncodingWorkbook();
   try {
     const document = runtime.snapshot().document(), adapter = new RuntimeMsheetFormatAdapter({...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     const exported = await adapter.export(document);
     expect(exported.diagnostics).toEqual([]);
-    expect(JSON.parse(new TextDecoder().decode(exported.bytes)).version).toBe(2);
+    expect(JSON.parse(new TextDecoder().decode(exported.bytes)).version).toBe(3);
     const imported = await adapter.import(exported.bytes);
     expect(imported.diagnostics).toEqual([]);
     expect(normalizeSemantics(imported.document)).toEqual(normalizeSemantics(document));
