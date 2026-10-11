@@ -1,7 +1,7 @@
 import { WorkbookRuntime } from "../src/WorkbookRuntime";
 import { prepareCalculation } from "../src/features/calculation";
 import { createFormulaEnvironment } from "../src/formula-environment";
-import { DEFAULT_CALCULATION_LIMITS, createCalculationBudget } from "../src/model/calculation-limits";
+import { DEFAULT_CALCULATION_LIMITS, createCommandBudget } from "../src/model/calculation-limits";
 import assert from "node:assert/strict";
 import { readStoredCell, storedCells } from "../src/internal/cell-store";
 
@@ -26,7 +26,7 @@ for (let step = 0; step < 12; step++) {
   const rebuilt = prepareCalculation({sheets: state.document.sheets, names: state.document.namedRanges,
     previousVolatileFormulas: state.calculation.volatileFormulas, previousSpillAnchors: state.calculation.spillAnchors, previousReadIndex: state.calculation.readIndex, previousCells: state.calculation.cells, previousPrograms: state.calculation.programs, previousDependencies: state.calculation.dependencies,
     changes: {}, settings: state.document.settings, registry, now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS,
-    budget: createCalculationBudget(DEFAULT_CALCULATION_LIMITS), full: true});
+    budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
   if (step > 1) full += performance.now() - start;
   // Correctness checks stay outside both measured intervals.
   for (const row of [0, count - 1]) {

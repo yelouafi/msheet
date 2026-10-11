@@ -54,17 +54,14 @@ it("captures host definitions before the session queue reaches installation", as
   } finally {session.dispose();}
 });
 
-it("leaves history and the previous function environment intact after rejected installation", async () => {
+it("installs functions whose formula exceeds a calculation limit; the cell shows #CALC!", async () => {
   const session = createWorkbookSession({calculationLimits: {maxMaterializedCells: 100}}, () => {});
   try {
     await session.execute(write("=SEQUENCE(1000)"));
-    const before = session.snapshot();
-    expect(await session.setFormulaFunctionPacks(fullPreset)).toMatchObject({status: "rejected", code: "calculationLimit"});
-    expect(session.snapshot()).toBe(before);
+    expect((await session.setFormulaFunctionPacks(fullPreset)).status).toBe("committed");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.value).toMatchObject({kind: "error", type: "#CALC!"});
     await session.execute(write("=SUM(1,2)", 1));
-    expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 0})?.value).toMatchObject({kind: "error", type: "#NAME?"});
-    await session.undo();
-    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 0})?.value).toEqual({kind: "number", value: 3});
   } finally {session.dispose();}
 });
 

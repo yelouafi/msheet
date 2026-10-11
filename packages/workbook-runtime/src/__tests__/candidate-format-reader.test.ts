@@ -193,6 +193,20 @@ it("does not reserve a cached statistical working set again", async () => {
   expect(shared.remaining("maxMaterializedCells")).toBe(remaining);
 });
 
+it("charges a cached statistic again when each read is its own computation", async () => {
+  const runtime = new WorkbookRuntime({}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "5"}, {row: 1, col: 0, input: "5"}]});
+  const state = withRule(runtime.read().state, rule({type: "duplicateValues", operator: "duplicate"}));
+  const limits = resolveCalculationLimits({maxMaterializedCells: 40}), shared = createCalculationBudget(limits);
+  const reader = createCandidateFormatReader(state, registry, now, shared, limits, true);
+  const start = shared.remaining("maxMaterializedCells");
+  expect(reader.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  const first = start - shared.remaining("maxMaterializedCells"), middle = shared.remaining("maxMaterializedCells");
+  expect(reader.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(first).toBeGreaterThan(0);
+  expect(middle - shared.remaining("maxMaterializedCells")).toBe(first);
+});
+
 it.each([
   "=SUM(SEQUENCE(3,3))>0", "=SUM(RANDARRAY(3,3))>0", "=SUM({1,2;3,4})>0",
   "=SUM(EXPAND(B1:B1,3,3,0))>0", "=SUM(MAKEARRAY(3,3,LAMBDA(r,c,r+c)))>0",

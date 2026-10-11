@@ -5,12 +5,12 @@ import { prepareSheetCopy } from "../prepare-sheet-copy";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { prepareWorkbookDocument } from "../prepare-workbook-document";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { readStoredCell } from "../internal/cell-store";
 import { ownData } from "../internal/owned-data";
 import { prepareWorkbookCandidate } from "../prepare-workbook-candidate";
 import { prepareStructuralCandidate } from "../prepare-structural-candidate";
-const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]), budget = () => createCalculationBudget(limits);
+const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]), budget = () => createCommandBudget(limits);
 
 it("assembles a calculated, reloadable sheet copy with tables, names, charts and stale manual Pivot data", async () => {
   const runtime = new WorkbookRuntime({rows: 30, cols: 12}, () => {});

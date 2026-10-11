@@ -6,9 +6,9 @@ import { reconstructDocumentResults } from "../reconstruct-document-results";
 import { restoreDocumentIdentities } from "../restore-document-identities";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 
-const limits = resolveCalculationLimits(), budget = (options = {}) => createCalculationBudget(resolveCalculationLimits(options));
+const limits = resolveCalculationLimits(), budget = (options = {}) => createCommandBudget(resolveCalculationLimits(options));
 async function fixture() {
   const runtime = new WorkbookRuntime({rows: 30, cols: 20, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [

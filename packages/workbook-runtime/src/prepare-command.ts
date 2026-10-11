@@ -85,7 +85,7 @@ import { prepareName } from "./features/names";
 import { getNamedRangeStorageKey } from "@msheet/core/named-ranges";
 import { prepareTableCreation } from "./features/table-creation";
 import { prepareFormulaRewrite, prepareSheetReferenceRename } from "./features/sheet-references";
-import { CalculationLimitError, createCalculationBudget, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
+import { CalculationLimitError, createCommandBudget, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import type { WorkbookCommand } from "./commands";
 import type { AuthoredCell, CalculatedPivot, WorkbookState } from "./model/workbook";
@@ -119,7 +119,7 @@ export function prepareWorkbookCommand(...args: Parameters<typeof planWorkbookCo
   return runPivotCalculationPlan(planWorkbookCommand(...args));
 }
 
-export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS, now: Date = new Date(), budget: CalculationBudget = createCalculationBudget(limits), copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>> {
+export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS, now: Date = new Date(), budget: CalculationBudget = createCommandBudget(limits), copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>> {
   const time = now.getTime();
   if (!Number.isFinite(time)) throw new TypeError("Invalid workbook evaluation time.");
   now = new Date(time);

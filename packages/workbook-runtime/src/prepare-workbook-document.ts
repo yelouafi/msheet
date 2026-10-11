@@ -1,6 +1,6 @@
 import {readEnvironmentNumeric} from "./formula-environment";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
-import { CalculationLimitError, createComputationScopedBudget, type CalculationLimits } from "./model/calculation-limits";
+import { CalculationLimitError, createLoadBudget, type CalculationLimits } from "./model/calculation-limits";
 import { readDocumentRecord } from "./model/document-record";
 import { decodeDocumentAuthored, documentAuthoredFields } from "./decode-document-authored";
 import { planReconstructDocumentResults } from "./reconstruct-document-results";
@@ -19,7 +19,7 @@ import type { WorkbookResultAgreement } from "./load-report";
  * the full per-command limits, so anything an edit admitted loads again. */
 function* planWorkbookDocument(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits,
   agreement: WorkbookResultAgreement) {
-  const budget = createComputationScopedBudget(limits);
+  const budget = createLoadBudget(limits);
   try {
     const {results, ...authored} = readDocumentRecord(input, [...Object.keys(documentAuthoredFields), "results"]);
     yield;

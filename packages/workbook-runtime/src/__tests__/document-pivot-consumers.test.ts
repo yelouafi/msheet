@@ -4,9 +4,9 @@ import { decodeDocumentAuthored } from "../decode-document-authored";
 import { reconstructDocumentResults } from "../reconstruct-document-results";
 import { validateDocumentPivotConsumers } from "../features/document-pivot-consumers";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 
-const limits = resolveCalculationLimits(), budget = (options = {}) => createCalculationBudget(resolveCalculationLimits(options));
+const limits = resolveCalculationLimits(), budget = (options = {}) => createCommandBudget(resolveCalculationLimits(options));
 async function fixture() {
   const runtime = new WorkbookRuntime({rows: 20, cols: 20}, () => {});
   await runtime.execute({kind: "sheet.create", name: "Report"});

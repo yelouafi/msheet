@@ -16,14 +16,31 @@ import { readCandidateDomainCell } from "./features/candidate-cell";
 import { detachData } from "./internal/detach-data";
 import { createEvaluationRandom } from "./internal/evaluation-random";
 import { ownData, type Immutable } from "./internal/owned-data";
-import { CalculationLimitError, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
+import { CalculationLimitError, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits, type CumulativeCalculationLimit } from "./model/calculation-limits";
 import type { WorkbookState } from "./model/workbook";
 
 /** Internal root read composition over one owned candidate. This reader is not
  * installed on a mutable kernel. Root finalization lends features only a scoped
  * read callback and recreates this reader for every settled candidate. */
 export function createCandidateFormatReader(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView,
-  now: Date, budget: CalculationBudget, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS) {
+  now: Date, outerBudget: CalculationBudget, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS,
+  /** Set when every read is its own computation with its own limits (the colour filter): a statistic built by one read
+   * then charges the same again when a later read reuses it, so whether a read fits never depends on which read came
+   * first. Reads of one region share one computation, and one statistic build, instead. */
+  separateComputations = false) {
+  // Totals of what was charged, so that a conditional-format statistic can be charged again where it is reused.
+  const totals = new Map<CumulativeCalculationLimit, number>();
+  const budget: CalculationBudget = {remaining: limit => outerBudget.remaining(limit), charge(limit, amount) {
+    outerBudget.charge(limit, amount);
+    totals.set(limit, (totals.get(limit) ?? 0) + amount);
+  }};
+  const recordCharges = () => {
+    const before = new Map(totals);
+    return () => {
+      const spent = [...totals].map(([limit, total]): [CumulativeCalculationLimit, number] => [limit, total - (before.get(limit) ?? 0)]).filter(([, amount]) => amount > 0);
+      return () => { for (const [limit, amount] of spent) budget.charge(limit, amount); };
+    };
+  };
   const state = ownData(input), sheets: Record<string, DeepReadonly<Worksheet>> = Object.create(null);
   const formulaEntries: Immutable<RuleFormulaBindingEntry>[] = [];
   const pivotReaders = new Map<string, Map<string, ReturnType<typeof createPivotRuleFormulaReader>>>();
@@ -99,7 +116,7 @@ export function createCandidateFormatReader(input: Immutable<WorkbookState>, reg
     budget.charge("maxMaterializedCells", height * width);
   }
   const options = {numeric: readEnvironmentNumeric(registry), sheets, sheetOrder: state.document.sheetOrder, namedRanges: state.document.namedRanges,
-    getCellData, resolveNameFormula: nameFormulas.resolve, resolveFormula: formulaEntries.length || pivotReaders.size ? resolveFormula : undefined, resolveTableReference, cache: createConditionalFormatEvaluationCache(), functionRegistry: registry,
+    getCellData, resolveNameFormula: nameFormulas.resolve, resolveFormula: formulaEntries.length || pivotReaders.size ? resolveFormula : undefined, resolveTableReference, cache: createConditionalFormatEvaluationCache(), ...(separateComputations ? {recordCharges} : {}), functionRegistry: registry,
     reserveFormulaRange: reserveArray,
     resources: {step: () => budget.charge("maxExpressionSteps", 1), reserveArray},
     reserveStatistics(ranges: readonly DeepReadonly<CellRange>[]) {

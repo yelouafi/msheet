@@ -6,7 +6,7 @@ import {prepareCalculation} from 'msheet-source:packages/workbook-runtime/src/fe
 import {createWorkbookFormulaEnvironment} from 'msheet-source:packages/workbook-runtime/src/captured-formula-function-packs.ts';
 import {ownData} from 'msheet-source:packages/core/src/owned-data.ts';
 import {CellEditor,readStoredCell} from 'msheet-source:packages/workbook-runtime/src/internal/cell-store.ts';
-import {DEFAULT_CALCULATION_LIMITS,createCalculationBudget} from 'msheet-source:packages/workbook-runtime/src/model/calculation-limits.ts';
+import {DEFAULT_CALCULATION_LIMITS,createCommandBudget} from 'msheet-source:packages/workbook-runtime/src/model/calculation-limits.ts';
 import {createEvaluationRandom} from 'msheet-source:packages/workbook-runtime/src/internal/evaluation-random.ts';
 const shape=process.env.PROBE_SHAPE??'fanout',count=Number(process.env.PROBE_COUNT??10000),warmups=Number(process.env.PROBE_WARMUPS??3),iterations=Number(process.env.PROBE_ITERATIONS??10);
 const sheetId='sheet-1',registry=createWorkbookFormulaEnvironment({}),settings=ownData({locale:'en-US',functionLanguage:'',dateOrderPreference:'browser',decimalSeparator:'',thousandsSeparator:'',currencySymbol:'',workbookName:null});
@@ -18,7 +18,7 @@ function consume(plan){let r=plan.next();while(!r.done)r=plan.next();return r.va
 function content(input){return input.startsWith('=')?{content:{kind:'formula',formula:input}}:{content:{kind:'literal',input,value:{kind:'number',value:Number(input)},source:{kind:'number'}}};}
 function derive(writes){const editor=new CellEditor(authored);for(const w of writes)editor.set(w.row,0,content(w.input));const edit=consume(editor.planFinishProjection());authored=edit.cells;
  const old=previous;
- const input={sheets:{[sheetId]:{name:'Sheet1',cells:authored,merges:{}}},names:{},previousCells:previous.cells,previousVolatileFormulas:previous.volatileFormulas,previousSpillAnchors:previous.spillAnchors,previousReadIndex:previous.readIndex,previousDependencies:previous.dependencies,previousPrograms:previous.programs,previousEvaluations:previous.formulaEvaluations,evaluation,changes:{[sheetId]:edit.changes},settings,registry,now:new Date(evaluation.time),createRandomSource:(id,row,col)=>createEvaluationRandom(evaluation.randomSeed,['cell',id,row,col]),limits:DEFAULT_CALCULATION_LIMITS,budget:createCalculationBudget(DEFAULT_CALCULATION_LIMITS),full:false};
+ const input={sheets:{[sheetId]:{name:'Sheet1',cells:authored,merges:{}}},names:{},previousCells:previous.cells,previousVolatileFormulas:previous.volatileFormulas,previousSpillAnchors:previous.spillAnchors,previousReadIndex:previous.readIndex,previousDependencies:previous.dependencies,previousPrograms:previous.programs,previousEvaluations:previous.formulaEvaluations,evaluation,changes:{[sheetId]:edit.changes},settings,registry,now:new Date(evaluation.time),createRandomSource:(id,row,col)=>createEvaluationRandom(evaluation.randomSeed,['cell',id,row,col]),limits:DEFAULT_CALCULATION_LIMITS,budget:createCommandBudget(DEFAULT_CALCULATION_LIMITS),full:false};
  const probe={phases:{},counts:{}};globalThis.__calcProbe=probe;
  const registrationsBefore=globalThis.__ownershipProbe?.registrationCalls;
  const start=performance.now();let end;

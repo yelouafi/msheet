@@ -10,8 +10,8 @@ import { createFormulaEnvironment } from "../formula-environment";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { loadWorkbookRuntime } from "../index";
 import type { AuthoredConditionalFormatRule } from "../model/workbook";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
-const limits = resolveCalculationLimits(), budget = () => createCalculationBudget(limits), registry = createFormulaEnvironment([]);
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
+const limits = resolveCalculationLimits(), budget = () => createCommandBudget(limits), registry = createFormulaEnvironment([]);
 
 it("evaluates moved formulas without admitting adjacent cells and retains one owner through public reload", async () => {
   const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});

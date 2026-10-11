@@ -6,7 +6,9 @@ import type { CalculatedCell, WorkbookState } from "../model/workbook";
 import type { WorkbookCommand } from "../commands";
 import { prepareWorkbookCommand } from "../prepare-command";
 import { createFormulaEnvironment } from "../formula-environment";
-import { resolveCalculationLimits } from "../model/calculation-limits";
+import { createUnmeteredBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { exportWorkbookDocument } from "../export-workbook-document";
+import { loadWorkbookRuntime } from "../index";
 import { readStoredCell, storedCells } from "../internal/cell-store";
 import type { GeneratedCell } from "../model/generated-sheet";
 import { CommandCoordinator } from "../internal/command-coordinator";
@@ -68,6 +70,51 @@ it("rejects conditional formula resource failure during filter preparation", asy
   const result = prepareWorkbookCommand({revision: 0, state}, ownData(recalculate), registry,
     resolveCalculationLimits({maxExpressionSteps: 5}));
   expect(result).toMatchObject({status: "rejected", code: "calculationLimit", message: expect.stringContaining("maxExpressionSteps")});
+});
+
+// Each conditional-format evaluation behind a colour filter is one computation with the full limits, so several cells that
+// each fit (10 reads of 20) never lock out an unrelated edit, which re-derives the filter on every command.
+it("does not refuse an unrelated edit because the colour filter's format reads together exceed the read limit", async () => {
+  const limits = resolveCalculationLimits({maxCellReads: 20});
+  const seeded = command(await fixture(), {kind: "cells.write", sheetId: "sheet-1", writes: Array.from({length: 10}, (_, row) => ({row, col: 3, input: "1"}))});
+  const state = command(conditionalColorFilter(seeded, "=SUM($D$1:$D$10)>0"), recalculate);
+  expect(state.calculation.filteredRows["sheet-1"]).toEqual({});
+  const edit = prepareWorkbookCommand({revision: 0, state}, ownData({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 20, col: 7, input: "x"}]}), registry, limits);
+  expect(edit.status).toBe("prepared");
+  if (edit.status === "prepared") expect(readStoredCell<CalculatedCell>(edit.state.calculation.cells["sheet-1"], 20, 7)).toMatchObject({present: true});
+  // The same document loads strictly under those limits, and an unrelated write to the loaded runtime commits.
+  const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(exportWorkbookDocument(state, createUnmeteredBudget()))),
+    {formulaFunctionPacks: [aggregates], calculationLimits: {maxCellReads: 20}}, () => {});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") return;
+  try {
+    expect((await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 20, col: 7, input: "x"}]})).status).toBe("committed");
+  } finally { loaded.runtime.dispose(); }
+});
+
+// A conditional-format statistic (here the duplicate counts of a rule's range) is built once and reused by later reads of
+// the same preparation, but every read is charged what building it cost: whether a read fits its limit must not depend on
+// which cell was filtered before it.
+it.each([
+  ["A2:A3 filtered together", 0],
+  ["A3 alone", 1],
+])("charges a reused conditional-format statistic to every read that uses it (%s)", async (_, firstRow) => {
+  const seeded = command(await fixture(), {kind: "cells.write", sheetId: "sheet-1", writes: Array.from({length: 11}, (_, row) => ({row: row + 1, col: 0, input: "1"}))});
+  const duplicateRule = (id: string, top: number, bottom: number) => ({id, priority: 0, ranges: [{start: {row: top, col: 0}, end: {row: bottom, col: 0}}],
+    condition: {type: "duplicateValues" as const, operator: "duplicate" as const}, format: {bgColor: "#ff0000"}});
+  const table = seeded.document.tables["table-1"];
+  const state = ownData({...seeded, document: {...seeded.document,
+    sheets: {...seeded.document.sheets, "sheet-1": {...seeded.document.sheets["sheet-1"], conditionalFormats: [duplicateRule("a", 1, 10), duplicateRule("b", 2, 11)]}},
+    tables: {...seeded.document.tables, "table-1": {...table, range: {start: {row: firstRow, col: 0}, end: {row: 2, col: 1}},
+      filter: {criteria: {0: {type: "color" as const, target: "bgColor" as const, color: "#ff0000"}}}}}}});
+  const limits = resolveCalculationLimits({maxCellReads: 20});
+  // Both rules cover A3, so reading it costs both statistics (about 10 reads each) whatever was read before it.
+  expect(prepareWorkbookCommand({revision: 0, state}, ownData(recalculate), registry, limits))
+    .toMatchObject({status: "rejected", code: "calculationLimit"});
+  // Control: A2 alone sees only the first rule, which fits.
+  const single = ownData({...state, document: {...state.document, tables: {...state.document.tables, "table-1": {...state.document.tables["table-1"],
+    range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}}}}});
+  expect(prepareWorkbookCommand({revision: 0, state: single}, ownData(recalculate), registry, limits).status).toBe("prepared");
 });
 
 it("publishes conditional color filtering with its edit and restores exact history", async () => {

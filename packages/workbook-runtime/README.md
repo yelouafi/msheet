@@ -22,19 +22,25 @@ form: it returns `{result, cancel}`. The host `preparationScheduler` runs betwee
 bounded steps, and `cancel()` settles `result` with a `loadCancelled` rejection;
 a cancelled or rejected load never creates a runtime or publishes anything.
 
-Calculation limits are per computation, not per document. An edit command shares
-one cumulative budget across everything it recalculates. Loading and export
-(`document()`, `documentAsync()`, `validateWorkbookDocument`) are different:
-decoding, catalogs, ownership and agreement checks, and encoding are
-file-proportional work bounded by the stored byte size, so they are never charged
-against calculation limits. Rebuilding formulas on load (and the effective format
-reads that verify filter visibility) charge a fresh single-computation scope per
-formula, with the full per-command limits, so any formula an edit admitted loads
-again while a single hostile computation is still rejected with `calculationLimit`.
-The scope is a root-orchestration capability (`createComputationScopedBudget`);
-features still receive only an ordinary `CalculationBudget`. Per-array and
-dynamic-depth limits always apply per computation. XLSX import keeps its single
-cumulative budget.
+Calculation limits are per computation, not per document. Every cell formula
+is evaluated in its own scope with the full limits in all three contexts (live
+command, XLSX import, document load); a formula that exceeds one shows `#CALC!`
+and nothing else is affected. A command never meters the total cost of its
+formulas, so an edit is not refused because its formulas cost too much together.
+A Pivot calculation and an effective-format read are likewise one computation
+each with the full limits; one over its own limit refuses the command with
+`calculationLimit`, as do the limits that span formulas (`maxDynamicDepth`, one
+formula's static dependency ordering). Only the remaining non-formula work
+(validation scans, structural table edits, remove-duplicates, write validation)
+shares one cumulative command budget. What a formula is charged never depends on
+cache warmth: shared lookups charge their construction on every use. Loading and export (`document()`, `documentAsync()`,
+`validateWorkbookDocument`) are different: decoding, catalogs, ownership and
+agreement checks, and encoding are file-proportional work bounded by the stored
+byte size, so they are never charged against calculation limits. A failure of the
+command's own budget carries a `command` origin and is never converted to a
+cell result. The scope is a root-orchestration capability
+(`createComputationScopedBudget`, `createCommandBudget`, `createLoadBudget`);
+features still receive only an ordinary `CalculationBudget`.
 
 The core read and mutation methods are:
 

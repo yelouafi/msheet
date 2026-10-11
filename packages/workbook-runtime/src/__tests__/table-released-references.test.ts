@@ -5,13 +5,13 @@ import { prepareTableRowResize } from "../features/table-row-resize";
 import { CellEditor, readStoredCell } from "../internal/cell-store";
 import { ownData } from "../internal/owned-data";
 import type { AuthoredCell } from "../model/workbook";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { createFormulaEnvironment } from "../formula-environment";
 import { prepareCalculatedState } from "../prepare-calculated-state";
 
-const budget = () => createCalculationBudget(resolveCalculationLimits());
+const budget = () => createCommandBudget(resolveCalculationLimits());
 const table = ownData<SpreadsheetTable>({id: "t", name: "Sales", sheetId: "s", hasHeaders: true,
   range: {start: {row: 0, col: 0}, end: {row: 4, col: 2}}, columns: [{id: "a", name: "Amount", index: 0}, {id: "b", name: "Tax", index: 1}, {id: "c", name: "Result", index: 2}]});
 const next = prepareTableRowResize(table, 1, {rows: 100, cols: 10}, budget()).table;
@@ -45,7 +45,7 @@ it("reuses unchanged sources and discards partial rewrites on budget failure", (
   editor.set(3, 2, {content: {kind: "formula", formula: "=[@Tax]"}});
   const cells = editor.finish().cells;
   expect(prepareReleasedTableCellReferences(table, table, cells, budget()).cells).toBe(cells);
-  expect(() => prepareReleasedTableCellReferences(table, next, cells, createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 1})))).toThrow("limit");
+  expect(() => prepareReleasedTableCellReferences(table, next, cells, createCommandBudget(resolveCalculationLimits({maxMaterializedCells: 1})))).toThrow("limit");
   expect(readStoredCell(cells, 2, 2)).toMatchObject({value: {content: {formula: "=[@Amount]"}}});
   expect(() => prepareReleasedTableCellReferences(table, {...next, sheetId: "other"}, cells, budget())).toThrow("ownership");
 });
@@ -76,7 +76,7 @@ it("charges only departing stored cells when resizing a large retained body", ()
   const editor = new CellEditor<AuthoredCell>(null);
   for (let row = 1; row <= 2000; row++) editor.set(row, 2, {content: {kind: "formula", formula: "=[@Amount]"}});
   const cells = editor.finish().cells;
-  const narrowBudget = () => createCalculationBudget(resolveCalculationLimits({maxCellReads: 2}));
+  const narrowBudget = () => createCommandBudget(resolveCalculationLimits({maxCellReads: 2}));
   const grow = prepareTableRowResize(source, 2001, {rows: 3000, cols: 10}, budget()).table;
   const growthBudget = narrowBudget();
   expect(prepareReleasedTableCellReferences(source, grow, cells, growthBudget).cells).toBe(cells);
@@ -98,7 +98,7 @@ it("prunes retained columns before reading cells during a width shrink", () => {
     editor.set(row, col, {content: {kind: "formula", formula: "=[@Amount]"}});
   const cells = editor.finish().cells;
   const resized = ownData({...source, range: {...source.range, end: {row: 2000, col: 1}}, columns: source.columns.slice(0, 2)});
-  const limited = createCalculationBudget(resolveCalculationLimits({maxCellReads: 2000}));
+  const limited = createCommandBudget(resolveCalculationLimits({maxCellReads: 2000}));
   const result = prepareReleasedTableCellReferences(source, resized, cells, limited);
   expect(result.changes).toHaveLength(2000);
   expect(result.changes.every(change => change.col === 2)).toBe(true);
@@ -121,7 +121,7 @@ it("repairs every departing cell once across simultaneous row and column footpri
     const expected = new Set<string>();
     for (let row = 1; row <= 4; row++) for (let col = 0; col < 3; col++)
       if (row < range.start.row || row > range.end.row || col < range.start.col || col > range.end.col) expected.add(`${row}:${col}`);
-    const limited = createCalculationBudget(resolveCalculationLimits({maxCellReads: expected.size}));
+    const limited = createCommandBudget(resolveCalculationLimits({maxCellReads: expected.size}));
     const result = prepareReleasedTableCellReferences(table, {...table, range}, cells, limited);
     expect(new Set(result.changes.map(change => `${change.row}:${change.col}`))).toEqual(expected);
     expect(result.changes).toHaveLength(expected.size);

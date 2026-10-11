@@ -53,7 +53,7 @@ export function* planWorkbookCandidate(base: Immutable<WorkbookState>, initial: 
         const next = yield* planFilterVisibility({sheet, tables, calculated: state.calculation.cells[sheetId] ?? null,
           generated: state.calculation.generated[sheetId], previous,
           readEffectiveFormat: (row, col) => {
-            formats ??= createCandidateFormatReader(state, registry, now, budget, limits);
+            formats ??= createCandidateFormatReader(state, registry, now, budget, limits, true);
             return isolateComputation(budget, () => formats!.read(sheetId, {row, col}).format);
           }}, budget);
         if (next !== previous) {filteredRows[sheetId] = next; changed = true;}

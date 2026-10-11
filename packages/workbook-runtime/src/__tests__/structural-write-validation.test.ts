@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { createFormulaEnvironment } from "../formula-environment";
 import { ownData } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import type { ValidationStep } from "../model/validation-step";
 import { validateCommandWrites } from "../validate-command-writes";
 
@@ -14,7 +14,7 @@ function validate(steps: ValidationStep[]) {
   const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets,
     [sheet.id]: {...sheet, dataValidationRules: [{id: "reject-all", ranges: [{start: {row: 0, col: 0}, end: {row: 19, col: 19}}],
       condition: {kind: "customFormula" as const, formula: "=1=0", formulaAnchor: {row: 0, col: 0}}, allowBlank: false, invalidBehavior: "reject" as const}]}}}});
-  return validateCommandWrites(candidate, steps, registry, limits, createCalculationBudget(limits))
+  return validateCommandWrites(candidate, steps, registry, limits, createCommandBudget(limits))
     .map(({row, col}) => ({row, col}));
 }
 const write = (row: number, col: number): ValidationStep => ({command: {kind: "cells.write", sheetId: "sheet-1", writes: [{row, col, input: "bad"}]}});
@@ -58,7 +58,7 @@ it("composes structural destinations with merge removal and row permutations", (
 it("returns the prepared splice as validation provenance from the private structural root", () => {
   const runtime = new WorkbookRuntime({rows: 20, cols: 20}, () => {}), before = runtime.read();
   const result = prepareStructuralCandidate(before.state, "sheet-1", "row", "insert", 2, 2,
-    registry, limits, new Date(0), createCalculationBudget(limits));
+    registry, limits, new Date(0), createCommandBudget(limits));
   expect(result.status).toBe("prepared");
   expect(result.validationSteps).toEqual([splice("row", "insert", 2, 2)]);
   expect(validate([write(3, 3), ...result.validationSteps!])).toEqual([{row: 5, col: 3}]);

@@ -3,7 +3,7 @@ import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { reconstructDocumentResults } from "../reconstruct-document-results";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { readStoredCell } from "../internal/cell-store";
 import {loadWorkbookRuntime} from "../index";
 
@@ -48,7 +48,7 @@ async function fixture() {
 function decode(runtime: WorkbookRuntime, input: unknown, options = {}) {
   const state = runtime.read().state;
   return reconstructDocumentResults({document: state.document, identities: state.identities}, input, registry, limits,
-    createCalculationBudget(resolveCalculationLimits(options)));
+    createCommandBudget(resolveCalculationLimits(options)));
 }
 
 it("reconstructs exported formulas, Pivots and visibility together without publishing", async () => {

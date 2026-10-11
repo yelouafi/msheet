@@ -31,7 +31,7 @@ import { equalData } from "../internal/equal-data";
 import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationInput } from "../model/workbook";
 import type { FormulaProgram } from "../model/formula-program";
 import { collectFormulaDependencies, planFormulaOrder } from "./formula-order";
-import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateComputation, beginComputation, formulaLimitLedger } from "../model/calculation-limits";
+import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateFormula, beginFormulaComputation, formulaLimitLedger, isScopedBudget } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
 import { storeFormulaScalarValue } from "../model/formula-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
@@ -101,21 +101,26 @@ export function* planCalculation(input: {
   }
   let depth = 0;
   let fatal: Error | undefined;
-  // Loading (any result agreement) tolerates: a limit exceeded inside one cell formula's own budget scope becomes #CALC! for
-  // that cell and is recorded in the load's ledger. Limits that span formulas (maxDynamicDepth) stay fatal.
+  if (!isScopedBudget(input.budget)) throw new TypeError("Formula calculation requires a computation-scoped budget.");
+  const scopedBudget = input.budget;
+  // A limit exceeded inside one cell formula's own budget scope becomes #CALC! for that cell, in every context (live
+  // command, import, load); the load's ledger only reports it. The command's own budget, and limits that span
+  // formulas (maxDynamicDepth), are never tolerable: they refuse the command.
   const limitLedger = formulaLimitLedger(input.budget);
   const tolerableFormulaLimit = (error: Error | undefined) =>
-    limitLedger && error instanceof CalculationLimitError && error.limit !== "maxDynamicDepth" ? error : undefined;
+    error instanceof CalculationLimitError && error.scope === "formula" && error.limit !== "maxDynamicDepth" ? error : undefined;
   const takeFormulaLimit = (before: Error | undefined): boolean => {
     if (before !== undefined || !tolerableFormulaLimit(fatal)) return false;
     fatal = undefined;
     return true;
   };
-  function exceed(limit: keyof CalculationLimits): never { fatal ??= new CalculationLimitError(limit); throw fatal; }
+  // A command-origin failure always supersedes a pending formula-origin one, so it can never be read as that formula's result.
+  const record = (error: CalculationLimitError) => { if (fatal === undefined || (error.scope === "command" && tolerableFormulaLimit(fatal))) fatal = error; };
+  function exceed(limit: keyof CalculationLimits, scope: "formula" | "command" = "formula"): never { record(new CalculationLimitError(limit, scope)); throw fatal; }
   function charge(limit: CumulativeCalculationLimit, amount = 1): void {
     try { input.budget.charge(limit, amount); }
     catch (error) {
-      if (error instanceof CalculationLimitError) fatal ??= error;
+      if (error instanceof CalculationLimitError) record(error);
       throw error;
     }
   }
@@ -587,7 +592,7 @@ export function* planCalculation(input: {
       let translated: string | undefined;
       try { translated = nameFormulas.resolve(defined, {sheetId: callerSheetId, cell: currentCell}); }
       catch (error) {
-        if (error instanceof Error) fatal ??= error;
+        if (error instanceof CalculationLimitError) record(error); else if (error instanceof Error) fatal ??= error;
         throw error;
       }
       if (translated === undefined) return undefined;
@@ -625,7 +630,7 @@ export function* planCalculation(input: {
             charge("maxDependencyEdges");
             const sheetId = sheetIdsByName.get(sheet.toUpperCase());
             try { return sheetId ? resolvePivotData(sheetId, row, col, {dataField: request.dataField, items: request.items}) : new SpreadsheetError(ErrorType.REF); }
-            catch (error) { if (error instanceof Error) fatal ??= error; throw error; }
+            catch (error) { if (error instanceof CalculationLimitError) record(error); else if (error instanceof Error) fatal ??= error; throw error; }
           },
           getCellInput: (sheet, row, col) => {
             collector()?.range("inputs", { sheet, top: row, left: col, bottom: row, right: col });
@@ -676,7 +681,7 @@ export function* planCalculation(input: {
               if (activeNames.has(key)) return new SpreadsheetError(ErrorType.CYCLE);
               const expression = nameExpression(defined, this);
               if (!expression) return new SpreadsheetError(ErrorType.NAME);
-              if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth");
+              if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth", "command");
               charge("maxFormulaEvaluations");
               activeNames.add(key);
               try {
@@ -701,7 +706,7 @@ export function* planCalculation(input: {
             let parent = Object.getPrototypeOf(this);
             while (parent && !expressionDepth.has(parent)) parent = Object.getPrototypeOf(parent);
             const currentDepth = (parent ? expressionDepth.get(parent)! : 0) + 1;
-            if (currentDepth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth");
+            if (currentDepth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth", "command");
             expressionDepth.set(this, currentDepth);
             charge("maxFormulaEvaluations");
             const expression = nameExpression(defined, this);
@@ -756,7 +761,7 @@ export function* planCalculation(input: {
       try {
         for (const { location, key, evaluateAgain } of brokenCycleShapes) {
           let tolerated = false;
-          try { isolateComputation(input.budget, () => {
+          try { isolateFormula(scopedBudget, () => {
           const before = fatal;
           activePath.push(key);
           let natural: FormulaResult;
@@ -811,14 +816,14 @@ export function* planCalculation(input: {
       // get their own scope, so this one covers only this formula's work.
       let tolerated = false;
       try {
-      return isolateComputation(input.budget, () => {
+      return isolateFormula(scopedBudget, () => {
         // A tolerated limit belongs to the one formula that hit it. A formula evaluated while an outer
         // formula's tolerated limit is pending (a dynamic reference) starts clean and the outer limit is restored after.
         const inherited = tolerableFormulaLimit(fatal);
         if (inherited) fatal = undefined;
         try {
         const before = fatal;
-        if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth");
+        if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth", "command");
         charge("maxFormulaEvaluations");
         states.set(key, "evaluating");
         observed.set(key, new CalculationReads());
@@ -923,7 +928,7 @@ export function* planCalculation(input: {
           chargeExpansion: () => charge("maxDependencyEdges"),
         })];
       },
-      beginFormula: () => beginComputation(input.budget),
+      beginFormula: () => beginFormulaComputation(scopedBudget),
       resolveSheet: name => sheetIdsByName.get(name.toUpperCase()),
       chargeEdge: () => charge("maxDependencyEdges"),
     });
@@ -974,7 +979,7 @@ export function* planCalculation(input: {
     // rejected (an unsettled result could differ from what a load computes, and the file would not reopen);
     // a load has nothing to reject and publishes the last pass, which is deterministic.
     const outOfPasses = pass > selected.dirty.size + 2 + FREEZE_CYCLES_FROM_PASS + frozenCycles.size;
-    if (!settledPass && outOfPasses && !input.full) exceed("maxFormulaEvaluations");
+    if (!settledPass && outOfPasses && !input.full) exceed("maxFormulaEvaluations", "command");
     const stable = settledPass || outOfPasses;
     if (settledPass && restartScope && escapesRestartScope()) {
       // The restart changed cells that a formula outside the scope has read: calculate everything dirty again.

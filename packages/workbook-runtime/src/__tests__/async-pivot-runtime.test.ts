@@ -8,10 +8,10 @@ const source = {kind: "range" as const, sheetId: "sheet-1", range: {start: {row:
 const create: WorkbookCommand = {kind: "pivot.create", name: "Report", sheetId: "sheet-2", anchor: {row: 0, col: 0}, source, definition};
 
 function executionHost() {
-  const host = {hold: false, consumeBudget: false, allocations: [] as number[], calls: 0, cancellations: 0, releases: [] as (() => void)[]};
+  const host = {hold: false, consumeBudget: false, headroom: undefined as number | undefined, allocations: [] as number[], calls: 0, cancellations: 0, releases: [] as (() => void)[]};
   const executor: PivotComputationExecutor = {execute(input, options) {
     host.calls++; host.allocations.push(options?.allocationLimit ?? -1);
-    const reserved = host.consumeBudget ? (options?.allocationLimit ?? 0) - 5_000 : undefined;
+    const reserved = host.headroom !== undefined ? (options?.allocationLimit ?? 0) - host.headroom : host.consumeBudget ? (options?.allocationLimit ?? 0) - 5_000 : undefined;
     const execution = synchronousPivotComputationExecutor.execute(input, options);
     if (!host.hold) return execution;
     const gate = new Promise<void>(resolve => {host.releases.push(resolve);});
@@ -151,7 +151,8 @@ it("recomputes refreshed source data instead of publishing the earlier capture",
   host.hold = false; host.releases[0]();
   const refreshed = await pending;
   expect(refreshed.status).toBe("committed"); expect(host.calls).toBe(3);
-  expect(host.allocations[2]).toBeLessThan(host.allocations[1]);
+  // Every Pivot calculation gets its own allowance, so the restarted one is not given less than the first.
+  expect(host.allocations[2]).toBe(host.allocations[1]);
   expect(runtime.read().state.calculation.pivots["pivot-1"].sourceSnapshot.records[0].amount).toEqual({kind: "number", value: 33});
   if (refreshed.status !== "committed") throw Error(refreshed.status);
   expect(refreshed.commit.before).toBe(beforeRefresh);
@@ -209,16 +210,38 @@ it.each(["rename", "move", "delete"] as const)("preserves a report %s made durin
 });
 
 
-it("does not reset the command resource budget when reusing completed work", async () => {
+it("gives each Pivot calculation its own allowance, so a restarted refresh near the limit still commits and reloads", async () => {
   const {runtime, host} = await fixture();
   host.hold = true; host.consumeBudget = true;
   const pending = runtime.execute({kind: "pivot.refresh", pivotIds: ["pivot-1"]});
   await vi.waitFor(() => expect(host.releases).toHaveLength(1));
   expect((await runtime.execute({kind: "sheet.setGridlines", sheetId: "sheet-1", visible: false})).status).toBe("committed");
-  const afterEdit = runtime.snapshot();
+  host.hold = false; host.releases[0]();
+  expect((await pending).status).toBe("committed"); expect(host.calls).toBe(2);
+  expect(WorkbookRuntime.fromDocument(runtime.snapshot().document(), {}, () => {}).status).toBe("loaded");
+});
+
+// Single-computation resource: one Pivot calculation's own maxMaterializedCells allowance, shared by the executor's
+// allocation and the projection of its result.
+it("rejects a refresh when the executor's allocation plus the result's projection exceed the allowance of that one calculation", async () => {
+  const {runtime, host, executor} = await fixture();
+  const load = () => {
+    const loaded = WorkbookRuntime.fromDocument(runtime.snapshot().document(), {pivotComputationExecutor: executor, calculationLimits: {maxMaterializedCells: 200}}, () => {});
+    if (loaded.status !== "loaded") throw new Error(loaded.status);
+    return loaded.runtime;
+  };
+  // Control: with an honest executor the same allowance admits the refresh.
+  host.calls = 0;
+  expect((await load().execute({kind: "pivot.refresh", pivotIds: ["pivot-1"]})).status).toBe("committed");
+  expect(host.calls).toBe(1);
+  const limited = load(), before = limited.snapshot();
+  host.calls = 0; host.hold = true; host.headroom = 1;
+  const pending = limited.execute({kind: "pivot.refresh", pivotIds: ["pivot-1"]});
+  await vi.waitFor(() => expect(host.releases).toHaveLength(1));
   host.hold = false; host.releases[0]();
   expect(await pending).toMatchObject({status: "rejected", code: "calculationLimit"});
-  expect(runtime.snapshot()).toBe(afterEdit); expect(host.calls).toBe(2);
+  expect(host.calls).toBe(1);
+  expect(limited.snapshot()).toBe(before);
 });
 
 it.each(["definition", "slicer", "duplicate", "creation", "batch"])("re-prepares %s after calculation-only publication", async kind => {

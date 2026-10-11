@@ -6,7 +6,7 @@ import { FORMULA_FUNCTION_PACK as logical } from "@msheet/formula-pack-logical";
 import { FORMULA_FUNCTION_PACK as reference } from "@msheet/formula-pack-reference";
 import { prepareCalculation } from "../features/calculation";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, DEFAULT_CALCULATION_LIMITS } from "../model/calculation-limits";
+import { createCommandBudget, DEFAULT_CALCULATION_LIMITS } from "../model/calculation-limits";
 const write = (runtime: WorkbookRuntime, row: number, col: number, input: string) => runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row, col, input}]});
 function value(runtime: WorkbookRuntime, row = 0, col = 0) {
   const cell = readStoredCell<CalculatedCell>(runtime.read().state.calculation.cells["sheet-1"], row, col);
@@ -70,7 +70,7 @@ it("matches forced full derivation through a seeded dynamic-reference and spill 
     const full = prepareCalculation({sheets: state.document.sheets, names: state.document.namedRanges,
       previousVolatileFormulas: state.calculation.volatileFormulas, previousSpillAnchors: state.calculation.spillAnchors, previousReadIndex: state.calculation.readIndex, previousCells: state.calculation.cells, previousPrograms: state.calculation.programs, previousDependencies: state.calculation.dependencies,
       changes: {}, settings: state.document.settings, registry, now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS,
-      budget: createCalculationBudget(DEFAULT_CALCULATION_LIMITS), full: true});
+      budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
     expect([...storedCells(state.calculation.cells["sheet-1"])]).toEqual([...storedCells(full.cells["sheet-1"])]);
   }
 });

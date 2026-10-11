@@ -3,14 +3,14 @@ import type { SpreadsheetTable, SpreadsheetTableTotalFunction } from "@msheet/co
 import { prepareTableColumnTotal, prepareTableTotalCells, type TableTotalDefinition } from "../features/table-totals";
 import { CellEditor, readStoredCell } from "../internal/cell-store";
 import { ownData } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import type { AuthoredCell } from "../model/workbook";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { createFormulaEnvironment } from "../formula-environment";
 import { prepareCalculatedState } from "../prepare-calculated-state";
 
-const budget = () => createCalculationBudget(resolveCalculationLimits());
+const budget = () => createCommandBudget(resolveCalculationLimits());
 const table = ownData<SpreadsheetTable>({id: "t", name: "Sales", sheetId: "s", hasHeaders: true, showTotals: true,
   range: {start: {row: 0, col: 0}, end: {row: 3, col: 1}}, columns: [{id: "a", index: 0, name: "Label"}, {id: "b", index: 1, name: "A]#'@"}]});
 
@@ -61,7 +61,7 @@ it("rejects malformed definitions, geometry and late budget failure without alte
   const bad = {...table, columns: [table.columns[0], {...table.columns[1], index: 0}]};
   expect(() => prepareTableTotalCells(bad, null, budget())).toThrow("geometry");
   const defined = prepareTableColumnTotal(table, "b", {kind: "aggregate", function: "sum"});
-  expect(() => prepareTableTotalCells(defined, null, createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 1})))).toThrow("limit");
+  expect(() => prepareTableTotalCells(defined, null, createCommandBudget(resolveCalculationLimits({maxMaterializedCells: 1})))).toThrow("limit");
   expect(table.columns[1].total).toBeUndefined();
 });
 

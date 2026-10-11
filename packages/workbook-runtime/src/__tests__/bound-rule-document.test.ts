@@ -7,8 +7,8 @@ import { loadWorkbookRuntime } from "../index";
 import { prepareStructuralWorkbookBase } from "../prepare-structural-workbook-base";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { ownData } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
-const budget = () => createCalculationBudget(resolveCalculationLimits());
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
+const budget = () => createCommandBudget(resolveCalculationLimits());
 
 async function saved(formula = "=B6>3", withReferenceSheet = false) {
   const runtime = new WorkbookRuntime({rows: 30, cols: 10}, () => {});

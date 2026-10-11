@@ -1,5 +1,6 @@
 import {expect, it} from "vitest";
-import {FAMILIES, checkSeed, configFor, generateSteps, firstDifference, harnessEnv} from "./helpers/differential-sequence";
+import {FAMILIES, LOW_CALCULATION_LIMITS, LOW_LIMIT_EXPECTED_REJECTION_CODES, checkSeed, configFor, generateSteps, firstDifference, harnessEnv,
+  type HarnessStats} from "./helpers/differential-sequence";
 
 // HARNESS_SEEDS=<n> widens the run (test:harness script); HARNESS_SEED=<n> replays one seed.
 const single = harnessEnv.HARNESS_SEED, count = Number(harnessEnv.HARNESS_SEEDS ?? 8);
@@ -38,3 +39,16 @@ it.each([80, 83, 102, 110, 122, 129, 134, 141, 156, 160, 172, 174, 182, 190, 192
   const report = await checkSeed(seed, FAMILIES);
   expect(report, report ?? "").toBeNull();
 }, 120_000);
+
+// The low-limit variant: the same sequences under per-formula limits that the hot area's ranges and arrays exceed, so
+// committed steps produce resource #CALC! (live, after undo/redo, and in every strict reload). A resource error is
+// stored as an ordinary #CALC! value that recomputation must agree with, whatever the order the edits arrived in.
+const lowLimitStats: HarnessStats = {committedWithResourceError: 0};
+it.each(seeds)("low-limit seed %i: strict export->load and undo/redo agree while formulas show resource #CALC!", async seed => {
+  const report = await checkSeed(seed, FAMILIES, {calculationLimits: LOW_CALCULATION_LIMITS, expectedRejections: LOW_LIMIT_EXPECTED_REJECTION_CODES, stats: lowLimitStats});
+  expect(report, report ?? "").toBeNull();
+}, 120_000);
+
+it("the low-limit variant is not vacuous: committed steps produced resource errors", () => {
+  expect(lowLimitStats.committedWithResourceError).toBeGreaterThan(0);
+});

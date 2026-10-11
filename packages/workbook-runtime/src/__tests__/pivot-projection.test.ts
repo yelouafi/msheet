@@ -11,10 +11,10 @@ import { createFormulaEnvironment } from "../formula-environment";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { readStoredCell } from "../internal/cell-store";
 import { storeDomainData } from "../model/domain-data";
-import { createCalculationBudget, DEFAULT_CALCULATION_LIMITS as limits } from "../model/calculation-limits";
+import { createCommandBudget, DEFAULT_CALCULATION_LIMITS as limits } from "../model/calculation-limits";
 import type { CalculatedCell, WorkbookState } from "../model/workbook";
 
-const budget = () => createCalculationBudget(limits);
+const budget = () => createCommandBudget(limits);
 const registry = createFormulaEnvironment([]);
 const definition = storeDomainData(normalizePivotDefinition({rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "value", caption: "Sum", summarizeBy: "sum"}]}));
 function pivot(value: number) {

@@ -5,8 +5,8 @@ import {prepareAuthoredWorkbookChanges} from "../prepare-authored-cell-changes";
 import {CellEditor, readStoredCell} from "../internal/cell-store";
 import type {AuthoredCell} from "../model/workbook";
 import {createFormulaEnvironment} from "../formula-environment";
-import {createCalculationBudget, resolveCalculationLimits} from "../model/calculation-limits";
-const budget = () => createCalculationBudget(resolveCalculationLimits());
+import {createCommandBudget, resolveCalculationLimits} from "../model/calculation-limits";
+const budget = () => createCommandBudget(resolveCalculationLimits());
 async function fixture() {
   const runtime = new WorkbookRuntime({formulaFunctionPacks: [aggregates]}, () => {});
   await runtime.execute({kind: "sheet.create", name: "Other"});
@@ -36,6 +36,6 @@ it("normalizes multiple sheets before rewriting newly installed formulas and cal
   expect(readStoredCell(result.state.calculation.cells["sheet-3"], 0, 0)).toMatchObject({value: {value: {kind: "number", value: 17}}});
   expect(runtime.read().state).toBe(state);
   expect(prepareAuthoredWorkbookChanges(state, prepared, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), new Date(0),
-    createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toMatchObject({status: "rejected", code: "calculationLimit"});
+    createCommandBudget(resolveCalculationLimits({maxCellReads: 1})))).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(runtime.read().state).toBe(state);
 });

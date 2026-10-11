@@ -13,11 +13,11 @@ import { prepareStructuralNameBindings } from "../features/structural-name-bindi
 import { AxisSplice } from "../internal/axis-splice";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { CellEditor, readStoredCell } from "../internal/cell-store";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import type { AuthoredCell, WorkbookState } from "../model/workbook";
 
 const limits = resolveCalculationLimits();
-const budget = () => createCalculationBudget(limits);
+const budget = () => createCommandBudget(limits);
 const registry = createFormulaEnvironment([]);
 async function fixture(local: boolean) {
   const runtime = new WorkbookRuntime({rows: 30, cols: 10}, () => {});
@@ -236,4 +236,21 @@ it("formats cells using historical named values after public load and reload", a
   const reloaded = loadWorkbookRuntime(runtime.snapshot().document(), {}, () => {});
   if (reloaded.status !== "loaded") throw Error(JSON.stringify(reloaded));
   expect(reloaded.runtime.snapshot().format("sheet-1", {row: 11, col: 0})).toMatchObject({format: {bold: true}});
+});
+
+it("charges the binding reader's construction to every resolution of a name, not only the first", async () => {
+  const {candidate, key} = await fixture(true);
+  const defined = candidate.document.namedRanges[key];
+  const spent = () => {
+    const real = budget(), totals: Record<string, number> = {};
+    return {totals, budget: {remaining: real.remaining, charge(limit: Parameters<typeof real.charge>[0], amount: number) { totals[limit] = (totals[limit] ?? 0) + amount; real.charge(limit, amount); }}};
+  };
+  const meter = spent(), reader = createNameFormulaReader(meter.budget, registry);
+  const caller = {sheetId: "sheet-1", cell: {row: 11, col: 0}};
+  reader.resolve(defined, caller);
+  const first = {...meter.totals};
+  reader.resolve(defined, caller);
+  const second = Object.fromEntries(Object.entries(meter.totals).map(([limit, total]) => [limit, total - (first[limit] ?? 0)]));
+  expect(second).toEqual(first);
+  expect(Object.keys(first).length).toBeGreaterThan(1);
 });

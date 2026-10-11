@@ -54,11 +54,20 @@ it("rejects malformed or duplicate reconciliation identities without invoking li
   expect(getter).not.toHaveBeenCalled();
 });
 
-it("bounds sparse calculated-column reconciliation using the import transaction budget", async () => {
+it("reconciles a 10,000-row sparse calculated column; the total that reads more than the limit is #CALC! and the export reloads strictly", async () => {
   const input = await fixture(), before = JSON.stringify(input);
   input.authored.tables["table-1"].range.end.row = 10_000;
-  const result = importWorkbookRuntime({...input, reconcileTables: ["table-1"]}, {...options, calculationLimits: {maxCellReads: 200}}, () => {});
-  expect(result, JSON.stringify(result)).toMatchObject({status: "rejected", code: "calculationLimit"});
+  const limited = {...options, calculationLimits: {maxCellReads: 200}};
+  const result = importWorkbookRuntime({...input, reconcileTables: ["table-1"]}, limited, () => {});
+  expect(result.status).toBe("loaded");
+  if (result.status !== "loaded") return;
+  try {
+    expect(result.report).toMatchObject({resourceErrors: 1, changedCells: 0, samples: [{sheetId, row: 3, col: 1, reason: "resourceLimit"}]});
+    expect(result.runtime.snapshot().cell(sheetId, {row: 3, col: 1})?.value).toMatchObject({kind: "error", type: "#CALC!"});
+    const reloaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(result.runtime.snapshot().document())), limited, () => {});
+    expect(reloaded.status).toBe("loaded");
+    if (reloaded.status === "loaded") reloaded.runtime.dispose();
+  } finally {result.runtime.dispose();}
   input.authored.tables["table-1"].range.end.row = 3;
   expect(JSON.stringify(input)).toBe(before);
 });

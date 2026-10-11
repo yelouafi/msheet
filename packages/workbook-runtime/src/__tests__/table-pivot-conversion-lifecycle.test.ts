@@ -5,7 +5,7 @@ import { createFormulaEnvironment } from "../formula-environment";
 import { prepareTablePivotSource } from "../features/table-pivot-source";
 import { CommandCoordinator } from "../internal/command-coordinator";
 import { ownData, type Immutable } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import type { WorkbookState } from "../model/workbook";
 import { prepareCalculatedState } from "../prepare-calculated-state";
 import { prepareWorkbookCommand } from "../prepare-command";
@@ -17,7 +17,7 @@ import { prepareWorkbookCandidate } from "../prepare-workbook-candidate";
 function coordinator(initial: Immutable<WorkbookState>) {
   const registry = createFormulaEnvironment([]), limits = resolveCalculationLimits(), now = new Date(0);
   return new CommandCoordinator<WorkbookState, WorkbookCommand | {kind: "fixture.convert"}>(initial, (base, command) => {
-    const budget = createCalculationBudget(limits);
+    const budget = createCommandBudget(limits);
     if (command.kind !== "fixture.convert") return prepareWorkbookCommand(base, command, registry, limits, now, budget);
     const table = base.state.document.tables["table-1"], sheet = base.state.document.sheets[table.sheetId];
     const sources = Object.fromEntries(Object.entries(base.state.document.pivotSources).map(([id, source]) =>

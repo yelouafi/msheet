@@ -1,4 +1,5 @@
 import {FORMULA_FUNCTION_PACKS as fullPreset} from "@msheet/formula-packs-full-preset";
+import type {CalculationLimits} from "../../model/calculation-limits";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type WorkbookHistoryChange, type WorkbookRuntime} from "../../index";
 
 /**
@@ -19,7 +20,16 @@ export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move"
 export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
-export interface HarnessConfig {readonly rows: number; readonly cols: number; readonly sheets: number; readonly length: number}
+export interface HarnessConfig {
+  readonly rows: number; readonly cols: number; readonly sheets: number; readonly length: number;
+  /** Host calculation limits for the run, the strict reloads included (the low-limit variant). */
+  readonly calculationLimits?: Partial<CalculationLimits>;
+}
+/** What a run observed, filled in when the caller asks. */
+export interface HarnessStats {
+  /** Committed steps whose strict reload counted at least one formula over a calculation limit. */
+  committedWithResourceError: number;
+}
 
 export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -117,24 +127,26 @@ export function firstDifference(left: unknown, right: unknown, path = "$"): stri
   return `${path}: expected=${JSON.stringify(left)?.slice(0, 200)} actual=${JSON.stringify(right)?.slice(0, 200)}`;
 }
 
-function strictRoundTrip(runtime: WorkbookRuntime): string | null {
+function strictRoundTrip(runtime: WorkbookRuntime, config: HarnessConfig, stats?: HarnessStats): string | null {
   const live = json(runtime.snapshot().document());
   let outcome;
   try {
-    outcome = loadWorkbookRuntime(json(live), {formulaFunctionPacks: fullPreset}, () => {});
+    outcome = loadWorkbookRuntime(json(live), {formulaFunctionPacks: fullPreset, ...(config.calculationLimits ? {calculationLimits: config.calculationLimits} : {})}, () => {});
   } catch (error) {
     return `load threw: ${String(error)}`;
   }
   if (outcome.status !== "loaded") return `load rejected the exported document: ${JSON.stringify(outcome).slice(0, 300)}`;
   try {
+    if (stats && outcome.report.resourceErrors > 0) stats.committedWithResourceError++;
     const diff = firstDifference(live, json(outcome.runtime.snapshot().document()));
     return diff ? `reloaded document differs from live (incremental vs rebuild): ${diff}` : null;
   } finally { outcome.runtime.dispose(); }
 }
 
 /** Run one step list. Returns the first failure, or null when everything agrees. */
-export async function runSequence(steps: readonly HarnessStep[], config: HarnessConfig, rejections?: string[]): Promise<HarnessFailure | null> {
-  const runtime = createWorkbookRuntime({rows: config.rows, cols: config.cols, formulaFunctionPacks: fullPreset}, () => {});
+export async function runSequence(steps: readonly HarnessStep[], config: HarnessConfig, rejections?: string[], stats?: HarnessStats): Promise<HarnessFailure | null> {
+  const runtime = createWorkbookRuntime({rows: config.rows, cols: config.cols, formulaFunctionPacks: fullPreset,
+    ...(config.calculationLimits ? {calculationLimits: config.calculationLimits} : {})}, () => {});
   try {
     for (let index = 1; index < config.sheets; index++) {
       const outcome = await runtime.execute({kind: "sheet.create", name: SHEET_NAMES[index]});
@@ -167,7 +179,7 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
         }
       }
       if (committed) {
-        const reason = strictRoundTrip(runtime);
+        const reason = strictRoundTrip(runtime, config, stats);
         if (reason) return fail(reason);
       }
     }
@@ -212,6 +224,12 @@ export async function shrink(steps: readonly HarnessStep[], config: HarnessConfi
 /** Codes the generator legitimately produces: a write that changes nothing, and structural/move/sort commands whose random geometry is invalid. */
 export const EXPECTED_REJECTION_CODES: readonly string[] = ["unchanged", "invalidStructuralEdit", "invalidRangeMove", "invalidSort"];
 
+/** The low-limit variant: ranges of the hot area exceed these per-formula limits, so formulas show #CALC!. */
+export const LOW_CALCULATION_LIMITS: Partial<CalculationLimits> = {maxCellReads: 40, maxExpressionSteps: 150, maxArrayCells: 12};
+/** Under low limits a move or sort over many cells also exhausts the command's own cumulative budget: that
+ * non-formula work is still refused (calculationLimit), and is the only added expected rejection. */
+export const LOW_LIMIT_EXPECTED_REJECTION_CODES: readonly string[] = [...EXPECTED_REJECTION_CODES, "calculationLimit"];
+
 /** Rejection codes ("<step>:<code>") the commands of a seed produced; a rejected command is skipped by the run. */
 export async function rejectionsOf(seed: number, families: readonly HarnessFamily[] = FAMILIES): Promise<string[]> {
   const config = configFor(seed), rejections: string[] = [];
@@ -219,12 +237,16 @@ export async function rejectionsOf(seed: number, families: readonly HarnessFamil
   return rejections;
 }
 
-/** Runs a seed; on failure returns a reproducible report (seed, step, minimized commands). */
-export async function checkSeed(seed: number, families: readonly HarnessFamily[] = FAMILIES): Promise<string | null> {
-  const config = configFor(seed), steps = generateSteps(seed, config, families);
+/** Runs a seed; on failure returns a reproducible report (seed, step, minimized commands). With `variant`, the run
+ * uses its calculation limits and rejection codes, and records into `stats`. */
+export async function checkSeed(seed: number, families: readonly HarnessFamily[] = FAMILIES,
+  variant?: {readonly calculationLimits: Partial<CalculationLimits>; readonly expectedRejections: readonly string[]; readonly stats?: HarnessStats}): Promise<string | null> {
+  const config: HarnessConfig = {...configFor(seed), ...(variant ? {calculationLimits: variant.calculationLimits} : {})};
+  const steps = generateSteps(seed, config, families);
   const rejections: string[] = [];
-  const failure = await runSequence(steps, config, rejections);
-  const unexpected = rejections.filter(entry => !EXPECTED_REJECTION_CODES.includes(entry.slice(entry.indexOf(":") + 1)));
+  const failure = await runSequence(steps, config, rejections, variant?.stats);
+  const expected = variant?.expectedRejections ?? EXPECTED_REJECTION_CODES;
+  const unexpected = rejections.filter(entry => !expected.includes(entry.slice(entry.indexOf(":") + 1)));
   if (!failure && unexpected.length) return `differential harness: seed=${seed} had unexpected command rejections (step:code): ${unexpected.join(", ")}`;
   if (!failure) return null;
   const minimal = await shrink(steps, config);

@@ -3,9 +3,9 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {validateWorkbookDocument} from "../validate-workbook-document";
 import {CALCULATION_SEMANTICS_VERSION, createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, type WorkbookRuntime} from "../index";
 
-// A formula that exceeds a calculation limit while a document loads shows #CALC! in "recompute" mode and is
-// counted as a resource error; live commands and "strict" loads keep rejecting. The stamp tells an engine
-// change from an unexpected disagreement.
+// A formula that exceeds a calculation limit while a document loads shows #CALC! and is counted as a resource
+// error; a strict load accepts a saved #CALC! that recomputation agrees with. Live commands do the same
+// (live-resource-errors.test.ts). The stamp tells an engine change from an unexpected disagreement.
 
 const packs = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const SUM_LIMITS = {maxCellReads: 120, maxMaterializedCells: 120};
@@ -144,15 +144,18 @@ describe("formulas over a calculation limit on load", () => {
     expect(value(cooperative.runtime, 0, 1)).toMatchObject(CALC);
   });
 
-  it("a live edit that exceeds the limit is still rejected", async () => {
+  it("a live edit that exceeds the limit commits as #CALC! under the same limits, and editing an input of the #CALC! cell recalculates it", async () => {
     const loaded = recompute(await fixture());
     const outcome = await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "=SUM(A1:A50)"}]});
-    expect(outcome).toMatchObject({status: "rejected", code: "calculationLimit"});
-    expect(value(loaded.runtime, 1, 1)).toBeUndefined();
-    // Editing an input of the #CALC! cell recalculates it under the live limits and is rejected, not converted.
+    expect(outcome.status).toBe("committed");
+    expect(value(loaded.runtime, 1, 1)).toMatchObject(CALC);
     const edit = await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 3, col: 0, input: "100"}]});
-    expect(edit).toMatchObject({status: "rejected", code: "calculationLimit"});
-    expect(value(loaded.runtime, 3, 0)).toEqual({kind: "number", value: 4});
+    expect(edit.status).toBe("committed");
+    expect(value(loaded.runtime, 3, 0)).toEqual({kind: "number", value: 100});
+    expect(value(loaded.runtime, 0, 1)).toMatchObject(CALC);
+    const reopened = loadWorkbookRuntime(json(loaded.runtime.snapshot().document()), LOW, error => {throw error;});
+    if (reopened.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(reopened)}`);
+    expect(reopened.report).toMatchObject({resourceErrors: 2, changedCells: 0});
   });
 
   it("a limit outside a cell formula keeps rejecting the load in both modes", async () => {
@@ -178,9 +181,9 @@ describe("calculation semantics stamp", () => {
     return document;
   };
 
-  it("exports the current stamp, which is 1", async () => {
-    expect(CALCULATION_SEMANTICS_VERSION).toBe(1);
-    expect((await fixture()).results.evaluation.calculationSemantics).toBe(1);
+  it("exports the current stamp, which is 2", async () => {
+    expect(CALCULATION_SEMANTICS_VERSION).toBe(2);
+    expect((await fixture()).results.evaluation.calculationSemantics).toBe(2);
   });
 
   it("an older stamp with changed results reports semanticsChanged and the saved stamp", async () => {
@@ -197,8 +200,8 @@ describe("calculation semantics stamp", () => {
   });
 
   it("the current stamp is not a change, and strict loading ignores the stamp", async () => {
-    const loaded = recompute(await stamped(1), packs);
-    expect(loaded.report).toMatchObject({semanticsChanged: false, savedSemantics: 1});
+    const loaded = recompute(await stamped(2), packs);
+    expect(loaded.report).toMatchObject({semanticsChanged: false, savedSemantics: 2});
     const old = await stamped(99);
     const strictLoad = loadWorkbookRuntime(json(old), packs, error => {throw error;});
     if (strictLoad.status !== "loaded") throw new Error("rejected");
@@ -207,11 +210,11 @@ describe("calculation semantics stamp", () => {
 
   it("load then export without edits writes the current stamp, not the loaded one; so does an edit", async () => {
     const loaded = recompute(await stamped(99), packs);
-    expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(1);
+    expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(2);
     expect((await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 5, input: "5"}]})).status).toBe("committed");
-    expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(1);
+    expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(2);
     const unstamped = recompute(await stamped(undefined), packs);
-    expect(json(unstamped.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(1);
+    expect(json(unstamped.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(2);
   });
 
   it("rejects an invalid stamp", async () => {

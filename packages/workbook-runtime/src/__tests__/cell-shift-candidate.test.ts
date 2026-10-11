@@ -4,8 +4,8 @@ import { WorkbookRuntime } from "../WorkbookRuntime";
 import { prepareCellShiftCandidate } from "../prepare-cell-shift-candidate";
 import { createFormulaEnvironment } from "../formula-environment";
 import { ownData } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
-const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]), budget = (extra = {}) => createCalculationBudget(resolveCalculationLimits(extra));
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
+const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]), budget = (extra = {}) => createCommandBudget(resolveCalculationLimits(extra));
 
 it("returns fixed-lane write provenance and preserves the original version through successful preparation", async () => {
   const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});

@@ -1,6 +1,6 @@
 import { reserveConditionalStatistics } from "./statistics-reservation";
 import type { DeepReadonly } from "@msheet/core/readonly";
-import { getConditionalFormatEvaluationCache } from "./evaluation-cache";
+import { getConditionalFormatEvaluationCache, recordStatisticsCharges, replayStatisticsCharges } from "./evaluation-cache";
 import { readConditionalFormatCell, withConditionalFormatReadScope } from "./cell-reader";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
@@ -75,8 +75,9 @@ function getDuplicateValueCounts(
   options: ConditionalFormatEvaluationOptions,
 ): Map<string, number> {
   const cached = getConditionalFormatEvaluationCache(options)?.duplicateValueCounts.get(rule);
-  if (cached) return cached;
+  if (cached) { replayStatisticsCharges(rule, options); return cached; }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const counts = new Map<string, number>();
   const visited = new Set<string>();
@@ -97,6 +98,7 @@ function getDuplicateValueCounts(
   }
 
   getConditionalFormatEvaluationCache(options)?.duplicateValueCounts.set(rule, counts);
+  recorded(rule);
   return counts;
 }
 
@@ -121,9 +123,11 @@ function getRankedValueCutoff(
 ): number | null {
   if (rule.condition.type !== "rankedValues") return null;
   if (getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.has(rule)) {
+    replayStatisticsCharges(rule, options);
     return getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.get(rule) ?? null;
   }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const values: number[] = [];
   const visited = new Set<string>();
@@ -144,6 +148,7 @@ function getRankedValueCutoff(
 
   if (values.length === 0) {
     getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.set(rule, null);
+    recorded(rule);
     return null;
   }
 
@@ -157,6 +162,7 @@ function getRankedValueCutoff(
 
   const cutoff = values[cutoffIndex] ?? null;
   getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.set(rule, cutoff);
+  recorded(rule);
   return cutoff;
 }
 
@@ -185,9 +191,11 @@ function getAverageValue(
   options: ConditionalFormatEvaluationOptions,
 ): number | null {
   if (getConditionalFormatEvaluationCache(options)?.averageValues.has(rule)) {
+    replayStatisticsCharges(rule, options);
     return getConditionalFormatEvaluationCache(options)?.averageValues.get(rule) ?? null;
   }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   let sum = 0;
@@ -212,6 +220,7 @@ function getAverageValue(
 
   const average = count > 0 ? sum / count : null;
   getConditionalFormatEvaluationCache(options)?.averageValues.set(rule, average);
+  recorded(rule);
   return average;
 }
 

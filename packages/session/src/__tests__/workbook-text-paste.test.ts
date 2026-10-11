@@ -36,12 +36,12 @@ it("rejects the entire paste for protected cells and validation failures", async
   expect(session.snapshot()).toBe(before);
   session.dispose();
 });
-it("keeps all cells and selection unchanged when runtime preparation exceeds its budget", async () => {
+it("commits a pasted formula batch whose formulas together exceed the evaluation count, since limits apply to each formula", async () => {
   const session = createWorkbookSession({calculationLimits: {maxFormulaEvaluations: 1}}, () => {});
-  const before = session.snapshot();
-  expect(await session.pasteText("=1\t=2")).toMatchObject({status: "rejected", code: "calculationLimit"});
-  expect(session.snapshot()).toBe(before);
-  expect(session.snapshot().history.undoDepth).toBe(0);
+  expect((await session.pasteText("=1\t=2")).status).toBe("committed");
+  expect([session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.value, session.snapshot().workbook.cell(sheetId, {row: 0, col: 1})?.value])
+    .toEqual([{kind: "number", value: 1}, {kind: "number", value: 2}]);
+  expect(session.snapshot().history.undoDepth).toBe(1);
   session.dispose();
 });
 it("pastes quoted text and formulas atomically, selecting the result with one undo step", async () => {

@@ -10,9 +10,9 @@ import { exportWorkbookDocument } from "../export-workbook-document";
 import { createCandidateFormatReader } from "../create-candidate-format-reader";
 import { readPivotFormulaProgram } from "../features/pivot-formula-program";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([aggregates]);
-const budget = (extra = {}) => createCalculationBudget(resolveCalculationLimits(extra));
+const budget = (extra = {}) => createCommandBudget(resolveCalculationLimits(extra));
 
 async function fixture(refreshPolicy: "manual" | "onSourceChange" = "manual") {
   const runtime = new WorkbookRuntime({rows: 30, cols: 10, formulaFunctionPacks: [aggregates]}, () => {});

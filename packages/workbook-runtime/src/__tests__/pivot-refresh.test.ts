@@ -21,13 +21,13 @@ import { prepareWorkbookCommand } from "../prepare-command";
 import { createFormulaEnvironment } from "../formula-environment";
 import { CommandCoordinator } from "../internal/command-coordinator";
 import { readStoredCell } from "../internal/cell-store";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { storeDomainData } from "../model/domain-data";
 import { ownData } from "../internal/owned-data";
 import type { PivotSource, WorkbookState, CalculatedCell } from "../model/workbook";
 import type { Immutable } from "../internal/owned-data";
 
-const budget = () => createCalculationBudget(resolveCalculationLimits());
+const budget = () => createCommandBudget(resolveCalculationLimits());
 const measure = (id: string) => ({id, sourceFieldId: "amount", caption: id, summarizeBy: "sum" as const});
 const narrow = storeDomainData(normalizePivotDefinition({rowFieldIds: [], columnFieldIds: [], filters: [], measures: [measure("sum")]}));
 const wide = storeDomainData(normalizePivotDefinition({rowFieldIds: ["group"], columnFieldIds: [], filters: [], measures: [measure("first"), measure("second"), measure("third")]}));
@@ -83,7 +83,7 @@ it("stops suspended sibling calculations on cancellation", async () => {
 it("maps worker allocation exhaustion to terminal refresh rejection", async () => {
   const candidate = await fixture(), limits = resolveCalculationLimits({maxMaterializedCells: 6});
   const actual = await startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["A", "B"], createFormulaEnvironment([]), limits,
-    new Date(0), createCalculationBudget(limits)), synchronousPivotComputationExecutor).result;
+    new Date(0), createCommandBudget(limits)), synchronousPivotComputationExecutor).result;
   expect(actual).toMatchObject({status: "rejected", code: "calculationLimit"});
 });
 
@@ -158,10 +158,10 @@ it("proposes grid growth and keeps current dimensions and allocator state unchan
 it("returns source/budget failures without consuming result revisions", async () => {
   const candidate = await fixture();
   expect(preparePivotRefresh(candidate, ["A", "missing"], budget())).toMatchObject({status: "rejected", code: "missingPivot"});
-  expect(preparePivotRefresh(candidate, ["A", "B"], createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 5}))))
+  expect(preparePivotRefresh(candidate, ["A", "B"], createCommandBudget(resolveCalculationLimits({maxMaterializedCells: 5}))))
     .toMatchObject({status: "rejected", code: "calculationLimit"});
   // Source capture fits exactly; aggregation must still share that budget.
-  expect(preparePivotRefresh(candidate, ["A", "B"], createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 6}))))
+  expect(preparePivotRefresh(candidate, ["A", "B"], createCommandBudget(resolveCalculationLimits({maxMaterializedCells: 6}))))
     .toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(candidate.calculation.pivots.A.resultRevision).toBe(4);
   expect(candidate.calculation.pivots.B.resultRevision).toBe(9);
@@ -211,12 +211,13 @@ it("publishes results and dependent formulas together and restores them exactly"
   expect(calls()).toBe(1);
 });
 
-it("discards installed results when dependent calculation exceeds its budget", async () => {
+// Command-level resource: the cumulative maxMaterializedCells of Pivot installation and result projection (not formula work).
+it("discards installed results when installation exhausts the command materialization budget", async () => {
   const {state, registry} = await consumers();
-  const limits = resolveCalculationLimits({maxFormulaEvaluations: 1});
+  const limits = resolveCalculationLimits({maxMaterializedCells: 1});
   const coordinator = new CommandCoordinator<WorkbookState, string>(state, base => {
     const proposal = preparePivotRefresh(base.state, ["A", "B"], budget());
-    return proposal.status === "rejected" ? proposal : preparePivotRefreshInstallation(base.state, base.state, proposal, registry, limits, new Date(0), createCalculationBudget(limits));
+    return proposal.status === "rejected" ? proposal : preparePivotRefreshInstallation(base.state, base.state, proposal, registry, limits, new Date(0), createCommandBudget(limits));
   }, () => {});
   let notifications = 0;
   coordinator.subscribe(() => notifications++);
@@ -340,14 +341,14 @@ it("discards all passes on a late budget failure and bounds nonconverging refres
   const used = limits.maxMaterializedCells - measured.remaining("maxMaterializedCells");
   const limited = resolveCalculationLimits({maxMaterializedCells: used - 1});
   const coordinator = new CommandCoordinator<WorkbookState, string>(edited, base =>
-    prepareSettledPivotRefresh(base.state, base.state, ["A", "B"], registry, limited, new Date(0), createCalculationBudget(limited)), () => {});
+    prepareSettledPivotRefresh(base.state, base.state, ["A", "B"], registry, limited, new Date(0), createCommandBudget(limited)), () => {});
   let notifications = 0; coordinator.subscribe(() => notifications++);
   expect(await coordinator.execute("refresh")).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(coordinator.read().state).toBe(edited);
   expect(notifications).toBe(0);
   const cyclic = edit(state, [{row: 1, col: 2, input: "=Report!E3+1"}]);
   const cycleLimits = resolveCalculationLimits({maxMaterializedCells: 200});
-  expect(prepareSettledPivotRefresh(cyclic, cyclic, ["B"], registry, cycleLimits, new Date(0), createCalculationBudget(cycleLimits)))
+  expect(prepareSettledPivotRefresh(cyclic, cyclic, ["B"], registry, cycleLimits, new Date(0), createCommandBudget(cycleLimits)))
     .toMatchObject({status: "rejected", code: "calculationLimit"});
 });
 
@@ -543,7 +544,7 @@ it("rejects a new automatic dependency cycle even when source values remain iden
 it("rolls back the authored edit when automatic refresh exhausts the shared command budget", async () => {
   const {initial, registry, limits} = await automaticFixture();
   const command: WorkbookCommand = {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "31"}]};
-  const measured = createCalculationBudget(limits);
+  const measured = createCommandBudget(limits);
   expect(prepareWorkbookCommand({revision: 0, state: initial}, command, registry, limits, new Date(0), measured).status).toBe("prepared");
   const used = limits.maxMaterializedCells - measured.remaining("maxMaterializedCells");
   const restricted = resolveCalculationLimits({maxMaterializedCells: used - 1});

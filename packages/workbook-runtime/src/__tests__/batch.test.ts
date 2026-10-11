@@ -105,25 +105,33 @@ it("queues observer commands after the entire batch and captures the submitted l
 });
 
 it.each([
-  [{ maxCellReads: 1 }, [
+  [{ maxCellReads: 1 }, 5, [
     { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "=B1+1" }] },
     { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 1, input: "4" }] },
   ]],
-  [{ maxDependencyEdges: 1 }, [
+  [{ maxDependencyEdges: 1 }, 6, [
     { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "=B1+1" }, { row: 0, col: 1, input: "=4" }] },
     { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 1, input: "=5" }] },
   ]],
-  [{ maxFormulaEvaluations: 1 }, [
+  [{ maxFormulaEvaluations: 1 }, 5, [
     { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "=B1+1" }] },
     { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 1, input: "4" }] },
   ]],
-  // One write plus two settling passes, each allocating a two-cell literal,
-  // lifted result and calculated projection: 1 + 2 * (2 + 2 + 2).
-  [{ maxMaterializedCells: 13 }, [
+  [{ maxMaterializedCells: 13 }, 5, [
     { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "={1,2}+C1" }] },
     { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 2, input: "4" }] },
   ]],
-] as const)("enforces cumulative command resources across members: %j", async (calculationLimits, commands) => {
+] as const)("does not meter formula work across batch members: %j", async (calculationLimits, expected, commands) => {
+  const runtime = new WorkbookRuntime({ calculationLimits }, () => {});
+  expect(await runtime.execute({ kind: "workbook.batch", commands })).toMatchObject({ status: "committed" });
+  expect(runtime.snapshot().cell("sheet-1", { row: 0, col: 0 })?.value).toEqual({ kind: "number", value: expected });
+});
+
+// Command-level resource: each write's validation step charges the cumulative maxMaterializedCells of the command.
+it("enforces cumulative command resources across members for non-formula work", async () => {
+  const calculationLimits = { maxMaterializedCells: 2 };
+  const commands = [0, 2, 4].map(row => ({ kind: "cells.write" as const, sheetId: "sheet-1",
+    writes: [{ row, col: 0, input: "1" }, { row: row + 1, col: 0, input: "2" }] }));
   const runtime = new WorkbookRuntime({ calculationLimits }, () => {});
   const before = runtime.read();
   const listener = vi.fn();
@@ -131,6 +139,7 @@ it.each([
   expect(await runtime.execute({ kind: "workbook.batch", commands })).toMatchObject({ status: "rejected", code: "calculationLimit" });
   expect(runtime.read()).toBe(before);
   expect(listener).not.toHaveBeenCalled();
-  // Both members individually fit; a new command gets a new allowance.
+  // Each member individually fits; a new command gets a new allowance.
   for (const command of commands) expect((await runtime.execute(command)).status).toBe("committed");
 });
+

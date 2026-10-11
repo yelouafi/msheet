@@ -3,6 +3,7 @@ import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggreg
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { readStoredCell } from "../internal/cell-store";
 import type { CalculatedCell } from "../model/workbook";
+import { strictReload } from "./helpers/strict-reload";
 
 function create() { return new WorkbookRuntime({ formulaFunctionPacks: [aggregates], settings: { workbookName: "Book" } }, () => {}); }
 function value(runtime: WorkbookRuntime, sheetId = "sheet-1", row = 0, col = 0) {
@@ -89,13 +90,17 @@ it.each(["A1", "R", "TRUE", "bad name", ""])("rejects invalid name %j without pu
   expect(runtime.read()).toBe(before);
 });
 
-it("rejects an over-budget name target together with its definition", async () => {
-  const runtime = new WorkbookRuntime({ calculationLimits: { maxArrayCells: 2 } }, () => {});
+it("defines a name whose target exceeds the array limit; the formula using it shows #CALC! and the export reloads strictly", async () => {
+  const calculationLimits = { maxArrayCells: 2 };
+  const runtime = new WorkbookRuntime({ calculationLimits }, () => {});
   await runtime.execute({ kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "=Values" }] });
-  const before = runtime.read();
+  expect(value(runtime)).toMatchObject({ kind: "error", type: "#NAME?" });
   expect(await runtime.execute({ kind: "name.setRange", name: "Values", sheetId: "sheet-1", start: {row: 5, col: 0}, end: {row: 9, col: 0} }))
-    .toMatchObject({ status: "rejected", code: "calculationLimit" });
-  expect(runtime.read()).toBe(before);
+    .toMatchObject({ status: "committed" });
+  expect(value(runtime)).toMatchObject({ kind: "error", type: "#CALC!" });
+  const reloaded = strictReload(runtime, { calculationLimits }, [{sheetId: "sheet-1", row: 0, col: 0}]);
+  expect(reloaded.report).toMatchObject({ resourceErrors: 1, changedCells: 0 });
+  expect(reloaded.values).toEqual([{ kind: "error", type: "#CALC!" }]);
 });
 
 it("preserves local-name identity across sheet rename", async () => {
@@ -119,13 +124,17 @@ it("charges named formula translation and parsing to the command budget without 
   expect(result).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(runtime.read()).toBe(before); expect(listener).not.toHaveBeenCalled();
 });
-it("accounts for repeated named-expression expansion cumulatively", async () => {
-  const runtime = new WorkbookRuntime({calculationLimits: {maxExpressionSteps: 500}}, () => {});
+it("meters repeated named-expression expansion inside the one formula that uses it", async () => {
+  const calculationLimits = {maxExpressionSteps: 500};
+  const runtime = new WorkbookRuntime({calculationLimits}, () => {});
   expect((await runtime.execute({kind: "name.setFormula", name: "TextPiece", sheetId: "sheet-1", baseCell: {row: 0, col: 0},
     refersTo: `="${"x".repeat(100)}"`})).status).toBe("committed");
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=TextPiece"}]})).status).toBe("committed");
-  const before = runtime.read();
-  expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=TextPiece&TextPiece&TextPiece&TextPiece"}]})))
-    .toMatchObject({status: "rejected", code: "calculationLimit"});
-  expect(runtime.read()).toBe(before); expect(value(runtime)).toBe("x".repeat(100));
+  expect(value(runtime)).toBe("x".repeat(100));
+  expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=TextPiece&TextPiece&TextPiece&TextPiece"}]})).status)
+    .toBe("committed");
+  expect(value(runtime)).toMatchObject({kind: "error", type: "#CALC!"});
+  const reloaded = strictReload(runtime, {calculationLimits}, [{sheetId: "sheet-1", row: 0, col: 0}]);
+  expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0});
+  expect(reloaded.values).toEqual([{kind: "error", type: "#CALC!"}]);
 });

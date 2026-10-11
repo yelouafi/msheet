@@ -6,7 +6,7 @@ import { CellShift } from "../internal/cell-shift";
 import { CellEditor, readStoredCell, storedCells } from "../internal/cell-store";
 import type { AuthoredCell } from "../model/workbook";
 import { ownData } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { prepareCellShiftWorkbookTables } from "../prepare-cell-shift-workbook-tables";
 import { prepareCellShiftTableOwners } from "../prepare-cell-shift-table-owners";
 import { prepareCalculatedState } from "../prepare-calculated-state";
@@ -14,7 +14,7 @@ import { prepareWorkbookCandidate } from "../prepare-workbook-candidate";
 import { createFormulaEnvironment } from "../formula-environment";
 import { exportWorkbookDocument } from "../export-workbook-document";
 const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([aggregates]);
-const budget = (overrides = {}) => createCalculationBudget(resolveCalculationLimits(overrides));
+const budget = (overrides = {}) => createCommandBudget(resolveCalculationLimits(overrides));
 
 async function fixture() {
   const runtime = new WorkbookRuntime({rows: 30, cols: 10, formulaFunctionPacks: [aggregates]}, () => {});

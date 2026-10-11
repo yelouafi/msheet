@@ -8,7 +8,7 @@ import type {Version} from "./internal/version-store";
 import type {BackgroundPreparation, Preparation} from "./internal/command-coordinator";
 import {startPivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {createPivotCalculationCache} from "./features/pivot-calculation-cache";
-import {CalculationLimitError, createCalculationBudget, type CalculationLimits} from "./model/calculation-limits";
+import {CalculationLimitError, createCommandBudget, type CalculationLimits} from "./model/calculation-limits";
 import type {WorkbookState} from "./model/workbook";
 import type {WorkbookCommandFeedback} from "./command-feedback";
 import {planWorkbookCommand} from "./prepare-command";
@@ -23,7 +23,7 @@ type Pending = BackgroundPreparation<WorkbookState, WorkbookCommandFeedback, Wor
 export function preparePivotRefreshBackground(initialBase: Version<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "pivot.refresh"}>>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, executor: PivotComputationExecutor | undefined, schedule?: WorkbookPreparationScheduler): Result | Pending {
-  const budget = createCalculationBudget(limits), now = new Date(), cache = createPivotCalculationCache();
+  const budget = createCommandBudget(limits), now = new Date(), cache = createPivotCalculationCache();
   let owners: {id: string; sourceId: string; resultRevision: number | undefined}[] | undefined;
   const prepare = (base: Version<WorkbookState>): Result | Pending => {
     try {

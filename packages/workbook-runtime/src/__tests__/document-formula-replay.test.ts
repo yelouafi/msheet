@@ -4,12 +4,12 @@ import { WorkbookRuntime } from "../WorkbookRuntime";
 import { createFormulaEnvironment } from "../formula-environment";
 import { prepareDocumentFormulaCalculation } from "../prepare-document-formula-calculation";
 import { decodeDocumentFormulaEvaluations } from "../features/document-formula-evaluations";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { ownData } from "../internal/owned-data";
 import { CellEditor, readStoredCell } from "../internal/cell-store";
 import type { AuthoredCell, CalculatedCell } from "../model/workbook";
 
-const limits = resolveCalculationLimits(), budget = () => createCalculationBudget(limits);
+const limits = resolveCalculationLimits(), budget = () => createCommandBudget(limits);
 
 it("rebuilds formula programs, dependencies and volatile results with retained inputs", async () => {
   const runtime = new WorkbookRuntime({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
@@ -58,7 +58,7 @@ it("requires exact formula ownership and owns decoded evaluation records", () =>
   const getter = vi.fn(() => 1), data = {randomSeed: 2}; Object.defineProperty(data, "time", {get: getter});
   expect(() => decode([{...input[0], data}])).toThrow(TypeError); expect(getter).not.toHaveBeenCalled();
   expect(() => decodeDocumentFormulaEvaluations(input, cells, grid,
-    createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toThrow("Calculation limit");
+    createCommandBudget(resolveCalculationLimits({maxCellReads: 1})))).toThrow("Calculation limit");
 });
 
 it("calculates import formulas from explicit inputs without trusting legacy cached results", async () => {

@@ -2,7 +2,7 @@ import {expect, it} from "vitest";
 import {WorkbookRuntime} from "../WorkbookRuntime";
 import {planCalculation, prepareCalculation} from "../features/calculation";
 import {createFormulaEnvironment} from "../formula-environment";
-import {createCalculationBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculation-limits";
+import {createCommandBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculation-limits";
 import {storedCells} from "../internal/cell-store";
 import type {CellChange} from "../internal/cell-store";
 import type {AuthoredCell} from "../model/workbook";
@@ -22,7 +22,7 @@ async function fixture() {
     previousReadIndex: state.calculation.readIndex, previousCells: state.calculation.cells,
     previousPrograms: state.calculation.programs, previousDependencies: state.calculation.dependencies,
     changes: {}, settings: state.document.settings, registry: createFormulaEnvironment(packs),
-    now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS, budget: createCalculationBudget(DEFAULT_CALCULATION_LIMITS), full: true});
+    now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS, budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
   return {runtime, calls, input};
 }
 

@@ -11,7 +11,7 @@ import { decodeDocumentFormulaBinding, decodeDocumentFormulaBindings } from "../
 import { copySheetFormulaBindings } from "../features/sheet-copy-bindings";
 import type { StructuralFormulaBinding } from "../model/rule-formula-binding";
 import type { Immutable } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { loadWorkbookRuntime } from "../index";
 import { ownData } from "../internal/owned-data";
@@ -19,7 +19,7 @@ import { exportWorkbookDocument } from "../export-workbook-document";
 import { prepareCellShiftSheetBase } from "../prepare-cell-shift-sheet-base";
 import { prepareCalculatedState } from "../prepare-calculated-state";
 import { createFormulaEnvironment } from "../formula-environment";
-const budget = (limits = {}) => createCalculationBudget(resolveCalculationLimits(limits));
+const budget = (limits = {}) => createCommandBudget(resolveCalculationLimits(limits));
 const host = {id: "s", name: "Data"};
 const range = {start: {row: 0, col: 0}, end: {row: 8, col: 8}};
 const basis = {formula: "=SUM(A3:$D$6)", anchor: {row: 0, col: 0}, host, target: host};

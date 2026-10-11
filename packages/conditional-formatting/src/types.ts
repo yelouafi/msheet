@@ -59,6 +59,10 @@ export interface ConditionalFormatEvaluationOptions {
   sheetOrder?: readonly string[];
   namedRanges?: DeepReadonly<Record<string, NamedRange>>;
   cache?: ConditionalFormatEvaluationCache;
+  /** Starts recording what the host charges while a statistic is built; the returned function stops recording and
+   * returns a function that charges the same again. A cached statistic replays it, so what a read costs never depends
+   * on which read built the statistic. */
+  recordCharges?: () => () => () => void;
   numeric?: NumericBackend;
   locale?: string;
   dateOrderPreference?: DateOrderPreference;
@@ -80,6 +84,8 @@ export interface ConditionalFormatEvaluationCache {
   iconSetStats: WeakMap<ConditionalFormatRule, ConditionalFormatIconSetStats | null>;
   rankedValueCutoffs: WeakMap<ConditionalFormatRule, number | null>;
   averageValues: WeakMap<ConditionalFormatRule, number | null>;
+  /** What building the statistic of a rule charged, to charge again when it is reused. */
+  replays: WeakMap<ConditionalFormatRule, () => void>;
 }
 
 export interface ConditionalFormatNormalizationOptions {

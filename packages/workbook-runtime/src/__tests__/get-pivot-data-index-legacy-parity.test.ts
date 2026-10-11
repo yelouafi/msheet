@@ -37,9 +37,12 @@ it("resolves the original detail through its semantic index without reading guar
     }};
     const budget = createCalculationBudget(resolveCalculationLimits()), resolve = createPivotDataResolver(original.document.pivotTables, {[pivotId]: guarded}, budget, "en-US");
     expect(resolve(sheetId, 8, 0, {dataField: "Sum of Sales", items})).toEqual({kind: "number", value: 10});
-    const materialization = budget.remaining("maxMaterializedCells"); forbid = true;
+    const initial = createCalculationBudget(resolveCalculationLimits()).remaining("maxMaterializedCells");
+    const firstCost = initial - budget.remaining("maxMaterializedCells"), materialization = budget.remaining("maxMaterializedCells"); forbid = true;
     expect(resolve(sheetId, 8, 0, {dataField: "Sum of Sales", items})).toEqual({kind: "number", value: 10});
-    expect(budget.remaining("maxMaterializedCells")).toBe(materialization);
+    // The lookup is not rebuilt, yet its construction is charged again: a formula's cost does not depend on the cache.
+    expect(firstCost).toBeGreaterThan(0);
+    expect(materialization - budget.remaining("maxMaterializedCells")).toBe(firstCost);
   } finally {runtime.dispose();}
 });
 it("retains original direct detail coordinates, hidden subtotal, total, percent and ambiguous measure queries", async () => {

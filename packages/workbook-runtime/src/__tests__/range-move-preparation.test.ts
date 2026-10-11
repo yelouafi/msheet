@@ -4,9 +4,9 @@ import {prepareRangeMove} from "../prepare-range-move";
 import {prepareWorkbookCandidate} from "../prepare-workbook-candidate";
 import {createFormulaEnvironment} from "../formula-environment";
 import {readStoredCell} from "../internal/cell-store";
-import {createCalculationBudget, resolveCalculationLimits} from "../model/calculation-limits";
+import {createCommandBudget, resolveCalculationLimits} from "../model/calculation-limits";
 const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]);
-const budget = () => createCalculationBudget(limits);
+const budget = () => createCommandBudget(limits);
 const command = {sourceSheetId: "sheet-1", targetSheetId: "sheet-2", sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, targetStart: {row: 5, col: 2}};
 async function fixture() {
   const runtime = new WorkbookRuntime({rows: 4, cols: 4}, () => {});
@@ -52,7 +52,7 @@ it("rejects partial dependencies and work exhaustion without changing the workbo
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 1, input: "=SUM(A1:A2)"}]});
   const state = runtime.read().state;
   expect(prepareRangeMove(state, command, registry, limits, new Date(0), budget())).toMatchObject({status: "rejected", code: "invalidRangeMove"});
-  expect(prepareRangeMove(state, command, registry, limits, new Date(0), createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toMatchObject({status: "rejected", code: "calculationLimit"});
+  expect(prepareRangeMove(state, command, registry, limits, new Date(0), createCommandBudget(resolveCalculationLimits({maxCellReads: 1})))).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(runtime.read().state).toBe(state);
 });
 
