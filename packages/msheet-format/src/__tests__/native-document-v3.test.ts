@@ -1,6 +1,6 @@
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
 import {expect, it} from "vitest";
-import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookDocument} from "@msheet/workbook-runtime";
+import {CALCULATION_SEMANTICS_VERSION, createWorkbookRuntime, loadWorkbookRuntime, type WorkbookDocument} from "@msheet/workbook-runtime";
 import {decodeNativeDocumentV3, encodeNativeDocumentV3} from "../native-document-v3";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 import {createRichEncodingWorkbook, RICH_ENCODING_OPTIONS} from "./helpers/rich-encoding-workbook";
@@ -21,7 +21,7 @@ function codecDocument() {
     sheetOrder: ["s"],
     sheets: {s: {cells: literals.map((content, col) => ({row: 0, col,
       data: {content: {kind: "literal", ...content}, format: {bold: true}, futureField: {text: "retain"}}}))}},
-    results: {evaluation: {time: 10, randomSeed: 20}, formulaEvaluations: {s: []}, cells: {s: [
+    results: {evaluation: {time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []}, cells: {s: [
       // The first literal has no result; the next differs in numeric value.
       {row: 0, col: 1, data: {value: {kind: "number", value: 8}}},
       {row: 0, col: 2, data: {value: {kind: "number", value: 0.5}, futureResult: true}},
@@ -167,7 +167,7 @@ it("preserves an explicit empty-input exception for a nonempty numeric literal",
   const document = {
     sheetOrder: ["s"],
     sheets: {s: {cells: [{row: 0, col: 0, data: {content: {kind: "literal", value: {kind: "number", value: 1.5}, input: ""}}}]}},
-    results: {evaluation: {time: 10, randomSeed: 20}, formulaEvaluations: {s: []},
+    results: {evaluation: {time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []},
       cells: {s: [{row: 0, col: 0, data: {value: {kind: "number", value: 1.5}}}]}},
   } as unknown as WorkbookDocument;
   const wire = encodeNativeDocumentV3(document);
@@ -241,3 +241,16 @@ it.each(["typical", "all-formula"])("fits the %s 50k command-built cell profile 
     expect(bytes.byteLength).toBeLessThanOrEqual(50000 * (profile === "typical" ? 6 : 9.5));
   } finally {runtime.dispose();}
 }, 120000);
+
+it.each(["strict", "recompute"] as const)("rejects a native v3 file without its required stamp through %s with invalid-document", async resultAgreement => {
+  const runtime = createWorkbookRuntime({}, error => {throw error;});
+  try {
+    const envelope = JSON.parse(JSON.stringify({format: "msheet", version: 3, document: encodeNativeDocumentV3(runtime.snapshot().document())}));
+    const evaluation = envelope.document.results.evaluation as {calculationSemantics?: number};
+    delete evaluation.calculationSemantics;
+    const bytes = await gzipNativeTestFile(JSON.stringify(envelope));
+    await expect(new RuntimeMsheetFormatAdapter({resultAgreement}).import(bytes)).rejects.toMatchObject({
+      code: "invalid-document", message: "Invalid document calculation semantics stamp.",
+    });
+  } finally {runtime.dispose();}
+});

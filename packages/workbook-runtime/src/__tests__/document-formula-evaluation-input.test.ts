@@ -34,13 +34,13 @@ it("rejects a workbook calculation semantics stamp in a per-formula evaluation r
   } finally {runtime.dispose();}
 });
 
-it("imports workbook evaluation inputs without publishing the semantics stamp in formula records", async () => {
+it.each([undefined, 2])("imports fresh workbook evaluation inputs with stamp %s without publishing it in formula records", async calculationSemantics => {
   const runtime = createWorkbookRuntime({rows: 4, cols: 4}, error => {throw error;});
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]})).status).toBe("committed");
     const source = runtime.snapshot().document(), {results, ...authored} = source;
     expect(results.evaluation.calculationSemantics).toBe(2);
-    const imported = importWorkbookRuntime({authored, retainedPivots: {}, evaluation: {time: 0, randomSeed: 1, calculationSemantics: 2}}, {}, error => {throw error;});
+    const imported = importWorkbookRuntime({authored, retainedPivots: {}, evaluation: {time: 0, randomSeed: 1, ...(calculationSemantics === undefined ? {} : {calculationSemantics})}}, {}, error => {throw error;});
     expect(imported.status, JSON.stringify(imported)).toBe("loaded");
     if (imported.status !== "loaded") throw new Error(imported.message);
     try {

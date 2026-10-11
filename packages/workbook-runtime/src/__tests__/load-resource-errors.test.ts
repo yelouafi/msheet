@@ -194,9 +194,10 @@ describe("calculation semantics stamp", () => {
     expect(value(loaded.runtime, 0, 1)).toEqual({kind: "number", value: 1275});
   });
 
-  it("no stamp is not a change", async () => {
-    const loaded = recompute(await stamped(undefined), packs);
-    expect(loaded.report).toMatchObject({semanticsChanged: false, savedSemantics: null, changedCells: 0});
+  it.each(["strict", "recompute"] as const)("rejects a missing stamp as invalidDocument in %s mode", async resultAgreement => {
+    const loaded = loadWorkbookRuntime(await stamped(undefined), {...packs, resultAgreement}, () => {});
+    if (loaded.status === "loaded") loaded.runtime.dispose();
+    expect(loaded).toEqual({status: "rejected", code: "invalidDocument", message: "Invalid document calculation semantics stamp."});
   });
 
   it("the current stamp is not a change, and strict loading ignores the stamp", async () => {
@@ -213,8 +214,6 @@ describe("calculation semantics stamp", () => {
     expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(2);
     expect((await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 5, input: "5"}]})).status).toBe("committed");
     expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(2);
-    const unstamped = recompute(await stamped(undefined), packs);
-    expect(json(unstamped.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(2);
   });
 
   it("rejects an invalid stamp", async () => {

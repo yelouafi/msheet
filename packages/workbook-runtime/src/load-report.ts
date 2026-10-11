@@ -33,7 +33,7 @@ export interface WorkbookLoadReport {
   /** At most LOAD_REPORT_SAMPLE_LIMIT addresses, in sheet order then row-major. */
   readonly samples: readonly WorkbookLoadReportSample[];
   readonly semanticsChanged: boolean;
-  readonly savedSemantics: number | null;
+  readonly savedSemantics: number;
 }
 
 export function createLoadReport(counts: WorkbookLoadReport): WorkbookLoadReport {

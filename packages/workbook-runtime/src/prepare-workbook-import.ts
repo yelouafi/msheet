@@ -3,7 +3,7 @@ import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {ownData} from "./internal/owned-data";
 import {CalculationLimitError, createLoadBudget, isolatedComputationBudget, type CalculationLimits} from "./model/calculation-limits";
 import {readDocumentRecord} from "./model/document-record";
-import {decodeDocumentEvaluation} from "./model/document-evaluation";
+import {decodeImportEvaluation} from "./model/document-evaluation";
 import {decodeDocumentAuthored} from "./decode-document-authored";
 import {decodeDocumentPivotCalculations} from "./features/document-pivot-calculations";
 import {decodeDocumentPivotSnapshot} from "./features/document-pivot-snapshot";
@@ -25,7 +25,7 @@ export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionR
   const budget = createLoadBudget(limits);
   try {
     const value = readDocumentRecord(input, ["authored", "retainedPivots", "capturedPivotSources", "rebuildPivots", "reconcileTables", "evaluation"]);
-    const {time, randomSeed} = decodeDocumentEvaluation(value.evaluation);
+    const {time, randomSeed} = decodeImportEvaluation(value.evaluation);
     const evaluation = {time, randomSeed};
     const {document, nextBorderOrder} = decodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry), value.reconcileTables);
     const rebuildInput = value.rebuildPivots === undefined ? [] : value.rebuildPivots;

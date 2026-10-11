@@ -3,7 +3,7 @@ import {ownData} from "@msheet/core/owned-data";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import {cellKey, parseKey} from "@msheet/core/cell-address";
 import type {CellData} from "@msheet/core/types";
-import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, importWorkbookRuntime, type WorkbookDocument, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
+import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, importWorkbookRuntime, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
 import {readXlsx, XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {mapDecodedXlsxWorkbook} from "./xlsx-codec";
 import {mapRuntimeXlsxPivotCaptures} from "./runtime-xlsx-pivot-captures";
@@ -27,7 +27,7 @@ function authoredCell(cell: CellData): AuthoredCell {
 export async function parseRuntimeXlsxWorkbook(
   bytes: ArrayBuffer | Uint8Array,
   options: WorkbookLoadOptions = {},
-  evaluation: WorkbookDocument["results"]["evaluation"] = {time: Date.now(), randomSeed: Math.floor(Math.random() * 4294967296)},
+  evaluation: WorkbookImportDocument["evaluation"] = {time: Date.now(), randomSeed: Math.floor(Math.random() * 4294967296)},
 ) {
   // This function is also a public entry point independent of the adapter.
   // Own its calculation environment before the first asynchronous boundary.

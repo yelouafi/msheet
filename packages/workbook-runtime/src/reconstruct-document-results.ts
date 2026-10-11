@@ -103,7 +103,7 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
   }
   const report = createLoadReport({changedCells, changedFilterRows, changedPivots: countChangedPivots(saved, state, budget, disagreeing),
     droppedClaimCells: calculated.droppedClaimCells, resourceErrors: ledger?.count() ?? 0, samples,
-    semanticsChanged: savedSemantics !== undefined && savedSemantics !== CALCULATION_SEMANTICS_VERSION, savedSemantics: savedSemantics ?? null});
+    semanticsChanged: savedSemantics !== CALCULATION_SEMANTICS_VERSION, savedSemantics});
   const disagreement = describeLoadDisagreement(report);
   if (agreement === "strict" && disagreement) throw new TypeError(disagreement);
   return {status: "prepared" as const, state, report};

@@ -18,11 +18,18 @@ export function decodeFormulaEvaluationInput(input: unknown) {
 
 /** Retained calculation inputs must be valid without consulting the host clock
  * or consuming fresh randomness. Rebuilding indexes must retain this stamp. */
-export function decodeDocumentEvaluation(input: unknown) {
+export function decodeImportEvaluation(input: unknown) {
   const value = readDocumentRecord(input, ["time", "randomSeed", "calculationSemantics"]);
   const evaluation = decodeEvaluationInputs(value);
   const semantics = value.calculationSemantics;
   if (semantics !== undefined && (typeof semantics !== "number" || !Number.isSafeInteger(semantics) || semantics < 0))
     throw new TypeError("Invalid document calculation semantics stamp.");
   return ownData({...evaluation, ...(semantics === undefined ? {} : {calculationSemantics: semantics})});
+}
+
+/** Native documents require the engine stamp; fresh imports need only clock and seed. */
+export function decodeDocumentEvaluation(input: unknown) {
+  const evaluation = decodeImportEvaluation(input);
+  if (evaluation.calculationSemantics === undefined) throw new TypeError("Invalid document calculation semantics stamp.");
+  return ownData({...evaluation, calculationSemantics: evaluation.calculationSemantics});
 }
