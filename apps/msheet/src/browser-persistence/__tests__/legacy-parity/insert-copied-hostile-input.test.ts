@@ -10,8 +10,8 @@ it.each(malformed)("runtime-rejects %s atomically", async label => {await verify
 it.each(hostile)("runtime-totalizes a hostile %s without mutation or publication", async label => {await verify(label);});
 it.each(modern)("rejects malformed captured insertion %s without publication or save", async label => {await verify(label);});
 async function verify(label: typeof malformed[number] | typeof hostile[number] | typeof modern[number]) {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const owner = await openPersistedWorkbookSession({backend, runtime: {rows: 8, cols: 8}, onError, onState: () => {}}), session = owner.session;
   const getter = vi.fn(() => {throw Error("hostile placement field");});
   const property = (value: object, key: string) => Object.defineProperty(value, key, {enumerable: true, get: getter});

@@ -3,8 +3,8 @@ vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 import {getWorkbookCellShiftReadModel} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 it.each(["conditional-format", "data-validation"] as const)("saves distinct table contexts for the original shared %s deletion rule", async ownerKind => {
-  let saved: string | null = null;
-  const report = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})};
+  let saved: Uint8Array | null = null;
+  const report = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})};
   const owner = await openPersistedWorkbookSession({backend, runtime: {rows: 6, cols: 10}, onError: report, onState: () => {}}), s = owner.session, sheetId = "sheet-1";
   try {
     const start = {row: 2, col: 1}, ranges = [{start, end: {row: 2, col: 7}}];

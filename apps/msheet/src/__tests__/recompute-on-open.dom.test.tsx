@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {installIndexedDb} from "../browser-persistence/__tests__/indexeddb-test-storage";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {act, within} from "@testing-library/react";
 import {createRoot} from "react-dom/client";
@@ -7,9 +8,8 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
-import {LIBRARY_STORAGE_KEY} from "../browser-persistence/workbook-library";
 import {mockGridLayout} from "../ui/__tests__/grid-canvas-dom-test-harness";
-import {seedLibrary} from "./workbook-library-test-storage";
+import {seedLibrary, activeStoredWorkbook} from "./workbook-library-test-storage";
 
 import {mountWorkbookWorkspace} from "../mount-workbook-workspace";
 
@@ -17,7 +17,7 @@ let dispose: (() => void) | undefined, element: HTMLDivElement | undefined, sess
 beforeEach(() => {
   localStorage.clear(); mockGridLayout();
   vi.stubGlobal("ResizeObserver", class {observe() {} disconnect() {} unobserve() {}});
-  vi.stubGlobal("Worker", undefined); vi.stubGlobal("indexedDB", undefined);
+  vi.stubGlobal("Worker", undefined); installIndexedDb();
   vi.spyOn(console, "error").mockImplementation(() => {});
   const encoder = new TextEncoder();
   vi.stubGlobal("TextEncoder", class {encode(value?: string) {return new Uint8Array(encoder.encode(value));}});
@@ -37,7 +37,7 @@ const mount = async () => {
   return within(element);
 };
 const packs = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-const stored = () => localStorage.getItem(LIBRARY_STORAGE_KEY)!;
+const stored = activeStoredWorkbook;
 
 it("opens a stale autosave recomputed with no notice and no write; the first edit saves a strictly reloadable copy", async () => {
   const source = createWorkbookSession({rows: 20, cols: 10, ...packs}, () => {});
@@ -45,20 +45,17 @@ it("opens a stale autosave recomputed with no notice and no write; the first edi
   const text = new TextDecoder().decode((await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes); source.dispose();
   const staleText = text.replace('"values":[2]', '"values":[99]');
   expect(staleText).not.toBe(text);
-  await seedLibrary(staleText);
-  const before = stored();
-  const writes = vi.spyOn(Storage.prototype, "setItem");
+  await seedLibrary(new TextEncoder().encode(staleText));
+  const before = await stored();
   const screen = await mount();
   expect(screen.queryByTestId("unopenable-workbook-notice")).toBeNull();
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 2});
   await new Promise(resolve => setTimeout(resolve, 50));
-  expect(stored()).toBe(before);
-  expect(writes.mock.calls.filter(([key]) => key === LIBRARY_STORAGE_KEY)).toHaveLength(0);
-  writes.mockClear();
+  expect(await stored()).toEqual(before);
   await act(async () => {expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "7"}]})).status).toBe("committed");});
-  await vi.waitFor(() => expect(stored()).not.toBe(before));
-  const record = JSON.parse(stored()).workbooks[0] as {document: string};
-  const {document} = await new RuntimeMsheetFormatAdapter(packs).import(new TextEncoder().encode(record.document));
+  await vi.waitFor(async () => expect((await stored()).entry.version).toBe(2));
+  const record = await stored();
+  const {document} = await new RuntimeMsheetFormatAdapter(packs).import(record.document);
   const reloaded = loadWorkbookRuntime(document, packs, error => {throw error;});
   if (reloaded.status !== "loaded") throw new Error(`Strict reload rejected: ${JSON.stringify(reloaded)}`);
   expect(reloaded.report).toMatchObject({changedCells: 0, resourceErrors: 0, semanticsChanged: false});

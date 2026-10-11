@@ -3,8 +3,8 @@ import type {WorkbookSessionCommand} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 
 it.each(["custom", "numeric"] as const)("translates %s validation anchors and removed table references through deletion and native history", async kind => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})};
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})};
   const onError = vi.fn(), owner = await openPersistedWorkbookSession({backend, runtime: {rows: 8, cols: 8}, onError, onState: () => {}});
   const session = owner.session, sheetId = "sheet-1";
   const commit = async (command: WorkbookSessionCommand) => {

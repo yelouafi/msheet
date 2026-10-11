@@ -5,10 +5,10 @@ import {createRichDeleteFixture, expectRichDeleteSuccess} from "../../../../../.
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 it.each(["up", "left"] as const)("publishes and saves the original rich %s deletion once with exact history and clipboard isolation", async shift => {
   const fixture = await createRichDeleteFixture(shift);
-  let saved: string;
-  try {saved = new TextDecoder().decode((await new RuntimeMsheetFormatAdapter({}).export(fixture.before.workbook.document())).bytes);}
+  let saved: Uint8Array;
+  try {saved = (await new RuntimeMsheetFormatAdapter({}).export(fixture.before.workbook.document())).bytes;}
   finally {fixture.s.dispose();}
-  const report = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})};
+  const report = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})};
   const owner = await openPersistedWorkbookSession({backend, runtime: {}, onError: report, onState: () => {}}), s = owner.session;
   try {
     s.select(fixture.sheetId, {activeCell: fixture.sourceRange.start, ranges: [fixture.sourceRange]});

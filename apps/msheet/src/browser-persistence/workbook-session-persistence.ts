@@ -49,7 +49,7 @@ export async function openPersistedWorkbookSession(options: {
       return {session: loaded.session, dispose() {try {loaded.session.dispose();} finally {disposeExecutor();}}};
     } catch (error) {disposeExecutor(); throw error;}
   };
-  let owned = openSession(raw === null ? undefined : (await adapter.import(new TextEncoder().encode(raw))).document);
+  let owned = openSession(raw === null ? undefined : (await adapter.import(raw)).document);
   let session = owned.session;
   let observedRevision = session.snapshot().workbook.revision;
   let pending: ReturnType<WorkbookSession["snapshot"]>["workbook"] | null = null;
@@ -85,7 +85,7 @@ export async function openPersistedWorkbookSession(options: {
           // A newer commit can supersede serialization, but writes already in
           // progress must settle before the next write starts.
           if (pending) continue;
-          await backend.save(new TextDecoder().decode(bytes), snapshot.settings.workbookName ?? undefined);
+          await backend.save(bytes, snapshot.settings.workbookName ?? undefined);
           if (!pending) reportState("saved");
         } catch (error) {
           if (!pending) reportState("error");

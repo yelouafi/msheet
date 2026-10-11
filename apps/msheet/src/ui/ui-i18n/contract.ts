@@ -1,4 +1,5 @@
 export type UiMessageKey =
+  | "startup.storageUnavailable"
   | "recovery.unopenable"
   | "recovery.download"
   | "recovery.dismiss"

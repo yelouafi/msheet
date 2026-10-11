@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {installIndexedDb} from "../../browser-persistence/__tests__/indexeddb-test-storage";
 import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, fireEvent, waitFor, within} from "@testing-library/react";
@@ -9,6 +10,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
+import {IndexedDbWorkbookLibrary} from "../../browser-persistence/workbook-library";
 import {activeStoredWorkbook, seedLibrary} from "../../__tests__/workbook-library-test-storage";
 import {mountWorkbookWorkspace} from "../../mount-workbook-workspace";
 import type {WorkbookWorkspace} from "../WorkbookWorkspace";
@@ -20,12 +22,12 @@ describe("current workspace files and hyperlinks", () => {
   beforeEach(async () => {
     localStorage.clear(); mockGridLayout();
     vi.stubGlobal("ResizeObserver", class {observe() {} disconnect() {} unobserve() {}});
-    vi.stubGlobal("Worker", undefined); vi.stubGlobal("indexedDB", undefined);
+    vi.stubGlobal("Worker", undefined); installIndexedDb();
     const encoder = new TextEncoder();
     vi.stubGlobal("TextEncoder", class {encode(value?: string) {return new Uint8Array(encoder.encode(value));}});
     const runtime = createWorkbookRuntime({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
     const seed = await native.export(runtime.snapshot().document()); runtime.dispose();
-    await seedLibrary(new TextDecoder().decode(seed.bytes));
+    await seedLibrary(seed.bytes);
   });
   afterEach(async () => {await act(async () => {dispose?.();}); dispose = undefined; element?.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
   const mount = async () => {
@@ -68,11 +70,11 @@ describe("current workspace files and hyperlinks", () => {
     expect(snapshot().workbook.settings.workbookName).toBe("Q3 Planning");
     expect(snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
     expect(snapshot().selection).toEqual(before.selection);
-    await waitFor(() => expect(activeStoredWorkbook().entry.name).toBe("Q3 Planning"));
+    await waitFor(async () => expect((await activeStoredWorkbook()).entry.name).toBe("Q3 Planning"));
     const renamed = snapshot().workbook.document();
     await waitFor(async () => {
-      const raw = activeStoredWorkbook().document;
-      expect((await native.import(new TextEncoder().encode(raw))).document).toEqual(renamed);
+      const raw = (await activeStoredWorkbook()).document;
+      expect((await native.import(raw)).document).toEqual(renamed);
       expect(within(container).getByText("Saved locally")).toBeTruthy();
     });
     await act(async () => {dispose!();});
@@ -83,7 +85,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(within(reopened.container).getByText("Saved locally")).toBeTruthy();
     expect(snapshot().workbook.document()).toEqual(renamed);
     expect(snapshot().history.undoDepth).toBe(0);
-    await waitFor(() => expect(activeStoredWorkbook().entry.name).toBe("Q3 Planning"));
+    await waitFor(async () => expect((await activeStoredWorkbook()).entry.name).toBe("Q3 Planning"));
   });
 
   it("restores persisted formulas with the host formula preset and recalculates dependencies", async () => {
@@ -95,7 +97,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(cell(0, 1)?.value).toEqual({kind: "number", value: 3});
     const saved = snapshot().workbook.document(), previous = props.session;
     await waitFor(async () => {
-      expect((await native.import(new TextEncoder().encode(activeStoredWorkbook().document))).document).toEqual(saved);
+      expect((await native.import((await activeStoredWorkbook()).document)).document).toEqual(saved);
       expect(within(container).getByText("Saved locally")).toBeTruthy();
     });
     await act(async () => {dispose!();});
@@ -111,7 +113,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(snapshot().workbook.document()).toEqual(saved);
   });
 
-  it("restores persisted tables from local storage on host reload", async () => {
+  it("restores persisted tables from IndexedDB on host reload", async () => {
     const {container} = await mount();
     await act(async () => {
       await setCellInput(0, 0, "Product"); await setCellInput(0, 1, "Qty");
@@ -124,7 +126,7 @@ describe("current workspace files and hyperlinks", () => {
       columns: [{name: "Product", index: 0}, {name: "Qty", index: 1}]});
     expect(cell(3, 0)?.value).toEqual({kind: "number", value: 3});
     await waitFor(async () => {
-      expect((await native.import(new TextEncoder().encode(activeStoredWorkbook().document))).document).toEqual(saved);
+      expect((await native.import((await activeStoredWorkbook()).document)).document).toEqual(saved);
       expect(within(container).getByText("Saved locally")).toBeTruthy();
     });
     await act(async () => {dispose!();});
@@ -160,7 +162,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(snapshot().selection.activeCell).toEqual({row: 0, col: 0});
     const blank = snapshot().workbook.document();
     await waitFor(async () => {
-      expect((await native.import(new TextEncoder().encode(activeStoredWorkbook().document))).document).toEqual(blank);
+      expect((await native.import((await activeStoredWorkbook()).document)).document).toEqual(blank);
     });
     await act(async () => {await props.library!.open(oldId);});
     expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
@@ -275,6 +277,32 @@ describe("current workspace files and hyperlinks", () => {
     }
   });
 
+  it("downloads an inactive library record as a byte-exact native Blob through mounted controls", async () => {
+    const {container} = await mount(), activeId = props.workbookId, activeSession = props.session;
+    const repository = new IndexedDbWorkbookLibrary(indexedDB);
+    const inactive = await repository.create(new Uint8Array([0x1f, 0x8b, 0xff, 0x00]), "Opaque");
+    const blobs: Blob[] = [], downloads: {fileName: string; href: string}[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation(blob => {blobs.push(blob as Blob); return "blob:opaque-native";});
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function(this: HTMLAnchorElement) {
+      downloads.push({fileName: this.download, href: this.href});
+    });
+    fireEvent.click(within(container).getByRole("menuitem", {name: "File"}));
+    fireEvent.click(within(container).getByRole("menuitem", {name: "Workbooks"}));
+    await waitFor(() => expect(within(container).getAllByTestId("library-entry")).toHaveLength(2));
+    const row = within(container).getAllByTestId("library-entry").find(row => row.getAttribute("data-workbook-id") === inactive.entry.id)!;
+    expect(within(row).getByRole("button", {name: "Open"}).hasAttribute("disabled")).toBe(false);
+    fireEvent.click(within(row).getByRole("button", {name: "Download"}));
+    await waitFor(() => expect(downloads).toEqual([{fileName: "Opaque.msheet", href: "blob:opaque-native"}]));
+    expect(blobs).toHaveLength(1);
+    expect(Array.from(new Uint8Array(await blobs[0].arrayBuffer()))).toEqual([0x1f, 0x8b, 0xff, 0x00]);
+    expect(props.workbookId).toBe(activeId);
+    expect(props.session).toBe(activeSession);
+    expect(await repository.active()).toBe(activeId);
+    expect(await repository.list()).toHaveLength(2);
+    expect((await repository.get(inactive.entry.id)).document).toEqual(new Uint8Array([0x1f, 0x8b, 0xff, 0x00]));
+  });
+
   it("downloads, creates, and reopens native workbooks without persisting display language", async () => {
     const objectUrls = new Map<string, Blob>();
     const originalCreateObjectUrl = URL.createObjectURL;
@@ -312,14 +340,14 @@ describe("current workspace files and hyperlinks", () => {
       await waitFor(() => expect(clickedDownloads).toEqual([
         { download: "Untitled spreadsheet.msheet", href: "blob:native-0" },
       ]));
-      const exportedText = await objectUrls.get("blob:native-0")!.text();
-      const exported = await native.import(new TextEncoder().encode(exportedText));
+      const exportedBlob = objectUrls.get("blob:native-0")!;
+      const exported = await native.import(new Uint8Array(await exportedBlob.arrayBuffer()));
       const exportedSheetId = exported.document.sheetOrder[0]!;
       expect(exported.document.sheets[exportedSheetId]!.cells.find(cell => cell.row === 0 && cell.col === 0)?.data.content).toMatchObject({kind: "literal", input: "Native value"});
 
       await user.click(within(container).getByRole("menuitem", { name: "File" }));
       await user.click(within(container).getByRole("menuitem", { name: /^New workbook/ }));
-      expect(cell(0, 0)).toBeUndefined();
+      await waitFor(() => expect(cell(0, 0)).toBeUndefined());
       expect(within(container).getByTestId("workbook-name").textContent).toBe("Untitled spreadsheet");
 
       act(() => setDisplayLanguage("fr"));
@@ -327,7 +355,7 @@ describe("current workspace files and hyperlinks", () => {
       await waitFor(() => expect(clickedDownloads[1]?.download).toBe("Feuille de calcul sans titre.msheet"));
       fireEvent.change(within(container).getByTestId("workbook-open-file"), {
         target: {
-          files: [new File([exportedText], "Quarterly plan.msheet", {
+          files: [new File([exportedBlob], "Quarterly plan.msheet", {
             type: "application/vnd.msheet+json",
           })],
         },
@@ -338,13 +366,13 @@ describe("current workspace files and hyperlinks", () => {
         expect(props.displayLanguage).toBe("fr");
         expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
       });
-      expect(activeStoredWorkbook().entry.fileName).toBe("Quarterly plan.msheet");
+      expect((await activeStoredWorkbook()).entry.fileName).toBe("Quarterly plan.msheet");
       await waitFor(async () => {
-        const saved = await native.import(new TextEncoder().encode(activeStoredWorkbook().document));
+        const saved = await native.import((await activeStoredWorkbook()).document);
         expect(saved.document.sheets[saved.document.sheetOrder[0]!]!.cells.find(cell => cell.row === 0 && cell.col === 0)?.data.content)
           .toMatchObject({kind: "literal", input: "Native value"});
       });
-      const recovery = (await native.import(new TextEncoder().encode(activeStoredWorkbook().document))).document;
+      const recovery = (await native.import((await activeStoredWorkbook()).document)).document;
       expect(recovery.sheets[recovery.sheetOrder[0]!]!.cells.find(cell => cell.row === 0 && cell.col === 0)?.data.content).toMatchObject({kind: "literal", input: "Native value"});
       expect(JSON.stringify(recovery)).not.toContain("displayLanguage");
     } finally {
@@ -378,7 +406,7 @@ describe("current workspace files and hyperlinks", () => {
     });
     expect(props.session).toBe(identity);
     expect(cell(0, 0)?.input).toBe("Keep me");
-    expect(activeStoredWorkbook().entry.fileName).toBeNull();
+    expect((await activeStoredWorkbook()).entry.fileName).toBeNull();
   });
 
   it("downloads and safely reopens the XLSX workbook-semantics baseline", async () => {
@@ -461,6 +489,7 @@ describe("current workspace files and hyperlinks", () => {
 
       await user.click(within(container).getByRole("menuitem", { name: "File" }));
       await user.click(within(container).getByRole("menuitem", { name: /^New workbook/ }));
+      await waitFor(() => expect(cell(0, 0)).toBeUndefined());
       fireEvent.change(within(container).getByTestId("workbook-open-file"), {
         target: {
           files: [new File([exportedBlob], "Quarterly plan.xlsx", {
@@ -482,7 +511,7 @@ describe("current workspace files and hyperlinks", () => {
         expect(current.workbook.sheet(current.activeSheetId).tabColor).toBe("#7c3aed");
         expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
       });
-      expect(activeStoredWorkbook().entry.fileName).toBe("Quarterly plan.xlsx");
+      expect((await activeStoredWorkbook()).entry.fileName).toBe("Quarterly plan.xlsx");
     } finally {
       Object.defineProperty(URL, "createObjectURL", {
         configurable: true,

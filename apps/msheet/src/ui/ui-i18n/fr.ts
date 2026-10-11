@@ -1,6 +1,7 @@
 import type { UiMessageKey } from "./contract";
 
 export const FR_UI_MESSAGES = {
+    "startup.storageUnavailable": "Stockage du navigateur indisponible. Cette application nécessite IndexedDB.",
     "recovery.unopenable": "Le classeur enregistré n’a pas pu être ouvert ; un nouveau classeur a été créé. La copie enregistrée est conservée dans ce navigateur.",
     "recovery.download": "Télécharger la copie enregistrée",
     "recovery.dismiss": "Ignorer",

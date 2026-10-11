@@ -7,7 +7,7 @@ it("captures host formula definitions before storage load and retains them acros
   const definition = {id: "custom", canonicalName: "CUSTOM", category: "test", impl: () => ({kind: "number" as const, value: 7})};
   const runtime = {formulaFunctionPacks: [{functions: [definition]}], rows: 12, cols: 8};
   let release!: (value: null) => void;
-  const saved: string[] = [], onError = vi.fn();
+  const saved: Uint8Array[] = [], onError = vi.fn();
   const opening = openPersistedWorkbookSession({runtime,
     backend: {load: () => new Promise<null>(resolve => {release = resolve;}), save: async raw => {saved.push(raw);}},
     onError, onState: () => {}});
@@ -22,7 +22,7 @@ it("captures host formula definitions before storage load and retains them acros
     const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: [{functions: [
       {...definition, impl: () => ({kind: "number", value: 7})},
     ]}]});
-    const imported = await adapter.import(new TextEncoder().encode(saved.at(-1)!));
+    const imported = await adapter.import(saved.at(-1)!);
     expect(imported.document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 7}}}]);
   };
   try {

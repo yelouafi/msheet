@@ -3,8 +3,8 @@ import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 import type {WorkbookSessionCommand} from "@msheet/session/runtime";
 
 it("keeps deleted implicit references invalid after native reopen and a new table in the former gap", async () => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const owner = await openPersistedWorkbookSession({backend, runtime: {}, onError, onState: () => {}}), sheetId = owner.session.snapshot().activeSheetId;
   const commit = async (command: WorkbookSessionCommand) => {
     const result = await owner.session.execute(command); expect(result.status, JSON.stringify(result)).toBe("committed");

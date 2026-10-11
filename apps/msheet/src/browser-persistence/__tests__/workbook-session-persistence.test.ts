@@ -4,7 +4,7 @@ import type {BrowserPersistenceBackend} from "../backend";
 import type {PivotComputationOutput} from "@msheet/pivot";
 
 it("coalesces delayed host exports, retries failures and finishes captured saves after disposal", async () => {
-  const backend = {load: async () => null, save: vi.fn(async (_raw: string) => {})};
+  const backend = {load: async () => null, save: vi.fn(async (_raw: Uint8Array) => {})};
   const jobs: {resolve(bytes: Uint8Array): void; reject(error: unknown): void}[] = [];
   const exportDocument = vi.fn(() => new Promise<Uint8Array>((resolve, reject) => jobs.push({resolve, reject})));
   const onError = vi.fn(), states: WorkbookPersistenceState[] = [];
@@ -19,12 +19,12 @@ it("coalesces delayed host exports, retries failures and finishes captured saves
   expect(states.at(-1)).toBe("error"); expect(onError).toHaveBeenCalledOnce();
   owner.retry(); expect(jobs).toHaveLength(3);
   owner.dispose(); jobs[2].resolve(new TextEncoder().encode("latest"));
-  await owner.flush(); expect(backend.save).toHaveBeenCalledExactlyOnceWith("latest", undefined);
+  await owner.flush(); expect(backend.save).toHaveBeenCalledExactlyOnceWith(new TextEncoder().encode("latest"), undefined);
   expect(exportDocument.mock.calls).toHaveLength(3);
 });
 
 function fixture(save?: BrowserPersistenceBackend["save"]) {
-  let raw: string | null = null;
+  let raw: Uint8Array | null = null;
   const backend = {load: vi.fn(async () => raw), save: vi.fn(save ?? (async value => {raw = value;}))};
   const onError = vi.fn(), states: WorkbookPersistenceState[] = [];
   const open = () => openPersistedWorkbookSession({backend, runtime: {}, onError, onState: state => states.push(state)});
@@ -84,7 +84,7 @@ it("reloads native committed content and ignores selection and edit drafts", asy
 });
 it("serializes overlapping writes and saves the latest revision last", async () => {
   let release!: () => void;
-  const saved: string[] = [];
+  const saved: Uint8Array[] = [];
   const f = fixture(async raw => {saved.push(raw); if (saved.length === 1) await new Promise<void>(resolve => {release = resolve;});});
   const persistence = await f.open();
   await persistence.session.pasteText("1");
@@ -108,7 +108,7 @@ it("reports save failure without rejecting edits and recovers on the next commit
 it("fails startup on unreadable or invalid records without writing anything", async () => {
   const f = fixture(); f.backend.load.mockRejectedValueOnce(new Error("read failed"));
   await expect(f.open()).rejects.toThrow("read failed");
-  f.backend.load.mockResolvedValueOnce("{broken");
+  f.backend.load.mockResolvedValueOnce(new TextEncoder().encode("{broken"));
   await expect(f.open()).rejects.toThrow();
   expect(f.backend.save).not.toHaveBeenCalled();
 });
@@ -149,7 +149,7 @@ it("keeps draining saves when host notification callbacks throw", async () => {
 
 it("atomically replaces the session and saves the new document after old in-flight writes", async () => {
   let release!: () => void;
-  const saved: string[] = [];
+  const saved: Uint8Array[] = [];
   const f = fixture(async raw => {saved.push(raw); if (saved.length === 1) await new Promise<void>(resolve => {release = resolve;});});
   const persistence = await f.open(); await persistence.session.pasteText("old");
   await vi.waitFor(() => expect(saved).toHaveLength(1));
@@ -188,7 +188,7 @@ it("keeps an opened workbook live when its initial save fails and retries that v
 });
 it("saves only the latest replacement behind an old storage write", async () => {
   let release!: () => void;
-  const writes: string[] = [];
+  const writes: Uint8Array[] = [];
   const f = fixture(async raw => {writes.push(raw); if (writes.length === 1) await new Promise<void>(resolve => {release = resolve;});});
   const persistence = await f.open(); await persistence.session.pasteText("old"); await vi.waitFor(() => expect(writes).toHaveLength(1));
   const source = await fixture().open(); await source.session.pasteText("first");
@@ -230,9 +230,9 @@ it("keeps saving visible while a submitted command outlives the previous revisio
 
 
 it("creates a blank workbook with fresh history behind an old in-flight save", async () => {
-  let release!: () => void, saved: string | null = null;
-  const writes: string[] = [];
-  const backend = {load: async () => saved, save: async (raw: string) => {
+  let release!: () => void, saved: Uint8Array | null = null;
+  const writes: Uint8Array[] = [];
+  const backend = {load: async () => saved, save: async (raw: Uint8Array) => {
     writes.push(raw); if (writes.length === 1) await new Promise<void>(resolve => {release = resolve;}); saved = raw;
   }};
   const options = {backend, runtime: {rows: 20, cols: 10}, onError: vi.fn(), onState: vi.fn()};

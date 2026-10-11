@@ -8,7 +8,7 @@ import type {Root} from "react-dom/client";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {WorkbookWorkspace} from "./ui/WorkbookWorkspace";
-import {IndexedDbWorkbookLibrary, LocalStorageWorkbookLibrary} from "./browser-persistence/workbook-library";
+import {IndexedDbWorkbookLibrary} from "./browser-persistence/workbook-library";
 import {openWorkbookLibraryHost} from "./browser-persistence/workbook-library-host";
 import {createPivotComputationWorkerExecutor} from "./workers/pivot-computation-worker-executor";
 import {createNativeWorkbookExporter} from "./workers/native-export-worker";
@@ -17,9 +17,15 @@ import {createWorkbookPreparationScheduler} from "./browser-persistence/preparat
 /** Own the browser library and replace complete runtime sessions when opening a workbook. */
 export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   const report = (error: unknown) => console.error(error);
-  const repository = typeof indexedDB !== "undefined"
-    ? new IndexedDbWorkbookLibrary(indexedDB) : new LocalStorageWorkbookLibrary(localStorage);
   let displayLanguage = loadPersistedDisplayLanguage();
+  const storageUnavailable = () => {
+    root.render(<StrictMode><div className="flex h-screen items-center justify-center bg-white text-sm text-red-600" role="alert">
+      {getUiStrings(displayLanguage).t("startup.storageUnavailable")}
+    </div></StrictMode>);
+    return () => root.unmount();
+  };
+  if (typeof indexedDB === "undefined") return storageUnavailable();
+  const repository = new IndexedDbWorkbookLibrary(indexedDB);
   let disposed = false, generation = 0;
   let fileNotice: WorkbookFileNotice | undefined;
   const exporter = typeof Worker === "undefined" ? undefined : createNativeWorkbookExporter();
@@ -30,7 +36,8 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
     createPreparationScheduler: createWorkbookPreparationScheduler,
     scheduleDocumentPreparation: createWorkbookPreparationScheduler(),
     runtime: {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError: report,
-  }).catch(error => {exporter?.dispose(); throw error;});
+  }).catch(error => {exporter?.dispose(); report(error); return null;});
+  if (!host) return storageUnavailable();
   if (import.meta.env.DEV) performance.mark("msheet:persistence-open-end");
   let session = host.session;
   let controller = new WorkbookInteractionController(session, report);
@@ -38,6 +45,17 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   const name = () => session.snapshot().workbook.settings.workbookName
     ?? host.entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
   const download = async (format: WorkbookFileFormat, id = host.entry.id) => {
+    if (format === "msheet") {
+      const bytes = await host.bytes(id);
+      const entry = id === host.entry.id ? host.entry : (await host.list()).find(entry => entry.id === id);
+      const fileName = (id === host.entry.id ? session.snapshot().workbook.settings.workbookName : entry?.name)
+        ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
+      const adapter = await formats(format);
+      downloadBytes(bytes, `${fileName}.msheet`, adapter.format.mimeType);
+      if (disposed || host.entry.id !== id) return;
+      fileNotice = {fileName: `${fileName}.msheet`, operation: "save", diagnostics: []}; render();
+      return;
+    }
     const document = await host.document(id);
     const entry = id === host.entry.id ? host.entry : (await host.list()).find(entry => entry.id === id);
     const fileName = document.settings.workbookName ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "")
@@ -66,10 +84,10 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy ? "saving" : host.state}
         onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
-        unopenableNotice={host.unopenable ? {onDismiss: () => host.dismissUnopenable(), onDownload: () => {
+        unopenableNotice={host.unopenable ? {onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
           const bytes = host.unopenableBytes(), stored = host.unopenable;
           if (bytes && stored) downloadBytes(bytes, `${stored.entry.fileName ?? "workbook"}.msheet`, "application/octet-stream");
-        }} : undefined} onError={report} />
+        } : undefined} : undefined} onError={report} />
     </div></StrictMode>);
   };
   // Save publications can arrive during React events or preparation tasks.

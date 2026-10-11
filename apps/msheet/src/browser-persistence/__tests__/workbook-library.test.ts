@@ -1,16 +1,14 @@
+import {IDBFactory} from "fake-indexeddb";
+import {storedDocument} from "./indexeddb-test-storage";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
-import {LocalStorageWorkbookLibrary, LIBRARY_STORAGE_KEY, WorkbookLibraryConflict} from "../workbook-library";
+import {IndexedDbWorkbookLibrary, WorkbookLibraryConflict} from "../workbook-library";
 import {openWorkbookLibraryHost, WorkbookLibrarySaveError, type WorkbookLibraryHost} from "../workbook-library-host";
 
 const hosts: WorkbookLibraryHost[] = [];
 afterEach(async () => {for (const host of hosts.splice(0)) {host.dispose(); await host.flush();} vi.restoreAllMocks();});
-function storage() {
-  const values = new Map<string, string>();
-  return {getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => {values.set(key, value);}, removeItem: (key: string) => {values.delete(key);}} as Storage;
-}
-async function fixture(repository = new LocalStorageWorkbookLibrary(storage()), extra = {}) {
+async function fixture(repository = new IndexedDbWorkbookLibrary(new IDBFactory()), extra = {}) {
   const errors = vi.fn();
   const host = await openWorkbookLibraryHost(repository, {runtime: {rows: 20, cols: 10}, onError: errors, ...extra});
   hosts.push(host); return {repository, host, errors};
@@ -18,7 +16,7 @@ async function fixture(repository = new LocalStorageWorkbookLibrary(storage()), 
 const paste = async (host: WorkbookLibraryHost, text: string) => {expect((await host.session.pasteText(text)).status).toBe("committed");};
 const literalInput = (document: RuntimeWorkbookDocument) => {const content = document.sheets["sheet-1"].cells[0].data.content; expect(content.kind).toBe("literal"); return content.kind === "literal" ? content.input : undefined;};
 const adapter = new RuntimeMsheetFormatAdapter({});
-const saved = async (repository: LocalStorageWorkbookLibrary, id: string) => (await adapter.import(new TextEncoder().encode((await repository.get(id)).document))).document;
+const saved = async (repository: IndexedDbWorkbookLibrary, id: string) => (await adapter.import((await repository.get(id)).document)).document;
 
 it("keeps blank and edited workbooks independently, switches sessions and restores the last active workbook", async () => {
   const {host, repository} = await fixture(), first = host.entry.id, previous = host.session;
@@ -62,21 +60,25 @@ it("imports files as new entries and preserves the previous workbook; invalid im
 
 it("blocks switching on save failure, retains committed edits and permits retry", async () => {
   const {host, repository, errors} = await fixture(), id = host.entry.id, session = host.session;
+  const before = await repository.get(id);
   const save = vi.spyOn(repository, "save").mockRejectedValueOnce(Error("Quota exceeded"));
   await paste(host, "Committed edit"); await host.flush();
   expect(host.state).toBe("error"); expect(errors).toHaveBeenCalled();
   await expect(host.create()).rejects.toBeInstanceOf(WorkbookLibrarySaveError);
   expect(host.entry.id).toBe(id); expect(host.session).toBe(session); expect(await host.list()).toHaveLength(1);
   expect(literalInput((await host.document(id)))).toBe("Committed edit");
+  expect(await repository.get(id)).toEqual(before);
+  expect(literalInput((await adapter.import(await host.bytes(id))).document)).toBe("Committed edit");
   host.retry(); await host.flush(); expect(host.state).toBe("saved"); expect(save).toHaveBeenCalledTimes(2);
+  expect(literalInput(await saved(repository, id))).toBe("Committed edit");
   await host.create(); expect(await host.list()).toHaveLength(2);
 });
 
 it("cancels delayed imports on New and rejects imports when the current workbook changes", async () => {
   const {host, repository} = await fixture();
-  const bytes = new TextEncoder().encode((await repository.get(host.entry.id)).document);
+  const bytes = (await repository.get(host.entry.id)).document;
   let release!: () => void;
-  const file = {name: "Delayed.msheet", size: bytes.length, arrayBuffer: () => new Promise<ArrayBuffer>(resolve => {release = () => resolve(bytes.buffer);})} as File;
+  const file = {name: "Delayed.msheet", size: bytes.length, arrayBuffer: () => new Promise<ArrayBuffer>(resolve => {release = () => resolve(new Uint8Array(bytes).buffer);})} as File;
   const pending = host.import(file); expect(host.busy).toBe(false);
   await host.create(); const id = host.entry.id; await paste(host, "New workbook edit");
   release(); expect(await pending).toBeNull(); expect(host.entry.id).toBe(id); expect(await host.list()).toHaveLength(2);
@@ -141,8 +143,11 @@ it("rewrites workbook-qualified formulas when duplicating and does not add inval
   expect(source.sheets["sheet-1"].cells[0].data.content).toEqual({kind: "formula", formula: "=Budget!Rate"});
 });
 
-it("does not overwrite corrupt persisted library data", async () => {
-  const data = storage(); data.setItem(LIBRARY_STORAGE_KEY, "{broken");
-  await expect(fixture(new LocalStorageWorkbookLibrary(data))).rejects.toThrow();
-  expect(data.getItem(LIBRARY_STORAGE_KEY)).toBe("{broken");
+it("rejects corrupt IndexedDB documents without overwriting them", async () => {
+  const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
+  const record = await repository.create(new Uint8Array([1]));
+  await storedDocument(factory, record.entry.id, {unexpected: true});
+  await expect(repository.get(record.entry.id)).rejects.toThrow("The saved workbook is missing or invalid.");
+  expect(await storedDocument(factory, record.entry.id)).toEqual({unexpected: true});
+  expect(await repository.list()).toHaveLength(1);
 });

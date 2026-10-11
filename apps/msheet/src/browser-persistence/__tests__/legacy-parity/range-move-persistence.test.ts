@@ -8,10 +8,10 @@ const move: WorkbookSessionCommand = {kind: "range.move", sourceSheetId: sheetId
   sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, targetStart: {row: 2, col: 2}};
 const write = (row: number, col: number, input: string): WorkbookSessionCommand => ({kind: "cells.write", sheetId, writes: [{row, col, input}]});
 async function fixture(stage: "storage" | "serialization") {
-  let saved: string | null = null, fail = false;
+  let saved: Uint8Array | null = null, fail = false;
   const error = Error("disk unavailable"), onError = vi.fn(), states: WorkbookPersistenceState[] = [];
   const runtime = {rows: 6, cols: 6, formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {
     if (fail && stage === "storage") throw error;
     saved = raw;
   })};

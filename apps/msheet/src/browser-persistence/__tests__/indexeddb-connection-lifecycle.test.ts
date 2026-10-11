@@ -32,37 +32,37 @@ it("shares an open attempt, rejects its callers and permits a later retry", asyn
   f.requests[0].error = failure; f.requests[0].onerror();
   expect(await results).toEqual([{status: "rejected", reason: failure}, {status: "rejected", reason: failure}]);
   const retry = f.backend.load(); expect(f.open).toHaveBeenCalledTimes(2);
-  const db = database(); await opened(f, 1, db); completeRead(db, 0, "retained record");
-  expect(await retry).toBe("retained record");
+  const db = database(); await opened(f, 1, db); completeRead(db, 0, new TextEncoder().encode("retained record"));
+  expect(await retry).toEqual(new TextEncoder().encode("retained record"));
 });
 
 it("reopens after version changes and ignores close events from the old connection", async () => {
   const f = fixture(), initial = f.backend.load(), old = database();
   await opened(f, 0, old); completeRead(old, 0, undefined); expect(await initial).toBeNull();
   old.db.onversionchange(); expect(old.close).toHaveBeenCalledOnce();
-  const save = f.backend.save("latest"), current = database();
+  const save = f.backend.save(new TextEncoder().encode("latest")), current = database();
   expect(f.open).toHaveBeenCalledTimes(2); await opened(f, 1, current);
-  expect(current.transactions[0].put).toHaveBeenCalledWith("latest", "current");
+  expect(current.transactions[0].put).toHaveBeenCalledWith(new TextEncoder().encode("latest"), "current");
   current.transactions[0].oncomplete(); await save;
   old.db.onclose();
   const read = f.backend.load(); await Promise.resolve(); await Promise.resolve();
-  expect(f.open).toHaveBeenCalledTimes(2); completeRead(current, 1, "latest");
-  expect(await read).toBe("latest");
+  expect(f.open).toHaveBeenCalledTimes(2); completeRead(current, 1, new TextEncoder().encode("latest"));
+  expect(await read).toEqual(new TextEncoder().encode("latest"));
 });
 
 it("reopens unexpectedly closed connections without treating aborted writes as saved", async () => {
-  const f = fixture(), save = f.backend.save("first"), old = database();
+  const f = fixture(), save = f.backend.save(new TextEncoder().encode("first")), old = database();
   await opened(f, 0, old);
   const result = Promise.allSettled([save]);
   const failure = Error("transaction aborted");
   old.transactions[0].error = failure; old.transactions[0].onabort(); old.db.onclose();
   expect(await result).toEqual([{status: "rejected", reason: failure}]);
-  const retry = f.backend.save("latest"), current = database();
+  const retry = f.backend.save(new TextEncoder().encode("latest")), current = database();
   expect(f.open).toHaveBeenCalledTimes(2); await opened(f, 1, current);
   let settled = false; void retry.then(() => {settled = true;});
   await Promise.resolve(); expect(settled).toBe(false);
   current.transactions[0].oncomplete(); await retry;
-  expect(current.transactions[0].put).toHaveBeenCalledWith("latest", "current");
+  expect(current.transactions[0].put).toHaveBeenCalledWith(new TextEncoder().encode("latest"), "current");
 });
 
 it("allows retry when opening the database throws synchronously", async () => {
@@ -71,5 +71,5 @@ it("allows retry when opening the database throws synchronously", async () => {
   await expect(f.backend.load()).rejects.toBe(failure);
   const retry = f.backend.load(), current = database();
   expect(f.open).toHaveBeenCalledTimes(2); await opened(f, 0, current);
-  completeRead(current, 0, "saved"); expect(await retry).toBe("saved");
+  completeRead(current, 0, new TextEncoder().encode("saved")); expect(await retry).toEqual(new TextEncoder().encode("saved"));
 });

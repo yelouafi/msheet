@@ -1,10 +1,16 @@
-import {LIBRARY_STORAGE_KEY, LocalStorageWorkbookLibrary, type StoredWorkbook} from "../browser-persistence/workbook-library";
+import {IndexedDbWorkbookLibrary} from "../browser-persistence/workbook-library";
 
-export function activeStoredWorkbook(): StoredWorkbook {
-  const library = JSON.parse(localStorage.getItem(LIBRARY_STORAGE_KEY)!);
-  return library.workbooks.find((record: StoredWorkbook) => record.entry.id === library.activeId);
+export async function librarySnapshot() {
+  const repository = new IndexedDbWorkbookLibrary(indexedDB);
+  const workbooks = await Promise.all((await repository.list()).map(entry => repository.get(entry.id)));
+  return {activeId: await repository.active(), workbooks};
 }
-export async function seedLibrary(document: string) {
-  const repository = new LocalStorageWorkbookLibrary(localStorage), record = await repository.create(document);
+export async function activeStoredWorkbook() {
+  const repository = new IndexedDbWorkbookLibrary(indexedDB);
+  return repository.get((await repository.active())!);
+}
+export async function seedLibrary(document: Uint8Array) {
+  const repository = new IndexedDbWorkbookLibrary(indexedDB), record = await repository.create(document);
   await repository.setActive(record.entry.id);
+  return record;
 }

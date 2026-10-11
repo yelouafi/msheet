@@ -1,7 +1,7 @@
 import {createWorkbookSession, loadWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "./workbook-session-persistence";
-import {createLibraryPersistenceBackend, type StoredWorkbook, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
+import {createLibraryPersistenceBackend, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
 import {readWorkbookFile, WorkbookFileOpenError} from "../workbook-file-open";
 
 export class WorkbookLibrarySaveError extends Error {
@@ -18,7 +18,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   let current: OpenWorkbook, busy = false, disposed = false;
   let importRequest = 0;
   const publish = () => {if (!disposed) listeners.forEach(listener => listener());};
-  const serialize = async (document: RuntimeWorkbookDocument) => new TextDecoder().decode((await adapter.export(document)).bytes);
+  const serialize = async (document: RuntimeWorkbookDocument) => (await adapter.export(document)).bytes;
   const blank = async () => {
     const session = createWorkbookSession(options.runtime, options.onError);
     try {return repository.create(await serialize(session.snapshot().workbook.document()));} finally {session.dispose();}
@@ -33,14 +33,17 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   };
   const entries = await repository.list(), activeId = await repository.active();
   const initial = entries.find(entry => entry.id === activeId) ?? entries[0];
-  const storedInitial = initial ? await repository.get(initial.id) : undefined;
+  let storedInitial: StoredWorkbook | undefined;
   // An unopenable stored copy stays untouched as its own library entry: the
   // new workbook has a different ID, so autosave can never overwrite it.
-  let unopenable: StoredWorkbook | null = null;
-  try {current = await prepare(storedInitial ?? await blank());}
+  let unopenable: {entry: WorkbookLibraryEntry; document?: Uint8Array} | null = null;
+  try {
+    storedInitial = initial ? await repository.get(initial.id) : undefined;
+    current = await prepare(storedInitial ?? await blank());
+  }
   catch (error) {
-    if (!storedInitial) throw error;
-    options.onError(error); unopenable = storedInitial;
+    if (!initial) throw error;
+    options.onError(error); unopenable = storedInitial ?? {entry: initial};
     current = await prepare(await blank());
   }
   try {if (activeId !== current.entry.id) await repository.setActive(current.entry.id);} catch (error) {current.persistence.dispose(); throw error;}
@@ -60,8 +63,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     }
     finally {busy = false; publish();}
   };
-  const adopt = async (record: StoredWorkbook) => {
-    const next = await prepare(record);
+  const adoptPrepared = async (next: OpenWorkbook) => {
     try {
       if (disposed) throw new Error("The workbook library is closed.");
       await repository.setActive(next.entry.id);
@@ -69,6 +71,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     } catch (error) {next.persistence.dispose(); throw error;}
     const previous = current; current = next; importRequest++; previous.persistence.dispose(); publish();
   };
+  const adopt = async (record: StoredWorkbook) => adoptPrepared(await prepare(record));
   const renameSession = async (opened: OpenWorkbook, name: string) => {
     const result = await opened.persistence.session.execute({kind: "workbook.setSettings", settings: {workbookName: name}});
     if (result.status === "rejected") throw new Error(result.message);
@@ -114,7 +117,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       return operate(async () => {
         // Stage the renamed document before adding the new library entry.
         const source = await repository.get(id);
-        const document = (await adapter.import(new TextEncoder().encode(source.document))).document;
+        const document = (await adapter.import(source.document)).document;
         const loaded = loadWorkbookSession(document, {...options.runtime, resultAgreement: "recompute"}, options.onError);
         if (loaded.status !== "loaded") throw new Error(loaded.message);
         let clone: StoredWorkbook;
@@ -129,23 +132,37 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     },
     async remove(id: string) {
       return operate(async () => {
-        const record = await repository.get(id);
+        const entries = await repository.list(), entry = entries.find(entry => entry.id === id);
+        if (!entry) throw new WorkbookLibraryConflict();
         if (id === current.entry.id) {
-          const next = (await repository.list()).find(entry => entry.id !== id);
-          await adopt(next ? await repository.get(next.id) : await blank());
+          const candidate = entries.find(entry => entry.id !== id);
+          let next: OpenWorkbook;
+          if (candidate) {
+            try {next = await prepare(await repository.get(candidate.id));}
+            catch (error) {options.onError(error); next = await prepare(await blank());}
+          } else next = await prepare(await blank());
+          await adoptPrepared(next);
         }
-        await repository.remove(id, record.entry.version);
+        await repository.remove(id, entry.version);
         try {localStorage.removeItem(`msheet-split-pane-preferences:${id}`);} catch { /* Preferences are best effort. */ }
       });
     },
     async document(id: string) {
       if (id === current.entry.id) return current.persistence.session.snapshot().workbook.document();
-      return (await adapter.import(new TextEncoder().encode((await repository.get(id)).document))).document;
+      return (await adapter.import((await repository.get(id)).document)).document;
+    },
+    async bytes(id: string) {
+      if (id === current.entry.id) {
+        await current.persistence.flush();
+        // Save a Copy still rescues committed edits when autosave failed.
+        if (current.persistence.state === "error") return serialize(current.persistence.session.snapshot().workbook.document());
+      }
+      return (await repository.get(id)).document;
     },
     /** Set when startup could not open the stored workbook; its copy is still in the library. */
     get unopenable() {return unopenable ? {entry: unopenable.entry} : null;},
-    /** The stored copy exactly as saved (UTF-8 of the stored text), even when it cannot be opened. */
-    unopenableBytes() {return unopenable ? new TextEncoder().encode(unopenable.document) : null;},
+    /** The stored bytes, when storage could read them, even if the format cannot open them. */
+    unopenableBytes() {return unopenable?.document ?? null;},
     dismissUnopenable() {if (unopenable) {unopenable = null; publish();}},
     retry() {current.persistence.retry();},
     async saveAsNew() {

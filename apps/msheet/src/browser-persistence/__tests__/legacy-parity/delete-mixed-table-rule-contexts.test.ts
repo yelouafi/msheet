@@ -3,8 +3,8 @@ import type {WorkbookSessionCommand} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 
 it.each((["conditional-format", "data-validation"] as const).flatMap(kind => (["stacked", "spanning"] as const).map(layout => ({kind, layout}))))("preserves independent $kind table contexts through native $layout deletion", async ({kind, layout}) => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const owner = await openPersistedWorkbookSession({backend, runtime: layout === "stacked" ? {rows: 8, cols: 8} : {rows: 6, cols: 10}, onError, onState: () => {}}), session = owner.session, sheetId = "sheet-1";
   const commit = async (command: WorkbookSessionCommand) => {const result = await session.execute(command); expect(result.status, JSON.stringify(result)).toBe("committed");};
   const second = layout === "stacked" ? {row: 4, col: 1} : {row: 1, col: 5};

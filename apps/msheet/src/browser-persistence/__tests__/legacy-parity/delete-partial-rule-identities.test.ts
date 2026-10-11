@@ -7,7 +7,7 @@ import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 it.each((["conditional-format", "data-validation"] as const).flatMap(kind => (["row", "column"] as const).map(axis => ({kind, axis}))))("rejects divergent identities and preserves exact partial $kind coverage on $axis deletion", async ({kind, axis}) => {
   const seed = createWorkbookSession({rows: 6, cols: 6}, () => {}), sheetId = "sheet-1";
   const range = {start: {row: 0, col: 0}, end: axis === "row" ? {row: 2, col: 1} : {row: 1, col: 2}};
-  let saved: string | null = null;
+  let saved: Uint8Array | null = null;
   try {
     const result = await seed.execute(kind === "conditional-format" ? {kind: "conditionalFormat.create", sheetId, definition: {ranges: [range], condition: {type: "formula", formula: "=1"}, format: {bold: true}}}
       : {kind: "dataValidation.create", sheetId, definition: {ranges: [range], condition: {kind: "customFormula", formula: "=1", formulaAnchor: range.start}, allowBlank: true, invalidBehavior: "reject"}});
@@ -18,9 +18,9 @@ it.each((["conditional-format", "data-validation"] as const).flatMap(kind => (["
     const {results, ...authored} = malformed;
     expect(importWorkbookRuntime({authored, retainedPivots: results.pivots, evaluation: results.evaluation}, {}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
     expect(seed.snapshot().workbook.document()).toEqual(document);
-    saved = new TextDecoder().decode((await new RuntimeMsheetFormatAdapter({}).export(document)).bytes);
+    saved = (await new RuntimeMsheetFormatAdapter({}).export(document)).bytes;
   } finally {seed.dispose();}
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const owner = await openPersistedWorkbookSession({backend, runtime: {}, onError, onState: () => {}}), session = owner.session;
   try {
     const before = session.snapshot(), original = before.workbook.document(), listener = vi.fn(), unsubscribe = session.subscribe(listener);

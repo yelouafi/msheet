@@ -11,9 +11,9 @@ async function commit(session: WorkbookSession, command: WorkbookSessionCommand)
   return result;
 }
 async function fixture(stage: "storage" | "serialization", rows = 8, cols = 8) {
-  let saved: string | null = null, fail = false;
+  let saved: Uint8Array | null = null, fail = false;
   const error = Error("disk unavailable"), onError = vi.fn(), states: WorkbookPersistenceState[] = [];
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {
     if (fail && stage === "storage") throw error;
     saved = raw;
   })};

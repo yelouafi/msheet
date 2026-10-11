@@ -10,7 +10,7 @@ vi.mock("@msheet/workbook-runtime", async importOriginal => {
 import {getWorkbookCellShiftReadModel} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 it("does not save the original 8x8 workbook when deletion planning is unavailable", async () => {
-  const save = vi.fn(async (_raw: string) => {}), report = vi.fn();
+  const save = vi.fn(async (_raw: Uint8Array) => {}), report = vi.fn();
   const owner = await openPersistedWorkbookSession({backend: {load: async () => null, save}, runtime: {rows: 8, cols: 8}, onError: report, onState: () => {}});
   try {
     const session = owner.session;

@@ -4,8 +4,8 @@ const id = "sheet-1", origin = {row: 0, col: 0}, target = {row: 4, col: 4};
 it("publishes and persists exactly once", async () => {await placement(false);});
 it("rolls a rejecting DV write back without publishing or persisting", async () => {await placement(true);});
 async function placement(reject: boolean) {
-  let saved: string | null = null;
-  const onError = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})};
+  let saved: Uint8Array | null = null;
+  const onError = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})};
   const owner = await openPersistedWorkbookSession({backend, runtime: {rows: 8, cols: 8}, onError, onState: () => {}}), session = owner.session;
   try {
     expect((await session.execute({kind: "cells.write", sheetId: id, writes: [{...origin, input: reject ? "Invalid" : "source"}]})).status).toBe("committed");

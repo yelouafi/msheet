@@ -58,8 +58,8 @@ async function verify(kind: Kind, ordering: "unaffected-first" | "affected-first
     });
     reject(); // A divergent sheet identity alone must reject too.
   }
-  let saved = new TextDecoder().decode((await new RuntimeMsheetFormatAdapter({}).export(document)).bytes);
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  let saved = (await new RuntimeMsheetFormatAdapter({}).export(document)).bytes;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const owner = await openPersistedWorkbookSession({backend, runtime: {}, onError, onState: () => {}}), session = owner.session;
   try {
     const before = session.snapshot(), original = before.workbook.document(), listener = vi.fn(), unsubscribe = session.subscribe(listener);

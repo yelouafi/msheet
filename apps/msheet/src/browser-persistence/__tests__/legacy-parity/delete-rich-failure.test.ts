@@ -8,12 +8,12 @@ import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "../..
 // its immutable document instead of rolling back a user's completed command.
 it.each((["up", "left"] as const).flatMap(shift => (["storage", "serialization"] as const).map(stage => ({shift, stage}))))("recovers original rich $shift deletion after $stage failure", async ({shift, stage}) => {
   const fixture = await createRichDeleteFixture(shift), adapter = new RuntimeMsheetFormatAdapter({});
-  let saved: string;
-  try {saved = new TextDecoder().decode((await adapter.export(fixture.before.workbook.document())).bytes);}
+  let saved: Uint8Array;
+  try {saved = (await adapter.export(fixture.before.workbook.document())).bytes;}
   finally {fixture.s.dispose();}
   let fail = false;
   const error = Error("delete cells persistence failure"), report = vi.fn(), states: WorkbookPersistenceState[] = [];
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {if (fail && stage === "storage") throw error; saved = raw;})};
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {if (fail && stage === "storage") throw error; saved = raw;})};
   const owner = await openPersistedWorkbookSession({backend, runtime: {}, onError: report, onState: state => states.push(state),
     exportDocument: async document => {if (fail && stage === "serialization") throw error; return (await adapter.export(document)).bytes;}}), s = owner.session;
   try {

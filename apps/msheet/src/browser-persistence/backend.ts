@@ -1,7 +1,7 @@
 /** Durable browser storage used by the app-owned autosave coordinator. */
 export interface BrowserPersistenceBackend {
-  load(): Promise<string | null>;
-  save(serializedState: string, workbookName?: string): Promise<void>;
+  load(): Promise<Uint8Array | null>;
+  save(bytes: Uint8Array, workbookName?: string): Promise<void>;
 }
 
 const DATABASE_NAME = "msheet-persistence";
@@ -14,21 +14,23 @@ export class IndexedDbPersistenceBackend implements BrowserPersistenceBackend {
 
   constructor(private readonly factory: IDBFactory, private readonly key = AUTOSAVE_KEY) {}
 
-  async load(): Promise<string | null> {
+  async load(): Promise<Uint8Array | null> {
     const database = await this.getDatabase();
-    return await new Promise<string | null>((resolve, reject) => {
+    return await new Promise<Uint8Array | null>((resolve, reject) => {
       const transaction = database.transaction(OBJECT_STORE_NAME, "readonly");
       const request = transaction.objectStore(OBJECT_STORE_NAME).get(this.key);
       request.onerror = () => reject(request.error ?? new Error("IndexedDB read failed."));
       request.onsuccess = () => {
         if (request.result === undefined) resolve(null);
-        else if (typeof request.result === "string") resolve(request.result);
-        else reject(new Error("The saved workbook record is not serialized text."));
+        else if (request.result instanceof Uint8Array) resolve(request.result);
+        else reject(new Error("The saved workbook record is not a Uint8Array."));
       };
     });
   }
 
-  async save(serializedState: string): Promise<void> {
+  async save(bytes: Uint8Array): Promise<void> {
+    if (!(bytes instanceof Uint8Array)) throw new Error("Workbook document must be a Uint8Array.");
+    const document = new Uint8Array(bytes);
     const database = await this.getDatabase();
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(OBJECT_STORE_NAME, "readwrite");
@@ -39,7 +41,7 @@ export class IndexedDbPersistenceBackend implements BrowserPersistenceBackend {
         transaction.error ?? new Error("IndexedDB write failed."),
       );
       transaction.oncomplete = () => resolve();
-      transaction.objectStore(OBJECT_STORE_NAME).put(serializedState, this.key);
+      transaction.objectStore(OBJECT_STORE_NAME).put(document, this.key);
     });
   }
 
@@ -71,21 +73,5 @@ export class IndexedDbPersistenceBackend implements BrowserPersistenceBackend {
     // failure. Do not retry transactions automatically or report them as saved.
     void opening.catch(() => {if (this.databasePromise === opening) this.databasePromise = null;});
     return opening;
-  }
-}
-
-export class LocalStoragePersistenceBackend implements BrowserPersistenceBackend {
-  constructor(
-    private readonly storage: Storage,
-    private readonly key: string,
-  ) {}
-
-  load(): Promise<string | null> {
-    return Promise.resolve(this.storage.getItem(this.key));
-  }
-
-  save(serializedState: string): Promise<void> {
-    this.storage.setItem(this.key, serializedState);
-    return Promise.resolve();
   }
 }

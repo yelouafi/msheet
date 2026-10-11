@@ -1,6 +1,7 @@
 import type { UiMessageKey } from "./contract";
 
 export const EN_UI_MESSAGES = {
+    "startup.storageUnavailable": "Browser storage unavailable. This app requires IndexedDB.",
     "recovery.unopenable": "The saved workbook could not be opened, so a new workbook was started. The saved copy is kept in this browser.",
     "recovery.download": "Download saved copy",
     "recovery.dismiss": "Dismiss",

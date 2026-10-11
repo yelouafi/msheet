@@ -6,8 +6,8 @@ async function commit(session: WorkbookSession, command: WorkbookSessionCommand)
   const outcome = await session.execute(command); expect(outcome.status, JSON.stringify(outcome)).toBe("committed");
 }
 it("persists the original PivotChart marker and its deletion while retaining an ordinary chart with a missing report", async () => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const open = () => openPersistedWorkbookSession({backend, runtime: {rows: 30, cols: 14}, onError, onState: () => {}});
   const owner = await open();
   try {

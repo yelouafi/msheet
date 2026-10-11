@@ -3,8 +3,8 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 
 it("persists and restores workbook state through the persistence adapter", async () => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: async (raw: string) => {saved = raw;}}, onError = vi.fn();
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: async (raw: Uint8Array) => {saved = raw;}}, onError = vi.fn();
   const open = () => openPersistedWorkbookSession({backend, runtime: {rows: 20, cols: 10}, onError, onState: () => {}});
   const owner = await open(), sheetId = "sheet-1";
   try {
@@ -17,7 +17,7 @@ it("persists and restores workbook state through the persistence adapter", async
       condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bgColor: "#fce8e6"},
     }})).status).toBe("committed");
     await owner.flush(); expect(saved).not.toBeNull();
-    const persisted = await new RuntimeMsheetFormatAdapter({}).import(new TextEncoder().encode(saved!));
+    const persisted = await new RuntimeMsheetFormatAdapter({}).import(saved!);
     expect(persisted.document.defaultGrid).toEqual({rows: 25, cols: 12});
     const restored = await open();
     try {
