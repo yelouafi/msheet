@@ -30,9 +30,6 @@ export function readNonBlankCells(source: Parameters<typeof readCandidateCell>[0
       entries.push({row, col, cell: storeDomainData(cell)});
     }
   }
-  entries.sort((a, b) => {
-    budget.charge("maxExpressionSteps", 1);
-    return a.row - b.row || a.col - b.col;
-  });
+  entries.sort((a, b) => a.row - b.row || a.col - b.col);
   return ownData(entries);
 }

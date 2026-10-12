@@ -3,7 +3,7 @@ import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditiona
 import {rewriteDataValidationConditionFormulas} from "@msheet/data-validation";
 import {getFormulaExpression, parse} from "@msheet/formula-language";
 import {tokenize} from "@msheet/formula/tokenizer";
-import type {WorkbookSnapshot} from "@msheet/workbook-runtime";
+import type {WorkbookSerializationReadModel} from "@msheet/workbook-runtime";
 
 // Excel's validation-record ceiling also bounds this explicit-rule expansion.
 const MAX_RULE_INSTANCES = 65_534;
@@ -26,7 +26,7 @@ function isNamedListReference(input: string): boolean {
 export function hasIndependentFormulaCondition(condition: {readonly type: ConditionalFormatRule["condition"]["type"]}): boolean {
   return condition.type === "formula" || condition.type === "cellValue" || condition.type === "text" || condition.type === "date";
 }
-export function exportBoundConditionalFormat(snapshot: WorkbookSnapshot, sheetId: string, rule: ConditionalFormatRule, occupied: Set<string>) {
+export function exportBoundConditionalFormat(snapshot: WorkbookSerializationReadModel, sheetId: string, rule: ConditionalFormatRule, occupied: Set<string>) {
   if (!hasIndependentFormulaCondition(rule.condition)) throw new TypeError("Expected an independent formula condition.");
   const instances = snapshot.ruleFormulaInstances({sheetId, ruleId: rule.id, family: "conditionalFormat", maxCells: MAX_RULE_INSTANCES});
   if (!instances) throw new TypeError("Missing conditional-format bindings.");
@@ -40,7 +40,7 @@ export function exportBoundConditionalFormat(snapshot: WorkbookSnapshot, sheetId
       formulaAnchor: {...cell}, condition};
   });
 }
-export function exportBoundValidation(snapshot: WorkbookSnapshot, sheetId: string, rule: DataValidationRule, occupied: Set<string>,
+export function exportBoundValidation(snapshot: WorkbookSerializationReadModel, sheetId: string, rule: DataValidationRule, occupied: Set<string>,
   defineListName: (formula: string) => string) {
   if (rule.condition.kind !== "customFormula" && rule.condition.kind !== "number" && rule.condition.kind !== "list") throw new TypeError("Expected an independent validation formula.");
   const instances = snapshot.ruleFormulaInstances({sheetId, ruleId: rule.id, family: "validation", maxCells: MAX_RULE_INSTANCES});

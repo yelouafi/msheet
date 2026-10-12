@@ -36,7 +36,12 @@ shares one cumulative command budget. What a formula is charged never depends on
 cache warmth: shared lookups charge their construction on every use. Loading and export (`document()`, `documentAsync()`,
 `validateWorkbookDocument`) are different: decoding, catalogs, ownership and
 agreement checks, and encoding are file-proportional work bounded by the stored
-byte size, so they are never charged against calculation limits. A failure of the
+byte size, so they are never charged against calculation limits.
+`snapshot.serializationReadModel()` gives adapters the same policy for retained
+content, rule formula bindings, static names and chart source definitions. It
+does not evaluate formulas or effective formatting; worksheet bounds and explicit
+caller/file caps still apply. The ordinary snapshot readers remain bounded.
+A failure of the
 command's own budget carries a `command` origin and is never converted to a
 cell result. The scope is a root-orchestration capability
 (`createComputationScopedBudget`, `createCommandBudget`, `createLoadBudget`);

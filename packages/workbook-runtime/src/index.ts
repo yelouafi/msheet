@@ -13,7 +13,7 @@ export type { WorkbookRuntimeOptions, WorkbookLoadOptions, WorkbookCommit, Workb
 export type { WorkbookPasteSpecialOptions, WorkbookFillOptions, WorkbookCommand, SingleWorkbookCommand, WorkbookFilterTarget, PivotCreationSource, PivotSourceDefinition, DataValidationDefinition, ImageDefinition, ChartDefinition, SlicerCreationDefinition, SlicerPresentationDefinition } from "./commands";
 export type {WorkbookPivotReport} from "./read-pivot-reports";
 export type {WorkbookPivotEditorData} from "./read-pivot-editor";
-export type { WorkbookSnapshot, WorkbookObjectSnapshot, WorkbookSheetSnapshot, WorkbookSheetDetails, WorkbookCellSnapshot,
+export type { WorkbookSnapshot, WorkbookSerializationReadModel, WorkbookObjectSnapshot, WorkbookSheetSnapshot, WorkbookSheetDetails, WorkbookCellSnapshot,
   WorkbookCellEntry, WorkbookCellFormatSnapshot, WorkbookCellFormatEntry } from "./create-workbook-snapshot";
 export type { ReversibleChange as WorkbookHistoryChange, CommitOrigin as WorkbookCommitOrigin } from "./internal/version-store";
 export type { CommandRejection } from "./command-rejection";

@@ -119,6 +119,9 @@ export interface WorkbookSnapshot {
   findCells(options: WorkbookFindOptions): readonly WorkbookFindMatch[];
   /** Owned format-neutral data for host persistence and adapters. */
   document(): Immutable<WorkbookDocument>;
+  /** File-proportional reads without calculation-cost limits. This narrow
+   * capability performs no formula evaluation; interactive reads stay bounded. */
+  serializationReadModel(): WorkbookSerializationReadModel;
   /** Materialize this retained version, allowing the host to yield between batches. */
   documentAsync(schedule: WorkbookPreparationScheduler): Promise<Immutable<WorkbookDocument>>;
   readonly revision: number;
@@ -191,10 +194,17 @@ export interface WorkbookSnapshot {
   referenceCells(areas: readonly WorkbookReferenceArea[]): readonly Immutable<WorkbookReferenceCells>[];
 }
 
+export type WorkbookSerializationReadModel = Pick<WorkbookSnapshot,
+  "document" | "sheets" | "cell" | "nonBlankCells" | "ruleFormulaInstances" |
+  "definedNameFormula" | "staticNamedReference" | "chartSeriesDefinitions">;
+
 /** Read authority over one published version. No stores, editors, calculation
  * caches, identity allocators or command preparation capabilities escape. */
-export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView, copyOrigins?: WorksheetCopyOrigins, committed = false): WorkbookSnapshot {
+export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView, copyOrigins?: WorksheetCopyOrigins, committed = false, serialization = false): WorkbookSnapshot {
   const {state, revision} = version;
+  const readBudget = () => serialization ? createUnmeteredBudget() : createCalculationBudget(limits);
+  // Chart definition reads materialize retained vectors, never evaluate formulas.
+  const traversalLimits = serialization ? {...limits, maxArrayCells: Number.MAX_SAFE_INTEGER} : limits;
   const sheetViews = new Map<string, WorkbookSheetDetails>();
   // Share repeated toolbar queries without retaining unbounded navigation history.
   const mergeInspections = new Map<string, Immutable<WorkbookMergeOptions>>();
@@ -262,7 +272,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       return readDataValidation(state, sheetId, cell, registry, limits, createCalculationBudget(limits));
     },
     ruleFormulaInstances(query: WorkbookRuleFormulaQuery) {
-      return readRuleFormulaInstances(state, query, registry, createCalculationBudget(limits));
+      return readRuleFormulaInstances(state, query, registry, readBudget());
     },
     conditionalFormatFormulaInput(input: string, source?: "authored" | "draft") {
       return readConditionalFormatFormulaInput(state, input, registry, createCalculationBudget(limits), source);
@@ -387,6 +397,13 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       mergeInspections.set(key, result);
       return result;
     },
+    serializationReadModel() {
+      const view = createWorkbookSnapshot(version, limits, registry, copyOrigins, committed, true);
+      return Object.freeze({document: view.document, sheets: view.sheets, cell: view.cell,
+        nonBlankCells: view.nonBlankCells, ruleFormulaInstances: view.ruleFormulaInstances,
+        definedNameFormula: view.definedNameFormula, staticNamedReference: view.staticNamedReference,
+        chartSeriesDefinitions: view.chartSeriesDefinitions});
+    },
     document: () => {
       const document = exportWorkbookDocument(state, createUnmeteredBudget());
       return committed ? markCommittedWorkbookDocument(document) : document;
@@ -419,10 +436,10 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     },
     definedNameFormula(key: string, sheetId: string, cell: Readonly<CellCoord>) {
       validateCoordinate(sheetId, cell);
-      return readDefinedNameFormula(state, key, sheetId, cell, registry, createCalculationBudget(limits));
+      return readDefinedNameFormula(state, key, sheetId, cell, registry, readBudget());
     },
     staticNamedReference(sheetId: string, name: string, scope?: Immutable<NamedRangeScope>) {
-      return resolveStaticNamedReference(state.document.namedRanges, state.document.sheets, sheetId, name, createCalculationBudget(limits), undefined, null, scope);
+      return resolveStaticNamedReference(state.document.namedRanges, state.document.sheets, sheetId, name, readBudget(), undefined, null, scope);
     },
     object(objectId: string): WorkbookObjectSnapshot | undefined {
       if (typeof objectId !== "string") throw new TypeError("Expected a sheet object identity.");
@@ -432,7 +449,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       if (typeof objectId !== "string" || !objectId) throw new TypeError("Expected a chart identity.");
       const object = Object.hasOwn(state.document.sheetObjects, objectId) ? state.document.sheetObjects[objectId] : undefined;
       if (object?.kind !== "chart") return null;
-      return readChartSeriesDefinitions(state, object.sheetId, object.chart ?? {}, limits, createCalculationBudget(limits));
+      return readChartSeriesDefinitions(state, object.sheetId, object.chart ?? {}, traversalLimits, readBudget());
     },
     chartData(objectId: string, projection: WorkbookChartProjection = "visible"): Immutable<WorkbookChartData> | null {
       if (typeof objectId !== "string") throw new TypeError("Expected a chart identity.");
@@ -511,7 +528,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       // A read has its own bounded work. Repeated reads never consume a future
       // command's allowance or depend on which other snapshot cells were read.
       const cell = readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
-        generated: state.calculation.generated[sheetId]}, coord.row, coord.col, createCalculationBudget(limits));
+        generated: state.calculation.generated[sheetId]}, coord.row, coord.col, readBudget());
       if (cell === undefined) return undefined;
       const view = storeDomainData(cell);
       let views = cellViews.get(sheetId);
@@ -533,8 +550,8 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         },
       });
     },
-    nonBlankCells(sheetId: string, ranges: readonly Immutable<CellRange>[], maxCells = limits.maxArrayCells, filter?: WorkbookNonBlankCellFilter) {
-      const sheet = requireSheet(sheetId), budget = createCalculationBudget(limits);
+    nonBlankCells(sheetId: string, ranges: readonly Immutable<CellRange>[], maxCells = traversalLimits.maxArrayCells, filter?: WorkbookNonBlankCellFilter) {
+      const sheet = requireSheet(sheetId), budget = readBudget();
       if (!Number.isSafeInteger(maxCells) || maxCells < 1) throw new TypeError("Expected a positive cell limit.");
       for (const range of ranges) {
         budget.charge("maxExpressionSteps", 1);
@@ -548,7 +565,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         if (!range || range.sheet !== undefined) throw new RangeError("Filter ranges must be local to the worksheet.");
         validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
       }
-      return readNonBlankCells(source, ranges, Math.min(maxCells, limits.maxArrayCells), budget,
+      return readNonBlankCells(source, ranges, Math.min(maxCells, serialization ? sheet.gridRows * sheet.gridCols : limits.maxArrayCells), budget,
         ownedFilter === undefined ? undefined : createNonBlankCellFilter(source, ownedFilter, budget, {rows: sheet.gridRows, columns: sheet.gridCols}));
     },
     cells(sheetId: string, range: Immutable<CellRange>) {

@@ -4,6 +4,7 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
 import {buildOpenFixture, OPEN_BENCHMARK_CASES, type OpenProfile} from "../../../../packages/workbook-runtime/benchmarks/open-fixture";
+import {runOpenBenchmarkCases} from "../perf-tools/open-benchmark-runner";
 
 // Deliberately .bench.ts: neither Vitest nor test:webview/verify:change runs it.
 // The orchestrator runs on an idle host; fixture construction is never timed.
@@ -86,27 +87,34 @@ async function measure(name: string, cells: number, profile: OpenProfile, path: 
   return {name, cells, profile, path, status: "ok", ...metrics};
 }
 try {
-  for (const {name, rows, profile} of OPEN_BENCHMARK_CASES) {
-    console.log(`Constructing ${name} outside browser timing`);
-    fixtures = await (async () => {
+  await runOpenBenchmarkCases(OPEN_BENCHMARK_CASES, {
+    async construct({name, rows, profile}) {
+      fixtures = {};
+      console.log(`Constructing ${name} outside browser timing`);
       const runtime = await buildOpenFixture(rows, profile);
       try {
         const document = runtime.snapshot().document();
-        const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-        const native = await new RuntimeMsheetFormatAdapter(options).export(document);
-        const xlsx = await new RuntimeWorkbookXlsxAdapter(options).export(document);
         if (document.sheets["sheet-1"]!.cells.length !== rows * 10) throw Error("Wrong fixture population");
-        return {[`${name}.msheet`]: native.bytes, [`${name}.xlsx`]: xlsx.bytes};
+        return document;
       } finally {runtime.dispose();}
-    })();
-    Bun.gc(true);
-    for (const path of ["native", "xlsx", "reopen"] as const) {
+    },
+    async exportFixture(document, path, {name}) {
+      const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
+      const adapter = path === "native" ? new RuntimeMsheetFormatAdapter(options) : new RuntimeWorkbookXlsxAdapter(options);
+      const exported = await adapter.export(document);
+      fixtures[`${name}.${path === "native" ? "msheet" : "xlsx"}`] = exported.bytes;
+    },
+    beforeMeasurements() {Bun.gc(true);},
+    async measure({name, rows, profile}, path) {
       console.log(`Measuring ${name} ${path}`);
-      try {results.push(await measure(name, rows * 10, profile, path));}
-      catch (error) {results.push({name, cells: rows * 10, profile, path, status: "failed", error: String(error)}); process.exitCode = 1;}
+      return measure(name, rows * 10, profile, path);
+    },
+    async record(result) {
+      results.push(result);
+      if (result.status === "error") process.exitCode = 1;
       await persist();
       console.table(results.map(({name, path, status, totalMs, documentPreparations, importPreparations, longestMainThreadMs, sampledPeakJsHeapBytes, error}) =>
         ({name, path, status, totalMs, documentPreparations, importPreparations, longestMainThreadMs, sampledPeakJsHeapBytes, error})));
-    }
-  }
+    },
+  });
 } finally {server.stop(true); await persist(); console.log(`JSON: ${output}`);}

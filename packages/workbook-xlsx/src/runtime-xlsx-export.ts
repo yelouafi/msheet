@@ -6,7 +6,7 @@ import {rewriteWorkbookQualifiedNames} from "./runtime-xlsx-qualified-names";
 import {SpreadsheetError} from "@msheet/core/errors";
 import {cellKey} from "@msheet/core/cell-address";
 import type {CellData, CellHyperlink, NamedRange, SheetObject, SpreadsheetTable, Worksheet} from "@msheet/core/types";
-import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookSnapshot, type WorkbookLoadOptions, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
+import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookSnapshot, type WorkbookSerializationReadModel, type WorkbookLoadOptions, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import {createPersistedPivotDefinition} from "@msheet/pivot";
 import {XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {serializeXlsxWorkbook, type ParsedXlsxWorkbook} from "./xlsx-codec";
@@ -29,11 +29,11 @@ function domainData(value: unknown): unknown {
 export async function serializeRuntimeXlsxWorkbook(input: ReturnType<WorkbookSnapshot["document"]>, options: WorkbookLoadOptions = {}) {
   const loaded = loadWorkbookRuntime(input, options, () => {});
   if (loaded.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", loaded.message);
-  try {return await serializeSnapshot(loaded.runtime.snapshot());}
+  try {return await serializeSnapshot(loaded.runtime.snapshot().serializationReadModel());}
   finally {loaded.runtime.dispose();}
 }
 
-async function serializeSnapshot(snapshot: WorkbookSnapshot) {
+async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
   const document = snapshot.document(), warnings = new WarningBag();
   const defaultsRuntime = createWorkbookRuntime({}, () => {});
   const defaultSettings = defaultsRuntime.snapshot().settings;

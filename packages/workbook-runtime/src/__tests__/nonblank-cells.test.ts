@@ -1,6 +1,23 @@
 import { expect, it } from "vitest";
 import { createWorkbookRuntime, CalculationLimitError } from "../index";
 
+it("orders sparse cells without charging sort comparisons as expression steps", async () => {
+  const {CellEditor} = await import("../internal/cell-store");
+  const {readNonBlankCells} = await import("../read-nonblank-cells");
+  const {createCalculationBudget, resolveCalculationLimits} = await import("../model/calculation-limits");
+  const authored = new CellEditor<import("../model/workbook").AuthoredCell>(null);
+  for (const col of [3, 1, 2, 0]) authored.set(0, col, {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}});
+  const source = {cells: authored.finish().cells, calculated: null};
+  const range = {start: {row: 0, col: 0}, end: {row: 0, col: 3}};
+  expect(readNonBlankCells(source, [range], 4, createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 11})))
+    .map(({row, col, cell}) => [row, col, cell.value])).toEqual([
+      [0, 0, {kind: "number", value: 7}], [0, 1, {kind: "number", value: 7}],
+      [0, 2, {kind: "number", value: 7}], [0, 3, {kind: "number", value: 7}],
+    ]);
+  expect(() => readNonBlankCells(source, [range], 4, createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 10}))))
+    .toThrow("maxExpressionSteps");
+});
+
 it("reads sparse multi-ranges in row order with exact deduplication and retained values", async () => {
   const runtime = createWorkbookRuntime({rows: 100_000, cols: 20}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
