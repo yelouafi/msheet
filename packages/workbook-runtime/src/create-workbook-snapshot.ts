@@ -1,3 +1,4 @@
+import {createDirtyFormulaSelection} from "./features/dirty-formulas";
 import {readRuleFormulaInstances, type WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";
 import {readDefinedNameFormula} from "./read-defined-name-formula";
 import type {WorkbookPreparationScheduler} from "./preparation-scheduler";
@@ -97,6 +98,8 @@ export type WorkbookSheetDetails = WorkbookSheetSnapshot & Immutable<Pick<Worksh
   readonly filters: Immutable<Record<string, AuthoredRangeFilter>>;
 };
 export interface WorkbookSnapshot {
+  /** Cell formulas in the committed volatile dependency closure, in sheet/row/column order. */
+  volatileDependentFormulas(): readonly {readonly sheetId: string; readonly row: number; readonly col: number}[];
   /** Localize canonical formula text with this version's settings and registry. */
   localizeFormula(input: string): string;
   /** Immediate numeric runs above and left; one shared budget for both scans. */
@@ -225,6 +228,14 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     return {id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols, visibility: sheet.visibility ?? "visible"};
   }));
   return Object.freeze({revision, sheets,
+    volatileDependentFormulas() {
+      const selection = createDirtyFormulaSelection({...state.calculation, sheetName: id => state.document.sheets[id].name});
+      const order = new Map(state.document.sheetOrder.map((id, index) => [id, index]));
+      return ownData([...selection.dirty].map(key => {
+        const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+        return {sheetId, row, col};
+      }).sort((a, b) => order.get(a.sheetId)! - order.get(b.sheetId)! || a.row - b.row || a.col - b.col));
+    },
     localizeFormula(input: string) {
       if (typeof input !== "string") throw new TypeError("Expected canonical formula text.");
       createCalculationBudget(limits).charge("maxExpressionSteps", input.length);

@@ -1,0 +1,74 @@
+import {cellKey, coordToLabel, labelToCoord, sheetCellKey} from "@msheet/core/cell-address";
+import type {WorkbookSnapshot} from "@msheet/workbook-runtime";
+import type {DecodedXlsxWorkbook, XlsxCoreCellValue} from "@msheet/xlsx";
+import {hasExternalDefinedNameReference} from "./defined-name-external-reference";
+import {cellValueToCore, coreCellToCellData} from "./xlsx-codec-cells-styles";
+import type {WarningBag} from "./xlsx-codec-shared";
+
+const FORMULA_RESULT_RELATIVE_TOLERANCE = 1e-9;
+const FORMULA_RESULT_NEAR_ZERO = 1e-12;
+const unsupportedCachedErrors = new Set(["#GETTING_DATA", "#BUSY!", "#CONNECT!", "#BLOCKED!", "#FIELD!", "#UNKNOWN!"]);
+function skipCache(value: XlsxCoreCellValue | undefined) {
+  return value === undefined || value.kind === "date" || value.kind === "error" && unsupportedCachedErrors.has(value.value);
+}
+function equalResults(cached: XlsxCoreCellValue, computed: XlsxCoreCellValue | undefined) {
+  if (cached.kind !== computed?.kind) return false;
+  if (cached.kind === "number" && computed.kind === "number") {
+    const a = cached.value, b = computed.value;
+    return a === b || Math.abs(a - b) <= FORMULA_RESULT_RELATIVE_TOLERANCE * Math.max(Math.abs(a), Math.abs(b))
+      || Math.abs(a) < FORMULA_RESULT_NEAR_ZERO && Math.abs(b) < FORMULA_RESULT_NEAR_ZERO;
+  }
+  return cached.value === computed.value;
+}
+
+/** Comparison is diagnostic only, over the final calculated import snapshot. */
+export function compareFormulaResults(raw: DecodedXlsxWorkbook, snapshot: WorkbookSnapshot, warnings: WarningBag): void {
+  const workbook = raw.workbook;
+  // The reader emits this typed code from externalReferences/externalLink
+  // relationships, before semantic mapping. Never inspect diagnostic wording.
+  const externalParts = raw.warnings.some(warning => warning.code === "external-links");
+  const externalExpressions = workbook.definedNames?.some(name => hasExternalDefinedNameReference(name.expression))
+    || workbook.sheets.some(sheet => sheet.cells.some(cell => cell.formula?.expression && hasExternalDefinedNameReference(cell.formula.expression)));
+  if (workbook.fullCalculationOnLoad || workbook.calculationMode === "manual" || externalParts || externalExpressions) return;
+  const volatile = new Set(snapshot.volatileDependentFormulas().map(cell => sheetCellKey(cell.sheetId, cell.row, cell.col)));
+  for (const [index, sheet] of workbook.sheets.entries()) {
+    const sheetId = snapshot.sheets[index].id;
+    const cells = new Map(sheet.cells.map(cell => [cellKey(cell.row, cell.col), cell]));
+    const differences: {row: number; col: number}[] = [];
+    for (const anchor of sheet.cells) {
+      if (!anchor.formula?.expression || anchor.formula.kind === "data-table"
+        || volatile.has(sheetCellKey(sheetId, anchor.row, anchor.col))) continue;
+      const computed = snapshot.cell(sheetId, anchor);
+      const spill = computed?.spill?.kind === "anchor" ? computed.spill : undefined;
+      const fileRange = anchor.formula.reference?.split(":").map(label => labelToCoord(label.replaceAll("$", ""))!);
+      const fileStart = fileRange?.[0] ?? anchor, fileEnd = fileRange?.[1] ?? fileStart;
+      const runtimeEnd = {row: anchor.row + (spill?.height ?? 1) - 1, col: anchor.col + (spill?.width ?? 1) - 1};
+      let differs = false;
+      for (let row = Math.min(anchor.row, fileStart.row); row <= Math.max(runtimeEnd.row, fileEnd.row) && !differs; row++) {
+        for (let col = Math.min(anchor.col, fileStart.col); col <= Math.max(runtimeEnd.col, fileEnd.col); col++) {
+          // The union can be L-shaped when one spill is wider and the other taller.
+          const inFile = row >= fileStart.row && row <= fileEnd.row && col >= fileStart.col && col <= fileEnd.col;
+          const inRuntime = row >= anchor.row && row <= runtimeEnd.row && col >= anchor.col && col <= runtimeEnd.col;
+          if (!inFile && !inRuntime) continue;
+          const fileCell = cells.get(cellKey(row, col));
+          const cached = fileCell?.value;
+          if (skipCache(cached)) continue;
+          // Reuse import's date-system mapping so calendar dates share the
+          // runtime epoch, while ordinary numbers and time fractions stay raw.
+          const comparableCache = cached!.kind === "number"
+            ? cellValueToCore(coreCellToCellData(fileCell!, warnings, sheet.name,
+              workbook.styles[fileCell!.styleIndex ?? 0] ?? {}, workbook.dateSystem)?.value ?? null)!
+            : cached!;
+          const value = snapshot.cell(sheetId, {row, col})?.value ?? null;
+          if (!equalResults(comparableCache, cellValueToCore(value))) {differs = true; break;}
+        }
+      }
+      if (differs) differences.push({row: anchor.row, col: anchor.col});
+    }
+    if (differences.length) {
+      differences.sort((a, b) => a.row - b.row || a.col - b.col);
+      const examples = differences.slice(0, 5).map(coordToLabel).join(", ");
+      warnings.add("formula-result", `${differences.length} formula(s) compute differently than the results saved in the file (for example ${examples}). msheet shows its own results.`, sheet.name);
+    }
+  }
+}

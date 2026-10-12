@@ -45,7 +45,7 @@ adding a second hidden document model and invalidation rules to every edit.
 | --- | --- | --- | --- |
 | Sheets, order, ordinary visibility, tab colors, gridlines | preserved | preserved | Very-hidden normalizes to hidden and warns. Theme/indexed/tinted tab colors resolve to concrete RGB and warn. |
 | Text, numbers, booleans, dates, times | preserved | preserved | Dates use the workbook's 1900/1904 system and compatible formats. |
-| Formulas and cached results | preserved | preserved | msheet recalculates; cached values are not authoritative. Every cell formula is written as a dynamic-array formula. Conditional-format, validation, defined-name, chart-series and table calculated-column formulas are not marked. Implicit intersection (`@`) is not supported. |
+| Formulas and cached results | preserved | preserved | msheet recalculates; cached values are not authoritative. On open, per-sheet warnings count formulas whose recomputed results differ from the file caches; msheet keeps its own results. Every cell formula is written as a dynamic-array formula. Conditional-format, validation, defined-name, chart-series and table calculated-column formulas are not marked. Implicit intersection (`@`) is not supported. |
 | Shared formulas | preserved | preserved | Imported as equivalent translated formulas; export need not retain OOXML sharing. |
 | Legacy/dynamic arrays | approximated | preserved | Every exported cell formula carries dynamic-array metadata, with its spill extent or a one-cell reference, including blocked spills. Excel 2019 and older show braces on every formula. Legacy arrays normalize to the durable spill model and warn. Which of two colliding spills shows is not imported: the cells Excel's file shows are not read as claims, so the upper-left anchor wins (a documented loss; native saves keep the winner). |
 | What-if data tables | flattened | unsupported | Visible cached values import; the data-table definition is omitted. |
@@ -70,6 +70,8 @@ adding a second hidden document model and invalidation rules to every edit.
 | Slicers and timelines | unsupported | unsupported | Not represented in the durable workbook model. |
 | Macros, external links, custom XML | unsupported | unsupported | Recognized content warns and is not retained. |
 | Unknown OOXML parts/elements | unsupported | unsupported | No opaque round-trip promise exists. |
+
+Comparison skips workbooks requesting full recalculation, manual-calculation workbooks, and external-workbook references. The reader's `external-links` warning also covers data connections, so these workbooks skip comparison too; this conservative over-skip is accepted. Missing caches, ISO date caches, and unsupported Excel errors are excluded per cell; a missing anchor cache does not exclude its spill children. The runtime volatile dependency closure is excluded. OFFSET/INDIRECT and their dependents are volatile too, so this exclusion under-reports differences. Numeric date caches use the workbook's date system and imported format to normalize to the runtime epoch; ordinary numbers and time-only fractions remain unchanged. Numeric comparisons use 1e-9 relative tolerance and snap both magnitudes below 1e-12 to zero. Spill comparisons count each formula once across the union of saved and recomputed extents. The diagnostic appears only when opening XLSX; reopening a native autosave does not repeat it.
 
 ## Public API and ownership
 

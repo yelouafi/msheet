@@ -1,3 +1,4 @@
+import type {WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import {
   createBorderEdgeKey,
   getBorderEdgeOwnerForSide,
@@ -648,10 +649,11 @@ export function importCellBorders(
 }
 
 
-export function cellValueToCore(value: CellValue): XlsxCoreCellValue | undefined {
+export function cellValueToCore(value: CellValue | WorkbookCellSnapshot["value"]): XlsxCoreCellValue | undefined {
   if (value === null) return undefined;
   if (typeof value === "string") return { kind: "string", value };
   if (typeof value === "boolean") return { kind: "boolean", value };
+  if ("kind" in value && value.kind === "error") return { kind: "error", value: value.type };
   if (isError(value)) return { kind: "error", value: value.type };
   return { kind: "number", value: numericToApproxNumber(value) };
 }

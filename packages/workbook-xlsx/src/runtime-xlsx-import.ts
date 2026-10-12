@@ -1,3 +1,4 @@
+import {compareFormulaResults} from "./runtime-xlsx-formula-results";
 import {isError} from "@msheet/core/errors";
 import {ownData} from "@msheet/core/owned-data";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
@@ -84,7 +85,8 @@ export async function parseRuntimeXlsxWorkbook(
     const imported = importWorkbookRuntime(source, options, () => {});
     if (imported.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
     try {
-      const document = imported.runtime.snapshot().document();
+      const snapshot = imported.runtime.snapshot();
+      const document = snapshot.document();
       let restoredManualRows = false;
       // XLSX has one hidden flag for both manual and filter visibility. Rows
       // marked hidden that pass the reconstructed filters must remain manually
@@ -98,7 +100,10 @@ export async function parseRuntimeXlsxWorkbook(
         }
         sheets[id] = {...sheets[id], hiddenRows: manual};
       }
-      if (!restoredManualRows) return {document, warnings: warnings.values()};
+      if (!restoredManualRows) {
+        compareFormulaResults(raw, snapshot, warnings);
+        return {document, warnings: warnings.values()};
+      }
       // Recalculate from corrected authored input before inspecting dependent
       // filters or publishing. Reuse the same clock/random and Pivot inputs.
     }

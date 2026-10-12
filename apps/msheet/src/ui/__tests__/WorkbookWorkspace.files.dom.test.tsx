@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {formulaResultFixture, legacyResultCells} from "../../../../../packages/workbook-xlsx/src/__tests__/fixtures/formula-result-ooxml";
 import {gzipNativeTestFile} from "../../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {installIndexedDb} from "../../browser-persistence/__tests__/indexeddb-test-storage";
 import {toolbarTools} from "./workbook-toolbar-test-helpers";
@@ -57,6 +58,22 @@ describe("current workspace files and hyperlinks", () => {
   const rightClickCell = (container: HTMLElement, row: number, col: number) => {
     fireEvent.contextMenu(within(container).getByTestId("workbook-grid"), {clientX: 60 + col * 100, clientY: 34 + row * 24});
   };
+  it("shows cached formula differences in workbook-file-warnings when opening XLSX", async () => {
+    const bytes = await formulaResultFixture([{name: "S", cells: legacyResultCells}]);
+    const {container} = await mount();
+    fireEvent.change(within(container).getByTestId("workbook-open-file"), {
+      target: {files: [new File([Uint8Array.from(bytes).buffer], "Legacy results.xlsx", {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      })]},
+    });
+    await waitFor(() => expect(within(container).getByTestId("workbook-file-warnings").textContent).toContain(
+      "S: 3 formula(s) compute differently than the results saved in the file (for example C4, C12, C13). msheet shows its own results.",
+    ));
+    expect(within(container).getByTestId("workbook-file-warnings").querySelectorAll("li")).toHaveLength(1);
+    expect(cell(3, 2)?.value).toEqual({kind: "number", value: 12});
+    expect(cell(11, 2)?.value).toEqual({kind: "number", value: 30});
+  });
+
   it("shows workbook identity and persists an edited document name across host reloads", async () => {
     const user = userEvent.setup();
     const {container} = await mount();
