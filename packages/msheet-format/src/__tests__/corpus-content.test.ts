@@ -49,7 +49,7 @@ it("spills-cycles publishes array families, blocked spills, newcomer priority, s
   try {
     const snapshot = runtime.snapshot(), document = snapshot.document();
     expect(document.sheetOrder).toEqual(["sheet-1"]);
-    expect(document.results.cells["sheet-1"]).toHaveLength(31);
+    expect(document.results.cells["sheet-1"]).toHaveLength(40);
     expect(Object.keys(snapshot.tables)).toEqual(["table-1"]);
     expect(["A1", "B3", "D1", "E2", "G1", "G3", "I1", "I2", "E6", "E7", "G7", "G8"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.value)).toEqual([
       number(10), number(20), number(14), number(20), number(1), number(3), number(2), number(1), number(10), number(20), number(1), number(2),
@@ -67,6 +67,12 @@ it("spills-cycles publishes array families, blocked spills, newcomer priority, s
     expect(["F13", "F14", "F15"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.spill)).toEqual([
       {kind: "anchor", height: 3, width: 1}, {kind: "child", anchor: {row: 12, col: 5}}, {kind: "child", anchor: {row: 12, col: 5}},
     ]);
+    expect(snapshot.cell("sheet-1", corpusCoordinate("A28"))?.value).toEqual({kind: "error", type: "#SPILL!"});
+    expect(snapshot.cell("sheet-1", corpusCoordinate("A28"))?.spill).toBeUndefined();
+    expect(snapshot.cell("sheet-1", corpusCoordinate("A29"))?.value).toEqual(number(0));
+    expect(snapshot.cell("sheet-1", corpusCoordinate("A29"))?.spill).toEqual({kind: "anchor", height: 4, width: 2});
+    expect(["B29", "A30", "B30", "A31", "B31", "A32", "B32"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.value))
+      .toEqual([number(0), number(0), number(0), number(0), number(0), number(0), number(0)]);
   } finally {runtime.dispose();}
 });
 

@@ -28,11 +28,11 @@ beforeEach(() => {
 });
 afterEach(() => {vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllEnvs();});
 
-it("E1-E3 recomputes E1 cached as 126 to 125 at newer stamp 3 and strictly rejects the disagreement", async () => {
+it("E1-E3 recomputes E1 cached as 126 to 125 at newer stamp 4 and strictly rejects the disagreement", async () => {
   const source = await build([{row: 0, col: 4, input: "=100+25"}]);
   try {
     const document = clone(source.snapshot().document());
-    document.results.evaluation.calculationSemantics = 3;
+    document.results.evaluation.calculationSemantics = 4;
     expect(document.results.cells["sheet-1"]).toHaveLength(1);
     document.results.cells["sheet-1"][0].data.value = number(126);
     const loaded = open(document);
@@ -41,7 +41,7 @@ it("E1-E3 recomputes E1 cached as 126 to 125 at newer stamp 3 and strictly rejec
       expect(loaded.runtime.snapshot().document().results.cells["sheet-1"]).toEqual([
         {row: 0, col: 4, data: {value: number(125)}},
       ]);
-      expect(loaded.report).toEqual({...previousReport, savedSemantics: 3, changedCells: 1,
+      expect(loaded.report).toEqual({...previousReport, savedSemantics: 4, changedCells: 1,
         samples: [{sheetId: "sheet-1", row: 0, col: 4, reason: "changed"}]});
       expect(loadWorkbookRuntime(document, packs, error => {throw error;})).toMatchObject({status: "rejected",
         message: "Saved results disagree with recalculation: 1 cell result(s)."});

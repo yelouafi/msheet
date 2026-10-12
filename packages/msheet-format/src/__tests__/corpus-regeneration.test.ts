@@ -62,7 +62,7 @@ it("R2 throws for a new child without an intent even when the anchor extent is u
   try {
     const snapshot = runtime.snapshot(), document = snapshot.document();
     const previous = projectCorpus(snapshot, workbook.options, intents);
-    expect(Object.keys(previous.sheets["sheet-1"].cells)).toHaveLength(31);
+    expect(Object.keys(previous.sheets["sheet-1"].cells)).toHaveLength(40);
     expect(previous.sheets["sheet-1"].cells.G7.spill).toEqual({kind: "anchor", height: 2, width: 1});
     expect(intents["sheet-1"]).not.toHaveProperty("G9");
     const child = {input: "", value: {kind: "number" as const, value: 3}, spill: {kind: "child" as const, anchor: {row: 6, col: 6}}};
@@ -73,7 +73,7 @@ it("R2 throws for a new child without an intent even when the anchor extent is u
       cell: (sheetId: string, coord: {row: number; col: number}) => sheetId === "sheet-1" && coord.row === 8 && coord.col === 6
         ? child : snapshot.cell(sheetId, coord),
     };
-    expect(leaked.document().results.cells["sheet-1"]).toHaveLength(32);
+    expect(leaked.document().results.cells["sheet-1"]).toHaveLength(41);
     expect(leaked.cell("sheet-1", {row: 6, col: 6})?.spill).toEqual({kind: "anchor", height: 2, width: 1});
     expect(leaked.cell("sheet-1", {row: 8, col: 6})).toEqual(child);
     expect(() => planCorpusRegeneration([{...candidate, previousResults: corpusJson(previous),

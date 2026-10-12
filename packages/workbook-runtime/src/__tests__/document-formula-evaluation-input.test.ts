@@ -3,12 +3,12 @@ import {createWorkbookRuntime, importWorkbookRuntime, loadWorkbookRuntime} from 
 import {decodeDocumentEvaluation, decodeFormulaEvaluationInput} from "../model/document-evaluation";
 
 it("decodes only formula clock and seed while retaining the workbook semantics stamp", () => {
-  expect(decodeDocumentEvaluation({time: 0, randomSeed: 0, calculationSemantics: 2})).toEqual({time: 0, randomSeed: 0, calculationSemantics: 2});
+  expect(decodeDocumentEvaluation({time: 0, randomSeed: 0, calculationSemantics: 3})).toEqual({time: 0, randomSeed: 0, calculationSemantics: 3});
   for (const time of [-8640000000000000, 0, 8640000000000000]) {
     expect(decodeFormulaEvaluationInput({time, randomSeed: 4294967295})).toEqual({time, randomSeed: 4294967295});
   }
   for (const patch of [{time: Infinity}, {time: 8640000000000001}, {time: -8640000000000001, randomSeed: 0}, {time: 0.5}, {randomSeed: -1},
-    {randomSeed: 4294967296}, {randomSeed: 1.5}, {calculationSemantics: 2}, {other: true}]) {
+    {randomSeed: 4294967296}, {randomSeed: 1.5}, {calculationSemantics: 3}, {other: true}]) {
     expect(() => decodeFormulaEvaluationInput({time: 0, randomSeed: 0, ...patch})).toThrow("Invalid document evaluation inputs.");
   }
   const input = {time: 0, randomSeed: 1}, decoded = decodeFormulaEvaluationInput(input);
@@ -25,7 +25,7 @@ it("rejects a workbook calculation semantics stamp in a per-formula evaluation r
     expect(document.results.formulaEvaluations["sheet-1"]).toHaveLength(1);
     expect(document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 2}}}]);
     const tampered = {...document, results: {...document.results, formulaEvaluations: {"sheet-1": [
-      {row: 0, col: 0, data: {...document.results.formulaEvaluations["sheet-1"][0].data, calculationSemantics: 2}},
+      {row: 0, col: 0, data: {...document.results.formulaEvaluations["sheet-1"][0].data, calculationSemantics: 3}},
     ]}}};
     const loaded = loadWorkbookRuntime(tampered, {resultAgreement: "strict"}, error => {throw error;});
     if (loaded.status === "loaded") loaded.runtime.dispose();
@@ -39,7 +39,7 @@ it.each([undefined, 2])("imports fresh workbook evaluation inputs with stamp %s 
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]})).status).toBe("committed");
     const source = runtime.snapshot().document(), {results, ...authored} = source;
-    expect(results.evaluation.calculationSemantics).toBe(2);
+    expect(results.evaluation.calculationSemantics).toBe(3);
     const imported = importWorkbookRuntime({authored, retainedPivots: {}, evaluation: {time: 0, randomSeed: 1, ...(calculationSemantics === undefined ? {} : {calculationSemantics})}}, {}, error => {throw error;});
     expect(imported.status, JSON.stringify(imported)).toBe("loaded");
     if (imported.status !== "loaded") throw new Error(imported.message);
@@ -49,7 +49,7 @@ it.each([undefined, 2])("imports fresh workbook evaluation inputs with stamp %s 
         {row: 0, col: 0, data: {time: 0, randomSeed: 1}},
       ]);
       expect(document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 2}}}]);
-      expect(document.results.evaluation).toEqual({time: 0, randomSeed: 1, calculationSemantics: 2});
+      expect(document.results.evaluation).toEqual({time: 0, randomSeed: 1, calculationSemantics: 3});
       expect(document.sheets).toEqual(source.sheets);
       const loaded = loadWorkbookRuntime(document, {resultAgreement: "strict"}, error => {throw error;});
       expect(loaded.status).toBe("loaded");

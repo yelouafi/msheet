@@ -1,5 +1,5 @@
 {
-  "calculationSemantics": 2,
+  "calculationSemantics": 3,
   "limits": {},
   "sheets": {
     "sheet-1": {
@@ -421,6 +421,137 @@
             }
           },
           "intent": "Circular spill child remains CYCLE."
+        },
+        "A28": {
+          "input": "=UNIQUE(B23:D31)",
+          "value": {
+            "kind": "error",
+            "type": "#SPILL!"
+          },
+          "spill": null,
+          "time": 1735689900000,
+          "randomSeed": 1073741824,
+          "intent": "Blocked self-reading spill occupies no children; SPILL precedes cycle tie-break."
+        },
+        "A29": {
+          "input": "=C24:D27*2",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": {
+            "kind": "anchor",
+            "height": 4,
+            "width": 2
+          },
+          "time": 1735689900000,
+          "randomSeed": 1073741824,
+          "intent": "Showing 4x2 spill obstructs A28's natural geometry."
+        },
+        "B29": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 28,
+              "col": 0
+            }
+          },
+          "intent": "Obstructing spill child."
+        },
+        "A30": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 28,
+              "col": 0
+            }
+          },
+          "intent": "Obstructing spill child."
+        },
+        "B30": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 28,
+              "col": 0
+            }
+          },
+          "intent": "Obstructing spill child."
+        },
+        "A31": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 28,
+              "col": 0
+            }
+          },
+          "intent": "Obstructing spill child."
+        },
+        "B31": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 28,
+              "col": 0
+            }
+          },
+          "intent": "Obstructing spill child."
+        },
+        "A32": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 28,
+              "col": 0
+            }
+          },
+          "intent": "Obstructing spill child."
+        },
+        "B32": {
+          "input": "",
+          "value": {
+            "kind": "number",
+            "value": 0
+          },
+          "spill": {
+            "kind": "child",
+            "anchor": {
+              "row": 28,
+              "col": 0
+            }
+          },
+          "intent": "Obstructing spill child."
         }
       },
       "filteredRows": {}

@@ -83,7 +83,7 @@ it("E7 imports the volatile-limits corpus at stamp 1 using perturbed RAND, NOW a
 it("E8 imports spills-cycles at stamp 1 honouring D7's perturbed claim on E7 over newcomer E6", async () => {
   const variant = await olderCorpus("spills-cycles");
   const cells = variant.document.results.cells["sheet-1"];
-  expect(cells).toHaveLength(31);
+  expect(cells).toHaveLength(40);
   const at = (row: number, col: number) => {
     const matches = cells.filter(cell => cell.row === row && cell.col === col);
     expect(matches).toHaveLength(1);

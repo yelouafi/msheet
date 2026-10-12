@@ -212,9 +212,9 @@ it("opens stale library entries recomputed through the library host: startup, op
   host.dispose();
 });
 
-it("E9 silently opens a stamp 1 IndexedDB autosave without rewriting it, then stamps the first edit with 2", async () => {
+it("E9 silently opens a stamp 1 IndexedDB autosave without rewriting it, then stamps the first edit with 3", async () => {
   const older = JSON.parse(await readNativeTestFile(await staleDocument()));
-  expect(older.document.results.evaluation.calculationSemantics).toBe(2);
+  expect(older.document.results.evaluation.calculationSemantics).toBe(3);
   older.document.results.evaluation.calculationSemantics = 1;
   const stored = await gzipNativeTestFile(JSON.stringify(older));
   const repository = new IndexedDbWorkbookLibrary(indexedDB), record = await repository.create(stored);
@@ -241,9 +241,9 @@ it("E9 silently opens a stamp 1 IndexedDB autosave without rewriting it, then st
     expect(await repository.list()).toHaveLength(1);
     const saved = await repository.get(record.entry.id);
     expect(saved.entry.version).toBe(2);
-    expect(JSON.parse(await readNativeTestFile(saved.document)).document.results.evaluation.calculationSemantics).toBe(2);
+    expect(JSON.parse(await readNativeTestFile(saved.document)).document.results.evaluation.calculationSemantics).toBe(3);
     expect(await strictReport(saved.document)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0,
-      droppedClaimCells: 0, resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: 2});
+      droppedClaimCells: 0, resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: 3});
     expect(errors).toEqual([]);
   } finally {host.dispose();}
 });

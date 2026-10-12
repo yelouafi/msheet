@@ -1,7 +1,7 @@
 import { CellStoreBuilder } from "../internal/cell-store-builder";
-import { storedCells, type CellEditor, type CellStore } from "../internal/cell-store";
+import { readStoredCell, storedCells, type CellEditor, type CellStore } from "../internal/cell-store";
 import type { CalculationBudget } from "../model/calculation-limits";
-import type { CalculatedCell } from "../model/workbook";
+import type { AuthoredCell, CalculatedCell } from "../model/workbook";
 
 export interface Location { sheetId: string; row: number; col: number }
 export const locationKey = (location: Location) => JSON.stringify([location.sheetId, location.row, location.col]);
@@ -12,6 +12,19 @@ export interface SpillRect { readonly row: number; readonly col: number; readonl
 
 /** The array limit for a spill of this extent (a quotient, so a huge extent never overflows). */
 export const spillWithinArrayLimit = (height: number, width: number, maxArrayCells: number): boolean => height <= maxArrayCells / width;
+
+/** Authored occupancy blocks a spill regardless of whether its reads are circular. */
+export function spillHasAuthoredObstruction(anchor: Location, height: number, width: number,
+  cells: CellStore<AuthoredCell>, chargeRead: () => void): boolean {
+  for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
+    if (!row && !col) continue;
+    chargeRead();
+    const authored = readStoredCell(cells, anchor.row + row, anchor.col + col);
+    if (authored.present && (authored.value.content.kind === "formula"
+      || authored.value.content.input.trim() !== "" || authored.value.content.value !== null)) return true;
+  }
+  return false;
+}
 
 /** A saved claim must also fit the worksheet grid from its anchor. */
 export const spillFitsGrid = (rect: SpillRect, gridRows: number, gridCols: number): boolean =>

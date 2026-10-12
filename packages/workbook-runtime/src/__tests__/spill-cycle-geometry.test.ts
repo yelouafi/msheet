@@ -109,12 +109,12 @@ it("a formula reached late by a cycle is a member however the cells are evaluate
   }
 });
 
-it("a geometry with no fixed point settles on a plain #CYCLE! for the formulas that flip (seed 182 shape)", async () => {
-  // A9 =C4:D7*2 spills 4x2 over A9:B12; A8 =UNIQUE(B3:D11) reads B9 (inside that spill). If A8 is circular its spill
-  // is one row (blank reads), which fits; if it is not, its spill is two rows and collides with A9. Each answer
-  // implies the other, so A8 flips from one pass to the next. Rule (calculation.ts, M4): a formula whose membership
-  // flips between consecutive passes from the third pass on is frozen as a plain #CYCLE! without a spill.
-  const expected = {A8: "#CYCLE!", A9: "0[4x2]"};
+it("blocked placement is the fixed point instead of circular geometry (seed 182 shape)", async () => {
+  // A9 =C4:D7*2 spills 4x2 over A9:B12; A8 =UNIQUE(B3:D11) reads B9 inside that spill.
+  // A8's natural two-row spill is blocked by A9. A blocked spill occupies no cells, so A8 is
+  // not circular through its would-be children and #SPILL! is the fixed point. Excel 16.113.3
+  // shows #SPILL! for blocked self-reading spills (2026-10-12, probe-blocked-cycle.json, blocked-self).
+  const expected = {A8: "#SPILL!", A9: "0[4x2]"};
   for (const steps of [[write("A9", "=C4:D7*2", "sheet-2"), write("A8", "=UNIQUE(B3:D11)", "sheet-2")], [write("A8", "=UNIQUE(B3:D11)", "sheet-2"), write("A9", "=C4:D7*2", "sheet-2")]]) {
     await expectConsistent(steps, 2);
     expect(shape(await resultsAfter(steps, 2, "sheet-2"))).toEqual({cells: expected, children: {"0[child]": 7}});

@@ -36,7 +36,7 @@ import { restoreValue, storeValue } from "../model/value";
 import { storeFormulaScalarValue } from "../model/formula-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import type { GeneratedCell, GeneratedSheet } from "../model/generated-sheet";
-import { collapseSpillMembers, createSpillClaims, locationKey, locationOfKey, scanSpillRivals, spillCells, spillWithinArrayLimit, type Location } from "./spill-claims";
+import { collapseSpillMembers, createSpillClaims, locationKey, locationOfKey, scanSpillRivals, spillCells, spillHasAuthoredObstruction, spillWithinArrayLimit, type Location } from "./spill-claims";
 
 export interface CalculationSheet {
   readonly rowGroups?: readonly Immutable<WorksheetOutlineGroup>[];
@@ -288,8 +288,9 @@ export function* planCalculation(input: {
   //     Components found by one pass are flagged from the start of the next.
   //  2. Tie-break: some geometries have no fixed point (membership flips with the geometry it
   //     causes). From pass FREEZE_CYCLES_FROM_PASS on, a formula whose membership changed between
-  //     consecutive passes is frozen as a plain #CYCLE! without a spill, for the rest of the
-  //     command. Only the flipping formulas are frozen, so unrelated cycles in the same command
+  //     consecutive passes is frozen without a spill for the rest of the command: #SPILL!
+  //     when its natural placement is blocked, otherwise #CYCLE!.
+  //     Only flipping formulas are frozen, so unrelated cycles in the same command
   //     keep their geometry; if even that does not settle (it should not happen) an edit is rejected
   //     as a calculation limit and a load publishes the last pass, so a user's file still opens.
   //  3. A command that met a circular spill or a blocked spill is calculated a second time from scratch
@@ -303,7 +304,7 @@ export function* planCalculation(input: {
   // While the restart runs only these are calculated again; the rest keep their first-run results.
   let restartScope: Set<string> | undefined;
   let firstRun: { editors: Map<string, CellEditor<CalculatedCell>>; observed: Map<string, CalculationReads>; projectedAliases: Map<string, Location> } | undefined;
-  const frozenCycles = new Map<string, { reads: CalculationReads; group: string }>();
+  const frozenCycles = new Map<string, { reads: CalculationReads; group: string; blocked: boolean }>();
   let seededCycles = new Map<string, string>();
   let previousMemberExtents = new Map<string, string>();
   for (let pass = 0; ; pass++) {
@@ -354,6 +355,7 @@ export function* planCalculation(input: {
     const finishedRangeReads: ReadRect[] = [];
     const activeRangeReads: (ReadRect & { cursor: number })[] = [];
     const projectedAliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));
+    const blockedSpills = new Set<string>();
     const requiredGrid: Record<string, { rows: number; cols: number }> = {};
 
     function write(location: Location, cell: CalculatedCell): void {
@@ -460,14 +462,7 @@ export function* planCalculation(input: {
         const table = tables[id];
         if (table.sheetId === location.sheetId && doBoundsIntersect(normalizeBounds(table.range), spillBounds)) { blocked = true; break; }
       }
-      for (let row = 0; row < array.height && !blocked; row++) for (let col = 0; col < array.width && !blocked; col++) {
-        if (!row && !col) continue;
-        const target = { ...location, row: location.row + row, col: location.col + col };
-        charge("maxCellReads");
-        const authored = readStoredCell(sheet.cells, target.row, target.col);
-        if (authored.present && (authored.value.content.kind === "formula"
-          || authored.value.content.input.trim() !== "" || authored.value.content.value !== null)) blocked = true;
-      }
+      if (!blocked) blocked = spillHasAuthoredObstruction(location, array.height, array.width, sheet.cells, () => charge("maxCellReads"));
       // Other spills on the cells: the ones already placed in this pass, and (a hint, verified at the end
       // of the pass) the ones the previous pass placed that this pass has not reached yet.
       const self = locationKey(location);
@@ -479,6 +474,7 @@ export function* planCalculation(input: {
       // does not place after all changes the placements, so the pass does not settle and the block is lifted.
       if ([...placedRivals, ...hintedRivals].some(([rival, cells]) => claimWinner(self, rival, cells) !== self)) blocked = true;
       if (blocked) {
+        blockedSpills.add(self);
         contested.add(self);
         for (const rival of [...placedRivals.keys(), ...hintedRivals.keys()]) contested.add(rival);
         for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
@@ -510,6 +506,7 @@ export function* planCalculation(input: {
       const at = locationOfKey(key), extent = collapseSpillMembers(editors.get(at.sheetId)!, projectedAliases, at);
       if (!extent) return;
       const { height, width } = extent;
+      blockedSpills.add(key);
       write(at, { value: storeValue(new SpreadsheetError(ErrorType.SPILL)) });
       selected.invalidate({ sheet: input.sheets[at.sheetId].name, top: at.row, left: at.col, bottom: at.row + height - 1, right: at.col + width - 1 }, false);
       staleRead = true;
@@ -778,6 +775,10 @@ export function* planCalculation(input: {
           if (!Number.isSafeInteger(height) || !Number.isSafeInteger(width) || height < 1 || width < 1 || height * width === 1) return;
           observed.get(key)!.range("occupancy", { sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
             bottom: location.row + height - 1, right: location.col + width - 1 });
+          // A blocked spill occupies no cells and cannot be circular through its would-be children.
+          // Test its natural geometry before the cycle tie-break: Excel 16.113.3, 2026-10-12,
+          // probe-blocked-cycle.json (blocked-self) shows #SPILL! even after full rebuild.
+          if (spillHasAuthoredObstruction(location, height, width, input.sheets[location.sheetId].cells, () => charge("maxCellReads"))) blockedSpills.add(key);
           }); } catch (error) { if (!(tolerated && error instanceof CalculationLimitError)) throw error; }
         }
       } finally { blankMemberReads = true; }
@@ -805,7 +806,7 @@ export function* planCalculation(input: {
       if (frozen) {
         observed.set(key, frozen.reads);
         limitLedger?.settle(location.sheetId, location.row, location.col, false);
-        write(location, { value: storeValue(new SpreadsheetError(ErrorType.CYCLE)) });
+        write(location, { value: storeValue(new SpreadsheetError(frozen.blocked ? ErrorType.SPILL : ErrorType.CYCLE)) });
         states.set(key, "done");
         return currentValue(location);
       }
@@ -1087,7 +1088,7 @@ export function* planCalculation(input: {
         if (!flips || !observed.has(key)) continue;
         const reads = new CalculationReads();
         for (const member of known) if (groupOf(member) === groupOf(key) && observed.has(member)) reads.merge(observed.get(member)!);
-        frozenCycles.set(key, { reads, group: groupOf(key) });
+        frozenCycles.set(key, { reads, group: groupOf(key), blocked: blockedSpills.has(key) });
       }
     }
     seededCycles = exactCycles;

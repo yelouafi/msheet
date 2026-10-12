@@ -26,7 +26,7 @@ const cases: Record<string, {count: number; sheets: Record<string, number>; pert
   "refs-names-tables": {count: 1, sheets: {"sheet-1": 10, "sheet-2": 3, "sheet-3": 7}, perturbations: [
     {family: "cell", sheetId: "sheet-2", row: 0, col: 1, before: number(22)},
   ]},
-  "spills-cycles": {count: 3, sheets: {"sheet-1": 31}, perturbations: [
+  "spills-cycles": {count: 3, sheets: {"sheet-1": 40}, perturbations: [
     {family: "cell", sheetId: "sheet-1", row: 0, col: 6, before: number(1)},
     {family: "message", sheetId: "sheet-1", row: 5, col: 0, before: {kind: "error", type: "#SPILL!"}},
     {family: "child", sheetId: "sheet-1", row: 0, col: 1, before: number(12)},
@@ -62,7 +62,7 @@ const counts: Record<Family, {changedCells: number; changedFilterRows: number; c
   boundary: {changedCells: 1, changedFilterRows: 0, changedPivots: 0},
 };
 const editedCellCounts: Record<string, number> = {rich: 17, "literals-errors": 19, "refs-names-tables": 11,
-  "spills-cycles": 32, "volatile-limits": 14, "filters-cf": 26, pivots: 20, "structural-history": 5};
+  "spills-cycles": 41, "volatile-limits": 14, "filters-cf": 26, pivots: 20, "structural-history": 5};
 const variantCounts: Record<string, number> = {rich: 17, "literals-errors": 8, "refs-names-tables": 5,
   "spills-cycles": 11, "volatile-limits": 17, "filters-cf": 8, pivots: 11, "structural-history": 8};
 const zero = {changedCells: 0, changedFilterRows: 0, changedPivots: 0};
@@ -109,7 +109,7 @@ it("pins all eight stamped corpus workbooks and all 23 derived-family perturbati
   for (const workbook of CORPUS_WORKBOOKS) {
     expect(cases[workbook.name].perturbations).toHaveLength(cases[workbook.name].count);
     const envelope = JSON.parse(await readCorpusFile(workbook.name, "msheet"));
-    expect(envelope.document.results.evaluation.calculationSemantics).toBe(2);
+    expect(envelope.document.results.evaluation.calculationSemantics).toBe(3);
   }
 });
 
@@ -190,7 +190,7 @@ describe.each(CORPUS_WORKBOOKS)("S7a $name", workbook => {
       const exported = await adapter.export(loaded.runtime.snapshot().document());
       expect(exported.diagnostics).toEqual([]);
       const exportedEnvelope = JSON.parse(await readNativeTestFile(exported.bytes));
-      expect(exportedEnvelope.document.results.evaluation.calculationSemantics).toBe(2);
+      expect(exportedEnvelope.document.results.evaluation.calculationSemantics).toBe(3);
       const reopened = loadWorkbookRuntime(decodeNativeDocumentV3(exportedEnvelope.document), {...workbook.options, resultAgreement: "strict"}, error => {throw error;});
       expect(reopened.status).toBe("loaded");
       if (reopened.status !== "loaded") throw new Error(reopened.message);

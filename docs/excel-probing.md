@@ -77,6 +77,7 @@ Excel 16.113.3 (2026-10-10), spill collisions. Cases lived in the scratchpad
 | c3 a spill grows into a cell another showing spill holds | the grower is `#SPILL!` |
 | c3 two newcomers freed together (typed value cleared) | Excel's own unsaved edit order decides; msheet uses the upper-left anchor (documented divergence) |
 | c4 move the winner away / back onto the loser | the loser spills / the moved formula is a newcomer (`#SPILL!`) |
+| blocked-self (`probe-blocked-cycle.json`, 2026-10-12): A2="x", A1 `=ROW(A1:A3)+COUNTA(A2:A3)` | `#SPILL!`, also after full rebuild; clearing A2 spills 1,2,3; retyping "x" restores `#SPILL!` |
 | c2 formula whose spill covers a cell it reads | keeps its spill geometry, flagged circular, with order-dependent values (msheet shows `#CYCLE!` in every cell) |
 | c5 bold, then clear formats on the winner | keeps its cells |
 | c5 a cell the winner references is moved (formula rewritten) / a precedent value is edited | keeps its cells |

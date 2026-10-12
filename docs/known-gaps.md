@@ -9,21 +9,6 @@ source of truth for what exists — this file records only what is *missing or
 deliberately different*. Re-verify an item against the registry/tests before
 scheduling work on it.
 
-## Spill recalculation (found by the differential harness, 2026-10-10)
-
-Spill collisions are decided by what the previous version showed (owner decision
-Q1, roadmap M1; Excel 16.113.3 probed), so live results equal a reload's. One
-bug remains, found with
-`npm --workspace @msheet/workbook-runtime run test:harness -- --seeds 1500`
-(seeds 1..1500: only 687 fails):
-
-- F3 rare path dependence of the cycle tie-break (seed 687, after a structural
-  edit and undo, no spill collision involved): a formula whose circular-ness
-  and spill extent depend on each other has no fixed point, and the tie-break
-  that freezes it as plain `#CYCLE!` reaches different answers live and on
-  reload (live `#CYCLE!`, reload `#SPILL!` for a spill blocked by a formula in
-  its range). Not minimized beyond the six steps the harness reports.
-
 ## Loading and calculation limits (M1 S4)
 
 Each cell formula has its own calculation limits. Exceeding them shows `#CALC!`

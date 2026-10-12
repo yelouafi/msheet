@@ -95,7 +95,7 @@
       "evaluation": {
         "time": 1735689960000,
         "randomSeed": 1879048192,
-        "calculationSemantics": 2
+        "calculationSemantics": 3
       },
       "formulaEvaluations": {
         "sheet-1": {

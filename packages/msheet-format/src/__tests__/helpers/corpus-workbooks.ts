@@ -143,6 +143,12 @@ async function spillsCycles() {
       E1: "Filtered child.", D2: "Filtered child.", E2: "Filtered child.", G2: "Sorted child.", G3: "Sorted child.", I2: "Unique child.",
       G8: "Surviving child of shrunk spill.", F14: "Circular spill child remains CYCLE.", F15: "Circular spill child remains CYCLE."})) intents["sheet-1"][address] = intent;
     intents["sheet-1"].E7 = "Child of the winning upper-left newcomer.";
+    // Seed-182 geometry, shifted below the other families: stamp 2 froze A28 as CYCLE;
+    // blocked placement now gives SPILL (Excel 16.113.3, 2026-10-12, blocked-self probe).
+    await write("sheet-1", [["A29", "=C24:D27*2", "Showing 4x2 spill obstructs A28's natural geometry."]]);
+    await write("sheet-1", [["A28", "=UNIQUE(B23:D31)", "Blocked self-reading spill occupies no children; SPILL precedes cycle tie-break."]]);
+    Object.assign(intents["sheet-1"], {B29: "Obstructing spill child.", A30: "Obstructing spill child.", B30: "Obstructing spill child.",
+      A31: "Obstructing spill child.", B31: "Obstructing spill child.", A32: "Obstructing spill child.", B32: "Obstructing spill child."});
   });
 }
 

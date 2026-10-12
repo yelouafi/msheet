@@ -484,8 +484,8 @@ describe("color filters read the effective formatting of the recalculated workbo
   });
 });
 
-describe("known gap F3 (docs/known-gaps.md): seed 687 of the differential harness", () => {
-  it("opens in recompute mode with exactly one disagreement, and the file saved afterwards", async () => {
+describe("blocked spill regression: seed 687 of the differential harness", () => {
+  it("strictly reloads live SPILL and recomputes the old cached CYCLE with exactly one disagreement", async () => {
     const runtime = createWorkbookRuntime({rows: 30, cols: 12, ...packs}, error => {throw error;});
     for (const name of ["Sheet2", "Sheet3"]) expect((await runtime.execute({kind: "sheet.create", name})).status).toBe("committed");
     for (const [row, col, input] of [[2, 1, "=TRANSPOSE(A3:C5)"], [9, 2, "=SORT(A4:E12)"]] as const) {
@@ -498,11 +498,23 @@ describe("known gap F3 (docs/known-gaps.md): seed 687 of the differential harnes
       expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row, col, input}]})).status).toBe("committed");
     }
     const doc = exported(runtime);
+    expect(doc.results.cells["sheet-2"]).toHaveLength(56);
+    expect(runtime.snapshot().cell("sheet-2", {row: 1, col: 1})?.value).toEqual({kind: "error", type: "#SPILL!"});
+    const current = recompute(doc);
+    expect(current.report).toEqual(NOTHING);
+    expectStrictRoundTrip(current);
+    // Keep the loader's stale-cache coverage: stamp 2 could save the old plain CYCLE result.
+    doc.results.evaluation.calculationSemantics = 2;
+    const anchor = doc.results.cells["sheet-2"].filter((cell: Doc) => cell.row === 1 && cell.col === 1);
+    expect(anchor).toHaveLength(1);
+    anchor[0].data.value = {kind: "error", type: "#CYCLE!"};
     const loaded = recompute(doc);
-    expect(loaded.report.changedCells).toBe(1);
-    expect(loaded.report.changedFilterRows + loaded.report.changedPivots + loaded.report.droppedClaimCells).toBe(0);
+    expect(loaded.report).toEqual({...NOTHING, changedCells: 1, semanticsChanged: true, savedSemantics: 2,
+      samples: [{sheetId: "sheet-2", row: 1, col: 1, reason: "changed"}]});
+    expect(loaded.runtime.snapshot().cell("sheet-2", {row: 1, col: 1})?.value).toEqual({kind: "error", type: "#SPILL!"});
     expectStrictRefuses(doc);
     expectStrictRoundTrip(loaded);
+    current.runtime.dispose(); loaded.runtime.dispose(); runtime.dispose();
   });
 });
 

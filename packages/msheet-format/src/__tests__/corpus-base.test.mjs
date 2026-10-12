@@ -44,7 +44,7 @@ it("refuses an uncommitted hand edit when the upstream merge-base predates the c
   temporaryCorpus((cwd, write) => {
     write("example", 3);
     expect(() => validateCorpusBase(planCorpusRegeneration, undefined, cwd)).toThrow(
-      "Corpus example: results changed under calculation stamp 2: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.");
+      `Corpus example: results changed under calculation stamp ${CALCULATION_SEMANTICS_VERSION}: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
   });
 });
 
@@ -63,7 +63,7 @@ it("refuses a committed hand edit followed by an unrelated commit and names the 
     writeFileSync(join(cwd, "unrelated.txt"), "after corpus\n");
     git("add", "."); git("commit", "-q", "-m", "unrelated");
     expect(() => validateCorpusBase(planCorpusRegeneration, undefined, cwd)).toThrow(
-      `Commit ${offendingCommit}: Corpus example: results changed under calculation stamp 2: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
+      `Commit ${offendingCommit}: Corpus example: results changed under calculation stamp ${CALCULATION_SEMANTICS_VERSION}: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
   });
 });
 it("allows a committed stamp bump with a changed value", () => {
@@ -109,7 +109,7 @@ it("honors --base for the commit range while still checking the working tree aga
     expect(validateCorpusBase(planCorpusRegeneration, base, cwd)).toEqual({workbooks: 1, commits: 0});
     write("example", 4);
     expect(() => validateCorpusBase(planCorpusRegeneration, base, cwd)).toThrow(
-      "Corpus example: results changed under calculation stamp 2: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.");
+      `Corpus example: results changed under calculation stamp ${CALCULATION_SEMANTICS_VERSION}: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
   });
 });
 it("refuses historical same-stamp drift even after a later valid stamp bump", () => {

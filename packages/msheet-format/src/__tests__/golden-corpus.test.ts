@@ -10,7 +10,7 @@ import {planCorpusRegeneration, type CorpusCandidate} from "./helpers/corpus-reg
 
 const projectedCellCounts: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   rich: {"sheet-1": 16, "sheet-2": 4}, "literals-errors": {"sheet-1": 18},
-  "refs-names-tables": {"sheet-1": 10, "sheet-2": 3, "sheet-3": 7}, "spills-cycles": {"sheet-1": 31},
+  "refs-names-tables": {"sheet-1": 10, "sheet-2": 3, "sheet-3": 7}, "spills-cycles": {"sheet-1": 40},
   "volatile-limits": {"sheet-1": 13}, "filters-cf": {"sheet-1": 25, "sheet-2": 1, "sheet-3": 3},
   pivots: {"sheet-1": 19, "sheet-2": 12, "sheet-3": 4}, "structural-history": {"sheet-1": 4, "sheet-2": 4},
 };
