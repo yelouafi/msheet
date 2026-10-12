@@ -29,7 +29,11 @@ reopen without losing meaning. Not a clone of every Excel/Sheets feature.
    same command descriptors.
 8. A milestone is done only when its exit criteria pass at the owning layers.
 
-## Persistence reliability (M1, in progress)
+## Persistence reliability (M1, done 2026-10-12)
+
+Closed by the owner without the L3 milestone run (full webview suite, the
+1500-seed harness and gates passed; only harness seed 687 remains, see M2). Run
+`npm run test:milestone` before a release.
 
 Owner decisions, 2026-10-09:
 - Anything that can be saved can be reopened; resource limits surface while
