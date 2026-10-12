@@ -2,7 +2,7 @@ import type { UiMessageKey } from "./contract";
 
 export const EN_UI_MESSAGES = {
     "startup.storageUnavailable": "Browser storage unavailable. This app requires IndexedDB.",
-    "recovery.unopenable": "The saved workbook could not be opened, so a new workbook was started. The saved copy is kept in this browser.",
+    "recovery.unopenable": "The saved workbook “{{name}}” could not be opened, so a new workbook was started. The saved copy is kept in this browser.",
     "recovery.download": "Download saved copy",
     "recovery.dismiss": "Dismiss",
     "library.saveAsNew": "Save as new workbook",
@@ -270,6 +270,9 @@ export const EN_UI_MESSAGES = {
     "file.openError.unsupportedVersion": "This workbook version is not supported.",
     "file.openError.changed": "The workbook changed while the file was opening. Please open it again.",
     "file.openError.tooLarge": "The workbook file is too large.",
+    "file.openError.filterCalculationDidNotSettle": "The workbook could not be opened because filtering and calculation did not settle.",
+    "file.openError.pivotDependencyCycle": "The workbook could not be opened because a PivotTable calculation contains a dependency cycle.",
+    "file.openError.calculationLimit": "The workbook could not be opened because a calculation limit was exceeded.",
     "file.openError.generic": "The file could not be read.",
     "file.xlsx.compatibilityWarningDetail": "{{name}} ({{count}} compatibility warning(s))",
     "file.xlsx.openError.emptyWorkbook": "The XLSX file does not contain a worksheet.",

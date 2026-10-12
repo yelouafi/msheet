@@ -17,10 +17,8 @@ test("replacement workspace saves independently and restores after reload", asyn
     await waitForExpression(view, `!!document.querySelector('[role="alert"]')`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Retry save').click()`);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    expect(await view.evaluate(`(async () => {
-      const {IndexedDbPersistenceBackend} = await import('/src/browser-persistence/backend.ts');
-      return await new IndexedDbPersistenceBackend(indexedDB).load();
-    })()`)).toBeNull();
+    // Current autosave must not create the obsolete persistence database.
+    expect(await view.evaluate(`indexedDB.databases().then(databases => databases.some(database => database.name === 'msheet-persistence'))`)).toBe(false);
     await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`(() => {

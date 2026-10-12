@@ -557,7 +557,7 @@ describe("what still refuses a document in both modes", () => {
     for (const resultAgreement of ["strict", "recompute"] as const) {
       const outcome = loadWorkbookRuntime(json(doc), {...packs, resultAgreement}, () => {});
       expect(outcome.status).toBe("rejected");
-      expect(outcome).toMatchObject({message: expect.stringContaining("cycle")});
+      expect(outcome).toEqual({status: "rejected", code: "pivotDependencyCycle", message: "Pivot calculation contains a dependency cycle.", cycle: ["pivot-1", "pivot-1"], readyOrder: []});
     }
   });
 });

@@ -42,12 +42,13 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
     await saved();
     const raw = await view.evaluate(readActiveLibraryBytes);
     expect(Array.isArray(raw)).toBe(true);
-    return (await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(new Uint8Array(raw as number[]))).document;
+    // Plain data for assertions: Bun's toMatchObject trips on the private ownership brand of owned arrays.
+    return JSON.parse(JSON.stringify((await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(new Uint8Array(raw as number[]))).document));
   };
   const cell = async (row: number, col: number) => {
     const doc = await document(), loaded = loadWorkbookRuntime(doc, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});
     expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
-    try {return loaded.runtime.snapshot().cell(doc.sheetOrder[0]!, {row, col});} finally {loaded.runtime.dispose();}
+    try {const value = loaded.runtime.snapshot().cell(doc.sheetOrder[0]!, {row, col}); return value === undefined ? undefined : JSON.parse(JSON.stringify(value));} finally {loaded.runtime.dispose();}
   };
   await view.navigate(origin); await wait(`!!document.querySelector('${grid}') && !!document.querySelector('${formula}')`);
   return {wait, formula, grid, value, saved, key, goTo, paste, settings, document, cell};

@@ -52,18 +52,18 @@ limit was reduced to obtain the passes. (Older failing numbers from before the
 October work, e.g. paste 1,684 ms / clear 1,174 ms / autosave 2,297 ms, are
 superseded.)
 
-**Bundle (2026-10-07 final build, all gates passing).** Measured with the budget
+**Bundle (2026-10-12 production build, bundle gates passing).** Measured with the budget
 checker's gzip method (Vite's rounded output differs):
 
 | Measurement | Result | Ceiling |
 | --- | ---: | ---: |
-| Total JavaScript | 3,602,377 B | 4,300,000 B |
-| Total JavaScript gzip | 934,133 B | 1,107,950 B |
-| Largest JavaScript | 1,465,799 B | 1,650,000 B |
-| Largest JavaScript gzip | 387,597 B | 400,000 B |
-| Largest CSS | 58,121 B | 75,000 B |
+| Total JavaScript | 3,650,479 B | 3,700,000 B |
+| Total JavaScript gzip | 947,678 B | 960,000 B |
+| Largest JavaScript | 1,487,930 B | 1,500,000 B |
+| Largest JavaScript gzip | 394,406 B | 400,000 B |
+| Largest CSS | 58,267 B | 59,500 B |
 
-The largest chunk is still the ~1.46 MB runtime chunk, and Vite's >500 kB
+The largest chunk is still the ~1.49 MB runtime chunk, and Vite's >500 kB
 chunk-size warning remains. (September's over-budget readings, e.g. increment 949
 at 1,986 gzip bytes over, predate the October work and are superseded.) Rerun
 `npm run check:bundle-size` after production changes; budgets may be tightened by
@@ -85,9 +85,13 @@ deliberate code-splitting, never raised to absorb growth.
 - **Session/renderer:** content reads and canvas content scopes survive
   selection-only changes; foreground cache uses content-aware keys.
 
-## Open problem: tail latency from ownership registration
+## Superseded investigation: tail latency from ownership registration
 
-Fanout/range edits occasionally stall for hundreds of ms (e.g. 406 ms call in a
+Commit `4a809eb5` removed the WeakSet ownership registry described below.
+These observations are historical; tail latency needs remeasurement against
+the current implementation before choosing further optimizations.
+
+Fanout/range edits occasionally stalled for hundreds of ms (e.g. 406 ms call in a
 765 ms transaction in Chrome; 973 ms fanout outlier in Vitest). Established:
 
 - Long calls come from the private ownership registry (`WeakSet.add`, backing
@@ -104,7 +108,7 @@ Fanout/range edits occasionally stall for hundreds of ms (e.g. 406 ms call in a
     regressed (worst 30.4 → 133.5 ms). Any future allocation work must measure
     this mixed/churn control, not just fanout.
   - V2 range execution stays experimental.
-- Next causal experiment proposed: a focused control for allocation by the
+- Historical next causal experiment proposed: a focused control for allocation by the
   ownership *guards* (they also allocate into the shared heap).
 
 ## Unresolved leads (all unmeasured unless stated)
@@ -147,7 +151,7 @@ cancellation or ownership guards.
   resolution and candidate recalculation on large tables with many CF/validation/
   name bindings; source-category reads for explicit chart ranges.
 - Startup / bundle: eager capture of formula definitions for file formats, the
-  1.46 MB runtime chunk, and startup/memory (browser tests prove behavior, not
+  1.49 MB runtime chunk, and startup/memory (browser tests prove behavior, not
   responsiveness).
 
 **XLSX import/export**

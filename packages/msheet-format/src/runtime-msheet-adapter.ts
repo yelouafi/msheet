@@ -44,7 +44,10 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
     // Loading validates and owns all nested data before JSON serialization can
     // encounter caller getters or toJSON hooks. No commands/subscribers exist.
     const validated = validateWorkbookDocument(input, {...this.#options, resultAgreement: this.#importAgreement});
-    if (validated.status !== "validated") throw new NativeWorkbookFormatError("invalid-document", validated.message);
+    if (validated.status !== "validated") {
+      if (validated.code === "invalidDocument") throw new NativeWorkbookFormatError("invalid-document", validated.message);
+      throw Object.assign(new Error(validated.message), {code: validated.code});
+    }
     return validated.document;
   }
 

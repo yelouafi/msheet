@@ -45,7 +45,7 @@ export async function openPersistedWorkbookSession(options: {
         preparationScheduler: options.createPreparationScheduler?.()};
       const loaded = document === undefined ? {status: "loaded" as const, session: createWorkbookSession(settings, onError)}
         : loadWorkbookSession(document, {...settings, resultAgreement: "recompute"}, onError);
-      if (loaded.status !== "loaded") throw new Error(loaded.message);
+      if (loaded.status !== "loaded") throw Object.assign(new Error(loaded.message), {code: loaded.code});
       return {session: loaded.session, dispose() {try {loaded.session.dispose();} finally {disposeExecutor();}}};
     } catch (error) {disposeExecutor(); throw error;}
   };

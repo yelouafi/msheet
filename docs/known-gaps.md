@@ -55,9 +55,9 @@ decompression when it crosses that cap. A large snapshot can exceed either cap
 even when the cell profile fits. IndexedDB stores opaque Uint8Array native
 bytes and is required; there is no localStorage fallback. Clipboard envelopes
 remain JSON text, with compression explicitly outside this slice. The save fails loudly, the successful edit
-stays committed, and the host reports failure and allows retry. Cell encoding
-is checked on 50,000-cell typical and all-formula profiles; the separate S3
-one-million-cell proof is still required.
+stays committed, and the host reports failure and allows retry. Committed edits
+save and strictly reopen one million typical cells and 500,000 all-formula cells at the default Node heap. Browser capacity and
+one million all-formula cells remain M3-deferred.
 
 ## Formula coverage
 

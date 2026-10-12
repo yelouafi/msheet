@@ -1,3 +1,4 @@
+import {workbookOpenErrorMessageKey} from "./workbook-open-error";
 import {getUiStrings} from "./ui/ui-messages";
 import {loadPersistedDisplayLanguage, savePersistedDisplayLanguage} from "./store/display-language-persistence";
 import {createWorkbookFileFormats, type WorkbookFileFormat} from "./workbook-file-formats";
@@ -84,9 +85,11 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy ? "saving" : host.state}
         onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
-        unopenableNotice={host.unopenable ? {onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
-          const bytes = host.unopenableBytes(), stored = host.unopenable;
-          if (bytes && stored) downloadBytes(bytes, `${stored.entry.fileName ?? "workbook"}.msheet`, "application/octet-stream");
+        unopenableNotice={host.unopenable ? {
+          name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled"),
+          reason: getUiStrings(displayLanguage).t(workbookOpenErrorMessageKey(host.unopenable.error)), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
+          const stored = host.unopenable;
+          if (stored) void download("msheet", stored.entry.id).catch(report);
         } : undefined} : undefined} onError={report} />
     </div></StrictMode>);
   };

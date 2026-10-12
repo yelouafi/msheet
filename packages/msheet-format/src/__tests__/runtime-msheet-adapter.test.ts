@@ -1,5 +1,5 @@
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
-import {decodeNativeDocumentV3} from "../native-document-v3";
+import {encodeNativeDocumentV3, decodeNativeDocumentV3} from "../native-document-v3";
 import { expect, it, vi } from "vitest";
 import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
 import { exportRuntimeMsheet } from "../export-runtime-msheet";
@@ -252,4 +252,37 @@ it("exportRuntimeMsheet validates strictly even when the caller asks for recompu
   const cell = stale.results.cells["sheet-1"].find((c: {row: number; col: number}) => c.row === 0 && c.col === 0);
   cell.data.value = {kind: "number", value: 99};
   await expect(exportRuntimeMsheet(stale, {resultAgreement: "recompute"} as never)).rejects.toMatchObject({code: "invalid-document"});
+});
+
+it.each(["strict", "recompute"] as const)("preserves load-refusal codes across native import in %s mode", async resultAgreement => {
+  const runtime = createWorkbookRuntime({rows: 20, cols: 10, ...options}, error => {throw error;});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "=10"}, {row: 1, col: 1, input: "x"},
+    ]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, hasHeaders: true,
+      range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, criteria: {0: {type: "greaterThan", value: 5}}})).status).toBe("committed");
+    const filter: any = JSON.parse(JSON.stringify(runtime.snapshot().document()));
+    expect(filter.sheets["sheet-1"].cells).toHaveLength(3);
+    filter.sheets["sheet-1"].cells[1].data.content.formula = "=IF(SUBTOTAL(103,B2:B2)=1,0,10)";
+    const native = async (document: typeof filter) => gzipNativeTestFile(JSON.stringify({format: "msheet", version: 3, document: encodeNativeDocumentV3(document)}));
+    const adapter = new RuntimeMsheetFormatAdapter({...options, resultAgreement});
+    await expect(adapter.import(await native(filter))).rejects.toMatchObject({code: "filterCalculationDidNotSettle",
+      message: "Filtering and calculation did not settle within the command limit."});
+
+    expect((await runtime.execute({kind: "filter.remove", target: {kind: "range", sheetId: "sheet-1"}})).status).toBe("committed");
+    expect((await runtime.execute({kind: "pivot.create", name: "Report", sheetId: "sheet-1", anchor: {row: 0, col: 4},
+      source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, fieldIds: ["amount"], refreshPolicy: "onSourceChange"},
+      definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum"}]}})).status).toBe("committed");
+    const pivot: any = JSON.parse(JSON.stringify(runtime.snapshot().document()));
+    expect(pivot.sheets["sheet-1"].cells).toHaveLength(3);
+    pivot.sheets["sheet-1"].cells[1].data.content.formula = "=F2";
+    await expect(adapter.import(await native(pivot))).rejects.toMatchObject({code: "pivotDependencyCycle",
+      message: "Pivot calculation contains a dependency cycle."});
+
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 5, col: 0, input: "=1"}, {row: 4, col: 0, input: "=A2+A6"}]})).status).toBe("committed");
+    const bytes = (await new RuntimeMsheetFormatAdapter(options).export(runtime.snapshot().document())).bytes;
+    await expect(new RuntimeMsheetFormatAdapter({...options, resultAgreement, calculationLimits: {maxDependencyEdges: 1}}).import(bytes))
+      .rejects.toMatchObject({code: "calculationLimit", message: "Calculation limit exceeded: maxDependencyEdges"});
+  } finally {runtime.dispose();}
 });

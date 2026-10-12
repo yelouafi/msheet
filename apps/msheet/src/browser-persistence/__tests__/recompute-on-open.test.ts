@@ -300,3 +300,26 @@ it("still routes a structurally invalid stored copy to startup recovery in recom
   expect((await repository.get(record.entry.id)).document).toEqual(broken);
   host.dispose();
 });
+
+it("preserves a session load-refusal code without replacing or saving the published workbook", async () => {
+  const source = createWorkbookSession({rows: 20, cols: 10, ...packs}, error => {throw error;});
+  const owner = await openPersistedWorkbookSession({backend: {load: async () => null, save: async () => {throw new Error("Unexpected save");}},
+    runtime: packs, onError: error => {throw error;}, onState: () => {}});
+  try {
+    expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "=10"}, {row: 1, col: 1, input: "x"},
+    ]})).status).toBe("committed");
+    expect((await source.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, hasHeaders: true,
+      range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, criteria: {0: {type: "greaterThan", value: 5}}})).status).toBe("committed");
+    const document = JSON.parse(JSON.stringify(source.snapshot().workbook.document()));
+    expect(document.sheets["sheet-1"].cells).toHaveLength(3);
+    document.sheets["sheet-1"].cells[1].data.content.formula = "=IF(SUBTOTAL(103,B2:B2)=1,0,10)";
+    const session = owner.session, before = session.snapshot();
+    expect(() => owner.replaceDocument(document)).toThrow(expect.objectContaining({code: "filterCalculationDidNotSettle",
+      message: "Filtering and calculation did not settle within the command limit."}));
+    expect(owner.session).toBe(session);
+    expect(owner.session.snapshot()).toBe(before);
+    await owner.flush();
+    expect(owner.state).toBe("idle");
+  } finally {source.dispose(); owner.dispose();}
+});

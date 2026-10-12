@@ -1,3 +1,4 @@
+import {workbookOpenErrorMessageKey} from "../workbook-open-error";
 import {useEffect, useRef, useState} from "react";
 import type {WorkbookLibraryEntry} from "../browser-persistence/workbook-library";
 import {WorkbookLibraryConflict} from "../browser-persistence/workbook-library";
@@ -32,7 +33,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
   const {closeAndRestoreFocus} = useModalFocus({containerRef: root, initialFocusRef: first, onClose: () => {if (!pending.current) onClose();}});
   const label = (entry: WorkbookLibraryEntry) => entry.name ?? entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? t("workbook.untitled");
   const problem = (failure: unknown) => failure instanceof WorkbookLibraryConflict ? t("library.conflict")
-    : failure instanceof WorkbookLibrarySaveError ? t("library.saveFailed") : t("feedback.operationFailed");
+    : failure instanceof WorkbookLibrarySaveError ? t("library.saveFailed") : t(workbookOpenErrorMessageKey(failure, "feedback.operationFailed"));
   const refresh = async () => {const next = await library.list(); if (mounted.current) setEntries(next);};
   useEffect(() => {
     let cancelled = false;

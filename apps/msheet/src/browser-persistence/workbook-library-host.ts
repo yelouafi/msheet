@@ -36,14 +36,14 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   let storedInitial: StoredWorkbook | undefined;
   // An unopenable stored copy stays untouched as its own library entry: the
   // new workbook has a different ID, so autosave can never overwrite it.
-  let unopenable: {entry: WorkbookLibraryEntry; document?: Uint8Array} | null = null;
+  let unopenable: {entry: WorkbookLibraryEntry; document?: Uint8Array; error: unknown} | null = null;
   try {
     storedInitial = initial ? await repository.get(initial.id) : undefined;
     current = await prepare(storedInitial ?? await blank());
   }
   catch (error) {
     if (!initial) throw error;
-    options.onError(error); unopenable = storedInitial ?? {entry: initial};
+    options.onError(error); unopenable = {...(storedInitial ?? {entry: initial}), error};
     current = await prepare(await blank());
   }
   try {if (activeId !== current.entry.id) await repository.setActive(current.entry.id);} catch (error) {current.persistence.dispose(); throw error;}
@@ -119,7 +119,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
         const source = await repository.get(id);
         const document = (await adapter.import(source.document)).document;
         const loaded = loadWorkbookSession(document, {...options.runtime, resultAgreement: "recompute"}, options.onError);
-        if (loaded.status !== "loaded") throw new Error(loaded.message);
+        if (loaded.status !== "loaded") throw Object.assign(new Error(loaded.message), {code: loaded.code});
         let clone: StoredWorkbook;
         try {
           const result = await loaded.session.execute({kind: "workbook.setSettings", settings: {workbookName: name}});
@@ -160,7 +160,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       return (await repository.get(id)).document;
     },
     /** Set when startup could not open the stored workbook; its copy is still in the library. */
-    get unopenable() {return unopenable ? {entry: unopenable.entry} : null;},
+    get unopenable() {return unopenable ? {entry: unopenable.entry, error: unopenable.error} : null;},
     /** The stored bytes, when storage could read them, even if the format cannot open them. */
     unopenableBytes() {return unopenable?.document ?? null;},
     dismissUnopenable() {if (unopenable) {unopenable = null; publish();}},

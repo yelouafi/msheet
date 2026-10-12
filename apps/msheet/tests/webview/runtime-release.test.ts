@@ -715,6 +715,7 @@ test("compiled print preview restores grid focus without a focused opener", asyn
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
 }, 30_000);
 
+// Deliberately seed obsolete storage to prove compiled startup ignores it and preserves its records.
 test("compiled startup ignores obsolete autosaves and reopens current native saves", async () => {
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin);

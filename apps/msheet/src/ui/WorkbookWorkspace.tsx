@@ -69,7 +69,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   onDownloadXlsx?: () => Promise<void>;
   fileNotice?: WorkbookFileNotice;
   /** Shown when startup could not open the stored workbook and began a new one. */
-  unopenableNotice?: {onDownload?: () => void; onDismiss: () => void};
+  unopenableNotice?: {name: string; reason: string; onDownload?: () => void; onDismiss: () => void};
   session: WorkbookSession;
   controller: WorkbookInteractionController;
   viewport?: {width: number; height: number; scrollLeft: number; scrollTop: number};
@@ -337,7 +337,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     </div> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
     {unopenableNotice ? <div role="alert" data-testid="unopenable-workbook-notice" className="flex shrink-0 flex-wrap items-center gap-3 px-3 py-1 text-sm text-amber-900">
-      <span>{t("recovery.unopenable")}</span>
+      <span>{t("recovery.unopenable", {name: unopenableNotice.name})} {unopenableNotice.reason}</span>
       {unopenableNotice.onDownload ? <button type="button" className="rounded px-3 py-1 underline hover:bg-gray-100" onClick={unopenableNotice.onDownload}>{t("recovery.download")}</button> : null}
       <button type="button" className="rounded px-3 py-1 underline hover:bg-gray-100" onClick={unopenableNotice.onDismiss}>{t("recovery.dismiss")}</button>
     </div> : null}

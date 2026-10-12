@@ -2,7 +2,7 @@ import type { UiMessageKey } from "./contract";
 
 export const FR_UI_MESSAGES = {
     "startup.storageUnavailable": "Stockage du navigateur indisponible. Cette application nécessite IndexedDB.",
-    "recovery.unopenable": "Le classeur enregistré n’a pas pu être ouvert ; un nouveau classeur a été créé. La copie enregistrée est conservée dans ce navigateur.",
+    "recovery.unopenable": "Le classeur enregistré « {{name}} » n’a pas pu être ouvert ; un nouveau classeur a été créé. La copie enregistrée est conservée dans ce navigateur.",
     "recovery.download": "Télécharger la copie enregistrée",
     "recovery.dismiss": "Ignorer",
     "library.saveAsNew": "Enregistrer comme nouveau classeur",
@@ -270,6 +270,9 @@ export const FR_UI_MESSAGES = {
     "file.openError.unsupportedVersion": "Cette version du classeur n’est pas prise en charge.",
     "file.openError.changed": "Le classeur a changé pendant l’ouverture du fichier. Ouvrez-le à nouveau.",
     "file.openError.tooLarge": "Le fichier du classeur est trop volumineux.",
+    "file.openError.filterCalculationDidNotSettle": "Le classeur n’a pas pu être ouvert car le filtrage et le calcul ne se sont pas stabilisés.",
+    "file.openError.pivotDependencyCycle": "Le classeur n’a pas pu être ouvert car le calcul d’un tableau croisé dynamique contient une dépendance circulaire.",
+    "file.openError.calculationLimit": "Le classeur n’a pas pu être ouvert car une limite de calcul a été dépassée.",
     "file.openError.generic": "Impossible de lire le fichier.",
     "file.xlsx.compatibilityWarningDetail": "{{name}} ({{count}} avertissement(s) de compatibilité)",
     "file.xlsx.openError.emptyWorkbook": "Le fichier XLSX ne contient aucune feuille.",

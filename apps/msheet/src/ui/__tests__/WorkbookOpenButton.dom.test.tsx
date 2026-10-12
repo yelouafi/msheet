@@ -28,6 +28,12 @@ it("explains unsupported versions and stale opens instead of treating them as un
 });
 
 it.each([
+  ["en", "filterCalculationDidNotSettle", "The workbook could not be opened because filtering and calculation did not settle."],
+  ["fr", "filterCalculationDidNotSettle", "Le classeur n’a pas pu être ouvert car le filtrage et le calcul ne se sont pas stabilisés."],
+  ["en", "pivotDependencyCycle", "The workbook could not be opened because a PivotTable calculation contains a dependency cycle."],
+  ["fr", "pivotDependencyCycle", "Le classeur n’a pas pu être ouvert car le calcul d’un tableau croisé dynamique contient une dépendance circulaire."],
+  ["en", "calculationLimit", "The workbook could not be opened because a calculation limit was exceeded."],
+  ["fr", "calculationLimit", "Le classeur n’a pas pu être ouvert car une limite de calcul a été dépassée."],
   ["en", "invalid-compression", "The workbook file has invalid gzip compression."],
   ["fr", "invalid-compression", "La compression gzip du fichier de classeur est invalide."],
   ["en", "too-large", "The workbook file is too large."],

@@ -1,12 +1,11 @@
 import {IDBFactory} from "fake-indexeddb";
 import {expect, it} from "vitest";
-import {IndexedDbPersistenceBackend} from "../backend";
 import {IndexedDbWorkbookLibrary, createLibraryPersistenceBackend} from "../workbook-library";
 import {openWorkbookLibraryHost} from "../workbook-library-host";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {storedDocument, storedLibraryContents} from "./indexeddb-test-storage";
 
-it("stores tight Uint8Array copies and round-trips non-UTF-8 bytes through both backends", async () => {
+it("stores tight Uint8Array copies and round-trips non-UTF-8 bytes through the library backend", async () => {
   const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
   const bytes = new Uint8Array([99, 0x1f, 0x8b, 0xff, 0x00, 88]).subarray(1, 5);
   const record = await repository.create(bytes);
@@ -22,12 +21,6 @@ it("stores tight Uint8Array copies and round-trips non-UTF-8 bytes through both 
   expect((await repository.get(record.entry.id)).document).toEqual(new Uint8Array([0x1f, 0x8b, 0xff, 0x00]));
   expect(await backend.load()).toEqual(new Uint8Array([0x1f, 0x8b, 0xff, 0x00]));
   expect(await repository.list()).toHaveLength(1);
-  const autosave = new IndexedDbPersistenceBackend(factory);
-  await autosave.save(bytes);
-  const loaded = await autosave.load();
-  expect(loaded).toBeInstanceOf(Uint8Array);
-  expect(loaded).toEqual(new Uint8Array([0x1f, 0x8b, 0xff, 0x00]));
-  expect(loaded!.buffer.byteLength).toBe(4);
 });
 
 it("recovers a string document under a new id without changing the stored record after autosave", async () => {
@@ -105,12 +98,20 @@ it("rejects string create and save inputs before changing any library storage", 
 });
 
 it("rejects a string autosave input before opening or changing storage", async () => {
-  const factory = new IDBFactory(), backend = new IndexedDbPersistenceBackend(factory);
-  await expect(backend.save("native document" as unknown as Uint8Array)).rejects.toThrow("Workbook document must be a Uint8Array.");
+  const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
+  const bytes = new Uint8Array([0x1f, 0x8b, 0xff, 0x00]);
+  const unopened = createLibraryPersistenceBackend(repository, {document: bytes,
+    entry: {id: "missing", name: null, fileName: null, createdAt: 0, updatedAt: 0, version: 1}}, () => {});
+  await expect(unopened.save("native document" as unknown as Uint8Array)).rejects.toThrow("Workbook document must be a Uint8Array.");
   expect(await factory.databases()).toEqual([]);
-  await backend.save(new Uint8Array([0x1f, 0x8b, 0xff, 0x00]));
+  const record = await repository.create(bytes), backend = createLibraryPersistenceBackend(repository, record, () => {});
+  await backend.save(bytes);
+  const before = await repository.get(record.entry.id);
+  expect(before.entry.version).toBe(2);
   await expect(backend.save("bad save" as unknown as Uint8Array)).rejects.toThrow("Workbook document must be a Uint8Array.");
   expect(await backend.load()).toEqual(new Uint8Array([0x1f, 0x8b, 0xff, 0x00]));
+  expect(await repository.get(record.entry.id)).toEqual(before);
+  expect(await repository.list()).toHaveLength(1);
 });
 
 it("deletes a preserved string record through the host and keeps the active recovery session usable", async () => {
