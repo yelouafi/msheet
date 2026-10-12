@@ -1,4 +1,5 @@
-import type {UiMessageKey} from "./ui/ui-messages";
+import {NATIVE_WORKBOOK_MAX_FILE_BYTES} from "@msheet/msheet-format";
+import type {getUiStrings, UiMessageKey} from "./ui/ui-messages";
 
 const errorLabels: Record<string, UiMessageKey> = {
   "invalid-file": "file.xlsx.openError.invalidFile", "empty-workbook": "file.xlsx.openError.emptyWorkbook",
@@ -15,4 +16,27 @@ const errorLabels: Record<string, UiMessageKey> = {
 export function workbookOpenErrorMessageKey(error: unknown, fallback: UiMessageKey = "file.openError.generic"): UiMessageKey {
   const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
   return Object.hasOwn(errorLabels, code) ? errorLabels[code] : fallback;
+}
+
+// Notice fragments omit the open-flow sentence and its suggested next step.
+// Both presentations resolve the refusal code through errorLabels above.
+const noticeReasons: Partial<Record<UiMessageKey, UiMessageKey>> = {
+  "file.openError.invalidCompression": "recovery.reason.invalidCompression",
+  "file.openError.invalidJson": "recovery.reason.invalidJson",
+  "file.openError.invalidEnvelope": "recovery.reason.invalidEnvelope",
+  "file.openError.invalidDocument": "recovery.reason.invalidDocument",
+  "file.openError.unsupportedVersion": "recovery.reason.unsupportedVersion",
+  "file.openError.changed": "recovery.reason.changed",
+  "file.openError.tooLarge": "recovery.reason.tooLarge",
+  "file.openError.filterCalculationDidNotSettle": "recovery.reason.filterCalculationDidNotSettle",
+  "file.openError.pivotDependencyCycle": "recovery.reason.pivotDependencyCycle",
+  "file.openError.calculationLimit": "recovery.reason.calculationLimit",
+};
+const limitValues = {limit: NATIVE_WORKBOOK_MAX_FILE_BYTES / (1024 * 1024)};
+type Translate = ReturnType<typeof getUiStrings>["t"];
+export function workbookOpenErrorMessage(error: unknown, t: Translate, fallback?: UiMessageKey): string {
+  return t(workbookOpenErrorMessageKey(error, fallback), limitValues);
+}
+export function workbookNoticeReason(error: unknown, t: Translate): string {
+  return t(noticeReasons[workbookOpenErrorMessageKey(error)] ?? "recovery.reason.generic", limitValues);
 }

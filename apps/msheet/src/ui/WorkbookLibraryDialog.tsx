@@ -1,4 +1,5 @@
-import {workbookOpenErrorMessageKey} from "../workbook-open-error";
+import {WorkbookMessageBanner} from "./WorkbookMessageBanner";
+import {workbookOpenErrorMessage} from "../workbook-open-error";
 import {useEffect, useRef, useState} from "react";
 import type {WorkbookLibraryEntry} from "../browser-persistence/workbook-library";
 import {WorkbookLibraryConflict} from "../browser-persistence/workbook-library";
@@ -25,6 +26,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
 }) {
   const {t, language} = getUiStrings(displayLanguage);
   const [entries, setEntries] = useState<WorkbookLibraryEntry[]>([]), [loading, setLoading] = useState(true);
+  const [openRefusal, setOpenRefusal] = useState<{name: string; failure: unknown}>();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const [renameId, setRenameId] = useState<string>(), [draft, setDraft] = useState("");
   const [deleteId, setDeleteId] = useState<string>();
@@ -33,7 +35,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
   const {closeAndRestoreFocus} = useModalFocus({containerRef: root, initialFocusRef: first, onClose: () => {if (!pending.current) onClose();}});
   const label = (entry: WorkbookLibraryEntry) => entry.name ?? entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? t("workbook.untitled");
   const problem = (failure: unknown) => failure instanceof WorkbookLibraryConflict ? t("library.conflict")
-    : failure instanceof WorkbookLibrarySaveError ? t("library.saveFailed") : t(workbookOpenErrorMessageKey(failure, "feedback.operationFailed"));
+    : failure instanceof WorkbookLibrarySaveError ? t("library.saveFailed") : workbookOpenErrorMessage(failure, t, "feedback.operationFailed");
   const refresh = async () => {const next = await library.list(); if (mounted.current) setEntries(next);};
   useEffect(() => {
     let cancelled = false;
@@ -41,11 +43,14 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
     load(); window.addEventListener("focus", load);
     return () => {cancelled = true; window.removeEventListener("focus", load);};
   }, [library.activeId]);
-  const run = async (handler: () => Promise<void> | void) => {
+  const run = async (handler: () => Promise<void> | void, openName?: string) => {
     if (pending.current) return;
-    pending.current = true; setBusy(true); setError(undefined);
+    pending.current = true; setBusy(true); setError(undefined); setOpenRefusal(undefined);
     try {await handler(); if (mounted.current) {setRenameId(undefined); setDeleteId(undefined); await refresh();}}
-    catch (failure) {if (mounted.current) setError(problem(failure));}
+    catch (failure) {if (mounted.current) {
+      if (openName !== undefined && !(failure instanceof WorkbookLibraryConflict) && !(failure instanceof WorkbookLibrarySaveError)) setOpenRefusal({name: openName, failure});
+      else setError(problem(failure));
+    }}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
   return <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/25 p-4">
@@ -59,6 +64,9 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
         <button type="button" className="rounded bg-green-700 px-3 py-2 text-sm text-white disabled:opacity-40" disabled={busy || loading} onClick={() => void run(onNewWorkbook)}>{t("file.newWorkbook")}</button>
         <button type="button" className="rounded border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50" disabled={busy} onClick={() => {closeAndRestoreFocus(); onImport();}}>{t("library.import")}</button>
       </div>
+      {openRefusal ? <WorkbookMessageBanner name={openRefusal.name} displayLanguage={displayLanguage}
+        message={name => t("file.openRefusal", {name, reason: workbookOpenErrorMessage(openRefusal.failure, t)})}
+        onDismiss={() => {setOpenRefusal(undefined); first.current?.focus();}} /> : null}
       {error ? <div role="alert" className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700"><p>{error}</p>
         {onRetrySave ? <button type="button" className="mt-2 underline" disabled={busy} onClick={() => {onRetrySave();}}>{t("library.retrySave")}</button> : null}
         <button type="button" className="ml-3 mt-2 underline" disabled={busy} onClick={() => void run(() => library.saveAsNew())}>{t("library.saveAsNew")}</button>
@@ -82,7 +90,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
             <div className="mt-2 flex gap-3"><button type="button" className="rounded bg-red-700 px-3 py-1 text-white" disabled={busy} onClick={() => void run(() => library.remove(entry.id))}>{t("library.delete")}</button>
               <button type="button" disabled={busy} onClick={() => setDeleteId(undefined)}>{t("library.cancel")}</button></div>
           </div> : <div className="mt-3 flex flex-wrap gap-1">
-            <button type="button" disabled={busy || entry.id === library.activeId} className="rounded px-2 py-1 text-sm text-green-800 hover:bg-green-50 disabled:opacity-40" onClick={() => void run(() => library.open(entry.id))}>{t("library.open")}</button>
+            <button type="button" disabled={busy || entry.id === library.activeId} className="rounded px-2 py-1 text-sm text-green-800 hover:bg-green-50 disabled:opacity-40" onClick={() => void run(() => library.open(entry.id), label(entry))}>{t("library.open")}</button>
             <button type="button" disabled={busy} className="rounded px-2 py-1 text-sm hover:bg-gray-100" onClick={() => {setDeleteId(undefined); setDraft(label(entry)); setRenameId(entry.id);}}>{t("library.rename")}</button>
             <button type="button" disabled={busy} className="rounded px-2 py-1 text-sm hover:bg-gray-100" onClick={() => void run(() => library.duplicate(entry.id, t("library.copyName", {name: label(entry)})))}>{t("library.duplicate")}</button>
             <button type="button" disabled={busy} className="rounded px-2 py-1 text-sm hover:bg-gray-100" onClick={() => void run(() => library.download(entry.id))}>{t("library.download")}</button>

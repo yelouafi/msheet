@@ -402,7 +402,7 @@ describe("current workspace files and hyperlinks", () => {
 
     await waitFor(() => {
       expect(within(container).getByText(
-        "The file is not valid JSON.",
+        "broken.msheet could not be opened: The file is not valid JSON.",
       )).toBeTruthy();
     });
     expect(props.session).toBe(identity);
@@ -541,7 +541,7 @@ describe("current workspace files and hyperlinks", () => {
 
     await waitFor(() => {
       expect(within(container).getByText(
-        "The file is not a valid XLSX workbook.",
+        "broken.xlsx could not be opened: The file is not a valid XLSX workbook.",
       )).toBeTruthy();
     });
     expect(props.session).toBe(identity);

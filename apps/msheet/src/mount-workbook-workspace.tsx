@@ -1,4 +1,4 @@
-import {workbookOpenErrorMessageKey} from "./workbook-open-error";
+import {workbookNoticeReason} from "./workbook-open-error";
 import {getUiStrings} from "./ui/ui-messages";
 import {loadPersistedDisplayLanguage, savePersistedDisplayLanguage} from "./store/display-language-persistence";
 import {createWorkbookFileFormats, type WorkbookFileFormat} from "./workbook-file-formats";
@@ -19,9 +19,14 @@ import {createWorkbookPreparationScheduler} from "./browser-persistence/preparat
 export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   const report = (error: unknown) => console.error(error);
   let displayLanguage = loadPersistedDisplayLanguage();
-  const storageUnavailable = () => {
-    root.render(<StrictMode><div className="flex h-screen items-center justify-center bg-white text-sm text-red-600" role="alert">
-      {getUiStrings(displayLanguage).t("startup.storageUnavailable")}
+  const storageUnavailable = (catalog = false) => {
+    const {t} = getUiStrings(displayLanguage);
+    root.render(<StrictMode><div className="flex h-screen items-center justify-center bg-white p-6" role="alert">
+      <div className="max-w-lg space-y-3">
+        <h1 className="text-lg font-semibold">{t(catalog ? "startup.libraryUnavailableTitle" : "startup.storageUnavailableTitle")}</h1>
+        <p className="text-sm text-gray-700">{t(catalog ? "startup.libraryUnavailable" : "startup.storageUnavailable")}</p>
+        <button type="button" className="rounded bg-green-700 px-3 py-1.5 text-sm text-white hover:bg-green-800" onClick={() => window.location.reload()}>{t("startup.reload")}</button>
+      </div>
     </div></StrictMode>);
     return () => root.unmount();
   };
@@ -38,7 +43,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
     scheduleDocumentPreparation: createWorkbookPreparationScheduler(),
     runtime: {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError: report,
   }).catch(error => {exporter?.dispose(); report(error); return null;});
-  if (!host) return storageUnavailable();
+  if (!host) return storageUnavailable(true);
   if (import.meta.env.DEV) performance.mark("msheet:persistence-open-end");
   let session = host.session;
   let controller = new WorkbookInteractionController(session, report);
@@ -87,7 +92,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
         onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
         unopenableNotice={host.unopenable ? {
           name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled"),
-          reason: getUiStrings(displayLanguage).t(workbookOpenErrorMessageKey(host.unopenable.error)), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
+          reason: workbookNoticeReason(host.unopenable.error, getUiStrings(displayLanguage).t), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
           const stored = host.unopenable;
           if (stored) void download("msheet", stored.entry.id).catch(report);
         } : undefined} : undefined} onError={report} />

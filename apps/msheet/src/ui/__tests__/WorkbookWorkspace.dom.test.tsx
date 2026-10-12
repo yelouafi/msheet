@@ -86,6 +86,26 @@ it("measures the actual grid host and disconnects observation on unmount", async
   view.unmount(); expect(disconnect).toHaveBeenCalledTimes(1); resize();
   controller.dispose(); session.dispose(); vi.unstubAllGlobals();
 });
+it.each([
+  ["saving", "Saving…", "status"],
+  ["saved", "Saved locally", "status"],
+  ["error", "Changes could not be saved locally", "alert"],
+] as const)("renders %s persistence feedback in the original slot above the grid", (persistenceState, text, role) => {
+  const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const session = createWorkbookSession({rows: 20, cols: 20}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  const view = render(<WorkbookWorkspace session={session} controller={controller} persistenceState={persistenceState}
+    onError={() => {}} displayLanguage="en" viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}} />);
+  const feedback = view.getByText(text);
+  expect(view.getAllByText(text)).toHaveLength(1);
+  expect(feedback.tagName).toBe("DIV");
+  expect(feedback.getAttribute("role")).toBe(role);
+  expect(feedback.className).toBe("px-3 py-1 text-sm");
+  expect(feedback.nextElementSibling).toBe(view.getByTestId("workbook-formula-bar"));
+  expect(feedback.compareDocumentPosition(view.getByTestId("workbook-grid")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+  expect(document.querySelector(`[role="${role}"]`)).toBe(feedback);
+  view.unmount(); controller.dispose(); session.dispose();
+});
 it("offers localized save recovery only after a persistence failure", () => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);

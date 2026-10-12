@@ -1,3 +1,4 @@
+import {WorkbookMessageBanner} from "./WorkbookMessageBanner";
 import {InspectorRailView} from "./InspectorRailView";
 import {WorkbookIdentityHeader} from "./WorkbookIdentityHeader";
 import {WorkbookLibraryDialog, type WorkbookLibraryControls} from "./WorkbookLibraryDialog";
@@ -294,7 +295,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={async () => {
           try {await onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}
         }}>{t("file.newWorkbook")}</button> : null}
-      {onOpenFile ? <WorkbookOpenButton buttonRef={openButton} disabled={!!snapshot.editing} openFile={onOpenFile} displayLanguage={displayLanguage} /> : null}
+      {onOpenFile ? <WorkbookOpenButton buttonRef={openButton} disabled={!!snapshot.editing} openFile={onOpenFile} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid} /> : null}
       {onSaveCopy ? <WorkbookSaveCopyButton buttonRef={saveButton} disabled={!!snapshot.editing} saveCopy={onSaveCopy} displayLanguage={displayLanguage} /> : null}
       {onDownloadXlsx ? <WorkbookSaveCopyButton buttonRef={downloadButton} disabled={!!snapshot.editing} saveCopy={onDownloadXlsx} displayLanguage={displayLanguage} label={t("file.downloadXlsx")} /> : null}
       <WorkbookDelimitedTextControlsView controls={delimitedText} displayLanguage={displayLanguage} />
@@ -336,11 +337,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         onClick={onRetrySave}>{t("workbook.retrySave")}</button> : null}
     </div> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
-    {unopenableNotice ? <div role="alert" data-testid="unopenable-workbook-notice" className="flex shrink-0 flex-wrap items-center gap-3 px-3 py-1 text-sm text-amber-900">
-      <span>{t("recovery.unopenable", {name: unopenableNotice.name})} {unopenableNotice.reason}</span>
-      {unopenableNotice.onDownload ? <button type="button" className="rounded px-3 py-1 underline hover:bg-gray-100" onClick={unopenableNotice.onDownload}>{t("recovery.download")}</button> : null}
-      <button type="button" className="rounded px-3 py-1 underline hover:bg-gray-100" onClick={unopenableNotice.onDismiss}>{t("recovery.dismiss")}</button>
-    </div> : null}
+    {unopenableNotice ? <WorkbookMessageBanner testId="unopenable-workbook-notice" name={unopenableNotice.name}
+      message={name => t("recovery.unopenable", {name, reason: unopenableNotice.reason, path: `${t("menu.file")} > ${t("library.title")}`})}
+      displayLanguage={displayLanguage} onDismiss={() => {unopenableNotice.onDismiss(); focusGrid();}}
+      actions={unopenableNotice.onDownload ? <button type="button" className="rounded border border-amber-300 px-2 py-0.5 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-700"
+        onClick={unopenableNotice.onDownload}>{t("recovery.download")}</button> : undefined} /> : null}
     <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
