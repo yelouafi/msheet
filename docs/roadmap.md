@@ -100,6 +100,15 @@ remaining live-versus-reload spill case (harness seed 687). Make bundle room
 (code-splitting) before breadth, since the bundle sits at ~99% of its ceilings.
 Formula breadth (`@`, `A1#`, `LET`) comes after M3.
 
+Owner decisions, 2026-10-12:
+- XLSX implicit intersection: export marks formulas that need dynamic-array
+  evaluation the way Excel does, so Excel computes what msheet shows; import
+  compares recomputed results with the file's cached values and reports how many
+  formulas compute differently than in Excel. Full `@` support comes later.
+- Bundle budget: replace the total-gzip ceiling with a startup-gzip ceiling (what
+  loads before the grid is usable), keep the largest-chunk ceilings, and add an
+  all-chunks ceiling at a value the owner sets; then restore lazy formula packs.
+
 ## Everyday spreadsheet foundation
 
 **Done:** command shell and status bar; printing and page setup; native files and
