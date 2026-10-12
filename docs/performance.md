@@ -162,6 +162,15 @@ measure first, preserve exact semantics, and do not weaken atomic publication,
 cancellation or ownership guards.
 
 **Runtime / UI**
+- M3 browser baseline (2026-10-12, bench:open in Bun.WebView/WebKit, compiled app): opening
+  100k typical cells from a native file 9.1 s (4 document preparations, longest main-thread
+  task 4.6 s), XLSX 12.5 s (3 + 1 import, 8.2 s), startup reopen 4.3 s (2, 4.1 s); 1M typical
+  native 150.8 s (4, 81.1 s), reopen 62.1 s (2, 61.2 s); 500k all-formula native 132.7 s
+  (4, 84.6 s), reopen 40.9 s. XLSX at 1M/500k fails: the 1,000,000-token XML cap applies on
+  export as well as import. Phase timings were not captured yet. Headless Chrome: a dedicated
+  worker has its own JS heap (main held 2 GB while the worker reached ~1.97 GB), but the
+  worker stalled at ~1.97 GB without error, so a worker would likely give the engine less
+  heap than the main thread; bytes per cell is the memory lever.
 - Native 1M capacity (Node 24.13.1): dictionary-mode owned records plus the
   WeakSet ephemeron-table limit caused the failure; both are fixed. Default-heap
   committed save/strict reopen passes for 1M typical cells (6 numbers/2 texts/2
