@@ -1036,6 +1036,8 @@ function stateOutlineDimensionsToCore(
   return dimensions;
 }
 
+const CLASSIC_EXCEL_ERRORS = new Set(["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"]);
+
 function stateWorksheetToCore(
   sheetId: string,
   sheet: Worksheet,
@@ -1129,6 +1131,22 @@ function stateWorksheetToCore(
     coreCellByKey.set(key, record);
   }
   cells.sort((left, right) => left.row - right.row || left.col - right.col);
+  // Apply compatibility policy after all worksheet cells (including materialized
+  // results) have been collected. Formula errors will be recalculated by Excel.
+  let literalErrors = 0;
+  let example = "";
+  for (const [index, record] of cells.entries()) {
+    if (record.value?.kind !== "error" || CLASSIC_EXCEL_ERRORS.has(record.value.value)) continue;
+    const {value, ...cell} = record;
+    if (record.formula) cells[index] = cell;
+    else {
+      cells[index] = {...cell, value: {kind: "string", value: value.value}, stringStorage: "inline"};
+      if (literalErrors++ === 0) example = `${colToLetter(record.col)}${record.row + 1}`;
+    }
+  }
+  if (literalErrors) warnings.add("unsupported-content",
+    `${literalErrors} cell(s) with error values Excel does not recognize were exported as text (for example ${example}).`, sheet.name);
+
   const columnOutline = stateOutlineDimensionsToCore(
     sheet.columnGroups ?? [],
     MAX_XLSX_COLUMNS,

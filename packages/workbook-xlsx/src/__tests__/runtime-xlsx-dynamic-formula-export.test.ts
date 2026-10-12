@@ -43,10 +43,10 @@ it("marks every formula with dynamic metadata, its own address or its spill exte
       [11, 2, "SUM(B1:B5*2)", "C12", {kind: "number", value: 30}],
       [0, 3, "A1+1", "D1", {kind: "number", value: 2}],
       [0, 0, "SEQUENCE(3)", "A1:A3", {kind: "number", value: 1}],
-      [0, 4, "B1:B5", "E1", {kind: "error", value: "#SPILL!"}],
+      [0, 4, "B1:B5", "E1", undefined],
     ] as const) {
       expect(cells.find(cell => cell.row === row && cell.col === col)).toEqual({
-        row, col, formula: {kind: "dynamic-array", expression, reference}, value,
+        row, col, formula: {kind: "dynamic-array", expression, reference}, ...(value === undefined ? {} : {value}),
       });
     }
     expect(cells.find(cell => cell.row === 0 && cell.col === 7)).toEqual({
@@ -58,10 +58,10 @@ it("marks every formula with dynamic metadata, its own address or its spill exte
     expect(xml.match(/<f /g)).toHaveLength(5);
     expect(xml).toContain('<c cm="1" r="C4"><f ref="C4" t="array">SUM(IF(B1:B5&gt;2,B1:B5))</f><v>12</v></c>');
     expect(xml).toContain('<c cm="1" r="C12"><f ref="C12" t="array">SUM(B1:B5*2)</f><v>30</v></c>');
-    expect(xml).toContain('<c cm="1" r="E1" t="e"><f ref="E1" t="array">B1:B5</f><v>#SPILL!</v></c>');
+    expect(xml).toContain('<c cm="1" r="E1"><f ref="E1" t="array">B1:B5</f></c>');
     expect(xml).toContain('<c r="H1" t="s"><v>0</v></c>');
     expect(new TextDecoder().decode(archive.parts.get("xl/metadata.xml")))
-      .toContain('<dynamicArrayProperties xmlns="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray" fCollapsed="0" fDynamic="1"/>');
+      .toContain('<xda:dynamicArrayProperties fCollapsed="0" fDynamic="1"/>');
     const graph = readOoxmlPackageGraph(archive);
     expect(graph.contentTypes.overrides.get("xl/metadata.xml"))
       .toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml");

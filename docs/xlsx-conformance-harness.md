@@ -81,6 +81,16 @@ rewritten equivalently, and a hidden column's stored width is normalized. All
 three remain lossless through `writeXlsx`/`readXlsx` without LibreOffice in the
 middle.
 
+## Excel acceptance
+
+The orchestrator-run real-Excel open check (`scripts/excel-probe.mjs` style)
+on Excel 16.113.3 for Mac, 2026-10-12, caught repair prompts that the Open XML SDK
+did not: relationship namespaces declared on child sheet elements, incompatible
+dynamic-array metadata, and non-classic cached formula errors. The bisection
+opened cleanly after root namespace placement, Excel-form metadata, and omission
+of those error caches. Schema validation alone does not establish Excel acceptance;
+a real-Excel open check complements the automated lanes.
+
 ## Fixture policy
 
 To add or promote a fixture:

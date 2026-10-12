@@ -2,12 +2,20 @@ import {
   createOoxmlPackage,
   readOoxmlPackageGraph,
 } from "@msheet/ooxml";
+import {assertRootNamespaces} from "./fixtures/root-namespaces";
 import { describe, expect, it } from "vitest";
 import {
   decodeXlsxCoreWorkbook,
-  encodeXlsxCoreWorkbook,
+  encodeXlsxCoreWorkbook as encodeWorkbook,
   type XlsxCoreWorkbookRecord,
 } from "../index";
+
+// Apply the namespace contract to every feature package emitted by this suite.
+function encodeXlsxCoreWorkbook(source: XlsxCoreWorkbookRecord) {
+  const pkg = encodeWorkbook(source);
+  assertRootNamespaces(pkg);
+  return pkg;
+}
 
 describe("XLSX core codec", () => {
   it("round-trips neutral workbook records through a valid OPC graph", () => {

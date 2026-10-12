@@ -3000,7 +3000,7 @@ export function writeSpreadsheetMlChart(
         valueNode("fmtId", chart.pivotSource.formatId),
       ])
     : undefined;
-  return writeXml(c("chartSpace", [], [
+  const root = c("chartSpace", [], [
     valueNode("date1904", workbook.dateSystem === "1904"),
     valueNode("lang", "en-US"),
     valueNode("roundedCorners", false),
@@ -3016,5 +3016,12 @@ export function writeSpreadsheetMlChart(
       valueNode("showDLblsOverMax", false),
     ]),
     ...(chartAreaShape ? [chartAreaShape] : []),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "c", namespaceUri: CHART_NAMESPACE},
+      {prefix: "a", namespaceUri: DRAWING_NAMESPACE},
+    ],
+  });
 }

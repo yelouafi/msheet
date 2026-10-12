@@ -531,7 +531,7 @@ export function writeSpreadsheetMlDrawing(
   if (objects.length > MAX_DRAWING_OBJECTS_PER_SHEET) {
     invalidFile("A worksheet drawing has too many object assignments.");
   }
-  return writeXml(node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "wsDr", [], objects.map((object, index) => {
+  const root = node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "wsDr", [], objects.map((object, index) => {
     const { relationshipId } = object;
     const anchor = object.record.anchor;
     if (
@@ -613,5 +613,14 @@ export function writeSpreadsheetMlDrawing(
           ]),
       node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "clientData"),
     ]);
-  })));
+  }));
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "xdr", namespaceUri: SPREADSHEET_DRAWING_NAMESPACE},
+      {prefix: "a", namespaceUri: DRAWING_NAMESPACE},
+      {prefix: "c", namespaceUri: CHART_NAMESPACE},
+      {prefix: "r", namespaceUri: DOCUMENT_RELATIONSHIPS_NAMESPACE},
+    ],
+  });
 }

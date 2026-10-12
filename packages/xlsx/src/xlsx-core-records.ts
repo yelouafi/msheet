@@ -31,6 +31,8 @@ export interface XlsxCoreCellRecord {
   readonly value?: XlsxCoreCellValue;
   readonly formula?: XlsxCoreFormulaRecord;
   readonly styleIndex?: number;
+  /** Writer storage hint for literal strings; imports normalize either representation. */
+  readonly stringStorage?: "inline";
 }
 
 export interface XlsxCoreMergeRecord {

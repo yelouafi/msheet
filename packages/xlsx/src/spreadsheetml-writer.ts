@@ -404,7 +404,7 @@ function collectSharedStrings(workbook: XlsxCoreWorkbookRecord): SharedStringTab
   let count = 0;
   for (const sheet of workbook.sheets) {
     for (const cell of sheet.cells) {
-      if (cell.formula || cell.value?.kind !== "string") continue;
+      if (cell.formula || cell.value?.kind !== "string" || cell.stringStorage === "inline") continue;
       assertText(cell.value.value);
       count += 1;
       if (!indexByValue.has(cell.value.value)) {
@@ -482,7 +482,11 @@ function writeCell(
   if (formulaExpression && [...formulaExpression].length > MAX_XLSX_FORMULA_LENGTH) {
     invalidFile("A cell formula exceeds Excel's supported length.");
   }
-  const serializedValue = cell.value
+  if (cell.stringStorage === "inline" && (cell.formula || cell.value?.kind !== "string"))
+    invalidFile("Inline string storage requires a literal string cell.");
+  const inlineValue = cell.stringStorage === "inline" && cell.value?.kind === "string" ? cell.value.value : undefined;
+  if (inlineValue !== undefined) assertText(inlineValue);
+  const serializedValue = cell.value && inlineValue === undefined
     ? serializedCellValue(cell.value, cell.formula !== undefined, sharedStrings)
     : undefined;
   const attributes = [
@@ -491,7 +495,8 @@ function writeCell(
     ...(styleIndex > 0
       ? [plainAttribute("s", String(styleIndex))]
       : []),
-    ...(serializedValue?.type ? [plainAttribute("t", serializedValue.type)] : []),
+    ...(inlineValue !== undefined ? [plainAttribute("t", "inlineStr")]
+      : serializedValue?.type ? [plainAttribute("t", serializedValue.type)] : []),
   ];
   const children: XmlWriteNode[] = [];
   if (cell.formula) {
@@ -503,6 +508,10 @@ function writeCell(
         : [{ type: "text", value: formulaExpression ?? "" }],
     ));
   }
+  if (inlineValue !== undefined) children.push(element("is", [], [{
+    ...textElement("t", inlineValue),
+    attributes: [{name: {prefix: "xml", localName: "space", namespaceUri: "http://www.w3.org/XML/1998/namespace"}, value: "preserve"}],
+  }]));
   if (serializedValue) children.push(textElement("v", serializedValue.text));
   return element("c", attributes, children);
 }
@@ -916,7 +925,7 @@ function writeWorksheet(
   const protection = sheet.protection
     ? writeSpreadsheetMlWorksheetProtection(sheet.protection)
     : undefined;
-  return writeXml(element("worksheet", [], [
+  const root = element("worksheet", [], [
     ...(sheetProperties ? [sheetProperties] : []),
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
     writeSheetViews(sheet),
@@ -961,7 +970,15 @@ function writeWorksheet(
           ...(dataValidations.extension?.children ?? []),
         ])]
       : []),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "r", namespaceUri: DOCUMENT_RELATIONSHIPS_NAMESPACE},
+      {prefix: "x14", namespaceUri: "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"},
+      {prefix: "xm", namespaceUri: "http://schemas.microsoft.com/office/excel/2006/main"},
+    ],
+  });
 }
 
 function writeWorkbook(
@@ -985,7 +1002,7 @@ function writeWorkbook(
     ...(workbook.definedNames ?? []),
     ...createSpreadsheetMlPrintDefinedNames(workbook.sheets),
   ], workbook.sheets.length);
-  return writeXml(element("workbook", [], [
+  const root = element("workbook", [], [
     element("workbookPr", [
       plainAttribute("date1904", workbook.dateSystem === "1904" ? "1" : "0"),
     ]),
@@ -1004,7 +1021,13 @@ function writeWorkbook(
           relationshipAttribute("id", assignment.workbookRelationshipId),
         ])))]
       : []),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "r", namespaceUri: DOCUMENT_RELATIONSHIPS_NAMESPACE},
+    ],
+  });
 }
 
 function writeDefinedNames(

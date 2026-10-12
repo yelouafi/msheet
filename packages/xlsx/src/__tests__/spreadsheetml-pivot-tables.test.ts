@@ -2,15 +2,22 @@ import {
   createOoxmlPackage,
   type OoxmlPackage,
 } from "@msheet/ooxml";
+import {assertRootNamespaces} from "./fixtures/root-namespaces";
 import { describe, expect, it } from "vitest";
 import {
   decodeXlsxCoreWorkbook,
-  encodeXlsxCoreWorkbook,
+  encodeXlsxCoreWorkbook as encodeWorkbook,
   parseSpreadsheetMlPivotTableDefinition,
   writeSpreadsheetMlPivotTableDefinition,
   XlsxWorkbookFormatError,
   type XlsxCoreWorkbookRecord,
 } from "../index";
+
+function encodeXlsxCoreWorkbook(source: XlsxCoreWorkbookRecord) {
+  const pkg = encodeWorkbook(source);
+  assertRootNamespaces(pkg);
+  return pkg;
+}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -86,7 +93,6 @@ function pivotPackage(options: {
     `<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/><Override PartName="/xl/pivotCache/pivotCacheRecords1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml"/><Override PartName="/xl/pivotTables/pivotTable1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/></Types>`,
   ));
   replaceXml(parts, "xl/workbook.xml", (xml) => xml
-    .replace("<workbook", `<workbook xmlns:r="${REL_NS}"`)
     .replace(
       "</workbook>",
       '<pivotCaches><pivotCache cacheId="1" r:id="rIdPivotCache1"/></pivotCaches></workbook>',

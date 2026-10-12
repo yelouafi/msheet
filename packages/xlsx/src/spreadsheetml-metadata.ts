@@ -15,7 +15,7 @@ const STRICT_SPREADSHEETML_NAMESPACE =
 const DYNAMIC_ARRAY_NAMESPACE =
   "http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray";
 const DYNAMIC_ARRAY_METADATA_NAME = "XLDAPR";
-const DYNAMIC_ARRAY_EXTENSION_URI = "{BDBB8CDC-FA1E-496E-A857-3C3F30C029C3}";
+const DYNAMIC_ARRAY_EXTENSION_URI = "{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}";
 
 interface ElementFrame {
   localName: string;
@@ -122,7 +122,7 @@ export function parseDynamicArrayMetadata(bytes: Uint8Array): ReadonlySet<number
       } else if (token.name.localName === "bk" && isParent(parent, "cellMetadata")) {
         currentCellMetadataBlock = [];
       } else if (token.name.localName === "ext" && isParent(parent, "extLst")) {
-        currentExtensionIsDynamic = attribute(token, "uri") === DYNAMIC_ARRAY_EXTENSION_URI;
+        currentExtensionIsDynamic = attribute(token, "uri")?.toLowerCase() === DYNAMIC_ARRAY_EXTENSION_URI;
       } else if (
         token.name.localName === "rc"
         && isParent(parent, "bk")
@@ -165,7 +165,7 @@ function element(
 ): XmlElementNode {
   return {
     type: "element",
-    name: { localName, namespaceUri },
+    name: { localName, namespaceUri, ...(namespaceUri === DYNAMIC_ARRAY_NAMESPACE ? {prefix: "xda"} : {}) },
     ...(attributes.length > 0 ? { attributes } : {}),
     ...(children.length > 0 ? { children } : {}),
   };
@@ -179,27 +179,17 @@ export function writeDynamicArrayMetadata(): Uint8Array {
   const enabled = [
     "copy",
     "pasteAll",
-    "pasteFormulas",
     "pasteValues",
-    "pasteFormats",
-    "pasteComments",
-    "pasteDataValidation",
-    "pasteBorders",
-    "pasteColWidths",
-    "pasteNumberFormats",
     "merge",
     "splitFirst",
-    "splitAll",
     "rowColShift",
-    "clearAll",
     "clearFormats",
-    "clearContents",
     "clearComments",
     "assign",
     "coerce",
     "cellMeta",
   ].map((name) => plainAttribute(name, "1"));
-  return writeXml(element("metadata", [], [
+  const root = element("metadata", [], [
     element("metadataTypes", [plainAttribute("count", "1")], [
       element("metadataType", [
         plainAttribute("name", DYNAMIC_ARRAY_METADATA_NAME),
@@ -227,5 +217,11 @@ export function writeDynamicArrayMetadata(): Uint8Array {
         element("rc", [plainAttribute("t", "1"), plainAttribute("v", "0")]),
       ]),
     ]),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "xda", namespaceUri: DYNAMIC_ARRAY_NAMESPACE},
+    ],
+  }, {standalone: true});
 }

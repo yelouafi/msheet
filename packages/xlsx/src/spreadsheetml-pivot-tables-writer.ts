@@ -181,7 +181,7 @@ export function writeSpreadsheetMlPivotCacheDefinition(
       ...(fieldGroup ? [fieldGroup] : []),
     ]);
   });
-  return writeXml(element("pivotCacheDefinition", [
+  const root = element("pivotCacheDefinition", [
     relationshipAttribute("id", recordsRelationshipId),
     plainAttribute("saveData", "1"),
     plainAttribute("refreshOnLoad", cache.refreshOnLoad ? "1" : "0"),
@@ -192,7 +192,13 @@ export function writeSpreadsheetMlPivotCacheDefinition(
   ], [
     element("cacheSource", [plainAttribute("type", "worksheet")], [worksheetSource]),
     element("cacheFields", [plainAttribute("count", String(cacheFields.length))], cacheFields),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "r", namespaceUri: DOCUMENT_RELATIONSHIPS_NAMESPACE},
+    ],
+  });
 }
 
 export function writeSpreadsheetMlPivotCacheRecords(
