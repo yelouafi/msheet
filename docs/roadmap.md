@@ -91,7 +91,7 @@ Owner decisions, 2026-10-10 (spill recalculation; Excel 16.113.3 probed):
   it shows `#CYCLE!` instead of Excel's order-dependent 0/stale values.
 
 
-## M2: silent Excel divergences and bundle headroom (next, owner 2026-10-11)
+## M2: silent Excel divergences and bundle headroom (done 2026-10-12)
 
 Fix answers that are plausibly wrong without any visible error before adding
 formula breadth: a typed error literal such as `#N/A` must be stored as an
