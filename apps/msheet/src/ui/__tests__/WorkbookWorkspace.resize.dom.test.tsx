@@ -4,7 +4,6 @@ import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
-import {MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current selection tests must not load the legacy store.");});
 describe("current workspace header resizing", () => {
@@ -60,10 +59,11 @@ describe("current workspace header resizing", () => {
     const {container} = mount(), grid = within(container).getByTestId("workbook-grid");
     fireEvent.pointerDown(grid, {...pointer, clientX: 25, clientY: 48});
     fireEvent.pointerMove(grid, {...pointer, clientX: 25, clientY: -100});
-    expect(within(container).getByTestId("workbook-resize-size").textContent).toBe(`${MIN_ROW_HEIGHT}px`);
-    expect(within(container).getByTestId("workbook-resize-preview").style.top).toBe(`${24 + MIN_ROW_HEIGHT}px`);
+    expect(within(container).getByTestId("workbook-resize-size").textContent).toBe("4px");
+    expect(within(container).getByTestId("workbook-resize-preview").style.top).toBe("28px");
     await act(async () => {fireEvent.pointerUp(grid, {...pointer, clientX: 25, clientY: -100, buttons: 0});});
-    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights[0]).toBe(MIN_ROW_HEIGHT);
+    await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: 4}));
+    expect(session.snapshot().history.undoDepth).toBe(1);
   });
   it("clears both resize indicators on Escape, pointer cancellation and window blur without a write", () => {
     const {container} = mount(), grid = within(container).getByTestId("workbook-grid");

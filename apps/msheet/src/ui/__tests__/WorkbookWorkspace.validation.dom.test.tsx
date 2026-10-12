@@ -576,12 +576,15 @@ describe("current workspace validation", () => {
     expect(session.snapshot().history).toEqual(before.history);
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
-    expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
-      .toMatchObject({
-        kind: "range",
-        sheetId: sourceSheetId,
-        range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
-      });
+    await waitFor(() => {
+      expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
+        .toEqual({
+          kind: "range",
+          sheetId: sourceSheetId,
+          range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
+        });
+      expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull();
+    });
 
     await act(async () => {
       setSelection({ row: 0, col: 4 }, { row: 1, col: 4 });
@@ -597,8 +600,11 @@ describe("current workspace validation", () => {
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "namedRange");
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-named-range"), "Statuses");
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
-    expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
-      .toEqual({ kind: "namedRange", name: "Statuses" });
+    await waitFor(() => {
+      expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
+        .toEqual({ kind: "namedRange", name: "Statuses" });
+      expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull();
+    });
     const named = session.snapshot();
     expect(named.history.undoDepth).toBe(ranged.history.undoDepth + 1);
     await act(async () => {await session.undo();});

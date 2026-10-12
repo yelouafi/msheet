@@ -126,11 +126,16 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     await waitFor(() => {
       const state = session.snapshot();
-      expect(getActiveSheet().hiddenColumns?.[2]).toBe(true);
+      expect(getActiveSheet().hiddenColumns).toEqual({2: true});
+      expect(state.selection.ranges).toHaveLength(1);
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 0, col: 3 },
         end: { row: 19, col: 3 },
       });
+      // Publication precedes the menu command's focus and dismissal callbacks.
+      // Finish that UI transition before opening the next context menu.
+      expect(within(document.body).queryByRole("menu", { name: "Column actions" })).toBeNull();
+      expect(document.activeElement).toBe(getGrid(container));
     });
 
     rightClickColumnHeader(container, 2);
@@ -140,7 +145,8 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     await waitFor(() => {
       const state = session.snapshot();
-      expect(getActiveSheet().hiddenColumns?.[2]).toBeUndefined();
+      expect(getActiveSheet().hiddenColumns ?? {}).toEqual({});
+      expect(state.selection.ranges).toHaveLength(1);
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 0, col: 3 },
         end: { row: 19, col: 3 },
