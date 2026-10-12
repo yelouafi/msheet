@@ -14,6 +14,7 @@
     "test:large": "NODE_OPTIONS=--max-old-space-size=8192 vitest run src/__tests__/large-document-persistence.large.test.ts --logHeapUsage",
     "test:harness": "node scripts/run-harness.mjs",
     "bench:memory": "bun benchmarks/retained-memory.ts",
+    "bench:heap": "bun build ./benchmarks/heap-breakdown.ts --target=node --outfile=../../.tmp/heap-breakdown.mjs && node --expose-gc ../../.tmp/heap-breakdown.mjs ../../.tmp/heap-breakdown",
     "bench:cells": "bun benchmarks/cell-storage.ts",
     "bench:workloads": "bun benchmarks/workloads.ts",
     "bench:formula-structure": "bun benchmarks/formula-structure.ts",

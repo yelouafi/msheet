@@ -1,0 +1,132 @@
+import {readFileSync} from "node:fs";
+import {resolve} from "node:path";
+import ts from "typescript";
+import {describe, expect, it} from "vitest";
+import {instrumentOpenSource, openBenchmarkPlugin, openPhaseFunctions} from "./open-instrumentation";
+import {installOpenBenchmark} from "./open-probe";
+
+describe("bench-only opening instrumentation", () => {
+  it("is absent from production, development and normal test modes", () => {
+    expect(openBenchmarkPlugin("production")).toBeUndefined();
+    expect(openBenchmarkPlugin("development")).toBeUndefined();
+    expect(openBenchmarkPlugin("test")).toBeUndefined();
+    expect(openBenchmarkPlugin("open-bench")?.name).toBe("bench-only-open-instrumentation");
+  });
+
+  it("matches every real preparation and phase boundary without instrumenting unrelated modules", () => {
+    expect(openPhaseFunctions).toHaveLength(12);
+    const root = resolve(import.meta.dirname, "../../../..");
+    const transformed = openPhaseFunctions.map(([suffix]) => {
+      const file = resolve(root, "packages", suffix);
+      return instrumentOpenSource(readFileSync(file, "utf8"), file);
+    });
+    expect(transformed).toHaveLength(12);
+    for (const source of transformed) expect(source).toContain("finally {globalThis.__msheetOpenBench.end(__openSpan);}");
+    const adapter = resolve(root, "packages/msheet-format/src/runtime-msheet-adapter.ts");
+    expect(instrumentOpenSource(readFileSync(adapter, "utf8"), adapter)).toContain('begin("parseNativeJson")');
+    const calculation = resolve(root, "packages/workbook-runtime/src/features/calculation.ts");
+    const source = instrumentOpenSource(readFileSync(calculation, "utf8"), calculation)!;
+    expect(source).toContain('begin("dependencyIndex")');
+    expect(source).toContain('begin("formulaOrderAndEvaluation")');
+    expect(instrumentOpenSource("export const x = 1;", "/packages/core/src/index.ts")).toBeUndefined();
+    expect(() => instrumentOpenSource("export const x = 1;", "/packages/workbook-runtime/src/prepare-workbook-document.ts")).toThrow("Missing open benchmark function: planWorkbookDocument");
+  });
+
+  it("counts the shared sync/cooperative generator once per transaction and preserves returns, yields and failures", () => {
+    let documentPreparations = 0;
+    const phases: {phase: string; ended: boolean}[] = [];
+    const probe = {begin(phase: string) {if (phase === "documentPreparation") documentPreparations++; const span = {phase, ended: false}; phases.push(span); return span;}, end(span: {ended: boolean}) {span.ended = true;}};
+    const source = `function* planWorkbookDocument(input: number) {yield; if (input < 0) throw Error("invalid fixture"); return input + 1;}
+      return {sync(input: number) {const plan = planWorkbookDocument(input); plan.next(); return plan.next().value;}, cooperative: planWorkbookDocument};`;
+    const instrumented = instrumentOpenSource(source, "/packages/workbook-runtime/src/prepare-workbook-document.ts")!;
+    const js = ts.transpileModule(instrumented, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
+    const api = new Function("globalThis", js)({__msheetOpenBench: probe}) as {sync(input: number): number; cooperative(input: number): Generator};
+    expect(api.sync(41)).toBe(42);
+    const load = api.cooperative(7);
+    expect(load.next()).toEqual({value: undefined, done: false});
+    expect(load.next()).toEqual({value: 8, done: true});
+    expect(() => api.sync(-1)).toThrow("invalid fixture");
+    const cancelled = api.cooperative(9);
+    cancelled.next();
+    expect(cancelled.return(undefined)).toEqual({value: undefined, done: true});
+    expect(documentPreparations).toBe(4);
+    expect(phases).toEqual([
+      {phase: "documentPreparation", ended: true}, {phase: "documentPreparation", ended: true}, {phase: "documentPreparation", ended: true},
+      {phase: "documentPreparation", ended: true},
+    ]);
+  });
+
+  it("publishes literal phase durations and counts, resets per open, and reports missing WebKit heap support", () => {
+    let now = 0;
+    const performance = {now: () => now, mark() {}, measure() {}, clearMarks() {}, clearMeasures() {}};
+    const host: {__msheetOpenBench?: {start(): void; begin(phase: string): unknown; end(span: unknown): void; finish(): Record<string, unknown>}} = {};
+    new Function("globalThis", "performance", "requestAnimationFrame", "PerformanceObserver", `(${installOpenBenchmark.toString()})();`)(host, performance, () => 0, undefined);
+    const probe = host.__msheetOpenBench!;
+    probe.start(); now = 10; const span = probe.begin("documentPreparation"); now = 40; probe.end(span); now = 45;
+    const result = probe.finish();
+    expect(result.totalMs).toBe(45);
+    expect(result.documentPreparations).toBe(1);
+    expect(result.importPreparations).toBe(0);
+    expect(result.preparationTransactions).toBe(1);
+    expect(result.phases).toEqual([{phase: "documentPreparation", id: "msheet:open:documentPreparation:0", started: 10, heapBefore: null, ms: 30, heapAfter: null}]);
+    expect(result.sampledPeakJsHeapBytes).toBeNull();
+    expect(result.heapSource).toBe("unavailable: WebKit exposes no JS heap API here");
+    probe.start(); now = 50; const imported = probe.begin("importPreparation"); now = 60; probe.end(imported);
+    const next = probe.finish();
+    expect(next.documentPreparations).toBe(0);
+    expect(next.importPreparations).toBe(1);
+    expect(next.totalMs).toBe(15);
+    expect(next.phases).toHaveLength(1);
+  });
+
+  it("samples heap at phase boundaries and records only long tasks within the open interval", () => {
+    let now = 0, heap = 100;
+    const queued: {startTime: number; duration: number}[] = [];
+    class Observer {
+      static supportedEntryTypes = ["longtask"];
+      observe() {}
+      takeRecords() {return queued.splice(0);}
+    }
+    const performance = {now: () => now, get memory() {return {usedJSHeapSize: heap};}, mark() {}, measure() {}, clearMarks() {}, clearMeasures() {}};
+    const host: {__msheetOpenBench?: {start(): void; begin(phase: string): unknown; end(span: unknown): void; finish(): Record<string, unknown>}} = {};
+    new Function("globalThis", "performance", "requestAnimationFrame", "PerformanceObserver", `(${installOpenBenchmark.toString()})();`)(host, performance, () => 0, Observer);
+    now = 20; host.__msheetOpenBench!.start(); heap = 300;
+    const span = host.__msheetOpenBench!.begin("decodeAuthored"); now = 120; heap = 200; host.__msheetOpenBench!.end(span);
+    queued.push({startTime: 0, duration: 900}, {startTime: 25, duration: 80});
+    const result = host.__msheetOpenBench!.finish();
+    expect(result.sampledPeakJsHeapBytes).toBe(300);
+    expect(result.longestMainThreadMs).toBe(80);
+    expect(result.heapSource).toBe("performance.memory.usedJSHeapSize");
+    expect(result.phases).toHaveLength(1);
+  });
+
+  it("reports the literal longest rAF gap when Long Tasks are unavailable", () => {
+    let now = 0;
+    const frames: (() => void)[] = [];
+    const performance = {now: () => now, mark() {}, measure() {}, clearMarks() {}, clearMeasures() {}};
+    const host: {__msheetOpenBench?: {start(): void; finish(): Record<string, unknown>}} = {};
+    new Function("globalThis", "performance", "requestAnimationFrame", "PerformanceObserver", `(${installOpenBenchmark.toString()})();`)(host, performance, (callback: () => void) => {frames.push(callback);}, undefined);
+    host.__msheetOpenBench!.start(); now = 16; frames.shift()!(); now = 100; frames.shift()!();
+    const result = host.__msheetOpenBench!.finish();
+    expect(result.longestMainThreadMs).toBe(84);
+    expect(result.mainThreadSource).toBe("requestAnimationFrame gap (includes frame scheduling)");
+    expect(result.phases).toEqual([]);
+    expect(frames).toHaveLength(1);
+  });
+
+  it("keeps serialization timing open until asynchronous compression settles", async () => {
+    const phases: {phase: string; ended: boolean}[] = [];
+    const probe = {begin(phase: string) {const span = {phase, ended: false}; phases.push(span); return span;}, end(span: {ended: boolean}) {span.ended = true;}};
+    let complete!: (value: string) => void;
+    const pending = new Promise<string>(resolve => {complete = resolve;});
+    const source = "async function encodeRuntimeMsheetFile() {return pending;} return encodeRuntimeMsheetFile;";
+    const instrumented = instrumentOpenSource(source, "/packages/msheet-format/src/export-runtime-msheet.ts")!;
+    const js = ts.transpileModule(instrumented, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
+    const encode = new Function("globalThis", "pending", js)({__msheetOpenBench: probe}, pending) as () => Promise<string>;
+    const encoded = encode();
+    expect(phases).toEqual([{phase: "serializeAndGzip", ended: false}]);
+    complete("encoded fixture");
+    expect(await encoded).toBe("encoded fixture");
+    expect(phases).toEqual([{phase: "serializeAndGzip", ended: true}]);
+  });
+});

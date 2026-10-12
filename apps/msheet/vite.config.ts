@@ -3,6 +3,7 @@ import type { Plugin, PluginOption } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { visualizer } from "rollup-plugin-visualizer";
+import {openBenchmarkPlugin} from "./tests/perf-tools/open-instrumentation";
 
 const codeSplittingGroups = [
   {name: "grid-renderer", test: /[/\\]packages[/\\]renderer[/\\]/, priority: 10},
@@ -45,6 +46,8 @@ function workbookModuleInventory(worker = false): Plugin {
 
 export default defineConfig(({ mode }) => {
   const plugins: PluginOption[] = [react(), tailwindcss(), workbookModuleInventory()];
+  const openBenchmark = openBenchmarkPlugin(mode);
+  if (openBenchmark) plugins.push(openBenchmark);
 
   if (mode === "analyze") {
     plugins.push(

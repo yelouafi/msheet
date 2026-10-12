@@ -25,6 +25,50 @@ Gates are enforced by tests/scripts, not by this document; read the numbers ther
 Use the repo-local `msheet-bun-webview` skill, ephemeral storage, an idle machine,
 and never run timing benchmarks alongside builds or test suites.
 
+### Opening and heap diagnostics (M3 instrumentation)
+
+These tools have no budgets and do not run in ordinary tests or `verify:change`:
+
+- `npm --workspace @msheet/app run bench:open` builds a separate compiled app
+  under `.tmp/open-bench-dist` and runs Bun.WebView. It writes
+  `.tmp/open-performance.json` (override with `MSHEET_OPEN_RESULTS`) and prints
+  a table for native file import, XLSX file import and IndexedDB startup reopen,
+  each at 100k/1M typical cells and 500k all-formula cells. Fixtures use the
+  native-capacity profile and public commands; their construction is untimed.
+  File timing starts at the file chooser's change-event handoff through
+  `WorkbookOpenButton`; reopen timing includes navigation/module load. Both end
+  after the restored grid is published and two animation frames have run.
+- `bench:open:build` only builds the instrumented app. Its Vite plugin wraps
+  existing preparation/phase boundaries; release and dev modes install no hook.
+  M1 counts the shared sync/cooperative document generator separately from XLSX
+  import transactions. Native import currently has four document preparations;
+  ordinary XLSX has three plus one import transaction (which itself calculates
+  and strictly reconstructs), with additional imports possible for hidden-row
+  recovery. Startup reopen has two document preparations.
+- M2 spans are inclusive wall time, overlap when nested, and include scheduler
+  waits for cooperative work. Formula ordering/evaluation and dependency-index
+  finalization use existing calculation boundaries. M3 uses Long Tasks when
+  available, otherwise rAF gaps (a scheduling-gap proxy, not task CPU duration).
+  M4 samples `performance.memory.usedJSHeapSize` at rAF/phase boundaries, names
+  that API in results, and reports `null` when WebKit exposes no JS heap API.
+  Synchronous peaks between samples and worker heaps are not captured.
+- Serve `apps/msheet/tests/perf-pages/worker-heap-cap.html` as a plain static
+  page and open it in Chrome, then click Start. M5 retains about 2 GiB of dense
+  JS double arrays on the main thread and allocates the same in a worker until
+  failure. `?mainMiB=16&chunkMiB=1` provides a smaller smoke setup. The page and
+  console report acknowledged payload bytes (object overhead excluded), errors
+  and survival evidence. The last report persists in localStorage for reload
+  after a crash. Tab death requires external observation; an error or missing
+  worker heartbeat does not prove worker death. Run this alone on an idle host.
+- `npm --workspace @msheet/workbook-runtime run bench:heap` bundles the Node
+  entry and runs Node with `--expose-gc`. M6 builds 100k typical cells, retaining
+  the runtime built through five 20k public-command batches. It writes a V8
+  snapshot and `summary.json` under `.tmp/heap-breakdown`, then prints the top
+  20 constructor/own-property shapes and incremental post-GC bytes per cell.
+  Retained sizes use strong-edge dominators, excluding weak edges; conditional
+  ephemeron liveness is not reconstructed. Same-shape nested retainers are
+  deduplicated; different shape rows can overlap and must not be summed.
+
 ### Latest acceptance results (2026-10-07, final production build)
 
 Three sequential samples, not minima selected across attempts; all original
