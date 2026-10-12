@@ -104,7 +104,9 @@ Owner decisions, 2026-10-12:
 - XLSX implicit intersection: export marks formulas that need dynamic-array
   evaluation the way Excel does, so Excel computes what msheet shows; import
   compares recomputed results with the file's cached values and reports how many
-  formulas compute differently than in Excel. Full `@` support comes later.
+  formulas compute differently than the results saved in the file (neutral
+  wording, owner). Export marks every formula as a dynamic-array formula (Excel
+  2019 and older show braces; revisit with `@`). Full `@` support comes later.
 - Bundle budget (revised 2026-10-12 after measurement): replace the 960k total-gzip
   ceiling with a before-grid-usable gzip ceiling of 820k (entry plus the workspace
   and its static dependencies; measured 778k) and an all-chunks ceiling of 1,050k
