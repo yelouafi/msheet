@@ -64,10 +64,11 @@ one million all-formula cells remain M3-deferred.
 Verified absent from the full-preset registry (2026-10-09):
 
 - **Lookup/reference:** `GROUPBY`, `PIVOTBY`, `RTD`
-- **Formula language (verified 2026-10-11, found by the golden corpus):** `LET`
+- **Formula language (verified 2026-10-12, found by the golden corpus):** `LET`
   (`#NAME?` unknown function); the spill-range operator `A1#` and implicit
-  intersection `@` are parse errors; typing an error literal such as `#N/A`
-  stores text, where Excel stores the error value.
+  intersection `@` are parse errors. French error names such as `#VALEUR!`
+  remain unsupported both as typed literals and in formulas. Typed
+  `#GETTING_DATA` remains text, where Excel stores an error value.
 - **Statistical:** `AVERAGE.WEIGHTED`, `MARGINOFERROR`
 - **Information:** `CELL`, `INFO`, `ISDATE`, `ISEMAIL`, `ISOMITTED`, `SHEETS`, `STOCKHISTORY`
 - **Engineering:** `IMLOG`

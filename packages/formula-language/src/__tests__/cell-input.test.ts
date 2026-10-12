@@ -1,8 +1,40 @@
 import { describe, expect, it } from "vitest";
 import { createCellDataFromInput, parseInput } from "../cell-input";
 import type { CellData } from "@msheet/core/types";
+import { SpreadsheetError } from "@msheet/core/errors";
 
 describe("shared cell input semantics", () => {
+  // Excel 16.113.3, 2026-10-12: only exact classic error names become errors.
+  it.each([
+    ["#n/a", "#N/A"], ["#div/0!", "#DIV/0!"], ["#value!", "#VALUE!"],
+    ["#ref!", "#REF!"], ["#name?", "#NAME?"], ["#num!", "#NUM!"], ["#null!", "#NULL!"],
+    ["#VaLuE!", "#VALUE!"], ["#DiV/0!", "#DIV/0!"],
+  ])("parses typed %s as a canonical error literal", (input, canonical) => {
+    const cell = createCellDataFromInput(input);
+    expect(cell.input).toBe(canonical);
+    expect(cell.value).toBeInstanceOf(SpreadsheetError);
+    expect(cell.value).toEqual({type: canonical});
+    expect(cell.source).toBeUndefined();
+  });
+
+  it.each([" #N/A", "#N/A ", "#N/A\n", "#N/A\r\n", "'#N/A", "#N/Ax", "#SPILL!", "#CALC!", "#FIELD!", "#CYCLE!", "#GETTING_DATA", "#VALEUR!"])(
+    "keeps %s as text rather than an error literal", input => {
+      expect(createCellDataFromInput(input)).toEqual({input, value: input, source: {kind: "text"}});
+    },
+  );
+
+  it("clears stale source and inferred formats when reparsing an error literal", () => {
+    const cell = createCellDataFromInput("5%");
+    cell.input = "#n/a";
+    parseInput(cell);
+    expect(cell.input).toBe("#N/A");
+    expect(cell.value).toEqual({type: "#N/A"});
+    expect(cell.source).toBeUndefined();
+    expect(cell.format?.displayFormat).toBeUndefined();
+    expect(cell.format?.displayFormatSource).toBeUndefined();
+    expect(createCellDataFromInput("#N/A", {format: {displayFormat: "0.00"}}).format?.displayFormat).toBe("0.00");
+  });
+
   it("normalizes percent literals and owns supplied formats", () => {
     const format = { bold: true };
     const cell = createCellDataFromInput("12.5%", { locale: "en-US", format });

@@ -141,6 +141,15 @@
           "spill": null,
           "intent": "Typed boolean."
         },
+        "C5": {
+          "input": "#N/A",
+          "value": {
+            "kind": "error",
+            "type": "#N/A"
+          },
+          "spill": null,
+          "intent": "Typed NA is an error literal (Excel 16.113.3, 2026-10-12)."
+        },
         "E5": {
           "input": "=ISBLANK(G1)",
           "value": true,
@@ -156,6 +165,14 @@
           "time": 1735689600000,
           "randomSeed": 1073741824,
           "intent": "Empty-text formula is not blank."
+        },
+        "E7": {
+          "input": "=ISNA(C5)",
+          "value": true,
+          "spill": null,
+          "time": 1735689600000,
+          "randomSeed": 1073741824,
+          "intent": "ISNA recognizes the typed NA error literal."
         }
       },
       "filteredRows": {}

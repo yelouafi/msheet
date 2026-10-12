@@ -57,8 +57,8 @@ async function build(run: (commit: (command: WorkbookCommand) => Promise<void>, 
 }
 
 async function literalsErrors() {
-  // Unsupported: a typed #N/A is text, not an error literal. Ordinary commands
-  // cannot author a typed error. FIND/SQRT/division errors have no message;
+  // Typed classic errors are literals without source metadata.
+  // FIND/SQRT/division errors have no message;
   // the unknown-function error below exercises the supported message retention.
   return build(async (_commit, write) => {
     await write("sheet-1", [
@@ -78,6 +78,8 @@ async function literalsErrors() {
       ["G2", '=""', "Formula returns empty text rather than an absent cell."],
       ["E5", "=ISBLANK(G1)", "Absent cell is blank."],
       ["E6", "=ISBLANK(G2)", "Empty-text formula is not blank."],
+      ["C5", "#N/A", "Typed NA is an error literal (Excel 16.113.3, 2026-10-12)."],
+      ["E7", "=ISNA(C5)", "ISNA recognizes the typed NA error literal."],
     ]);
   });
 }

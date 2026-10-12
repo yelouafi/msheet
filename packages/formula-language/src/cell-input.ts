@@ -1,5 +1,6 @@
 import type { CellData, CellFormat } from "@msheet/core/types";
 import { cloneCellFormat, mergeCellFormats } from "@msheet/core/cell-format";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { numberBackend, parseNumericInputDetailsWithSeparators, type NumericBackend } from "@msheet/core/numeric";
 import { parseTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
 import { buildInferredPercentDisplayFormat } from "@msheet/formula/display-format";
@@ -112,6 +113,18 @@ export function parseInput(
         });
     cell.value = null;
     cell.source = { kind: "formula" };
+    applyAutoDisplayFormat(cell);
+    return;
+  }
+
+  // Excel accepts only exact, unquoted classic error names as typed literals.
+  // Match the untrimmed input so surrounding spaces continue to force text.
+  const errorLiteral = /^#(?:N\/A|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|NULL!)$/i.exec(cell.input);
+  // `$` can match before a final line break; require the entire input too.
+  if (errorLiteral?.[0] === cell.input) {
+    cell.input = cell.input.toUpperCase();
+    cell.value = new SpreadsheetError(cell.input as ErrorType);
+    cell.source = undefined;
     applyAutoDisplayFormat(cell);
     return;
   }

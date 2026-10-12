@@ -43,6 +43,25 @@ a comment naming the Excel version and date.
 
 ## Recorded results
 
+Excel 16.113.3 (2026-10-12), typed error constants, entered through `formula2`
+with `excel-probe.mjs` (`probe-a.json`, `probe-a2.json` in the review scratchpad).
+The headless regression tests are `typed-error-literals.test.ts` in
+`workbook-runtime` and `workbook-typed-error-literals.test.ts` in `session`.
+
+| Typed input | Excel result |
+| --- | --- |
+| `#N/A`, `#n/a`, `#DIV/0!`, `#div/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#NUM!`, `#NULL!` | error values; lowercase inputs display in uppercase |
+| `#GETTING_DATA` | error value (not supported by msheet) |
+| ` #N/A`, `#N/A ` | text; surrounding spaces preserved |
+| `'#N/A`, `#N/Ax` | text |
+| `#SPILL!`, `#CALC!`, `#FIELD!`, `#CYCLE!` | text |
+| `=ISERROR(#SPILL!)`, `=ISERROR(#CALC!)` | formulas not accepted |
+
+For a typed `#N/A` in A1: `ISNA(A1)` is TRUE, `ISTEXT(A1)` FALSE,
+`ERROR.TYPE(A1)` 7, `IFERROR(A1,"x")` "x", and `SUM(A1)` `#N/A`.
+This slice follows the classic seven error names; French error names and
+`#GETTING_DATA` are outside its scope.
+
 Excel 16.113.3 (2026-10-10), spill collisions. Cases lived in the scratchpad
 (`c1`..`c6`, `dup`); the msheet tests that cite "Excel 16.113.3 2026-10-10" are in
 `packages/workbook-runtime/src/__tests__/spill-collision-priority.test.ts` and

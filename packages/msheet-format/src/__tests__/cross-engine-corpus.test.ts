@@ -19,7 +19,7 @@ const cases: Record<string, {count: number; sheets: Record<string, number>; pert
     {family: "rand", sheetId: "sheet-1", row: 8, col: 0, before: number(0.5878328636754304)},
     {family: "boundary", sheetId: "sheet-1", row: 3, col: 0, before: {kind: "error", type: "#CALC!"}},
   ]},
-  "literals-errors": {count: 2, sheets: {"sheet-1": 16}, perturbations: [
+  "literals-errors": {count: 2, sheets: {"sheet-1": 18}, perturbations: [
     {family: "cell", sheetId: "sheet-1", row: 0, col: 4, before: number(125)},
     {family: "message", sheetId: "sheet-1", row: 2, col: 2, before: {kind: "error", type: "#NAME?", message: "Unknown function: MissingFunction"}},
   ]},
@@ -61,7 +61,7 @@ const counts: Record<Family, {changedCells: number; changedFilterRows: number; c
   rand: {changedCells: 1, changedFilterRows: 0, changedPivots: 0},
   boundary: {changedCells: 1, changedFilterRows: 0, changedPivots: 0},
 };
-const editedCellCounts: Record<string, number> = {rich: 17, "literals-errors": 17, "refs-names-tables": 11,
+const editedCellCounts: Record<string, number> = {rich: 17, "literals-errors": 19, "refs-names-tables": 11,
   "spills-cycles": 32, "volatile-limits": 14, "filters-cf": 26, pivots: 20, "structural-history": 5};
 const variantCounts: Record<string, number> = {rich: 17, "literals-errors": 8, "refs-names-tables": 5,
   "spills-cycles": 11, "volatile-limits": 17, "filters-cf": 8, pivots: 11, "structural-history": 8};

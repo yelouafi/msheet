@@ -1,6 +1,6 @@
 import { coordToLabel } from "@msheet/core/cell-address";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
-import { getLocalizedCellEditorInput, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { CellRange } from "@msheet/core/types";
 import { readCandidateDomainCell } from "./features/candidate-cell";
 import { storedCellsInRange, type CellStore } from "./internal/cell-store";
@@ -8,6 +8,7 @@ import { ownData, type Immutable } from "./internal/owned-data";
 import type { WorkbookState } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
 import { createFindTextPattern } from "./find-text-pattern";
+import { readCellEditorInput } from "./read-cell-editor-input";
 
 export interface WorkbookFindOptions {
   readonly query: string;
@@ -57,7 +58,7 @@ export function readFindCells(state: Immutable<WorkbookState>, options: Workbook
       budget.charge("maxExpressionSteps", cell.input.length + (typeof cell.value === "string" ? cell.value.length : 1));
       const text = options.lookIn === "values"
         ? formatCellDisplayValue(cell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage)
-        : getLocalizedCellEditorInput(cell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.functionLanguage, registry);
+        : readCellEditorInput(cell, settings, registry, budget);
       if (!matches(text)) continue;
       budget.charge("maxMaterializedCells", 1);
       const address = coordToLabel({row, col}), name = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(sheet.name) ? sheet.name : `'${sheet.name.replace(/'/g, "''")}'`;

@@ -13,8 +13,8 @@ it("literals-errors publishes dates, numeric text coercion, boolean coercion and
   try {
     const snapshot = runtime.snapshot(), document = snapshot.document();
     expect(document.sheetOrder).toEqual(["sheet-1"]);
-    expect(document.sheets["sheet-1"].cells).toHaveLength(16);
-    expect(document.results.cells["sheet-1"]).toHaveLength(16);
+    expect(document.sheets["sheet-1"].cells).toHaveLength(18);
+    expect(document.results.cells["sheet-1"]).toHaveLength(18);
     expect(["A1", "A2", "A3", "A4", "A5", "E1", "E2", "E3", "E4", "E5", "E6", "G2"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.value)).toEqual([
       number(7), number(0.5), number(45659), "123", true, number(125), number(0), number(2), number(11), true, false, "",
     ]);
@@ -23,6 +23,9 @@ it("literals-errors publishes dates, numeric text coercion, boolean coercion and
       {kind: "error", type: "#VALUE!"}, {kind: "error", type: "#NUM!"},
       {kind: "error", type: "#NAME?", message: "Unknown function: MissingFunction"}, {kind: "error", type: "#DIV/0!"},
     ]);
+    expect(snapshot.cell("sheet-1", corpusCoordinate("C5"))).toMatchObject({input: "#N/A", value: {kind: "error", type: "#N/A"}});
+    expect(snapshot.cell("sheet-1", corpusCoordinate("C5"))?.source).toBeUndefined();
+    expect(snapshot.cell("sheet-1", corpusCoordinate("E7"))?.value).toBe(true);
   } finally {runtime.dispose();}
 });
 it("refs-names-tables publishes scoped names, totals, LAMBDA and edited dynamic dependencies across three sheets", async () => {
