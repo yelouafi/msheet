@@ -39,6 +39,8 @@ Rules:
 - CPU: MSHEET_AGENT_CPUS=${cpus}; run heavy jobs one at a time, in the
   foreground. Never kill processes by name; kill only PIDs you started.
 - Leave no scratch files (zz-* or similar) in the repository.
+- If you stop to ask a question before implementing, report immediately: do not
+  run the full gate on an unchanged tree.
 
 While iterating, run only the owning package's tests (\`npm --workspace <pkg> run
 test -- --maxWorkers=${cpus}\` or a single test file) and \`npm run typecheck -- <pkg>\`.
