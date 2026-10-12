@@ -986,7 +986,8 @@ function resolveFormulaFamilies(
     if (cell.row !== range.start.row || cell.col !== range.start.col) {
       invalidFile("An array formula anchor is not the top-left cell of its range.");
     }
-    projectedCells += projectedCellCount(range);
+    // Anchors already exist in the worksheet; only expansion beyond them is capped.
+    projectedCells += projectedCellCount(range) - 1;
     if (projectedCells > MAX_PROJECTED_FORMULA_CELLS) {
       throw new XlsxWorkbookFormatError(
         "file-too-large",

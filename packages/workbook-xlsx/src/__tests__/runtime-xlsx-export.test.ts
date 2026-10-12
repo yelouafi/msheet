@@ -48,7 +48,7 @@ it("exports cached formulas, dynamic arrays and errors from a validated snapshot
   const document = runtime.snapshot().document(), before = JSON.stringify(document);
   const adapter = new RuntimeWorkbookXlsxAdapter(options), exported = await adapter.export(document);
   const decoded = await readXlsx(exported.bytes), cells = decoded.workbook.sheets[0].cells;
-  expect(cells.find(cell => cell.row === 1 && cell.col === 0)).toMatchObject({value: {kind: "number", value: 12}, formula: {kind: "ordinary", expression: "SUM(A1,2)"}});
+  expect(cells.find(cell => cell.row === 1 && cell.col === 0)).toMatchObject({value: {kind: "number", value: 12}, formula: {kind: "dynamic-array", expression: "SUM(A1,2)", reference: "A2"}});
   expect(cells.find(cell => cell.row === 2 && cell.col === 0)?.value).toMatchObject({kind: "error", value: "#DIV/0!"});
   expect(cells.find(cell => cell.row === 0 && cell.col === 3)?.formula).toMatchObject({kind: "dynamic-array"});
   expect(cells.find(cell => cell.row === 1 && cell.col === 4)?.value).toEqual({kind: "number", value: 4});

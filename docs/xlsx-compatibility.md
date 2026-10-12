@@ -45,9 +45,9 @@ adding a second hidden document model and invalidation rules to every edit.
 | --- | --- | --- | --- |
 | Sheets, order, ordinary visibility, tab colors, gridlines | preserved | preserved | Very-hidden normalizes to hidden and warns. Theme/indexed/tinted tab colors resolve to concrete RGB and warn. |
 | Text, numbers, booleans, dates, times | preserved | preserved | Dates use the workbook's 1900/1904 system and compatible formats. |
-| Formulas and cached results | preserved | preserved | msheet recalculates; cached values are not authoritative. |
+| Formulas and cached results | preserved | preserved | msheet recalculates; cached values are not authoritative. Every cell formula is written as a dynamic-array formula. Conditional-format, validation, defined-name, chart-series and table calculated-column formulas are not marked. Implicit intersection (`@`) is not supported. |
 | Shared formulas | preserved | preserved | Imported as equivalent translated formulas; export need not retain OOXML sharing. |
-| Legacy/dynamic arrays | approximated | preserved | Legacy arrays normalize to the durable spill model and warn. Which of two colliding spills shows is not imported: the cells Excel's file shows are not read as claims, so the upper-left anchor wins (a documented loss; native saves keep the winner). |
+| Legacy/dynamic arrays | approximated | preserved | Every exported cell formula carries dynamic-array metadata, with its spill extent or a one-cell reference, including blocked spills. Excel 2019 and older show braces on every formula. Legacy arrays normalize to the durable spill model and warn. Which of two colliding spills shows is not imported: the cells Excel's file shows are not read as claims, so the upper-left anchor wins (a documented loss; native saves keep the winner). |
 | What-if data tables | flattened | unsupported | Visible cached values import; the data-table definition is omitted. |
 | Core fonts, fills, alignment, wrapping, number formats | preserved | preserved | Rich cell text and unsupported style details flatten or warn. |
 | Theme/indexed/tinted colors | approximated | preserved | Resolved to concrete RGB; the source theme link is not retained. |

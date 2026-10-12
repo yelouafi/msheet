@@ -310,7 +310,7 @@ function rangesOverlap(left: XlsxCoreMergeRecord, right: XlsxCoreMergeRecord): b
 function validateFormulaFamilies(sheet: XlsxCoreWorksheetRecord): void {
   const sharedAnchors = new Map<number, XlsxCoreMergeRecord>();
   const sharedCells: XlsxCoreCellRecord[] = [];
-  const arrayRanges: XlsxCoreMergeRecord[] = [];
+  const occupiedArrayCells = new Set<string>();
   for (const cell of sheet.cells) {
     const formula = cell.formula;
     if (!formula) continue;
@@ -349,10 +349,13 @@ function validateFormulaFamilies(sheet: XlsxCoreWorksheetRecord): void {
     if (cell.row !== range.start.row || cell.col !== range.start.col) {
       invalidFile("An array formula anchor is not the top-left cell of its range.");
     }
-    if (arrayRanges.some((candidate) => rangesOverlap(candidate, range))) {
-      invalidFile("Array formula ranges overlap.");
+    for (let row = range.start.row; row <= range.end.row; row++) {
+      for (let col = range.start.col; col <= range.end.col; col++) {
+        const key = `${row},${col}`;
+        if (occupiedArrayCells.has(key)) invalidFile("Array formula ranges overlap.");
+        occupiedArrayCells.add(key);
+      }
     }
-    arrayRanges.push(range);
   }
   for (const cell of sharedCells) {
     const formula = cell.formula!;
@@ -368,7 +371,7 @@ function validateFormulaFamilies(sheet: XlsxCoreWorksheetRecord): void {
     if (!cell.formula || cell.formula.kind === "array" || cell.formula.kind === "dynamic-array") {
       continue;
     }
-    if (arrayRanges.some((range) => rangeContains(range, cell.row, cell.col))) {
+    if (occupiedArrayCells.has(`${cell.row},${cell.col}`)) {
       invalidFile("An array formula range contains another formula anchor.");
     }
   }

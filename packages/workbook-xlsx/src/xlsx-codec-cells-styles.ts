@@ -1131,13 +1131,13 @@ export function stateCellToCore(
       row,
       col,
       ...(value ? { value } : {}),
-      formula: cell.spill?.kind === "anchor"
-        ? {
-            kind: "dynamic-array",
-            expression: trimmedInput.slice(1),
-            reference: spillReference(row, col, cell.spill.width, cell.spill.height),
-          }
-        : { kind: "ordinary", expression: trimmedInput.slice(1) },
+      formula: {
+        kind: "dynamic-array",
+        expression: trimmedInput.slice(1),
+        reference: cell.spill?.kind === "anchor"
+          ? spillReference(row, col, cell.spill.width, cell.spill.height)
+          : spillReference(row, col, 1, 1),
+      },
       ...(styleIndex > 0 ? { styleIndex } : {}),
     };
   }

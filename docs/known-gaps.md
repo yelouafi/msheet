@@ -44,6 +44,10 @@ stays committed, and the host reports failure and allows retry. Committed edits
 save and strictly reopen one million typical cells and 500,000 all-formula cells at the default Node heap. Browser capacity and
 one million all-formula cells remain M3-deferred.
 
+## XLSX limits
+
+- A worksheet XML part over 1,000,000 XML tokens (roughly 150k formula cells with cached values) is rejected on import.
+
 ## Formula coverage
 
 Verified absent from the full-preset registry (2026-10-09):

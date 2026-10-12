@@ -71,6 +71,6 @@ it("honors explicit text while retaining legacy formula inference", () => {
     .toEqual({row: 0, col: 0, value: {kind: "string", value: "=1+2"}});
   for (const source of [undefined, {kind: "formula" as const}]) {
     expect(stateCellToCore({input: "=1+2", value: {kind: "number", value: 3}, source}, 0, 0, 0))
-      .toMatchObject({formula: {kind: "ordinary", expression: "1+2"}, value: {kind: "number", value: 3}});
+      .toMatchObject({formula: {kind: "dynamic-array", expression: "1+2", reference: "A1"}, value: {kind: "number", value: 3}});
   }
 });

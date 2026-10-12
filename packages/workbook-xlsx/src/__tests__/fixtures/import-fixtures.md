@@ -66,6 +66,14 @@ call-site inventory and fixture digest are in
 the old engine through this helper. Changes to inputs or intended behavior require
 reviewed independent expectations, not regeneration from the runtime under test.
 
+The export references incorporate the every-cell-formula dynamic-array policy
+by changing only ordinary formula markers and adding the metadata part and its
+links. Historical expressions, cached values and all other parts remain the
+independent oracle. The affected references are public core-grid A4; shared
+table totals B4/C4 (`365`, input/output), protection A2 (`953`, input/output),
+and resolved shared formulas A2/B2/A3/B3 (`2985`, output only). The legacy shared
+formula input remains unchanged so its normalization and warning stay covered.
+
 
 `codec-empty-document.json` is the original empty old-engine persisted document,
 captured once in cleanup 1025 before removing engine-only fixture setup. It is
