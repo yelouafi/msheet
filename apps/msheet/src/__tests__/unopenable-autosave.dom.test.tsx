@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {installIndexedDb} from "../browser-persistence/__tests__/indexeddb-test-storage";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
+import userEvent from "@testing-library/user-event";
 import {act, fireEvent, within} from "@testing-library/react";
 import {createRoot} from "react-dom/client";
 import type {ReactElement} from "react";
@@ -132,8 +133,8 @@ async function keptLibraryRow(screen: ReturnType<typeof within>, id: string) {
 }
 
 it.each([
-  ["en", "loop.msheet could not be opened: Its filters and formulas keep changing each other’s results (circular filter dependency)."],
-  ["fr", "loop.msheet n’a pas pu être ouvert : Ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
+  ["en", "loop.msheet could not be opened: its filters and formulas keep changing each other’s results (circular filter dependency)."],
+  ["fr", "loop.msheet n’a pas pu être ouvert : ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
 ] as const)("opening a non-settling filter file shows its specific reason in %s", async (language, reason) => {
   localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));
   const screen = await mount(), before = session.snapshot().workbook;
@@ -144,7 +145,15 @@ it.each([
   await vi.waitFor(() => expect(screen.getByTestId("workbook-message-text").textContent).toBe(reason));
   expect(session.snapshot().workbook).toBe(before);
   expect((await library()).workbooks).toHaveLength(1);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  const banner = screen.getByRole("alert");
+  const saved = screen.getByText(language === "fr" ? "Enregistré localement" : "Saved locally");
+  expect(document.querySelector('[role="status"]')).toBe(saved);
+  expect(saved.className).toBe("px-3 py-1 text-sm");
+  expect(saved.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+  expect(banner.parentElement?.previousElementSibling).toBe(saved);
   const dismiss = screen.getByRole("button", {name: language === "fr" ? "Ignorer" : "Dismiss"});
+  expect(dismiss.className).toContain("focus-visible:ring-offset-2");
   dismiss.focus(); fireEvent.click(dismiss);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(document.activeElement).toBe(screen.getByTestId("workbook-grid"));
@@ -176,7 +185,11 @@ it.each([
   expect(screen.getAllByText(language === "fr" ? "Enregistré localement" : "Saved locally")).toHaveLength(1);
   expect(saved.compareDocumentPosition(screen.getByTestId("workbook-grid")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
   expect(banner.getAttribute("role")).toBe("alert");
-  const button = within(banner).getByRole("button", {name: dismiss}); button.focus(); fireEvent.click(button);
+  expect(saved.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+  expect(banner.parentElement?.previousElementSibling).toBe(saved);
+  const button = within(banner).getByRole("button", {name: dismiss});
+  expect(button.className).toContain("focus-visible:ring-offset-2");
+  button.focus(); fireEvent.click(button);
   await vi.waitFor(() => expect(screen.queryByTestId("unopenable-workbook-notice")).toBeNull());
   expect(document.activeElement).toBe(screen.getByTestId("workbook-grid"));
 });
@@ -196,8 +209,8 @@ it.each([
 });
 
 it.each([
-  ["en", "File", "Workbooks", "Open", "Dismiss", "Quarterly report could not be opened: Its filters and formulas keep changing each other’s results (circular filter dependency)."],
-  ["fr", "Fichier", "Classeurs", "Ouvrir", "Ignorer", "Quarterly report n’a pas pu être ouvert : Ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
+  ["en", "File", "Workbooks", "Open", "Dismiss", "Quarterly report could not be opened: its filters and formulas keep changing each other’s results (circular filter dependency)."],
+  ["fr", "Fichier", "Classeurs", "Ouvrir", "Ignorer", "Quarterly report n’a pas pu être ouvert : ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
 ] as const)("opening the kept unopenable entry later from the library reports its reason and preserves the active workbook in %s", async (language, fileMenu, workbooks, open, dismiss, message) => {
   const stored = await seedNamed(await unsettledFilterBytes());
   localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));
@@ -255,4 +268,58 @@ it.each([
   const current = await library();
   expect(current.workbooks).toHaveLength(2);
   expect(current.workbooks.find(record => record.entry.id === stored.entry.id)).toEqual(stored);
+});
+
+it.each([
+  ["en", "An untitled workbook could not be opened because the saved file is damaged or is not an msheet workbook. A new workbook was started; the saved copy is kept in this browser (File > Workbooks)."],
+  ["fr", "Un classeur sans titre n’a pas pu être ouvert : le fichier enregistré est endommagé ou n’est pas un classeur msheet. Un nouveau classeur a été créé ; la copie enregistrée est conservée dans ce navigateur (Fichier > Classeurs)."],
+] as const)("startup describes an unnamed stored workbook without quotes in %s", async (language, message) => {
+  const stored = await seedLibrary(BROKEN);
+  localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));
+  const screen = await mount();
+  expect(screen.getByTestId("workbook-message-text").textContent).toBe(message);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  const current = await library();
+  expect(current.workbooks).toHaveLength(2);
+  expect(current.workbooks.find(record => record.entry.id === stored.entry.id)).toEqual(stored);
+});
+
+it.each([
+  ["en", "Saved locally", "Dismiss", "broken.msheet could not be opened: the file is damaged or is not an msheet workbook. Try the original or a backup copy."],
+  ["fr", "Enregistré localement", "Ignorer", "broken.msheet n’a pas pu être ouvert : le fichier est endommagé ou n’est pas un classeur msheet. Essayez l’original ou une copie de sauvegarde."],
+] as const)("keeps startup and file refusal banners together below persistence status in %s", async (language, status, dismiss, refusal) => {
+  await seedLibrary(BROKEN);
+  localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));
+  const screen = await mount(), before = session.snapshot().workbook;
+  const notice = screen.getByTestId("unopenable-workbook-notice");
+  const file = new File([BROKEN], "broken.msheet");
+  Object.defineProperty(file, "arrayBuffer", {value: async () => BROKEN.buffer});
+  fireEvent.change(screen.getByTestId("workbook-open-file"), {target: {files: [file]}});
+  await vi.waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+  const refusalText = screen.getByText(refusal), banner = refusalText.closest('[role="alert"]')!;
+  const saved = screen.getByText(status);
+  expect(document.querySelector('[role="status"]')).toBe(saved);
+  expect(saved.className).toBe("px-3 py-1 text-sm");
+  expect(banner.parentElement).toBe(notice.parentElement);
+  expect(notice.parentElement?.previousElementSibling).toBe(saved);
+  expect(saved.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+  expect(session.snapshot().workbook).toBe(before);
+  expect((await library()).workbooks).toHaveLength(2);
+  const refusalDismiss = within(banner as HTMLElement).getByRole("button", {name: dismiss});
+  expect(refusalDismiss.className).toContain("focus-visible:ring-2");
+  expect(refusalDismiss.className).toContain("focus-visible:ring-amber-700");
+  expect(refusalDismiss.className).toContain("focus-visible:ring-offset-2");
+  refusalDismiss.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByTestId("unopenable-workbook-notice")).toBe(notice);
+  expect(document.activeElement).toBe(screen.getByTestId("workbook-grid"));
+  const startupDismiss = within(notice).getByRole("button", {name: dismiss});
+  expect(startupDismiss.className).toContain("focus-visible:ring-2");
+  expect(startupDismiss.className).toContain("focus-visible:ring-amber-700");
+  expect(startupDismiss.className).toContain("focus-visible:ring-offset-2");
+  startupDismiss.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(screen.queryAllByRole("alert")).toHaveLength(0));
+  expect(document.activeElement).toBe(screen.getByTestId("workbook-grid"));
 });

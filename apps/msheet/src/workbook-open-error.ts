@@ -32,6 +32,22 @@ const noticeReasons: Partial<Record<UiMessageKey, UiMessageKey>> = {
   "file.openError.pivotDependencyCycle": "recovery.reason.pivotDependencyCycle",
   "file.openError.calculationLimit": "recovery.reason.calculationLimit",
 };
+// Banner fragments follow a colon; standalone sentences keep their capitals.
+const refusalReasons: Partial<Record<UiMessageKey, UiMessageKey>> = {
+  "file.openError.invalidCompression": "file.openRefusalReason.invalidCompression",
+  "file.openError.invalidJson": "file.openRefusalReason.invalidJson",
+  "file.openError.invalidEnvelope": "file.openRefusalReason.invalidEnvelope",
+  "file.openError.invalidDocument": "file.openRefusalReason.invalidDocument",
+  "file.openError.unsupportedVersion": "file.openRefusalReason.unsupportedVersion",
+  "file.openError.changed": "file.openRefusalReason.changed",
+  "file.openError.tooLarge": "file.openRefusalReason.tooLarge",
+  "file.openError.filterCalculationDidNotSettle": "file.openRefusalReason.filterCalculationDidNotSettle",
+  "file.openError.pivotDependencyCycle": "file.openRefusalReason.pivotDependencyCycle",
+  "file.openError.calculationLimit": "file.openRefusalReason.calculationLimit",
+  "file.openError.generic": "file.openRefusalReason.generic",
+  "file.xlsx.openError.emptyWorkbook": "file.openRefusalReason.xlsx.emptyWorkbook",
+  "file.xlsx.openError.invalidFile": "file.openRefusalReason.xlsx.invalidFile",
+};
 const limitValues = {limit: NATIVE_WORKBOOK_MAX_FILE_BYTES / (1024 * 1024)};
 type Translate = ReturnType<typeof getUiStrings>["t"];
 export function workbookOpenErrorMessage(error: unknown, t: Translate, fallback?: UiMessageKey): string {
@@ -39,4 +55,8 @@ export function workbookOpenErrorMessage(error: unknown, t: Translate, fallback?
 }
 export function workbookNoticeReason(error: unknown, t: Translate): string {
   return t(noticeReasons[workbookOpenErrorMessageKey(error)] ?? "recovery.reason.generic", limitValues);
+}
+
+export function workbookOpenRefusalReason(error: unknown, t: Translate): string {
+  return t(refusalReasons[workbookOpenErrorMessageKey(error)] ?? "file.openRefusalReason.generic", limitValues);
 }

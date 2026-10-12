@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
+import {workbookOpenErrorMessage} from "../../workbook-open-error";
+import {getUiStrings} from "../ui-messages";
 import {WorkbookOpenButton} from "../WorkbookOpenButton";
 afterEach(cleanup);
 it("blocks duplicate opens and permits selecting the same file after failure", async () => {
@@ -21,24 +23,40 @@ it("explains unsupported versions and stale opens instead of treating them as un
   const view = render(<WorkbookOpenButton openFile={open} displayLanguage="en" />);
   const input = view.getByTestId("workbook-open-file"), file = new File(["x"], "Workbook.msheet");
   fireEvent.change(input, {target: {files: [file]}});
-  await waitFor(() => expect(view.getByTestId("workbook-message-text").textContent).toBe("Workbook.msheet could not be opened: This workbook version is not supported."));
+  await waitFor(() => expect(view.getByTestId("workbook-message-text").textContent).toBe("Workbook.msheet could not be opened: this workbook version is not supported."));
   open.mockImplementation(async () => {throw {code: "workbook-changed"};});
   fireEvent.change(input, {target: {files: [file]}});
-  await waitFor(() => expect(view.getByTestId("workbook-message-text").textContent).toBe("Workbook.msheet could not be opened: The workbook changed while the file was opening. Please open it again."));
+  await waitFor(() => expect(view.getByTestId("workbook-message-text").textContent).toBe("Workbook.msheet could not be opened: the workbook changed while the file was opening. Please open it again."));
 });
 
 it.each([
-  ["en", "filterCalculationDidNotSettle", "Its filters and formulas keep changing each other’s results (circular filter dependency)."],
-  ["fr", "filterCalculationDidNotSettle", "Ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
-  ["en", "pivotDependencyCycle", "A PivotTable calculation contains a dependency cycle. Open it in the application that created it and break the cycle."],
-  ["fr", "pivotDependencyCycle", "Le calcul d’un tableau croisé dynamique contient une dépendance circulaire. Ouvrez-le dans l’application qui l’a créé et supprimez le cycle."],
-  ["en", "calculationLimit", "A calculation limit was exceeded. Open it in the application that created it and simplify its formulas."],
-  ["fr", "calculationLimit", "Une limite de calcul a été dépassée. Ouvrez-le dans l’application qui l’a créé et simplifiez ses formules."],
-  ["en", "invalid-compression", "The file is damaged or is not an msheet workbook. Try the original or a backup copy."],
-  ["fr", "invalid-compression", "Le fichier est endommagé ou n’est pas un classeur msheet. Essayez l’original ou une copie de sauvegarde."],
-  ["en", "too-large", "The file exceeds the 64 MB limit. Open a smaller file."],
-  ["fr", "too-large", "Le fichier dépasse la limite de 64 Mo. Ouvrez un fichier plus petit."],
-] as const)("explains %s native %s errors", async (displayLanguage, code, message) => {
+  ["en", "filterCalculationDidNotSettle", "its filters and formulas keep changing each other’s results (circular filter dependency)."],
+  ["fr", "filterCalculationDidNotSettle", "ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
+  ["en", "pivotDependencyCycle", "a PivotTable calculation contains a dependency cycle. Open it in the application that created it and break the cycle."],
+  ["fr", "pivotDependencyCycle", "le calcul d’un tableau croisé dynamique contient une dépendance circulaire. Ouvrez-le dans l’application qui l’a créé et supprimez le cycle."],
+  ["en", "calculationLimit", "a calculation limit was exceeded. Open it in the application that created it and simplify its formulas."],
+  ["fr", "calculationLimit", "une limite de calcul a été dépassée. Ouvrez-le dans l’application qui l’a créé et simplifiez ses formules."],
+  ["en", "invalid-compression", "the file is damaged or is not an msheet workbook. Try the original or a backup copy."],
+  ["fr", "invalid-compression", "le fichier est endommagé ou n’est pas un classeur msheet. Essayez l’original ou une copie de sauvegarde."],
+  ["en", "too-large", "the file exceeds the 64 MB limit. Open a smaller file."],
+  ["fr", "too-large", "le fichier dépasse la limite de 64 Mo. Ouvrez un fichier plus petit."],
+  ["en", "invalid-json", "the file is not valid JSON."],
+  ["fr", "invalid-json", "le fichier ne contient pas de JSON valide."],
+  ["en", "invalid-envelope", "the file is not an msheet workbook."],
+  ["fr", "invalid-envelope", "le fichier n’est pas un classeur msheet."],
+  ["en", "invalid-document", "the workbook data is incomplete or invalid."],
+  ["fr", "invalid-document", "les données du classeur sont incomplètes ou non valides."],
+  ["en", "unsupported-version", "this workbook version is not supported."],
+  ["fr", "unsupported-version", "cette version du classeur n’est pas prise en charge."],
+  ["en", "workbook-changed", "the workbook changed while the file was opening. Please open it again."],
+  ["fr", "workbook-changed", "le classeur a changé pendant l’ouverture du fichier. Ouvrez-le à nouveau."],
+  ["en", "invalid-file", "the file is not a valid XLSX workbook."],
+  ["fr", "invalid-file", "le fichier n’est pas un classeur XLSX valide."],
+  ["en", "empty-workbook", "the XLSX file does not contain a worksheet."],
+  ["fr", "empty-workbook", "le fichier XLSX ne contient aucune feuille."],
+  ["en", "unknown", "the file could not be read."],
+  ["fr", "unknown", "impossible de lire le fichier."],
+] as const)("explains %s file %s errors", async (displayLanguage, code, message) => {
   const view = render(<WorkbookOpenButton displayLanguage={displayLanguage} openFile={async () => {throw {code};}} />);
   fireEvent.change(view.getByTestId("workbook-open-file"), {target: {files: [new File(["bad"], "Workbook.msheet")]}});
   await waitFor(() => expect(view.getByTestId("workbook-message-text").textContent).toBe(displayLanguage === "fr" ? `Workbook.msheet n’a pas pu être ouvert : ${message}` : `Workbook.msheet could not be opened: ${message}`));
@@ -49,4 +67,11 @@ it.each([
   expect(banner.className).not.toContain("flex-wrap");
   fireEvent.click(view.getByRole("button", {name: displayLanguage === "fr" ? "Ignorer" : "Dismiss"}));
   expect(view.queryByRole("alert")).toBeNull();
+});
+
+it.each([
+  ["en", "Its filters and formulas keep changing each other’s results (circular filter dependency)."],
+  ["fr", "Ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
+] as const)("keeps standalone refusal sentences capitalized in %s", (language, message) => {
+  expect(workbookOpenErrorMessage({code: "filterCalculationDidNotSettle"}, getUiStrings(language).t)).toBe(message);
 });

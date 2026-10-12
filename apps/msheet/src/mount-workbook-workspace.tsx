@@ -91,7 +91,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy ? "saving" : host.state}
         onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
         unopenableNotice={host.unopenable ? {
-          name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled"),
+          name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, ""),
           reason: workbookNoticeReason(host.unopenable.error, getUiStrings(displayLanguage).t), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
           const stored = host.unopenable;
           if (stored) void download("msheet", stored.entry.id).catch(report);

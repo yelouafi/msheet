@@ -1,5 +1,5 @@
 import {WorkbookMessageBanner} from "./WorkbookMessageBanner";
-import {workbookOpenErrorMessage} from "../workbook-open-error";
+import {workbookOpenErrorMessage, workbookOpenRefusalReason} from "../workbook-open-error";
 import {useEffect, useRef, useState} from "react";
 import type {WorkbookLibraryEntry} from "../browser-persistence/workbook-library";
 import {WorkbookLibraryConflict} from "../browser-persistence/workbook-library";
@@ -65,7 +65,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
         <button type="button" className="rounded border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50" disabled={busy} onClick={() => {closeAndRestoreFocus(); onImport();}}>{t("library.import")}</button>
       </div>
       {openRefusal ? <WorkbookMessageBanner name={openRefusal.name} displayLanguage={displayLanguage}
-        message={name => t("file.openRefusal", {name, reason: workbookOpenErrorMessage(openRefusal.failure, t)})}
+        message={name => t("file.openRefusal", {name, reason: workbookOpenRefusalReason(openRefusal.failure, t)})}
         onDismiss={() => {setOpenRefusal(undefined); first.current?.focus();}} /> : null}
       {error ? <div role="alert" className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700"><p>{error}</p>
         {onRetrySave ? <button type="button" className="mt-2 underline" disabled={busy} onClick={() => {onRetrySave();}}>{t("library.retrySave")}</button> : null}

@@ -70,13 +70,14 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   onDownloadXlsx?: () => Promise<void>;
   fileNotice?: WorkbookFileNotice;
   /** Shown when startup could not open the stored workbook and began a new one. */
-  unopenableNotice?: {name: string; reason: string; onDownload?: () => void; onDismiss: () => void};
+  unopenableNotice?: {name?: string; reason: string; onDownload?: () => void; onDismiss: () => void};
   session: WorkbookSession;
   controller: WorkbookInteractionController;
   viewport?: {width: number; height: number; scrollLeft: number; scrollTop: number};
   displayLanguage?: DisplayLanguageSetting;
   onError: (error: unknown) => void;
 }) {
+  const [messageHost, setMessageHost] = useState<HTMLDivElement | null>(null);
   const [message, setMessage] = useState<string>();
   const onError = useCallback((error: unknown) => {
     setMessage(getUiStrings(displayLanguage).t("feedback.operationFailed"));
@@ -295,7 +296,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={async () => {
           try {await onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}
         }}>{t("file.newWorkbook")}</button> : null}
-      {onOpenFile ? <WorkbookOpenButton buttonRef={openButton} disabled={!!snapshot.editing} openFile={onOpenFile} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid} /> : null}
+      {onOpenFile ? <WorkbookOpenButton buttonRef={openButton} disabled={!!snapshot.editing} openFile={onOpenFile} messageHost={messageHost} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid} /> : null}
       {onSaveCopy ? <WorkbookSaveCopyButton buttonRef={saveButton} disabled={!!snapshot.editing} saveCopy={onSaveCopy} displayLanguage={displayLanguage} /> : null}
       {onDownloadXlsx ? <WorkbookSaveCopyButton buttonRef={downloadButton} disabled={!!snapshot.editing} saveCopy={onDownloadXlsx} displayLanguage={displayLanguage} label={t("file.downloadXlsx")} /> : null}
       <WorkbookDelimitedTextControlsView controls={delimitedText} displayLanguage={displayLanguage} />
@@ -337,11 +338,13 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         onClick={onRetrySave}>{t("workbook.retrySave")}</button> : null}
     </div> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
+    {onOpenFile || unopenableNotice ? <div ref={setMessageHost} className="shrink-0">
     {unopenableNotice ? <WorkbookMessageBanner testId="unopenable-workbook-notice" name={unopenableNotice.name}
-      message={name => t("recovery.unopenable", {name, reason: unopenableNotice.reason, path: `${t("menu.file")} > ${t("library.title")}`})}
+      message={name => t(unopenableNotice.name ? "recovery.unopenable" : "recovery.unopenableUntitled", {name, reason: unopenableNotice.reason, path: `${t("menu.file")} > ${t("library.title")}`})}
       displayLanguage={displayLanguage} onDismiss={() => {unopenableNotice.onDismiss(); focusGrid();}}
       actions={unopenableNotice.onDownload ? <button type="button" className="rounded border border-amber-300 px-2 py-0.5 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-700"
         onClick={unopenableNotice.onDownload}>{t("recovery.download")}</button> : undefined} /> : null}
+    </div> : null}
     <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
