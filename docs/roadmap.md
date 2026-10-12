@@ -114,6 +114,21 @@ Owner decisions, 2026-10-12:
   split the runtime chunk when it nears them. Lazy formula packs were dropped as a
   goal: a workbook needs them before the grid is usable.
 
+## M3: performance and memory (next, owner 2026-10-12)
+
+Modest path with a measurement gate; no worker migration now (staff assessment:
+a runtime+session worker is rewrite-sized, does not speed up opening, and likely
+shares the tab's memory limit). Order:
+1. Measure in a real browser: preparations per open path (file import is believed
+   to prepare 4 times, reopen 2), time and peak heap per phase, the longest
+   main-thread task, whether a worker shares the tab's memory cap, and what
+   dominates bytes per cell.
+2. Prepare once (validate exactly once inside the session load; no trusted-input
+   or prepared-state handle), and open cooperatively with progress and Cancel.
+3. Profile the single pass and reduce bytes per cell (all-formula 1M needs ~2x less).
+4. Revisit a worker only if the longest blocking phase cannot be bounded or the
+   measurements show isolation buys memory or crash survival.
+
 ## Everyday spreadsheet foundation
 
 **Done:** command shell and status bar; printing and page setup; native files and
