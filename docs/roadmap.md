@@ -105,9 +105,12 @@ Owner decisions, 2026-10-12:
   evaluation the way Excel does, so Excel computes what msheet shows; import
   compares recomputed results with the file's cached values and reports how many
   formulas compute differently than in Excel. Full `@` support comes later.
-- Bundle budget: replace the total-gzip ceiling with a startup-gzip ceiling (what
-  loads before the grid is usable), keep the largest-chunk ceilings, and add an
-  all-chunks ceiling at a value the owner sets; then restore lazy formula packs.
+- Bundle budget (revised 2026-10-12 after measurement): replace the 960k total-gzip
+  ceiling with a before-grid-usable gzip ceiling of 820k (entry plus the workspace
+  and its static dependencies; measured 778k) and an all-chunks ceiling of 1,050k
+  (measured 949k); keep the largest-chunk ceilings (400k gzip / 1.5 MB raw) and
+  split the runtime chunk when it nears them. Lazy formula packs were dropped as a
+  goal: a workbook needs them before the grid is usable.
 
 ## Everyday spreadsheet foundation
 
