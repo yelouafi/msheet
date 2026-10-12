@@ -39,15 +39,18 @@ export function validateCorpusBase(planCorpusRegeneration, base, cwd = root) {
   const candidates = readCorpusBaseCandidates("HEAD", cwd);
   planCorpusRegeneration(candidates);
   base ??= defaultBase(cwd);
+  // Prefilter in one git process, without simplifying away side-branch history.
+  const corpusCommits = new Set(git(cwd, "log", "--full-history", "--format=%H", `${base}..HEAD`, "--", corpusDirectory)
+    .trim().split("\n").filter(Boolean));
   // Do not simplify history by path: merges must also be checked against their first parent.
   const commits = git(cwd, "rev-list", "--reverse", "--topo-order", "--parents", `${base}..HEAD`).trim().split("\n").filter(Boolean);
   let checked = 0;
   for (const entry of commits) {
-    const [commit, parent] = entry.split(" ");
-    const touched = parent
-      ? git(cwd, "diff-tree", "--no-commit-id", "--name-only", "-r", parent, commit, "--", corpusDirectory)
-      : git(cwd, "ls-tree", "-r", "--name-only", commit, "--", corpusDirectory);
-    if (!touched.trim()) continue;
+    const [commit, parent, ...otherParents] = entry.split(" ");
+    if (!corpusCommits.has(commit)) continue;
+    // Full-history path logs retain merges even when their first-parent corpus
+    // is unchanged. Only those candidates need an individual diff.
+    if (otherParents.length > 0 && !git(cwd, "diff-tree", "--no-commit-id", "--name-only", "-r", parent, commit, "--", corpusDirectory).trim()) continue;
     try {
       planCorpusRegeneration(readCorpusBaseCandidates(parent ?? null, cwd, commit));
     } catch (error) {

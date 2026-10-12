@@ -54,7 +54,7 @@ it("validates the working-tree and committed corpus at every step", () => {
     "filters-cf", "literals-errors", "pivots", "refs-names-tables", "rich", "spills-cycles", "structural-history", "volatile-limits",
   ]);
   validateCorpusBase(planCorpusRegeneration, process.env.MSHEET_CORPUS_BASE);
-});
+}, 10_000); // Corpus history measured 2.07s; allow headroom as history grows.
 it("refuses a committed hand edit followed by an unrelated commit and names the offending commit", () => {
   temporaryCorpus((cwd, write, _base, git) => {
     write("example", 3);
@@ -72,6 +72,15 @@ it("allows a committed stamp bump with a changed value", () => {
     git("add", "."); git("commit", "-q", "-m", "bump and change");
     expect(validateCorpusBase(planCorpusRegeneration, undefined, cwd)).toEqual({workbooks: 1, commits: 2});
   }, 1);
+});
+it("skips unrelated history while validating every corpus-changing commit", () => {
+  temporaryCorpus((cwd, write, _base, git) => {
+    write("new", 3);
+    git("add", "."); git("commit", "-q", "-m", "new workbook");
+    writeFileSync(join(cwd, "unrelated.txt"), "unrelated change\n");
+    git("add", "."); git("commit", "-q", "-m", "unrelated");
+    expect(validateCorpusBase(planCorpusRegeneration, undefined, cwd)).toEqual({workbooks: 2, commits: 2});
+  });
 });
 it("refuses a committed stamp-only bump", () => {
   temporaryCorpus((cwd, write, _base, git) => {
@@ -139,6 +148,41 @@ it("checks a merge commit against its first parent", () => {
     expect(() => validateCorpusBase(planCorpusRegeneration, undefined, cwd)).toThrow(
       `Commit ${offendingCommit}: Corpus example: results changed under calculation stamp 2: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
   }, 1);
+});
+it("checks a merge matching its second parent against its original first parent", () => {
+  temporaryCorpus((cwd, write, _base, git) => {
+    const branch = git("branch", "--show-current");
+    git("checkout", "-q", "-b", "side");
+    write("example", 3, 2);
+    git("add", "."); git("commit", "-q", "-m", "valid side bump");
+    git("checkout", "-q", branch);
+    write("example", 4, 2);
+    git("add", "."); git("commit", "-q", "-m", "valid first-parent bump");
+    const merge = spawnSync("git", ["merge", "--no-ff", "--no-commit", "side"], {cwd, encoding: "utf8"});
+    expect(merge.status).toBe(1);
+    write("example", 3, 2);
+    git("add", "."); git("commit", "-q", "-m", "resolve to side corpus");
+    const offendingCommit = git("rev-parse", "HEAD");
+    expect(() => validateCorpusBase(planCorpusRegeneration, undefined, cwd)).toThrow(
+      `Commit ${offendingCommit}: Corpus example: results changed under calculation stamp 2: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
+  }, 1);
+});
+it("checks side-branch edits even when a merge has unchanged corpus", () => {
+  temporaryCorpus((cwd, write, _base, git) => {
+    const branch = git("branch", "--show-current");
+    git("checkout", "-q", "-b", "side");
+    write("example", 3);
+    git("add", "."); git("commit", "-q", "-m", "side hand edit");
+    const offendingCommit = git("rev-parse", "HEAD");
+    write("example", 2);
+    git("add", "."); git("commit", "-q", "-m", "restore side corpus");
+    git("checkout", "-q", branch);
+    writeFileSync(join(cwd, "unrelated.txt"), "first-parent change\n");
+    git("add", "."); git("commit", "-q", "-m", "unrelated");
+    git("merge", "--no-ff", "-m", "merge restored corpus", "side");
+    expect(() => validateCorpusBase(planCorpusRegeneration, undefined, cwd)).toThrow(
+      `Commit ${offendingCommit}: Corpus example: results changed under calculation stamp ${CALCULATION_SEMANTICS_VERSION}: sheets.sheet-1.cells.A1.value.value; bump CALCULATION_SEMANTICS_VERSION. No files written.`);
+  });
 });
 it("R3 refuses a fixture pair deleted from the working tree", () => {
   temporaryCorpus(cwd => {

@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
@@ -8,11 +9,16 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // justifies the increase and states the measured before/after. Agents must not
 // raise a ceiling on their own initiative; stop and ask the owner instead.
 // Earlier per-feature raises: `git log -p scripts/check-build-budgets.mjs`.
+// Owner decision, 2026-10-12 (docs/roadmap.md M2): replace the 960,000-byte
+// total JS gzip ceiling with before-grid-usable gzip <= 820,000 bytes and
+// all emitted JS gzip <= 1,050,000 bytes, including workers. Formula packs
+// are needed before the grid is usable; keeping them lazy is not a goal.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
   totalJavaScriptBytes: 3_700_000,
-  totalJavaScriptGzipBytes: 960_000,
+  beforeGridUsableJavaScriptGzipBytes: 820_000,
+  totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,
 });
 
@@ -23,7 +29,7 @@ function formatBytes(bytes) {
 async function collectAssets(extension) {
   let names;
   try {
-    names = await readdir(ASSET_DIRECTORY);
+    names = await readdir(ASSET_DIRECTORY, {recursive: true});
   } catch (error) {
     if (error && typeof error === "object" && error.code === "ENOENT") {
       throw new Error(
@@ -60,79 +66,120 @@ function largest(items, key) {
   ), undefined);
 }
 
-const [javascript, css] = await Promise.all([
-  collectAssets(".js"),
-  collectAssets(".css"),
-]);
-
-if (javascript.length === 0) {
-  throw new Error("The production build contains no JavaScript assets.");
-}
-
-const largestJavaScript = largest(javascript, "bytes");
-const largestGzippedJavaScript = largest(javascript, "gzipBytes");
-const largestCss = largest(css, "bytes");
-const totals = {
-  javascriptBytes: sum(javascript, "bytes"),
-  javascriptGzipBytes: sum(javascript, "gzipBytes"),
-};
-
-const failures = [];
-function enforce(label, actual, budget) {
-  if (actual > budget) {
-    failures.push(`${label}: ${formatBytes(actual)} exceeds ${formatBytes(budget)}`);
+// Vite's imports describe the static graph used for entry modulepreloads too.
+// Follow static imports only, then explicitly include the workspace mount.
+export function beforeGridUsableFiles(manifest) {
+  const entries = Object.keys(manifest).filter(key => manifest[key].isEntry);
+  if (entries.length === 0) throw new Error("The Vite manifest contains no entry chunk.");
+  const visited = new Set(), files = new Set();
+  function visit(key) {
+    if (visited.has(key)) return;
+    const chunk = manifest[key];
+    if (!chunk) throw new Error(`Missing manifest chunk: ${key}`);
+    visited.add(key);
+    if (chunk.file.endsWith(".js")) files.add(chunk.file);
+    for (const dependency of chunk.imports ?? []) visit(dependency);
   }
+  for (const entry of entries) visit(entry);
+  visit("src/mount-workbook-workspace.tsx");
+  return [...files].sort();
 }
 
-enforce(
-  `Largest JavaScript asset (${largestJavaScript.name})`,
-  largestJavaScript.bytes,
-  BUDGETS.largestJavaScriptBytes,
-);
-enforce(
-  `Largest gzipped JavaScript asset (${largestGzippedJavaScript.name})`,
-  largestGzippedJavaScript.gzipBytes,
-  BUDGETS.largestJavaScriptGzipBytes,
-);
-enforce(
-  "Total JavaScript",
-  totals.javascriptBytes,
-  BUDGETS.totalJavaScriptBytes,
-);
-enforce(
-  "Total gzipped JavaScript",
-  totals.javascriptGzipBytes,
-  BUDGETS.totalJavaScriptGzipBytes,
-);
-if (largestCss) {
+export function measureJavaScript(manifest, javascript) {
+  const assets = new Map(javascript.map(asset => [`assets/${asset.name}`, asset]));
+  const beforeGrid = beforeGridUsableFiles(manifest).map(file => {
+    const asset = assets.get(file);
+    if (!asset) throw new Error(`Missing JavaScript asset: ${file}`);
+    return asset;
+  });
+  return {
+    javascriptBytes: sum(javascript, "bytes"),
+    javascriptGzipBytes: sum(javascript, "gzipBytes"),
+    beforeGridUsableGzipBytes: sum(beforeGrid, "gzipBytes"),
+  };
+}
+
+async function main() {
+  const [javascript, css, manifest] = await Promise.all([
+    collectAssets(".js"),
+    collectAssets(".css"),
+    readFile(path.resolve("apps/msheet/dist/.vite/manifest.json"), "utf8").then(JSON.parse),
+  ]);
+
+  if (javascript.length === 0) {
+    throw new Error("The production build contains no JavaScript assets.");
+  }
+
+  const largestJavaScript = largest(javascript, "bytes");
+  const largestGzippedJavaScript = largest(javascript, "gzipBytes");
+  const largestCss = largest(css, "bytes");
+  const totals = measureJavaScript(manifest, javascript);
+
+  const failures = [];
+  function enforce(label, actual, budget) {
+    if (actual > budget) {
+      failures.push(`${label}: ${formatBytes(actual)} exceeds ${formatBytes(budget)}`);
+    }
+  }
+
   enforce(
-    `Largest CSS asset (${largestCss.name})`,
-    largestCss.bytes,
-    BUDGETS.largestCssBytes,
+    `Largest JavaScript asset (${largestJavaScript.name})`,
+    largestJavaScript.bytes,
+    BUDGETS.largestJavaScriptBytes,
   );
+  enforce(
+    `Largest gzipped JavaScript asset (${largestGzippedJavaScript.name})`,
+    largestGzippedJavaScript.gzipBytes,
+    BUDGETS.largestJavaScriptGzipBytes,
+  );
+  enforce(
+    "Total JavaScript",
+    totals.javascriptBytes,
+    BUDGETS.totalJavaScriptBytes,
+  );
+  enforce(
+    "Before-grid-usable gzipped JavaScript",
+    totals.beforeGridUsableGzipBytes,
+    BUDGETS.beforeGridUsableJavaScriptGzipBytes,
+  );
+  enforce(
+    "All emitted gzipped JavaScript",
+    totals.javascriptGzipBytes,
+    BUDGETS.totalJavaScriptGzipBytes,
+  );
+  if (largestCss) {
+    enforce(
+      `Largest CSS asset (${largestCss.name})`,
+      largestCss.bytes,
+      BUDGETS.largestCssBytes,
+    );
+  }
+
+  console.log(JSON.stringify({
+    budgets: BUDGETS,
+    measured: {
+      largestCss: largestCss
+        ? { name: largestCss.name, bytes: largestCss.bytes }
+        : null,
+      largestJavaScript: {
+        name: largestJavaScript.name,
+        bytes: largestJavaScript.bytes,
+      },
+      largestGzippedJavaScript: {
+        name: largestGzippedJavaScript.name,
+        bytes: largestGzippedJavaScript.gzipBytes,
+      },
+      totalJavaScriptBytes: totals.javascriptBytes,
+      totalJavaScriptGzipBytes: totals.javascriptGzipBytes,
+      beforeGridUsableJavaScriptGzipBytes: totals.beforeGridUsableGzipBytes,
+    },
+  }, null, 2));
+
+  if (failures.length > 0) {
+    throw new Error(`Production bundle budget failed:\n- ${failures.join("\n- ")}`);
+  }
+
+  console.log("Production bundle budget passed.");
 }
 
-console.log(JSON.stringify({
-  budgets: BUDGETS,
-  measured: {
-    largestCss: largestCss
-      ? { name: largestCss.name, bytes: largestCss.bytes }
-      : null,
-    largestJavaScript: {
-      name: largestJavaScript.name,
-      bytes: largestJavaScript.bytes,
-    },
-    largestGzippedJavaScript: {
-      name: largestGzippedJavaScript.name,
-      bytes: largestGzippedJavaScript.gzipBytes,
-    },
-    totalJavaScriptBytes: totals.javascriptBytes,
-    totalJavaScriptGzipBytes: totals.javascriptGzipBytes,
-  },
-}, null, 2));
-
-if (failures.length > 0) {
-  throw new Error(`Production bundle budget failed:\n- ${failures.join("\n- ")}`);
-}
-
-console.log("Production bundle budget passed.");
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

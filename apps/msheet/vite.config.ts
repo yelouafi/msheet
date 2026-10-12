@@ -17,8 +17,8 @@ const codeSplittingGroups = [
     test: /[/\\]node_modules[/\\](?:react|react-dom|scheduler)[/\\]/,
     priority: 40,
   },
-  // Leave formula packs to the dynamic import. A named group can pull shared
-  // runtime formula modules behind the lazy pack chunk and put it back on startup.
+  // Formula packs are needed before the grid is usable (owner, 2026-10-12).
+  // Keep the runtime group scoped here; lazy formula packs are not a goal.
   {
     name: "msheet-runtime",
     test: /[/\\]packages[/\\](?:workbook-runtime|session|formula-language|conditional-formatting|core|interaction|grid-layout)[/\\]/,
@@ -65,6 +65,7 @@ export default defineConfig(({ mode }) => {
     resolve: {alias: [{find: /^jszip$/, replacement: "jszip/lib/index.js"}]},
     worker: {plugins: () => [workbookModuleInventory(true)], rolldownOptions: {optimization: {inlineConst: {mode: "all", pass: 3}}}},
     build: {
+      manifest: true,
       modulePreload: {
         resolveDependencies: resolveModulePreloadDependencies,
       },
