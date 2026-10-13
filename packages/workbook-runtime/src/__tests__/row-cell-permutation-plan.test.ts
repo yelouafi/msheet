@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import {expect, it} from "vitest";
 import {planRowCellPermutation, prepareRowCellPermutation} from "../features/row-cell-permutation";
 import {CellEditor, readStoredCell, storedCells} from "../internal/cell-store";
@@ -20,10 +21,10 @@ it("pauses row placement without exposing drafts and preserves formulas and meta
     step = plan.next();
   }
   expect(pauses).toBeGreaterThan(5);
-  expect(step.value).toEqual(prepareRowCellPermutation(...args()));
+  expect(logicalStorageData(step.value)).toEqual(logicalStorageData(prepareRowCellPermutation(...args())));
   for (let row = 0; row < 400; row++) expect(readStoredCell(step.value.cells, row, 1)).toEqual({present: true,
     value: {content: {kind: "formula", formula: `=A${row + 1}+$C$1`}, note: {author: "Ada", text: String(399 - row)}}});
   const restored = prepareRowCellPermutation(step.value.cells, args()[1], args()[2], createCalculationBudget(resolveCalculationLimits()));
-  expect(restored.cells).toEqual(cells);
+  expect(logicalStorageData(restored.cells)).toEqual(logicalStorageData(cells));
   expect(Object.isFrozen(step.value.changes)).toBe(true);
 });

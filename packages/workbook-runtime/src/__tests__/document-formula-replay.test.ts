@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import { expect, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { WorkbookRuntime } from "../WorkbookRuntime";
@@ -31,9 +32,9 @@ it("rebuilds formula programs, dependencies and volatile results with retained i
   try {
     const prepared = prepareDocumentFormulaCalculation(candidate, registry, limits, budget(), candidate.calculation.formulaEvaluations);
     if (prepared.status !== "prepared") throw new Error(`Unexpected ${prepared.status}`);
-    expect(prepared.state.calculation.cells).toEqual(calculated.calculation.cells);
-    expect(prepared.state.calculation.dependencies).toEqual(calculated.calculation.dependencies);
-    expect(prepared.state.calculation.formulaEvaluations).toEqual(calculated.calculation.formulaEvaluations);
+    expect(logicalStorageData(prepared.state.calculation.cells)).toEqual(logicalStorageData(calculated.calculation.cells));
+    expect(logicalStorageData(prepared.state.calculation.dependencies)).toEqual(logicalStorageData(calculated.calculation.dependencies));
+    expect(logicalStorageData(prepared.state.calculation.formulaEvaluations)).toEqual(logicalStorageData(calculated.calculation.formulaEvaluations));
     expect(readStoredCell(prepared.state.calculation.programs["sheet-1"], 3, 0).present).toBe(true);
     expect(prepared.state.calculation.readIndex).not.toEqual({});
     expect(entropy).not.toHaveBeenCalled();
@@ -76,7 +77,7 @@ it("calculates import formulas from explicit inputs without trusting legacy cach
     const first = prepareDocumentFormulaCalculation(candidate, registry, limits, budget());
     const second = prepareDocumentFormulaCalculation(candidate, registry, limits, budget());
     if (first.status !== "prepared" || second.status !== "prepared") throw new Error("Expected calculation");
-    expect(first.state.calculation.cells).toEqual(second.state.calculation.cells);
+    expect(logicalStorageData(first.state.calculation.cells)).toEqual(logicalStorageData(second.state.calculation.cells));
     expect(readStoredCell(first.state.calculation.cells["sheet-1"], 0, 0)).not.toMatchObject({value: {value: {kind: "number", value: 999}}});
     expect(readStoredCell(first.state.calculation.formulaEvaluations["sheet-1"], 0, 0)).toMatchObject({value: {time: 1000, randomSeed: 42}});
     expect(readStoredCell(first.state.calculation.cells["sheet-1"], 2, 1)).toMatchObject({value: {spill: {kind: "child"}}});

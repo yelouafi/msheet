@@ -1,5 +1,5 @@
 import { CALCULATION_SEMANTICS_VERSION } from "./model/calculation-semantics";
-import { storedCells, type CellStore } from "./internal/cell-store";
+import { planOrderedStoredCells, type CellStore } from "./internal/cell-store";
 import { ownData, createOwnedArrayBuilder, type Immutable } from "./internal/owned-data";
 import type { CalculationBudget } from "./model/calculation-limits";
 import type { WorkbookState } from "./model/workbook";
@@ -11,7 +11,7 @@ export function* planExportWorkbookDocument(state: Immutable<WorkbookState>, bud
   function* records<T>(store: CellStore<T>) {
     const result = createOwnedArrayBuilder<{row: number; col: number; data: T}>();
     let count = 0;
-    for (const [row, col, data] of storedCells<T>(store)) {
+    for (const [row, col, data] of yield* planOrderedStoredCells<T>(store)) {
       budget.charge("maxCellReads", 1);
       budget.charge("maxMaterializedCells", 1);
       result.append({row, col, data});

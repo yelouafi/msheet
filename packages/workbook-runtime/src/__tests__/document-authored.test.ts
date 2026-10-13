@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import { expect, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { WorkbookRuntime } from "../WorkbookRuntime";
@@ -33,7 +34,7 @@ it("reconstructs an exported workbook from decoded authored owners and retained 
     createFormulaEnvironment(FORMULA_FUNCTION_PACKS), limits, shared);
   if (rebuilt.status !== "prepared") throw new Error(`Unexpected ${rebuilt.status}`);
   expect(exportWorkbookDocument(rebuilt.state, budget())).toEqual(runtime.snapshot().document());
-  expect(decoded.document).toEqual(runtime.read().state.document);
+  expect(logicalStorageData(decoded.document)).toEqual(logicalStorageData(runtime.read().state.document));
   authored.tables["table-1"].columns[0].name = "Changed";
   expect(decoded.document.tables["table-1"].columns[0].name).toBe("Amount");
   expect(Object.isFrozen(decoded.document)).toBe(true);

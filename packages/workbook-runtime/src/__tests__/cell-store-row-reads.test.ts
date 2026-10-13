@@ -25,5 +25,6 @@ it("keeps base row reads separate from pending writes, missing rows and canceled
     expect(() => editor.read(0, bad)).toThrow(RangeError);
     expect(() => editor.delete(bad, 0)).toThrow(RangeError);
   }
-  expect(editor.finish()).toEqual({cells: base, changes: []});
+  const result = editor.finish();
+  expect(result.cells).toBe(base); expect(result.changes).toHaveLength(0);
 });

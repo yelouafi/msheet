@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CellEditor, readStoredCell, storedCells, storedCellsInRange, type CellStore } from "../internal/cell-store";
+import {cellDirectory} from "../internal/cell-store-root";
 import { changeNumeric, deleteNumeric, findNumeric, numericEntries, numericEntriesInRange, setNumeric, type NumericTree } from "../internal/numeric-tree";
 
 describe("persistent numeric indexing", () => {
@@ -102,7 +103,8 @@ describe("scoped cell edits", () => {
     cancel.set(0, 0, 1);
     cancel.set(9, 9, 7);
     cancel.delete(9, 9);
-    expect(cancel.finish()).toEqual({ cells: base, changes: [] });
+    const canceled = cancel.finish();
+    expect(canceled.cells).toBe(base); expect(canceled.changes).toHaveLength(0);
     const editor = new CellEditor(base);
     editor.set(0, 0, 2);
     editor.set(0, 0, 3);
@@ -122,7 +124,10 @@ describe("scoped cell edits", () => {
     expect(editor.read(0, 0)).toEqual({ present: true, value: 0 });
     editor.set(0, 0, 999);
     const after = editor.finish().cells;
-    for (let row = 1; row < 100; row++) expect(findNumeric(after, row)).toBe(findNumeric(base, row));
+    const previousBands = findNumeric(cellDirectory(base), 0)!.value;
+    const nextBands = findNumeric(cellDirectory(after), 0)!.value;
+    expect(findNumeric(nextBands, 1)).toBe(findNumeric(previousBands, 1));
+    for (let row = 1; row < 100; row++) expect(readStoredCell(after, row, 0)).toEqual({present: true, value: row});
   });
 
   it("allocates a bounded number of index nodes for a single edit", () => {
@@ -139,16 +144,23 @@ describe("scoped cell edits", () => {
     }
     function allNodes(cells: CellStore<number>): Set<object> {
       const nodes = new Set<object>();
-      collect(cells, nodes);
-      for (const [, columns] of numericEntries(cells)) collect(columns, nodes);
+      const directory = cellDirectory(cells);
+      collect(directory, nodes);
+      for (const [, bands] of numericEntries(directory)) {
+        collect(bands, nodes);
+        for (const [, block] of numericEntries(bands)) nodes.add(block);
+      }
       return nodes;
     }
     const oldNodes = allNodes(before);
     const newNodes = [...allNodes(after)].filter(node => !oldNodes.has(node));
     // Two radix paths, each at most fourteen digits for safe-integer indices,
     // plus a leaf. The bound does not depend on the number of populated cells.
-    expect(newNodes.length).toBeLessThanOrEqual(30);
-    expect(oldNodes.size).toBeGreaterThan(4096);
+    expect(newNodes.length).toBeLessThanOrEqual(31);
+    // Dense cells occupy blocks rather than allocating a leaf per coordinate.
+    expect(oldNodes.size).toBeLessThan(512);
+    expect(readStoredCell(before, 64, 16)).toEqual({present: true, value: 80});
+    expect(readStoredCell(after, 64, 16)).toEqual({present: true, value: -1});
   });
 
   it("matches an independent map across seeded batches and preserves all retained versions", () => {

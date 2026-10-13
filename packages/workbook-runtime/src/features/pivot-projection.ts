@@ -1,7 +1,7 @@
 import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import type { CellCoord } from "@msheet/core/types";
 import { createPivotGeneratedRegion, type PivotTabularLayout } from "@msheet/pivot";
-import { CellEditor } from "../internal/cell-store";
+import { CellEditor, equalStoredCells } from "../internal/cell-store";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -50,6 +50,8 @@ export function preparePivotProjection(
   }
   return ownData(Object.fromEntries([...sheets].map(([id, sheet]) => {
     const result = ownData({cells: sheet.editor.finish().cells, regions: sheet.regions});
-    return [id, previous[id] && equalData(previous[id], result) ? previous[id] : result];
+    const before = previous[id];
+    return [id, before && equalData(before.regions, result.regions)
+      && equalStoredCells<GeneratedCell>(before.cells, result.cells, equalData) ? before : result];
   })));
 }

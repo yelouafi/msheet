@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import { expect, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { WorkbookRuntime } from "../WorkbookRuntime";
@@ -56,8 +57,8 @@ it("reconstructs exported formulas, Pivots and visibility together without publi
   const input = JSON.parse(JSON.stringify(runtime.snapshot().document().results));
   const result = decode(runtime, input);
   if (result.status !== "prepared") throw new Error(`Unexpected ${result.status}`);
-  expect(result.state.calculation.cells).toEqual(original.calculation.cells);
-  expect(result.state.calculation.generated).toEqual(original.calculation.generated);
+  expect(logicalStorageData(result.state.calculation.cells)).toEqual(logicalStorageData(original.calculation.cells));
+  expect(logicalStorageData(result.state.calculation.generated)).toEqual(logicalStorageData(original.calculation.generated));
   expect(result.state.calculation.pivots).toEqual(original.calculation.pivots);
   expect(result.state.calculation.filteredRows).toEqual({"sheet-1": {1: true}});
   expect(readStoredCell(result.state.calculation.cells["sheet-1"], 4, 0)).toMatchObject({value: {value: {kind: "number", value: 9}}});

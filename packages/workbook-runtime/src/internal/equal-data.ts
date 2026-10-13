@@ -1,8 +1,11 @@
+import {isCellStoreRoot} from "./cell-store-root";
+
 /** Compare already owned plain data. Used within a touched cell/record, never
  * as a workbook-wide diff or a substitute for tracked storage changes. */
 export function equalData(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  if (isCellStoreRoot(left) || isCellStoreRoot(right)) return false;
   if (Array.isArray(left) !== Array.isArray(right)) return false;
   if (Array.isArray(left) && Array.isArray(right) && left.length !== right.length) return false;
   const leftKeys = Object.keys(left);

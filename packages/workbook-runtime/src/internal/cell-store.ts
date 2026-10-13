@@ -1,7 +1,11 @@
 import { createOwnedArrayBuilder, ownData, type Immutable } from "./owned-data";
-import { assertIndex, changeNumeric, findNumeric, numericEntries, numericEntriesInRange, type NumericChange, type NumericTree } from "./numeric-tree";
+import { assertIndex, planChangeNumeric, findNumeric, numericEntriesInRange, type NumericChange, type NumericTree } from "./numeric-tree";
 
-export type CellStore<Value> = NumericTree<NumericTree<Value>>;
+import {cellDirectory, createCellStoreRoot, type CellBlock, type CellStoreRoot} from "./cell-store-root";
+import {blockValue, deleteBlockOffset, draftCellBlock, hasBlockOffset, sealCellBlock, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
+
+export type CellStore<Value> = CellStoreRoot<Value> | null;
+export type CellBlockDrafts<Value> = Map<number, Map<number, CellBlockDraft<Value>>>;
 export type CellPresence<Value> =
   | { readonly present: false }
   | { readonly present: true; readonly value: Immutable<Value> };
@@ -15,27 +19,176 @@ export interface CellChange<Value> {
   readonly after: CellPresence<Value>;
 }
 
-export function readStoredCell<Value>(cells: CellStore<Value>, row: number, col: number): CellPresence<Value> {
-  assertIndex(row);
-  assertIndex(col);
-  const rows = findNumeric(cells, row);
-  const cell = rows ? findNumeric<Value>(rows.value as NumericTree<Value>, col) : null;
-  return cell ? { present: true, value: cell.value } : absent;
+function storedBlock<Value>(cells: CellStore<Value>, row: number, col: number): Immutable<CellBlock<Value>> | undefined {
+  assertIndex(row); assertIndex(col);
+  const bands = findNumeric(cellDirectory(cells), col)?.value as NumericTree<CellBlock<Value>> | undefined;
+  return bands ? findNumeric<CellBlock<Value>>(bands, Math.floor(row / 64))?.value : undefined;
 }
 
+/** Presence-only lookup; packed payloads need not be decoded. */
+export function hasStoredCell<Value>(cells: CellStore<Value>, row: number, col: number): boolean {
+  const block = storedBlock(cells, row, col);
+  return !!block && hasBlockOffset(block, row % 64);
+}
+
+export function readStoredCell<Value>(cells: CellStore<Value>, row: number, col: number): CellPresence<Value> {
+  const block = storedBlock(cells, row, col);
+  return block && hasBlockOffset(block, row % 64) ? {present: true, value: blockValue(block, row % 64)} : absent;
+}
+
+/** Storage order is unspecified; readers order logical coordinates when needed. */
 export function* storedCells<Value>(cells: CellStore<Value>): Generator<readonly [number, number, Immutable<Value>]> {
-  for (const [row, columns] of numericEntries(cells)) {
-    for (const [col, value] of numericEntries<Value>(columns as NumericTree<Value>)) yield [row, col, value];
+  yield* storedCellsInRange(cells, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+}
+
+/** Compare the low radix digits used by the existing logical export order. */
+function compareRadixKeys(left: number, right: number): number {
+  if (left === right) return 0;
+  for (let place = 1; place <= 2 ** 52; place *= 16) {
+    const difference = Math.floor(left / place) % 16 - Math.floor(right / place) % 16;
+    if (difference) return difference;
+  }
+  return 0;
+}
+
+/** Preserve the document's existing row-then-column low-radix order without
+ * rebuilding per-cell trees or sorting expanded cell triples. The lowest two
+ * row digits select an offset and band residue; remaining digits order bands. */
+export function* planOrderedStoredCells<Value>(cells: CellStore<Value>): Generator<void, Iterable<readonly [number, number, Immutable<Value>]>> {
+  type Band = {band: number; low: number; high: number; blocks: {col: number; block: Immutable<CellBlock<Value>>}[]};
+  const bandsByKey = new Map<number, Band>(), groups: Band[][] = [[], [], [], []];
+  let work = 0, transferred = false;
+  try {
+    // Column directory traversal already has the required low-radix order.
+    for (const [col, bands] of numericEntriesInRange(cellDirectory(cells), 0, Number.MAX_SAFE_INTEGER))
+      for (const [band, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, 0, Math.floor(Number.MAX_SAFE_INTEGER / 64))) {
+        let group = bandsByKey.get(band);
+        if (!group) {group = {band, low: 0, high: 0, blocks: []}; bandsByKey.set(band, group); groups[band % 4].push(group);}
+        group.low |= block.low; group.high |= block.high; group.blocks.push({col, block});
+        if (++work % 128 === 0) yield;
+      }
+    for (const group of groups) group.sort((a, b) => compareRadixKeys(Math.floor(a.band / 4), Math.floor(b.band / 4)));
+    bandsByKey.clear(); transferred = true;
+    return { *[Symbol.iterator]() {
+      for (let firstDigit = 0; firstDigit < 16; firstDigit++) for (let secondDigit = 0; secondDigit < 16; secondDigit++) {
+        const offset = firstDigit + (secondDigit % 4) * 16;
+        for (const group of groups[Math.floor(secondDigit / 4)]) if (hasBlockOffset(group, offset)) {
+          for (const {col, block} of group.blocks)
+            if (hasBlockOffset(block, offset)) yield [group.band * 64 + offset, col, blockValue(block, offset)] as const;
+        }
+      }
+    }};
+  } finally {
+    bandsByKey.clear();
+    if (!transferred) for (const group of groups) group.length = 0;
   }
 }
 
-/** Inclusive sparse rectangle traversal; empty rectangles yield no cells. */
+/** Explicit logical comparison for a rebuilt projection, independently of root
+ * identity or storage order. Generic editors themselves still use Object.is. */
+export function equalStoredCells<Value>(left: CellStore<Value>, right: CellStore<Value>,
+  equals: (left: Immutable<Value>, right: Immutable<Value>) => boolean): boolean {
+  if (left === right) return true;
+  let count = 0;
+  for (const [row, col, value] of storedCells(left)) {
+    const other = readStoredCell(right, row, col);
+    if (!other.present || !equals(value, other.value)) return false;
+    count++;
+  }
+  // Count blocks' occupied payloads without decoding the right-hand values.
+  let otherCount = 0;
+  for (const [, bands] of numericEntriesInRange(cellDirectory(right), 0, Number.MAX_SAFE_INTEGER))
+    for (const [, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, 0, Math.floor(Number.MAX_SAFE_INTEGER / 64))) otherCount += block.values.length;
+  return count === otherCount;
+}
+
+/** Inclusive sparse rectangle traversal. Charges each directory node, selected
+ * block and tested occupied slot; global coordinates never use bitwise packing. */
 export function* storedCellsInRange<Value>(cells: CellStore<Value>, top: number, left: number, bottom: number, right: number, onVisit?: () => void): Generator<readonly [number, number, Immutable<Value>]> {
   assertIndex(top); assertIndex(left); assertIndex(bottom); assertIndex(right);
   if (top > bottom || left > right) return;
-  for (const [row, columns] of numericEntriesInRange(cells, top, bottom, onVisit)) {
-    for (const [col, value] of numericEntriesInRange<Value>(columns as NumericTree<Value>, left, right, onVisit)) yield [row, col, value];
+  for (const [col, bands] of numericEntriesInRange(cellDirectory(cells), left, right, onVisit)) {
+    for (const [band, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, Math.floor(top / 64), Math.floor(bottom / 64), onVisit)) {
+      onVisit?.();
+      const start = band * 64, first = Math.max(0, top - start), last = Math.min(63, bottom - start);
+      for (let offset = first; offset <= last; offset++) if (hasBlockOffset(block, offset)) {
+        onVisit?.(); yield [start + offset, col, blockValue(block, offset)];
+      }
+    }
   }
+}
+
+/** Cached full-store predicate traversal. Cache keys are immutable private
+ * blocks, never decoded payloads or writable storage capabilities. */
+export function* storedCellsMatching<Value>(cells: CellStore<Value>, matches: (value: Immutable<Value>) => boolean,
+  cache: WeakMap<object, boolean>, onVisit?: () => void): Generator<readonly [number, number]> {
+  function containsBlock(block: Immutable<CellBlock<Value>>): boolean {
+    onVisit?.();
+    const retained = cache.get(block); if (retained !== undefined) return retained;
+    let result = false;
+    for (const value of block.values) {onVisit?.(); if (matches(value)) {result = true; break;}}
+    cache.set(block, result); return result;
+  }
+  function contains(node: NumericTree<unknown>, outer: boolean): boolean {
+    if (!node) return false;
+    onVisit?.();
+    const retained = cache.get(node); if (retained !== undefined) return retained;
+    const result = node.kind === "branch" ? node.children.some(child => contains(child, outer))
+      : outer ? contains(node.value as NumericTree<CellBlock<Value>>, false)
+        : containsBlock(node.value as Immutable<CellBlock<Value>>);
+    cache.set(node, result); return result;
+  }
+  function* visit(node: NumericTree<unknown>, outer: boolean, col = 0): Generator<readonly [number, number]> {
+    if (!node || !contains(node, outer)) return;
+    if (node.kind === "branch") {for (const child of node.children) yield* visit(child, outer, col);}
+    else if (outer) yield* visit(node.value as NumericTree<CellBlock<Value>>, false, node.key);
+    else {
+      const block = node.value as Immutable<CellBlock<Value>>;
+      for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(block, offset)) {
+        onVisit?.(); if (matches(blockValue(block, offset))) yield [node.key * 64 + offset, col];
+      }
+    }
+  }
+  yield* visit(cellDirectory(cells), true);
+}
+
+/** Map payloads without exposing directory topology or retaining effect maps. */
+export function* planMapStoredCells<Value, Next>(cells: CellStore<Value>, map: (value: Immutable<Value>) => Next | Immutable<Next>): Generator<void, CellStore<Next>> {
+  const drafts: CellBlockDrafts<Next> = new Map();
+  let work = 0;
+  try {
+    for (const [row, col, value] of storedCells(cells)) {
+      if (++work % 128 === 0) yield;
+      let bands = drafts.get(col); if (!bands) {bands = new Map(); drafts.set(col, bands);}
+      const band = Math.floor(row / 64);
+      let draft = bands.get(band); if (!draft) {draft = draftCellBlock(); bands.set(band, draft);}
+      writeBlockOffset(draft, row % 64, ownData(map(value)) as Immutable<Next>);
+    }
+    return yield* planFinishCellBlocks<Next>(null, drafts);
+  } finally {drafts.clear();}
+}
+
+/** Finalize only touched blocks and paths. Drafts are transferred from closed
+ * builders/editors, and discarded even if a suspended plan is abandoned. */
+export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: CellBlockDrafts<Value>): Generator<void, CellStore<Value>> {
+  const directory = cellDirectory(base), columns: NumericChange<NumericTree<CellBlock<Value>>>[] = [];
+  let work = 0;
+  try {
+    for (const [col, bands] of drafts) {
+      const previous = (findNumeric(directory, col)?.value ?? null) as NumericTree<CellBlock<Value>>;
+      const changes: NumericChange<CellBlock<Value>>[] = [];
+      for (const [band, draft] of bands) {
+        if (++work % 128 === 0) yield;
+        const block = sealCellBlock(draft, findNumeric<CellBlock<Value>>(previous, band)?.value);
+        changes.push(block ? {key: band, present: true, value: block} : {key: band, present: false});
+      }
+      const next = yield* planChangeNumeric<CellBlock<Value>>(previous, changes);
+      columns.push(next ? {key: col, present: true, value: next} : {key: col, present: false});
+      bands.clear();
+    }
+    const next = yield* planChangeNumeric(directory, columns);
+    return next === directory ? base : createCellStoreRoot(next);
+  } finally {drafts.clear();}
 }
 
 /**
@@ -117,29 +270,27 @@ export class CellEditor<Value> {
     const base = this.#base, changes = this.#changes;
     return (function* () {
       let work = 0;
-      const byRow = new Map<number, NumericChange<Value>[]>();
+      const drafts: CellBlockDrafts<Value> = new Map();
       const captured = createOwnedArrayBuilder<CellChange<Value>>();
-      for (const pending of changes.values()) {
-        if (++work % 128 === 0) yield;
-        const change = pending;
-        if (captureChanges) captured.append(change);
-        let row = byRow.get(change.row);
-        if (!row) { row = []; byRow.set(change.row, row); }
-        row.push(change.after.present
-          ? { key: change.col, present: true, value: change.after.value }
-          : { key: change.col, present: false });
-      }
-      const rows: NumericChange<NumericTree<Value>>[] = [];
-      for (const [row, changes] of byRow) {
-        if (++work % 128 === 0) yield;
-        const previous = findNumeric(base, row)?.value ?? null;
-        const columns = changeNumeric<Value>(previous as NumericTree<Value>, changes);
-        rows.push(columns ? { key: row, present: true, value: columns } : { key: row, present: false });
-      }
-      return ownData({
-        cells: changeNumeric(base, rows),
-        changes: captured.finish(),
-      }) as { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] };
+      try {
+        for (const change of changes.values()) {
+          if (++work % 128 === 0) yield;
+          if (captureChanges) captured.append(change);
+          let bands = drafts.get(change.col); if (!bands) {bands = new Map(); drafts.set(change.col, bands);}
+          const band = Math.floor(change.row / 64);
+          let draft = bands.get(band);
+          if (!draft) {
+            const previous = findNumeric(cellDirectory(base), change.col)?.value as NumericTree<CellBlock<Value>> | undefined;
+            draft = draftCellBlock(previous ? findNumeric<CellBlock<Value>>(previous, band)?.value : undefined);
+            bands.set(band, draft);
+          }
+          if (change.after.present) writeBlockOffset(draft, change.row % 64, change.after.value);
+          else deleteBlockOffset(draft, change.row % 64);
+        }
+        return ownData({cells: yield* planFinishCellBlocks(base, drafts), changes: captured.finish()}) as {
+          readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[];
+        };
+      } finally {drafts.clear();}
     })();
   }
 

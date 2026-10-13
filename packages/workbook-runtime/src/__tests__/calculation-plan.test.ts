@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import {expect, it} from "vitest";
 import {WorkbookRuntime} from "../WorkbookRuntime";
 import {planCalculation, prepareCalculation} from "../features/calculation";
@@ -46,9 +47,9 @@ it("pauses and resumes calculation without replaying completed formulas or chang
   for (const [, , cell] of storedCells(result.cells["sheet-1"])) expect(cell.value).toEqual({kind: "number", value: 8});
   const full = prepareCalculation(input());
   expect([...storedCells(result.cells["sheet-1"])]).toEqual([...storedCells(full.cells["sheet-1"])]);
-  expect(result.dependencies).toEqual(full.dependencies);
-  expect(result.programs).toEqual(full.programs);
-  expect(result.spillAnchors).toEqual(full.spillAnchors);
+  expect(logicalStorageData(result.dependencies)).toEqual(logicalStorageData(full.dependencies));
+  expect(logicalStorageData(result.programs)).toEqual(logicalStorageData(full.programs));
+  expect(logicalStorageData(result.spillAnchors)).toEqual(logicalStorageData(full.spillAnchors));
   runtime.dispose();
 });
 

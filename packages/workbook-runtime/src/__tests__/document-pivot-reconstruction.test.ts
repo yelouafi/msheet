@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { reconstructDocumentPivots } from "../reconstruct-document-pivots";
@@ -31,7 +32,7 @@ it("rebuilds generated providers before validating downstream automatic captures
   const runtime = await fixture(), state = runtime.read().state;
   const restored = reconstructDocumentPivots(input(runtime), budget());
   expect(restored.pivots).toEqual(state.calculation.pivots);
-  expect(restored.generated).toEqual(state.calculation.generated);
+  expect(logicalStorageData(restored.generated)).toEqual(logicalStorageData(state.calculation.generated));
   expect(restored.pivots["pivot-2"].sourceSnapshot.records).toEqual([{amount: {kind: "number", value: 3}}]);
   expect(Object.isFrozen(restored.generated["sheet-1"])).toBe(true);
 });
@@ -41,12 +42,12 @@ it("preserves deliberately stale manual results and their generated cells", asyn
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "99"}]})).status).toBe("committed");
   const restored = reconstructDocumentPivots(input(runtime), budget());
   expect(restored.pivots).toEqual(before.calculation.pivots);
-  expect(restored.generated).toEqual(before.calculation.generated);
+  expect(logicalStorageData(restored.generated)).toEqual(logicalStorageData(before.calculation.generated));
 });
 
 it("does not return partially reconstructed providers when the shared budget fails", async () => {
   const runtime = await fixture(), state = runtime.read().state;
   expect(() => reconstructDocumentPivots(input(runtime), budget({maxCellReads: 1}))).toThrow("Calculation limit");
   expect(runtime.read().state).toBe(state);
-  expect(reconstructDocumentPivots(input(runtime), budget()).generated).toEqual(state.calculation.generated);
+  expect(logicalStorageData(reconstructDocumentPivots(input(runtime), budget()).generated)).toEqual(logicalStorageData(state.calculation.generated));
 });

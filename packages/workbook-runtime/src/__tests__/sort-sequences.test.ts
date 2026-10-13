@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { loadWorkbookRuntime } from "@msheet/workbook-runtime";
@@ -94,6 +95,6 @@ it("matches an independent record model through seeded multikey sorts, repeated 
     }
     await runtime.execute({kind: "range.sort", sheetId, range: {start: {row: 1, col: 0}, end: {row: 24, col: 3}}, hasHeaders: false,
       keys: [{kind: "value", col: 2, order: "asc"}]});
-    expect(runtime.read().state.document.sheets[sheetId].cells).toEqual(initial.document.sheets[sheetId].cells);
+    expect(logicalStorageData(runtime.read().state.document.sheets[sheetId].cells)).toEqual(logicalStorageData(initial.document.sheets[sheetId].cells));
   }
 }, 15_000);

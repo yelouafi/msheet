@@ -1,20 +1,25 @@
 import { expect, it } from "vitest";
 import { createWorkbookRuntime, CalculationLimitError } from "../index";
 
-it("orders sparse cells without charging sort comparisons as expression steps", async () => {
-  const {CellEditor} = await import("../internal/cell-store");
+it("charges actual directory, block and candidate work without metering sort comparisons", async () => {
+  const {CellEditor, storedCellsInRange} = await import("../internal/cell-store");
   const {readNonBlankCells} = await import("../read-nonblank-cells");
   const {createCalculationBudget, resolveCalculationLimits} = await import("../model/calculation-limits");
   const authored = new CellEditor<import("../model/workbook").AuthoredCell>(null);
-  for (const col of [3, 1, 2, 0]) authored.set(0, col, {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}});
+  for (const row of [3, 1, 2, 0]) authored.set(row, 0, {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}});
   const source = {cells: authored.finish().cells, calculated: null};
-  const range = {start: {row: 0, col: 0}, end: {row: 0, col: 3}};
-  expect(readNonBlankCells(source, [range], 4, createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 11})))
+  const range = {start: {row: 0, col: 0}, end: {row: 3, col: 0}};
+  let visits = 0;
+  expect([...storedCellsInRange(source.cells, 0, 0, 3, 0, () => visits++)]).toHaveLength(4);
+  // One column leaf, one band leaf, one block and four occupied slots.
+  expect(visits).toBe(7);
+  // One range setup and four candidate deduplications add five steps.
+  expect(readNonBlankCells(source, [range], 4, createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 12})))
     .map(({row, col, cell}) => [row, col, cell.value])).toEqual([
-      [0, 0, {kind: "number", value: 7}], [0, 1, {kind: "number", value: 7}],
-      [0, 2, {kind: "number", value: 7}], [0, 3, {kind: "number", value: 7}],
+      [0, 0, {kind: "number", value: 7}], [1, 0, {kind: "number", value: 7}],
+      [2, 0, {kind: "number", value: 7}], [3, 0, {kind: "number", value: 7}],
     ]);
-  expect(() => readNonBlankCells(source, [range], 4, createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 10}))))
+  expect(() => readNonBlankCells(source, [range], 4, createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 11}))))
     .toThrow("maxExpressionSteps");
 });
 
@@ -57,17 +62,19 @@ it("includes calculated-only and generated cells while excluding masked authored
   expect(() => readNonBlankCells(source, ranges, 10, createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toThrow("maxCellReads");
 });
 
-it("charges sparse index traversal even when every visited row has no selected column", async () => {
+it("prunes excluded columns cheaply and exhausts a budget on reachable occupied work", async () => {
   const {CellEditor} = await import("../internal/cell-store");
   const {readNonBlankCells} = await import("../read-nonblank-cells");
   const {createCalculationBudget, resolveCalculationLimits} = await import("../model/calculation-limits");
   const authored = new CellEditor<import("../model/workbook").AuthoredCell>(null);
   for (let row = 0; row < 1000; row++) authored.set(row, 1, {content: {kind: "literal", input: "1", value: {kind: "number", value: 1}}});
   const source = {cells: authored.finish().cells, calculated: null};
-  const ranges = [{start: {row: 0, col: 0}, end: {row: 999, col: 0}}];
-  expect(() => readNonBlankCells(source, ranges, 10,
+  const excluded = [{start: {row: 0, col: 0}, end: {row: 999, col: 0}}];
+  expect(readNonBlankCells(source, excluded, 10,
+    createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 100})))).toEqual([]);
+  const selected = [{start: {row: 0, col: 1}, end: {row: 999, col: 1}}];
+  expect(() => readNonBlankCells(source, selected, 1000,
     createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 100})))).toThrow("maxExpressionSteps");
-  expect(readNonBlankCells(source, ranges, 10, createCalculationBudget(resolveCalculationLimits()))).toEqual([]);
 });
 
 it("filters presentation candidates without losing changed or retained sparse subtrees", async () => {

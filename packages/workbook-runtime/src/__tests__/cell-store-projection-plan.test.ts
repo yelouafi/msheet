@@ -41,5 +41,5 @@ it("cancels projection finalization without publishing or reopening its editor",
   expect(() => editor.delete(0, 0)).toThrow("closed");
   expect([...storedCells(base)]).toEqual([[0, 0, 7]]);
   const unchanged = new CellEditor(base).planFinishCells().next();
-  expect(unchanged).toEqual({done: true, value: base});
+  expect(unchanged.done).toBe(true); expect(unchanged.value).toBe(base);
 });

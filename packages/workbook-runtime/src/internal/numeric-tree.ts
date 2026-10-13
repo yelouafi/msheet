@@ -75,18 +75,34 @@ export function deleteNumeric<Value>(tree: NumericTree<Value>, key: number): Num
  * is rebuilt once, rather than once per cell. Inputs are owned before assembly.
  */
 export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable<NumericChange<Value>>): NumericTree<Value> {
+  const plan = planChangeNumeric(tree, changes);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
+}
+
+/** Detached assembly checkpoints every 128 visited nodes or map entries,
+ * including reconciliation and grouping. No partial directory escapes. */
+export function* planChangeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable<NumericChange<Value>>,
+  onVisit?: () => void): Generator<void, NumericTree<Value>> {
+  let work = 0;
+  function checkpoint(): boolean {onVisit?.(); return ++work % 128 === 0;}
   const entries = new Map<number, Leaf<Value> | null>();
   for (const change of changes) {
+    if (checkpoint()) yield;
     assertIndex(change.key);
     entries.set(change.key, change.present
       ? ownData({ kind: "leaf", key: change.key, value: change.value }) as Leaf<Value>
       : null);
   }
-  function apply(node: NumericTree<Value>, writes: ReadonlyMap<number, Leaf<Value> | null>, depth: number): NumericTree<Value> {
+  function* apply(node: NumericTree<Value>, writes: ReadonlyMap<number, Leaf<Value> | null>, depth: number): Generator<void, NumericTree<Value>> {
+    if (checkpoint()) yield;
     if (writes.size === 0) return node;
     if (!node) {
       let single: Leaf<Value> | null = null, multiple = false;
-      for (const leaf of writes.values()) if (leaf) {
+      for (const leaf of writes.values()) {
+        if (checkpoint()) yield;
+        if (!leaf) continue;
         if (single) {multiple = true; break;}
         single = leaf;
       }
@@ -97,7 +113,9 @@ export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable
       // the general grouped path below, including its depth/compaction rules.
       const distinct: NumericTree<Value>[] = [];
       let collision = false;
-      for (const leaf of writes.values()) if (leaf) {
+      for (const leaf of writes.values()) {
+        if (checkpoint()) yield;
+        if (!leaf) continue;
         const slot = digit(leaf.key, depth);
         if (distinct[slot]) {collision = true; break;}
         distinct[slot] = leaf;
@@ -109,7 +127,8 @@ export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable
     if (node?.kind === "leaf") {
       // Only leaf reconciliation removes entries. Branch grouping can consume
       // its private input map directly without copying every affected key.
-      const reconciled = new Map(writes);
+      const reconciled = new Map<number, Leaf<Value> | null>();
+      for (const [key, leaf] of writes) {if (checkpoint()) yield; reconciled.set(key, leaf);}
       pending = reconciled;
       let retained: NumericTree<Value> = node;
       if (reconciled.has(node.key)) {
@@ -118,12 +137,13 @@ export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable
         reconciled.delete(node.key);
       }
       // Deleting absent keys cannot alter a leaf or require a new branch.
-      for (const [key, replacement] of reconciled) if (!replacement) reconciled.delete(key);
+      for (const [key, replacement] of reconciled) {if (checkpoint()) yield; if (!replacement) reconciled.delete(key);}
       if (pending.size === 0) return retained;
       if (retained) children[digit(node.key, depth)] = retained;
     }
     const groups = new Map<number, Map<number, Leaf<Value> | null>>();
     for (const [key, leaf] of pending) {
+      if (checkpoint()) yield;
       const slot = digit(key, depth);
       let group = groups.get(slot);
       if (!group) { group = new Map(); groups.set(slot, group); }
@@ -132,7 +152,7 @@ export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable
     let changed = node?.kind !== "branch";
     for (const [slot, group] of groups) {
       const previous = children[slot] ?? null;
-      const next = apply(previous, group, depth + 1);
+      const next = yield* apply(previous, group, depth + 1);
       if (previous !== next) { children[slot] = next; changed = true; }
     }
     if (!changed) return node;
@@ -141,7 +161,7 @@ export function changeNumeric<Value>(tree: NumericTree<Value>, changes: Iterable
     if (remaining.length === 1 && remaining[0]!.kind === "leaf") return remaining[0]!;
     return ownData({ kind: "branch", children }) as Branch<Value>;
   }
-  return apply(tree, entries, 0);
+  return yield* apply(tree, entries, 0);
 }
 
 /** Storage order is deliberately unspecified; callers order only when needed. */

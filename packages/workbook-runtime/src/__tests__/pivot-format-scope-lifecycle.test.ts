@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { loadWorkbookRuntime } from "../index";
 import { prepareStructuralCandidate } from "../prepare-structural-candidate";
@@ -322,7 +323,7 @@ it("rebuilds non-formula scope coverage from a structurally moved report", async
   expect(candidate.status).toBe("prepared");
   if (candidate.status !== "prepared") throw new Error(JSON.stringify(candidate));
   expect(candidate.state.document.sheets["sheet-2"].conditionalFormats![0].ranges).toEqual(settled.document.sheets["sheet-2"].conditionalFormats![0].ranges);
-  expect(candidate.state.calculation.generated["sheet-2"]).not.toEqual(state.calculation.generated["sheet-2"]);
+  expect(logicalStorageData(candidate.state.calculation.generated["sheet-2"])).not.toEqual(logicalStorageData(state.calculation.generated["sheet-2"]));
   expect(loadWorkbookRuntime(exportWorkbookDocument(candidate.state, budget()), {}, () => {}).status).toBe("loaded");
   expect(coordinator.read().state).toBe(state);
 });

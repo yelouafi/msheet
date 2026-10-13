@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createWorkbookRuntime } from "@msheet/workbook-runtime";
 import { prepareDocumentCalculatedCells } from "../features/document-calculated-cells";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
-import { storedCells } from "../internal/cell-store";
+import { planOrderedStoredCells, storedCells } from "../internal/cell-store";
 
 const grid = {rows: 10, cols: 10};
 function decode(input: unknown, options = {}) {
@@ -19,7 +19,9 @@ it("reconstructs exported spill/error results without changing their logical dat
   ]})).status).toBe("committed");
   const records = runtime.snapshot().document().results.cells["sheet-1"];
   const restored = decode(JSON.parse(JSON.stringify(records)));
-  expect([...storedCells(restored)].map(([row, col, data]) => ({row, col, data}))).toEqual(records);
+  const ordered = planOrderedStoredCells(restored);
+  let step = ordered.next(); while (!step.done) step = ordered.next();
+  expect([...step.value].map(([row, col, data]) => ({row, col, data}))).toEqual(records);
 });
 
 it.each([
