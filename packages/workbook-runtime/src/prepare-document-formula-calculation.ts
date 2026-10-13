@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import {isValidSpillClaim, spillRectsOverlap} from "./features/spill-claims";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -24,7 +25,7 @@ export function* planDocumentFormulaCalculation(candidate: Immutable<WorkbookSta
   let work = 0;
   for (const [id, sheet] of Object.entries(candidate.document.sheets)) {
     const entries: CellChange<AuthoredCell>[] = [];
-    const literals = new CellStoreBuilder<CalculatedCell>();
+    const literals = new CellStoreBuilder<CalculatedCell>(new PackedCellCodec<CalculatedCell>());
     for (const [row, col, value] of storedCells<AuthoredCell>(sheet.cells)) {
       budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
       if (++work % 128 === 0) yield;

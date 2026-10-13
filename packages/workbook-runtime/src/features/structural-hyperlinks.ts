@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import { projectStructuralAreaReference } from "./structural-area-reference";
 import { equalData } from "../internal/equal-data";
@@ -12,7 +13,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 export function* planStructuralHyperlinks(cells: CellStore<AuthoredCell>, targetSheetId: string,
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[]) {
   let work = 0;
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   for (const [row, col, cell] of storedCells<AuthoredCell>(cells)) {
     if (++work % 128 === 0) yield;
     budget.charge("maxCellReads", 1);

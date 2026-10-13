@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type { AuthoredWorkbook, AuthoredTable, AuthoredCell } from "./model/workbook";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type { CellShift } from "./internal/cell-shift";
@@ -35,7 +36,7 @@ export function prepareCellShiftWorkbookTables(document: Immutable<AuthoredWorkb
     if (!previous || !host) throw new TypeError("Missing cell shift table owner.");
     const formulas = prepareCellShiftTableFormulas(previous, projected, host, target, shift, budget);
     const contents = prepareCellShiftTableCells(previous, formulas, host.cells, sheetId, shift, budget);
-    const headerEditor = new CellEditor<AuthoredCell>(contents.cells);
+    const headerEditor = new CellEditor<AuthoredCell>(contents.cells, new PackedCellCodec<AuthoredCell>());
     if (geometry.projections[id]?.addedColumns.length) writeTableHeaderCells(headerEditor, contents.table, budget);
     const headers = headerEditor.finish();
     const totals = prepareTableTotalCells(contents.table, headers.cells, budget);

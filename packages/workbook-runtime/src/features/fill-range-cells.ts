@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import {createCellDataFromInput} from "@msheet/formula-language";
@@ -26,7 +27,7 @@ export function* planFillRangeCells(sheet: {readonly cells: CellStore<AuthoredCe
   range: Immutable<CellRange>, direction: FillDirection, fill: Fill, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, copyCommentThread?: (thread: Immutable<CellCommentThread>) => Immutable<CellCommentThread>) {
   let work = 0;
   const geometry = prepareFillRangeGeometry(range, direction, sheet, budget);
-  const editor = new CellEditor<AuthoredCell>(sheet.cells), target = geometry.target;
+  const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>()), target = geometry.target;
   const transferRanges: RectBounds[] = [];
   function* finish() {return {...(yield* editor.planFinish()), geometry, transferRanges: ownData(transferRanges)};}
   if (!target) return yield* finish();

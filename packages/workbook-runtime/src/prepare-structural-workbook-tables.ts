@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import { prepareTableRemovalDependents } from "./features/table-removal-dependents";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { GeneratedReferenceRegion } from "./model/generated-reference-region";
@@ -82,7 +83,7 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
     if (!geometry.table) continue;
     const formulas = prepareStructuralTableFormulas(table, geometry.table, host, target, axis, base.splice, budget, generatedRegions);
     const contents = prepareStructuralTableCells(formulas, host.cells, sheetId, axis, base.splice, budget);
-    const headerEditor = new CellEditor<AuthoredCell>(contents.cells);
+    const headerEditor = new CellEditor<AuthoredCell>(contents.cells, new PackedCellCodec<AuthoredCell>());
     if (geometry.addedColumns.length) writeTableHeaderCells(headerEditor, contents.table, budget);
     const headers = headerEditor.finish();
     const totals = prepareTableTotalCells(contents.table, headers.cells, budget);

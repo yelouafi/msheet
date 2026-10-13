@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {pasteFormulaValue} from "./paste-formula-value";
 import type {NumericBackend} from "@msheet/core/numeric";
 import {isPasteSpecialRange, preparePasteSpecialSourceGeometry} from "./paste-special-geometry";
@@ -62,7 +63,7 @@ export function preparePasteSpecialCells(input: {
   const tileRows = options.transpose ? sourceCols : sourceRows, tileCols = options.transpose ? sourceRows : sourceCols;
   const targetRows = target.end.row - target.start.row + 1, targetCols = target.end.col - target.start.col + 1;
   if (targetRows % tileRows || targetCols % tileCols) throw new TypeError("Paste Special destination must contain complete source tiles.");
-  const editor = new CellEditor<AuthoredCell>(input.destination);
+  const editor = new CellEditor<AuthoredCell>(input.destination, new PackedCellCodec<AuthoredCell>());
   const affected: {row: number; col: number}[] = [];
   for (let tileRow = target.start.row; tileRow <= target.end.row; tileRow += tileRows) {
     for (let tileCol = target.start.col; tileCol <= target.end.col; tileCol += tileCols) {

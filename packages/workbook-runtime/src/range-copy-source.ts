@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type {RangeTransferSheetStores} from "./range-transfer-contract";
 import {captureRangeValues} from "./features/capture-range-values";
 import type {CellStore} from "./internal/cell-store";
@@ -47,7 +48,7 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   validateCopyRangeOwners({...grid, merges: original.merges}, {...grid, merges: {}, calculated: null}, bounds, bounds.topLeft, budget);
   const materialized = prepareCopyRangeSource({...grid, cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
     generated: state.calculation.generated[sheetId]}, bounds, budget);
-  const cells = new CellEditor<AuthoredCell>(null);
+  const cells = new CellEditor<AuthoredCell>(null, new PackedCellCodec<AuthoredCell>());
   for (const [row, col, cell] of storedCellsInRange(materialized, bounds.topLeft.row, bounds.topLeft.col, bounds.bottomRight.row, bounds.bottomRight.col,
     () => budget.charge("maxCellReads", 1))) {
     budget.charge("maxMaterializedCells", 1); cells.set(row, col, cell);

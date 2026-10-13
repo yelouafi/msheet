@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import { prepareChartTableColumnRemoval } from "./features/chart-table-columns";
 import { invalidateTableColumnRefsInFormula, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -69,7 +70,7 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
           || (owner.sheetId === sheet.id && owner.cell !== undefined && isCoordInBounds(bounds, owner.cell))})});
     // Reconcile participant edits against original and final authored cells.
     const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {...rewritten.changes};
-    const editor = new CellEditor<AuthoredCell>(sheet.cells), seen = new Set<string>();
+    const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>()), seen = new Set<string>();
     for (const change of [...contents.changes, ...released.changes, ...(changes[sheet.id] ?? [])]) {
       const key = `${change.row}:${change.col}`;
       if (seen.has(key)) continue;

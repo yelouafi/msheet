@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { colToLetter } from "@msheet/core/cell-address";
 import { SpreadsheetError } from "@msheet/core/errors";
@@ -32,7 +33,7 @@ function departingStrips(body: RectBounds, next: RectBounds): [number, number, n
 export function prepareReleasedTableCellReferences(previous: Immutable<SpreadsheetTable>, next: Immutable<SpreadsheetTable>,
   cells: CellStore<AuthoredCell>, budget: CalculationBudget) {
   if (previous.id !== next.id || previous.sheetId !== next.sheetId) throw new TypeError("Released cells must retain table identity and worksheet ownership.");
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const body = getSpreadsheetTableDataBodyBounds(previous), nextBounds = normalizeBounds(next.range);
   if (!body) return editor.finish();
   const strips = departingStrips(body, nextBounds);

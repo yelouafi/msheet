@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {AuthoredCell, CalculatedCell} from "../model/workbook";
 import {planMapStoredCells, type CellStore} from "../internal/cell-store";
 import {ownData} from "../internal/owned-data";
@@ -11,5 +12,5 @@ export function* planInitialLiteralProjection(cells: CellStore<AuthoredCell>): G
     let value = values.get(content);
     if (!value) {value = ownData({value: content.value}); values.set(content, value);}
     return value;
-  });
+  }, new PackedCellCodec<CalculatedCell>());
 }

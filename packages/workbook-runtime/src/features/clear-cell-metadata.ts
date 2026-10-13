@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellCoord } from "@msheet/core/types";
 import { CellEditor, type CellStore } from "../internal/cell-store";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -8,7 +9,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 /** Content and table semantics have already been prepared for Clear All. */
 export function prepareClearCellMetadata(cells: CellStore<AuthoredCell>, targets: readonly Immutable<CellCoord>[],
   mode: "formatting" | "all", budget: CalculationBudget) {
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   for (const {row, col} of targets) {
     budget.charge("maxCellReads", 1);
     const current = editor.read(row, col);

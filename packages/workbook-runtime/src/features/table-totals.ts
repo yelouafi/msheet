@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableDataBodyBounds, getSpreadsheetTableTotalRowIndex } from "@msheet/core/tables";
 import type { SpreadsheetTableColumnTotal, SpreadsheetTableTotalFunction } from "@msheet/core/types";
@@ -42,7 +43,7 @@ export function prepareTableColumnTotal(table: Immutable<SpreadsheetTable>, colu
  * annotations. Empty bodies retain configured aggregates without inventing a
  * reference to non-data cells; geometry changes must rematerialize totals. */
 export function prepareTableTotalCells(table: Immutable<SpreadsheetTable>, cells: CellStore<AuthoredCell>, budget: CalculationBudget, columnId?: string) {
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const columns = columnId === undefined ? table.columns : table.columns.filter(column => column.id === columnId);
   if (columnId !== undefined && (typeof columnId !== "string" || columns.length !== 1)) throw new TypeError("Expected one existing total column.");
   const row = getSpreadsheetTableTotalRowIndex(table);

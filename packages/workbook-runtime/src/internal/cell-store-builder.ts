@@ -1,3 +1,4 @@
+import type {CellBlockCodec} from "./cell-store-codec";
 import {ownData, type Immutable} from "./owned-data";
 import {assertIndex} from "./numeric-tree";
 import {planFinishCellBlocks, type CellBlockDrafts, type CellStore} from "./cell-store";
@@ -7,6 +8,7 @@ import {draftCellBlock, hasBlockOffset, writeBlockOffset} from "./cell-store-blo
 export class CellStoreBuilder<Value> {
   readonly #drafts: CellBlockDrafts<Value> = new Map();
   #finished = false;
+  constructor(readonly codec?: CellBlockCodec<Value>) {}
 
   has(row: number, col: number): boolean {
     const block = this.#drafts.get(col)?.get(Math.floor(row / 64));
@@ -22,14 +24,14 @@ export class CellStoreBuilder<Value> {
     if (!bands) {bands = new Map(); this.#drafts.set(col, bands);}
     const band = Math.floor(row / 64);
     let block = bands.get(band);
-    if (!block) {block = draftCellBlock(); bands.set(band, block);}
+    if (!block) {block = draftCellBlock(undefined, this.codec, true); bands.set(band, block);}
     writeBlockOffset(block, row % 64, captured);
   }
 
   planFinish(): Generator<void, CellStore<Value>, unknown> {
     if (this.#finished) throw new Error("Cell store builder is closed.");
     this.#finished = true;
-    const drafts = this.#drafts;
+    const drafts = this.#drafts, codec = this.codec;
     const plan = (function* () {
       // Account for occupied slots as well as blocks so bulk loading remains
       // cooperative even when its directory is much smaller than its contents.
@@ -37,7 +39,7 @@ export class CellStoreBuilder<Value> {
       try {
         for (const bands of drafts.values()) for (const block of bands.values())
           for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(block, offset) && ++work % 128 === 0) yield;
-        return yield* planFinishCellBlocks<Value>(null, drafts);
+        return yield* planFinishCellBlocks<Value>(null, drafts, codec);
       } finally {drafts.clear();}
     })();
     // An unstarted generator does not enter its finally on return()/throw().

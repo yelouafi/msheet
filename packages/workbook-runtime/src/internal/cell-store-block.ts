@@ -1,7 +1,9 @@
 import {ownData, type Immutable} from "./owned-data";
 import type {CellBlock} from "./cell-store-root";
+import type {CellBlockCodec, CellBlockPayload, CellPayloadDraft} from "./cell-store-codec";
 
-export interface CellBlockDraft<Value> {low: number; high: number; slots: Immutable<Value>[]}
+export interface CellBlockDraft<Value> {low: number; high: number; slots: Immutable<Value>[]; payload?: CellPayloadDraft<Value>}
+const payloads = new WeakMap<object, CellBlockPayload<unknown>>();
 export function hasBlockOffset(block: Pick<CellBlock<unknown>, "low" | "high">, offset: number): boolean {
   return !!((offset < 32 ? block.low : block.high) & (1 << (offset % 32)));
 }
@@ -12,28 +14,66 @@ function population(mask: number): number {
 }
 export function blockValue<Value>(block: Immutable<CellBlock<Value>>, offset: number): Immutable<Value> {
   const bit = offset % 32, preceding = bit === 0 ? 0 : 0xffffffff >>> (32 - bit);
-  return block.values[(offset < 32 ? 0 : population(block.low)) + population((offset < 32 ? block.low : block.high) & preceding)];
+  const index = (offset < 32 ? 0 : population(block.low)) + population((offset < 32 ? block.low : block.high) & preceding);
+  return payloads.has(block) ? payloads.get(block)!.read(index) as Immutable<Value> : block.values ? block.values[index] : block.single as Immutable<Value>;
 }
-export function draftCellBlock<Value>(block?: Immutable<CellBlock<Value>>): CellBlockDraft<Value> {
+export function blockSize<Value>(block: Immutable<CellBlock<Value>>): number {return population(block.low) + population(block.high);}
+export function* blockValues<Value>(block: Immutable<CellBlock<Value>>): Generator<Immutable<Value>> {
+  for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(block, offset)) yield blockValue(block, offset);
+}
+export function draftCellBlock<Value>(block?: Immutable<CellBlock<Value>>, codec?: CellBlockCodec<Value>, packed = false): CellBlockDraft<Value> {
   const draft: CellBlockDraft<Value> = {low: block?.low ?? 0, high: block?.high ?? 0, slots: []};
+  if (packed && codec?.createDraft) draft.payload = codec.createDraft();
   if (block) for (let offset = 0; offset < 64; offset++)
-    if (hasBlockOffset(block, offset)) draft.slots[offset] = blockValue(block, offset);
+    if (hasBlockOffset(block, offset)) {
+      const value = blockValue(block, offset);
+      if (block.values || Object.hasOwn(block, "single")) codec?.observe?.(value);
+      if (draft.payload) draft.payload.write(offset, value); else draft.slots[offset] = value;
+    }
   return draft;
 }
 export function writeBlockOffset<Value>(draft: CellBlockDraft<Value>, offset: number, value: Immutable<Value>): void {
   if (offset < 32) draft.low = (draft.low | (1 << offset)) >>> 0;
   else draft.high = (draft.high | (1 << (offset - 32))) >>> 0;
-  draft.slots[offset] = value;
+  if (draft.payload) draft.payload.write(offset, value); else draft.slots[offset] = value;
 }
 export function deleteBlockOffset<Value>(draft: CellBlockDraft<Value>, offset: number): void {
   if (offset < 32) draft.low = (draft.low & ~(1 << offset)) >>> 0;
   else draft.high = (draft.high & ~(1 << (offset - 32))) >>> 0;
   delete draft.slots[offset];
+  draft.payload?.delete(offset);
 }
-export function sealCellBlock<Value>(draft: CellBlockDraft<Value>, base?: Immutable<CellBlock<Value>>): Immutable<CellBlock<Value>> | null {
+export function sealCellBlock<Value>(draft: CellBlockDraft<Value>, base?: Immutable<CellBlock<Value>>, codec?: CellBlockCodec<Value>): Immutable<CellBlock<Value>> | null {
   if (!draft.low && !draft.high) return null;
+  if (draft.payload) {
+    const offsets: number[] = [];
+    for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(draft, offset)) offsets.push(offset);
+    const payload = draft.payload.finish(offsets);
+    if (payload.references) return referenceBlock(draft.low, draft.high, payload.references);
+    const block = ownData({low: draft.low, high: draft.high});
+    payloads.set(block, payload as CellBlockPayload<unknown>);
+    return block;
+  }
   const values: Immutable<Value>[] = [];
   for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(draft, offset)) values.push(draft.slots[offset]);
-  if (base && base.low === draft.low && base.high === draft.high && values.every((value, index) => Object.is(value, base.values[index]))) return base;
-  return ownData({low: draft.low, high: draft.high, values}) as Immutable<CellBlock<Value>>;
+  if (base && base.low === draft.low && base.high === draft.high) {
+    let index = 0, unchanged = true;
+    for (const previous of blockValues(base)) {
+      if (!(codec ? codec.equals(values[index++], previous) : Object.is(values[index++], previous))) {unchanged = false; break;}
+    }
+    if (unchanged) return base;
+  }
+  if (codec) {
+    const payload = codec.pack(values);
+    if (payload.references) return referenceBlock(draft.low, draft.high, payload.references);
+    const block = ownData({low: draft.low, high: draft.high});
+    payloads.set(block, payload as CellBlockPayload<unknown>);
+    return block;
+  }
+  return referenceBlock(draft.low, draft.high, values);
+}
+
+
+function referenceBlock<Value>(low: number, high: number, values: readonly Immutable<Value>[]): Immutable<CellBlock<Value>> {
+  return ownData(values.length === 1 ? {low, high, single: values[0]} : {low, high, values}) as Immutable<CellBlock<Value>>;
 }

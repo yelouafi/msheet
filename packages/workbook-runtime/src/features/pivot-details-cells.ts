@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {PivotDrillThroughResult} from "@msheet/pivot";
 import {CellEditor} from "../internal/cell-store";
 import type {Immutable} from "../internal/owned-data";
@@ -9,7 +10,7 @@ import type {CalculationBudget} from "../model/calculation-limits";
 export function preparePivotDetailsCells(details: Immutable<StoredDomain<Extract<PivotDrillThroughResult, {ok: true}>>>, budget: CalculationBudget) {
   const rows = details.records.length + 1, cols = details.fields.length;
   budget.charge("maxMaterializedCells", rows * cols);
-  const editor = new CellEditor<AuthoredCell>(null);
+  const editor = new CellEditor<AuthoredCell>(null, new PackedCellCodec<AuthoredCell>());
   function set(row: number, col: number, value: Immutable<StoredValue>) {
     budget.charge("maxExpressionSteps", 1);
     if (value === null) return;

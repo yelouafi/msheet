@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import {createCellDataFromInput} from "@msheet/formula-language";
@@ -15,7 +16,7 @@ import type {FillRangeGeometry} from "./fill-range-geometry";
 /** Capture each complete lane once; mixed/formula/nonarithmetic lanes repeat. */
 export function autofillRangeCells(sheet: {cells: CellStore<AuthoredCell>; sourceCells: CellStore<AuthoredCell>; name: string},
   geometry: Immutable<FillRangeGeometry>, settings: Immutable<WorkbookSettings>, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, copyCommentThread?: (thread: Immutable<CellCommentThread>) => Immutable<CellCommentThread>) {
-  const editor = new CellEditor<AuthoredCell>(sheet.cells), {target, source, axis} = geometry;
+  const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>()), {target, source, axis} = geometry;
   if (!target) return {...editor.finish(), geometry, transferRanges: []};
   const period = source.bottomRight[axis] - source.topLeft[axis] + 1, other = axis === "row" ? "col" : "row";
   const lanes = new Map<number, ParsedSeriesInput[] | null>();

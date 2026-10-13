@@ -1,8 +1,9 @@
+import type {CellBlockCodec} from "./cell-store-codec";
 import { createOwnedArrayBuilder, ownData, type Immutable } from "./owned-data";
 import { assertIndex, planChangeNumeric, findNumeric, numericEntriesInRange, type NumericChange, type NumericTree } from "./numeric-tree";
 
-import {cellDirectory, createCellStoreRoot, type CellBlock, type CellStoreRoot} from "./cell-store-root";
-import {blockValue, deleteBlockOffset, draftCellBlock, hasBlockOffset, sealCellBlock, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
+import {cellCodec, cellDirectory, createCellStoreRoot, type CellBlock, type CellStoreRoot} from "./cell-store-root";
+import {blockSize, blockValues, blockValue, deleteBlockOffset, draftCellBlock, hasBlockOffset, sealCellBlock, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
 
 export type CellStore<Value> = CellStoreRoot<Value> | null;
 export type CellBlockDrafts<Value> = Map<number, Map<number, CellBlockDraft<Value>>>;
@@ -98,7 +99,7 @@ export function equalStoredCells<Value>(left: CellStore<Value>, right: CellStore
   // Count blocks' occupied payloads without decoding the right-hand values.
   let otherCount = 0;
   for (const [, bands] of numericEntriesInRange(cellDirectory(right), 0, Number.MAX_SAFE_INTEGER))
-    for (const [, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, 0, Math.floor(Number.MAX_SAFE_INTEGER / 64))) otherCount += block.values.length;
+    for (const [, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, 0, Math.floor(Number.MAX_SAFE_INTEGER / 64))) otherCount += blockSize(block);
   return count === otherCount;
 }
 
@@ -126,7 +127,7 @@ export function* storedCellsMatching<Value>(cells: CellStore<Value>, matches: (v
     onVisit?.();
     const retained = cache.get(block); if (retained !== undefined) return retained;
     let result = false;
-    for (const value of block.values) {onVisit?.(); if (matches(value)) {result = true; break;}}
+    for (const value of blockValues(block)) {onVisit?.(); if (matches(value)) {result = true; break;}}
     cache.set(block, result); return result;
   }
   function contains(node: NumericTree<unknown>, outer: boolean): boolean {
@@ -153,7 +154,7 @@ export function* storedCellsMatching<Value>(cells: CellStore<Value>, matches: (v
 }
 
 /** Map payloads without exposing directory topology or retaining effect maps. */
-export function* planMapStoredCells<Value, Next>(cells: CellStore<Value>, map: (value: Immutable<Value>) => Next | Immutable<Next>): Generator<void, CellStore<Next>> {
+export function* planMapStoredCells<Value, Next>(cells: CellStore<Value>, map: (value: Immutable<Value>) => Next | Immutable<Next>, codec?: CellBlockCodec<Next>): Generator<void, CellStore<Next>> {
   const drafts: CellBlockDrafts<Next> = new Map();
   let work = 0;
   try {
@@ -161,16 +162,16 @@ export function* planMapStoredCells<Value, Next>(cells: CellStore<Value>, map: (
       if (++work % 128 === 0) yield;
       let bands = drafts.get(col); if (!bands) {bands = new Map(); drafts.set(col, bands);}
       const band = Math.floor(row / 64);
-      let draft = bands.get(band); if (!draft) {draft = draftCellBlock(); bands.set(band, draft);}
+      let draft = bands.get(band); if (!draft) {draft = draftCellBlock(undefined, codec, true); bands.set(band, draft);}
       writeBlockOffset(draft, row % 64, ownData(map(value)) as Immutable<Next>);
     }
-    return yield* planFinishCellBlocks<Next>(null, drafts);
+    return yield* planFinishCellBlocks<Next>(null, drafts, codec);
   } finally {drafts.clear();}
 }
 
 /** Finalize only touched blocks and paths. Drafts are transferred from closed
  * builders/editors, and discarded even if a suspended plan is abandoned. */
-export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: CellBlockDrafts<Value>): Generator<void, CellStore<Value>> {
+export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: CellBlockDrafts<Value>, codec = cellCodec(base)): Generator<void, CellStore<Value>> {
   const directory = cellDirectory(base), columns: NumericChange<NumericTree<CellBlock<Value>>>[] = [];
   let work = 0;
   try {
@@ -179,7 +180,7 @@ export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: Cel
       const changes: NumericChange<CellBlock<Value>>[] = [];
       for (const [band, draft] of bands) {
         if (++work % 128 === 0) yield;
-        const block = sealCellBlock(draft, findNumeric<CellBlock<Value>>(previous, band)?.value);
+        const block = sealCellBlock(draft, findNumeric<CellBlock<Value>>(previous, band)?.value, codec);
         changes.push(block ? {key: band, present: true, value: block} : {key: band, present: false});
       }
       const next = yield* planChangeNumeric<CellBlock<Value>>(previous, changes);
@@ -187,7 +188,7 @@ export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: Cel
       bands.clear();
     }
     const next = yield* planChangeNumeric(directory, columns);
-    return next === directory ? base : createCellStoreRoot(next);
+    return next === directory ? base : createCellStoreRoot(next, codec);
   } finally {drafts.clear();}
 }
 
@@ -198,10 +199,11 @@ export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: Cel
  */
 export class CellEditor<Value> {
   readonly #base: CellStore<Value>;
+  readonly #codec?: CellBlockCodec<Value>;
   #finished = false;
   readonly #changes = new Map<string, CellChange<Value>>();
 
-  constructor(base: CellStore<Value>) { this.#base = base; }
+  constructor(base: CellStore<Value>, codec = cellCodec(base)) { this.#base = base; this.#codec = cellCodec(base) ?? codec; }
 
   read(row: number, col: number): CellPresence<Value> {
     assertIndex(row);
@@ -211,6 +213,7 @@ export class CellEditor<Value> {
     // A read owns the exposed presence record without sealing effects that may
     // still be superseded. Cache it privately to retain repeated-read identity.
     const after = ownData(pending.after) as CellPresence<Value>;
+    if (after.present) this.#codec?.observe?.(after.value);
     if (after !== pending.after) this.#changes.set(key, {...pending, after});
     return after;
   }
@@ -267,7 +270,7 @@ export class CellEditor<Value> {
   #planFinish(captureChanges: boolean): Generator<void, { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] }, unknown> {
     if (this.#finished) throw new Error("Cell editor is closed.");
     this.#finished = true;
-    const base = this.#base, changes = this.#changes;
+    const base = this.#base, changes = this.#changes, codec = this.#codec;
     return (function* () {
       let work = 0;
       const drafts: CellBlockDrafts<Value> = new Map();
@@ -275,19 +278,23 @@ export class CellEditor<Value> {
       try {
         for (const change of changes.values()) {
           if (++work % 128 === 0) yield;
-          if (captureChanges) captured.append(change);
+          if (captureChanges) {
+            if (change.before.present) codec?.observe?.(change.before.value);
+            if (change.after.present) codec?.observe?.(change.after.value);
+            captured.append(change);
+          }
           let bands = drafts.get(change.col); if (!bands) {bands = new Map(); drafts.set(change.col, bands);}
           const band = Math.floor(change.row / 64);
           let draft = bands.get(band);
           if (!draft) {
             const previous = findNumeric(cellDirectory(base), change.col)?.value as NumericTree<CellBlock<Value>> | undefined;
-            draft = draftCellBlock(previous ? findNumeric<CellBlock<Value>>(previous, band)?.value : undefined);
+            draft = draftCellBlock(previous ? findNumeric<CellBlock<Value>>(previous, band)?.value : undefined, codec);
             bands.set(band, draft);
           }
           if (change.after.present) writeBlockOffset(draft, change.row % 64, change.after.value);
           else deleteBlockOffset(draft, change.row % 64);
         }
-        return ownData({cells: yield* planFinishCellBlocks(base, drafts), changes: captured.finish()}) as {
+        return ownData({cells: yield* planFinishCellBlocks(base, drafts, codec), changes: captured.finish()}) as {
           readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[];
         };
       } finally {drafts.clear();}
@@ -303,7 +310,7 @@ export class CellEditor<Value> {
   #record(row: number, col: number, after: CellPresence<Value>): void {
     const before = readStoredCell(this.#base, row, col);
     const key = `${row}:${col}`;
-    if (before.present === after.present && (!before.present || (after.present && Object.is(before.value, after.value)))) {
+    if (before.present === after.present && (!before.present || (after.present && (this.#codec ? this.#codec.equals(before.value, after.value) : Object.is(before.value, after.value))))) {
       this.#changes.delete(key);
     // Values were captured by set(). Provisional effect records stay private
     // until read or finalization, so overwritten/deleted drafts need no deep copy.

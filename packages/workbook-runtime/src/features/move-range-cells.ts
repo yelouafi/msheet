@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {ReferenceMoveCellFields} from "./reference-move-contract";
 import {isCoordInBounds, type RectBounds} from "@msheet/core/bounds";
 import type {CellCoord} from "@msheet/core/types";
@@ -47,7 +48,7 @@ export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceShe
   const editors = new Map<string, CellEditor<AuthoredCell>>();
   const editorFor = (sheet: MoveSheetCells) => {
     let editor = editors.get(sheet.id);
-    if (!editor) {editor = new CellEditor<AuthoredCell>(sheet.cells); editors.set(sheet.id, editor);}
+    if (!editor) {editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>()); editors.set(sheet.id, editor);}
     return editor;
   };
   const visit = () => budget.charge("maxCellReads", 1);

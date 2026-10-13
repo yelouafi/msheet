@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {readCandidateChartSeriesName} from "./read-candidate-chart-series-name";
 import {prepareTableConversionFormulaBases} from "./prepare-table-conversion-formula-bases";
 import {prepareTableTotalBorders} from "./features/table-total-borders";
@@ -63,7 +64,7 @@ export function prepareTableConversion(state: Immutable<WorkbookState>, tableId:
       ...(!chart.categorySource && definitions.sourceCategorySource ? {categorySource: definitions.sourceCategorySource} : {})}});
   }
   const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {...rewritten.changes};
-  const editor = new CellEditor<AuthoredCell>(sheet.cells);
+  const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
   for (const change of [...formatted.changes, ...(rewritten.changes[sheet.id] ?? [])]) {
     budget.charge("maxMaterializedCells", 1);
     if (change.after.present) editor.set(change.row, change.col, change.after.value);

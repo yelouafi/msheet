@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {readEnvironmentNumeric} from "../formula-environment";
 import { createCellDataFromInput, isFormulaInput } from "@msheet/formula-language";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -18,7 +19,7 @@ function* planCellInputEditor(
   functionRegistry?: FormulaFunctionRegistryReadView,
 ) {
   const entries = ownData(writes);
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const unformattedInputs = new Map<string, Map<string, Immutable<AuthoredCell>>>();
   let workSinceCheckpoint = 0;
   let requiredRows = 0;

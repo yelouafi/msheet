@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { AuthoredCell } from "../model/workbook";
 import { CellEditor, storedCells, type CellStore } from "../internal/cell-store";
 import type { CellShift } from "../internal/cell-shift";
@@ -11,7 +12,7 @@ import { rewriteCellShiftFormulaReferences, validateCellShiftFormulaReferences }
  * position does not determine the worksheet referenced by a formula or link. */
 export function prepareCellShiftCellReferences(cells: CellStore<AuthoredCell>, hostName: string,
   target: {readonly id: string; readonly name: string}, shift: CellShift, budget: CalculationBudget) {
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   for (const [row, col, cell] of storedCells<AuthoredCell>(cells)) {
     budget.charge("maxCellReads", 1);
     let content = cell.content, hyperlink = cell.hyperlink;

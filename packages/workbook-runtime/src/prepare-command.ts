@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {prepareTableConversion} from "./prepare-table-conversion";
 import {mapAutomaticRows} from "./automatic-row-heights";
 import {readEnvironmentNumeric} from "./formula-environment";
@@ -691,7 +692,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           calculated: base.state.calculation.cells[command.sheetId] ?? null}, command, budget);
         if (prepared.status === "rejected") return prepared;
         const sheet = document.sheets[command.sheetId];
-        const editor = new CellEditor<AuthoredCell>(sheet.cells);
+        const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
         writeTableHeaderCells(editor, prepared.table, budget);
         const headers = editor.finish();
         return (yield* planCalculatedState(ownData({...base.state, identities: {...base.state.identities, nextTable: next + 1},

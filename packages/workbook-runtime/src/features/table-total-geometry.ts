@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import type { SpreadsheetTable } from "@msheet/core/types";
 import { CellEditor, storedCellsInRange, type CellStore } from "../internal/cell-store";
@@ -15,7 +16,7 @@ export function prepareTableTotalGeometry(table: Immutable<SpreadsheetTable>, vi
   readonly generated?: Immutable<GeneratedSheet>;
 }, budget: CalculationBudget) {
   if (typeof visible !== "boolean") throw new TypeError("Expected totals visibility.");
-  const editor = new CellEditor<AuthoredCell>(input.sheet.cells);
+  const editor = new CellEditor<AuthoredCell>(input.sheet.cells, new PackedCellCodec<AuthoredCell>());
   if (Boolean(table.showTotals) === visible) return {...editor.finish(), table};
   const bounds = normalizeBounds(table.range), row = bounds.bottomRight.row + (visible ? 1 : 0);
   const bottom = bounds.bottomRight.row + (visible ? 1 : -1);

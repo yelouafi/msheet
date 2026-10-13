@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableCellStyle, resolveSpreadsheetTableCellFormat } from "@msheet/core/table-cell-style";
 import { normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
@@ -27,7 +28,7 @@ export function prepareTableCellFormats(table: Immutable<SpreadsheetTable>, cell
   if (!Number.isSafeInteger(area)) throw new TypeError("Table formatting area is not a safe integer.");
   // Reserve the complete scan before traversal; blank cells can acquire fills.
   budget.charge("maxCellReads", area);
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row++) for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) {
     const derived = getSpreadsheetTableCellStyle(tables, {row, col});
     if (!derived) continue;

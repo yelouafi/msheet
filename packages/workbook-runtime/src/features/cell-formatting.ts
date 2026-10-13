@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellFormat } from "@msheet/core/types";
 import { mergeCellFormats } from "@msheet/core/cell-format";
 import { CellEditor, readStoredCell, type CellStore } from "../internal/cell-store";
@@ -13,7 +14,7 @@ export interface CellFormattingWrite {readonly row: number; readonly col: number
 /** Cell-only metadata preparation. Null removes a property; derived conditional
  * formatting presentations cannot be authored through this command. */
 export function prepareCellFormatting(cells: CellStore<AuthoredCell>, writes: readonly CellFormattingWrite[], budget: CalculationBudget) {
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   let requiredRows = 0, requiredCols = 0;
   for (const {row, col, format} of writes) {
     budget.charge("maxMaterializedCells", 1);

@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { CellEditor, storedCells, type CellStore } from "../internal/cell-store";
 import type { CellShift } from "../internal/cell-shift";
 import type { AuthoredCell } from "../model/workbook";
@@ -6,7 +7,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 /** Private participant only. All other owners and workbook-wide references must
  * be projected and validated before a command may publish these records. */
 export function prepareCellShiftPositions(cells: CellStore<AuthoredCell>, shift: CellShift, budget: CalculationBudget) {
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   for (const [row, col] of storedCells(cells)) {
     budget.charge("maxCellReads", 1);
     const next = shift.mapCoordinate({row, col});

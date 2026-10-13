@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { CellEditor, storedCells, type CellStore } from "../internal/cell-store";
 import type { AxisSplice } from "../internal/axis-splice";
 import type { AuthoredCell } from "../model/workbook";
@@ -10,7 +11,7 @@ export function* planStructuralCellPositions(cells: CellStore<AuthoredCell>, axi
   splice: AxisSplice, budget: CalculationBudget) {
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
   let work = 0;
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   // Clear first, then populate from the original store; shifting across occupied
   // destinations must not destroy source records or resurrect removed records.
   for (const [row, col] of storedCells(cells)) {

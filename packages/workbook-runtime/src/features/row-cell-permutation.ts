@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { RectBounds } from "@msheet/core/bounds";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import { CellEditor, readStoredCell, storedCellsInRange, type CellStore } from "../internal/cell-store";
@@ -14,7 +15,7 @@ export function* planRowCellPermutation(cells: CellStore<AuthoredCell>, bounds: 
   let work = 0;
   const {topLeft, bottomRight} = bounds;
   const destinations = prepareRowDestinations(bounds, sourceRows, budget);
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   if (sourceRows.every((row, index) => row === topLeft.row + index)) return yield* editor.planFinish();
   // Both traversals read the original persistent store. Clearing sources cannot
   // change the values subsequently installed at destination coordinates.

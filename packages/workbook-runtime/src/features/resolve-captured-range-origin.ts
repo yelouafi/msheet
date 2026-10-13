@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {renameSheetRefsInFormula} from "@msheet/formula-language";
 import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
 import {rewriteDataValidationConditionFormulas} from "@msheet/data-validation";
@@ -27,7 +28,7 @@ export function resolveCapturedRangeOrigin(token: WorkbookRangeCopySource, sheet
     budget.charge("maxExpressionSteps", formula.length + sheet.name.length + name.length);
     return renameSheetRefsInFormula(formula, sheet.name, name, {decimalSeparator: "."});
   };
-  const cells = new CellEditor<AuthoredCell>(sheet.cells);
+  const cells = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
   for (const [row, col, cell] of storedCells<AuthoredCell>(sheet.cells)) {
     budget.charge("maxCellReads", 1);
     if (cell.content.kind !== "formula") continue;

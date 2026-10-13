@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {getNamedRangeScope, getNamedRangeStorageKey, isValidNamedRangeName, normalizeNamedRangeKey} from "@msheet/core/named-ranges";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -112,7 +113,7 @@ export function *planNameRename(state: Immutable<WorkbookState>, command: Immuta
         for (const slot of rule.formulaBindings ?? []) for (const binding of slot.bindings)
           readStructuralFormulaBinding(binding, binding.range.start, budget, registry);
       }
-      const editor = new CellEditor<AuthoredCell>(sheet.cells);
+      const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
       for (const [row, col, cell] of storedCells<AuthoredCell>(sheet.cells)) {
         budget.charge("maxCellReads", 1);
         if (cell.hyperlink?.kind === "namedRange") {
@@ -139,7 +140,7 @@ export function *planNameRename(state: Immutable<WorkbookState>, command: Immuta
       if (edited.changes.length) {
         // Rebuild receipts against the original authored store when the same
         // cell had both a formula and a hyperlink rewritten.
-        const combined = new CellEditor<AuthoredCell>(document.sheets[sheetId].cells);
+        const combined = new CellEditor<AuthoredCell>(document.sheets[sheetId].cells, new PackedCellCodec<AuthoredCell>());
         for (const change of [...(rewritten.changes[sheetId] ?? []), ...edited.changes]) {
           const cell = readStoredCell<AuthoredCell>(edited.cells, change.row, change.col);
           if (cell.present) combined.set(change.row, change.col, cell.value);

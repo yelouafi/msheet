@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
@@ -121,7 +122,7 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
     });
     let candidate = base;
     if (changed) {
-      const original = base.document.sheets[sheet.id], editor = new CellEditor<AuthoredCell>(original.cells);
+      const original = base.document.sheets[sheet.id], editor = new CellEditor<AuthoredCell>(original.cells, new PackedCellCodec<AuthoredCell>());
       for (const coord of tableEditCoords) {
         budget.charge("maxCellReads", 2);
         const before = editor.read(coord.row, coord.col), after = readStoredCell<AuthoredCell>(sheet.cells, coord.row, coord.col);

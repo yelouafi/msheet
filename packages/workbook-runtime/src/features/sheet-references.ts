@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { transformPivotFormulaReferences } from "./pivot-formula-program";
 import {projectValidationSlots} from "./project-validation-formula-labels";
 import { projectConditionalFormatSlots } from "./project-conditional-format-slots";
@@ -53,7 +54,7 @@ export function prepareFormulaRewrite(input: FormulaRewriteInput) {
   const sheets = { ...input.sheets };
   const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {};
   for (const [id, sheet] of Object.entries(sheets)) {
-    const editor = new CellEditor<AuthoredCell>(sheet.cells);
+    const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
     const coordinates = new Map<string, CellCoord>();
     const addCoordinate = (row: number, col: number) => {
       const key = `${row}:${col}`;

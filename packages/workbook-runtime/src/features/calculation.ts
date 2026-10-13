@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { createNameFormulaReader } from "./name-formula-reader";
 import { createPivotDataResolver } from "./pivot-data-resolver";
 import type { AuthoredPivot, CalculatedPivot } from "../model/workbook";
@@ -142,7 +143,7 @@ export function* planCalculation(input: {
   // to retire. Derive literal edits during the effect scan, and discard that
   // shortcut if any new formula establishes lifecycle work for this command.
   let literalEditors = Object.values(input.previousPrograms).every(store => store === null)
-    ? new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<CalculatedCell>(input.previousCells[id] ?? null)])) : undefined;
+    ? new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<CalculatedCell>(input.previousCells[id] ?? null, new PackedCellCodec<CalculatedCell>())])) : undefined;
   const initialLiteralSheets = new Set(input.initialLiteralProjectionSheets ?? []);
   let workSinceCheckpoint = 0;
   const releasedClaims = new Set<string>();
@@ -247,7 +248,7 @@ export function* planCalculation(input: {
       return literalEditors;
     }
     const clean = new Map<string, CellEditor<CalculatedCell>>();
-    for (const sheetId of Object.keys(input.sheets)) clean.set(sheetId, new CellEditor(input.previousCells[sheetId] ?? null));
+    for (const sheetId of Object.keys(input.sheets)) clean.set(sheetId, new CellEditor<CalculatedCell>(input.previousCells[sheetId] ?? null, new PackedCellCodec<CalculatedCell>()));
     // Clear only the previous formula projection, including removed formulas.
     for (const key of selected.dirty) {
       if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }

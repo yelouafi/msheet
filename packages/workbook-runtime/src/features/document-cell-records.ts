@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellStore } from "../internal/cell-store";
 import { CellStoreBuilder } from "../internal/cell-store-builder";
 import type { Immutable } from "../internal/owned-data";
@@ -11,7 +12,7 @@ export function* planDocumentCellRecords<T>(input: unknown, grid: {readonly rows
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid document grid.");
   if (!Array.isArray(input)) throw new TypeError("Expected document cell records.");
   budget.charge("maxMaterializedCells", input.length);
-  const builder = new CellStoreBuilder<T>();
+  const builder = new CellStoreBuilder<T>(new PackedCellCodec<T>());
   for (let index = 0; index < input.length; index++) {
     budget.charge("maxCellReads", 1);
     const item = Object.getOwnPropertyDescriptor(input, String(index));

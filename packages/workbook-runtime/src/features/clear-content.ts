@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellCoord, CellRange } from "@msheet/core/types";
 import { CellEditor, readStoredCell, storedCellsInRange, type CellStore, type CellChange } from "../internal/cell-store";
 import type { RectBounds } from "@msheet/core/bounds";
@@ -10,7 +11,7 @@ import type { CellInputWrite } from "./cell-input";
  * Content edits visit only stored cells; blank selected cells still belong to
  * the retained command even though they need no input write. */
 export function* planSparseClearCells(cells: CellStore<AuthoredCell>, bounds: readonly RectBounds[], budget: CalculationBudget) {
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   let changed = false;
   let work = 0;
   for (const range of bounds) for (const [row, col, cell] of storedCellsInRange(cells,
@@ -96,7 +97,7 @@ export function prepareClearContent(targets: readonly Immutable<CellCoord>[], ca
  * after input semantics have prepared the content/table changes. */
 export function retainClearedCellFormats(before: CellStore<AuthoredCell>, after: CellStore<AuthoredCell>,
   writes: readonly CellInputWrite[], budget: CalculationBudget) {
-  const editor = new CellEditor<AuthoredCell>(after);
+  const editor = new CellEditor<AuthoredCell>(after, new PackedCellCodec<AuthoredCell>());
   for (const {row, col} of writes) {
     budget.charge("maxCellReads", 2);
     const original = readStoredCell(before, row, col);

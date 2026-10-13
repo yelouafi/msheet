@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableDataBodyBounds, getSpreadsheetTableTotalRowIndex } from "@msheet/core/tables";
 import type { SpreadsheetTable } from "@msheet/core/types";
@@ -20,7 +21,7 @@ export function prepareTableRowResizeCells(previous: Immutable<SpreadsheetTable>
       || column.index !== previous.columns[index].index || column.calculatedFormula !== previous.columns[index].calculatedFormula))
     throw new TypeError("Row resizing must retain column ownership and formula bases.");
   if (newRowsPolicy !== "preserve" && newRowsPolicy !== "replace") throw new TypeError("Expected a new-row content policy.");
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const oldTotal = getSpreadsheetTableTotalRowIndex(previous), newTotal = getSpreadsheetTableTotalRowIndex(next);
   if (oldTotal !== null && oldTotal !== newTotal) {
     for (const [, col, cell] of storedCellsInRange<AuthoredCell>(cells, oldTotal, oldBounds.topLeft.col, oldTotal, oldBounds.bottomRight.col)) {

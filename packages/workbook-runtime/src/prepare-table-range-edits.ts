@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {AuthoredCell, WorkbookState} from "./model/workbook";
 import {ownData, type Immutable} from "./internal/owned-data";
@@ -33,7 +34,7 @@ export function* planTableRangeEdits(initial: Immutable<WorkbookState>, sheetId:
     if (result?.status === "prepared") state = ownData(result.state);
   }
   if (expansion.some(command => command.kind === "table.resizeRows")) {
-    const current = state.document.sheets[sheetId], editor = new CellEditor<AuthoredCell>(current.cells);
+    const current = state.document.sheets[sheetId], editor = new CellEditor<AuthoredCell>(current.cells, new PackedCellCodec<AuthoredCell>());
     for (const coord of coords) {
       budget.charge("maxCellReads", 2);
       const original = readStoredCell<AuthoredCell>(sheet.cells, coord.row, coord.col), grown = editor.read(coord.row, coord.col);

@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {isCoordInBounds, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
 import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "../internal/cell-store";
 import {ownData, type Immutable} from "../internal/owned-data";
@@ -22,7 +23,7 @@ export function prepareCopyRangeSource(input: {
 }, bounds: Immutable<RectBounds>, budget: CalculationBudget): CellStore<AuthoredCell> {
   getCopyRangeGeometry(input, input, bounds, bounds.topLeft);
   const {topLeft: from, bottomRight: through} = bounds;
-  const editor = new CellEditor<AuthoredCell>(input.cells);
+  const editor = new CellEditor<AuthoredCell>(input.cells, new PackedCellCodec<AuthoredCell>());
   const visit = () => budget.charge("maxCellReads", 1);
   const covered = (row: number, col: number) => {
     for (const region of input.generated?.regions ?? []) {

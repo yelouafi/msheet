@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { WorkbookCommand } from "./commands";
@@ -33,7 +34,7 @@ export function *planTableRowResizeCommand(state: Immutable<WorkbookState>, comm
     const body = prepareTableRowResizeCells(table, plan.table, sheet.cells, command.newRowsPolicy, budget);
     const references = prepareReleasedTableCellReferences(table, body.table, body.cells, budget);
     const totals = prepareTableTotalCells(body.table, references.cells, budget);
-    const editor = new CellEditor<AuthoredCell>(sheet.cells);
+    const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
     const seen = new Set<string>();
     for (const change of [...body.changes, ...references.changes, ...totals.changes]) {
       const key = `${change.row}:${change.col}`;

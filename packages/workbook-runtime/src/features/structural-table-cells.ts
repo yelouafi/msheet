@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import type { AuthoredCell, AuthoredTable } from "../model/workbook";
@@ -21,7 +22,7 @@ export function prepareStructuralTableCells(table: Immutable<AuthoredTable>, cel
  * explicitly admitted by the current insertion participant. */
 export function prepareTableCalculatedCells(table: Immutable<AuthoredTable>, cells: CellStore<AuthoredCell>,
   insertedRows: {readonly start: number; readonly end: number} | undefined, budget: CalculationBudget) {
-  const editor = new CellEditor<AuthoredCell>(cells), body = getSpreadsheetTableDataBodyBounds(table);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>()), body = getSpreadsheetTableDataBodyBounds(table);
   budget.charge("maxMaterializedCells", table.columns.length);
   const columns = table.columns.map(column => {
     if (column.calculatedFormula === undefined) return column;

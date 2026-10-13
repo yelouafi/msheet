@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
 import {renameTableColumnsRefsInFormula, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -61,7 +62,7 @@ export function* planAuthoredWorkbookChanges(state: Immutable<WorkbookState>, pr
       normalizedHeaders = true;
       // Reconcile normalization against the original store. No transient header
       // formulas or overwritten input values enter the formula plan.
-      const normalized = new CellEditor<AuthoredCell>(sheet.cells);
+      const normalized = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
       for (const change of [...input.changes, ...headers.changes]) {
         const final = readStoredCell<AuthoredCell>(headers.cells, change.row, change.col);
         const original = readStoredCell<AuthoredCell>(sheet.cells, change.row, change.col);

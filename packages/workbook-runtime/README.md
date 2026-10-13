@@ -98,7 +98,11 @@ The export can be loaded through the loading API; file-format conversion remains
 the adapter's responsibility.
 
 Internal coordinate stores use persistent column directories and 64-row blocks
-with two occupancy masks and dense arrays of owned payload references. Published
+with two occupancy masks. Generic stores retain dense owned payload references;
+semantic cell stores pack shared exact record shapes, numeric channels and text
+channels in private block payloads. Blocks with fewer than eight occupied slots
+retain owned references to avoid packing overhead. Loading captures channels
+directly and materializes only these small reference blocks. Published
 roots are frozen owned tokens whose directories are held privately by weak keys;
 no mutable block draft escapes preparation. Generic payload identity is retained,
 unchanged blocks and roots are reused, and closed editors retain their immutable
@@ -107,6 +111,16 @@ its existing low-radix row-then-column order using a temporary index of occupied
 blocks. Storage roots compare by identity, while rebuilt projections compare logical
 coordinates and values. Detaching domain metadata preserves an encountered
 immutable storage token instead of expanding or dropping its contents.
+
+Packed semantic stores preserve field presence, array holes, aliases and exact
+floating-point values, and reuse roots for identical owned graphs. Codec
+equality also preserves key order and alias relationships; app-level guards
+retain their spreadsheet no-op policy. Decoded
+values held by a caller keep their identity through copies and edits via weak
+references; the codec retains no expanded graph strongly. Private unexposed
+projection drafts need only logical agreement with their packed reads. Editors
+retain pending read identity even when first read after a block is sealed. Shape
+and weak interning pools are bounded; no history backlink is attached to a value.
 
 The public entry point does not export the implementation class, raw state,
 storage editors, preparation functions, publication authority or generic mutable

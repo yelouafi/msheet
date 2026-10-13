@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellHyperlink } from "../model/cell";
 import type { CellNote, CellCommentThread } from "@msheet/core/types";
 import { CellEditor, type CellStore } from "../internal/cell-store";
@@ -22,7 +23,7 @@ export interface CellAnnotationWrite {
 export function prepareCellAnnotations(cells: CellStore<AuthoredCell>, writes: readonly Immutable<CellAnnotationWrite>[],
   grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
   if (!Array.isArray(writes)) throw new TypeError("Expected annotation writes.");
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   for (const input of writes) {
     budget.charge("maxMaterializedCells", 1);
     const value = readDocumentRecord(input, ["row", "col", "note", "hyperlink", "commentThread"]);

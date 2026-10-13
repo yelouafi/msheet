@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {getCopyRangeGeometry} from "./copy-range-geometry";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {CellCoord} from "@msheet/core/types";
@@ -16,7 +17,7 @@ export function* planCopyRangeCells(source: SheetCells & {readonly name: string}
   bounds: Immutable<RectBounds>, start: Readonly<CellCoord>, budget: CalculationBudget) {
   const {from, through, end} = getCopyRangeGeometry(source, destination, bounds, start);
   let work = 0;
-  const editor = new CellEditor<AuthoredCell>(destination.cells);
+  const editor = new CellEditor<AuthoredCell>(destination.cells, new PackedCellCodec<AuthoredCell>());
   if (source.cells === destination.cells && from.row === start.row && from.col === start.col) return yield* editor.planFinish();
   const visit = () => budget.charge("maxCellReads", 1);
   // Both traversals retain the original source, so overlapping copies cannot
