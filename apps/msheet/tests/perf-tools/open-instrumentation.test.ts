@@ -29,8 +29,46 @@ describe("bench-only opening instrumentation", () => {
     expect(source).toContain('begin("dependencyIndex")');
     expect(source).toContain('begin("dependencyIndex");\n      yield* planPrepareCalculationMetadata(');
     expect(source).toContain('begin("formulaOrderAndEvaluation")');
+    expect(source).toContain('begin("formulaOrdering")');
+    expect(source).toContain('begin("formulaEvaluation")');
     expect(instrumentOpenSource("export const x = 1;", "/packages/core/src/index.ts")).toBeUndefined();
     expect(() => instrumentOpenSource("export const x = 1;", "/packages/workbook-runtime/src/prepare-workbook-document.ts")).toThrow("Missing open benchmark function: planWorkbookDocument");
+  });
+
+  it("separates ordering from evaluation while including argument construction and suspended work", () => {
+    let now = 0;
+    const phases: {phase: string; start: number; ms?: number}[] = [];
+    const probe = {begin(phase: string) {const span = {phase, start: now}; phases.push(span); return span;},
+      end(span: {start: number; ms?: number}) {span.ms = now - span.start;}};
+    const source = `function* calculate() {
+    const aliases = new Map(), projectedAliases = new Map();
+    const { order } = yield* planFormulaOrder({
+      locations: advance(4),
+    });
+    // The restart calculates only its scope; everything else dirty keeps what the first run left.
+    for (const location of order) {advance(20); yield;}
+    for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {}
+      yield* planPrepareCalculationMetadata();
+      const readIndex = yield* readIndexEditor.planFinish();
+    return readIndex;
+    } return calculate;`;
+    const instrumented = instrumentOpenSource(source, "/packages/workbook-runtime/src/features/calculation.ts")!;
+    const js = ts.transpileModule(instrumented, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
+    const advance = (ms: number) => {now += ms; return [];};
+    const calculate = new Function("globalThis", "advance", "planFormulaOrder", "planPrepareCalculationMetadata", "readIndexEditor", js)(
+      {__msheetOpenBench: probe}, advance,
+      function* () {advance(10); yield; advance(5); return {order: [1, 2]};},
+      function* () {advance(7);}, {planFinish: function* () {advance(3); return "finished";}},
+    ) as () => Generator<void, string>;
+    const plan = calculate();
+    expect(plan.next().done).toBe(false); expect(plan.next().done).toBe(false); expect(plan.next().done).toBe(false);
+    expect(plan.next()).toEqual({done: true, value: "finished"});
+    expect(phases).toEqual([
+      {phase: "formulaOrderAndEvaluation", start: 0, ms: 59},
+      {phase: "formulaOrdering", start: 0, ms: 19},
+      {phase: "formulaEvaluation", start: 19, ms: 40},
+      {phase: "dependencyIndex", start: 59, ms: 10},
+    ]);
   });
 
   it("counts the shared sync/cooperative generator once per transaction and preserves returns, yields and failures", () => {

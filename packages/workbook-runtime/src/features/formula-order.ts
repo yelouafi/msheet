@@ -70,31 +70,35 @@ export function* planFormulaOrder(input: {
 }) {
   let work = 0;
   const checkpoint = () => ++work % 128 === 0;
-  const locations = new Map<string, FormulaLocation>();
+  const locations: FormulaLocation[] = [], keys: string[] = [];
+  const direct = new Map<string, number>();
+  type Point = { row: number; col: number; target: number };
+  type PointIndex = {rows: Point[]; columns: Point[]};
+  let points: Map<string, PointIndex> | undefined, states: Uint8Array | undefined;
+  type Frame = { id: number; dependencies: number[]; next: number };
+  const stack: Frame[] = [];
+  try {
   for (const location of input.locations) {
     if (checkpoint()) yield;
-    locations.set(formulaLocationKey(location), location);
-  }
-  type Point = { row: number; col: number; target: string };
-  type PointIndex = {rows: Point[]; columns: Point[]};
-  let points: Map<string, PointIndex> | undefined;
-  const direct = new Map<string, string>();
-  for (const key of locations.keys()) {
-    if (checkpoint()) yield;
-    direct.set(key, key);
+    const key = formulaLocationKey(location), id = direct.get(key);
+    if (id === undefined) {direct.set(key, locations.length); keys.push(key); locations.push(location);}
+    else locations[id] = location;
   }
   for (const [key, target] of input.aliases) {
     if (checkpoint()) yield;
     // A newly authored formula overrides an old spill alias at that coordinate.
-    const targetKey = formulaLocationKey(target);
-    if (!locations.has(key) && locations.has(targetKey)) direct.set(key, targetKey);
+    const targetKey = formulaLocationKey(target), id = direct.get(targetKey);
+    // A prior alias in the shared lookup must not become an authored target.
+    if (!direct.has(key) && id !== undefined && keys[id] === targetKey) direct.set(key, id);
   }
   function* rangePoints() {
     if (points) return points;
-    const result = new Map<string, PointIndex>();
+    const result = points = new Map<string, PointIndex>();
     for (const [key, target] of direct) {
       if (checkpoint()) yield;
-      const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+      const location = locations[target];
+      let {sheetId, row, col} = location;
+      if (key !== keys[target]) [sheetId, row, col] = JSON.parse(key) as [string, number, number];
       let sheet = result.get(sheetId);
       if (!sheet) { sheet = {rows: [], columns: []}; result.set(sheetId, sheet); }
       const point = {row, col, target};
@@ -104,7 +108,6 @@ export function* planFormulaOrder(input: {
       sheet.rows.sort((a, b) => a.row - b.row || a.col - b.col);
       sheet.columns.sort((a, b) => a.col - b.col || a.row - b.row);
     }
-    points = result;
     return points;
   }
   function interval(points: readonly Point[], axis: "row" | "col", minimum: number, maximum: number) {
@@ -116,17 +119,17 @@ export function* planFormulaOrder(input: {
     return {start, end: low};
   }
 
-  function* dependencies(location: FormulaLocation): Generator<void, string[], unknown> {
-    const result = new Set<string>();
+  function* dependencies(location: FormulaLocation): Generator<void, number[], unknown> {
+    const result = new Set<number>();
     const run = input.beginFormula?.() ?? (<T>(work: () => T) => work());
-    function add(target: string) { if (!result.has(target)) { run(() => input.chargeEdge()); result.add(target); } }
+    function add(target: number) { if (!result.has(target)) { run(() => input.chargeEdge()); result.add(target); } }
     for (const reference of run(() => input.references(location))) {
       if (checkpoint()) yield;
       const sheetId = reference.sheet === null ? location.sheetId : input.resolveSheet(reference.sheet, location.sheetId);
       if (!sheetId) continue;
       if (reference.top === reference.bottom && reference.left === reference.right) {
         const target = direct.get(formulaLocationKey({ sheetId, row: reference.top, col: reference.left }));
-        if (target) add(target);
+        if (target !== undefined) add(target);
         continue;
       }
       const sheet = (yield* rangePoints()).get(sheetId);
@@ -153,34 +156,35 @@ export function* planFormulaOrder(input: {
     return [...result];
   }
 
-  const completed = new Set<string>();
-  const active = new Map<string, number>();
+  // IDs and traversal marks are local to this plan: unseen, active, completed.
+  states = new Uint8Array(locations.length);
   const order: FormulaLocation[] = [];
-  type Frame = { key: string; dependencies: string[]; next: number };
-  const stack: Frame[] = [];
-  function* push(key: string): Generator<void, void, unknown> {
-    active.set(key, stack.length);
-    stack.push({ key, dependencies: yield* dependencies(locations.get(key)!), next: 0 });
+  function* push(id: number): Generator<void, void, unknown> {
+    states![id] = 1;
+    stack.push({ id, dependencies: yield* dependencies(locations[id]), next: 0 });
   }
-  for (const key of locations.keys()) {
+  for (let id = 0; id < locations.length; id++) {
     if (checkpoint()) yield;
-    if (completed.has(key)) continue;
-    yield* push(key);
+    if (states[id] === 2) continue;
+    yield* push(id);
     while (stack.length) {
       if (checkpoint()) yield;
       const frame = stack[stack.length - 1];
       if (frame.next < frame.dependencies.length) {
         const dependency = frame.dependencies[frame.next++];
-        const cycleStart = active.get(dependency);
         // A syntactic cycle may be behind an unevaluated branch. Leave cycle
         // detection to evaluation, and do not traverse the active path again.
-        if (cycleStart === undefined && !completed.has(dependency)) yield* push(dependency);
+        if (states[dependency] === 0) yield* push(dependency);
       } else {
-        stack.pop(); active.delete(frame.key); completed.add(frame.key); order.push(locations.get(frame.key)!);
+        stack.pop(); states[frame.id] = 2; order.push(locations[frame.id]);
       }
     }
   }
   return { order };
+  } finally {
+    locations.length = 0; keys.length = 0; stack.length = 0;
+    direct.clear(); points?.clear(); points = undefined; states = undefined;
+  }
 }
 
 /** Inline driver for callers without a host scheduler. */

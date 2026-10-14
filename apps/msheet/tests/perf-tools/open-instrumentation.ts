@@ -68,9 +68,11 @@ export function instrumentOpenSource(source: string, id: string): string | undef
     // Coarse existing boundaries, never a per-cell hook. These spans nest inside
     // formulaCalculation; timings are inclusive wall times, not additive CPU time.
     source = replaceOnce(source, "    const { order } = yield* planFormulaOrder({",
-      '    const __evaluation = globalThis.__msheetOpenBench.begin("formulaOrderAndEvaluation");\n    const { order } = yield* planFormulaOrder({');
+      '    const __evaluation = globalThis.__msheetOpenBench.begin("formulaOrderAndEvaluation");\n    const __ordering = globalThis.__msheetOpenBench.begin("formulaOrdering");\n    const { order } = yield* planFormulaOrder({');
+    source = replaceOnce(source, "    // The restart calculates only its scope; everything else dirty keeps what the first run left.",
+      '    globalThis.__msheetOpenBench.end(__ordering);\n    const __formulaEvaluation = globalThis.__msheetOpenBench.begin("formulaEvaluation");\n    // The restart calculates only its scope; everything else dirty keeps what the first run left.');
     source = replaceOnce(source, "    for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {",
-      '    globalThis.__msheetOpenBench.end(__evaluation);\n    for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {');
+      '    globalThis.__msheetOpenBench.end(__formulaEvaluation);\n    globalThis.__msheetOpenBench.end(__evaluation);\n    for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {');
     source = replaceOnce(source, "      yield* planPrepareCalculationMetadata(",
       '      const __dependencies = globalThis.__msheetOpenBench.begin("dependencyIndex");\n      yield* planPrepareCalculationMetadata(');
     source = replaceOnce(source, "      const readIndex = yield* readIndexEditor.planFinish();",

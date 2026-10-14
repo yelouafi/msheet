@@ -47,8 +47,9 @@ These tools have no budgets and do not run in ordinary tests or `verify:change`:
   XLSX retains its adapter import transaction and native persistence path, with
   additional imports possible for hidden-row recovery.
 - M2 spans are inclusive wall time, overlap when nested, and include scheduler
-  waits for cooperative work. Formula ordering/evaluation uses its existing
-  calculation boundary; dependency-index timing includes metadata capture through
+  waits for cooperative work. Separate formula ordering and evaluation spans sit
+  inside the unchanged combined boundary. Ordering includes argument construction
+  and suspended generator work. Dependency-index timing includes metadata capture through
   index finalization, so moving work into capture cannot hide it. M3 uses Long
   Tasks when available, otherwise rAF gaps (a scheduling-gap proxy, not task CPU duration).
   M4 samples `performance.memory.usedJSHeapSize` at rAF/phase boundaries, names
@@ -78,27 +79,37 @@ Canonical native export encodes reusable runtime records directly into v3 column
 without materializing another full document. Validation, calculation and exact
 native round trips remain required.
 
-The latest compiled Bun.WebView pair compares bulk initial read-index construction
-with the direct-export build. Both use identical saved native bytes (SHA-256
-checked), one fresh sequential sample per profile, ephemeral storage and no
-concurrent builds or tests. Fixture construction is outside timing. Both variants
-verify calculated middle/tail values, name-box navigation and exactly one
-preparation per opening.
+The latest compiled Bun.WebView comparison uses ordering-local numeric IDs against
+the bulk-index build. Three fresh processes per variant run in alternating order
+on an idle host, using identical saved native bytes (SHA-256 checked) and ephemeral
+storage. Fixture construction is outside timing. All 18 openings verify calculated
+middle/tail values, name-box navigation and exactly one preparation. The table
+shows medians, with every sample retained.
 
 | Profile / path | Before | After |
 | --- | ---: | ---: |
-| Typical 100k startup restore | 2.959 s | 2.868 s |
-| All-formula 100k startup restore | 4.478 s | 4.076 s |
-| All-formula 1M startup restore | 47.320 s | 42.323 s |
+| Typical 100k startup restore | 2.876 s | 2.885 s |
+| All-formula 100k startup restore | 4.091 s | 4.052 s |
+| All-formula 1M startup restore | 41.874 s | 41.356 s |
 
-For 1M formulas, metadata capture through index finalization falls from 14.093 to
-8.576 s; both builds use that same inclusive boundary. Capturing owned observations
-avoids packed dependency-effect decoding, and direct balanced-tree construction
-avoids incremental AVL edits. Formula calculation falls from 33.635 to 28.402 s;
-ordering/evaluation remains about 13 s. Startup restore performs no canonical
-export. Its main-thread rAF gap remains 41.684 s, so responsiveness is still poor.
-These single browser pairs are not medians or latency budgets. WebKit exposes no
-JS heap API here, so sampled browser heap is unavailable.
+For 1M formulas, ordering falls from 6.657 to 6.097 s (8.4%); evaluation is
+6.297 versus 6.459 s, and their combined boundary falls from 12.944 to 12.570 s.
+The whole-open median improves only 1.2%. Its three samples are
+42.732 / 41.874 / 41.691 s before and 41.356 / 41.713 / 41.317 s after.
+Typical 100k restore is effectively unchanged. An earlier noisy batch measured
+1M medians of 46.283 and 51.452 s; another project's tests were observed consuming
+CPU during that batch, so it does not establish idle-host performance. Those
+samples are retained separately rather than pooled with this comparison.
+Startup restore performs no canonical export. Its median main-thread rAF gap
+remains 40.673 s, so responsiveness is still poor. These measurements are not
+latency budgets. WebKit exposes no JS heap API here, so sampled browser heap is
+unavailable.
+
+The preceding bulk-index pair reduced metadata capture through index finalization
+from 14.093 to 8.576 s and 1M-formula startup restore from 47.320 to 42.323 s,
+using one fresh sample per variant. Capturing owned observations avoids packed
+dependency-effect decoding, and direct balanced-tree construction avoids
+incremental AVL edits. That earlier pair is separate from the medians above.
 
 The preceding direct-export pair reduced 1M-formula native file import from
 78.417 to 55.412 s and materialization plus serialization/gzip from 24.392 to
@@ -138,17 +149,16 @@ checker's gzip method (Vite's rounded output differs):
 
 | Measurement | Result | Ceiling |
 | --- | ---: | ---: |
-| Total JavaScript | 3,703,308 B | 3,700,000 B |
-| Total JavaScript gzip | 964,557 B | 1,050,000 B |
-| Before grid usable JavaScript gzip | 791,383 B | 820,000 B |
-| Largest JavaScript | 1,469,055 B | 1,500,000 B |
-| Largest JavaScript gzip | 389,665 B | 400,000 B |
+| Total JavaScript | 3,703,438 B | 3,700,000 B |
+| Total JavaScript gzip | 964,596 B | 1,050,000 B |
+| Before grid usable JavaScript gzip | 791,422 B | 820,000 B |
+| Largest JavaScript | 1,469,185 B | 1,500,000 B |
+| Largest JavaScript gzip | 389,700 B | 400,000 B |
 | Largest CSS | 58,766 B | 59,500 B |
 
-Total JavaScript exceeds the unchanged ceiling by 3,308 B (previously 1,132 B).
-Bulk initial indexing adds 2,176 B raw / 665 B gzip against the direct-export
-build. All other bundle gates pass. A ceiling change requires an explicit owner
-decision.
+Total JavaScript exceeds the unchanged ceiling by 3,438 B (previously 3,308 B).
+Ordering-local numeric IDs add 130 B raw / 39 B gzip against the bulk-index build.
+All other bundle gates pass. A ceiling change requires an explicit owner decision.
 
 The largest chunk is still the ~1.47 MB runtime chunk, and Vite's >500 kB
 chunk-size warning remains. (September's over-budget readings, e.g. increment 949
@@ -238,6 +248,13 @@ cancellation or ownership guards.
   update/finalization median falls from 375.9 to 186.1 ms; post-load retained heap
   falls from 99.3 to 97.2 MB. Timing includes identical per-call instrumentation;
   post-load forced GC is outside the elapsed interval.
+  Ordering-local numeric IDs subsequently reduce a pure 1M-formula ordering probe
+  from 1.236 to 0.694 s and its peak process RSS from 448.3 to 408.0 MB (medians
+  of three fresh default-heap Node 24.13.1 processes per variant, alternating on
+  an idle host). Wide, tall and deep-chain controls also improve. Whole strict
+  loading of the same 100k-formula document remains effectively unchanged at
+  3.519 versus 3.542 s; post-load retained heap is 97.1 MB in both variants.
+  These staging gains do not reduce the persistent runtime representation.
   Direct native export now encodes canonical record iterables into v3 columns
   without a second complete document. Three fresh Node 24.13.1 processes per
   variant on 100k formulas measured strict-export median 5.319 → 4.558 s and
