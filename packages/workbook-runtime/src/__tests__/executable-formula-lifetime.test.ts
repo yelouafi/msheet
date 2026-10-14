@@ -6,7 +6,7 @@ import {createCommandBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculat
 import {PackedGraphCodec} from "../internal/packed-graph";
 import {FormulaProgramCompiler} from "../internal/formula-program-compiler";
 import * as programStorage from "../internal/stored-formula-program";
-import {ReadIndexEditor} from "../internal/read-index";
+import {InitialReadIndexBuilder} from "../internal/read-index";
 import type {FormulaProgram} from "../model/formula-program";
 
 it.each(["finish", "return", "throw"])("releases scalar source ASTs during suspended cycle preparation and closes its compiler on %s", async method => {
@@ -21,7 +21,7 @@ it.each(["finish", "return", "throw"])("releases scalar source ASTs during suspe
       Array.from({length: 300}, (_, row) => ({row, col: 0, input: `=A${row + 1}+1`})),
     })).status).toBe("committed");
     const state = runtime.read().state, capture = PackedGraphCodec.prototype.capture,
-      materialize = programStorage.createProgramMaterializer, finishIndex = ReadIndexEditor.prototype.planFinish;
+      materialize = programStorage.createProgramMaterializer, finishIndex = InitialReadIndexBuilder.prototype.planFinish;
     const captureSpy = vi.spyOn(PackedGraphCodec.prototype, "capture").mockImplementation(function (this: PackedGraphCodec<unknown>, value) {
       const program = value as FormulaProgram;
       if (program?.kind === "compiled" && program.ast) asts.push(new WeakRef(program.ast));
@@ -30,7 +30,7 @@ it.each(["finish", "return", "throw"])("releases scalar source ASTs during suspe
     vi.spyOn(programStorage, "createProgramMaterializer").mockImplementation(() => {
       const reader = materialize(); return {clear: () => reader.clear(), read: root => {decoded++; return reader.read(root);}};
     });
-    const indexSpy = vi.spyOn(ReadIndexEditor.prototype, "planFinish").mockImplementation(function (this: ReadIndexEditor) {
+    const indexSpy = vi.spyOn(InitialReadIndexBuilder.prototype, "planFinish").mockImplementation(function (this: InitialReadIndexBuilder) {
       indexStarted = true; return finishIndex.call(this);
     });
     const close = vi.spyOn(FormulaProgramCompiler.prototype, "close");

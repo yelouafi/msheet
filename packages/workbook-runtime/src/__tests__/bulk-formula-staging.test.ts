@@ -3,7 +3,7 @@ import {WorkbookRuntime} from "../WorkbookRuntime";
 import {InitialCalculatedProjection} from "../internal/initial-calculated-projection";
 import {StoredProgramCodec} from "../internal/stored-formula-program";
 import {PackedGraphCodec} from "../internal/packed-graph";
-import {ReadIndexEditor} from "../internal/read-index";
+import {InitialReadIndexBuilder} from "../internal/read-index";
 import {planCalculatedState} from "../prepare-calculated-state";
 import {createFormulaEnvironment} from "../formula-environment";
 import {createCommandBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculation-limits";
@@ -58,13 +58,13 @@ it("releases every completed or obsolete spill-restart result projection before 
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes})).status).toBe("committed");
     const captured = runtime.read().state, expected = runtime.snapshot().document();
     expect(expected.results.cells["sheet-1"]).toHaveLength(602);
-    const originalSet = InitialCalculatedProjection.prototype.set, originalIndex = ReadIndexEditor.prototype.planFinish;
+    const originalSet = InitialCalculatedProjection.prototype.set, originalIndex = InitialReadIndexBuilder.prototype.planFinish;
     const set = vi.spyOn(InitialCalculatedProjection.prototype, "set").mockImplementation(function (this: InitialCalculatedProjection, row, col, value) {
       if (!seen.has(this)) {seen.add(this); projections.push(new WeakRef(this));}
       originalSet.call(this, row, col, value);
     });
     let indexStarted = false;
-    const index = vi.spyOn(ReadIndexEditor.prototype, "planFinish").mockImplementation(function (this: ReadIndexEditor) {
+    const index = vi.spyOn(InitialReadIndexBuilder.prototype, "planFinish").mockImplementation(function (this: InitialReadIndexBuilder) {
       indexStarted = true; return originalIndex.call(this);
     });
     // A first-formula command has no previous programs but permits a scoped

@@ -10,7 +10,7 @@ import type { AuthoredName as NamedRange } from "../model/workbook";
 import { createEvaluationRandom } from "../internal/evaluation-random";
 import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type { WorksheetOutlineGroup } from "@msheet/core/types";
-import { ReadIndexEditor, type ReadIndex } from "../internal/read-index";
+import { InitialReadIndexBuilder, ReadIndexEditor, type ReadIndex } from "../internal/read-index";
 import { createDirtyFormulaSelection } from "./dirty-formulas";
 import {planInitialLiteralProjection} from "./literal-projection";
 import { CalculationReads } from "./calculation-reads";
@@ -101,6 +101,7 @@ export function* planCalculation(input: {
   const materializer = createProgramMaterializer(), programCodecs: StoredProgramCodec[] = [];
   const compiler = new FormulaProgramCompiler(input.registry);
   const initialProjections = new Set<InitialCalculatedProjection>();
+  let initialReadIndex: InitialReadIndexBuilder | undefined;
   function discardOtherInitialProjections(keep: Iterable<CalculatedProjection>) {
     if (!initialProjections.size) return;
     const retained = new Set(keep);
@@ -1039,7 +1040,10 @@ export function* planCalculation(input: {
       // Finalize once against the original projection. Equal recalculated values
       // cancel provisional deletions and retain the original persistent branches.
       const cells = yield* planFinishedCalculatedCells(editors, initialProjections);
-      const readIndexEditor = new ReadIndexEditor(input.previousReadIndex);
+      const readIndexEditor = Object.values(input.previousReadIndex).every(root => root === null)
+        && Object.values(input.previousDependencies).every(store => store === null)
+        ? initialReadIndex = new InitialReadIndexBuilder(input.previousReadIndex)
+        : new ReadIndexEditor(input.previousReadIndex);
       const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, input.evaluation && !input.replayEvaluations
         ? new FormulaEvaluationEditor(input.previousEvaluations?.[id] ?? null, input.evaluation)
         : new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null, new UniformCellCodec<FormulaEvaluationInput>())]));
@@ -1051,7 +1055,7 @@ export function* planCalculation(input: {
         return false;
       };
       yield* planPrepareCalculationMetadata(passDirty, observed, cells, input.previousDependencies, dependencyEditors, evaluationEditors, spillEditors,
-        hasProgram, evaluationAt, checkpoint);
+        hasProgram, evaluationAt, checkpoint, readIndexEditor instanceof InitialReadIndexBuilder ? {index: readIndexEditor, volatile: volatileEditors} : undefined);
       const dependencies = yield* planFinishedDependencies(dependencyEditors, readIndexEditor, volatileEditors, checkpoint);
       const readIndex = yield* readIndexEditor.planFinish();
       const volatileFormulas: Record<string, CellStore<true>> = {};
@@ -1086,6 +1090,7 @@ export function* planCalculation(input: {
     aliases = projectedAliases;
   }
   } finally {
+    initialReadIndex?.discard();
     for (const projection of initialProjections) projection.discard();
     initialProjections.clear(); materializer.clear(); compiler.close();
     for (const codec of programCodecs) codec.close();
@@ -1143,13 +1148,15 @@ function* planFinishedCalculatedCells(editors: Map<string, CalculatedProjection>
   return cells;
 }
 
-function* planFinishedDependencies(editors: Map<string, DependencyProjectionEditor>, readIndex: ReadIndexEditor,
+function* planFinishedDependencies(editors: Map<string, DependencyProjectionEditor>, readIndex: Pick<ReadIndexEditor, "update">,
   volatile: Map<string, CellEditor<true>>, checkpoint: () => boolean):
   Generator<void, Record<string, CellStore<CalculationDependencies>>, unknown> {
   const dependencies: Record<string, CellStore<CalculationDependencies>> = {};
   for (const [sheetId, editor] of editors) {
     const finished = yield* editor.planFinishProjection();
-    for (const change of finished.changes) {
+    // Initial traces already fed both projections while still owned logical
+    // observations. Replaying them would decode the packed trace a second time.
+    if (!(readIndex instanceof InitialReadIndexBuilder)) for (const change of finished.changes) {
       if (checkpoint()) yield;
       readIndex.update({sheetId, row: change.row, col: change.col},
         change.before.present ? change.before.value : undefined, change.after.present ? change.after.value : undefined);
@@ -1169,7 +1176,8 @@ function* planPrepareCalculationMetadata(dirty: ReadonlySet<string>, observed: M
   evaluationEditors: Map<string, Pick<CellEditor<FormulaEvaluationInput>, "set" | "delete">>,
   spillEditors: Map<string, CellEditor<{readonly height: number; readonly width: number}>>,
   programExists: (location: Location) => boolean, evaluationFor: (location: Location) => Immutable<FormulaEvaluationInput> | undefined,
-  checkpoint: () => boolean): Generator<void, void, unknown> {
+  checkpoint: () => boolean,
+  initial?: {index: InitialReadIndexBuilder; volatile: Map<string, CellEditor<true>>}): Generator<void, void, unknown> {
   for (const key of dirty) {
     if (checkpoint()) yield;
     const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
@@ -1187,7 +1195,15 @@ function* planPrepareCalculationMetadata(dirty: ReadonlySet<string>, observed: M
       if (observation) {
         const previous = readStoredCell(previousDependencies[sheetId] ?? null, row, col);
         const reads = observation.finish(previous.present ? previous.value : undefined);
-        if (!previous.present || reads !== previous.value) editor.set(row, col, reads);
+        if (!previous.present || reads !== previous.value) {
+          editor.set(row, col, reads);
+          if (initial) {
+            initial.index.update({sheetId, row, col}, undefined, reads);
+            const volatile = initial.volatile.get(sheetId)!;
+            if (reads.functions.some(fn => fn.volatile)) volatile.set(row, col, true);
+            else volatile.delete(row, col);
+          }
+        }
       }
     }
     observed.delete(key);

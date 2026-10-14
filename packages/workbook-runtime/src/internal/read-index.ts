@@ -99,6 +99,107 @@ function traceEntries(owner: ReadIndexEntry["owner"], reads: Immutable<Calculati
   return result;
 }
 
+/** One stable initial projection supplies each owner once. Actual traces are
+ * sorted and sealed directly, without incremental AVL edits or draft nodes. */
+export class InitialReadIndexBuilder {
+  readonly #groups = new Map<string, Immutable<ReadIndexEntry>[]>();
+  #closed = false;
+  #plan?: Generator<void, ReadIndex>;
+  constructor(readonly base: ReadIndex) {}
+
+  update(owner: ReadIndexEntry["owner"], before: Immutable<CalculationDependencies> | undefined,
+    after: Immutable<CalculationDependencies> | undefined): void {
+    if (this.#closed) throw Error("Initial read index is closed.");
+    if (before !== undefined) throw Error("Initial read index requires absent previous traces.");
+    if (!after) return;
+    let capturedOwner: Immutable<ReadIndexEntry["owner"]> | undefined;
+    for (const kind of ["values", "inputs", "occupancy"] as const) for (const range of after[kind]) {
+      let entries = this.#groups.get(range.sheet);
+      if (!entries) {entries = []; this.#groups.set(range.sheet, entries);}
+      entries.push(ownData({...range, owner: capturedOwner ??= ownData(owner), kind}));
+    }
+  }
+
+  planFinish(): Generator<void, ReadIndex> {
+    if (this.#closed) throw Error("Initial read index is closed.");
+    this.#closed = true;
+    return this.#plan = planInitialReadIndex(this.base, this.#groups, () => {this.#plan = undefined;});
+  }
+
+  discard(): void {
+    this.#closed = true;
+    const plan = this.#plan;
+    this.#plan = undefined;
+    plan?.return(this.base);
+    this.#groups.clear();
+  }
+}
+
+function planInitialReadIndex(base: ReadIndex, groups: Map<string, Immutable<ReadIndexEntry>[]>, close: () => void): Generator<void, ReadIndex> {
+  type Frame = {start: number; end: number; stage: number; left: ReadIndexTree; right: ReadIndexTree};
+  let source: Immutable<ReadIndexEntry>[] = [], target: Immutable<ReadIndexEntry>[] = [];
+  const frames: Frame[] = [];
+  const cleanup = () => {source.length = 0; target.length = 0; frames.length = 0; groups.clear(); close();};
+  const plan = (function* () {
+    try {
+      if (!groups.size) return base;
+      const next: Record<string, ReadIndexTree> = Object.assign(Object.create(null), base);
+      let work = 0;
+      for (const [sheet, entries] of groups) {
+        source = entries; target = new Array(entries.length);
+        // Stable bottom-up merge sort. Every copied entry is a checkpoint unit,
+        // including tails, so a large merge never hides an unbounded loop.
+        for (let width = 1; width < source.length; width *= 2) {
+          for (let start = 0; start < source.length; start += width * 2) {
+            const middle = Math.min(start + width, source.length), end = Math.min(start + width * 2, source.length);
+            let left = start, right = middle;
+            for (let index = start; index < end; index++) {
+              target[index] = right === end || left < middle && compare(source[left], source[right]) <= 0 ? source[left++] : source[right++];
+              if (++work % 128 === 0) yield;
+            }
+          }
+          [source, target] = [target, source];
+        }
+        // traceEntries keeps the last duplicate within each kind and owner.
+        // The shared comparator includes every part of that identity.
+        let count = 0;
+        for (let index = 0; index < source.length; index++) {
+          const entry = source[index];
+          if (count && compare(source[count - 1], entry) === 0) source[count - 1] = entry;
+          else source[count++] = entry;
+          if (++work % 128 === 0) yield;
+        }
+        source.length = count; target.length = 0;
+        frames.push({start: 0, end: count, stage: 0, left: null, right: null});
+        while (frames.length) {
+          const frame = frames[frames.length - 1], middle = Math.floor((frame.start + frame.end) / 2);
+          if (frame.stage++ === 0) {
+            if (frame.start < middle) frames.push({start: frame.start, end: middle, stage: 0, left: null, right: null});
+          } else if (frame.stage === 2) {
+            if (middle + 1 < frame.end) frames.push({start: middle + 1, end: frame.end, stage: 0, left: null, right: null});
+          } else {
+            const tree = node(source[middle], frame.left, frame.right);
+            source[middle] = undefined as never;
+            frames.pop();
+            const parent = frames[frames.length - 1];
+            if (!parent) next[sheet] = tree;
+            else if (parent.stage === 1) parent.left = tree;
+            else parent.right = tree;
+          }
+          if (++work % 128 === 0) yield;
+        }
+        source.length = 0; groups.delete(sheet);
+      }
+      return ownData(next);
+    } finally {cleanup();}
+  })();
+  // Unstarted generators do not enter finally on return/throw.
+  const stop = plan.return.bind(plan), fail = plan.throw.bind(plan);
+  plan.return = value => {try {return stop(value);} finally {cleanup();}};
+  plan.throw = error => {try {return fail(error);} finally {cleanup();}};
+  return plan;
+}
+
 /** Apply one formula's actual trace delta while preserving untouched subtrees. */
 export function updateReadIndex(index: ReadIndex, owner: ReadIndexEntry["owner"], before: Immutable<CalculationDependencies> | undefined,
   after: Immutable<CalculationDependencies> | undefined): ReadIndex {

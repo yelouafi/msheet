@@ -47,9 +47,10 @@ These tools have no budgets and do not run in ordinary tests or `verify:change`:
   XLSX retains its adapter import transaction and native persistence path, with
   additional imports possible for hidden-row recovery.
 - M2 spans are inclusive wall time, overlap when nested, and include scheduler
-  waits for cooperative work. Formula ordering/evaluation and dependency-index
-  finalization use existing calculation boundaries. M3 uses Long Tasks when
-  available, otherwise rAF gaps (a scheduling-gap proxy, not task CPU duration).
+  waits for cooperative work. Formula ordering/evaluation uses its existing
+  calculation boundary; dependency-index timing includes metadata capture through
+  index finalization, so moving work into capture cannot hide it. M3 uses Long
+  Tasks when available, otherwise rAF gaps (a scheduling-gap proxy, not task CPU duration).
   M4 samples `performance.memory.usedJSHeapSize` at rAF/phase boundaries, names
   that API in results, and reports `null` when WebKit exposes no JS heap API.
   Synchronous peaks between samples and worker heaps are not captured.
@@ -77,28 +78,33 @@ Canonical native export encodes reusable runtime records directly into v3 column
 without materializing another full document. Validation, calculation and exact
 native round trips remain required.
 
-The latest compiled Bun.WebView pair compares direct export with the prior
-compact-storage / executable-template build. One fresh sequential sample per
-path/profile, fixture construction outside timing, ephemeral storage, no
-concurrent builds or tests. Both variants verify calculated middle/tail values,
-name-box navigation and exactly one preparation per opening.
+The latest compiled Bun.WebView pair compares bulk initial read-index construction
+with the direct-export build. Both use identical saved native bytes (SHA-256
+checked), one fresh sequential sample per profile, ephemeral storage and no
+concurrent builds or tests. Fixture construction is outside timing. Both variants
+verify calculated middle/tail values, name-box navigation and exactly one
+preparation per opening.
 
 | Profile / path | Before | After |
 | --- | ---: | ---: |
-| Typical 100k native file | 4.542 s | 3.674 s |
-| Typical 100k startup restore | 3.044 s | 3.081 s |
-| All-formula 100k native file | 6.031 s | 5.304 s |
-| All-formula 100k startup restore | 4.585 s | 4.678 s |
-| All-formula 1M native file | 78.417 s | 55.412 s |
-| All-formula 1M startup restore | 49.908 s | 48.149 s |
+| Typical 100k startup restore | 2.959 s | 2.868 s |
+| All-formula 100k startup restore | 4.478 s | 4.076 s |
+| All-formula 1M startup restore | 47.320 s | 42.323 s |
 
-For 1M formulas, document materialization plus serialization/gzip falls from
-24.392 to 5.776 s. The latter includes record iteration; there is no full-document
-export phase. Calculation remains substantial (35.614 → 34.619 s), and startup
-restore performs no canonical export. The after-change native-open main-thread
-gap remains 53.493 s. These single browser pairs are not medians or latency
-budgets. WebKit exposes no JS heap API here, so sampled browser heap is unavailable.
-The separate default-heap strict capacity test now also passes; see below.
+For 1M formulas, metadata capture through index finalization falls from 14.093 to
+8.576 s; both builds use that same inclusive boundary. Capturing owned observations
+avoids packed dependency-effect decoding, and direct balanced-tree construction
+avoids incremental AVL edits. Formula calculation falls from 33.635 to 28.402 s;
+ordering/evaluation remains about 13 s. Startup restore performs no canonical
+export. Its main-thread rAF gap remains 41.684 s, so responsiveness is still poor.
+These single browser pairs are not medians or latency budgets. WebKit exposes no
+JS heap API here, so sampled browser heap is unavailable.
+
+The preceding direct-export pair reduced 1M-formula native file import from
+78.417 to 55.412 s and materialization plus serialization/gzip from 24.392 to
+5.776 s. Those file-import measurements predate the bulk index change; the latest
+pair measures startup restore only. The separate default-heap strict capacity
+test also passes; see below.
 
 ### Latest acceptance results (2026-10-07, final production build)
 
@@ -132,16 +138,17 @@ checker's gzip method (Vite's rounded output differs):
 
 | Measurement | Result | Ceiling |
 | --- | ---: | ---: |
-| Total JavaScript | 3,701,132 B | 3,700,000 B |
-| Total JavaScript gzip | 963,892 B | 1,050,000 B |
-| Before grid usable JavaScript gzip | 790,719 B | 820,000 B |
-| Largest JavaScript | 1,466,879 B | 1,500,000 B |
-| Largest JavaScript gzip | 389,003 B | 400,000 B |
+| Total JavaScript | 3,703,308 B | 3,700,000 B |
+| Total JavaScript gzip | 964,557 B | 1,050,000 B |
+| Before grid usable JavaScript gzip | 791,383 B | 820,000 B |
+| Largest JavaScript | 1,469,055 B | 1,500,000 B |
+| Largest JavaScript gzip | 389,665 B | 400,000 B |
 | Largest CSS | 58,766 B | 59,500 B |
 
-Total JavaScript exceeds the unchanged ceiling by 1,132 B. Direct native export
-adds 2,324 B raw / 939 B gzip against its prior build. All other bundle gates
-pass. A ceiling change requires an explicit owner decision.
+Total JavaScript exceeds the unchanged ceiling by 3,308 B (previously 1,132 B).
+Bulk initial indexing adds 2,176 B raw / 665 B gzip against the direct-export
+build. All other bundle gates pass. A ceiling change requires an explicit owner
+decision.
 
 The largest chunk is still the ~1.47 MB runtime chunk, and Vite's >500 kB
 chunk-size warning remains. (September's over-budget readings, e.g. increment 949
@@ -225,6 +232,12 @@ cancellation or ownership guards.
   heap 103.1 → 99.2 MB. The prior block-draft change reduced that index-boundary
   reading from 181.7 to 133.3 MB. These measure headless retained heap, not
   browser memory or synchronous peaks.
+  Bulk initial read-index construction and direct observation capture subsequently
+  reduced strict-load median from 4.385 to 3.661 s in three fresh default-heap
+  Node 24.13.1 processes per variant with the same 100k-formula document. Index
+  update/finalization median falls from 375.9 to 186.1 ms; post-load retained heap
+  falls from 99.3 to 97.2 MB. Timing includes identical per-call instrumentation;
+  post-load forced GC is outside the elapsed interval.
   Direct native export now encodes canonical record iterables into v3 columns
   without a second complete document. Three fresh Node 24.13.1 processes per
   variant on 100k formulas measured strict-export median 5.319 → 4.558 s and

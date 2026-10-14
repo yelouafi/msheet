@@ -27,7 +27,7 @@ describe("bench-only opening instrumentation", () => {
     const calculation = resolve(root, "packages/workbook-runtime/src/features/calculation.ts");
     const source = instrumentOpenSource(readFileSync(calculation, "utf8"), calculation)!;
     expect(source).toContain('begin("dependencyIndex")');
-    expect(source).toContain('begin("dependencyIndex");\n      const dependencies = yield* planFinishedDependencies(');
+    expect(source).toContain('begin("dependencyIndex");\n      yield* planPrepareCalculationMetadata(');
     expect(source).toContain('begin("formulaOrderAndEvaluation")');
     expect(instrumentOpenSource("export const x = 1;", "/packages/core/src/index.ts")).toBeUndefined();
     expect(() => instrumentOpenSource("export const x = 1;", "/packages/workbook-runtime/src/prepare-workbook-document.ts")).toThrow("Missing open benchmark function: planWorkbookDocument");

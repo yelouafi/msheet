@@ -4,7 +4,7 @@ import {planDocumentFormulaCalculation} from "../prepare-document-formula-calcul
 import {createFormulaEnvironment} from "../formula-environment";
 import {createCommandBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculation-limits";
 import {CellEditor} from "../internal/cell-store";
-import {ReadIndexEditor} from "../internal/read-index";
+import {InitialReadIndexBuilder} from "../internal/read-index";
 import {exportWorkbookDocument} from "../export-workbook-document";
 import {CalculationReads} from "../features/calculation-reads";
 import {CellStoreBuilder} from "../internal/cell-store-builder";
@@ -28,7 +28,7 @@ it("releases consumed calculation and dependency editors while the read index is
     })).status).toBe("committed");
     const captured = runtime.read().state, expected = runtime.snapshot().document();
     const finishCells = InitialCalculatedProjection.prototype.planFinishCells, finishProjection = CellEditor.prototype.planFinishProjection,
-      finishIndex = ReadIndexEditor.prototype.planFinish, finishReads = CalculationReads.prototype.finish,
+      finishIndex = InitialReadIndexBuilder.prototype.planFinish, finishReads = CalculationReads.prototype.finish,
       finishBuilder = CellStoreBuilder.prototype.planFinish, finishPrograms = InitialProgramBuilder.prototype.planFinish;
     const builderSpy = vi.spyOn(CellStoreBuilder.prototype, "planFinish").mockImplementation(function (this: CellStoreBuilder<unknown>) {
       if (this.codec instanceof PackedCellCodec && this.has(0, 1)) dependencies.push(new WeakRef(this));
@@ -47,7 +47,7 @@ it("releases consumed calculation and dependency editors while the read index is
     const projectionSpy = vi.spyOn(CellEditor.prototype, "planFinishProjection").mockImplementation(function (this: CellEditor<unknown>) {
       dependencies.push(new WeakRef(this)); return finishProjection.call(this);
     });
-    const indexSpy = vi.spyOn(ReadIndexEditor.prototype, "planFinish").mockImplementation(function (this: ReadIndexEditor) {
+    const indexSpy = vi.spyOn(InitialReadIndexBuilder.prototype, "planFinish").mockImplementation(function (this: InitialReadIndexBuilder) {
       indexStarted = true; return finishIndex.call(this);
     });
     plan = planDocumentFormulaCalculation(captured, createFormulaEnvironment([]), DEFAULT_CALCULATION_LIMITS,

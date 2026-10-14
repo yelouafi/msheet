@@ -188,6 +188,17 @@ its private replay does not populate observed graph identity caches. Updates to
 nonempty projections use ordinary editors. Public editors still preserve their
 closed-read identity contract.
 
+When both the previous dependency stores and reverse read index are empty, the
+initial index collects actual reads, sorts them cooperatively and seals a balanced
+tree directly. It captures each owned observation as dependency metadata is
+stored, including actual volatile calls, without decoding packed trace effects
+again. Read identity includes source bounds, owner coordinates and kind;
+value, input and occupancy reads remain distinct. An empty index alone does not
+establish an initial projection: existing formulas can have only name or function
+dependencies. Those updates retain ordinary trace-delta editing. Collection and
+finalization release staging on completion, cancellation and failure, while the
+finished index supports the same incremental edits and retained versions.
+
 When the previous version has no formula programs, its literal result projection
 is an immutable seed for private calculated block drafts. Each calculation pass
 gets independent drafts with read/overwrite/delete support and a shared 128-entry
