@@ -3,7 +3,7 @@ import {encodeNativeDocumentV3, decodeNativeDocumentV3} from "../native-document
 import { expect, it, vi } from "vitest";
 import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
 import { exportRuntimeMsheet } from "../export-runtime-msheet";
-import { createWorkbookRuntime, loadWorkbookRuntime } from "@msheet/workbook-runtime";
+import { createWorkbookRuntime, loadWorkbookRuntime, loadPreparedWorkbookRuntime } from "@msheet/workbook-runtime";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import {setDefaultFormulaFunctionPacks} from "@msheet/formula-language";
 
@@ -57,6 +57,20 @@ it("round-trips native v3 retained results, authored overrides and Unicode throu
   if (loaded.status !== "loaded") throw new Error(loaded.message);
   expect((await loaded.runtime.execute({kind: "sheet.create", name: "After reload"})).status).toBe("committed");
   expect(runtime.snapshot()).toBe(before);
+});
+
+it("adopts prepared native loads with exact volatile, manual Pivot and authored state", async () => {
+  const runtime = await fixture(), document = runtime.snapshot().document(), adapter = new RuntimeMsheetFormatAdapter(options);
+  const exported = await adapter.export(document), prepared = await adapter.prepareImport(exported.bytes);
+  const canonical = await adapter.exportPrepared(prepared.prepared);
+  const loaded = loadPreparedWorkbookRuntime(prepared.prepared, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {
+    expect(prepared.report.changedPivots).toBe(0);
+    expect(loaded.runtime.snapshot().document()).toEqual(document);
+    expect((await adapter.import(canonical.bytes)).document).toEqual(document);
+    expect((await loaded.runtime.execute({kind: "sheet.create", name: "After prepared open"})).status).toBe("committed");
+  } finally {loaded.runtime.dispose(); runtime.dispose();}
 });
 
 it("rejects malformed encoding/envelopes and unsupported native versions", async () => {

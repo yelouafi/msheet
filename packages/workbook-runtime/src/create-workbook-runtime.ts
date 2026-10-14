@@ -8,6 +8,8 @@ import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
 import type {WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
 import type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell-shift-availability";
 import type {WorkbookLoadReport} from "./load-report";
+import type {PreparedWorkbookLoad, WorkbookLoadMechanics, WorkbookLoadPreparationOutcome} from "./WorkbookRuntime";
+export type {PreparedWorkbookLoad, WorkbookLoadMechanics, WorkbookLoadPreparationOutcome} from "./WorkbookRuntime";
 
 /** Public authority over one workbook. All reads are retained snapshots and all
  * mutations are queued semantic operations or exact restoration of history. */
@@ -57,6 +59,28 @@ export function loadWorkbookRuntime(document: unknown, options: WorkbookLoadOpti
   if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
   const loaded = RuntimeImplementation.fromDocument(document, options, onListenerError);
   return loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime), report: loaded.report});
+}
+
+/** Validate and calculate once, retaining the sealed state for a later new
+ * runtime. The host environment and limits are captured by this preparation. */
+export function prepareWorkbookLoad(document: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
+  const prepared = RuntimeImplementation.prepareLoad(document, options);
+  return Object.freeze(prepared);
+}
+
+/** Materialize canonical data for serialization before transferring the load.
+ * The returned document is not retained by the preparation. */
+export function preparedWorkbookLoadDocument(prepared: PreparedWorkbookLoad) {
+  return RuntimeImplementation.preparedLoadDocument(prepared);
+}
+
+/** Consume a complete preparation into a new runtime with empty local history.
+ * This accepts host mechanics only, never different semantic options or state. */
+export function loadPreparedWorkbookRuntime(prepared: PreparedWorkbookLoad, mechanics: WorkbookLoadMechanics,
+  onListenerError: (error: unknown) => void): WorkbookLoadOutcome {
+  if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
+  const loaded = RuntimeImplementation.fromPreparedLoad(prepared, mechanics, onListenerError);
+  return Object.freeze({status: "loaded", runtime: facade(loaded.runtime), report: loaded.report});
 }
 
 /** Cooperative form of loadWorkbookRuntime: the host `preparationScheduler`

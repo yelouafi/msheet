@@ -6,11 +6,16 @@ export class WorkbookFileOpenError extends Error {
   constructor(readonly code: "workbook-changed" | "file-too-large", message: string) {super(message); this.name = "WorkbookFileOpenError";}
 }
 
-export async function readWorkbookFile(file: Pick<File, "size" | "arrayBuffer"> & Partial<Pick<File, "name" | "type">>, options: RuntimeMsheetAdapterOptions) {
+export async function readWorkbookFileBytes(file: Pick<File, "size" | "arrayBuffer">, options: RuntimeMsheetAdapterOptions) {
   const limit = options.maxFileBytes ?? 64 * 1024 * 1024;
   if (file.size > limit) throw new WorkbookFileOpenError("file-too-large", "Workbook file exceeds the byte limit.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.byteLength > limit) throw new WorkbookFileOpenError("file-too-large", "Workbook file exceeds the byte limit.");
+  return bytes;
+}
+
+export async function readWorkbookFile(file: Pick<File, "size" | "arrayBuffer"> & Partial<Pick<File, "name" | "type">>, options: RuntimeMsheetAdapterOptions) {
+  const bytes = await readWorkbookFileBytes(file, options);
   const adapter = await createWorkbookFileFormats(options)(workbookFileFormat(file));
   return adapter.import(bytes);
 }

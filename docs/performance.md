@@ -41,10 +41,11 @@ These tools have no budgets and do not run in ordinary tests or `verify:change`:
 - `bench:open:build` only builds the instrumented app. Its Vite plugin wraps
   existing preparation/phase boundaries; release and dev modes install no hook.
   M1 counts the shared sync/cooperative document generator separately from XLSX
-  import transactions. Native import currently has four document preparations;
-  ordinary XLSX has three plus one import transaction (which itself calculates
-  and strictly reconstructs), with additional imports possible for hidden-row
-  recovery. Startup reopen has two document preparations.
+  import transactions. Native file import and startup reopen each have one document preparation.
+  Native import carries the prepared state through canonical serialization into
+  the new session; startup adopts without encoding or rewriting stored bytes.
+  XLSX retains its adapter import transaction and native persistence path, with
+  additional imports possible for hidden-row recovery.
 - M2 spans are inclusive wall time, overlap when nested, and include scheduler
   waits for cooperative work. Formula ordering/evaluation and dependency-index
   finalization use existing calculation boundaries. M3 uses Long Tasks when
@@ -68,6 +69,33 @@ These tools have no budgets and do not run in ordinary tests or `verify:change`:
   Retained sizes use strong-edge dominators, excluding weak edges; conditional
   ephemeron liveness is not reconstructed. Same-shape nested retainers are
   deduplicated; different shape rows can overlap and must not be summed.
+
+### Native opening (2026-10-14)
+
+A compiled Bun.WebView control on the same compact-storage working tree, before
+and after carrying one prepared load through native opening. One sequential
+sample per path/profile, fixtures constructed outside timing, ephemeral storage,
+and no concurrent builds or tests. Both profiles contain 100,000 stored cells;
+the all-formula control uses 10,000 rows of the existing ten-column fixture.
+Every result verifies calculated middle/tail values and name-box navigation.
+
+| Profile / path | Before | After | Semantic preparations |
+| --- | ---: | ---: | --- |
+| Typical native file | 18.236 s | 5.876 s | 4 → 1 |
+| Typical startup restore | 8.223 s | 4.373 s | 2 → 1 |
+| All-formula native file | 34.029 s | 10.656 s | 4 → 1 |
+| All-formula startup restore | 15.953 s | 8.374 s | 2 → 1 |
+
+A separate after-change control opens 1,000,000 formulas in 111.598 s from a
+native file and 88.015 s from startup storage, with one semantic preparation on
+each path and verified calculated middle/tail values and navigation. There is
+no paired pre-change browser result for this size. Longest main-thread gaps
+are 110.205 s and 87.071 s respectively: the single reconstruction still blocks
+interaction for a substantial time.
+
+These controls establish pipeline gains, not a new latency budget or a pass of
+the separate strict capacity test retaining full document snapshots. WebKit
+exposes no JS heap API here, so sampled heap is unavailable.
 
 ### Latest acceptance results (2026-10-07, final production build)
 

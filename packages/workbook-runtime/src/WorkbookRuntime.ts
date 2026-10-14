@@ -24,6 +24,9 @@ import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import { prepareWorkbookImport } from "./prepare-workbook-import";
 import { prepareWorkbookDocument, startWorkbookDocumentPreparation } from "./prepare-workbook-document";
 import {ownData, type Immutable} from "./internal/owned-data";
+import {exportWorkbookDocument} from "./export-workbook-document";
+import {createUnmeteredBudget} from "./model/calculation-limits";
+import type {WorkbookLoadReport} from "./load-report";
 import type {WorkbookResultAgreement} from "./load-report";
 import type { WorkbookCommandFeedback } from "./command-feedback";
 import {prepareFormulaEnvironment} from "./prepare-formula-environment";
@@ -57,6 +60,24 @@ interface PreparedRuntime {
   readonly state: Immutable<WorkbookState>;
   readonly limits: CalculationLimits;
   readonly registry: ReturnType<typeof createFormulaEnvironment>;
+}
+declare const preparedLoadBrand: unique symbol;
+/** A complete load, captured under one host environment. Only a new runtime
+ * may consume it; it grants no authority over an existing workbook. */
+export interface PreparedWorkbookLoad {readonly [preparedLoadBrand]: true}
+const preparedLoads = new WeakMap<PreparedWorkbookLoad, PreparedRuntime & {readonly report: WorkbookLoadReport}>();
+export type WorkbookLoadPreparationOutcome = {
+  readonly status: "prepared";
+  readonly prepared: PreparedWorkbookLoad;
+  readonly settings: Immutable<WorkbookState["document"]["settings"]>;
+  readonly report: WorkbookLoadReport;
+} | CommandRejection;
+export type WorkbookLoadMechanics = Pick<WorkbookLoadOptions, "pivotComputationExecutor" | "preparationScheduler">;
+
+function requirePreparedLoad(prepared: PreparedWorkbookLoad) {
+  const load = prepared && preparedLoads.get(prepared);
+  if (!load) throw new TypeError("Expected an unused prepared workbook load.");
+  return load;
 }
 export interface WorkbookCommandSubmission {
   readonly identity: CommandIdentity;
@@ -159,12 +180,32 @@ export class WorkbookRuntime {
   }
 
   static fromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+    const prepared = WorkbookRuntime.prepareLoad(input, options);
+    return prepared.status === "rejected" ? prepared : WorkbookRuntime.fromPreparedLoad(prepared.prepared, options, onListenerError);
+  }
+
+  static prepareLoad(input: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
     const prepared = prepareWorkbookDocument(input, registry, limits, readResultAgreement(options));
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
-    return {status: "loaded" as const, report: prepared.report, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+    const handle = Object.freeze({}) as PreparedWorkbookLoad;
+    preparedLoads.set(handle, {state: prepared.state, registry, limits, report: prepared.report});
+    return Object.freeze({status: "prepared", prepared: handle, settings: prepared.state.document.settings, report: prepared.report});
+  }
+
+  static preparedLoadDocument(prepared: PreparedWorkbookLoad) {
+    return exportWorkbookDocument(requirePreparedLoad(prepared).state, createUnmeteredBudget());
+  }
+
+  static fromPreparedLoad(prepared: PreparedWorkbookLoad, mechanics: WorkbookLoadMechanics, onListenerError: (error: unknown) => void) {
+    const load = requirePreparedLoad(prepared);
+    // Transfer before constructor work: a failed construction cannot leave a
+    // capability available for a second owner. Only mechanics may be supplied.
+    preparedLoads.delete(prepared);
+    return {status: "loaded" as const, report: load.report, runtime: new WorkbookRuntime({pivotComputationExecutor: mechanics.pivotComputationExecutor,
+      preparationScheduler: mechanics.preparationScheduler}, onListenerError, load)};
   }
 
   /** Cooperative load: the host scheduler runs between bounded steps. Cancelling

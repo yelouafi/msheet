@@ -3,8 +3,8 @@ import * as api from "@msheet/workbook-runtime";
 import * as validation from "@msheet/workbook-runtime/validation";
 import type { WorkbookCommand, WorkbookHistoryChange, WorkbookRuntime } from "@msheet/workbook-runtime";
 
-it("exports only semantic factories, document validation and provenance, range document adapters and the identifiable read-budget error at runtime", () => {
-  expect(Object.keys(api).sort()).toEqual(["CALCULATION_SEMANTICS_VERSION", "CalculationLimitError", "captureWorkbookDocument", "captureWorkbookFormulaFunctionPacks", "captureWorkbookNumericBackend", "createWorkbookRangeDocumentImportTask", "createWorkbookRuntime", "exportWorkbookRangeDocument", "importWorkbookRangeDocument", "importWorkbookRangeDocuments", "importWorkbookRuntime", "isCommittedWorkbookDocument", "loadWorkbookRuntime", "startLoadWorkbookRuntime", "validateWorkbookDocument"]);
+it("exports semantic factories, prepared loads, document validation and provenance, range adapters and the read-budget error", () => {
+  expect(Object.keys(api).sort()).toEqual(["CALCULATION_SEMANTICS_VERSION", "CalculationLimitError", "captureWorkbookDocument", "captureWorkbookFormulaFunctionPacks", "captureWorkbookNumericBackend", "createWorkbookRangeDocumentImportTask", "createWorkbookRuntime", "exportWorkbookRangeDocument", "importWorkbookRangeDocument", "importWorkbookRangeDocuments", "importWorkbookRuntime", "isCommittedWorkbookDocument", "loadPreparedWorkbookRuntime", "loadWorkbookRuntime", "prepareWorkbookLoad", "preparedWorkbookLoadDocument", "startLoadWorkbookRuntime", "validateWorkbookDocument"]);
   expect(Object.keys(validation)).toEqual(["validateWorkbookDocument"]);
   expect(validation.validateWorkbookDocument).toBe(api.validateWorkbookDocument);
   const runtime: WorkbookRuntime = api.createWorkbookRuntime({}, () => {});

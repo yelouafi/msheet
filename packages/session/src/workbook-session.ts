@@ -143,7 +143,7 @@ import {
   sameWorkbookSessionSelection,
   type WorkbookSessionSelection,
 } from "./workbook-session-selection";
-import { createWorkbookRuntime, loadWorkbookRuntime, type WorkbookRuntime, type WorkbookRuntimeOptions,
+import { createWorkbookRuntime, loadWorkbookRuntime, loadPreparedWorkbookRuntime, type PreparedWorkbookLoad, type WorkbookLoadMechanics, type WorkbookRuntime, type WorkbookRuntimeOptions,
   type WorkbookLoadOptions, type WorkbookFillOptions, type WorkbookCommand, type WorkbookCommandOutcome, type WorkbookHistoryChange,
   type WorkbookReplacementOptions, type WorkbookFindMatch, type WorkbookSpecialCellKind, type WorkbookSpecialCellOptions, type WorkbookSnapshot, type CommandRejection, type CellFormattingPatch } from "@msheet/workbook-runtime";
 import { WorkbookCommandOwner } from "./workbook-command-owner";
@@ -330,6 +330,16 @@ export function loadWorkbookSession(document: unknown, options: WorkbookLoadOpti
   onListenerError: (error: unknown) => void): WorkbookSessionLoadOutcome {
   const loaded = loadWorkbookRuntime(document, options, onListenerError);
   return loaded.status === "rejected" ? loaded : Object.freeze({status: "loaded", session: sessionRoot(loaded.runtime, onListenerError)});
+}
+
+/** Transfer a complete load into a fresh session and local history. Semantic
+ * options remain those captured by the runtime's one-use preparation. */
+export function loadPreparedWorkbookSession(prepared: PreparedWorkbookLoad, mechanics: WorkbookLoadMechanics,
+  onListenerError: (error: unknown) => void): WorkbookSessionLoadOutcome {
+  const loaded = loadPreparedWorkbookRuntime(prepared, mechanics, onListenerError);
+  if (loaded.status === "rejected") return loaded;
+  try {return Object.freeze({status: "loaded", session: sessionRoot(loaded.runtime, onListenerError)});}
+  catch (error) {loaded.runtime.dispose(); throw error;}
 }
 
 function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown) => void): WorkbookSession {

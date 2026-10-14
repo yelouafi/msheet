@@ -1,9 +1,10 @@
 import {captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
 import { validateWorkbookDocument, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
+import {prepareWorkbookLoad, preparedWorkbookLoadDocument, type PreparedWorkbookLoad} from "@msheet/workbook-runtime";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type { WorkbookFormatAdapter, WorkbookFormatDiagnostic } from "@msheet/workbook-io";
 import { NativeWorkbookFormatError, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_MIME_TYPE, NATIVE_WORKBOOK_MAX_FILE_BYTES, NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES, checkNativeByteLimit } from "./native-envelope";
-import {exportRuntimeMsheet, RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
+import {encodeRuntimeMsheetFile, exportRuntimeMsheet, RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
 import {gunzipNativeBytes} from "./native-compression";
 import {decodeNativeDocumentV3} from "./native-document-v3";
 export {RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
@@ -51,7 +52,7 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
     return validated.document;
   }
 
-  async import(bytes: Uint8Array) {
+  async #decode(bytes: Uint8Array) {
     if (!(bytes instanceof Uint8Array)) throw new NativeWorkbookFormatError("invalid-envelope", "Expected a native workbook byte buffer.");
     if (bytes.byteLength > this.#maxFileBytes) throw new NativeWorkbookFormatError("too-large", "Native workbook exceeds the file byte limit.");
     const json = await gunzipNativeBytes(bytes, this.#maxDocumentBytes);
@@ -67,7 +68,28 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
       throw new NativeWorkbookFormatError("unsupported-version", "This native workbook version is not supported.");
     if (Object.keys(value).some(key => !["format", "version", "document"].includes(key)) || !("document" in value))
       throw new NativeWorkbookFormatError("invalid-envelope", "Invalid native workbook envelope fields.");
-    return {document: this.#document(decodeNativeDocumentV3(value.document)), diagnostics: []};
+    return decodeNativeDocumentV3(value.document);
+  }
+
+  async import(bytes: Uint8Array) {
+    return {document: this.#document(await this.#decode(bytes)), diagnostics: []};
+  }
+
+  /** Prepare a native open once. Adoption carries this captured environment;
+   * ordinary document-based import/export retain their existing contracts. */
+  async prepareImport(bytes: Uint8Array) {
+    const prepared = prepareWorkbookLoad(await this.#decode(bytes), {...this.#options, resultAgreement: this.#importAgreement});
+    if (prepared.status !== "prepared") {
+      if (prepared.code === "invalidDocument") throw new NativeWorkbookFormatError("invalid-document", prepared.message);
+      throw Object.assign(new Error(prepared.message), {code: prepared.code});
+    }
+    return Object.freeze({...prepared, diagnostics: [] as const});
+  }
+
+  /** Canonical serialization of a fully reconstructed load, before adoption.
+   * No second semantic preparation and no retained expanded document. */
+  async exportPrepared(prepared: PreparedWorkbookLoad) {
+    return {bytes: await encodeRuntimeMsheetFile(preparedWorkbookLoadDocument(prepared), this.#maxFileBytes, this.#maxDocumentBytes), diagnostics: []};
   }
 
   async export(document: RuntimeWorkbookDocument) {

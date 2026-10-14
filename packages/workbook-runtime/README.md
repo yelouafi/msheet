@@ -17,6 +17,16 @@ without a runtime. Loading options contain host-owned formula packs,
 calculation limits and an optional Pivot executor. The loaded runtime has fresh
 local history and the same public methods as a blank runtime; it never mutates or replaces an existing runtime.
 
+`prepareWorkbookLoad(document, options)` performs that same complete load but
+returns an opaque, one-use preparation. `preparedWorkbookLoadDocument(prepared)`
+exports canonical data for serialization without recalculation; the preparation
+does not retain that expanded document. `loadPreparedWorkbookRuntime(prepared,
+mechanics, onListenerError)` transfers the sealed state into a new runtime with
+fresh history. Formula functions, arithmetic and limits stay those captured at
+preparation; adoption supplies only execution mechanics. A consumed, fabricated
+or serialized handle cannot load a runtime. Native opening uses this path to
+avoid exporting and reconstructing the same state at each host boundary.
+
 `startLoadWorkbookRuntime(document, options, onListenerError)` is the cooperative
 form: it returns `{result, cancel}`. The host `preparationScheduler` runs between
 bounded steps, and `cancel()` settles `result` with a `loadCancelled` rejection;

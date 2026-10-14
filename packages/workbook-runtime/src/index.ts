@@ -6,6 +6,8 @@ export {captureWorkbookFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} 
 export {createOwnedNumericBackend as captureWorkbookNumericBackend} from "@msheet/core/numeric";
 export type {WorkbookRangeCopySource} from "./range-copy-source";
 export { createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, importWorkbookRuntime } from "./create-workbook-runtime";
+export {prepareWorkbookLoad, preparedWorkbookLoadDocument, loadPreparedWorkbookRuntime} from "./create-workbook-runtime";
+export type {PreparedWorkbookLoad, WorkbookLoadMechanics, WorkbookLoadPreparationOutcome} from "./create-workbook-runtime";
 export {validateWorkbookDocument} from "./validate-workbook-document";
 export type { WorkbookRuntime, WorkbookLoadOutcome } from "./create-workbook-runtime";
 export type { WorkbookLoadReport, WorkbookLoadReportSample, WorkbookResultAgreement } from "./load-report";

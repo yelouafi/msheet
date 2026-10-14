@@ -241,7 +241,7 @@ export type {
 export { getWorkbookChartValueDisplayFormat, type ChartValueFormatSnapshot } from "./chart-value-format";
 export { WorkbookHistoryTimeline, type WorkbookHistoryReadModel, type HistoryTimelineWorkbook } from "./workbook-history-timeline";
 export { WorkbookCommandOwner, type SessionWorkbookCommandPort } from "./workbook-command-owner";
-export { createWorkbookSession, loadWorkbookSession, type WorkbookSession, type WorkbookSessionSnapshot, type WorkbookSessionLoadOutcome, type WorkbookSessionCommand } from "./workbook-session";
+export { createWorkbookSession, loadWorkbookSession, loadPreparedWorkbookSession, type WorkbookSession, type WorkbookSessionSnapshot, type WorkbookSessionLoadOutcome, type WorkbookSessionCommand } from "./workbook-session";
 
 export type { WorkbookEditReadModel } from "./workbook-edit-state";
 export { summarizeStatusBarCells, type StatusBarCellSample } from "./status-bar-summary";

@@ -1,8 +1,9 @@
 import {createWorkbookSession, loadWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
-import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "./workbook-session-persistence";
+import {createWorkbookSessionPersistence, type openPersistedWorkbookSession, type WorkbookPersistenceState} from "./workbook-session-persistence";
 import {createLibraryPersistenceBackend, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
-import {readWorkbookFile, WorkbookFileOpenError} from "../workbook-file-open";
+import {readWorkbookFile, readWorkbookFileBytes, WorkbookFileOpenError} from "../workbook-file-open";
+import {workbookFileFormat} from "../workbook-file-formats";
 
 export class WorkbookLibrarySaveError extends Error {
   constructor() {super("Save failed. Retry saving or download a copy before switching workbooks.");}
@@ -13,6 +14,8 @@ interface OpenWorkbook {entry: WorkbookLibraryEntry; persistence: Persistence; s
 
 /** App-owned library lifecycle. Spreadsheet renames go through session commands. */
 export async function openWorkbookLibraryHost(repository: WorkbookLibraryRepository, options: Options) {
+  const persistence = createWorkbookSessionPersistence(options);
+  options = {...options, runtime: persistence.runtime};
   const adapter = new RuntimeMsheetFormatAdapter({...options.runtime, resultAgreement: "recompute"});
   const listeners = new Set<() => void>();
   let current: OpenWorkbook, busy = false, disposed = false;
@@ -23,12 +26,11 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     const session = createWorkbookSession(options.runtime, options.onError);
     try {return repository.create(await serialize(session.snapshot().workbook.document()));} finally {session.dispose();}
   };
-  const prepare = async (record: StoredWorkbook): Promise<OpenWorkbook> => {
+  const prepare = async (record: StoredWorkbook, open: typeof persistence.open = persistence.open): Promise<OpenWorkbook> => {
     const opened = {entry: record.entry, state: "saved" as WorkbookPersistenceState} as OpenWorkbook;
-    opened.persistence = await openPersistedWorkbookSession({...options,
-      backend: createLibraryPersistenceBackend(repository, record, entry => {opened.entry = entry; if (current === opened) publish();}),
-      onState: state => {opened.state = state; if (current === opened) publish();},
-    });
+    opened.persistence = await open(
+      createLibraryPersistenceBackend(repository, record, entry => {opened.entry = entry; if (current === opened) publish();}),
+      state => {opened.state = state; if (current === opened) publish();});
     return opened;
   };
   const entries = await repository.list(), activeId = await repository.active();
@@ -63,12 +65,23 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     }
     finally {busy = false; publish();}
   };
-  const adoptPrepared = async (next: OpenWorkbook) => {
+  const adoptPrepared = async (next: OpenWorkbook, validate = () => {}) => {
+    let activeChanged = false;
     try {
       if (disposed) throw new Error("The workbook library is closed.");
+      validate();
       await repository.setActive(next.entry.id);
+      activeChanged = true;
       if (disposed) throw new Error("The workbook library is closed.");
-    } catch (error) {next.persistence.dispose(); throw error;}
+      validate();
+    } catch (error) {
+      next.persistence.dispose();
+      if (activeChanged) {
+        try {await repository.setActive(current.entry.id);}
+        catch (restoreError) {options.onError(restoreError);}
+      }
+      throw error;
+    }
     const previous = current; current = next; importRequest++; previous.persistence.dispose(); publish();
   };
   const adopt = async (record: StoredWorkbook) => adoptPrepared(await prepare(record));
@@ -90,19 +103,39 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     async open(id: string) {return operate(async () => {if (id !== current.entry.id) await adopt(await repository.get(id));});},
     async import(file: File) {
       const request = ++importRequest, session = current.persistence.session, before = session.snapshot();
+      let staged: StoredWorkbook | undefined;
+      const validate = () => {
+        if (disposed || request !== importRequest) throw new Error("Workbook opening was cancelled.");
+        const now = current.persistence.session.snapshot();
+        if (current.persistence.session !== session || now.workbook !== before.workbook || now.editing !== before.editing
+          || now.pendingCommandCount > 0)
+          throw new WorkbookFileOpenError("workbook-changed", "The workbook changed while the file was opening. Please open the file again.");
+      };
       try {
         // File reads do not lock the workspace; New/Open can cancel a slow read.
-        const imported = await readWorkbookFile(file, options.runtime);
+        const native = workbookFileFormat(file) === "msheet"
+          ? await persistence.prepareNativeImport(await readWorkbookFileBytes(file, options.runtime)) : undefined;
+        const imported = native ? undefined : await readWorkbookFile(file, options.runtime);
         if (disposed || request !== importRequest) return null;
         return await operate(async () => {
           if (request !== importRequest) return null;
-          const now = current.persistence.session.snapshot();
-          if (current.persistence.session !== session || now.workbook !== before.workbook || now.editing !== before.editing)
-            throw new WorkbookFileOpenError("workbook-changed", "The workbook changed while the file was opening. Please open the file again.");
-          const record = await repository.create(await serialize(imported.document), imported.document.settings.workbookName ?? null, file.name);
-          await adopt(record); return imported.diagnostics;
+          validate();
+          const bytes = native?.bytes ?? await serialize(imported!.document);
+          validate();
+          const record = staged = await repository.create(bytes, native ? native.name : imported!.document.settings.workbookName ?? null, file.name);
+          validate();
+          const next = await prepare(record, native ? async (backend, onState) => native.open(backend, onState) : persistence.open);
+          await adoptPrepared(next, validate);
+          return native?.diagnostics ?? imported!.diagnostics;
         });
-      } catch (error) {if (disposed || request !== importRequest) return null; throw error;}
+      } catch (error) {
+        if (staged && current.entry.id !== staged.entry.id) {
+          try {await repository.remove(staged.entry.id, staged.entry.version);}
+          catch (cleanupError) {options.onError(cleanupError);}
+        }
+        if (disposed || request !== importRequest) return null;
+        throw error;
+      }
     },
     async rename(id: string, name: string) {
       name = name.trim(); if (!name) throw new Error("A workbook name is required.");

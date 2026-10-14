@@ -11,6 +11,15 @@ The `/runtime` entry exposes the same current adapter; `/runtime-export` is the
 export-only worker entry. Construct the adapter with an options object (use
 `{}` for defaults), then await `export(document)` or `import(bytes)`.
 
+For native opening, `prepareImport(bytes)` performs the same complete runtime
+semantic validation and reconstruction, returning an opaque prepared load plus
+its report and settings. `exportPrepared(prepared)` writes canonical recomputed
+bytes before the load is consumed, without repeating reconstruction. The runtime
+or session prepared-load constructor adopts it once with its captured host
+functions, arithmetic and limits. Startup can adopt directly without producing
+another document or rewriting the stored bytes. Ordinary `import` and `export`
+retain their document-based validation contracts.
+
 The separate `/clipboard` entry owns the versioned workbook clipboard envelope
 (`application/x-msheet-ranges+json`), bound to its companion plain text. The
 earlier `application/x-msheet` wire format was removed before release (2026-10).
@@ -33,8 +42,8 @@ the text itself, `TRUE`/`FALSE`, the empty string for null, or the error type;
 otherwise a sparse input exception preserves it. Formula text stays in A1 form.
 Residuals preserve every other field and decode into independent objects.
 The generic column module has no runtime/core dependency; the document mapping
-is native-adapter specific. Wire structure is checked before the mandatory
-`validateWorkbookDocument` semantic validation. Compression uses concurrent
+is native-adapter specific. Wire structure is checked before mandatory runtime semantic validation and
+reconstruction. Compression uses concurrent
 writers and readers on CompressionStream / DecompressionStream, without Blob.stream() or a library. Import accepts gzip
 only and aborts decompression as soon as its document cap is exceeded. There
 is no migration reader or production round-trip self-check.
