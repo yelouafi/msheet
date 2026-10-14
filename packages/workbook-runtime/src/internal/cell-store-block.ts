@@ -1,8 +1,10 @@
 import {ownData, type Immutable} from "./owned-data";
 import type {CellBlock} from "./cell-store-root";
 import type {CellBlockCodec, CellBlockPayload, CellPayloadDraft} from "./cell-store-codec";
+import {dataHasOnlyFields, readDataField, type CellFieldReader} from "./cell-field";
+import type {GraphFieldProjection} from "./packed-graph";
 
-export interface CellBlockDraft<Value> {low: number; high: number; slots: Immutable<Value>[]; payload?: CellPayloadDraft<Value>}
+export interface CellBlockDraft<Value> {low: number; high: number; slots: Immutable<Value>[]; base?: Immutable<CellBlock<Value>>; payload?: CellPayloadDraft<Value>}
 const payloads = new WeakMap<object, CellBlockPayload<unknown>>();
 export function hasBlockOffset(block: Pick<CellBlock<unknown>, "low" | "high">, offset: number): boolean {
   return !!((offset < 32 ? block.low : block.high) & (1 << (offset % 32)));
@@ -17,18 +19,34 @@ export function blockValue<Value>(block: Immutable<CellBlock<Value>>, offset: nu
   const index = (offset < 32 ? 0 : population(block.low)) + population((offset < 32 ? block.low : block.high) & preceding);
   return payloads.has(block) ? payloads.get(block)!.read(index) as Immutable<Value> : block.values ? block.values[index] : block.single as Immutable<Value>;
 }
+export function blockFieldReader<Value>(block: Immutable<CellBlock<Value>>, offset: number): CellFieldReader {
+  const payload = payloads.get(block);
+  const bit = offset % 32, preceding = bit === 0 ? 0 : 0xffffffff >>> (32 - bit);
+  const index = (offset < 32 ? 0 : population(block.low)) + population((offset < 32 ? block.low : block.high) & preceding);
+  let expanded = false, value: Immutable<Value>;
+  const read = () => {if (!expanded) {value = blockValue(block, offset); expanded = true;} return value;};
+  return Object.assign((path: readonly string[]) => payload?.field ? payload.field(index, path) : readDataField(read(), path),
+    {hasOnly: (path: readonly string[], allowed: readonly string[]) => payload?.hasOnlyFields ? payload.hasOnlyFields(index, path, allowed) : dataHasOnlyFields(read(), path, allowed)});
+}
+export function projectCellBlock<Value, Next>(block: Immutable<CellBlock<Value>>, fields: GraphFieldProjection): Immutable<CellBlock<Next>> | undefined {
+  const payload = payloads.get(block)?.projectFields?.<Next>(fields);
+  if (!payload) return undefined;
+  const projected = ownData({low: block.low, high: block.high});
+  payloads.set(projected, payload as CellBlockPayload<unknown>);
+  return projected;
+}
 export function blockSize<Value>(block: Immutable<CellBlock<Value>>): number {return population(block.low) + population(block.high);}
 export function* blockValues<Value>(block: Immutable<CellBlock<Value>>): Generator<Immutable<Value>> {
   for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(block, offset)) yield blockValue(block, offset);
 }
 export function draftCellBlock<Value>(block?: Immutable<CellBlock<Value>>, codec?: CellBlockCodec<Value>, packed = false): CellBlockDraft<Value> {
-  const draft: CellBlockDraft<Value> = {low: block?.low ?? 0, high: block?.high ?? 0, slots: []};
+  const draft: CellBlockDraft<Value> = {low: block?.low ?? 0, high: block?.high ?? 0, slots: [], ...(block ? {base: block} : {})};
   if (packed && codec?.createDraft) draft.payload = codec.createDraft();
-  if (block) for (let offset = 0; offset < 64; offset++)
+  if (block && draft.payload) for (let offset = 0; offset < 64; offset++)
     if (hasBlockOffset(block, offset)) {
       const value = blockValue(block, offset);
       if (block.values || Object.hasOwn(block, "single")) codec?.observe?.(value);
-      if (draft.payload) draft.payload.write(offset, value); else draft.slots[offset] = value;
+      draft.payload.write(offset, value);
     }
   return draft;
 }
@@ -55,7 +73,15 @@ export function sealCellBlock<Value>(draft: CellBlockDraft<Value>, base?: Immuta
     return block;
   }
   const values: Immutable<Value>[] = [];
-  for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(draft, offset)) values.push(draft.slots[offset]);
+  for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(draft, offset)) {
+    if (Object.hasOwn(draft.slots, offset)) values.push(draft.slots[offset]);
+    else {
+      const original = draft.base!;
+      const value = blockValue(original, offset);
+      if (original.values || Object.hasOwn(original, "single")) codec?.observe?.(value);
+      values.push(value);
+    }
+  }
   if (base && base.low === draft.low && base.high === draft.high) {
     let index = 0, unchanged = true;
     for (const previous of blockValues(base)) {

@@ -3,7 +3,9 @@ import { createOwnedArrayBuilder, ownData, type Immutable } from "./owned-data";
 import { assertIndex, planChangeNumeric, findNumeric, numericEntriesInRange, type NumericChange, type NumericTree } from "./numeric-tree";
 
 import {cellCodec, cellDirectory, createCellStoreRoot, type CellBlock, type CellStoreRoot} from "./cell-store-root";
-import {blockSize, blockValues, blockValue, deleteBlockOffset, draftCellBlock, hasBlockOffset, sealCellBlock, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
+import {blockFieldReader, blockSize, blockValue, deleteBlockOffset, draftCellBlock, hasBlockOffset, projectCellBlock, sealCellBlock, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
+import type {CellFieldReader} from "./cell-field";
+import type {GraphFieldProjection} from "./packed-graph";
 
 export type CellStore<Value> = CellStoreRoot<Value> | null;
 export type CellBlockDrafts<Value> = Map<number, Map<number, CellBlockDraft<Value>>>;
@@ -17,6 +19,12 @@ export interface CellChange<Value> {
   readonly row: number;
   readonly col: number;
   readonly before: CellPresence<Value>;
+  readonly after: CellPresence<Value>;
+}
+interface PendingCellChange<Value> {
+  readonly row: number;
+  readonly col: number;
+  readonly before: CellPresence<Value> | undefined;
   readonly after: CellPresence<Value>;
 }
 
@@ -119,15 +127,50 @@ export function* storedCellsInRange<Value>(cells: CellStore<Value>, top: number,
   }
 }
 
+/** Same rectangle/visit contract with private field readers in place of records. */
+export function* storedCellFieldsInRange<Value>(cells: CellStore<Value>, top: number, left: number, bottom: number, right: number, onVisit?: () => void): Generator<readonly [number, number, CellFieldReader]> {
+  assertIndex(top); assertIndex(left); assertIndex(bottom); assertIndex(right);
+  if (top > bottom || left > right) return;
+  for (const [col, bands] of numericEntriesInRange(cellDirectory(cells), left, right, onVisit)) {
+    for (const [band, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, Math.floor(top / 64), Math.floor(bottom / 64), onVisit)) {
+      onVisit?.();
+      const start = band * 64, first = Math.max(0, top - start), last = Math.min(63, bottom - start);
+      for (let offset = first; offset <= last; offset++) if (hasBlockOffset(block, offset)) {
+        onVisit?.(); yield [start + offset, col, blockFieldReader(block, offset)];
+      }
+    }
+  }
+}
+
+/** Mask-only traversal for callers whose answer depends solely on coordinates. */
+export function* storedCellCoordinatesInRange<Value>(cells: CellStore<Value>, top: number, left: number, bottom: number, right: number, onVisit?: () => void): Generator<readonly [number, number]> {
+  assertIndex(top); assertIndex(left); assertIndex(bottom); assertIndex(right);
+  if (top > bottom || left > right) return;
+  for (const [col, bands] of numericEntriesInRange(cellDirectory(cells), left, right, onVisit)) {
+    for (const [band, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, Math.floor(top / 64), Math.floor(bottom / 64), onVisit)) {
+      onVisit?.();
+      const start = band * 64, first = Math.max(0, top - start), last = Math.min(63, bottom - start);
+      for (let offset = first; offset <= last; offset++) if (hasBlockOffset(block, offset)) {
+        onVisit?.(); yield [start + offset, col];
+      }
+    }
+  }
+}
+
 /** Cached full-store predicate traversal. Cache keys are immutable private
  * blocks, never decoded payloads or writable storage capabilities. */
 export function* storedCellsMatching<Value>(cells: CellStore<Value>, matches: (value: Immutable<Value>) => boolean,
-  cache: WeakMap<object, boolean>, onVisit?: () => void): Generator<readonly [number, number]> {
+  cache: WeakMap<object, boolean>, onVisit?: () => void, matchesFields?: (read: CellFieldReader) => boolean): Generator<readonly [number, number]> {
+  function match(block: Immutable<CellBlock<Value>>, offset: number): boolean {
+    return matchesFields ? matchesFields(blockFieldReader(block, offset)) : matches(blockValue(block, offset));
+  }
   function containsBlock(block: Immutable<CellBlock<Value>>): boolean {
     onVisit?.();
     const retained = cache.get(block); if (retained !== undefined) return retained;
     let result = false;
-    for (const value of blockValues(block)) {onVisit?.(); if (matches(value)) {result = true; break;}}
+    for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(block, offset)) {
+      onVisit?.(); if (match(block, offset)) {result = true; break;}
+    }
     cache.set(block, result); return result;
   }
   function contains(node: NumericTree<unknown>, outer: boolean): boolean {
@@ -146,7 +189,7 @@ export function* storedCellsMatching<Value>(cells: CellStore<Value>, matches: (v
     else {
       const block = node.value as Immutable<CellBlock<Value>>;
       for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(block, offset)) {
-        onVisit?.(); if (matches(blockValue(block, offset))) yield [node.key * 64 + offset, col];
+        onVisit?.(); if (match(block, offset)) yield [node.key * 64 + offset, col];
       }
     }
   }
@@ -154,7 +197,9 @@ export function* storedCellsMatching<Value>(cells: CellStore<Value>, matches: (v
 }
 
 /** Map payloads without exposing directory topology or retaining effect maps. */
-export function* planMapStoredCells<Value, Next>(cells: CellStore<Value>, map: (value: Immutable<Value>) => Next | Immutable<Next>, codec?: CellBlockCodec<Next>): Generator<void, CellStore<Next>> {
+export function* planMapStoredCells<Value, Next>(cells: CellStore<Value>, map: (value: Immutable<Value>) => Next | Immutable<Next>, codec?: CellBlockCodec<Next>,
+  projection?: {readonly fields: GraphFieldProjection; readonly accepts: (read: CellFieldReader) => boolean}): Generator<void, CellStore<Next>> {
+  if (projection) return yield* planProjectStoredCells(cells, map, codec, {...projection, fields: ownData(projection.fields)});
   const drafts: CellBlockDrafts<Next> = new Map();
   let work = 0;
   try {
@@ -167,6 +212,36 @@ export function* planMapStoredCells<Value, Next>(cells: CellStore<Value>, map: (
     }
     return yield* planFinishCellBlocks<Next>(null, drafts, codec);
   } finally {drafts.clear();}
+}
+
+function* planProjectStoredCells<Value, Next>(cells: CellStore<Value>, map: (value: Immutable<Value>) => Next | Immutable<Next>, codec: CellBlockCodec<Next> | undefined,
+  projection: {readonly fields: GraphFieldProjection; readonly accepts: (read: CellFieldReader) => boolean}): Generator<void, CellStore<Next>> {
+  const columns: NumericChange<NumericTree<CellBlock<Next>>>[] = [];
+  let work = 0;
+  try {
+    for (const [col, bands] of numericEntriesInRange(cellDirectory(cells), 0, Number.MAX_SAFE_INTEGER)) {
+      const changes: NumericChange<CellBlock<Next>>[] = [];
+      for (const [band, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, 0, Number.MAX_SAFE_INTEGER)) {
+        let accepted = true;
+        for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(block, offset)) {
+          if (++work % 128 === 0) yield;
+          if (!projection.accepts(blockFieldReader(block, offset))) accepted = false;
+        }
+        let projected = accepted ? projectCellBlock<Value, Next>(block, projection.fields) : undefined;
+        if (!projected) {
+          const draft = draftCellBlock<Next>(undefined, codec, true);
+          for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(block, offset)) {
+            if (++work % 128 === 0) yield;
+            writeBlockOffset(draft, offset, ownData(map(blockValue(block, offset))) as Immutable<Next>);
+          }
+          projected = sealCellBlock(draft, undefined, codec) ?? undefined;
+        }
+        if (projected) changes.push({key: band, present: true, value: projected});
+      }
+      columns.push({key: col, present: true, value: yield* planChangeNumeric<CellBlock<Next>>(null, changes)});
+    }
+    return createCellStoreRoot(yield* planChangeNumeric(null, columns), codec);
+  } finally {columns.length = 0;}
 }
 
 /** Finalize only touched blocks and paths. Drafts are transferred from closed
@@ -201,7 +276,7 @@ export class CellEditor<Value> {
   readonly #base: CellStore<Value>;
   readonly #codec?: CellBlockCodec<Value>;
   #finished = false;
-  readonly #changes = new Map<string, CellChange<Value>>();
+  readonly #changes = new Map<string, PendingCellChange<Value>>();
 
   constructor(base: CellStore<Value>, codec = cellCodec(base)) { this.#base = base; this.#codec = cellCodec(base) ?? codec; }
 
@@ -227,7 +302,9 @@ export class CellEditor<Value> {
 
   delete(row: number, col: number): void {
     this.#check(row, col);
-    this.#record(row, col, absent);
+    const key = `${row}:${col}`;
+    if (!hasStoredCell(this.#base, row, col)) this.#changes.delete(key);
+    else this.#changes.set(key, {row, col, before: undefined, after: absent});
   }
 
   finish(): { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] } {
@@ -253,12 +330,13 @@ export class CellEditor<Value> {
    * vector. Every payload was captured by set() or read from the immutable base;
    * wrapper records belong exclusively to this editor and are sealed on replay. */
   planFinishProjection(): Generator<void, {readonly cells: CellStore<Value>; readonly changes: Iterable<CellChange<Value>>; readonly changed: boolean}, unknown> {
-    const plan = this.#planFinish(false), changes = this.#changes, changed = changes.size > 0;
+    const plan = this.#planFinish(false), changes = this.#changes, changed = changes.size > 0, editor = this;
     return (function* () {
       const result = yield* plan;
       return {cells: result.cells, changed, changes: {
         *[Symbol.iterator]() {
-          for (const change of changes.values()) {
+          for (const pending of changes.values()) {
+            const change = editor.#resolveBefore(pending);
             Object.freeze(change.before); Object.freeze(change.after);
             yield Object.freeze(change);
           }
@@ -270,18 +348,19 @@ export class CellEditor<Value> {
   #planFinish(captureChanges: boolean): Generator<void, { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] }, unknown> {
     if (this.#finished) throw new Error("Cell editor is closed.");
     this.#finished = true;
-    const base = this.#base, changes = this.#changes, codec = this.#codec;
+    const base = this.#base, changes = this.#changes, codec = this.#codec, editor = this;
     return (function* () {
       let work = 0;
       const drafts: CellBlockDrafts<Value> = new Map();
       const captured = createOwnedArrayBuilder<CellChange<Value>>();
       try {
-        for (const change of changes.values()) {
+        for (const pending of changes.values()) {
           if (++work % 128 === 0) yield;
+          const change = captureChanges ? editor.#resolveBefore(pending) : pending;
           if (captureChanges) {
-            if (change.before.present) codec?.observe?.(change.before.value);
+            if (change.before?.present) codec?.observe?.(change.before.value);
             if (change.after.present) codec?.observe?.(change.after.value);
-            captured.append(change);
+            captured.append(change as CellChange<Value>);
           }
           let bands = drafts.get(change.col); if (!bands) {bands = new Map(); drafts.set(change.col, bands);}
           const band = Math.floor(change.row / 64);
@@ -305,6 +384,13 @@ export class CellEditor<Value> {
     if (this.#finished) throw new Error("Cell editor is closed.");
     assertIndex(row);
     assertIndex(col);
+  }
+
+  #resolveBefore(change: PendingCellChange<Value>): CellChange<Value> {
+    if (change.before !== undefined) return change as CellChange<Value>;
+    const resolved = {...change, before: readStoredCell(this.#base, change.row, change.col)};
+    this.#changes.set(`${change.row}:${change.col}`, resolved);
+    return resolved;
   }
 
   #record(row: number, col: number, after: CellPresence<Value>): void {

@@ -1,9 +1,14 @@
 import type {Immutable} from "./owned-data";
+import type {ScalarField} from "./cell-field";
+import type {GraphFieldProjection} from "./packed-graph";
 
 /** Private packed payloads expose logical reads, never their buffers. */
 export interface CellBlockPayload<Value> {
   readonly references?: readonly Immutable<Value>[];
   read(index: number): Immutable<Value>;
+  field?(index: number, path: readonly string[]): ScalarField;
+  hasOnlyFields?(index: number, path: readonly string[], allowed: readonly string[]): boolean;
+  projectFields?<Next>(fields: GraphFieldProjection): CellBlockPayload<Next>;
 }
 export interface CellPayloadDraft<Value> {
   write(offset: number, value: Immutable<Value>): void;

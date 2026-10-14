@@ -13,7 +13,7 @@ import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredCell, AuthoredSheet } from "../model/workbook";
-import type { FormulaProgram } from "../model/formula-program";
+import type {StoredFormulaProgram} from "../internal/stored-program-root";
 import type { CalculationBudget } from "../model/calculation-limits";
 import {structuredFormulaCells} from "./structured-formula-cells";
 
@@ -30,7 +30,7 @@ type FormulaRewriteInput = {
    * are rebuilt. In that case the authored store is the source of truth. */
   readonly cellTraversal?: "compiled" | "authored" | "structured";
   readonly sheets: Readonly<Record<string, Immutable<AuthoredSheet>>>;
-  readonly programs: Readonly<Record<string, CellStore<FormulaProgram>>>;
+  readonly programs: Readonly<Record<string, CellStore<StoredFormulaProgram>>>;
   readonly names: Readonly<Record<string, Immutable<NamedRange>>>;
   readonly tables: Readonly<Record<string, Immutable<SpreadsheetTable>>>;
 };

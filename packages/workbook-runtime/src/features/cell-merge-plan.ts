@@ -1,10 +1,11 @@
 import { normalizeBounds, doBoundsIntersect, areBoundsEqual } from "@msheet/core/bounds";
 import { getMergeTargets, type MergeSelectionMode } from "@msheet/core/merges";
 import type { CellRange, MergeRegion, CellCoord } from "@msheet/core/types";
-import type { Immutable } from "../internal/owned-data";
-import { storedCellsInRange, type CellStore } from "../internal/cell-store";
+import {ownData, type Immutable} from "../internal/owned-data";
+import {storedCellCoordinatesInRange, storedCellFieldsInRange, type CellStore} from "../internal/cell-store";
 import type { AuthoredCell, CalculatedCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
+const spillPath = ownData(["spill"]);
 
 export interface CellMergeInput {
   readonly cells: CellStore<AuthoredCell>; readonly calculated: CellStore<CalculatedCell>;
@@ -33,9 +34,9 @@ export function planCellMerge(input: CellMergeInput, range: Immutable<CellRange>
     budget.charge("maxDependencyEdges", 1);
     if (doBoundsIntersect(bounds, normalizeBounds(blocked))) throw new TypeError("Merge intersects a table or generated result.");
   }
-  for (const [, , cell] of storedCellsInRange(input.calculated, bounds.topLeft.row, bounds.topLeft.col, bounds.bottomRight.row, bounds.bottomRight.col)) {
+  for (const [, , read] of storedCellFieldsInRange(input.calculated, bounds.topLeft.row, bounds.topLeft.col, bounds.bottomRight.row, bounds.bottomRight.col)) {
     budget.charge("maxCellReads", 1);
-    if (cell.spill) throw new TypeError("Merge intersects a spilled formula.");
+    if (read(spillPath)) throw new TypeError("Merge intersects a spilled formula.");
   }
   const targets: typeof candidates = [], covered: CellCoord[] = [];
   for (const target of candidates) {
@@ -49,7 +50,7 @@ export function planCellMerge(input: CellMergeInput, range: Immutable<CellRange>
       existing = true;
     }
     if (existing) continue;
-    for (const [row, col] of storedCellsInRange(input.cells, target.topLeft.row, target.topLeft.col, target.bottomRight.row, target.bottomRight.col)) {
+    for (const [row, col] of storedCellCoordinatesInRange(input.cells, target.topLeft.row, target.topLeft.col, target.bottomRight.row, target.bottomRight.col)) {
       budget.charge("maxCellReads", 1);
       if (row === target.topLeft.row && col === target.topLeft.col) continue;
       budget.charge("maxMaterializedCells", 1); covered.push({row, col});
@@ -73,9 +74,9 @@ export function inspectCellMerge(input: CellMergeInput, range: Immutable<CellRan
     budget.charge("maxDependencyEdges", 1);
     if (doBoundsIntersect(bounds, normalizeBounds(blocked))) throw new TypeError("Merge intersects a table or generated result.");
   }
-  for (const [, , cell] of storedCellsInRange(input.calculated, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)) {
+  for (const [, , read] of storedCellFieldsInRange(input.calculated, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)) {
     budget.charge("maxCellReads", 1);
-    if (cell.spill) throw new TypeError("Merge intersects a spilled formula.");
+    if (read(spillPath)) throw new TypeError("Merge intersects a spilled formula.");
   }
   const existing = new Set<number>();
   for (const id in input.merges) {
@@ -91,7 +92,7 @@ export function inspectCellMerge(input: CellMergeInput, range: Immutable<CellRan
     existing.add(mode === "all" ? 0 : mode === "horizontal" ? previous.topLeft.row : previous.topLeft.col);
   }
   let requiresDiscard = false;
-  for (const [row, col] of storedCellsInRange(input.cells, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)) {
+  for (const [row, col] of storedCellCoordinatesInRange(input.cells, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)) {
     if (existing.has(mode === "all" ? 0 : mode === "horizontal" ? row : col)) continue;
     budget.charge("maxCellReads", 1);
     if (mode === "all" ? row === topLeft.row && col === topLeft.col : mode === "horizontal" ? col === topLeft.col : row === topLeft.row) continue;

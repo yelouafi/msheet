@@ -121,6 +121,22 @@ references; the codec retains no expanded graph strongly. Private unexposed
 projection drafts need only logical agreement with their packed reads. Editors
 retain pending read identity even when first read after a block is sealed. Shape
 and weak interning pools are bounded; no history backlink is attached to a value.
+Capture first checks at most four recent exact templates; a mismatch uses the
+full shape capturer. Matching preserves both directions of node identity, field
+order and every parameter. Block drafts decode only slots retained at sealing.
+Deletes record base presence first and resolve owned `before` data when an
+effect consumer requests it; public effects remain plain immutable records.
+
+Compiled formula programs use separate immutable tokens backed by exact packed
+ASTs and parsed reference metadata. Capturing follows parsing under the command's
+captured function environment. Sealing transfers draft parameters once; copying
+a published token never links it to later blocks. Preparation pools are closed
+in `finally`, and ordering reads references without decoding ASTs. Evaluation
+uses an LRU of at most 128 expanded programs, cleared on completion or cancellation.
+Deferred cycle probes materialize on invocation, and extensions still receive
+fresh mutable ASTs. Uniform evaluation-stamp blocks share one owned reference;
+mixed blocks preserve each stamp's identity. These representations do not change
+per-formula charges, native documents, public snapshots or exact history.
 
 The public entry point does not export the implementation class, raw state,
 storage editors, preparation functions, publication authority or generic mutable

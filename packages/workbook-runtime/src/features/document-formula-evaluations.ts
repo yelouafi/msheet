@@ -1,3 +1,5 @@
+import {UniformCellCodec} from "../internal/uniform-cell-codec";
+import type {Immutable} from "../internal/owned-data";
 import { readStoredCell, storedCells, type CellStore } from "../internal/cell-store";
 import type { AuthoredCell, FormulaEvaluationInput } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -8,7 +10,17 @@ import { prepareDocumentCellRecords } from "./document-cell-records";
  * literals, spill children and generated cells never own such records. */
 export function decodeDocumentFormulaEvaluations(input: unknown,
   authored: CellStore<AuthoredCell>, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
-  const records = prepareDocumentCellRecords<FormulaEvaluationInput>(input, grid, decodeFormulaEvaluationInput, budget);
+  const stamps = new Map<string, Immutable<FormulaEvaluationInput>>();
+  let records: CellStore<FormulaEvaluationInput>;
+  try {
+    records = prepareDocumentCellRecords<FormulaEvaluationInput>(input, grid, value => {
+      const decoded = decodeFormulaEvaluationInput(value);
+      const key = `${Object.is(decoded.time, -0) ? "-0" : decoded.time}:${Object.is(decoded.randomSeed, -0) ? "-0" : decoded.randomSeed}`;
+      const previous = stamps.get(key); if (previous) return previous;
+      if (stamps.size === 128) stamps.delete(stamps.keys().next().value!);
+      stamps.set(key, decoded); return decoded;
+    }, budget, new UniformCellCodec<FormulaEvaluationInput>());
+  } finally {stamps.clear();}
   for (const [row, col] of storedCells(records)) {
     budget.charge("maxCellReads", 1);
     const cell = readStoredCell(authored, row, col);

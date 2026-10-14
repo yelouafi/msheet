@@ -7,6 +7,13 @@ import {openBenchmarkPlugin} from "./tests/perf-tools/open-instrumentation";
 
 const codeSplittingGroups = [
   {name: "grid-renderer", test: /[/\\]packages[/\\]renderer[/\\]/, priority: 10},
+  // Load the complete storage/ownership closure eagerly, without an
+  // initialization cycle back into the semantic runtime chunk.
+  {
+    name: "msheet-storage",
+    test: /(?:[/\\]packages[/\\]workbook-runtime[/\\]src[/\\]internal[/\\](?:cell-store(?:-(?:builder|block|root|codec))?|cell-field|numeric-tree|owned-data|equal-data|detach-data|packed-graph|packed-cell-codec|stored-formula-program|stored-program-root|uniform-cell-codec)\.ts$|[/\\]packages[/\\]core[/\\]src[/\\]owned-data\.ts$)/,
+    priority: 25,
+  },
   // Keep stable UI dictionaries together so they compress and cache independently.
   {
     name: "ui-locales",

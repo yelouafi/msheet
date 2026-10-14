@@ -13,7 +13,7 @@ import type { PivotComputationOutput, PivotTabularLayout, ResolvedPivotSource } 
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { CellStore } from "../internal/cell-store";
 import type { StoredDomain, StoredValue } from "./value";
-import type { FormulaProgram } from "./formula-program";
+import type {StoredFormulaProgram} from "../internal/stored-program-root";
 import type { GeneratedSheet } from "./generated-sheet";
 
 /** Authored input is either a canonical formula or a literal with input metadata. */
@@ -129,7 +129,7 @@ export interface WorkbookCalculation {
   formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>>;
   tableDefinitions: Record<string, SpreadsheetTable>;
   cells: Record<string, CellStore<CalculatedCell>>;
-  programs: Record<string, CellStore<FormulaProgram>>;
+  programs: Record<string, CellStore<StoredFormulaProgram>>;
   dependencies: Record<string, CellStore<CalculationDependencies>>;
   readIndex: ReadIndex;
   volatileFormulas: Record<string, CellStore<true>>;

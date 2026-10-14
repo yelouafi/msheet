@@ -25,6 +25,7 @@ it("packs numeric channels exactly and preserves field presence, array holes and
   expect(Object.keys(first)).toEqual(["a", "b", "holes", "explicit"]);
   expect(Object.keys(first.a)).toEqual(["text", "count"]);
   expect(Object.keys(first.holes)).toEqual(["1"]); expect(Object.hasOwn(first, "explicit")).toBe(true);
+  expect(Object.getPrototypeOf(first.holes)).toBe(Array.prototype);
   expect(Object.keys(codec.read(mixed, 1) as object)).toEqual(["a"]);
   expect(codec.read(mixed, 2)).toEqual({a: "text"});
   expect(Object.isFrozen(first)).toBe(true); expect(Object.isFrozen(first.a)).toBe(true);

@@ -1,3 +1,4 @@
+import type {CellBlockCodec} from "../internal/cell-store-codec";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellStore } from "../internal/cell-store";
 import { CellStoreBuilder } from "../internal/cell-store-builder";
@@ -8,11 +9,11 @@ import type { CalculationBudget } from "../model/calculation-limits";
  * validates that store's payload; it receives no workbook or lifecycle authority.
  * Only the completed store escapes. Callers still validate cross-owner semantics. */
 export function* planDocumentCellRecords<T>(input: unknown, grid: {readonly rows: number; readonly cols: number},
-  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget): Generator<void, CellStore<T>, unknown> {
+  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget, codec: CellBlockCodec<T> = new PackedCellCodec<T>()): Generator<void, CellStore<T>, unknown> {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid document grid.");
   if (!Array.isArray(input)) throw new TypeError("Expected document cell records.");
   budget.charge("maxMaterializedCells", input.length);
-  const builder = new CellStoreBuilder<T>(new PackedCellCodec<T>());
+  const builder = new CellStoreBuilder<T>(codec);
   for (let index = 0; index < input.length; index++) {
     budget.charge("maxCellReads", 1);
     const item = Object.getOwnPropertyDescriptor(input, String(index));
@@ -37,8 +38,8 @@ export function* planDocumentCellRecords<T>(input: unknown, grid: {readonly rows
 }
 
 export function prepareDocumentCellRecords<T>(input: unknown, grid: {readonly rows: number; readonly cols: number},
-  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget): CellStore<T> {
-  const plan = planDocumentCellRecords(input, grid, decode, budget);
+  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget, codec: CellBlockCodec<T> = new PackedCellCodec<T>()): CellStore<T> {
+  const plan = planDocumentCellRecords(input, grid, decode, budget, codec);
   let step = plan.next();
   while (!step.done) step = plan.next();
   return step.value;

@@ -1,3 +1,5 @@
+import {isStoredProgramRoot} from "../../internal/stored-program-root";
+import {materializeStoredProgram, type StoredFormulaProgram} from "../../internal/stored-formula-program";
 import {storedCells, type CellStore} from "../../internal/cell-store";
 import {isCellStoreRoot} from "../../internal/cell-store-root";
 
@@ -5,6 +7,7 @@ import {isCellStoreRoot} from "../../internal/cell-store-root";
  * became opaque. Root markers alone cannot establish logical equality. */
 export function logicalStorageData(value: unknown): unknown {
   if (!value || typeof value !== "object") return value;
+  if (isStoredProgramRoot(value)) return logicalStorageData(materializeStoredProgram(value as StoredFormulaProgram));
   if (isCellStoreRoot(value)) return [...storedCells(value as CellStore<unknown>)].map(([row, col, payload]) =>
     [row, col, logicalStorageData(payload)]);
   if (Array.isArray(value)) return value.map(logicalStorageData);

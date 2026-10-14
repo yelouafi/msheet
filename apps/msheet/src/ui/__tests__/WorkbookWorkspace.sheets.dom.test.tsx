@@ -341,6 +341,7 @@ describe("current workspace worksheet tabs", () => {
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(moveButton);
     await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", {name: "Move or Copy"})).toBeNull());
 
     tabs = within(container).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet2", "Sheet1"]);
