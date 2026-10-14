@@ -1,11 +1,12 @@
 import {expect, it} from "vitest";
 import {buildOpenFixture, OPEN_BENCHMARK_CASES, openFixtureWrites} from "../../benchmarks/open-fixture";
 
-it("pins the three opt-in opening workloads", () => {
+it("pins the four opt-in opening workloads", () => {
   expect(OPEN_BENCHMARK_CASES).toEqual([
     {name: "typical-100k", rows: 10_000, profile: "typical"},
     {name: "typical-1m", rows: 100_000, profile: "typical"},
     {name: "all-formula-500k", rows: 50_000, profile: "all-formula"},
+    {name: "all-formula-1m", rows: 100_000, profile: "all-formula", paths: ["native", "reopen"]},
   ]);
 });
 

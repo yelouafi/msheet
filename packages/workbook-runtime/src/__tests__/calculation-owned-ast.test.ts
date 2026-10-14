@@ -26,12 +26,20 @@ it("keeps mutable extension arguments detached on every recalculation and native
   const runtime = createWorkbookRuntime({formulaFunctionPacks: packs}, error => {throw error;});
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
-      {row: 0, col: 0, input: "1"}, {row: 0, col: 1, input: "=REWRITE(A1+2)+1"},
+      {row: 0, col: 0, input: "1"}, {row: 0, col: 1, input: "=REWRITE(A1+2)+1"}, {row: 0, col: 2, input: "=A1+2"},
     ]})).status).toBe("committed");
     expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 5});
-    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "2"}]})).status).toBe("committed");
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 2})?.value).toEqual({kind: "number", value: 3});
+    const edited = await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "2"}]});
+    if (edited.status !== "committed") throw Error("Expected source edit");
     expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 6});
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 2})?.value).toEqual({kind: "number", value: 4});
     const document = runtime.snapshot().document();
+    expect((await runtime.restore(edited.commit.history, "undo")).status).toBe("committed");
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 5});
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 2})?.value).toEqual({kind: "number", value: 3});
+    expect((await runtime.restore(edited.commit.history, "redo")).status).toBe("committed");
+    expect(runtime.snapshot().document()).toEqual(document);
     const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(document)), {formulaFunctionPacks: packs}, () => {});
     expect(loaded.status).toBe("loaded");
     if (loaded.status === "loaded") {

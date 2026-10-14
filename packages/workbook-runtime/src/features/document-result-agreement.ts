@@ -1,4 +1,4 @@
-import { readStoredCell, storedCells, type CellStore } from "../internal/cell-store";
+import {hasStoredCell, readUnobservedStoredCell, unobservedStoredCells, storedCellCoordinatesInRange, type CellStore} from "../internal/cell-store";
 import { equalData } from "../internal/equal-data";
 import type { CalculatedCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -28,14 +28,14 @@ export function compareDocumentResultAgreement(
     samples.splice(at, 0, {row, col});
     if (samples.length > sampleLimit) samples.pop();
   };
-  for (const [row, col, value] of storedCells<CalculatedCell>(saved)) {
+  for (const [row, col, value] of unobservedStoredCells<CalculatedCell>(saved)) {
     budget.charge("maxCellReads", 2);
-    const expected = readStoredCell(rebuilt, row, col);
+    const expected = readUnobservedStoredCell(rebuilt, row, col);
     if (!expected.present || !equalData(value, expected.value)) note(row, col);
   }
-  for (const [row, col] of storedCells<CalculatedCell>(rebuilt)) {
+  for (const [row, col] of storedCellCoordinatesInRange(rebuilt, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
     budget.charge("maxCellReads", 3);
-    if (!readStoredCell(saved, row, col).present) note(row, col);
+    if (!hasStoredCell(saved, row, col)) note(row, col);
   }
   return {changed, samples};
 }

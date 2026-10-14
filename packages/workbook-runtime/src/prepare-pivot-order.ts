@@ -2,7 +2,7 @@ import {orderPivotRefreshIds} from "./features/pivot-refresh-order";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
 import { preparePivotDependencyOrder } from "./features/pivot-dependencies";
-import { storedCells, readStoredCell } from "./internal/cell-store";
+import { storedCellCoordinatesInRange, readStoredCell } from "./internal/cell-store";
 import type { Immutable } from "./internal/owned-data";
 import type { WorkbookState, CalculatedCell } from "./model/workbook";
 import type { CalculationDependencies, CalculationRangeRead } from "./model/calculation-dependencies";
@@ -20,7 +20,7 @@ export function prepareCandidatePivotOrder(state: Immutable<WorkbookState>, refr
   }
   const formulas: Parameters<typeof preparePivotDependencyOrder>[0]["formulas"][number][] = [];
   for (const [sheetId, programs] of Object.entries(state.calculation.programs)) {
-    for (const [row, col] of storedCells(programs)) {
+    for (const [row, col] of storedCellCoordinatesInRange(programs, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
       const cell = readStoredCell<CalculatedCell>(state.calculation.cells[sheetId] ?? null, row, col);
       const spill = cell.present && cell.value.spill?.kind === "anchor" ? cell.value.spill : undefined;
       const dependencies = readStoredCell<CalculationDependencies>(state.calculation.dependencies[sheetId] ?? null, row, col);

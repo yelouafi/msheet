@@ -1,9 +1,16 @@
 import {ownData, type Immutable} from "./owned-data";
-import {PackedGraphCodec, type GraphCapture, type PackedGraph} from "./packed-graph";
-import type {CellBlockCodec, CellBlockPayload} from "./cell-store-codec";
+import {PackedGraphCodec, packedGraphParameters, type GraphCapture, type PackedGraph} from "./packed-graph";
+import {scalarProgramTemplate} from "./scalar-program-template";
+import {evaluateScalarInstructions} from "@msheet/formula/evaluator";
+import type {EvalContext} from "@msheet/formula/eval-context";
+import type {CellBlockCodec, CellBlockPayload, CellPayloadDraft} from "./cell-store-codec";
+import {deleteBlockOffset, hasBlockOffset, markBlockOffset} from "./cell-store-block";
+import {planFinishCellBlocks, type CellBlockDrafts, type CellStore} from "./cell-store";
+import {assertIndex} from "./numeric-tree";
 import {createStoredProgramRoot, storedProgramPacket, transferStoredProgramPacket, type StoredFormulaProgram} from "./stored-program-root";
 import type {FormulaProgram} from "../model/formula-program";
 export type {StoredFormulaProgram} from "./stored-program-root";
+export interface CapturedFormulaProgram {readonly kind: FormulaProgram["kind"]; readonly capture: GraphCapture<FormulaProgram>}
 
 type ProgramPacket =
   | {readonly kind: "capture"; readonly capture: GraphCapture<FormulaProgram>; readonly codec: PackedGraphCodec<FormulaProgram>}
@@ -17,7 +24,10 @@ interface ProgramBlock {
 function packet(root: StoredFormulaProgram): ProgramPacket {return storedProgramPacket(root) as ProgramPacket;}
 // The read capability captures the sealed block, without pack's staging scope.
 function blockPayload(block: ProgramBlock): CellBlockPayload<StoredFormulaProgram> {
-  return {read: slot => {
+  return {readUnobserved: slot => {
+    const kind = typeof block.kinds === "string" ? block.kinds : block.kinds[slot];
+    return createStoredProgramRoot(kind, {kind: "block", block, slot} satisfies ProgramPacket);
+  }, read: slot => {
     const existing = block.handles[slot]?.deref(); if (existing) return existing;
     const kind = typeof block.kinds === "string" ? block.kinds : block.kinds[slot];
     const root = createStoredProgramRoot(kind, {kind: "block", block, slot} satisfies ProgramPacket);
@@ -28,8 +38,14 @@ function blockPayload(block: ProgramBlock): CellBlockPayload<StoredFormulaProgra
 /** Capture ASTs once during compilation; editors retain compact handles only. */
 export class StoredProgramCodec implements CellBlockCodec<StoredFormulaProgram> {
   readonly #graphs = new PackedGraphCodec<FormulaProgram>(false);
+  /** Only initial compilation owns this logical-program capture path. Ordinary
+   * editors retain their existing stored-token identity/transfer contract. */
+  createInitialBuilder(): InitialProgramBuilder {return new InitialProgramBuilder(this, this.#graphs);}
   capture(program: FormulaProgram): StoredFormulaProgram {
     return createStoredProgramRoot(program.kind, {kind: "capture", capture: this.#graphs.capture(ownData(program)), codec: this.#graphs} satisfies ProgramPacket);
+  }
+  capturePrepared(program: CapturedFormulaProgram): StoredFormulaProgram {
+    return createStoredProgramRoot(program.kind, {kind: "capture", capture: program.capture, codec: this.#graphs} satisfies ProgramPacket);
   }
   close(): void {this.#graphs.close();}
   equals(left: Immutable<StoredFormulaProgram>, right: Immutable<StoredFormulaProgram>): boolean {return Object.is(left, right);}
@@ -48,11 +64,103 @@ export class StoredProgramCodec implements CellBlockCodec<StoredFormulaProgram> 
   }
 }
 
+interface InitialProgramDraft extends CellPayloadDraft<StoredFormulaProgram> {
+  capture(offset: number, program: FormulaProgram): void;
+  capturePrepared(offset: number, program: CapturedFormulaProgram): void;
+}
+
+function initialProgramDraft(graphs: PackedGraphCodec<FormulaProgram>): InitialProgramDraft {
+  const captures: (GraphCapture<FormulaProgram> | undefined)[] = [], kinds: StoredFormulaProgram["kind"][] = [];
+  return {
+    capture(offset, program) {captures[offset] = graphs.capture(ownData(program)); kinds[offset] = program.kind;},
+    capturePrepared(offset, program) {captures[offset] = program.capture; kinds[offset] = program.kind;},
+    write(offset, root) {
+      const state = packet(root);
+      captures[offset] = state.kind === "capture" ? state.capture : state.block.codec.extract(state.block.graph, state.slot);
+      kinds[offset] = root.kind;
+    },
+    delete(offset) {delete captures[offset]; delete kinds[offset];},
+    finish(offsets) {
+      const selectedKinds = offsets.map(offset => kinds[offset]);
+      const block: ProgramBlock = {graph: graphs.packCaptured(offsets.map(offset => captures[offset]!)), codec: graphs,
+        kinds: selectedKinds.every(kind => kind === selectedKinds[0]) ? selectedKinds[0] : selectedKinds, handles: []};
+      captures.length = 0; kinds.length = 0;
+      return blockPayload(block);
+    },
+  };
+}
+
+/** Captures each initial program directly into its block. No per-cell program
+ * roots, WeakRefs, presence records or pending effect map are constructed. */
+export class InitialProgramBuilder {
+  readonly #drafts: CellBlockDrafts<StoredFormulaProgram> = new Map();
+  #closed = false;
+  constructor(readonly codec: StoredProgramCodec, readonly graphs: PackedGraphCodec<FormulaProgram>) {}
+  set(row: number, col: number, program: FormulaProgram): void {
+    const draft = this.#draft(row, col), offset = row % 64;
+    (draft.payload as InitialProgramDraft).capture(offset, program);
+    markBlockOffset(draft, offset);
+  }
+  setCaptured(row: number, col: number, program: CapturedFormulaProgram): void {
+    const draft = this.#draft(row, col), offset = row % 64;
+    (draft.payload as InitialProgramDraft).capturePrepared(offset, program);
+    markBlockOffset(draft, offset);
+  }
+  #draft(row: number, col: number) {
+    if (this.#closed) throw Error("Initial program builder is closed.");
+    assertIndex(row); assertIndex(col);
+    let bands = this.#drafts.get(col);
+    if (!bands) {bands = new Map(); this.#drafts.set(col, bands);}
+    const band = Math.floor(row / 64);
+    let draft = bands.get(band);
+    if (!draft) {draft = {low: 0, high: 0, slots: [], payload: initialProgramDraft(this.graphs)}; bands.set(band, draft);}
+    return draft;
+  }
+  delete(row: number, col: number): void {
+    if (this.#closed) throw Error("Initial program builder is closed.");
+    assertIndex(row); assertIndex(col);
+    const draft = this.#drafts.get(col)?.get(Math.floor(row / 64));
+    if (draft) deleteBlockOffset(draft, row % 64);
+  }
+  discard(): void {this.#closed = true; this.#drafts.clear();}
+  planFinish(): Generator<void, CellStore<StoredFormulaProgram>> {
+    if (this.#closed) throw Error("Initial program builder is closed.");
+    this.#closed = true;
+    const drafts = this.#drafts, codec = this.codec;
+    const plan = (function* () {
+      let work = 0;
+      try {
+        for (const bands of drafts.values()) for (const draft of bands.values())
+          for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(draft, offset) && ++work % 128 === 0) yield;
+        return yield* planFinishCellBlocks<StoredFormulaProgram>(null, drafts, codec);
+      } finally {drafts.clear();}
+    })();
+    const close = plan.return.bind(plan), fail = plan.throw.bind(plan);
+    plan.return = value => {drafts.clear(); return close(value);};
+    plan.throw = error => {drafts.clear(); return fail(error);};
+    return plan;
+  }
+}
+
 /** Exact logical materialization; no expanded AST weak index is maintained. */
 export function materializeStoredProgram(root: StoredFormulaProgram): Immutable<FormulaProgram> {
   const state = packet(root);
   return state.kind === "block" ? state.block.codec.read(state.block.graph, state.slot, false)
     : state.codec.read(state.codec.packCaptured([state.capture]), 0, false);
+}
+
+/** Undefined means unsupported syntax, never a cached calculation result. */
+export function evaluateStoredScalarProgram(root: StoredFormulaProgram, context: EvalContext) {
+  if (root.kind !== "compiled") return undefined;
+  const state = packet(root);
+  if (state.kind === "capture") {
+    const instruction = scalarProgramTemplate(state.capture.template);
+    return instruction && evaluateScalarInstructions(instruction, {...state.capture, numberStart: 0, textStart: 0}, context);
+  }
+  const graph = state.block.graph;
+  const template = Array.isArray(graph.templates) ? graph.templates[state.slot] : graph.templates as GraphCapture<FormulaProgram>["template"];
+  const instruction = scalarProgramTemplate(template);
+  return instruction && evaluateScalarInstructions(instruction, packedGraphParameters(graph, state.slot), context);
 }
 
 type ProgramReferences = Pick<Extract<FormulaProgram, {kind: "compiled"}>, "kind" | "references" | "names" | "structuredReferences">

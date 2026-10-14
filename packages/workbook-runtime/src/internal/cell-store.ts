@@ -45,13 +45,31 @@ export function readStoredCell<Value>(cells: CellStore<Value>, row: number, col:
   return block && hasBlockOffset(block, row % 64) ? {present: true, value: blockValue(block, row % 64)} : absent;
 }
 
+/** Private logical reads without populating packed graph
+ * identity caches. Reference-backed payloads retain their owned references. */
+export function readUnobservedStoredCell<Value>(cells: CellStore<Value>, row: number, col: number): CellPresence<Value> {
+  const block = storedBlock(cells, row, col);
+  return block && hasBlockOffset(block, row % 64) ? {present: true, value: blockValue(block, row % 64, false)} : absent;
+}
+
+/** Inspect scalar fields without expanding a packed record. */
+export function readStoredCellFields<Value>(cells: CellStore<Value>, row: number, col: number): CellFieldReader | undefined {
+  const block = storedBlock(cells, row, col);
+  return block && hasBlockOffset(block, row % 64) ? blockFieldReader(block, row % 64) : undefined;
+}
+
 /** Storage order is unspecified; readers order logical coordinates when needed. */
 export function* storedCells<Value>(cells: CellStore<Value>): Generator<readonly [number, number, Immutable<Value>]> {
   yield* storedCellsInRange(cells, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
 }
 
+/** Private logical scans without populating identity caches. */
+export function* unobservedStoredCells<Value>(cells: CellStore<Value>): Generator<readonly [number, number, Immutable<Value>]> {
+  yield* storedCellsInRange(cells, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, undefined, false);
+}
+
 /** Compare the low radix digits used by the existing logical export order. */
-function compareRadixKeys(left: number, right: number): number {
+export function compareRadixKeys(left: number, right: number): number {
   if (left === right) return 0;
   for (let place = 1; place <= 2 ** 52; place *= 16) {
     const difference = Math.floor(left / place) % 16 - Math.floor(right / place) % 16;
@@ -63,7 +81,7 @@ function compareRadixKeys(left: number, right: number): number {
 /** Preserve the document's existing row-then-column low-radix order without
  * rebuilding per-cell trees or sorting expanded cell triples. The lowest two
  * row digits select an offset and band residue; remaining digits order bands. */
-export function* planOrderedStoredCells<Value>(cells: CellStore<Value>): Generator<void, Iterable<readonly [number, number, Immutable<Value>]>> {
+export function* planOrderedStoredCells<Value>(cells: CellStore<Value>, remember = true): Generator<void, Iterable<readonly [number, number, Immutable<Value>]>> {
   type Band = {band: number; low: number; high: number; blocks: {col: number; block: Immutable<CellBlock<Value>>}[]};
   const bandsByKey = new Map<number, Band>(), groups: Band[][] = [[], [], [], []];
   let work = 0, transferred = false;
@@ -83,7 +101,7 @@ export function* planOrderedStoredCells<Value>(cells: CellStore<Value>): Generat
         const offset = firstDigit + (secondDigit % 4) * 16;
         for (const group of groups[Math.floor(secondDigit / 4)]) if (hasBlockOffset(group, offset)) {
           for (const {col, block} of group.blocks)
-            if (hasBlockOffset(block, offset)) yield [group.band * 64 + offset, col, blockValue(block, offset)] as const;
+            if (hasBlockOffset(block, offset)) yield [group.band * 64 + offset, col, blockValue(block, offset, remember)] as const;
         }
       }
     }};
@@ -113,7 +131,7 @@ export function equalStoredCells<Value>(left: CellStore<Value>, right: CellStore
 
 /** Inclusive sparse rectangle traversal. Charges each directory node, selected
  * block and tested occupied slot; global coordinates never use bitwise packing. */
-export function* storedCellsInRange<Value>(cells: CellStore<Value>, top: number, left: number, bottom: number, right: number, onVisit?: () => void): Generator<readonly [number, number, Immutable<Value>]> {
+export function* storedCellsInRange<Value>(cells: CellStore<Value>, top: number, left: number, bottom: number, right: number, onVisit?: () => void, remember = true): Generator<readonly [number, number, Immutable<Value>]> {
   assertIndex(top); assertIndex(left); assertIndex(bottom); assertIndex(right);
   if (top > bottom || left > right) return;
   for (const [col, bands] of numericEntriesInRange(cellDirectory(cells), left, right, onVisit)) {
@@ -121,7 +139,7 @@ export function* storedCellsInRange<Value>(cells: CellStore<Value>, top: number,
       onVisit?.();
       const start = band * 64, first = Math.max(0, top - start), last = Math.min(63, bottom - start);
       for (let offset = first; offset <= last; offset++) if (hasBlockOffset(block, offset)) {
-        onVisit?.(); yield [start + offset, col, blockValue(block, offset)];
+        onVisit?.(); yield [start + offset, col, blockValue(block, offset, remember)];
       }
     }
   }

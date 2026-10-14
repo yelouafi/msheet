@@ -1,10 +1,10 @@
 import {captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
 import { validateWorkbookDocument, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
-import {prepareWorkbookLoad, preparedWorkbookLoadDocument, type PreparedWorkbookLoad} from "@msheet/workbook-runtime";
+import {prepareWorkbookLoad, preparedWorkbookLoadReader, type PreparedWorkbookLoad} from "@msheet/workbook-runtime";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type { WorkbookFormatAdapter, WorkbookFormatDiagnostic } from "@msheet/workbook-io";
 import { NativeWorkbookFormatError, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_MIME_TYPE, NATIVE_WORKBOOK_MAX_FILE_BYTES, NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES, checkNativeByteLimit } from "./native-envelope";
-import {encodeRuntimeMsheetFile, exportRuntimeMsheet, RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
+import {encodeRuntimeMsheetReader, exportRuntimeMsheet, RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
 import {gunzipNativeBytes} from "./native-compression";
 import {decodeNativeDocumentV3} from "./native-document-v3";
 export {RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
@@ -89,7 +89,7 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
   /** Canonical serialization of a fully reconstructed load, before adoption.
    * No second semantic preparation and no retained expanded document. */
   async exportPrepared(prepared: PreparedWorkbookLoad) {
-    return {bytes: await encodeRuntimeMsheetFile(preparedWorkbookLoadDocument(prepared), this.#maxFileBytes, this.#maxDocumentBytes), diagnostics: []};
+    return {bytes: await encodeRuntimeMsheetReader(preparedWorkbookLoadReader(prepared), this.#maxFileBytes, this.#maxDocumentBytes), diagnostics: []};
   }
 
   async export(document: RuntimeWorkbookDocument) {

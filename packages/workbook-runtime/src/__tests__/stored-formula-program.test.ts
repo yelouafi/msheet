@@ -5,7 +5,7 @@ import {collectFormulaDependencies} from "../features/formula-order";
 import type {FormulaProgram} from "../model/formula-program";
 import {StoredProgramCodec, materializeStoredProgram, readStoredProgramReferences, createProgramMaterializer} from "../internal/stored-formula-program";
 import {isStoredProgramRoot, storedProgramPacket} from "../internal/stored-program-root";
-import {PackedGraphCodec} from "../internal/packed-graph";
+import {PackedGraphCodec, type GraphCapture, type PackedGraph} from "../internal/packed-graph";
 import {CellStoreBuilder} from "../internal/cell-store-builder";
 import {CellEditor, readStoredCell} from "../internal/cell-store";
 import {equalData} from "../internal/equal-data";
@@ -16,6 +16,26 @@ function compile(expression: string): FormulaProgram {
   const ast = parse(tokenize(expression)); return {kind: "compiled", ast, ...collectFormulaDependencies(ast)};
 }
 function finish<T>(plan: Generator<void, T>): T {let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}
+
+it("shares one exact formula template across separated islands with mixed reference anchors", () => {
+  const codec = new StoredProgramCodec(), builder = new CellStoreBuilder(codec), templates = new Set<object>();
+  const islands = [{row: 0, col: 4, relative: "A", fixedRow: "C"},
+    {row: 1024, col: 8, relative: "E", fixedRow: "G"}, {row: 2048, col: 12, relative: "I", fixedRow: "K"}];
+  for (const island of islands) for (let offset = 0; offset < 64; offset++) {
+    const row = island.row + offset, program = codec.capture(compile(`${island.relative}${row + 1}+$B$1+${island.fixedRow}$2+$D${row + 3}`));
+    templates.add((storedProgramPacket(program) as {capture: GraphCapture<FormulaProgram>}).capture.template);
+    builder.add(row, island.col, program);
+  }
+  expect(templates.size).toBe(1);
+  const cells = finish(builder.planFinish()); codec.close();
+  for (const island of islands) for (const offset of [0, 31, 32, 63]) {
+    const row = island.row + offset, stored = readStoredCell(cells, row, island.col);
+    if (!stored.present) throw Error("Missing island formula");
+    const graph = (storedProgramPacket(stored.value) as {block: {graph: PackedGraph<FormulaProgram>}}).block.graph;
+    expect(graph.templates).toBe([...templates][0]);
+    expect(materializeStoredProgram(stored.value)).toEqual(compile(`${island.relative}${row + 1}+$B$1+${island.fixedRow}$2+$D${row + 3}`));
+  }
+});
 
 it("stores exact parsed spans, literal spellings, mixed reference flags and qualified bindings", () => {
   const expressions = ['01.00+Sheet1!$A1+A$2+$A$3', 'SUM(A1:A3)+Book!Rate', 'Sales[[#Headers],[Amount]]', '{1.00,"text";TRUE,#REF!}'];

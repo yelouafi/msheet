@@ -14,19 +14,20 @@ describe("bench-only opening instrumentation", () => {
   });
 
   it("matches every real preparation and phase boundary without instrumenting unrelated modules", () => {
-    expect(openPhaseFunctions).toHaveLength(12);
+    expect(openPhaseFunctions).toHaveLength(13);
     const root = resolve(import.meta.dirname, "../../../..");
     const transformed = openPhaseFunctions.map(([suffix]) => {
       const file = resolve(root, "packages", suffix);
       return instrumentOpenSource(readFileSync(file, "utf8"), file);
     });
-    expect(transformed).toHaveLength(12);
+    expect(transformed).toHaveLength(13);
     for (const source of transformed) expect(source).toContain("finally {globalThis.__msheetOpenBench.end(__openSpan);}");
     const adapter = resolve(root, "packages/msheet-format/src/runtime-msheet-adapter.ts");
     expect(instrumentOpenSource(readFileSync(adapter, "utf8"), adapter)).toContain('begin("parseNativeJson")');
     const calculation = resolve(root, "packages/workbook-runtime/src/features/calculation.ts");
     const source = instrumentOpenSource(readFileSync(calculation, "utf8"), calculation)!;
     expect(source).toContain('begin("dependencyIndex")');
+    expect(source).toContain('begin("dependencyIndex");\n      const dependencies = yield* planFinishedDependencies(');
     expect(source).toContain('begin("formulaOrderAndEvaluation")');
     expect(instrumentOpenSource("export const x = 1;", "/packages/core/src/index.ts")).toBeUndefined();
     expect(() => instrumentOpenSource("export const x = 1;", "/packages/workbook-runtime/src/prepare-workbook-document.ts")).toThrow("Missing open benchmark function: planWorkbookDocument");
@@ -114,12 +115,12 @@ describe("bench-only opening instrumentation", () => {
     expect(frames).toHaveLength(1);
   });
 
-  it("keeps serialization timing open until asynchronous compression settles", async () => {
+  it.each(["encodeRuntimeMsheetFile", "encodeRuntimeMsheetReader"])("keeps %s timing open until asynchronous compression settles", async name => {
     const phases: {phase: string; ended: boolean}[] = [];
     const probe = {begin(phase: string) {const span = {phase, ended: false}; phases.push(span); return span;}, end(span: {ended: boolean}) {span.ended = true;}};
     let complete!: (value: string) => void;
     const pending = new Promise<string>(resolve => {complete = resolve;});
-    const source = "async function encodeRuntimeMsheetFile() {return pending;} return encodeRuntimeMsheetFile;";
+    const source = `async function encodeRuntimeMsheetFile() {return pending;} async function encodeRuntimeMsheetReader() {return pending;} return ${name};`;
     const instrumented = instrumentOpenSource(source, "/packages/msheet-format/src/export-runtime-msheet.ts")!;
     const js = ts.transpileModule(instrumented, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
     const encode = new Function("globalThis", "pending", js)({__msheetOpenBench: probe}, pending) as () => Promise<string>;

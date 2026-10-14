@@ -14,10 +14,12 @@ function population(mask: number): number {
   mask = (mask & 0x33333333) + ((mask >>> 2) & 0x33333333);
   return (((mask + (mask >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
 }
-export function blockValue<Value>(block: Immutable<CellBlock<Value>>, offset: number): Immutable<Value> {
+export function blockValue<Value>(block: Immutable<CellBlock<Value>>, offset: number, remember = true): Immutable<Value> {
   const bit = offset % 32, preceding = bit === 0 ? 0 : 0xffffffff >>> (32 - bit);
   const index = (offset < 32 ? 0 : population(block.low)) + population((offset < 32 ? block.low : block.high) & preceding);
-  return payloads.has(block) ? payloads.get(block)!.read(index) as Immutable<Value> : block.values ? block.values[index] : block.single as Immutable<Value>;
+  const payload = payloads.get(block);
+  return payload ? (!remember && payload.readUnobserved ? payload.readUnobserved(index) : payload.read(index)) as Immutable<Value>
+    : block.values ? block.values[index] : block.single as Immutable<Value>;
 }
 export function blockFieldReader<Value>(block: Immutable<CellBlock<Value>>, offset: number): CellFieldReader {
   const payload = payloads.get(block);
@@ -51,9 +53,14 @@ export function draftCellBlock<Value>(block?: Immutable<CellBlock<Value>>, codec
   return draft;
 }
 export function writeBlockOffset<Value>(draft: CellBlockDraft<Value>, offset: number, value: Immutable<Value>): void {
+  markBlockOffset(draft, offset);
+  if (draft.payload) draft.payload.write(offset, value); else draft.slots[offset] = value;
+}
+/** Compiler-owned drafts capture logical programs without manufacturing a
+ * stored-program token for every occupied slot. */
+export function markBlockOffset(draft: Pick<CellBlockDraft<unknown>, "low" | "high">, offset: number): void {
   if (offset < 32) draft.low = (draft.low | (1 << offset)) >>> 0;
   else draft.high = (draft.high | (1 << (offset - 32))) >>> 0;
-  if (draft.payload) draft.payload.write(offset, value); else draft.slots[offset] = value;
 }
 export function deleteBlockOffset<Value>(draft: CellBlockDraft<Value>, offset: number): void {
   if (offset < 32) draft.low = (draft.low & ~(1 << offset)) >>> 0;

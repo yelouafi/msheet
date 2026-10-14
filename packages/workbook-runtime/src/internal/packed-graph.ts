@@ -48,6 +48,13 @@ function startsAt<Value>(pack: PackedGraph<Value>, slot: number): readonly [numb
   const first = templateAt(pack, 0);
   return [slot * first.numbers, slot * first.texts, slot * first.nodes.length];
 }
+
+/** Borrow parameter channels for a synchronous private consumer. No decoded
+ * graph, identity cache or copied parameter arrays are needed. */
+export function packedGraphParameters<Value>(pack: PackedGraph<Value>, slot: number) {
+  const [numberStart, textStart] = startsAt(pack, slot);
+  return {numbers: pack.numbers, texts: pack.texts, numberStart, textStart};
+}
 class IdentityBase {constructor(value: object) {return value;}}
 class ObservedIdentity extends IdentityBase {
   #weak?: WeakRef<object>;
@@ -253,6 +260,14 @@ export class PackedGraphCodec<Value> {
   }
   read(pack: PackedGraph<Value>, slot: number, remember = true): Immutable<Value> {
     return this.#read(pack, slot, remember);
+  }
+  /** Private drafts can read a captured slot without copying its channels into
+   * a temporary pack or populating the published graph identity cache. */
+  readCaptured(capture: GraphCapture<Value>): Immutable<Value> {
+    const identities: (WeakRef<object> | undefined)[] = [];
+    for (const [index, reference] of capture.bridges ?? []) identities[index] = reference;
+    return this.#read({templates: capture.template, count: 1, numbers: capture.numbers, texts: capture.texts,
+      ...(identities.length ? {identities} : {})}, 0, false);
   }
   /** Inspect only template fields and scalar channels; never expand or cache a
    * graph. Own array length agrees with reference-backed data traversal. */

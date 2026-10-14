@@ -292,21 +292,6 @@ export function parse(
     );
   }
 
-  function parseCellRef(value: string, sheet?: string): CellRef {
-    const match = value.match(/^(\$?)([A-Z]+)(\$?)(\d+)$/i);
-    if (!match) throw new Error(`Invalid cell reference: ${value}`);
-    const absCol = match[1] === "$";
-    const colLetters = match[2].toUpperCase();
-    const absRow = match[3] === "$";
-    const rowNum = parseInt(match[4], 10);
-    return {
-      col: letterToCol(colLetters),
-      row: rowNum - 1,
-      absCol,
-      absRow,
-      sheet,
-    };
-  }
 
   function normalizeStructuredReferenceSpecifier(value: string): string {
     return value.trim().replace(/\s+/g, "").toUpperCase();
@@ -480,7 +465,7 @@ export function parse(
     // Cell reference (possibly followed by : for range)
     if (token.type === TokenType.CellRef) {
       advance();
-      const ref = parseCellRef(token.value);
+      const ref = parseCellReference(token.value);
       const startPos = token.position;
 
       // Check for range operator
@@ -488,7 +473,7 @@ export function parse(
         advance();
         if (peek().type === TokenType.CellRef) {
           const endToken = expect(TokenType.CellRef);
-          const endRef = parseCellRef(endToken.value, ref.sheet);
+          const endRef = parseCellReference(endToken.value, ref.sheet);
           return { type: "range", start: ref, end: endRef, span: { start: startPos, end: endToken.position + endToken.value.length } };
         }
 
@@ -531,14 +516,14 @@ export function parse(
           };
         }
         const cellToken = expect(TokenType.CellRef);
-        const ref = parseCellRef(cellToken.value, token.value);
+        const ref = parseCellReference(cellToken.value, token.value);
 
         // Check for range
         if (peek().type === TokenType.Colon) {
           advance();
           if (peek().type === TokenType.CellRef) {
             const endToken = expect(TokenType.CellRef);
-            const endRef = parseCellRef(endToken.value, token.value);
+            const endRef = parseCellReference(endToken.value, token.value);
             return { type: "range", start: ref, end: endRef, span: { start: startPos, end: endToken.position + endToken.value.length } };
           }
 
@@ -641,4 +626,21 @@ export function parse(
     throw new Error(`Unexpected token '${peek().value}' at position ${peek().position}`);
   }
   return result;
+}
+
+/** Decode the same token for parsers and prepared template bindings. */
+export function parseCellReference(value: string, sheet?: string): CellRef {
+  const match = value.match(/^(\$?)([A-Z]+)(\$?)(\d+)$/i);
+  if (!match) throw new Error(`Invalid cell reference: ${value}`);
+  const absCol = match[1] === "$";
+  const colLetters = match[2].toUpperCase();
+  const absRow = match[3] === "$";
+  const rowNum = parseInt(match[4], 10);
+  return {
+    col: letterToCol(colLetters),
+    row: rowNum - 1,
+    absCol,
+    absRow,
+    sheet,
+  };
 }

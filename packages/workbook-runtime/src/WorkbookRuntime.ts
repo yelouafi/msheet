@@ -25,6 +25,7 @@ import { prepareWorkbookImport } from "./prepare-workbook-import";
 import { prepareWorkbookDocument, startWorkbookDocumentPreparation } from "./prepare-workbook-document";
 import {ownData, type Immutable} from "./internal/owned-data";
 import {exportWorkbookDocument} from "./export-workbook-document";
+import {createWorkbookDocumentReader} from "./workbook-document-reader";
 import {createUnmeteredBudget} from "./model/calculation-limits";
 import type {WorkbookLoadReport} from "./load-report";
 import type {WorkbookResultAgreement} from "./load-report";
@@ -197,6 +198,10 @@ export class WorkbookRuntime {
 
   static preparedLoadDocument(prepared: PreparedWorkbookLoad) {
     return exportWorkbookDocument(requirePreparedLoad(prepared).state, createUnmeteredBudget());
+  }
+
+  static preparedLoadReader(prepared: PreparedWorkbookLoad) {
+    return createWorkbookDocumentReader(requirePreparedLoad(prepared).state);
   }
 
   static fromPreparedLoad(prepared: PreparedWorkbookLoad, mechanics: WorkbookLoadMechanics, onListenerError: (error: unknown) => void) {

@@ -74,6 +74,12 @@ export function preparedWorkbookLoadDocument(prepared: PreparedWorkbookLoad) {
   return RuntimeImplementation.preparedLoadDocument(prepared);
 }
 
+/** Capture reusable canonical records without materializing cell arrays. The
+ * reader remains pinned to this version if the load is subsequently adopted. */
+export function preparedWorkbookLoadReader(prepared: PreparedWorkbookLoad) {
+  return RuntimeImplementation.preparedLoadReader(prepared);
+}
+
 /** Consume a complete preparation into a new runtime with empty local history.
  * This accepts host mechanics only, never different semantic options or state. */
 export function loadPreparedWorkbookRuntime(prepared: PreparedWorkbookLoad, mechanics: WorkbookLoadMechanics,

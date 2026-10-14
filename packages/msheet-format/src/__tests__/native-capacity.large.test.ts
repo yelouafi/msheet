@@ -1,7 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, isCommittedWorkbookDocument, loadWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
-import {encodeRuntimeMsheetFile} from "../export-runtime-msheet";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 
 // Kept separate from the ordinary suite, like workbook-runtime's capacity cases.
@@ -31,7 +30,7 @@ function* typicalCells(): Generator<Write> {
 }
 
 function* formulaCells(): Generator<Write> {
-  for (let row = 0; row < 50_000; row++) {
+  for (let row = 0; row < 100_000; row++) {
     yield {row, col: 0, input: `=${row + 1}`};
     for (let col = 1; col < 10; col++) yield {row, col, input: `=${String.fromCharCode(64 + col)}${row + 1}+1`};
   }
@@ -50,7 +49,7 @@ function expectProbes(snapshot: WorkbookSnapshot, probes: readonly Probe[]) {
   }
 }
 
-async function runCapacityCase(profile: string, rows: number, cols: number, writes: Iterable<Write>, cells: number, formulas: number, probes: readonly Probe[], strictExport = false) {
+async function runCapacityCase(profile: string, rows: number, cols: number, writes: Iterable<Write>, cells: number, formulas: number, probes: readonly Probe[]) {
   let peakHeap = 0;
   const sample = () => {peakHeap = Math.max(peakHeap, nodeProcess.memoryUsage().heapUsed);};
   const phase = async <T>(name: string, work: () => T | Promise<T>): Promise<T> => {
@@ -89,8 +88,7 @@ async function runCapacityCase(profile: string, rows: number, cols: number, writ
         expect(source.sheets["sheet-1"].cells).toHaveLength(cells);
         expect(source.results.cells["sheet-1"]).toHaveLength(cells);
         expect(source.results.formulaEvaluations["sheet-1"]).toHaveLength(formulas);
-        const bytes = await phase(strictExport ? "strict adapter export" : "encode committed document", async () => {
-          if (!strictExport) return encodeRuntimeMsheetFile(source);
+        const bytes = await phase("strict adapter export", async () => {
           const exported = await adapter.export(source);
           expect(exported.diagnostics).toEqual([]);
           return exported.bytes;
@@ -127,7 +125,7 @@ async function runCapacityCase(profile: string, rows: number, cols: number, writ
   }
 }
 
-describe("native capacity through committed save and strict reopen", () => {
+describe("native capacity through strict export, import and reopen", () => {
   it("saves and reopens 1M typical-mix cells within native byte caps", async () => {
     await runCapacityCase("typical 1M", 100_000, 10, typicalCells(), 1_000_000, 200_000, [
       {row: 0, col: 0, value: 0},
@@ -136,17 +134,17 @@ describe("native capacity through committed save and strict reopen", () => {
     ]);
   }, 600_000);
 
-  it("saves and reopens 500k all-formula cells within native byte caps", async () => {
-    await runCapacityCase("all-formula 500k", 50_000, 10, formulaCells(), 500_000, 500_000, [
+  it("saves and reopens 1M all-formula cells within native byte caps", async () => {
+    await runCapacityCase("all-formula 1M", 100_000, 10, formulaCells(), 1_000_000, 1_000_000, [
       {row: 0, col: 0, value: 1, formula: "=1"},
-      {row: 49_999, col: 9, value: 50_009, formula: "=I50000+1"},
-      {row: 25_000, col: 5, value: 25_006, formula: "=E25001+1"},
+      {row: 99_999, col: 9, value: 100_009, formula: "=I100000+1"},
+      {row: 50_000, col: 5, value: 50_006, formula: "=E50001+1"},
     ]);
   }, 600_000);
 
   it("saves and reopens the runtime's 333,333 plain-cell case within native byte caps", async () => {
     await runCapacityCase("plain 333333", 834, 400, plainCells(), 333_333, 0, [
       {row: 0, col: 0, value: 0}, {row: 833, col: 132, value: 333_332}, {row: 500, col: 7, value: 200_007},
-    ], true);
+    ]);
   }, 600_000);
 });

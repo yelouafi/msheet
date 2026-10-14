@@ -20,6 +20,14 @@ functions, arithmetic and limits. Startup can adopt directly without producing
 another document or rewriting the stored bytes. Ordinary `import` and `export`
 retain their document-based validation contracts.
 
+Strict export and prepared export encode reusable canonical runtime records
+directly into the existing v3 columns. They do not expand a second complete
+`WorkbookDocument`. All authored columns precede result columns, preserving error
+intern order and exact file output. Compact authored-column cursors check literal
+cache tags and formula evaluation pairing without retaining a map of every cell.
+The ordinary document encoder keeps its order-preserving array contract for
+workers; both paths share the wire mapping, JSON checks, byte caps and compression.
+
 The separate `/clipboard` entry owns the versioned workbook clipboard envelope
 (`application/x-msheet-ranges+json`), bound to its companion plain text. The
 earlier `application/x-msheet` wire format was removed before release (2026-10).

@@ -1,6 +1,6 @@
 import {UniformCellCodec} from "../internal/uniform-cell-codec";
 import type {Immutable} from "../internal/owned-data";
-import { readStoredCell, storedCells, type CellStore } from "../internal/cell-store";
+import { hasStoredCell, readStoredCellFields, storedCellFieldsInRange, type CellStore } from "../internal/cell-store";
 import type { AuthoredCell, FormulaEvaluationInput } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { decodeFormulaEvaluationInput } from "../model/document-evaluation";
@@ -21,14 +21,14 @@ export function decodeDocumentFormulaEvaluations(input: unknown,
       stamps.set(key, decoded); return decoded;
     }, budget, new UniformCellCodec<FormulaEvaluationInput>());
   } finally {stamps.clear();}
-  for (const [row, col] of storedCells(records)) {
+  for (const [row, col] of storedCellFieldsInRange(records, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
     budget.charge("maxCellReads", 1);
-    const cell = readStoredCell(authored, row, col);
-    if (!cell.present || cell.value.content.kind !== "formula") throw new TypeError("Orphaned formula evaluation input.");
+    const cell = readStoredCellFields(authored, row, col);
+    if (cell?.(["content", "kind"]) !== "formula") throw new TypeError("Orphaned formula evaluation input.");
   }
-  for (const [row, col, cell] of storedCells(authored)) {
+  for (const [row, col, read] of storedCellFieldsInRange(authored, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
     budget.charge("maxCellReads", 1);
-    if (cell.content.kind === "formula" && !readStoredCell(records, row, col).present) throw new TypeError("Missing formula evaluation input.");
+    if (read(["content", "kind"]) === "formula" && !hasStoredCell(records, row, col)) throw new TypeError("Missing formula evaluation input.");
   }
   return records;
 }

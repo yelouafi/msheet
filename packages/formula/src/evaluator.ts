@@ -143,19 +143,11 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       }
 
       case "unaryOp": {
-        const operand = evaluate(node.operand, ctx);
-        if (isError(operand)) return operand;
-        const num = coerceToNumeric(operand, ctx.numeric);
-        if (isError(num)) return num;
-        return node.op === "-" ? ctx.numeric.mul(ctx.numeric.fromNumber(-1), num) : num;
+        return evaluateUnaryResult(node.op, evaluate(node.operand, ctx), ctx);
       }
 
       case "postfixOp": {
-        const operand = evaluate(node.operand, ctx);
-        if (isError(operand)) return operand;
-        const num = coerceToNumeric(operand, ctx.numeric);
-        if (isError(num)) return num;
-        return ctx.numeric.div(num, ctx.numeric.fromNumber(100));
+        return evaluatePostfixResult(evaluate(node.operand, ctx), ctx);
       }
 
       case "binaryOp":
@@ -240,6 +232,25 @@ function evaluateBinaryOp(
   const right = evaluate(rightNode, ctx);
   if (isError(right)) return right;
 
+  return evaluateBinaryResult(op, left, right, ctx);
+}
+
+function evaluateUnaryResult(op: string, operand: FormulaResult, ctx: EvalContext): FormulaResult {
+  if (isError(operand)) return operand;
+  const num = coerceToNumeric(operand, ctx.numeric);
+  if (isError(num)) return num;
+  return op === "-" ? ctx.numeric.mul(ctx.numeric.fromNumber(-1), num) : num;
+}
+
+function evaluatePostfixResult(operand: FormulaResult, ctx: EvalContext): FormulaResult {
+  if (isError(operand)) return operand;
+  const num = coerceToNumeric(operand, ctx.numeric);
+  if (isError(num)) return num;
+  return ctx.numeric.div(num, ctx.numeric.fromNumber(100));
+}
+
+function evaluateBinaryResult(op: string, left: FormulaResult, right: FormulaResult, ctx: EvalContext): FormulaResult {
+
   if (op === ">" || op === "<" || op === ">=" || op === "<=" || op === "=" || op === "<>") {
     return compareValues(op, left, right, ctx);
   }
@@ -249,6 +260,51 @@ function evaluateBinaryOp(
   }
 
   return new SpreadsheetError(ErrorType.VALUE);
+}
+
+/** Shared executable syntax. Numeric/string fields address a program's parameter
+ * channels; reference coordinates are parameters too. No cell owns a node tree. */
+export type ScalarInstruction =
+  | {readonly type: "number"; readonly literal: number}
+  | {readonly type: "string"; readonly value: number}
+  | {readonly type: "boolean"; readonly value: boolean}
+  | {readonly type: "error"; readonly errorType: ErrorType}
+  | {readonly type: "cellRef"; readonly row: number; readonly col: number; readonly sheet: string | undefined}
+  | {readonly type: "unaryOp"; readonly op: "+" | "-"; readonly operand: ScalarInstruction}
+  | {readonly type: "postfixOp"; readonly operand: ScalarInstruction}
+  | {readonly type: "binaryOp"; readonly op: string; readonly left: ScalarInstruction; readonly right: ScalarInstruction};
+
+export interface ScalarParameters {
+  readonly numbers: ArrayLike<number>;
+  readonly texts: readonly string[];
+  readonly numberStart: number;
+  readonly textStart: number;
+}
+
+/** Same operation semantics, node charges, exception boundaries and left-first
+ * reads as evaluate(). Scalar describes syntax, not the values references return. */
+export function evaluateScalarInstructions(node: ScalarInstruction, parameters: ScalarParameters, ctx: EvalContext): FormulaResult {
+  try {
+    ctx.resources?.step?.();
+    switch (node.type) {
+      case "number": return ctx.numeric.parseFormulaLiteral(parameters.texts[parameters.textStart + node.literal])
+        ?? new SpreadsheetError(ErrorType.VALUE);
+      case "string": return parameters.texts[parameters.textStart + node.value];
+      case "boolean": return node.value;
+      case "error": return new SpreadsheetError(node.errorType);
+      case "cellRef": return ctx.getCellValue(node.sheet ?? ctx.currentSheet,
+        parameters.numbers[parameters.numberStart + node.row], parameters.numbers[parameters.numberStart + node.col]);
+      case "unaryOp": return evaluateUnaryResult(node.op, evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
+      case "postfixOp": return evaluatePostfixResult(evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
+      case "binaryOp": {
+        const left = evaluateScalarInstructions(node.left, parameters, ctx);
+        if (isError(left)) return left;
+        const right = evaluateScalarInstructions(node.right, parameters, ctx);
+        if (isError(right)) return right;
+        return evaluateBinaryResult(node.op, left, right, ctx);
+      }
+    }
+  } catch {return new SpreadsheetError(ErrorType.VALUE);}
 }
 
 function compareValues(

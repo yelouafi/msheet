@@ -1,5 +1,5 @@
 import { MAX_THREADED_COMMENTS_PER_SHEET } from "@msheet/core/threaded-comments";
-import { storedCells } from "./internal/cell-store";
+import { storedCellFieldsInRange } from "./internal/cell-store";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { CalculationBudget } from "./model/calculation-limits";
 import { readDocumentRecord } from "./model/document-record";
@@ -31,9 +31,9 @@ export function decodeDocumentSheets(input: unknown, order: unknown, workbookNam
     const grid = {rows: header.gridRows, cols: header.gridCols};
     const cells = prepareDocumentAuthoredCells(source.cells, grid, budget);
     let commentCount = 0;
-    for (const [, , cell] of storedCells(cells)) {
+    for (const [, , read] of storedCellFieldsInRange(cells, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
       budget.charge("maxCellReads", 1);
-      commentCount += cell.commentThread?.comments.length ?? 0;
+      commentCount += (read(["commentThread", "comments", "length"]) as number | undefined) ?? 0;
       if (commentCount > MAX_THREADED_COMMENTS_PER_SHEET) throw new TypeError("Document exceeds worksheet comment limit.");
     }
     const borders = decodeDocumentBorders(source.borderEdges, grid, budget);

@@ -47,3 +47,43 @@ it.each(["native", "xlsx"] as const)("isolates a %s serialization failure to its
     {name: "fixture", cells: 10, profile: "typical", path: "reopen", status: "ok", totalMs: 12},
   ]);
 });
+
+
+it("constructs and exports only the selected native and restore paths", async () => {
+  const results: OpenBenchmarkResult[] = [], exports: string[] = [];
+  await runOpenBenchmarkCases([
+    {name: "million", rows: 100_000, profile: "all-formula", paths: ["native", "reopen"] as const},
+    {name: "failed", rows: 100_000, profile: "all-formula", paths: ["reopen"] as const},
+  ], {
+    async construct(testCase) {if (testCase.name === "failed") throw Error("fixture refused"); return testCase;},
+    async exportFixture(_fixture, path) {exports.push(path);},
+    beforeMeasurements() {}, async measure() {return {totalMs: 12};},
+    async record(result) {results.push(result);},
+  });
+  expect(exports).toEqual(["native"]);
+  expect(results).toEqual([
+    {name: "million", cells: 1_000_000, profile: "all-formula", path: "native", status: "ok", totalMs: 12},
+    {name: "million", cells: 1_000_000, profile: "all-formula", path: "reopen", status: "ok", totalMs: 12},
+    {name: "failed", cells: 1_000_000, profile: "all-formula", path: "reopen", status: "error", error: "Error: fixture refused"},
+  ]);
+});
+
+it("exports the native fixture for a restore-only case and isolates its serialization error", async () => {
+  const results: OpenBenchmarkResult[] = [], exports: string[] = [], measured: string[] = [];
+  await runOpenBenchmarkCases([
+    {name: "restore", rows: 2, profile: "all-formula", paths: ["reopen"] as const},
+    {name: "refused", rows: 3, profile: "all-formula", paths: ["reopen"] as const},
+  ], {
+    async construct(testCase) {return testCase.name;},
+    async exportFixture(fixture, path) {exports.push(`${fixture}:${path}`); if (fixture === "refused") throw Error("native export refused");},
+    beforeMeasurements() {},
+    async measure(testCase, path) {measured.push(`${testCase.name}:${path}`); return {totalMs: 12};},
+    async record(result) {results.push(result);},
+  });
+  expect(exports).toEqual(["restore:native", "refused:native"]);
+  expect(measured).toEqual(["restore:reopen"]);
+  expect(results).toEqual([
+    {name: "restore", cells: 20, profile: "all-formula", path: "reopen", status: "ok", totalMs: 12},
+    {name: "refused", cells: 30, profile: "all-formula", path: "reopen", status: "error", error: "Error: native export refused"},
+  ]);
+});

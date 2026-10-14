@@ -27,6 +27,16 @@ preparation; adoption supplies only execution mechanics. A consumed, fabricated
 or serialized handle cannot load a runtime. Native opening uses this path to
 avoid exporting and reconstructing the same state at each host boundary.
 
+`preparedWorkbookLoadReader(prepared)` exposes the same canonical document as
+reusable record iterables without constructing cell arrays. The reader pins one
+sealed version, survives later adoption and edits, and retains no expanded-cell
+cache. Acquiring it requires an unused preparation; iterating an acquired reader
+does not consume that preparation. `validateWorkbookDocumentReader(input,
+options)` performs the same complete semantic validation as document validation
+before exposing this serialization capability. Record order follows the existing
+canonical radix traversal, including coordinates above 32 bits; it is not numeric
+row-major order. Ordinary document APIs still return owned arrays.
+
 `startLoadWorkbookRuntime(document, options, onListenerError)` is the cooperative
 form: it returns `{result, cancel}`. The host `preparationScheduler` runs between
 bounded steps, and `cancel()` settles `result` with a `loadCancelled` rejection;
@@ -138,15 +148,57 @@ Deletes record base presence first and resolve owned `before` data when an
 effect consumer requests it; public effects remain plain immutable records.
 
 Compiled formula programs use separate immutable tokens backed by exact packed
-ASTs and parsed reference metadata. Capturing follows parsing under the command's
-captured function environment. Sealing transfers draft parameters once; copying
+ASTs and parsed reference metadata. Template sharing follows the exact parsed
+shape and bindings rather than grid contiguity: disconnected copied islands can
+share a template while retaining distinct coordinates, spans and reference anchors.
+Scalar arithmetic, comparisons, literals and cell references compile once per
+parser-effective token layout under the command's captured function environment.
+The bounded 128-entry preparation cache binds literal spelling and coordinates
+through schema channels; positions, widths, qualification, anchors and reference
+equality groups remain part of the layout. It retains no source ASTs. Other
+syntax uses the ordinary parser and exact dependency walk.
+Empty program stores use a compiler-owned block
+builder that captures program parameters without per-cell tokens or edit records;
+later edits retain the ordinary token/transfer path. Repeated preparation writes
+replace their draft slot (for example, a table-header rewrite of a newly installed
+formula). Sealing transfers draft parameters once; copying
 a published token never links it to later blocks. Preparation pools are closed
 in `finally`, and ordering reads references without decoding ASTs. Evaluation
-uses an LRU of at most 128 expanded programs, cleared on completion or cancellation.
-Deferred cycle probes materialize on invocation, and extensions still receive
+executes eligible scalar templates directly from packed parameters with the
+ordinary evaluator's coercion, lifting, numeric backend and per-node accounting.
+Fallback evaluation uses an LRU of at most 128 expanded programs, cleared on
+completion or cancellation.
+Initial calculation reads create temporary program roots without filling published
+handle caches; later calculations retain stable ordinary handles and materializer
+keys. Coordinate-only program scans do not manufacture roots.
+Deferred cycle probes execute or materialize on invocation, and extensions still receive
 fresh mutable ASTs. Uniform evaluation-stamp blocks share one owned reference;
 mixed blocks preserve each stamp's identity. These representations do not change
 per-formula charges, native documents, public snapshots or exact history.
+
+Document reconstruction retains compact formula-coordinate masks for repeated
+replay, keeping long literal runs outside calculation iterators. Private reconstruction
+scans inspect scalar fields or unobserved logical records without populating
+observed graph caches. The compiler's completed helper releases its closed editor
+before evaluation. Once a calculation pass is stable, private finalization helpers
+release consumed editors and read
+traces before the next projection pauses. An initially empty dependency projection
+packs each final trace once and replays exact logical effects from sealed storage;
+its private replay does not populate observed graph identity caches. Updates to
+nonempty projections use ordinary editors. Public editors still preserve their
+closed-read identity contract.
+
+When the previous version has no formula programs, its literal result projection
+is an immutable seed for private calculated block drafts. Each calculation pass
+gets independent drafts with read/overwrite/delete support and a shared 128-entry
+decoded-read cache, rather than a per-cell effect map. Returned reads stay immutable;
+their identity is private to preparation. Finalization revokes writes before yielding,
+preserves unchanged seed blocks and releases staging on completion or cancellation.
+Spill restarts retain only the first pass still needed for comparison. Workbooks
+with previous formula programs retain ordinary result editors and exact history.
+Saved-result agreement uses unobserved logical reads and coordinate masks for its
+presence pass, keeping private validation from repopulating whole-sheet decoded
+caches. Its logical read charges and disagreement diagnostics remain unchanged.
 
 The public entry point does not export the implementation class, raw state,
 storage editors, preparation functions, publication authority or generic mutable

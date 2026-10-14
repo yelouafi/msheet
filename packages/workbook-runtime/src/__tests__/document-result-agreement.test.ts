@@ -1,6 +1,10 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
+import {ErrorType} from "@msheet/core/errors";
 import {compareDocumentResultAgreement, countChangedFilterRows} from "../features/document-result-agreement";
-import {CellEditor} from "../internal/cell-store";
+import {CellEditor, readStoredCell} from "../internal/cell-store";
+import {CellStoreBuilder} from "../internal/cell-store-builder";
+import {PackedCellCodec} from "../internal/packed-cell-codec";
+import {PackedGraphCodec} from "../internal/packed-graph";
 import {createCalculationBudget, resolveCalculationLimits} from "../model/calculation-limits";
 import type {CalculatedCell} from "../model/workbook";
 
@@ -40,6 +44,35 @@ describe("comparing saved and recomputed cell results", () => {
   it("charges the shared budget while comparing", () => {
     const cells = store([[0, 0, {value: num(1)}]]);
     expect(() => compareDocumentResultAgreement(cells, cells, createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})), 10)).toThrow("Calculation limit");
+  });
+
+  it("compares packed records privately with exact charges, field presence and spill diagnostics while preserving held reads", () => {
+    const saved = new CellStoreBuilder<CalculatedCell>(new PackedCellCodec()), rebuilt = new CellStoreBuilder<CalculatedCell>(new PackedCellCodec());
+    for (let row = 0; row < 64; row++) {
+      saved.add(row, 0, row === 31 ? {value: num(row), spill: {kind: "anchor", height: 1, width: 2}}
+        : row === 32 ? {value: {kind: "error", type: ErrorType.REF, message: undefined}} : {value: num(row)});
+      if (row !== 63) rebuilt.add(row, 0, row === 32 ? {value: {kind: "error", type: ErrorType.REF}}
+        : {value: num(row === 33 ? 999 : row)});
+    }
+    rebuilt.add(64, 0, {value: num(64)});
+    function finish<T>(plan: Generator<void, T>): T {let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}
+    const before = finish(saved.planFinish()), after = finish(rebuilt.planFinish()), held = readStoredCell(before, 31, 0);
+    const read = PackedGraphCodec.prototype.read;
+    const privateReads = vi.spyOn(PackedGraphCodec.prototype, "read").mockImplementation(function (this: PackedGraphCodec<unknown>, pack, slot, remember = true) {
+      if (remember) throw Error("Private result agreement populated an observed graph cache.");
+      return read.call(this, pack, slot, remember);
+    });
+    try {
+      const exact = createCalculationBudget(resolveCalculationLimits({maxCellReads: 320}));
+      expect(compareDocumentResultAgreement(before, after, exact, 3)).toEqual({changed: 5,
+        samples: [{row: 31, col: 0}, {row: 32, col: 0}, {row: 33, col: 0}]});
+      expect(exact.remaining("maxCellReads")).toBe(0);
+      expect(() => compareDocumentResultAgreement(before, after, createCalculationBudget(resolveCalculationLimits({maxCellReads: 319})), 3)).toThrow("maxCellReads");
+    } finally {privateReads.mockRestore();}
+    const retained = readStoredCell(before, 31, 0);
+    if (!held.present || !retained.present) throw Error("Missing held spill record");
+    expect(retained.value).toBe(held.value);
+    expect(held.value).toEqual({value: num(31), spill: {kind: "anchor", height: 1, width: 2}});
   });
 });
 

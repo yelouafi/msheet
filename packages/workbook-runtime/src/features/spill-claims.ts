@@ -100,7 +100,7 @@ export function scanSpillRivals(anchor: Location, height: number, width: number,
 /** Collapses the spill anchored at `at`: deletes its member cells and their aliases and returns its extent,
  * leaving the anchor for the caller to rewrite. Returns undefined when `at` holds no spill anchor. It is
  * the one entry point both for a placed spill that is evicted and for one that collapses to a resource error. */
-export function collapseSpillMembers(editor: CellEditor<CalculatedCell>, projectedAliases: Map<string, Location>, at: Location):
+export function collapseSpillMembers(editor: Pick<CellEditor<CalculatedCell>, "read" | "delete">, projectedAliases: Map<string, Location>, at: Location):
   { height: number; width: number } | undefined {
   const cell = editor.read(at.row, at.col);
   if (!cell.present || cell.value.spill?.kind !== "anchor") return undefined;

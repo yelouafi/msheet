@@ -84,7 +84,23 @@ async function measure(name: string, cells: number, profile: OpenProfile, path: 
   const metrics = JSON.parse(String(await view.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(JSON.stringify(window.__msheetOpenBench.finish())))))`)));
   if (metrics.documentPreparations < 1 || metrics.phases.length < 1) throw Error("Instrumentation did not observe the open.");
   if (await view.evaluate(`performance.getEntriesByType('resource').some(entry => entry.name.includes('/src/'))`)) throw Error("Expected compiled app.");
-  return {name, cells, profile, path, status: "ok", ...metrics};
+  // Verify computed values and usable navigation through the production UI
+  // after timing. A formula-text check alone would miss a stale result cache.
+  const rows = cells / 10;
+  for (const row of [Math.floor(rows / 2) + 1, rows]) {
+    const range = profile === "typical" ? `I${row}:J${row}` : `F${row}:J${row}`;
+    const expected = profile === "typical" ? (row - 1) * 80 + 16 : row * 5 + 35;
+    const expectedText = new Intl.NumberFormat("en-US", {maximumFractionDigits: 10}).format(expected);
+    await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${range}');
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+      input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
+    await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === '${range}' &&
+      document.querySelector('[data-testid="status-primary-summary"]')?.textContent.trim() === 'Sum: ${expectedText}'`);
+  }
+  await mkdir(resolve(output, ".."), {recursive: true});
+  await Bun.write(resolve(output, "..", `${name}-${path}.png`), await view.screenshot({format: "png"}));
+  return {name, cells, profile, path, status: "ok", calculatedValuesVerified: true, ...metrics};
 }
 try {
   await runOpenBenchmarkCases(OPEN_BENCHMARK_CASES, {

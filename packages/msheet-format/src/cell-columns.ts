@@ -58,36 +58,39 @@ function coordinate(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 /** Flat triples; adjacency is checked in the original list order. */
-export function encodeRuns(records: readonly Coordinate[]): number[] {
+export function appendRun(runs: number[], record: Coordinate, previous?: Coordinate): void {
+  if (!coordinate(record.row) || !coordinate(record.col)) invalidWire("Invalid native cell coordinate.");
+  if (previous && record.row === previous.row && record.col === previous.col + 1) runs[runs.length - 1]++;
+  else runs.push(record.row, record.col, 1);
+}
+export function encodeRuns(records: Iterable<Coordinate>): number[] {
   const runs: number[] = [];
   let previous: Coordinate | undefined;
   for (const record of records) {
-    if (!coordinate(record.row) || !coordinate(record.col)) invalidWire("Invalid native cell coordinate.");
-    if (previous && record.row === previous.row && record.col === previous.col + 1) runs[runs.length - 1]++;
-    else runs.push(record.row, record.col, 1);
+    appendRun(runs, record, previous);
     previous = record;
   }
   return runs;
 }
 /** Check totals before expanding, so a corrupt count never allocates a giant list. */
-export function decodeRuns(input: unknown, lengths: readonly number[]): Coordinate[] {
+export function decodeRuns(input: unknown, lengths: readonly number[]): Iterable<Coordinate> & {readonly length: number} {
   const runs = array(input);
   if (runs.length % 3 !== 0) invalidWire("Invalid native coordinate runs.");
   let total = 0;
   for (let index = 0; index < runs.length; index += 3) {
-    const [row, col, count] = runs.slice(index, index + 3);
+    const row = runs[index], col = runs[index + 1], count = runs[index + 2];
     if (!coordinate(row) || !coordinate(col) || !coordinate(count) || count < 1 || col > Number.MAX_SAFE_INTEGER - (count - 1))
       invalidWire("Native coordinate run overflows or is invalid.");
     total += count;
     if (!Number.isSafeInteger(total)) invalidWire("Native coordinate run overflows or is invalid.");
   }
   if (lengths.some(length => length !== total)) invalidWire("Native column length does not match coordinate runs.");
-  const result: Coordinate[] = [];
-  for (let index = 0; index < runs.length; index += 3) {
-    const row = runs[index] as number, col = runs[index + 1] as number, count = runs[index + 2] as number;
-    for (let offset = 0; offset < count; offset++) result.push({row, col: col + offset});
-  }
-  return result;
+  return {length: total, *[Symbol.iterator]() {
+    for (let index = 0; index < runs.length; index += 3) {
+      const row = runs[index] as number, col = runs[index + 1] as number, count = runs[index + 2] as number;
+      for (let offset = 0; offset < count; offset++) yield {row, col: col + offset};
+    }
+  }};
 }
 
 export type ColumnValue = null | string | boolean | number | [number];

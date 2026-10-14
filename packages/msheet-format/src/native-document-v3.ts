@@ -1,5 +1,5 @@
-import type {WorkbookDocument, WorkbookSnapshot} from "@msheet/workbook-runtime";
-import {array, assertJson, decodeErrors, decodeRuns, decodeValue, encodeRuns, equalJson, fresh,
+import type {WorkbookDocument, WorkbookSnapshot, WorkbookDocumentReader, WorkbookDocumentRecords} from "@msheet/workbook-runtime";
+import {appendRun, array, assertJson, decodeErrors, decodeRuns, decodeValue, equalJson, fresh,
   InternTable, internEntry, invalidWire, keys, object, ValueColumns} from "./cell-columns";
 
 type RecordCell = {row: number; col: number; data: Record<string, unknown>};
@@ -18,11 +18,21 @@ function deriveInput(value: unknown): string {
   return record.kind === "number" ? String(record.value) : String(record.type);
 }
 function coordinateKey(cell: {row: number; col: number}) {return `${cell.row},${cell.col}`;}
-function records(input: unknown): RecordCell[] {
-  return array(input).map(value => {
+function records(input: unknown): readonly RecordCell[] {
+  const result = array(input);
+  for (const value of result) {
     const record = object(value); keys(record, ["row", "col", "data"]);
-    return {...record, data: object(record.data)} as RecordCell;
-  });
+    object(record.data);
+  }
+  return result as unknown as readonly RecordCell[];
+}
+function recordStream(input: unknown): Iterable<RecordCell> {
+  return {*[Symbol.iterator]() {
+    for (const value of input as Iterable<RecordCell>) {
+      const record = object(value); keys(record, ["row", "col", "data"]);
+      assertJson(record.data); object(record.data); yield value;
+    }
+  }};
 }
 function authoredMap(cells: readonly RecordCell[]) {
   const result = new Map<string, Record<string, unknown>>();
@@ -33,13 +43,15 @@ function authoredMap(cells: readonly RecordCell[]) {
   }
   return result;
 }
-function encodeCells(cells: RecordCell[], values: ValueColumns, authored?: Map<string, Record<string, unknown>>): CellColumns {
+function encodeCells(cells: Iterable<RecordCell>, values: ValueColumns, authored?: (cell: RecordCell) => Record<string, unknown> | undefined): CellColumns {
   const residuals = new InternTable<Record<string, unknown>>();
-  const result: CellColumns = {runs: encodeRuns(cells), residuals: residuals.entries, indices: [], values: [], inputs: []};
-  for (const [index, cell] of cells.entries()) {
+  const result: CellColumns = {runs: [], residuals: residuals.entries, indices: [], values: [], inputs: []};
+  let previous: RecordCell | undefined, index = 0;
+  for (const cell of cells) {
+    appendRun(result.runs, cell, previous); previous = cell;
     if (authored) {
       const {value, ...residual} = cell.data;
-      const literal = authored.get(coordinateKey(cell));
+      const literal = authored(cell);
       // [] is a distinct same-as-authored-literal tag. Missing results have no row.
       result.values.push(literal?.kind === "literal" && equalJson(value, literal.value) ? [] : values.encode(value));
       result.indices.push(residuals.add(residual));
@@ -56,8 +68,27 @@ function encodeCells(cells: RecordCell[], values: ValueColumns, authored?: Map<s
       } else invalidWire("Invalid native content kind.");
       result.indices.push(residuals.add({...rest, content: residualContent}));
     }
+    index++;
   }
   return result;
+}
+
+/** Reuse already encoded columns for cross-list checks. Runtime records are
+ * decoded once; the cursors keep only one logical coordinate at a time. */
+function* authoredColumns(columns: CellColumns) {
+  let index = 0;
+  for (const coord of decodeRuns(columns.runs, [columns.indices.length, columns.values.length])) {
+    const content = object(columns.residuals[columns.indices[index]].content);
+    yield {...coord, content, value: columns.values[index++]};
+  }
+}
+function orderedAuthored(columns: CellColumns, values: ValueColumns, compare: WorkbookDocumentReader["compareCoordinates"]) {
+  const iterator = authoredColumns(columns); let next = iterator.next();
+  return {get(cell: RecordCell) {
+    while (!next.done && compare(next.value, cell) < 0) next = iterator.next();
+    return !next.done && compare(next.value, cell) === 0 && next.value.content.kind === "literal"
+      ? {kind: "literal", value: decodeValue(next.value.value, values.errors.entries)} : undefined;
+  }, close() {iterator.return(undefined);}};
 }
 function decodeCells(input: unknown, errors: ReturnType<typeof decodeErrors>, authored?: Map<string, Record<string, unknown>>): RecordCell[] {
   const columns = object(input); keys(columns, ["runs", "residuals", "indices", "values", "inputs"]);
@@ -80,7 +111,7 @@ function decodeCells(input: unknown, errors: ReturnType<typeof decodeErrors>, au
         invalidWire("Invalid native authored residual.");
     }
   }
-  return coords.map((coord, index) => {
+  return Array.from(coords, (coord, index) => {
     const residual = internEntry(residuals, indices[index]);
     if (authored) {
       const tag = values[index], literal = authored.get(coordinateKey(coord));
@@ -100,45 +131,84 @@ function decodeCells(input: unknown, errors: ReturnType<typeof decodeErrors>, au
     return {...coord, data: {...residual, content: {...content, value, input: inputs.get(index) ?? deriveInput(value)}}};
   });
 }
-function checkEvaluations(cells: RecordCell[], evaluations: RecordCell[]) {
-  const formulas = new Set(cells.filter(cell => object(cell.data.content).kind === "formula").map(coordinateKey));
+function evaluationPair(cell: RecordCell) {
+  keys(cell.data, ["time", "randomSeed"]);
+  if (typeof cell.data.time !== "number" || !Number.isFinite(cell.data.time) || typeof cell.data.randomSeed !== "number" || !Number.isFinite(cell.data.randomSeed))
+    invalidWire("Invalid native formula evaluation pair.");
+}
+function checkEvaluations(cells: readonly RecordCell[], evaluations: readonly RecordCell[]) {
+  const formulas = new Set<string>();
+  for (const cell of cells) if (object(cell.data.content).kind === "formula") formulas.add(coordinateKey(cell));
   const seen = new Set<string>();
   for (const cell of evaluations) {
     const key = coordinateKey(cell);
     if (!formulas.has(key) || seen.has(key)) invalidWire("Native formula evaluation has no unique formula.");
     seen.add(key);
-    keys(cell.data, ["time", "randomSeed"]);
-    if (typeof cell.data.time !== "number" || !Number.isFinite(cell.data.time) || typeof cell.data.randomSeed !== "number" || !Number.isFinite(cell.data.randomSeed))
-      invalidWire("Invalid native formula evaluation pair.");
+    evaluationPair(cell);
   }
   if (seen.size !== formulas.size) invalidWire("Native formula is missing its evaluation.");
+}
+
+function* checkedEvaluations(columns: CellColumns, evaluations: Iterable<RecordCell>, compare: WorkbookDocumentReader["compareCoordinates"]) {
+  const formulas = (function* () {for (const cell of authoredColumns(columns)) if (cell.content.kind === "formula") yield cell;})();
+  try {
+    let next = formulas.next();
+    for (const cell of evaluations) {
+      if (next.done || compare(next.value, cell) !== 0) invalidWire("Native formula evaluation has no unique formula.");
+      evaluationPair(cell); next = formulas.next(); yield cell;
+    }
+    if (!next.done) invalidWire("Native formula is missing its evaluation.");
+  } finally {formulas.return(undefined);}
 }
 
 /** Map only the three cell record lists. All other document fields remain JSON. */
 export function encodeNativeDocumentV3(document: ReturnType<WorkbookSnapshot["document"]>) {
   assertJson(document);
+  return encodeDocument(document, records, (_sheet, cells, evaluations) => checkEvaluations(cells as readonly RecordCell[], evaluations as readonly RecordCell[]),
+    cells => {const map = authoredMap(records(cells)); return {get: (cell: RecordCell) => map.get(coordinateKey(cell))};},
+    (_columns, cells) => cells);
+}
+
+/** Encode the same v3 mapping from a fully validated runtime read capability. */
+export function encodeNativeDocumentReader(reader: WorkbookDocumentReader) {
+  const {sheets, results, ...workbook} = reader.document;
+  const {cells: _cells, formulaEvaluations: _evaluations, ...metadata} = results;
+  assertJson(workbook); assertJson(metadata);
+  return encodeDocument(reader.document, recordStream,
+    sheet => {const {cells: _cells, ...metadata} = sheet; assertJson(metadata);},
+    (_cells, columns, values) => orderedAuthored(columns, values, reader.compareCoordinates),
+    (columns, cells) => checkedEvaluations(columns, cells, reader.compareCoordinates));
+}
+
+type RecordLookup = {get(cell: RecordCell): Record<string, unknown> | undefined; close?(): void};
+function encodeDocument(document: WorkbookDocumentRecords, read: (input: unknown) => Iterable<RecordCell>,
+  check: (sheet: WorkbookDocumentRecords["sheets"][string], cells: Iterable<RecordCell>, evaluations: Iterable<RecordCell>) => void,
+  lookup: (cells: unknown, columns: CellColumns, values: ValueColumns) => RecordLookup,
+  evaluationRecords: (columns: CellColumns, cells: Iterable<RecordCell>) => Iterable<RecordCell>) {
   const {sheets, results, ...workbook} = document;
   const values = new ValueColumns();
   const encodedSheets: Record<string, unknown> = Object.create(null);
   const encodedResults: Record<string, unknown> = Object.create(null);
   const encodedEvaluations: Record<string, unknown> = Object.create(null);
-  const maps = new Map<string, Map<string, Record<string, unknown>>>();
   for (const [id, sheet] of Object.entries(sheets)) {
-    const cells = records(sheet.cells), evaluations = records(results.formulaEvaluations[id]);
-    checkEvaluations(cells, evaluations);
-    if (!Object.hasOwn(results.cells, id)) invalidWire("Native sheet is missing result columns.");
-    maps.set(id, authoredMap(cells));
+    const cells = read(sheet.cells), evaluations = read(results.formulaEvaluations[id]);
+    check(sheet, cells, evaluations);
+    if (!Object.hasOwn(results.cells, id) || !Object.hasOwn(results.formulaEvaluations, id)) invalidWire("Native sheet is missing result columns.");
     encodedSheets[id] = {...sheet, cells: encodeCells(cells, values)};
   }
   for (const [id, cells] of Object.entries(results.cells)) {
-    const authored = maps.get(id);
-    if (!authored) invalidWire("Native results have no sheet.");
-    encodedResults[id] = encodeCells(records(cells), values, authored);
+    if (!Object.hasOwn(sheets, id)) invalidWire("Native results have no sheet.");
+    const authored = lookup(sheets[id].cells, (encodedSheets[id] as {cells: CellColumns}).cells, values);
+    try {encodedResults[id] = encodeCells(read(cells), values, authored.get);}
+    finally {authored.close?.();}
   }
   for (const [id, cells] of Object.entries(results.formulaEvaluations)) {
-    if (!maps.has(id)) invalidWire("Native evaluations have no sheet.");
-    const evaluations = records(cells), pairs = new InternTable<Record<string, unknown>>();
-    encodedEvaluations[id] = {runs: encodeRuns(evaluations), pairs: pairs.entries, indices: evaluations.map(cell => pairs.add(cell.data))};
+    if (!Object.hasOwn(sheets, id)) invalidWire("Native evaluations have no sheet.");
+    const evaluations = evaluationRecords((encodedSheets[id] as {cells: CellColumns}).cells, read(cells));
+    const pairs = new InternTable<Record<string, unknown>>();
+    const runs: number[] = [], indices: number[] = []; let previous: RecordCell | undefined;
+    for (const cell of evaluations) {appendRun(runs, cell, previous); previous = cell; indices.push(pairs.add(cell.data));}
+    encodedEvaluations[id] = {runs, pairs: pairs.entries, indices};
   }
   return {workbook, sheets: encodedSheets, results: {...results, cells: encodedResults, formulaEvaluations: encodedEvaluations}, errors: values.errors.entries};
 }
@@ -151,18 +221,17 @@ export function decodeNativeDocumentV3(input: unknown): WorkbookDocument {
   if (Object.hasOwn(workbook, "sheets") || Object.hasOwn(workbook, "results")) invalidWire("Invalid native workbook residual.");
   const results = object(wire.results), errors = decodeErrors(wire.errors);
   const sheets: Record<string, unknown> = Object.create(null), cells: Record<string, unknown> = Object.create(null), formulaEvaluations: Record<string, unknown> = Object.create(null);
-  const maps = new Map<string, Map<string, Record<string, unknown>>>();
   const authoredCells = new Map<string, RecordCell[]>();
   for (const [id, value] of Object.entries(object(wire.sheets))) {
     const sheet = object(value), decoded = decodeCells(sheet.cells, errors);
     const {cells: _columns, ...metadata} = sheet;
     sheets[id] = {...fresh(metadata), cells: decoded};
-    authoredCells.set(id, decoded); maps.set(id, authoredMap(decoded));
+    authoredCells.set(id, decoded);
   }
   for (const [id, value] of Object.entries(object(results.cells))) {
-    const authored = maps.get(id);
+    const authored = authoredCells.get(id);
     if (!authored) invalidWire("Native results have no sheet.");
-    cells[id] = decodeCells(value, errors, authored);
+    cells[id] = decodeCells(value, errors, authoredMap(authored));
   }
   for (const [id, value] of Object.entries(object(results.formulaEvaluations))) {
     const columns = object(value); keys(columns, ["runs", "pairs", "indices"]);
@@ -172,7 +241,7 @@ export function decodeNativeDocumentV3(input: unknown): WorkbookDocument {
       return pair;
     });
     const indices = array(columns.indices), coords = decodeRuns(columns.runs, [indices.length]);
-    const evaluations = coords.map((coord, index) => ({...coord, data: internEntry(pairs, indices[index])}));
+    const evaluations = Array.from(coords, (coord, index) => ({...coord, data: internEntry(pairs, indices[index])}));
     const authored = authoredCells.get(id);
     if (!authored) invalidWire("Native evaluations have no sheet.");
     checkEvaluations(authored, evaluations);

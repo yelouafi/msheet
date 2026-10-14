@@ -15,6 +15,7 @@ export const openPhaseFunctions = [
   ["msheet-format/src/native-compression.ts", "gunzipNativeBytes", "gunzip"],
   ["msheet-format/src/native-document-v3.ts", "decodeNativeDocumentV3", "decodeNative"],
   ["msheet-format/src/export-runtime-msheet.ts", "encodeRuntimeMsheetFile", "serializeAndGzip"],
+  ["msheet-format/src/export-runtime-msheet.ts", "encodeRuntimeMsheetReader", "serializeAndGzip"],
   ["workbook-xlsx/src/runtime-xlsx-import.ts", "parseRuntimeXlsxWorkbook", "xlsxImport"],
 ] as const;
 
@@ -70,8 +71,8 @@ export function instrumentOpenSource(source: string, id: string): string | undef
       '    const __evaluation = globalThis.__msheetOpenBench.begin("formulaOrderAndEvaluation");\n    const { order } = yield* planFormulaOrder({');
     source = replaceOnce(source, "    for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {",
       '    globalThis.__msheetOpenBench.end(__evaluation);\n    for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {');
-    source = replaceOnce(source, "      const dependencies: Record<string, CellStore<CalculationDependencies>> = {};",
-      '      const __dependencies = globalThis.__msheetOpenBench.begin("dependencyIndex");\n      const dependencies: Record<string, CellStore<CalculationDependencies>> = {};');
+    source = replaceOnce(source, "      const dependencies = yield* planFinishedDependencies(",
+      '      const __dependencies = globalThis.__msheetOpenBench.begin("dependencyIndex");\n      const dependencies = yield* planFinishedDependencies(');
     source = replaceOnce(source, "      const readIndex = yield* readIndexEditor.planFinish();",
       "      const readIndex = yield* readIndexEditor.planFinish();\n      globalThis.__msheetOpenBench.end(__dependencies);");
     return source;

@@ -1,6 +1,8 @@
-import {StoredProgramCodec, createProgramMaterializer, readStoredProgramReferences, type StoredFormulaProgram} from "../internal/stored-formula-program";
+import {StoredProgramCodec, createProgramMaterializer, evaluateStoredScalarProgram, readStoredProgramReferences, type StoredFormulaProgram} from "../internal/stored-formula-program";
+import {FormulaProgramCompiler} from "../internal/formula-program-compiler";
 import {UniformCellCodec} from "../internal/uniform-cell-codec";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
+import {InitialCalculatedProjection, type CalculatedProjection} from "../internal/initial-calculated-projection";
 import { createNameFormulaReader } from "./name-formula-reader";
 import { createPivotDataResolver } from "./pivot-data-resolver";
 import type { AuthoredPivot, CalculatedPivot } from "../model/workbook";
@@ -12,6 +14,7 @@ import { ReadIndexEditor, type ReadIndex } from "../internal/read-index";
 import { createDirtyFormulaSelection } from "./dirty-formulas";
 import {planInitialLiteralProjection} from "./literal-projection";
 import { CalculationReads } from "./calculation-reads";
+import {createDependencyProjection, type DependencyProjectionEditor} from "./initial-dependency-projection";
 import { FormulaEvaluationEditor } from "./formula-evaluation-editor";
 import type { CalculationDependencies } from "../model/calculation-dependencies";
 import { expandNameDependencies } from "./name-dependencies";
@@ -27,13 +30,12 @@ import { tokenize } from "@msheet/formula/tokenizer";
 import { createReferenceValue, isArrayLikeValue, toArrayLikeResult } from "@msheet/formula/reference-value";
 import type { FormulaResult } from "@msheet/formula/reference-value";
 import { resolveStructuredReferenceBounds, getFormulaExpression, parse, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
-import { CellEditor, readStoredCell, hasStoredCell, storedCells, type CellPresence, type CellChange, type CellStore } from "../internal/cell-store";
+import { CellEditor, readStoredCell, readUnobservedStoredCell, readStoredCellFields, hasStoredCell, storedCells, storedCellCoordinatesInRange, type CellChange, type CellStore } from "../internal/cell-store";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
 import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationInput } from "../model/workbook";
-import type { FormulaProgram } from "../model/formula-program";
-import { collectFormulaDependencies, planFormulaOrder } from "./formula-order";
+import { planFormulaOrder } from "./formula-order";
 import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateFormula, beginFormulaComputation, formulaLimitLedger, isScopedBudget } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
 import { storeFormulaScalarValue } from "../model/formula-value";
@@ -97,6 +99,15 @@ export function* planCalculation(input: {
   readonly includeVolatile?: boolean;
 }) {
   const materializer = createProgramMaterializer(), programCodecs: StoredProgramCodec[] = [];
+  const compiler = new FormulaProgramCompiler(input.registry);
+  const initialProjections = new Set<InitialCalculatedProjection>();
+  function discardOtherInitialProjections(keep: Iterable<CalculatedProjection>) {
+    if (!initialProjections.size) return;
+    const retained = new Set(keep);
+    for (const projection of initialProjections) if (!retained.has(projection)) {
+      projection.discard(); initialProjections.delete(projection);
+    }
+  }
   try {
   function evaluationAt(location: Location) {
     if (!input.replayEvaluations) return input.evaluation;
@@ -146,7 +157,9 @@ export function* planCalculation(input: {
   // A workbook with no formula programs has no prior formula/spill projection
   // to retire. Derive literal edits during the effect scan, and discard that
   // shortcut if any new formula establishes lifecycle work for this command.
-  let literalEditors = Object.values(input.previousPrograms).every(store => store === null)
+  const initialFormulaProjection = Object.values(input.previousPrograms).every(store => store === null);
+  const readProgram = initialFormulaProjection ? readUnobservedStoredCell : readStoredCell;
+  let literalEditors: Map<string, CalculatedProjection> | undefined = initialFormulaProjection
     ? new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<CalculatedCell>(input.previousCells[id] ?? null, new PackedCellCodec<CalculatedCell>())])) : undefined;
   const initialLiteralSheets = new Set(input.initialLiteralProjectionSheets ?? []);
   let workSinceCheckpoint = 0;
@@ -163,42 +176,26 @@ export function* planCalculation(input: {
     // resets this sheet directly, without expanding deleted before records.
     if (literalEditors && initialLiteralSheets.has(sheetId) && input.sheets[sheetId].cells === null) continue;
     const codec = new StoredProgramCodec(); programCodecs.push(codec);
-    const editor = new CellEditor<StoredFormulaProgram>(programs[sheetId] ?? null, codec);
-    for (const change of changes) {
-      if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
-      const content = change.after.present ? change.after.value.content : null;
-      const hadProgram = readStoredCell(input.previousPrograms[sheetId] ?? null, change.row, change.col).present;
-      // Every authored edit invalidates readers, including input-only changes.
-      // Only current or removed formulas need formula lifecycle cleanup.
-      if (content?.kind === "formula" || hadProgram) selected.include({sheetId, row: change.row, col: change.col});
-      selected.invalidate({sheet: input.sheets[sheetId].name, top: change.row, bottom: change.row, left: change.col, right: change.col}, true);
-      if (content?.kind === "formula") literalEditors = undefined;
-      if (literalEditors && !initialLiteralSheets.has(sheetId)) {
-        const projection = literalEditors.get(sheetId)!;
-        if (content?.kind === "literal") projection.set(change.row, change.col, literalProjection(content));
-        else projection.delete(change.row, change.col);
-      }
-      if (content?.kind !== "formula") { if (hadProgram) editor.delete(change.row, change.col); continue; }
-      let program: FormulaProgram;
-      try {
-        const ast = parse(tokenize(getFormulaExpression(content.formula) ?? "", {decimalSeparator: "."}), { functionRegistry: input.registry });
-        program = { kind: "compiled", ast, ...collectFormulaDependencies(ast) };
-      } catch (error) {
-        program = { kind: "invalid", message: error instanceof Error ? error.message : "Invalid formula." };
-      }
-      editor.set(change.row, change.col, codec.capture(program));
-    }
-    programs[sheetId] = (yield* editor.planFinishCells());
+    programs[sheetId] = yield* planCompiledSheet(programs[sheetId] ?? null, codec, changes, compiler,
+      () => {if (++workSinceCheckpoint === 128) {workSinceCheckpoint = 0; return true;} return false;},
+      (change, content, hadProgram) => {
+        // Every authored edit invalidates readers, including input-only changes.
+        // Only current or removed formulas need formula lifecycle cleanup.
+        if (content?.kind === "formula" || hadProgram) selected.include({sheetId, row: change.row, col: change.col});
+        selected.invalidate({sheet: input.sheets[sheetId].name, top: change.row, bottom: change.row, left: change.col, right: change.col}, true);
+        if (content?.kind === "formula") literalEditors = undefined;
+        if (literalEditors && !initialLiteralSheets.has(sheetId)) {
+          const projection = literalEditors.get(sheetId)!;
+          if (content?.kind === "literal") projection.set(change.row, change.col, literalProjection(content));
+          else projection.delete(change.row, change.col);
+        }
+      });
   }
 
   // Expanded programs live only in this preparation's bounded cache. Presence
   // scans consult masks and never recreate ASTs or retained lookup records.
   function hasProgram(location: Location): boolean {
     return hasStoredCell(programs[location.sheetId] ?? null, location.row, location.col);
-  }
-  function programAt(location: Location): CellPresence<FormulaProgram> {
-    const stored = readStoredCell(programs[location.sheetId] ?? null, location.row, location.col);
-    return stored.present ? {present: true, value: materializer.read(stored.value)} : stored;
   }
 
   const nameFormulas = createNameFormulaReader(input.budget, input.registry);
@@ -237,7 +234,7 @@ export function* planCalculation(input: {
       if (dependencies.visibility.length) selected.include({sheetId, row, col});
     }
   }
-  if (input.full) for (const [sheetId, store] of Object.entries(programs)) for (const [row, col] of storedCells(store)) {
+  if (input.full) for (const [sheetId, store] of Object.entries(programs)) for (const [row, col] of storedCellCoordinatesInRange(store, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
     if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
     selected.include({ sheetId, row, col });
   }
@@ -255,13 +252,18 @@ export function* planCalculation(input: {
         literalEditors.set(id, new CellEditor(yield* planInitialLiteralProjection(input.sheets[id].cells)));
       return literalEditors;
     }
-    const clean = new Map<string, CellEditor<CalculatedCell>>();
-    for (const sheetId of Object.keys(input.sheets)) clean.set(sheetId, new CellEditor<CalculatedCell>(input.previousCells[sheetId] ?? null, new PackedCellCodec<CalculatedCell>()));
+    const clean = new Map<string, CalculatedProjection>();
+    for (const sheetId of Object.keys(input.sheets)) {
+      if (initialFormulaProjection) {
+        const projection = new InitialCalculatedProjection(input.previousCells[sheetId] ?? null);
+        initialProjections.add(projection); clean.set(sheetId, projection);
+      } else clean.set(sheetId, new CellEditor<CalculatedCell>(input.previousCells[sheetId] ?? null, new PackedCellCodec<CalculatedCell>()));
+    }
     // Clear only the previous formula projection, including removed formulas.
     for (const key of selected.dirty) {
       if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
       const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
-      if (!readStoredCell(input.previousPrograms[sheetId] ?? null, row, col).present) continue;
+      if (!hasStoredCell(input.previousPrograms[sheetId] ?? null, row, col)) continue;
       const editor = clean.get(sheetId);
       if (!editor) continue;
       const previous = editor.read(row, col);
@@ -312,11 +314,14 @@ export function* planCalculation(input: {
   const contested = new Set<string>();
   // While the restart runs only these are calculated again; the rest keep their first-run results.
   let restartScope: Set<string> | undefined;
-  let firstRun: { editors: Map<string, CellEditor<CalculatedCell>>; observed: Map<string, CalculationReads>; projectedAliases: Map<string, Location> } | undefined;
+  let firstRun: { editors: Map<string, CalculatedProjection>; observed: Map<string, CalculationReads>; projectedAliases: Map<string, Location> } | undefined;
   const frozenCycles = new Map<string, { reads: CalculationReads; group: string; blocked: boolean }>();
   let seededCycles = new Map<string, string>();
   let previousMemberExtents = new Map<string, string>();
   for (let pass = 0; ; pass++) {
+    // Retry from the immutable seed, retaining only the first run still needed
+    // by restart comparisons. No mutable block is shared between passes.
+    discardOtherInitialProjections(firstRun?.editors.values() ?? []);
     // Cycle member -> its cycle (the least member key). Members of one cycle read each other
     // as blank; a member reading another cycle's member sees that cycle's #CYCLE!.
     const cycleKeys = new Map<string, string>([...seededCycles, ...[...frozenCycles].map(([key, frozen]): [string, string] => [key, frozen.group])]);
@@ -841,13 +846,16 @@ export function* planCalculation(input: {
         componentStack.push(key);
         activePath.push(key);
         const run = () => {
-          const program = programAt(location);
+          const program = readProgram(programs[location.sheetId] ?? null, location.row, location.col);
           if (!program.present) throw Error("Prepared formula program is missing.");
-          return program.value.kind === "invalid"
-          ? new SpreadsheetError(ErrorType.NAME, program.value.message)
+          const context = makeContext(location), scalar = evaluateStoredScalarProgram(program.value, context);
+          if (scalar !== undefined) return scalar;
+          const logical = materializer.read(program.value);
+          return logical.kind === "invalid"
+          ? new SpreadsheetError(ErrorType.NAME, logical.message)
           // Eligibility excludes all paths that expose AST nodes to extensions.
-          : evaluate(program.value.canEvaluateOwnedAst ? program.value.ast as ASTNode
-            : detachData<ASTNode>(program.value.ast), makeContext(location));
+          : evaluate(logical.canEvaluateOwnedAst ? logical.ast as ASTNode
+            : detachData<ASTNode>(logical.ast), context);
         };
         let value = run();
         // The evaluator converts thrown errors to spreadsheet values.
@@ -884,7 +892,7 @@ export function* planCalculation(input: {
     function escapesRestartScope(): boolean {
       if (!restartScope || !firstRun) return false;
       const changed = new Map<string, { top: number; left: number; bottom: number; right: number }>();
-      const extent = (editorSet: Map<string, CellEditor<CalculatedCell>>, location: Location) => {
+      const extent = (editorSet: Map<string, CalculatedProjection>, location: Location) => {
         const cell = editorSet.get(location.sheetId)!.read(location.row, location.col);
         return cell.present && cell.value.spill?.kind === "anchor" ? cell.value.spill : { height: 1, width: 1 };
       };
@@ -929,7 +937,7 @@ export function* planCalculation(input: {
       }).filter(location => hasProgram(location))
         .sort((a, b) => a.sheetId.localeCompare(b.sheetId) || a.row - b.row || a.col - b.col), aliases,
       references: location => {
-        const program = readStoredCell(programs[location.sheetId] ?? null, location.row, location.col);
+        const program = readProgram(programs[location.sheetId] ?? null, location.row, location.col);
         if (!program.present || program.value.kind !== "compiled") return [];
         const compiled = readStoredProgramReferences(program.value);
         if (compiled.kind !== "compiled") return [];
@@ -1022,60 +1030,29 @@ export function* planCalculation(input: {
       continue;
     }
     if (stable) {
+      // The pass cannot restart beyond this point. Release evaluation staging
+      // before allocating the dependency projection; none of it is published.
+      states.clear(); components.clear(); selfReads.clear(); singleReads.clear(); moreReaders.clear();
+      componentStack.length = 0; finishedRangeReads.length = 0; activeRangeReads.length = 0; order.length = 0;
+      firstRun = undefined;
+      discardOtherInitialProjections(editors.values());
       // Finalize once against the original projection. Equal recalculated values
       // cancel provisional deletions and retain the original persistent branches.
-      const cells: Record<string, CellStore<CalculatedCell>> = {};
-      for (const [id, editor] of editors) cells[id] = (yield* editor.planFinishCells());
+      const cells = yield* planFinishedCalculatedCells(editors, initialProjections);
       const readIndexEditor = new ReadIndexEditor(input.previousReadIndex);
       const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, input.evaluation && !input.replayEvaluations
         ? new FormulaEvaluationEditor(input.previousEvaluations?.[id] ?? null, input.evaluation)
         : new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null, new UniformCellCodec<FormulaEvaluationInput>())]));
-      const dependencyEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<CalculationDependencies>(input.previousDependencies[id] ?? null, new PackedCellCodec<CalculationDependencies>())]));
+      const dependencyEditors = new Map(Object.keys(input.sheets).map(id => [id, createDependencyProjection(input.previousDependencies[id] ?? null)]));
       const volatileEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<true>(input.previousVolatileFormulas[id] ?? null, new UniformCellCodec<true>())]));
       const spillEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<{ readonly height: number; readonly width: number }>(input.previousSpillAnchors[id] ?? null)]));
-      for (const key of passDirty) {
-        if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
-        const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
-        const ownsProgram = hasProgram({sheetId, row, col});
-        const evaluationEditor = evaluationEditors.get(sheetId)!;
-        if (!ownsProgram) evaluationEditor.delete(row, col);
-        else if (observed.has(key)) {
-          const evaluation = evaluationAt({sheetId, row, col});
-          if (evaluation) evaluationEditor.set(row, col, evaluation);
-        }
-        const editor = dependencyEditors.get(sheetId)!;
-        if (!ownsProgram) editor.delete(row, col);
-        else {
-          const observation = observed.get(key);
-          if (observation) {
-            const previous = editor.read(row, col);
-            const reads = observation.finish(previous.present ? previous.value : undefined);
-            if (!previous.present || reads !== previous.value) editor.set(row, col, reads);
-          }
-        }
-        const cell = readStoredCell<CalculatedCell>(cells[sheetId], row, col);
-        const spill = cell.present && cell.value.spill?.kind === "anchor" ? cell.value.spill : undefined;
-        const spillEditor = spillEditors.get(sheetId)!;
-        if (!spill) spillEditor.delete(row, col);
-        else {
-          const before = spillEditor.read(row, col);
-          const dimensions = { height: spill.height, width: spill.width };
-          if (!before.present || !equalData(before.value, dimensions)) spillEditor.set(row, col, dimensions);
-        }
-      }
-      const dependencies: Record<string, CellStore<CalculationDependencies>> = {};
-      for (const [sheetId, editor] of dependencyEditors) {
-        const finished = yield* editor.planFinishProjection();
-        for (const change of finished.changes) {
-          if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
-          readIndexEditor.update({ sheetId, row: change.row, col: change.col },
-            change.before.present ? change.before.value : undefined, change.after.present ? change.after.value : undefined);
-          const volatile = volatileEditors.get(sheetId)!;
-          if (change.after.present && change.after.value.functions.some(fn => fn.volatile)) volatile.set(change.row, change.col, true);
-          else volatile.delete(change.row, change.col);
-        }
-        dependencies[sheetId] = finished.cells;
-      }
+      const checkpoint = () => {
+        if (++workSinceCheckpoint === 128) {workSinceCheckpoint = 0; return true;}
+        return false;
+      };
+      yield* planPrepareCalculationMetadata(passDirty, observed, cells, input.previousDependencies, dependencyEditors, evaluationEditors, spillEditors,
+        hasProgram, evaluationAt, checkpoint);
+      const dependencies = yield* planFinishedDependencies(dependencyEditors, readIndexEditor, volatileEditors, checkpoint);
       const readIndex = yield* readIndexEditor.planFinish();
       const volatileFormulas: Record<string, CellStore<true>> = {};
       for (const [id, editor] of volatileEditors) volatileFormulas[id] = (yield* editor.planFinishCells());
@@ -1108,7 +1085,11 @@ export function* planCalculation(input: {
     previousMemberExtents = memberExtents;
     aliases = projectedAliases;
   }
-  } finally {materializer.clear(); for (const codec of programCodecs) codec.close();}
+  } finally {
+    for (const projection of initialProjections) projection.discard();
+    initialProjections.clear(); materializer.clear(); compiler.close();
+    for (const codec of programCodecs) codec.close();
+  }
 }
 
 /** Inline consumer for synchronous preparation and document reconstruction.
@@ -1120,4 +1101,106 @@ export function prepareCalculation(input: Parameters<typeof planCalculation>[0])
   let step = plan.next();
   while (!step.done) step = plan.next();
   return step.value;
+}
+
+/** The compiler's closed editor and parse locals must leave the suspended
+ * calculation frame once its immutable program store is complete. */
+function* planCompiledSheet(previous: CellStore<StoredFormulaProgram>, codec: StoredProgramCodec,
+  changes: Iterable<CellChange<AuthoredCell>>, compiler: FormulaProgramCompiler, checkpoint: () => boolean,
+  onChange: (change: CellChange<AuthoredCell>, content: Immutable<AuthoredCell["content"]> | null, hadProgram: boolean) => void):
+  Generator<void, CellStore<StoredFormulaProgram>, unknown> {
+  const initial = previous === null ? codec.createInitialBuilder() : undefined;
+  const editor = initial ? undefined : new CellEditor<StoredFormulaProgram>(previous, codec);
+  try {
+  for (const change of changes) {
+    if (checkpoint()) yield;
+    const content = change.after.present ? change.after.value.content : null;
+    const hadProgram = hasStoredCell(previous, change.row, change.col);
+    onChange(change, content, hadProgram);
+    if (content?.kind !== "formula") {
+      if (initial) initial.delete(change.row, change.col);
+      else if (hadProgram) editor!.delete(change.row, change.col);
+      continue;
+    }
+    const program = compiler.compile(getFormulaExpression(content.formula) ?? "");
+    if (initial) initial.setCaptured(change.row, change.col, program);
+    else editor!.set(change.row, change.col, codec.capturePrepared(program));
+  }
+  return yield* (initial ? initial.planFinish() : editor!.planFinishCells());
+  } finally {initial?.discard();}
+}
+
+/** A completed helper frame releases its last loop/editor references before
+ * the parent calculation pauses to build other projections. */
+function* planFinishedCalculatedCells(editors: Map<string, CalculatedProjection>, initial: Set<InitialCalculatedProjection>):
+  Generator<void, Record<string, CellStore<CalculatedCell>>, unknown> {
+  const cells: Record<string, CellStore<CalculatedCell>> = {};
+  for (const [id, editor] of editors) {
+    cells[id] = yield* editor.planFinishCells();
+    editors.delete(id);
+    if (editor instanceof InitialCalculatedProjection) initial.delete(editor);
+  }
+  return cells;
+}
+
+function* planFinishedDependencies(editors: Map<string, DependencyProjectionEditor>, readIndex: ReadIndexEditor,
+  volatile: Map<string, CellEditor<true>>, checkpoint: () => boolean):
+  Generator<void, Record<string, CellStore<CalculationDependencies>>, unknown> {
+  const dependencies: Record<string, CellStore<CalculationDependencies>> = {};
+  for (const [sheetId, editor] of editors) {
+    const finished = yield* editor.planFinishProjection();
+    for (const change of finished.changes) {
+      if (checkpoint()) yield;
+      readIndex.update({sheetId, row: change.row, col: change.col},
+        change.before.present ? change.before.value : undefined, change.after.present ? change.after.value : undefined);
+      const target = volatile.get(sheetId)!;
+      if (change.after.present && change.after.value.functions.some(fn => fn.volatile)) target.set(change.row, change.col, true);
+      else target.delete(change.row, change.col);
+    }
+    dependencies[sheetId] = finished.cells;
+    editors.delete(sheetId);
+  }
+  return dependencies;
+}
+
+function* planPrepareCalculationMetadata(dirty: ReadonlySet<string>, observed: Map<string, CalculationReads>,
+  cells: Readonly<Record<string, CellStore<CalculatedCell>>>, previousDependencies: Readonly<Record<string, CellStore<CalculationDependencies>>>,
+  dependencyEditors: Map<string, DependencyProjectionEditor>,
+  evaluationEditors: Map<string, Pick<CellEditor<FormulaEvaluationInput>, "set" | "delete">>,
+  spillEditors: Map<string, CellEditor<{readonly height: number; readonly width: number}>>,
+  programExists: (location: Location) => boolean, evaluationFor: (location: Location) => Immutable<FormulaEvaluationInput> | undefined,
+  checkpoint: () => boolean): Generator<void, void, unknown> {
+  for (const key of dirty) {
+    if (checkpoint()) yield;
+    const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+    const ownsProgram = programExists({sheetId, row, col});
+    const evaluationEditor = evaluationEditors.get(sheetId)!;
+    if (!ownsProgram) evaluationEditor.delete(row, col);
+    else if (observed.has(key)) {
+      const evaluation = evaluationFor({sheetId, row, col});
+      if (evaluation) evaluationEditor.set(row, col, evaluation);
+    }
+    const editor = dependencyEditors.get(sheetId)!;
+    if (!ownsProgram) editor.delete(row, col);
+    else {
+      const observation = observed.get(key);
+      if (observation) {
+        const previous = readStoredCell(previousDependencies[sheetId] ?? null, row, col);
+        const reads = observation.finish(previous.present ? previous.value : undefined);
+        if (!previous.present || reads !== previous.value) editor.set(row, col, reads);
+      }
+    }
+    observed.delete(key);
+    const cell = readStoredCellFields(cells[sheetId], row, col);
+    const spill = cell?.(["spill", "kind"]) === "anchor"
+      ? {height: cell(["spill", "height"]) as number, width: cell(["spill", "width"]) as number} : undefined;
+    const spillEditor = spillEditors.get(sheetId)!;
+    if (!spill) spillEditor.delete(row, col);
+    else {
+      const before = spillEditor.read(row, col);
+      const dimensions = { height: spill.height, width: spill.width };
+      if (!before.present || !equalData(before.value, dimensions)) spillEditor.set(row, col, dimensions);
+    }
+  }
+
 }

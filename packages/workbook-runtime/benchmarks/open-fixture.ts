@@ -6,6 +6,7 @@ export const OPEN_BENCHMARK_CASES = [
   {name: "typical-100k", rows: 10_000, profile: "typical"},
   {name: "typical-1m", rows: 100_000, profile: "typical"},
   {name: "all-formula-500k", rows: 50_000, profile: "all-formula"},
+  {name: "all-formula-1m", rows: 100_000, profile: "all-formula", paths: ["native", "reopen"]},
 ] as const;
 export function* openFixtureWrites(rows: number, profile: OpenProfile) {
   for (let row = 0; row < rows; row++) {

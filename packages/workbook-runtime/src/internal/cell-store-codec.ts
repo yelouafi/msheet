@@ -6,6 +6,7 @@ import type {GraphFieldProjection} from "./packed-graph";
 export interface CellBlockPayload<Value> {
   readonly references?: readonly Immutable<Value>[];
   read(index: number): Immutable<Value>;
+  readUnobserved?(index: number): Immutable<Value>;
   field?(index: number, path: readonly string[]): ScalarField;
   hasOnlyFields?(index: number, path: readonly string[], allowed: readonly string[]): boolean;
   projectFields?<Next>(fields: GraphFieldProjection): CellBlockPayload<Next>;

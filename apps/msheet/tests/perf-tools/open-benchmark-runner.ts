@@ -1,6 +1,6 @@
 export const OPEN_PATHS = ["native", "xlsx", "reopen"] as const;
 export type OpenPath = typeof OPEN_PATHS[number];
-type OpenCase = {name: string; rows: number; profile: string};
+type OpenCase = {name: string; rows: number; profile: string; paths?: readonly OpenPath[]};
 export type OpenBenchmarkResult = Record<string, unknown> & {
   name: string; cells: number; profile: string; path: OpenPath; status: "ok" | "error";
 };
@@ -16,21 +16,23 @@ export async function runOpenBenchmarkCases<Case extends OpenCase, Fixture>(case
 }) {
   for (const testCase of cases) {
     const {name, rows, profile} = testCase;
+    const paths = testCase.paths ?? OPEN_PATHS;
     const result = (path: OpenPath, error: unknown): OpenBenchmarkResult =>
       ({name, cells: rows * 10, profile, path, status: "error", error: String(error)});
     let fixture: Fixture;
     try {fixture = await handlers.construct(testCase);}
     catch (error) {
-      for (const path of OPEN_PATHS) await handlers.record(result(path, error));
+      for (const path of paths) await handlers.record(result(path, error));
       continue;
     }
     const errors = new Map<"native" | "xlsx", unknown>();
     for (const path of ["native", "xlsx"] as const) {
+      if (!paths.some(selected => (selected === "reopen" ? "native" : selected) === path)) continue;
       try {await handlers.exportFixture(fixture, path, testCase);}
       catch (error) {errors.set(path, error);}
     }
     handlers.beforeMeasurements();
-    for (const path of OPEN_PATHS) {
+    for (const path of paths) {
       const format = path === "reopen" ? "native" : path;
       if (errors.has(format)) {await handlers.record(result(path, errors.get(format))); continue;}
       let measured: OpenBenchmarkResult;

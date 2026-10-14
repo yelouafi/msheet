@@ -72,30 +72,33 @@ These tools have no budgets and do not run in ordinary tests or `verify:change`:
 
 ### Native opening (2026-10-14)
 
-A compiled Bun.WebView control on the same compact-storage working tree, before
-and after carrying one prepared load through native opening. One sequential
-sample per path/profile, fixtures constructed outside timing, ephemeral storage,
-and no concurrent builds or tests. Both profiles contain 100,000 stored cells;
-the all-formula control uses 10,000 rows of the existing ten-column fixture.
-Every result verifies calculated middle/tail values and name-box navigation.
+Native file import and startup restore share one complete semantic preparation.
+Canonical native export encodes reusable runtime records directly into v3 columns,
+without materializing another full document. Validation, calculation and exact
+native round trips remain required.
 
-| Profile / path | Before | After | Semantic preparations |
-| --- | ---: | ---: | --- |
-| Typical native file | 18.236 s | 5.876 s | 4 → 1 |
-| Typical startup restore | 8.223 s | 4.373 s | 2 → 1 |
-| All-formula native file | 34.029 s | 10.656 s | 4 → 1 |
-| All-formula startup restore | 15.953 s | 8.374 s | 2 → 1 |
+The latest compiled Bun.WebView pair compares direct export with the prior
+compact-storage / executable-template build. One fresh sequential sample per
+path/profile, fixture construction outside timing, ephemeral storage, no
+concurrent builds or tests. Both variants verify calculated middle/tail values,
+name-box navigation and exactly one preparation per opening.
 
-A separate after-change control opens 1,000,000 formulas in 111.598 s from a
-native file and 88.015 s from startup storage, with one semantic preparation on
-each path and verified calculated middle/tail values and navigation. There is
-no paired pre-change browser result for this size. Longest main-thread gaps
-are 110.205 s and 87.071 s respectively: the single reconstruction still blocks
-interaction for a substantial time.
+| Profile / path | Before | After |
+| --- | ---: | ---: |
+| Typical 100k native file | 4.542 s | 3.674 s |
+| Typical 100k startup restore | 3.044 s | 3.081 s |
+| All-formula 100k native file | 6.031 s | 5.304 s |
+| All-formula 100k startup restore | 4.585 s | 4.678 s |
+| All-formula 1M native file | 78.417 s | 55.412 s |
+| All-formula 1M startup restore | 49.908 s | 48.149 s |
 
-These controls establish pipeline gains, not a new latency budget or a pass of
-the separate strict capacity test retaining full document snapshots. WebKit
-exposes no JS heap API here, so sampled heap is unavailable.
+For 1M formulas, document materialization plus serialization/gzip falls from
+24.392 to 5.776 s. The latter includes record iteration; there is no full-document
+export phase. Calculation remains substantial (35.614 → 34.619 s), and startup
+restore performs no canonical export. The after-change native-open main-thread
+gap remains 53.493 s. These single browser pairs are not medians or latency
+budgets. WebKit exposes no JS heap API here, so sampled browser heap is unavailable.
+The separate default-heap strict capacity test now also passes; see below.
 
 ### Latest acceptance results (2026-10-07, final production build)
 
@@ -124,18 +127,23 @@ limit was reduced to obtain the passes. (Older failing numbers from before the
 October work, e.g. paste 1,684 ms / clear 1,174 ms / autosave 2,297 ms, are
 superseded.)
 
-**Bundle (2026-10-12 production build, bundle gates passing).** Measured with the budget
+**Bundle (2026-10-14 production build, total JavaScript gate failing).** Measured with the budget
 checker's gzip method (Vite's rounded output differs):
 
 | Measurement | Result | Ceiling |
 | --- | ---: | ---: |
-| Total JavaScript | 3,650,479 B | 3,700,000 B |
-| Total JavaScript gzip | 947,678 B | 960,000 B |
-| Largest JavaScript | 1,487,930 B | 1,500,000 B |
-| Largest JavaScript gzip | 394,406 B | 400,000 B |
-| Largest CSS | 58,267 B | 59,500 B |
+| Total JavaScript | 3,701,132 B | 3,700,000 B |
+| Total JavaScript gzip | 963,892 B | 1,050,000 B |
+| Before grid usable JavaScript gzip | 790,719 B | 820,000 B |
+| Largest JavaScript | 1,466,879 B | 1,500,000 B |
+| Largest JavaScript gzip | 389,003 B | 400,000 B |
+| Largest CSS | 58,766 B | 59,500 B |
 
-The largest chunk is still the ~1.49 MB runtime chunk, and Vite's >500 kB
+Total JavaScript exceeds the unchanged ceiling by 1,132 B. Direct native export
+adds 2,324 B raw / 939 B gzip against its prior build. All other bundle gates
+pass. A ceiling change requires an explicit owner decision.
+
+The largest chunk is still the ~1.47 MB runtime chunk, and Vite's >500 kB
 chunk-size warning remains. (September's over-budget readings, e.g. increment 949
 at 1,986 gzip bytes over, predate the October work and are superseded.) Rerun
 `npm run check:bundle-size` after production changes; budgets may be tightened by
@@ -206,7 +214,34 @@ cancellation or ownership guards.
   16.527/4.216/27.164/23.613 s, sampled peak heap 3.487 GB (3,487 B/cell).
   All-formula 500k also passes: 4.745/27.094 B/cell, 16.186/2.022/23.302/21.104 s,
   sampled peak 3.262 GB (6,525 B/cell). The existing 8 GiB large-test setting also
-  passes. All-formula 1M was diagnosed to exhaust memory on reopen; it is M3 work.
+  passes. The later all-formula 1M default-heap pass is documented below.
+- Formula preparation uses private block drafts for programs and results,
+  bounded fallback materialization and private saved-result comparison. Scalar
+  layouts compile once and execute directly from packed parameter channels.
+  A separate strict-load probe used three fresh Node 24.13.1 processes per
+  variant, no heap override, and timed forced GC at index construction. For
+  100k formulas, executable templates reduced median time 6.071 → 4.517 s,
+  retained heap at the index boundary 133.3 → 129.2 MB, and post-load retained
+  heap 103.1 → 99.2 MB. The prior block-draft change reduced that index-boundary
+  reading from 181.7 to 133.3 MB. These measure headless retained heap, not
+  browser memory or synchronous peaks.
+  Direct native export now encodes canonical record iterables into v3 columns
+  without a second complete document. Three fresh Node 24.13.1 processes per
+  variant on 100k formulas measured strict-export median 5.319 → 4.558 s and
+  prepared-export median 1.270 → 0.407 s. All decompressed file hashes match
+  the pre-change fixture. Prepared-export post-GC heap is 85.6 → 68.4 MB;
+  whole-process peak RSS did not consistently improve, since preparation still
+  dominates. The default-heap Node 24.13.1 capacity
+  run passes strict export, import, reload and exact full-document comparison
+  for 1M typical cells and 1M formulas. The formula fixture uses 20k write
+  batches, a 4,496,293,888-byte heap limit and no heap override: build 33.913 s,
+  source snapshot 10.373 s, strict export 69.905 s, strict import 67.030 s,
+  reload 55.018 s and reopened-document comparison 21.063 s. Gzip/JSON sizes
+  are 4.888/27.548 B/cell; phase/timer-sampled peak heap is 3.748 GB and process
+  peak RSS 5.028 GB. These samples are not continuous heap peaks. The same
+  suite's typical 1M case peaks at a sampled 3.276 GB. This supersedes the
+  previous strict-export exhaustion and earlier isolated reopened-snapshot
+  exhaustion; it does not relax native byte caps or the full snapshot assertions.
 - Formula fanout/chain: 10,000-formula fanout was ~533 ms and a chain ~252 ms
   (increment 591) vs. legacy ~22/12 ms observations — environment-specific, not
   targets. Rerun `npm run bench:formula:large -- --run` (Node 24). October
