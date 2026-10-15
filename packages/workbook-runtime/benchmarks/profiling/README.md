@@ -474,7 +474,7 @@ session creation or worker transfer. The opening timer still ends at adoption.
 Workflow mode rejects instrumented bundles so later edits cannot pollute phase
 totals. Run a small fixture smoke before large confirmation samples.
 
-An optional fifth argument, `workflow 100`, also retains 100 localized edit
+Appending `workflow 100` also retains 100 localized edit
 versions and snapshots, verifies every undo/redo value, returns to the saved
 version, then releases the histories and forces GC. History records report
 before/held/released heap, external and array-buffer bytes; array buffers are

@@ -855,6 +855,98 @@ observations and summaries from this bounded run remain locally under
 `.tmp/`. Durable conclusions and sample durations are recorded here because
 those scratch artifacts are not versioned.
 
+#### Program-consumption assessment (2026-10-15)
+
+Slice 2 source is preserved at `a0b509c8` on local branch
+`codex/construction-slice-two`, following slice 1. The primary checkout's runtime
+remains unchanged. A private document capability binds exact authored and literal
+owners, feeds the existing compiler, and lets cleanup use formula masks. Initial
+ordering consumes direct reference channels; names and structured references
+retain eager complete expansion and its error/charge order. Scalar evaluation
+borrows a sealed program slot, keeping the existing instructions and generic
+fallback. Ordinary command replay and observed program identities are retained.
+The same reconstruction owner also serves trusted formula-environment updates.
+
+Independent in-session staff and challenge reviews found no remaining source
+blocker. Focused validation passed 109 tests; a deliberately incorrect slot-zero
+access failed the varying-reference/literal test, then the restored source
+passed. The final `verify:change` passed on its first attempt: seven affected
+workspace typechecks, 8,620 tests including all native capacity cases, and zero
+changed sources without related tests. Runtime/parity builds and the ordinary
+release build passed. The implement/challenge CLI again could not initialize
+inside the sandbox; the corresponding roles ran in-session. No Stryker was run.
+
+The final combined release contains 3,716,208 B raw JavaScript, versus
+3,703,438 B baseline and 3,714,048 B after slice 1. One bounded factoring pass
+reduced slice 2's added cost to 2,160 B. The owner requested a ceiling increase
+and completion of this slice; the final raw ceiling is 3,720,000 B. All bundle
+checks pass under that limit, with other ceilings unchanged. Total gzip is
+967,357 B and before-grid-usable gzip is 791,507 B.
+
+**Opening observations are promising, but the planned acceptance series is
+incomplete.** Fresh plain Node 23.11.0 processes used the same native fixture,
+default 4,345,298,944 B heap and first-edit/save/100-history workflow. The two
+completed pairs had no detected host contention:
+
+| Pair | Baseline open, s | Candidate open, s | Duration reduction | Load peak RSS, baseline → candidate GB | Workflow peak RSS, baseline → candidate GB |
+| --- | ---: | ---: | ---: | --- | --- |
+| 1 | 41.537 | 32.066 | 22.8% | 2.487 → 2.266 | 3.349 → 3.384 |
+| 2 | 40.819 | 31.795 | 22.1% | 3.074 → 2.904 | 3.316 → 3.338 |
+
+First edits were 15.43/15.17 ms baseline and 15.98/15.04 ms candidate; native
+serialize/write took 18.157/17.666 s and 16.846/16.986 s respectively. These
+are paired observations, not completed three-process medians or a browser-open
+speedup. The third baseline opened in 40.984 s, but a Chrome renderer reached
+83–86% CPU at 40.8/42.9 s. The driver retained that sample as contended and
+canceled the third candidate and the 100k timing control. No automatic rerun or
+selection of replacement samples followed.
+
+All five saved outputs had identical SHA-256
+`fde6838d604f60f5a4a14aa4e9403b8eeef34c5c410532cba2ac523bf4f9b68a`.
+The two complete pairs passed retained snapshots and every undo/redo check for
+100 localized edits. Held-history heap deltas were 8.05/8.08 MB baseline and
+8.11/8.12 MB candidate, plus 0.691 MB array buffers in both. After release and
+GC, residual heap deltas were 1.69/1.73 MB and 1.756/1.756 MB respectively;
+these residual deltas are consistent with the common warm-read/cache pattern
+and show no distinct retained-version growth in these measurements.
+Array-buffer residue was at most 0.049 MB; array buffers are included in external
+bytes and must not be added twice. Observed workflow peaks were within the
+unchanged +10% memory margin; the missing control still prevents full acceptance.
+
+Independent fresh strict reopening passed for the edited million-formula save
+and the existing typical 100k native fixture: zero changed cells, filter rows,
+Pivots, dropped claims or resource errors. The typical reopen is correctness
+evidence, not completion of its canceled timing/history comparison.
+
+Separate counters used the same original native fixture/hash, Node and default
+heap as the baseline diagnostic at `7b575c971f5c`. Combined slices 1–2 reduced
+packed-graph materializations from 7,000,000 to 3,000,000: the three authored
+expansion passes and ordering's reference expansion disappeared. Temporary
+program roots fell from 2,000,000 to zero, as did 1,000,000 complete reference
+reads and 2,000,000 authored replay reads. Classification instead scanned
+1,000,000 field views. Newly owned shallow record constructions fell from
+26,850,194 to 12,950,194 (13.9 million fewer). These are exact diagnostic
+construction counts, not copied bytes, unique live objects or all JS allocations;
+new unowned wrappers/cursors are not counted by that ownership metric. Result
+draft, sealing and agreement materializations remain for later design work.
+
+One compiled WKWebView formula control run passed all value, stamp and trace/
+identity guards for chain-equivalent, branch-switch and the post-churn disjoint
+range. Autosave/reopen passed at 1,217 ms against 1,500 ms, with a 62 ms main-thread
+gap against 75 ms. The compiled bulk-edit gate **failed**: candidate frame time
+was 100 ms against strict `<100 ms`, although paste was 917 ms and all semantic
+checks completed. One unchanged-baseline comparison also failed (paste 1,204 ms,
+recorded frame 105 ms). This establishes neither a new candidate regression nor
+a passed frame gate; the ceiling was not relaxed and neither test was retried.
+
+**Disposition:** source implementation and review of slices 1–2 are complete;
+retain the combined candidate in isolation. Incomplete matched timing/control
+coverage and the failed browser frame gate prevent unqualified promotion.
+The budget blocker is resolved. Slices 3–4 remain unimplemented and require a
+new owner decision. Raw evidence is local under `.tmp/construction-slice-two/`
+and the isolated checkout's `.tmp/`; the source commit and these conclusions
+are durable, while scratch measurements are not versioned.
+
 ### Latest acceptance results (2026-10-07, final production build)
 
 Three sequential samples, not minima selected across attempts; all original

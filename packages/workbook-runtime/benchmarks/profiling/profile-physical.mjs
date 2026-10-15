@@ -12,7 +12,7 @@ import {blockSize} from '../../src/internal/cell-store-block.ts';
 
 const [fixture, output, mode = 'timing', workflowFlag, historyText = '0'] = process.argv.slice(2);
 if (!fixture || !output || !['timing', 'cpu', 'retained', 'allocation', 'copies'].includes(mode))
-  throw Error('profile-physical <native fixture> <output.json> [timing|cpu|retained|allocation|copies]');
+  throw Error('profile-physical <native fixture> <output.json> [timing|cpu|retained|allocation|copies] [workflow [historyCount]]');
 if (workflowFlag !== undefined && (workflowFlag !== 'workflow' || mode !== 'timing'))
   throw Error('workflow requires plain timing mode');
 const historyCount = Number(historyText);
