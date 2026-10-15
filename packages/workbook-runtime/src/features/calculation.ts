@@ -37,7 +37,7 @@ import { ownData, type Immutable } from "../internal/owned-data";
 import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
 import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationInput } from "../model/workbook";
-import { planFormulaOrder } from "./formula-order";
+import { formulaLocationKey, planFormulaOrder } from "./formula-order";
 import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateFormula, beginFormulaComputation, formulaLimitLedger, isScopedBudget } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
 import { storeFormulaScalarFields, storeFormulaScalarValue } from "../model/formula-value";
@@ -244,7 +244,9 @@ export function* planCalculation(input: {
   }
   if (input.full) for (const [sheetId, store] of Object.entries(programs)) for (const [row, col] of storedCellCoordinatesInRange(store, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
     if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
-    selected.include({ sheetId, row, col });
+    // Every current formula is selected; retain earlier removed owners without
+    // traversing their old spill footprints or reverse dependencies again.
+    selected.dirty.add(formulaLocationKey({ sheetId, row, col }));
   }
   for (const id of new Set([...Object.keys(input.generated ?? {}), ...Object.keys(input.previousGenerated ?? {})])) {
     const next = input.generated?.[id], previous = input.previousGenerated?.[id];

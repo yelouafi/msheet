@@ -306,6 +306,31 @@ guards pass. The physical-probe integrity suite passes all 11 tests. Probes and
 raw samples are ignored under `.tmp/recalc-breakdown/`; no production runtime
 source, limits or calculation policy changed.
 
+The subsequent bulk-selection experiment changes only the existing full-program
+scan: add every current formula key directly to the existing dirty set, retaining
+earlier removed-owner cleanup keys and checkpoints. Incremental propagation,
+volatile initialization and later invalidation remain unchanged. A separate
+1M diagnostic measures the scan at 0.455 s with zero old-cell reads or reverse-
+index queries, versus the preceding 6.712 s sample. It still evaluates all 1M
+formulas. Cleanup/evaluation then cost more: the old scan had materialized prior
+calculated cells into weak caches that later stages also consult. Changed dirty-
+set insertion order can also affect locality/GC; exact attribution is unresolved.
+
+Three alternating fresh plain processes per variant establish **no end-to-end
+gain**: 1M recalculate-all medians are 29.837 s before / 30.006 s after, with
+all samples retained (29.837/30.423/29.306 versus 29.954/30.006/33.621 s).
+Opening medians are 21.184/20.790 s; workflow peak RSS medians are 3.396/3.343 GB.
+The typical 100k control measures 0.967/0.991 s for recalculate-all and
+1.227/1.657 s for opening. Host samples show another project's Node build and
+Chrome activity, including large opening outliers, so these observations support
+neither a firm control regression nor a speedup claim. No retries or exclusions
+were used. All six calculated-value/input digests match per profile; every 1M
+numeric result passes its oracle. Raw evidence remains ignored under
+`.tmp/full-recalc-paths/slice-1-series/` and `slice-1/` in the primary checkout.
+The isolated slice passes 8,744 affected tests, seven typechecks, independent
+staff/challenge reviews, runtime/parity and app builds, repository checks and
+unchanged bundle ceilings (3,735,620 B raw JS, +6 B). It is not promoted to `rust`.
+
 ### Deferred native restoration experiment
 
 The following app-local restoration design is a deferred experiment, before further
