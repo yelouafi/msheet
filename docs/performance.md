@@ -478,7 +478,9 @@ page lifetime and index intersection/owner-removal requirements below. The owner
 approved this reviewer in place of the workflow's Claude Opus route. The owner
 approved implementation of slice 1 on 2026-10-15 and relaxed the hard 2×
 requirement: accept a demonstrated useful gain, rather than an arbitrary minimum
-speedup. Slices 2–4 remain design only. Design sign-off does not establish a
+speedup. On 2026-10-15 the owner also approved slice 2 and a raw-JavaScript
+ceiling increase from 3,700,000 to 3,715,000 B, covering slice 1's measured
+3,714,048 B build. Slices 3–4 remain design only. Design sign-off does not establish a
 performance gain. Production still recomputes. The candidate keeps that policy,
 the current evaluator/compiler, public facade, native bytes, format-adapter
 boundary and single prepare/publish transaction. Spreadsheet
@@ -617,7 +619,8 @@ ceilings. Assess slice 1 by matched end-to-end and decode-phase measurements,
 allocation evidence and implementation cost. A smaller repeatable gain is
 acceptable. An effect hidden by host noise is inconclusive, not a pass or a
 reason to keep tuning indefinitely. Correctness, memory, existing workflow
-budgets and bundle ceilings are unchanged.
+budgets are unchanged. The only bundle exception is the owner-approved raw-JS
+ceiling of 3,715,000 B; other ceilings remain unchanged.
 
 Use one existing process for additive arithmetic, not the independent phase
 medians: `all-formula-1m-phases-timing-3.json` took 45.993 s. It was not an
@@ -660,7 +663,8 @@ history release; an index win alone cannot establish the time target.
 Each slice is a complete runtime vertical using the current load, command,
 export and history paths, with an ordinary generic representation for all
 other shapes. Slice 1 has staff review and owner approval; its isolated
-implementation and assessment are recorded below. Later slices require owner approval before implementation.
+implementation and assessment are recorded below. Slice 2 is approved;
+slices 3–4 require owner approval before implementation.
 No production switch or alternate app load API is added.
 
 1. **Validated construction.** Add common authored/scalar-result page writers
@@ -713,14 +717,14 @@ series: if the host is busy, retain the evidence and defer the conclusion.
 Require a demonstrated useful opening/construction gain and the unchanged memory
 gates plus no regression in existing
 mixed/churn, first-edit, browser interaction/frame and autosave gates; complete
-browser acceptance for a candidate proposed for retention. Bundle ceilings remain
-unchanged, including the already failing baseline raw-JavaScript ceiling.
+browser acceptance for a candidate proposed for retention. Bundle ceilings apply
+with the owner's explicit raw-JavaScript exception recorded above.
 
-After slice 1, present the measured gain and cost for staff/owner reassessment;
-do not start slice 2 automatically. Stop if there is no demonstrated useful
+After each slice, present the measured gain and cost for staff/owner reassessment;
+slice 2 now has owner approval, but slices 3–4 do not. Stop if there is no demonstrated useful
 gain, the host prevents a bounded conclusion, or correctness, edit/history,
 memory or bundle gates fail. No fifth implementation slice,
-relative-region extension, checkpoint revival, native-format rewrite or budget
+relative-region extension, checkpoint revival, native-format rewrite or further budget
 increase is authorized by this plan. Idle-host timing confirmation and the
 candidate's actual page/history costs remain experimental questions.
 
@@ -783,14 +787,14 @@ that the focused measurements show a useful construction gain under the revised
 criterion. The implement/challenge CLI could not initialize in this sandbox,
 so those roles ran in-session; CLI success is not claimed.
 
-**Promotion is blocked by the unchanged raw-JavaScript bundle ceiling.** The
+**The original raw-JavaScript bundle blocker is resolved by owner approval.** The
 baseline already measured 3,703,438 B against 3,700,000 B; the candidate measured
 3,714,048 B, adding 10,610 B and exceeding the ceiling by 14,048 B. Both bundle
 checks failed only that ceiling; all gzip, individual chunk and CSS ceilings
-passed. No budget was raised. Retain the isolated source for reassessment,
-without promoting it or starting slices 2–4. The measured construction gain is
-useful, but the incomplete workflow evidence and bundle failure prevent full
-acceptance.
+passed. The owner subsequently accepted that increase and authorized a
+3,715,000 B ceiling plus implementation of slice 2. Retain the source in the
+combined candidate while completing workflow acceptance; this budget decision
+does not establish whole-workflow performance or authorize slices 3–4.
 
 Reproduction tools and measurement boundaries are documented in
 `packages/workbook-runtime/benchmarks/profiling/README.md`. Raw samples, host
