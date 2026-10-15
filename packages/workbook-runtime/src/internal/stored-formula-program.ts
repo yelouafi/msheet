@@ -1,13 +1,15 @@
 import {ownData, type Immutable} from "./owned-data";
 import {PackedGraphCodec, packedGraphParameters, type GraphCapture, type PackedGraph} from "./packed-graph";
-import {scalarProgramTemplate} from "./scalar-program-template";
+import {programField, scalarProgramTemplate, type ProgramTemplate} from "./scalar-program-template";
 import {evaluateScalarInstructions} from "@msheet/formula/evaluator";
 import type {EvalContext} from "@msheet/formula/eval-context";
 import type {CellBlockCodec, CellBlockPayload, CellPayloadDraft} from "./cell-store-codec";
 import {deleteBlockOffset, hasBlockOffset, markBlockOffset} from "./cell-store-block";
-import {planFinishCellBlocks, type CellBlockDrafts, type CellStore} from "./cell-store";
+import {consumeStoredCellPayload, planFinishCellBlocks, type CellBlockDrafts, type CellStore} from "./cell-store";
 import {assertIndex} from "./numeric-tree";
 import {createStoredProgramRoot, storedProgramPacket, transferStoredProgramPacket, type StoredFormulaProgram} from "./stored-program-root";
+import type {FormulaReference} from "../model/formula-program";
+import type {FormulaReferenceCursor} from "../features/formula-order";
 import type {FormulaProgram} from "../model/formula-program";
 export type {StoredFormulaProgram} from "./stored-program-root";
 export interface CapturedFormulaProgram {readonly kind: FormulaProgram["kind"]; readonly capture: GraphCapture<FormulaProgram>}
@@ -22,9 +24,10 @@ interface ProgramBlock {
   readonly handles: (WeakRef<StoredFormulaProgram> | undefined)[];
 }
 function packet(root: StoredFormulaProgram): ProgramPacket {return storedProgramPacket(root) as ProgramPacket;}
+const programPayloads = new WeakMap<CellBlockPayload<StoredFormulaProgram>, ProgramBlock>();
 // The read capability captures the sealed block, without pack's staging scope.
 function blockPayload(block: ProgramBlock): CellBlockPayload<StoredFormulaProgram> {
-  return {readUnobserved: slot => {
+  const payload: CellBlockPayload<StoredFormulaProgram> = {readUnobserved: slot => {
     const kind = typeof block.kinds === "string" ? block.kinds : block.kinds[slot];
     return createStoredProgramRoot(kind, {kind: "block", block, slot} satisfies ProgramPacket);
   }, read: slot => {
@@ -33,6 +36,7 @@ function blockPayload(block: ProgramBlock): CellBlockPayload<StoredFormulaProgra
     const root = createStoredProgramRoot(kind, {kind: "block", block, slot} satisfies ProgramPacket);
     block.handles[slot] = new WeakRef(root); return root;
   }};
+  programPayloads.set(payload, block); return payload;
 }
 
 /** Capture ASTs once during compilation; editors retain compact handles only. */
@@ -157,10 +161,57 @@ export function evaluateStoredScalarProgram(root: StoredFormulaProgram, context:
     const instruction = scalarProgramTemplate(state.capture.template);
     return instruction && evaluateScalarInstructions(instruction, {...state.capture, numberStart: 0, textStart: 0}, context);
   }
-  const graph = state.block.graph;
-  const template = Array.isArray(graph.templates) ? graph.templates[state.slot] : graph.templates as GraphCapture<FormulaProgram>["template"];
+  return evaluateScalarBlock(state.block, state.slot, context);
+}
+function evaluateScalarBlock(block: ProgramBlock, slot: number, context: EvalContext) {
+  const graph = block.graph;
+  const template = Array.isArray(graph.templates) ? graph.templates[slot] : graph.templates as ProgramTemplate;
   const instruction = scalarProgramTemplate(template);
-  return instruction && evaluateScalarInstructions(instruction, packedGraphParameters(graph, state.slot), context);
+  return instruction && evaluateScalarInstructions(instruction, packedGraphParameters(graph, slot), context);
+}
+
+/** Initial evaluation stays in the program owner; no owned token or WeakRef. */
+export function evaluateStoredScalarAt(cells: CellStore<StoredFormulaProgram>, row: number, col: number, context: EvalContext) {
+  return consumeStoredCellPayload(cells, row, col, (payload, slot) => {
+    const block = programPayloads.get(payload);
+    return block && evaluateScalarBlock(block, slot, context);
+  });
+}
+
+type ReferenceField = NonNullable<ReturnType<typeof programField>>;
+const referenceKeys = ["sheet", "top", "bottom", "left", "right"] as const;
+const referencePlans = new WeakMap<ProgramTemplate, readonly (readonly ReferenceField[])[] | null>();
+/** Indexable fields, with one reusable scalar view. Complex programs retain
+ * complete eager expansion before the ordering algorithm charges direct edges. */
+export function readStoredDirectReferencesAt(cells: CellStore<StoredFormulaProgram>, row: number, col: number): FormulaReferenceCursor | undefined {
+  return consumeStoredCellPayload(cells, row, col, (payload, slot) => {
+    const block = programPayloads.get(payload);
+    if (!block) return undefined;
+    const graph = block.graph, template = Array.isArray(graph.templates) ? graph.templates[slot] : graph.templates as ProgramTemplate;
+    let plans = referencePlans.get(template);
+    if (plans === undefined) {
+      const length = (name: string) => {
+        const field = programField(template, [name]);
+        return field?.[0] === 4 ? template.nodes[field[1]].length : 0;
+      };
+      plans = length("names") || length("structuredReferences") ? null : Array.from({length: length("references")}, (_, index) =>
+        referenceKeys.map(key => programField(template, ["references", String(index), key])!));
+      referencePlans.set(template, plans);
+    }
+    if (!plans) return undefined;
+    const {numbers, numberStart} = packedGraphParameters(graph, slot);
+    const reference = {} as {-readonly [Key in keyof FormulaReference]: FormulaReference[Key]};
+    return {length: plans.length, at: index => {
+      const plan = plans[index];
+      if (!plan) return undefined;
+      for (let key = 0; key < referenceKeys.length; key++) {
+        const field = plan[key];
+        // Sheet names are fixed template strings; only coordinates are channels.
+        (reference as Record<string, unknown>)[referenceKeys[key]] = field[0] === 1 ? field[1] : field[0] === 2 ? numbers[numberStart + field[1]] : undefined;
+      }
+      return reference;
+    }};
+  });
 }
 
 type ProgramReferences = Pick<Extract<FormulaProgram, {kind: "compiled"}>, "kind" | "references" | "names" | "structuredReferences">

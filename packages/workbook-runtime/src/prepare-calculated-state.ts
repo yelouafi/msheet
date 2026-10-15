@@ -1,3 +1,4 @@
+import type {DocumentFormulaFeed} from "./internal/document-formula-feed";
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { planCalculation, prepareCalculation } from "./features/calculation";
@@ -21,7 +22,7 @@ export function* planCalculatedState(
   now: Date,
   budget: CalculationBudget,
   incremental = false,
-  options: {readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>; readonly initialLiteralProjectionSheets?: readonly string[];
+  options: {readonly documentFormulaFeed?: DocumentFormulaFeed; readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>; readonly initialLiteralProjectionSheets?: readonly string[];
     /** Spills that hold their cells where the candidate's anchors moved (structural edits); default: the candidate's own. */
     readonly claims?: Readonly<Record<string, CellStore<{readonly height: number; readonly width: number}>>>;
     /** The cells a placement command (paste, fill, move target) wrote: an anchor among them whose formula changed is a newcomer and holds nothing. */
@@ -48,7 +49,7 @@ export function* planCalculatedState(
       previousVolatileFormulas: candidate.calculation.volatileFormulas, previousSpillAnchors: candidate.calculation.spillAnchors,
       claims: options.claims, placed: options.placed,
       previousReadIndex: candidate.calculation.readIndex, previousPrograms: candidate.calculation.programs, previousDependencies: candidate.calculation.dependencies, changes,
-      initialLiteralProjectionSheets: options.initialLiteralProjectionSheets,
+      initialLiteralProjectionSheets: options.initialLiteralProjectionSheets, documentFormulaFeed: options.documentFormulaFeed,
       generated, previousGenerated: candidate.calculation.generated,
       settings: document.settings, registry, now, limits, budget, full: !incremental || namesChanged, includeVolatile: options.includeVolatile,
       createRandomSource: (sheetId, row, col) => createEvaluationRandom(candidate.evaluation.randomSeed, ["cell", sheetId, row, col]),

@@ -56,12 +56,14 @@ export function collectFormulaDependencies(ast: Immutable<ASTNode>) {
   return { references: [...references.values()], names: [...names.values()], structuredReferences, canEvaluateOwnedAst };
 }
 
+export interface FormulaReferenceCursor {readonly length: number; at(index: number): FormulaReference | undefined}
+
 /** Order static dependencies using an explicit stack. Range references query
  * the sparse formula/spill index; they never enumerate empty worksheet cells. */
 export function* planFormulaOrder(input: {
   readonly locations: readonly FormulaLocation[];
   readonly aliases: ReadonlyMap<string, FormulaLocation>;
-  readonly references: (location: FormulaLocation) => readonly FormulaReference[];
+  readonly references: (location: FormulaLocation) => readonly FormulaReference[] | FormulaReferenceCursor;
   readonly resolveSheet: (name: string, current: string) => string | undefined;
   readonly chargeEdge: () => void;
   /** Called once per formula; the returned runner wraps every reference lookup
@@ -123,7 +125,9 @@ export function* planFormulaOrder(input: {
     const result = new Set<number>();
     const run = input.beginFormula?.() ?? (<T>(work: () => T) => work());
     function add(target: number) { if (!result.has(target)) { run(() => input.chargeEdge()); result.add(target); } }
-    for (const reference of run(() => input.references(location))) {
+    const references = run(() => input.references(location));
+    for (let index = 0; index < references.length; index++) {
+      const reference = Array.isArray(references) ? references[index] : (references as FormulaReferenceCursor).at(index)!;
       if (checkpoint()) yield;
       const sheetId = reference.sheet === null ? location.sheetId : input.resolveSheet(reference.sheet, location.sheetId);
       if (!sheetId) continue;
