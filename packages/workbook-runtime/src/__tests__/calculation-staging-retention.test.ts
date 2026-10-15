@@ -8,7 +8,7 @@ import {InitialReadIndexBuilder} from "../internal/read-index";
 import {exportWorkbookDocument} from "../export-workbook-document";
 import {CalculationReads} from "../features/calculation-reads";
 import {CellStoreBuilder} from "../internal/cell-store-builder";
-import {PackedCellCodec} from "../internal/packed-cell-codec";
+import {DependencyCellCodec} from "../internal/dependency-cell-codec";
 import {InitialCalculatedProjection} from "../internal/initial-calculated-projection";
 import {InitialProgramBuilder} from "../internal/stored-formula-program";
 
@@ -31,7 +31,7 @@ it("releases consumed calculation and dependency editors while the read index is
       finishIndex = InitialReadIndexBuilder.prototype.planFinish, finishReads = CalculationReads.prototype.finish,
       finishBuilder = CellStoreBuilder.prototype.planFinish, finishPrograms = InitialProgramBuilder.prototype.planFinish;
     const builderSpy = vi.spyOn(CellStoreBuilder.prototype, "planFinish").mockImplementation(function (this: CellStoreBuilder<unknown>) {
-      if (this.codec instanceof PackedCellCodec && this.has(0, 1)) dependencies.push(new WeakRef(this));
+      if (this.codec instanceof DependencyCellCodec && this.has(0, 1)) dependencies.push(new WeakRef(this));
       return finishBuilder.call(this);
     });
     const readsSpy = vi.spyOn(CalculationReads.prototype, "finish").mockImplementation(function (this: CalculationReads, previous) {

@@ -5,6 +5,7 @@ import {summarizeHeap, summarizeCpu, median} from './summarize-physical.mjs';
 import {analyzeHeapCopies, analyzeCpuCopies, bundleLocator} from './analyze-physical-copies.mjs';
 import {TraceMap} from '@jridgewell/trace-mapping';
 import {readFile} from 'node:fs/promises';
+import {censusPagedStorage} from './paged-storage-census.mjs';
 import ts from 'typescript';
 
 // Measurement errors can silently reverse a design decision. Pin accounting,
@@ -105,4 +106,46 @@ test('copy counters instrument actual sources only in their separate variant and
     const tree = ts.createSourceFile(url.pathname, transformed, ts.ScriptTarget.Latest, true);
     assert.deepEqual(tree.parseDiagnostics, []);
   }
+});
+
+test('trace census hooks stay diagnostic and fail closed when private functions move', () => {
+  const file = '/packages/workbook-runtime/src/internal/dependency-trace.ts';
+  const source = 'function registerTrace() {} function sealSegment() {} function readDependencies() {}';
+  assert.equal(instrumentPhysical(source, file), source);
+  const census = instrumentPhysical(source, file, true);
+  assert.match(census, /traceMaps \?\?= \{traces, segments\}/);
+  assert.doesNotMatch(census, /count\(/);
+  const copies = instrumentPhysical(source, file, false, true);
+  assert.match(copies, /dependencyLogicalReads/);
+  assert.match(copies, /dependencyTraceTokens/);
+  assert.match(copies, /dependencySegments/);
+  assert.deepEqual(ts.createSourceFile(file, copies, ts.ScriptTarget.Latest, true).parseDiagnostics, []);
+  assert.throws(() => instrumentPhysical('', file, true), /function changed: registerTrace/);
+  const codec = '/packages/workbook-runtime/src/internal/dependency-cell-codec.ts';
+  assert.match(instrumentPhysical('function payload(tokens) {}', codec, true), /dependencyBlock\(tokens\)/);
+  assert.throws(() => instrumentPhysical('', codec, true), /function changed: payload/);
+  const index = '/packages/workbook-runtime/src/internal/read-index.ts';
+  assert.equal(instrumentPhysical('function legacy() {}', index, true), 'function legacy() {}');
+  assert.match(instrumentPhysical('function sealLeaf(entries) {}', index, true), /indexPages \?\?= pages/);
+});
+
+test('paged census deduplicates shared segments and pages without expanding logical traces', () => {
+  const segment = {}, token = {}, metadata = {}, leaf = {}, root = {};
+  const channels = {coordinates: new Float64Array(12), owners: new Float64Array(6),
+    selectors: new Uint8Array(3), ownerSelectors: new Uint8Array(3), kinds: new Uint8Array(3), aliases: new Uint32Array(3),
+    sheets: ['s1'], ownerSheets: ['s2']};
+  const traceMaps = {traces: new WeakMap([[token, {metadata, spans: {segment, start: 0, length: 2}}]]),
+    segments: new WeakMap([[segment, channels]])};
+  const pages = new WeakMap([[root, {leaf: false, children: [leaf]}], [leaf, {leaf: true, segments: [segment],
+    selectors: new Uint32Array(2), slots: new Uint32Array(2), prefixBottom: new Float64Array(2)}]]);
+  const census = censusPagedStorage({s1: root, alias: root}, [{deref: () => [token, token]}, {deref: () => undefined}], traceMaps, pages);
+  assert.deepEqual(census.dependencies, {blocks: 1, traceReferences: 2, descriptors: 1, spans: 1, logicalReads: 2, metadataRecords: 1});
+  assert.deepEqual(census.segments, {count: 1, records: 3, unusedRecords: 1, channelBytes: 165, channelWrappers: 6,
+    dictionaryEntries: 2, forwardOnly: 0, indexOnly: 0, occupancy: {min: 3, max: 3, count: 1}});
+  assert.deepEqual(census.index, {pages: 2, leaves: 1, branches: 1, entries: 2, channelBytes: 32,
+    segmentReferences: 1, childReferences: 1, maximumDepth: 1,
+    leafOccupancy: {min: 2, max: 2, count: 1}, branchOccupancy: {min: 1, max: 1, count: 1}});
+  assert.equal(censusPagedStorage({}, [], undefined, undefined), undefined);
+  assert.throws(() => censusPagedStorage({s1: root}, [], traceMaps, new WeakMap()), /Missing paged-index/);
+  assert.throws(() => censusPagedStorage({}, [{deref: () => [token]}], {traces: new WeakMap()}, pages), /Missing trace census/);
 });

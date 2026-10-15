@@ -1,5 +1,7 @@
+import {dependencyTraceSegments} from "../internal/dependency-trace";
+import {verifyReadIndex as verify} from "./read-index-assertions";
 import {expect, it} from "vitest";
-import {ReadIndexEditor, intersectingReads, updateReadIndex, type ReadIndex, type ReadIndexTree} from "../internal/read-index";
+import {ReadIndexEditor, InitialReadIndexBuilder, readIndexPages, intersectingReads, updateReadIndex, type ReadIndex} from "../internal/read-index";
 import {ownData} from "../internal/owned-data";
 import type {CalculationDependencies} from "../model/calculation-dependencies";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "../index";
@@ -10,17 +12,6 @@ const trace = (row: number, col: number, sheet = "S") => ownData({values: [{shee
 function finish(editor: ReadIndexEditor) {const plan = editor.planFinish(); let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}
 function entries(index: ReadIndex) {return Object.fromEntries(Object.entries(index).map(([sheet, root]) => [sheet,
   [...intersectingReads(root, {sheet, top: 0, bottom: Number.MAX_SAFE_INTEGER, left: 0, right: Number.MAX_SAFE_INTEGER})]]));}
-function verify(root: ReadIndexTree): number {
-  if (!root) return 0;
-  const left = verify(root.left), right = verify(root.right);
-  expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
-  expect(root.height).toBe(1 + Math.max(left, right));
-  expect(root.maximumBottom).toBe(Math.max(root.entry.bottom, root.left?.maximumBottom ?? -Infinity, root.right?.maximumBottom ?? -Infinity));
-  expect(root.minimumLeft).toBe(Math.min(root.entry.left, root.left?.minimumLeft ?? Infinity, root.right?.minimumLeft ?? Infinity));
-  expect(root.maximumRight).toBe(Math.max(root.entry.right, root.left?.maximumRight ?? -Infinity, root.right?.maximumRight ?? -Infinity));
-  expect(Object.isFrozen(root)).toBe(true); expect(Object.isFrozen(root.entry)).toBe(true); expect(Object.isFrozen(root.entry.owner)).toBe(true);
-  return root.height;
-}
 
 it("matches persistent point edits and brute-force queries across mixed trace batches and retained snapshots", () => {
   let index: ReadIndex = ownData({}), seed = 42;
@@ -105,4 +96,63 @@ it("tracks the selected IF branch through later edits, undo and native reload", 
     await write(1, "5");
     expect(value()).toEqual({kind: "number", value: 6});
   } finally {runtime.dispose();}
+});
+
+it("splits leaf and branch roots, rebalances underflow and collapses back to a leaf without changing retained pages", () => {
+  const count = 16384, owner = {sheetId: "owner", row: 0, col: 0};
+  const ranges = Array.from({length: count}, (_, row) => ({sheet: "S", top: row * 2, bottom: row * 2, left: row % 3, right: row % 3}));
+  const before = ownData({values: ranges, inputs: [], occupancy: [], tables: [], functions: [], names: [], visibility: []});
+  const builder = new InitialReadIndexBuilder({}); builder.update(owner, undefined, before);
+  const initial = finishPlan(builder.planFinish()); verify(initial.S);
+  expect(Math.max(...[...readIndexPages(initial.S)].map(page => page.depth))).toBe(1);
+  const added = ownData({...before, values: [{sheet: "S", top: count * 2, bottom: count * 2, left: 0, right: 0}]}), addedOwner = {...owner, row: 1};
+  const editor = new ReadIndexEditor(initial); editor.update(addedOwner, undefined, added); const expanded = finish(editor); verify(expanded.S);
+  const oldPages = new Set([...readIndexPages(initial.S)].map(page => page.page));
+  const changed = [...readIndexPages(expanded.S)].filter(page => !oldPages.has(page.page));
+  expect(changed).toHaveLength(5);
+  expect(Math.max(...[...readIndexPages(expanded.S)].map(page => page.depth))).toBe(2);
+  const shortened = ownData({...before, values: [ranges[0], ranges[4], ranges[400]]});
+  const remove = new ReadIndexEditor(expanded); remove.update(owner, before, shortened); const collapsed = finish(remove); verify(collapsed.S);
+  expect([...readIndexPages(collapsed.S)]).toHaveLength(1);
+  expect([...intersectingReads(collapsed.S, {sheet: "S", top: 0, bottom: count * 2, left: 0, right: 2})].map(value => value.top)).toEqual([0, 8, 800, count * 2]);
+  expect([...intersectingReads(initial.S, {sheet: "S", top: 0, bottom: count * 2, left: 0, right: 2})]).toHaveLength(count);
+  expect([...intersectingReads(expanded.S, {sheet: "S", top: count * 2, bottom: count * 2, left: 0, right: 0})]).toHaveLength(1);
+  const empty = new ReadIndexEditor(collapsed); empty.update(owner, shortened, undefined); empty.update(addedOwner, added, undefined); expect(finish(empty)).toEqual({});
+});
+
+it("prunes row tails and disjoint columns while returning inclusive intersections of every kind", () => {
+  const builder = new InitialReadIndexBuilder({}), owner = {sheetId: "other-sheet", row: Number.MAX_SAFE_INTEGER, col: 2 ** 35};
+  const values = Array.from({length: 4096}, (_, row) => ({sheet: "UNRESOLVED", top: row, bottom: row + 2, left: row % 2 ? 100 : 0, right: row % 2 ? 101 : 1}));
+  const before = ownData({values, inputs: [values[4094]], occupancy: [values[4094]], functions: [], tables: [], names: [], visibility: []});
+  builder.update(owner, undefined, before); const index = finishPlan(builder.planFinish()); let visits = 0;
+  const hits = [...intersectingReads(index.UNRESOLVED, {sheet: "UNRESOLVED", top: 4096, bottom: 4096, left: 1, right: 1}, () => visits++)];
+  expect(hits.map(hit => hit.kind).sort()).toEqual(["inputs", "occupancy", "values"]); expect(hits.map(hit => hit.owner)).toEqual([owner, owner, owner]);
+  expect(visits).toBeLessThan(25);
+  expect([...intersectingReads(index.UNRESOLVED, {sheet: "UNRESOLVED", top: 0, bottom: 4096, left: 50, right: 99})]).toEqual([]);
+});
+
+function finishPlan(plan: Generator<void, ReadIndex>): ReadIndex {let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}
+
+it("retargets repeated same-owner replacements across target roots and preserves roots for independently copied metadata-only traces", () => {
+  const owner = {sheetId: "owner", row: Number.MAX_SAFE_INTEGER, col: 2 ** 35};
+  const reads = (other: number, occupied: number) => ownData({values: [
+    {sheet: "S", top: 0, bottom: 0, left: 0, right: 0}, {sheet: "T", top: other, bottom: other, left: 1, right: 1}],
+  inputs: [{sheet: "S", top: 0, bottom: 0, left: 0, right: 0}],
+  occupancy: [{sheet: "UNRESOLVED", top: occupied, bottom: occupied, left: 2, right: 2}], functions: [], tables: [], names: [], visibility: []});
+  const before = reads(2, 3), first = reads(5, 3), last = reads(8, 11);
+  const base = updateReadIndex({}, owner, undefined, before), original = entries(base), editor = new ReadIndexEditor(base);
+  editor.update(owner, before, first); editor.update(owner, first, last); const index = finish(editor);
+  const expectedSegments = new Set(dependencyTraceSegments(last).map(value => value.segment));
+  expect(expectedSegments.size).toBe(1);
+  expect(Object.keys(index).sort()).toEqual(["S", "T", "UNRESOLVED"]);
+  for (const root of Object.values(index)) {
+    verify(root);
+    for (const page of readIndexPages(root)) for (const segment of page.segmentTokens) expect(expectedSegments.has(segment)).toBe(true);
+  }
+  expect([...intersectingReads(index.S, {sheet: "S", top: 0, bottom: 0, left: 0, right: 0})].map(value => value.kind).sort()).toEqual(["inputs", "values"]);
+  expect([...intersectingReads(index.T, {sheet: "T", top: 8, bottom: 8, left: 1, right: 1})].map(value => value.owner)).toEqual([owner]);
+  expect([...intersectingReads(index.UNRESOLVED, {sheet: "UNRESOLVED", top: 11, bottom: 11, left: 2, right: 2})].map(value => value.kind)).toEqual(["occupancy"]);
+  expect(entries(base)).toEqual(original);
+  const copied = ownData({...JSON.parse(JSON.stringify(last)) as typeof last, functions: [{id: "custom", volatile: true}]});
+  expect(updateReadIndex(index, owner, last, copied)).toBe(index);
 });

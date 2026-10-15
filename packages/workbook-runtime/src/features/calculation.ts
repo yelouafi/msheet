@@ -1,3 +1,4 @@
+import {captureDependencyBatch} from "../internal/dependency-trace";
 import {documentFormulaSources, documentFormulas, type DocumentFormulaFeed} from "../internal/document-formula-feed";
 import {StoredProgramCodec, createProgramMaterializer, evaluateStoredScalarAt, readStoredDirectReferencesAt, evaluateStoredScalarProgram, readStoredProgramReferences, type StoredFormulaProgram} from "../internal/stored-formula-program";
 import {FormulaProgramCompiler} from "../internal/formula-program-compiler";
@@ -15,7 +16,7 @@ import { InitialReadIndexBuilder, ReadIndexEditor, type ReadIndex } from "../int
 import { createDirtyFormulaSelection } from "./dirty-formulas";
 import {planInitialLiteralProjection} from "./literal-projection";
 import { CalculationReads } from "./calculation-reads";
-import {createDependencyProjection, type DependencyProjectionEditor} from "./initial-dependency-projection";
+import {InitialDependencyProjection, createDependencyProjection, type DependencyProjectionEditor} from "./initial-dependency-projection";
 import { FormulaEvaluationEditor } from "./formula-evaluation-editor";
 import type { CalculationDependencies } from "../model/calculation-dependencies";
 import { expandNameDependencies } from "./name-dependencies";
@@ -103,7 +104,8 @@ export function* planCalculation(input: {
   const materializer = createProgramMaterializer(), programCodecs: StoredProgramCodec[] = [];
   const compiler = new FormulaProgramCompiler(input.registry);
   const initialProjections = new Set<InitialCalculatedProjection>();
-  let initialReadIndex: InitialReadIndexBuilder | undefined;
+  let activeReadIndex: InitialReadIndexBuilder | ReadIndexEditor | undefined;
+  const dependencyEditors = new Map<string, DependencyProjectionEditor>();
   function discardOtherInitialProjections(keep: Iterable<CalculatedProjection>) {
     if (!initialProjections.size) return;
     const retained = new Set(keep);
@@ -1066,12 +1068,12 @@ export function* planCalculation(input: {
       const cells = yield* planFinishedCalculatedCells(editors, initialProjections);
       const readIndexEditor = Object.values(input.previousReadIndex).every(root => root === null)
         && Object.values(input.previousDependencies).every(store => store === null)
-        ? initialReadIndex = new InitialReadIndexBuilder(input.previousReadIndex)
-        : new ReadIndexEditor(input.previousReadIndex);
+        ? activeReadIndex = new InitialReadIndexBuilder(input.previousReadIndex)
+        : activeReadIndex = new ReadIndexEditor(input.previousReadIndex);
       const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, input.evaluation && !input.replayEvaluations
         ? new FormulaEvaluationEditor(input.previousEvaluations?.[id] ?? null, input.evaluation)
         : new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null, new UniformCellCodec<FormulaEvaluationInput>())]));
-      const dependencyEditors = new Map(Object.keys(input.sheets).map(id => [id, createDependencyProjection(input.previousDependencies[id] ?? null)]));
+      for (const id of Object.keys(input.sheets)) dependencyEditors.set(id, createDependencyProjection(input.previousDependencies[id] ?? null, id, readIndexEditor instanceof InitialReadIndexBuilder ? readIndexEditor : undefined));
       const volatileEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<true>(input.previousVolatileFormulas[id] ?? null, new UniformCellCodec<true>())]));
       const spillEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<{ readonly height: number; readonly width: number }>(input.previousSpillAnchors[id] ?? null)]));
       const checkpoint = () => {
@@ -1114,7 +1116,9 @@ export function* planCalculation(input: {
     aliases = projectedAliases;
   }
   } finally {
-    initialReadIndex?.discard();
+    activeReadIndex?.discard();
+    for (const editor of dependencyEditors.values()) if (editor instanceof InitialDependencyProjection) editor.discard();
+    dependencyEditors.clear();
     for (const projection of initialProjections) projection.discard();
     initialProjections.clear(); materializer.clear(); compiler.close();
     for (const codec of programCodecs) codec.close();
@@ -1178,8 +1182,8 @@ function* planFinishedDependencies(editors: Map<string, DependencyProjectionEdit
   const dependencies: Record<string, CellStore<CalculationDependencies>> = {};
   for (const [sheetId, editor] of editors) {
     const finished = yield* editor.planFinishProjection();
-    // Initial traces already fed both projections while still owned logical
-    // observations. Replaying them would decode the packed trace a second time.
+    // Initial projection feeds sealed trace capabilities directly to its index;
+    // only live edits consume logical changes here.
     if (!(readIndex instanceof InitialReadIndexBuilder)) for (const change of finished.changes) {
       if (checkpoint()) yield;
       readIndex.update({sheetId, row: change.row, col: change.col},
@@ -1202,6 +1206,15 @@ function* planPrepareCalculationMetadata(dirty: ReadonlySet<string>, observed: M
   programExists: (location: Location) => boolean, evaluationFor: (location: Location) => Immutable<FormulaEvaluationInput> | undefined,
   checkpoint: () => boolean,
   initial?: {index: InitialReadIndexBuilder; volatile: Map<string, CellEditor<true>>}): Generator<void, void, unknown> {
+  const pending: {owner: {sheetId: string; row: number; col: number}; reads: Immutable<CalculationDependencies>;
+    previous?: Immutable<CalculationDependencies>; editor: DependencyProjectionEditor}[] = [];
+  let freshReads = 0;
+  const flush = () => {
+    captureDependencyBatch(pending);
+    for (const {owner, reads, editor} of pending) editor.set(owner.row, owner.col, reads);
+    pending.length = 0; freshReads = 0;
+  };
+  try {
   for (const key of dirty) {
     if (checkpoint()) yield;
     const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
@@ -1220,9 +1233,15 @@ function* planPrepareCalculationMetadata(dirty: ReadonlySet<string>, observed: M
         const previous = readStoredCell(previousDependencies[sheetId] ?? null, row, col);
         const reads = observation.finish(previous.present ? previous.value : undefined);
         if (!previous.present || reads !== previous.value) {
-          editor.set(row, col, reads);
-          if (initial) {
-            initial.index.update({sheetId, row, col}, undefined, reads);
+          if (!initial) {
+            pending.push({owner: {sheetId, row, col}, reads, previous: previous.present ? previous.value : undefined, editor});
+            // finish() retains each equal ordered range array. Count only fresh
+            // range channels, while metadata-only writes remain owner-bounded.
+            if (!previous.present || reads.values !== previous.value.values || reads.inputs !== previous.value.inputs || reads.occupancy !== previous.value.occupancy)
+              freshReads += reads.values.length + reads.inputs.length + reads.occupancy.length;
+            if (pending.length === 256 || freshReads >= 256) flush();
+          } else {
+            editor.set(row, col, reads);
             const volatile = initial.volatile.get(sheetId)!;
             if (reads.functions.some(fn => fn.volatile)) volatile.set(row, col, true);
             else volatile.delete(row, col);
@@ -1242,5 +1261,8 @@ function* planPrepareCalculationMetadata(dirty: ReadonlySet<string>, observed: M
       if (!before.present || !equalData(before.value, dimensions)) spillEditor.set(row, col, dimensions);
     }
   }
+
+  flush();
+  } finally {pending.length = 0; freshReads = 0;}
 
 }

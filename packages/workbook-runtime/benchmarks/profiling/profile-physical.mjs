@@ -9,6 +9,7 @@ import {FORMULA_FUNCTION_PACKS} from '@msheet/formula-packs-full-preset';
 import {loadPreparedWorkbookRuntime} from '@msheet/workbook-runtime';
 import {cellDirectory} from '../../src/internal/cell-store-root.ts';
 import {blockSize} from '../../src/internal/cell-store-block.ts';
+import {censusPagedStorage} from './paged-storage-census.mjs';
 
 const [fixture, output, mode = 'timing', workflowFlag, historyText = '0'] = process.argv.slice(2);
 if (!fixture || !output || !['timing', 'cpu', 'retained', 'allocation', 'copies'].includes(mode))
@@ -20,7 +21,7 @@ if (!Number.isSafeInteger(historyCount) || historyCount < 0 || historyCount > 10
   throw Error('history count requires workflow and must be an integer from 0 to 100');
 if (!globalThis.gc) throw Error('Use --expose-gc');
 const diagnostic = ['retained', 'allocation'].includes(mode);
-const phases = {}, spans = [], stack = [], packs = [], copyCounts = {};
+const phases = {}, spans = [], stack = [], packs = [], dependencyBlocks = [], copyCounts = {};
 let counting = false;
 const probe = globalThis.__physical = {
   enter(name) {const frame = {name, start: performance.now(), children: 0}; stack.push(frame); return frame;},
@@ -32,6 +33,7 @@ const probe = globalThis.__physical = {
     spans.push({name: frame.name, start: frame.start, end});
   },
   pack(graph) {packs.push({phase: stack.at(-1)?.name ?? 'other', ref: new WeakRef(graph)}); return graph;},
+  dependencyBlock(tokens) {dependencyBlocks.push(new WeakRef(tokens));},
   count(name) {
     if (!counting) return;
     assert.equal(mode, 'copies', 'Copy counters must not contaminate timing or memory samples');
@@ -91,10 +93,17 @@ if (diagnostic) {
   const stores = {authored: Object.fromEntries(Object.entries(state.document.sheets).map(([id, sheet]) => [id, store(sheet.cells)]))};
   for (const key of ['cells', 'programs', 'dependencies', 'formulaEvaluations', 'volatileFormulas', 'spillAnchors'])
     stores[key] = Object.fromEntries(Object.entries(state.calculation[key]).map(([id, root]) => [id, store(root)]));
+  const paged = censusPagedStorage(state.calculation.readIndex, dependencyBlocks, probe.traceMaps, probe.indexPages);
   let reverseNodes = 0;
-  const pending = Object.values(state.calculation.readIndex).filter(Boolean);
-  while (pending.length) {const node = pending.pop(); reverseNodes++; if (node.left) pending.push(node.left); if (node.right) pending.push(node.right);}
-  census = {graphs, stores, reverseNodes, createdPacks: packs.length};
+  if (!paged) {
+    const pending = Object.values(state.calculation.readIndex).filter(Boolean);
+    while (pending.length) {
+      const node = pending.pop();
+      if (node.kind === 'read-index-page') throw Error('Paged index requires census instrumentation');
+      reverseNodes++; if (node.left) pending.push(node.left); if (node.right) pending.push(node.right);
+    }
+  }
+  census = {graphs, stores, reverseNodes, paged, createdPacks: packs.length};
 }
 if (mode !== 'timing' && mode !== 'copies') inspector.disconnect();
 // Guards are outside both timers and memory attribution.

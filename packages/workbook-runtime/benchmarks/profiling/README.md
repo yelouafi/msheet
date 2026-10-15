@@ -273,8 +273,10 @@ value/stamp/trace assertions for Chrome or WKWebView. It defaults to the equival
 chain, branch switch and disjoint range controls; `PROBE_SHAPES` selects any matrix
 shapes. Formula count, warmups and iterations use the matrix's existing environment
 options. Its small browser assertion shim is limited to the matrix's booleans,
-strict scalar/identity equality, and plain fixed-field-order trace arrays; it is
-not a general Node assertion implementation. Sources/aliases honor
+strict scalar/identity equality, and plain trace records/arrays; it ignores
+object key insertion order but preserves field presence and array/read order.
+`matrix-browser-assert.test.mjs` pins those guards. It is not a general Node
+assertion implementation. Sources/aliases honor
 `MSHEET_SOURCE_ROOT`. Run with the default **uninstrumented** mode for throughput.
 
 Set `PROBE_OWNERSHIP=1` only for a separate diagnostic capture of registration
@@ -526,6 +528,19 @@ buffers. Probe WeakRefs themselves add diagnostic overhead; memory-run times and
 peaks are not timing baselines. No published object, read index, coordinate domain
 or mutation path is changed. Value guards and zero-result-disagreement checks run
 after opening and memory collection.
+
+For the paged dependency index, census-only hooks observe dependency blocks
+through one WeakRef per block and inspect private WeakMap registries. They count
+descriptors, shared exact-length trace segments, dictionary entries, page
+occupancy, and typed-channel bytes without reconstructing logical traces.
+Shared segments/pages count once; unused segment records remain reported because
+an immutable page can retain a segment after some owners change. Registry access
+exists only in the diagnostic bundle. Census traversal allocates its sets after
+the retained-memory endpoint, so these sets do not inflate that endpoint. Typed
+bytes exclude object headers, JS arrays, strings and allocator overhead; use the
+whole-process heap/external endpoints for the overall memory result. The copies
+variant additionally counts logical trace reads, descriptor creation and segment
+sealing; these are operations, not unique live-object counts.
 
 For files named `all-formula-1m-{plain,phases}-timing-{1,2,3}.json` and analogous
 `*-{phases-cpu,census-retained,census-allocation}-1.json` diagnostics,

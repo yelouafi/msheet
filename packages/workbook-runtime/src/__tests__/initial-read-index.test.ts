@@ -1,5 +1,6 @@
+import {verifyReadIndex as verify} from "./read-index-assertions";
 import {expect, it} from "vitest";
-import {InitialReadIndexBuilder, ReadIndexEditor, intersectingReads, type ReadIndex, type ReadIndexEntry, type ReadIndexTree} from "../internal/read-index";
+import {InitialReadIndexBuilder, ReadIndexEditor, intersectingReads, type ReadIndex, type ReadIndexEntry} from "../internal/read-index";
 import {ownData} from "../internal/owned-data";
 import type {CalculationDependencies, CalculationRangeRead} from "../model/calculation-dependencies";
 
@@ -15,17 +16,6 @@ const identity = (entry: ReadIndexEntry) => JSON.stringify([entry.sheet, entry.t
   entry.owner.sheetId, entry.owner.row, entry.owner.col, entry.kind]);
 function query(index: ReadIndex, range: CalculationRangeRead) {
   return [...intersectingReads(index[range.sheet] ?? null, range)].map(identity).sort();
-}
-function verify(root: ReadIndexTree): number {
-  if (!root) return 0;
-  const left = verify(root.left), right = verify(root.right);
-  expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
-  expect(root.height).toBe(1 + Math.max(left, right));
-  expect(root.maximumBottom).toBe(Math.max(root.entry.bottom, root.left?.maximumBottom ?? -Infinity, root.right?.maximumBottom ?? -Infinity));
-  expect(root.minimumLeft).toBe(Math.min(root.entry.left, root.left?.minimumLeft ?? Infinity, root.right?.minimumLeft ?? Infinity));
-  expect(root.maximumRight).toBe(Math.max(root.entry.right, root.left?.maximumRight ?? -Infinity, root.right?.maximumRight ?? -Infinity));
-  expect(Object.isFrozen(root)).toBe(true); expect(Object.isFrozen(root.entry)).toBe(true); expect(Object.isFrozen(root.entry.owner)).toBe(true);
-  return root.height;
 }
 
 it("keeps owners, sheets and read kinds distinct while collapsing duplicate traces and capturing caller data", () => {
