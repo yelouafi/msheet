@@ -16,10 +16,13 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-10-15: accept construction's bundle increase and finish
 // program consumption. Combined measured raw JS: 3,703,438 -> 3,716,208 B.
 // Set only total raw JS to 3,720,000 B; the owner specified no numeric ceiling.
+// Owner decision, 2026-10-15: merge slice 4 after its acceptance findings.
+// Measured raw JS: 3,718,902 -> 3,725,290 B (+6,388 B). Set only total raw JS
+// to 3,730,000 B to cover the approved build; other ceilings stay unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_720_000,
+  totalJavaScriptBytes: 3_730_000,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

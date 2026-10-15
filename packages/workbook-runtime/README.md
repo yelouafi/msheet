@@ -191,23 +191,40 @@ Document reconstruction releases its feed on completion, rejection or cancellati
 Private reconstruction scans inspect scalar fields without populating
 observed graph caches. The compiler's completed helper releases its closed editor
 before evaluation. Once a calculation pass is stable, private finalization helpers
-release consumed editors and read
-traces before the next projection pauses. An initially empty dependency projection
-packs each final trace once and replays exact logical effects from sealed storage;
-its private replay does not populate observed graph identity caches. Updates to
-nonempty projections use ordinary editors. Public editors still preserve their
-closed-read identity contract.
+release consumed editors and read traces before the next projection pauses.
+Dependency blocks use a dedicated reference-preserving codec. Logical readers
+retain the complete dependency record contract and held observed identity;
+unobserved effects decode fresh records without populating that identity cache.
+Opaque trace descriptors and index pages are recognized by private weak registries,
+compare by capability identity and survive detachment without marker expansion.
 
-When both the previous dependency stores and reverse read index are empty, the
-initial index collects actual reads, sorts them cooperatively and seals a balanced
-tree directly. It captures each owned observation as dependency metadata is
-stored, including actual volatile calls, without decoding packed trace effects
-again. Read identity includes source bounds, owner coordinates and kind;
-value, input and occupancy reads remain distinct. An empty index alone does not
-establish an initial projection: existing formulas can have only name or function
-dependencies. Those updates retain ordinary trace-delta editing. Collection and
-finalization release staging on completion, cancellation and failure, while the
-finished index supports the same incremental edits and retained versions.
+Actual ranges occupy exact-length segments of at most 256 entries, with four
+Float64 bounds, lossless owner coordinates, local sheet dictionaries and read-kind
+selectors. Initial projection flushes bounded batches across owners and sends the
+same sealed capabilities directly to the reverse builder, without replaying
+expanded traces. A stable live metadata pass also flushes at 256 changed owners
+or 256 fresh reads before writing through the existing editors. Changed owners
+share only new exact-length segments within that batch; a one-owner edit creates
+only its actual read slots. Equal ranges and metadata-only changes retain old
+spans, and no live draft crosses a command boundary. Descriptors retain only their own
+spans and complete name/function/table/visibility metadata. Segments contain no
+owner-descriptor, version, builder or other-segment back-links.
+
+The reverse index is a persistent interval B+ tree rooted by target sheet name.
+Leaves contain 128–256 locators through bounded local segment tables; branches
+contain 32–64 children, except the root. Cooperative bulk sorting deduplicates
+with the rectangle/owner/kind comparator and redistributes short final pages.
+Private live editors copy affected paths and bounded siblings, share touched
+paths within a batch and split, merge, redistribute or collapse roots as needed.
+Changed trace segments retarget equal-key locators through the same copied path,
+including branch fences; unchanged metadata and range content retain old spans.
+Inclusive subtree bounds and leaf prefix maxima prune intersection queries;
+queries walk comparator order and overlapping ranges can still visit many pages.
+Value, input and occupancy reads remain distinct, including unresolved targets.
+An empty index alone does not establish an initial projection: existing formulas
+can have only name or function dependencies. Collection, sort and sealing staging
+are released on completion, cancellation and failure, including unstarted
+finalization generators. Old roots, traces and history remain immutable.
 
 When the previous version has no formula programs, its literal result projection
 is an immutable seed for private calculated block drafts. Each calculation pass

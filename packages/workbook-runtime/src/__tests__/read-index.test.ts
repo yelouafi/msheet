@@ -1,20 +1,10 @@
+import {verifyReadIndex as verify} from "./read-index-assertions";
 import { expect, it } from "vitest";
 import { insertRead, removeRead, intersectingReads, updateReadIndex, type ReadIndexEntry, type ReadIndexTree } from "../internal/read-index";
 import {createDirtyFormulaSelection} from "../features/dirty-formulas";
 
 function entry(id: number, top: number, bottom = top): ReadIndexEntry {
   return {sheet: "S", top, bottom, left: id % 5, right: id % 5 + 2, kind: "values", owner: {sheetId: "owner", row: id, col: 0}};
-}
-function verify(root: ReadIndexTree): number {
-  if (!root) return 0;
-  const left = verify(root.left), right = verify(root.right);
-  expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
-  expect(root.height).toBe(1 + Math.max(left, right));
-  expect(root.maximumBottom).toBe(Math.max(root.entry.bottom, root.left?.maximumBottom ?? -Infinity, root.right?.maximumBottom ?? -Infinity));
-  expect(root.minimumLeft).toBe(Math.min(root.entry.left, root.left?.minimumLeft ?? Infinity, root.right?.minimumLeft ?? Infinity));
-  expect(root.maximumRight).toBe(Math.max(root.entry.right, root.left?.maximumRight ?? -Infinity, root.right?.maximumRight ?? -Infinity));
-  expect(Object.isFrozen(root)).toBe(true);
-  return root.height;
 }
 
 it("matches brute-force rectangle queries through seeded insertions/deletions and retains old trees", () => {

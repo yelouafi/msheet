@@ -1,9 +1,10 @@
+import {dependencyTraceSegments} from "../internal/dependency-trace";
 import {expect, it, vi} from "vitest";
 import {WorkbookRuntime} from "../WorkbookRuntime";
 import {loadWorkbookRuntime} from "../index";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {readStoredCell, storedCellCoordinatesInRange} from "../internal/cell-store";
-import {InitialReadIndexBuilder} from "../internal/read-index";
+import {InitialReadIndexBuilder, readIndexPages} from "../internal/read-index";
 import {InitialDependencyProjection} from "../features/initial-dependency-projection";
 import {planDocumentFormulaCalculation} from "../prepare-document-formula-calculation";
 import {createFormulaEnvironment} from "../formula-environment";
@@ -133,12 +134,13 @@ it.each(["return", "throw"])("discards a partially collected initial index when 
     expect((await runtime.execute({kind: "cells.write", sheetId, writes: Array.from({length: 300}, (_, row) => [
       {row, col: 0, input: String(row)}, {row, col: 1, input: `=A${row + 1}+1`},
     ]).flat()})).status).toBe("committed");
-    const state = runtime.read().state, update = InitialReadIndexBuilder.prototype.update;
+    const state = runtime.read().state, addTrace = InitialReadIndexBuilder.prototype.addTrace;
     let updates = 0;
-    vi.spyOn(InitialReadIndexBuilder.prototype, "update").mockImplementation(function (this: InitialReadIndexBuilder, ...args) {
-      updates++; return update.apply(this, args);
+    vi.spyOn(InitialReadIndexBuilder.prototype, "addTrace").mockImplementation(function (this: InitialReadIndexBuilder, ...args) {
+      updates++; return addTrace.apply(this, args);
     });
     const discard = vi.spyOn(InitialReadIndexBuilder.prototype, "discard");
+    const discardProjection = vi.spyOn(InitialDependencyProjection.prototype, "discard");
     plan = planDocumentFormulaCalculation(state, createFormulaEnvironment([]), DEFAULT_CALCULATION_LIMITS,
       createCommandBudget(DEFAULT_CALCULATION_LIMITS), state.calculation.formulaEvaluations);
     let step = plan.next(); while (!step.done && updates === 0) step = plan.next();
@@ -146,6 +148,80 @@ it.each(["return", "throw"])("discards a partially collected initial index when 
     expect(discard).not.toHaveBeenCalled();
     if (method === "return") plan.return(undefined as never);
     else expect(() => plan!.throw(Error("cancel index collection"))).toThrow("cancel index collection");
-    expect(discard).toHaveBeenCalledTimes(1); expect(runtime.read().state).toBe(state); expect(plan.next().done).toBe(true);
+    expect(discard).toHaveBeenCalledTimes(1); expect(discardProjection).toHaveBeenCalledTimes(1); expect(runtime.read().state).toBe(state); expect(plan.next().done).toBe(true);
   } finally {plan?.return(undefined as never); vi.restoreAllMocks(); runtime.dispose();}
+});
+
+it("reuses an unchanged actual trace and index root, preserves held reads and restores exact history after range changes", async () => {
+  const runtime = new WorkbookRuntime(options, onError);
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: ["1", "3", "3", "=IF(A1,B1,C1)", "=FORMULATEXT(D1)"].map((input, col) => ({row: 0, col, input}))})).status).toBe("committed");
+    const state = runtime.read().state, held = readStoredCell(state.calculation.dependencies[sheetId], 0, 3);
+    if (!held.present) throw Error("Missing trace");
+    expect(held.value.values.map(range => range.left)).toEqual([0, 1]);
+    const same = await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "2"}]});
+    if (same.status !== "committed") throw Error("Same-branch edit failed");
+    const retained = runtime.read().state;
+    expect(retained.calculation.dependencies[sheetId]).toBe(state.calculation.dependencies[sheetId]);
+    expect(retained.calculation.readIndex).toBe(state.calculation.readIndex);
+    const read = readStoredCell(retained.calculation.dependencies[sheetId], 0, 3); if (!read.present) throw Error("Missing retained trace");
+    expect(read.value).toBe(held.value);
+    const changed = await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "0"}]});
+    if (changed.status !== "committed") throw Error("Branch switch failed");
+    const switched = runtime.read().state, trace = readStoredCell(switched.calculation.dependencies[sheetId], 0, 3);
+    if (!trace.present) throw Error("Missing changed trace");
+    expect(trace.value.values.map(range => range.left)).toEqual([0, 2]);
+    expect(switched.calculation.readIndex).not.toBe(retained.calculation.readIndex);
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 3});
+    expect(held.value.values.map(range => range.left)).toEqual([0, 1]);
+    expect((await runtime.restore(changed.commit.history, "undo")).status).toBe("committed");
+    expect(runtime.read().state.calculation.dependencies[sheetId]).toBe(retained.calculation.dependencies[sheetId]);
+    expect(runtime.read().state.calculation.readIndex).toBe(retained.calculation.readIndex);
+    expect((await runtime.restore(changed.commit.history, "redo")).status).toBe("committed");
+    expect(runtime.read().state.calculation.readIndex).toBe(switched.calculation.readIndex);
+    const document = runtime.snapshot().document();
+    expect(JSON.stringify(document)).not.toContain("trace-segment"); expect(JSON.stringify(document)).not.toContain("read-index-page");
+    const reopened = loadWorkbookRuntime(document, {...options, resultAgreement: "strict"}, onError);
+    if (reopened.status !== "loaded") throw Error(reopened.message);
+    try {expect(reopened.runtime.snapshot().document()).toEqual(document);} finally {reopened.runtime.dispose();}
+  } finally {runtime.dispose();}
+});
+
+it("packs ordinary multi-command formula batches into bounded fresh live segments and preserves retained versions", async () => {
+  const runtime = new WorkbookRuntime({rows: 600, cols: 3}, onError);
+  const census = () => {
+    const state = runtime.read().state, segments = new Map<object, number>();
+    for (let row = 0; row < 600; row++) {
+      const trace = readStoredCell(state.calculation.dependencies[sheetId], row, 1); if (!trace.present) continue;
+      for (const {segment, count} of dependencyTraceSegments(trace.value)) segments.set(segment, count);
+    }
+    return {state, segments};
+  };
+  try {
+    for (const start of [0, 300]) {
+      expect((await runtime.execute({kind: "cells.write", sheetId, writes: Array.from({length: 300}, (_, index) => {
+        const row = start + index; return [{row, col: 0, input: "1"}, {row, col: 1, input: `=A${row + 1}+1`}];
+      }).flat()})).status).toBe("committed");
+    }
+    const old = census(), retained = runtime.snapshot();
+    expect(old.segments.size).toBe(4); expect([...old.segments.values()].sort((a,b) => a-b)).toEqual([44, 44, 256, 256]);
+    const first = await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 1, input: "=C1+1"}]});
+    if (first.status !== "committed") throw Error("Single owner edit failed");
+    const edited = readStoredCell(runtime.read().state.calculation.dependencies[sheetId], 0, 1); if (!edited.present) throw Error("Missing edited trace");
+    expect(dependencyTraceSegments(edited.value)).toHaveLength(1); expect(dependencyTraceSegments(edited.value)[0].count).toBe(1);
+    expect(old.segments.has(dependencyTraceSegments(edited.value)[0].segment)).toBe(false);
+    const changed = await runtime.execute({kind: "cells.write", sheetId, writes: Array.from({length: 600}, (_, row) => ({row, col: 1, input: `=C${row + 1}+2`}))});
+    if (changed.status !== "committed") throw Error("Live batch edit failed");
+    const next = census();
+    // Owner zero already reads C1 and reuses its one-slot segment. The other
+    // 599 changed owners share three fresh segments within this command.
+    expect(next.segments.size).toBe(4); expect([...next.segments.values()].sort((a,b) => a-b)).toEqual([1, 87, 256, 256]);
+    expect(retained.cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 2});
+    expect(runtime.snapshot().cell(sheetId, {row: 599, col: 1})?.value).toEqual({kind: "number", value: 2});
+    const indexed = new Set([...readIndexPages(next.state.calculation.readIndex.SHEET1)].flatMap(page => page.segmentTokens));
+    expect(indexed.size).toBe(next.segments.size); for (const segment of indexed) expect(next.segments.has(segment)).toBe(true);
+    expect((await runtime.restore(changed.commit.history, "undo")).status).toBe("committed");
+    expect((await runtime.restore(changed.commit.history, "redo")).status).toBe("committed");
+    expect(runtime.read().state.calculation.readIndex).toBe(next.state.calculation.readIndex);
+  } finally {runtime.dispose();}
 });

@@ -480,14 +480,18 @@ approved implementation of slice 1 on 2026-10-15 and relaxed the hard 2×
 requirement: accept a demonstrated useful gain, rather than an arbitrary minimum
 speedup. On 2026-10-15 the owner also approved slice 2 and a raw-JavaScript
 bundle increase while finishing slice 2. The resulting raw-JavaScript ceiling
-is 3,720,000 B, originally covering the combined slices 1–2 build of 3,716,208 B; the owner
+was 3,720,000 B, originally covering the combined slices 1–2 build of 3,716,208 B; the owner
 specified no numeric ceiling. The owner approved slice 3 on 2026-10-15 and then
 directed its merge after reviewing the higher observed load RSS and incomplete
 timing confirmation. That acceptance applies to this merge; general memory and
 browser thresholds remain unchanged. The owner approved slice 4 on 2026-10-15;
 in-session staff review returned GO-with-changes before implementation, requiring
 a dedicated dependency codec, shared exact-length trace segments and persistent
-live page edits. Design sign-off
+live page edits. After reviewing slice 4's retained-memory gain, higher load peak,
+bundle/frame failures, unresolved branch-switch cost and incomplete timings,
+the owner directed its merge. The raw-JavaScript ceiling is now 3,730,000 B to
+cover the measured 3,725,290 B build. General memory and browser thresholds are
+unchanged; the acceptance is specific to this merge. Design sign-off
 does not establish a performance gain. The owner subsequently approved promotion
 and merge of combined slices 1–2, accepting the measured gain and treating
 browser timing failures also observed on baseline as non-blocking for this merge.
@@ -632,7 +636,8 @@ allocation evidence and implementation cost. A smaller repeatable gain is
 acceptable. An effect hidden by host noise is inconclusive, not a pass or a
 reason to keep tuning indefinitely. Correctness, memory, existing workflow
 budgets are unchanged. The only bundle exception is the owner-approved raw-JS
-ceiling of 3,720,000 B; other ceilings remain unchanged.
+ceiling, now 3,730,000 B after the owner-directed slice-4 merge; other ceilings
+remain unchanged.
 
 Use one existing process for additive arithmetic, not the independent phase
 medians: `all-formula-1m-phases-timing-3.json` took 45.993 s. It was not an
@@ -674,9 +679,8 @@ history release; an index win alone cannot establish the time target.
 
 Each slice is a complete runtime vertical using the current load, command,
 export and history paths, with an ordinary generic representation for all
-other shapes. Slices 1–3 have staff source review and owner approval and are
-promoted under the respective acceptance decisions recorded below;
-slice 4 is owner-approved for implementation and requires its own acceptance.
+other shapes. Slices 1–4 have staff source review and owner approval and are
+promoted under the respective acceptance decisions recorded below.
 No production switch or alternate app load API is added.
 
 1. **Validated construction.** Add common authored/scalar-result page writers
@@ -1081,15 +1085,15 @@ release build and bundle checks also pass in the primary checkout. Raw data is u
 `/private/tmp/msheet-construction-slice-three`; decisions are durable here and
 source is preserved in git.
 
-#### Actual-traces and reverse-index assessment (2026-10-15, isolated candidate)
+#### Actual-traces and reverse-index assessment (2026-10-15, promoted by owner approval)
 
 Slice 4 is committed as `410a2ee6` on `codex/construction-slice-four` against
-production `fb2cac4b`; it is **not promoted or merged**. The owner approved implementation,
+baseline `fb2cac4b` and is now included in production. The owner approved implementation,
 and in-session staff approved the design and final source. Independent challenge
 also approved the final source. Runtime source comprises 599 non-test `.ts` files,
 SHA-256 `18752fa94af002bbf30aa7215fabde6366078e7f97835517ee92900894ab736b`
-(sorted paths relative to `src`, path/NUL/content/NUL). Production remains at
-slice 3. No native format, public API, evaluator, budget or loading policy changed.
+(sorted paths relative to `src`, path/NUL/content/NUL). No native format, public
+API, evaluator or loading policy changed. The promotion budget decision is below.
 
 Dependency blocks now use a dedicated capability-preserving codec. Complete
 logical observations remain available, while forward traces and the persistent
@@ -1206,19 +1210,24 @@ branch-switch and post-churn range medians of **79.5/603.5/58 ms baseline** and
 observations; this remains an unresolved cost, not a repeated throughput result.
 No control or timing threshold was weakened and no latency retry was performed.
 
-The final release has **3,725,290 B raw JavaScript**, 6,388 B above production and
+The isolated release has **3,725,290 B raw JavaScript**, 6,388 B above slice 3 and
 **5,290 B over the fixed 3,720,000 B ceiling**. One staff-approved factoring
 recovered 294 B; no further size tuning or ceiling increase was performed.
 Other ceilings pass: largest JS 1,468,584 B / 389,617 B gzip, total gzip 971,057 B,
 before-grid gzip 794,979 B and CSS 58,766 B (Node 23.11.0 build).
 
-**Disposition: retain isolated.** Staff approves source correctness but does
-not approve promotion. Retained storage improves, while load peak RSS, the raw
-bundle ceiling and browser frame gate fail, branch-switch cost is unresolved,
-and timing confirmation is incomplete.
-Earlier owner exceptions for slices 1–3 do not apply to this candidate. Merging
-requires an explicit owner decision on these findings; no fifth slice or further
-optimization loop is implied. Raw evidence is under
+**Disposition: promoted and merged by owner approval (2026-10-15).** Staff
+approved source correctness and recommended retaining the candidate in isolation.
+After receiving the findings, the owner explicitly directed its merge into
+`rust`, accepting the observed 18.58% higher load peak RSS, failed browser frame
+gate, unresolved single-run branch-switch cost and incomplete timing confirmation.
+The raw-JavaScript ceiling alone rises from 3,720,000 to 3,730,000 B to cover the
+3,725,290 B build. This does not recast the failed memory/frame gates as passing
+or change their future thresholds. No additional optimization or timing retry was
+performed; no fifth slice or further optimization loop is implied. The merged
+runtime exactly matches the reviewed fingerprint above. Repository checks, the
+release build and all bundle checks pass in the primary checkout with the new
+raw ceiling. Raw evidence is under
 `.tmp/construction-slice-four/` in the primary checkout; the final gate log is in
 the isolated checkout's `.tmp/verify-slice-four-final.log`.
 
@@ -1256,15 +1265,16 @@ checker's gzip method (Vite's rounded output differs):
 
 | Measurement | Result | Ceiling |
 | --- | ---: | ---: |
-| Total JavaScript | 3,718,902 B | 3,720,000 B |
-| Total JavaScript gzip | 969,055 B | 1,050,000 B |
-| Before grid usable JavaScript gzip | 792,776 B | 820,000 B |
-| Largest JavaScript | 1,473,809 B | 1,500,000 B |
-| Largest JavaScript gzip | 390,661 B | 400,000 B |
+| Total JavaScript | 3,725,290 B | 3,730,000 B |
+| Total JavaScript gzip | 971,885 B | 1,050,000 B |
+| Before grid usable JavaScript gzip | 795,511 B | 820,000 B |
+| Largest JavaScript | 1,468,584 B | 1,500,000 B |
+| Largest JavaScript gzip | 389,528 B | 400,000 B |
 | Largest CSS | 58,766 B | 59,500 B |
 
-The existing owner-approved raw ceiling covers construction's 15,464 B increase
-over the 3,703,438 B baseline. Slice 3 adds 2,694 B within that unchanged ceiling.
+The owner-directed slice-4 merge raises only the raw-JavaScript ceiling from
+3,720,000 to 3,730,000 B. Slice 4 adds 6,388 B over slice 3; construction now adds
+21,852 B over the 3,703,438 B baseline. Other ceilings remain unchanged.
 This primary check uses Node 24.13.1 / zlib 1.3.1-e00f703; the reviewed candidate
 used Node 23.11.0 / zlib 1.2.12. Raw sizes match, while gzip readings differ
 slightly with the compressor version.

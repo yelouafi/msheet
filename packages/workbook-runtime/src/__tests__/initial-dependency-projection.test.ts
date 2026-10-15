@@ -1,3 +1,4 @@
+import {InitialReadIndexBuilder} from "../internal/read-index";
 import {expect, it, vi} from "vitest";
 import {InitialDependencyProjection, createDependencyProjection} from "../features/initial-dependency-projection";
 import {CellEditor, readStoredCell, readStoredCellFields, readUnobservedStoredCell, storedCells, unobservedStoredCells} from "../internal/cell-store";
@@ -40,7 +41,8 @@ it("matches ordinary empty-base effects in insertion order, preserving ownership
 });
 
 it("keeps nonempty bases on the ordinary editor path, including unchanged roots and exact replacement effects", () => {
-  expect(createDependencyProjection(null)).toBeInstanceOf(InitialDependencyProjection);
+  expect(createDependencyProjection(null, "owner", new InitialReadIndexBuilder({}))).toBeInstanceOf(InitialDependencyProjection);
+  expect(createDependencyProjection(null)).toBeInstanceOf(CellEditor);
   const initial = new InitialDependencyProjection(); initial.set(0, 0, trace(0, 0));
   const base = finish(initial.planFinishProjection()).value.cells;
   const unchanged = createDependencyProjection(base), existing = readStoredCell(base, 0, 0);
