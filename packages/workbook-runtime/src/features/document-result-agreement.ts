@@ -1,4 +1,5 @@
-import {hasStoredCell, readUnobservedStoredCell, unobservedStoredCells, storedCellCoordinatesInRange, type CellStore} from "../internal/cell-store";
+import {hasStoredCell, readUnobservedStoredCell, storedCellFieldsInRange, readStoredCellFields, storedCellCoordinatesInRange, type CellStore} from "../internal/cell-store";
+import {calculatedScalarFields, equalScalarFields} from "../internal/calculated-scalar-fields";
 import { equalData } from "../internal/equal-data";
 import type { CalculatedCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -28,10 +29,17 @@ export function compareDocumentResultAgreement(
     samples.splice(at, 0, {row, col});
     if (samples.length > sampleLimit) samples.pop();
   };
-  for (const [row, col, value] of unobservedStoredCells<CalculatedCell>(saved)) {
+  for (const [row, col, read] of storedCellFieldsInRange(saved, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
     budget.charge("maxCellReads", 2);
-    const expected = readUnobservedStoredCell(rebuilt, row, col);
-    if (!expected.present || !equalData(value, expected.value)) note(row, col);
+    const expected = readStoredCellFields(rebuilt, row, col);
+    if (!expected) {note(row, col); continue;}
+    const before = calculatedScalarFields(read), after = calculatedScalarFields(expected);
+    if (before && after) {
+      if (!equalScalarFields(before, after)) note(row, col);
+    } else {
+      const previous = readUnobservedStoredCell(saved, row, col), next = readUnobservedStoredCell(rebuilt, row, col);
+      if (previous.present && next.present && !equalData(previous.value, next.value)) note(row, col);
+    }
   }
   for (const [row, col] of storedCellCoordinatesInRange(rebuilt, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
     budget.charge("maxCellReads", 3);

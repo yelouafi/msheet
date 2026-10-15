@@ -120,3 +120,55 @@ it("reads captured parameters, aliases, holes and field presence without populat
   expect(Object.hasOwn(first, "optional")).toBe(true); expect(Object.isFrozen(first.items)).toBe(true);
   expect(capture.bridges).toBeUndefined();
 });
+
+it("writes validated scalar channels, detaches evaluator reads and restores exact literal roots", () => {
+  const builder = new CellStoreBuilder<CalculatedCell>(new PackedCellCodec());
+  // A logically equal seed may have a different property order than the writer.
+  for (let row = 0; row < 130; row++) if (row !== 30 && row !== 33) builder.add(row, 0, {value: {value: row, kind: "number"}});
+  builder.add(30, 0, {value: {kind: "error", type: ErrorType.REF, message: undefined}});
+  builder.add(33, 0, {value: "spill", spill: {kind: "anchor", height: 1, width: 2}});
+  const base = finish(builder.planFinish()), projection = new InitialCalculatedProjection(base), independent = new InitialCalculatedProjection(base);
+  const rows = [0, 31, 32, 63, 64, 127, 128];
+  const held = projection.read(31, 0);
+  for (const row of rows) {
+    projection.setScalar(row, 0, ["number", 999]);
+    expect(projection.readScalar(row, 0)).toEqual({kind: "number", value: 999});
+    expect(independent.readScalar(row, 0)).toEqual({kind: "number", value: row});
+    projection.delete(row, 0); expect(projection.readScalar(row, 0)).toBeNull();
+    projection.setScalar(row, 0, ["number", row]);
+  }
+  const detached = projection.readScalar(32, 0);
+  if (!detached || typeof detached !== "object" || !("kind" in detached) || detached.kind !== "number") throw Error("Expected numeric value");
+  (detached as {value: number}).value = 1000;
+  expect(projection.readScalar(32, 0)).toEqual({kind: "number", value: 32});
+  expect(held).toEqual({present: true, value: number(31)});
+  projection.setScalar(30, 0, ["error", ErrorType.REF, undefined]);
+  projection.set(30, 0, {value: {kind: "error", type: ErrorType.REF, message: undefined}});
+  projection.setScalar(33, 0, ["scalar", "spill"]);
+  projection.set(33, 0, {value: "spill", spill: {kind: "anchor", height: 1, width: 2}});
+  expect(finish(projection.planFinishCells())).toBe(base);
+  independent.discard(); expect(() => independent.readScalar(0, 0)).toThrow("closed");
+  expect(() => projection.setScalar(0, 0, ["number", 3])).toThrow("closed");
+});
+
+it("preserves scalar kinds and error messages alongside generic spills and undefined fields", () => {
+  const projection = new InitialCalculatedProjection(null);
+  const entries = [null, false, true, "", "text", {kind: "number" as const, value: 3},
+    ...Object.values(ErrorType).flatMap(type => [{kind: "error" as const, type}, {kind: "error" as const, type, message: ""}, {kind: "error" as const, type, message: "detail"}])];
+  for (const [row, value] of entries.entries()) {
+    const fields = value && typeof value === "object" ? value.kind === "number" ? ["number", value.value] as const
+      : ["error", value.type, "message" in value ? value.message : undefined] as const : ["scalar", value] as const;
+    projection.setScalar(row, 0, fields);
+    expect(projection.read(row, 0)).toEqual({present: true, value: {value}});
+    const domain = projection.readScalar(row, 0);
+    if (value && typeof value === "object" && value.kind === "error") expect(domain).toMatchObject({type: value.type, message: "message" in value ? value.message : undefined});
+    else expect(domain).toEqual(value);
+  }
+  projection.set(127, 0, {value: {kind: "error", type: ErrorType.REF, message: undefined}});
+  projection.set(128, 0, {value: "spill", spill: {kind: "anchor", height: 1, width: 2}});
+  expect(projection.readScalar(128, 0)).toBe("spill");
+  const sealed = finish(projection.planFinishCells());
+  expect([...storedCells(sealed)]).toHaveLength(entries.length + 2);
+  expect(readStoredCell(sealed, 127, 0)).toEqual({present: true, value: {value: {kind: "error", type: ErrorType.REF, message: undefined}}});
+  expect(readStoredCell(sealed, 128, 0)).toEqual({present: true, value: {value: "spill", spill: {kind: "anchor", height: 1, width: 2}}});
+});

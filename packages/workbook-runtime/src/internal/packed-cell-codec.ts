@@ -62,10 +62,12 @@ export class PackedCellCodec<Value> implements CellBlockCodec<Value> {
   }
   /** Readable drafts belong only to private calculated projections. Expanded
    * reads are retained by the projection's bounded cache, never by each block. */
-  createProjectionDraft(): CellPayloadDraft<Value> & {read(offset: number): Immutable<Value>} {
+  createProjectionDraft(): CellPayloadDraft<Value> & {read(offset: number): Immutable<Value>; capture(offset: number): GraphCapture<Value> | undefined} {
     const captures: (GraphCapture<Value> | undefined)[] = [], graphs = this.#graphs;
     return {
       write: (offset, value) => {captures[offset] = graphs.capture(value);},
+      writeCaptured: (offset, capture) => {captures[offset] = capture;},
+      capture: offset => captures[offset],
       read: offset => {
         const capture = captures[offset];
         if (!capture) throw Error("Missing calculated draft slot.");
@@ -86,7 +88,7 @@ export class PackedCellCodec<Value> implements CellBlockCodec<Value> {
 // Keep source captures and packs out of the projected payload's closure.
 function packedPayload<Value>(graphs: PackedGraphCodec<Value>, pack: PackedGraph<Value>): CellBlockPayload<Value> {
   return {read: index => graphs.read(pack, index), readUnobserved: index => graphs.read(pack, index, false), field: (index, path) => graphs.field(pack, index, path),
-    hasOnlyFields: (index, path, allowed) => graphs.hasOnlyFields(pack, index, path, allowed),
+    hasOnlyFields: (index, path, allowed, exact) => graphs.hasOnlyFields(pack, index, path, allowed, exact),
     projectFields: <Next>(fields: import("./packed-graph").GraphFieldProjection) => {
       const captures = Array.from({length: pack.count}, (_, slot) => graphs.project<Next>(pack, slot, fields));
       return packedPayload(graphs as unknown as PackedGraphCodec<Next>, graphs.packCaptured(captures as GraphCapture<Value>[]) as unknown as PackedGraph<Next>);

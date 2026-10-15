@@ -16,7 +16,7 @@ it("reads packed scalar paths exactly like owned data without materializing alia
     ["items", "length", "x"], ["items", "0"], ["items", "1"], ["explicit"], ["empty"], ["nil"], ["no"], ["zero"], ["text"], ["missing", "x"]];
   for (const [slot, value] of values.entries()) for (const path of paths) expect(codec.field(pack, slot, path)).toBe(readDataField(value, path));
   for (const [slot, value] of values.entries()) for (const path of paths) for (const allowed of [[], ["nested"], ["length"], ["1", "2"], ["value"]])
-    expect(codec.hasOnlyFields(pack, slot, path, allowed)).toBe(dataHasOnlyFields(value, path, allowed));
+    for (const exact of [false, true]) expect(codec.hasOnlyFields(pack, slot, path, allowed, exact)).toBe(dataHasOnlyFields(value, path, allowed, exact));
   expect(codec.field(pack, 0, ["a"])).toBe(objectField);
 });
 

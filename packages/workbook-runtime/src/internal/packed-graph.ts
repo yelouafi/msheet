@@ -282,10 +282,11 @@ export class PackedGraphCodec<Value> {
       case 5: return shape[1];
     }
   }
-  hasOnlyFields(pack: PackedGraph<Value>, slot: number, path: readonly string[], allowed: readonly string[]): boolean {
+  hasOnlyFields(pack: PackedGraph<Value>, slot: number, path: readonly string[], allowed: readonly string[], exact = false): boolean {
     const template = templateAt(pack, slot);
     const shape = pathField(template, path);
-    return shape[0] === 4 && template.nodes[shape[1]].fields.every(([key]) => allowed.includes(key));
+    return shape[0] === 4 && (!exact || template.nodes[shape[1]].length === -1 && template.nodes[shape[1]].fields.length === allowed.length)
+      && template.nodes[shape[1]].fields.every(([key]) => allowed.includes(key));
   }
   /** Decode a fresh root containing only selected fields. Nested aliases stay
    * exact, but an observed full root must never bypass the field selection. */

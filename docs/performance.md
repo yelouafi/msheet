@@ -481,7 +481,8 @@ requirement: accept a demonstrated useful gain, rather than an arbitrary minimum
 speedup. On 2026-10-15 the owner also approved slice 2 and a raw-JavaScript
 bundle increase while finishing slice 2. The resulting raw-JavaScript ceiling
 is 3,720,000 B, covering the combined measured 3,716,208 B build; the owner
-specified no numeric ceiling. Slices 3–4 remain design only. Design sign-off
+specified no numeric ceiling. The owner approved slice 3 on 2026-10-15;
+slice 4 remains design only. Design sign-off
 does not establish a performance gain. The owner subsequently approved promotion
 and merge of combined slices 1–2, accepting the measured gain and treating
 browser timing failures also observed on baseline as non-blocking for this merge.
@@ -670,7 +671,7 @@ Each slice is a complete runtime vertical using the current load, command,
 export and history paths, with an ordinary generic representation for all
 other shapes. Slices 1–2 have staff review and owner approval and are promoted
 together under the acceptance decision recorded below;
-slices 3–4 require owner approval before implementation.
+slice 3 has owner approval; slice 4 requires owner approval before implementation.
 No production switch or alternate app load API is added.
 
 1. **Validated construction.** Add common authored/scalar-result page writers
@@ -727,7 +728,7 @@ browser acceptance for a candidate proposed for retention. Bundle ceilings apply
 with the owner's explicit raw-JavaScript exception recorded above.
 
 After each slice, present the measured gain and cost for staff/owner reassessment;
-slice 2 now has owner approval, but slices 3–4 do not. Stop if there is no demonstrated useful
+slices 2–3 now have owner approval, but slice 4 does not. Stop if there is no demonstrated useful
 gain, the host prevents a bounded conclusion, or correctness, edit/history,
 memory or bundle gates fail. No fifth implementation slice,
 relative-region extension, checkpoint revival, native-format rewrite or further budget
@@ -957,10 +958,116 @@ observed memory results and the approved bundle limit support the merge.
 Merged runtime source matches the verified candidate's 596-file SHA-256
 `25957c4a61e22ecb769cba4007d3db4a23168557ea33e34d8dd69c23cd408894`.
 Repository checks and the ordinary release build pass in the primary checkout.
-Slices 3–4 remain unimplemented and require a new owner decision.
+Slice 3 is an isolated candidate assessed below; slice 4 remains unimplemented
+and requires a new owner decision.
 Raw evidence is local under `.tmp/construction-slice-two/`
 and the isolated checkout's `.tmp/`; the source commit and these conclusions
 are durable, while scratch measurements are not versioned.
+
+#### Calculated-channels assessment (2026-10-15, isolated candidate)
+
+Slice 3 is implemented on `codex/construction-slice-three`, against the merged
+slices 1–2 at `f94f28b6`. It shares scalar validation with ordinary domain writes,
+including boxed numeric backends, finite checks, negative-zero normalization and
+formula `TypeError` conversion. Private initial projections capture validated
+scalar fields and return detached evaluator values without expanding calculated
+records. Exact scalar shape proofs let result agreement compare fields directly;
+spills, arrays, explicit undefined fields and other graphs keep complete
+`equalData` comparison. Generic projection equality, seed-root reuse, ordinary
+editors, saved clocks/seeds, budget charges and single publication remain intact.
+The final persisted layout and native format are unchanged.
+
+Pre-code in-session staff review returned GO-with-changes; final source review
+returned GO and independent challenge found no verified issue. The required
+implement/challenge CLI attempts could not initialize their local app server
+(`Operation not permitted`); the approved in-session roles supplied the reviews
+and implementation instead. `verify:change` passed on its first attempt:
+**8,628 tests in 1,682 files**, seven affected workspace typechecks, corpus,
+test lint and zero changed source files without related tests. Focused coverage
+passed 102 tests; a manual mutant allowing packed arrays to qualify as scalar
+records failed the new agreement test and was restored. Repository checks,
+runtime/parity builds, the ordinary app release build and nine physical-probe
+tests pass. No mutation-testing framework or changed test threshold was used.
+
+The candidate's 597 non-test runtime TypeScript files have SHA-256
+`5d763715b752a22e6c152c7fa41cdb9803655c6263c60ff9e9463ff674447827`
+(sorted relative paths and contents, separated by NUL). Plain probes use explicit
+Node **23.11.0**, its unchanged **4,345,298,944 B** heap, and unset `NODE_OPTIONS`.
+The 1M native fixture remains SHA-256
+`7edf50884c669316d5bbb44b66da927d2f962f94a6b5350f34735b05019bc561`.
+Builds/tests finished before measurements; the sequence was fixed at
+B1/C1/C2/B2/B3/C3 for 1M, then the same sequence for the typical 100k control.
+Each fresh process also edited, saved and retained/released 100 localized
+history versions, checking snapshots and every undo/redo value.
+
+| Run | Open s | First edit ms | Save s | Load peak RSS GB | Workflow peak RSS GB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B1, uncontended | 32.183 | 16.342 | 18.688 | 2.582 | 3.120 |
+| C1, uncontended | 27.984 | 16.224 | 18.761 | 3.061 | 3.145 |
+| C2, uncontended | 27.815 | 15.236 | 16.582 | 2.915 | 3.425 |
+| B2, contended | 32.344 | 17.679 | 17.435 | 2.733 | 3.160 |
+
+The clean B1/C1 pair opened **13.05% faster**, but load peak RSS increased
+**18.53%**, above the existing 10% promotion allowance. Workflow peak RSS rose
+0.80% in that pair. B2 encountered other local tool-host Node processes at
+20–23% CPU, 10.218 seconds into the process, during opening. The driver retained
+the run and stopped: B3/C3 and all 100k timing samples were canceled. There are
+**no completed three-run medians or control timing conclusion**, and no retry
+series was run. Do not average the contended baseline into an acceptance claim.
+The two candidate observations are promising timing evidence, not a memory pass.
+
+The clean pair's retained-history heap increase was 8.221 MB baseline / 8.262 MB
+candidate; after releasing history the residual increases were 1.860 / 1.901 MB.
+Retained array-buffer increases were both 690,896 B; released residuals were
+41,440 / 27,616 B. These observations show no distinct candidate-specific version
+growth, but do not explain the higher transient load RSS. Array buffers are
+included in external memory and must not be added to it.
+
+Separate instrumented construction counters, using the same fixture/Node/heap,
+confirm **3,000,000 → 0 packed-graph materializations**: 1,000,000 private result
+draft reads and 2,000,000 agreement reads disappear. Owned shallow-record
+constructions fall **12,950,194 → 4,950,194**, eight million fewer. These are
+operation counts, not copied bytes, live objects or all allocations; new unowned
+scalar tuples, field readers and domain values are not included in that metric.
+Counter-run timing/RSS is diagnostic only. Result sealing still writes the
+ordinary final packed payload, and trace/index construction is unchanged.
+
+All four edited 1M outputs are byte-identical, SHA-256
+`fde6838d604f60f5a4a14aa4e9403b8eeef34c5c410532cba2ac523bf4f9b68a`
+(4,899,978 B). Independent fresh candidate processes strictly reopen an edited
+1M output and the original typical 100k control, with every report count zero,
+no semantics change and expected numeric values. The small 70-cell workflow
+smokes also pass both variants, including 100 retained versions, and produce
+identical saves. These functional control checks do not replace canceled timings.
+
+The compiled Bun.WebView autosave/reopen check passes at **783 ms** against
+1,500 ms, with a **42 ms** maximum sampled main-thread gap against 75 ms.
+The bulk-edit check **fails** its strict `<100 ms` frame gate: candidate **108 ms**,
+one unchanged-baseline comparison **104 ms**. Neither was retried. All semantic
+checks completed (107,384 stored cells, clear, undo/redo and native persistence).
+Candidate paste/clear/undo/redo measured 927/246/158/56 ms; maximum paste gap was
+123 ms, interaction latency 108.0 ms and handler time 2 ms. The baseline also
+failed the frame gate; this establishes neither a new candidate regression nor a
+passed frame gate. One unprofiled WKWebView chain/branch-switch/post-churn-range
+control run passes all value, stamp, trace and root-identity guards. Its medians
+were 66.5/596/53 ms; without matched control timing, no throughput gain is claimed.
+
+The ordinary release bundle passes all unchanged ceilings. Raw JavaScript is
+**3,718,902 B**, **2,694 B** above slices 1–2 and below **3,720,000 B**. On the
+candidate's Node 23.11.0 / zlib 1.2.12 build, total gzipped JavaScript is 968,169 B,
+before-grid gzip is 792,194 B, largest JavaScript is 1,473,809 B / 390,720 B gzip,
+and CSS is 58,766 B. Gzip differences from the primary checkout's Node 24 build
+must not be interpreted as a source-only size comparison.
+
+**Disposition: retain isolated; do not promote.** Source and functional exits
+pass, and the targeted materializations disappear, but the clean pair exceeds
+the load-memory allowance and contention prevents the complete acceptance
+series. Final staff assessment recommends preserving this candidate without
+merging it into production. No memory/bundle ceiling is relaxed, no further
+tuning or timing retry was performed, and slice 4 remains unapproved. Raw data
+is under `.tmp/construction-slice-three/` in the primary checkout and `.tmp/` in
+`/private/tmp/msheet-construction-slice-three`; decisions are durable here and
+source is preserved in git.
 
 ### Historical production acceptance results (2026-10-07)
 

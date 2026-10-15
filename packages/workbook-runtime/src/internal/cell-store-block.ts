@@ -36,7 +36,7 @@ export function blockFieldReader<Value>(block: Immutable<CellBlock<Value>>, offs
   let expanded = false, value: Immutable<Value>;
   const read = () => {if (!expanded) {value = blockValue(block, offset); expanded = true;} return value;};
   return Object.assign((path: readonly string[]) => payload?.field ? payload.field(index, path) : readDataField(read(), path),
-    {hasOnly: (path: readonly string[], allowed: readonly string[]) => payload?.hasOnlyFields ? payload.hasOnlyFields(index, path, allowed) : dataHasOnlyFields(read(), path, allowed)});
+    {hasOnly: (path: readonly string[], allowed: readonly string[], exact?: boolean) => payload?.hasOnlyFields ? payload.hasOnlyFields(index, path, allowed, exact) : dataHasOnlyFields(read(), path, allowed, exact)});
 }
 export function projectCellBlock<Value, Next>(block: Immutable<CellBlock<Value>>, fields: GraphFieldProjection): Immutable<CellBlock<Next>> | undefined {
   const payload = payloads.get(block)?.projectFields?.<Next>(fields);
