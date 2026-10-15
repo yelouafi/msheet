@@ -22,18 +22,25 @@ export class PackedCellCodec<Value> implements CellBlockCodec<Value> {
   createDraft(): CellPayloadDraft<Value> {
     const references: Immutable<Value>[] = [], graphs = this.#graphs;
     let captures: (GraphCapture<Value> | undefined)[] | undefined, count = 0;
+    const captureReferences = () => {
+      if (captures) return;
+      captures = [];
+      for (let index = 0; index < references.length; index++)
+        if (Object.hasOwn(references, index)) captures[index] = graphs.capture(references[index]);
+      references.length = 0;
+    };
     return {
+      writeCaptured: (offset, capture) => {
+        captureReferences();
+        if (!Object.hasOwn(captures!, offset)) count++;
+        captures![offset] = capture;
+      },
       write: (offset, value) => {
         if (captures) {if (!Object.hasOwn(captures, offset)) count++; captures[offset] = graphs.capture(value);}
         else {
           if (!Object.hasOwn(references, offset)) count++;
           references[offset] = value;
-          if (count === 8) {
-            captures = [];
-            for (let index = 0; index < references.length; index++)
-              if (Object.hasOwn(references, index)) captures[index] = graphs.capture(references[index]);
-            references.length = 0;
-          }
+          if (count === 8) captureReferences();
         }
       },
       delete: offset => {

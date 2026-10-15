@@ -4,10 +4,24 @@ import type { StoredValue } from "./value";
 
 const errors = new Set<string>(Object.values(ErrorType));
 
+export type DocumentValueFields = readonly ["scalar", null | boolean | string]
+  | readonly ["number", number] | readonly ["error", ErrorType, string | undefined];
+
+export function documentValueFromFields(fields: DocumentValueFields): Immutable<StoredValue> {
+  if (fields[0] === "scalar") return fields[1];
+  if (fields[0] === "number") return ownData({kind: "number", value: fields[1]});
+  return ownData({kind: "error", type: fields[1], ...(fields[2] === undefined ? {} : {message: fields[2]})});
+}
+
 /** Decode the format-neutral plain value contract, without instantiating mutable
  * domain errors or accepting raw JS numbers as canonical spreadsheet numbers. */
 export function decodeDocumentValue(input: unknown): Immutable<StoredValue> {
-  if (input === null || typeof input === "string" || typeof input === "boolean") return input;
+  return documentValueFromFields(decodeDocumentValueFields(input));
+}
+
+/** Shared boundary validation for logical values and private scalar writers. */
+export function decodeDocumentValueFields(input: unknown): DocumentValueFields {
+  if (input === null || typeof input === "string" || typeof input === "boolean") return ["scalar", input];
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Invalid document cell value.");
   const prototype = Object.getPrototypeOf(input);
   if (prototype !== null && prototype !== Object.prototype) throw new TypeError("Document values must be plain data.");
@@ -22,14 +36,13 @@ export function decodeDocumentValue(input: unknown): Immutable<StoredValue> {
   if (value.kind === "number") {
     if (Object.keys(value).some(key => key !== "kind" && key !== "value")
       || typeof value.value !== "number" || !Number.isFinite(value.value)) throw new TypeError("Invalid document numeric value.");
-    return ownData({kind: "number", value: Object.is(value.value, -0) ? 0 : value.value});
+    return ["number", Object.is(value.value, -0) ? 0 : value.value];
   }
   if (value.kind === "error") {
     if (Object.keys(value).some(key => !["kind", "type", "message"].includes(key))
       || typeof value.type !== "string" || !errors.has(value.type)
       || (value.message !== undefined && typeof value.message !== "string")) throw new TypeError("Invalid document error value.");
-    return ownData({kind: "error", type: value.type as ErrorType,
-      ...(value.message === undefined ? {} : {message: value.message})});
+    return ["error", value.type as ErrorType, value.message as string | undefined];
   }
   throw new TypeError("Unknown document cell value kind.");
 }

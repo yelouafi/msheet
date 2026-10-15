@@ -1,9 +1,9 @@
-import type {CellBlockCodec} from "./cell-store-codec";
+import type {CellBlockCodec, CellBlockPayload} from "./cell-store-codec";
 import { createOwnedArrayBuilder, ownData, type Immutable } from "./owned-data";
 import { assertIndex, planChangeNumeric, findNumeric, numericEntriesInRange, type NumericChange, type NumericTree } from "./numeric-tree";
 
 import {cellCodec, cellDirectory, createCellStoreRoot, type CellBlock, type CellStoreRoot} from "./cell-store-root";
-import {blockFieldReader, blockSize, blockValue, deleteBlockOffset, draftCellBlock, hasBlockOffset, projectCellBlock, sealCellBlock, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
+import {consumeBlockPayload, blockFieldReader, blockSize, blockValue, deleteBlockOffset, draftCellBlock, hasBlockOffset, projectCellBlock, sealCellBlock, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
 import type {CellFieldReader} from "./cell-field";
 import type {GraphFieldProjection} from "./packed-graph";
 
@@ -32,6 +32,13 @@ function storedBlock<Value>(cells: CellStore<Value>, row: number, col: number): 
   assertIndex(row); assertIndex(col);
   const bands = findNumeric(cellDirectory(cells), col)?.value as NumericTree<CellBlock<Value>> | undefined;
   return bands ? findNumeric<CellBlock<Value>>(bands, Math.floor(row / 64))?.value : undefined;
+}
+
+/** Borrow a sealed payload slot for one synchronous owner operation. */
+export function consumeStoredCellPayload<Value, Result>(cells: CellStore<Value>, row: number, col: number,
+  consume: (payload: CellBlockPayload<Value>, slot: number) => Result): Result | undefined {
+  const block = storedBlock(cells, row, col);
+  return block && hasBlockOffset(block, row % 64) ? consumeBlockPayload(block, row % 64, consume) : undefined;
 }
 
 /** Presence-only lookup; packed payloads need not be decoded. */

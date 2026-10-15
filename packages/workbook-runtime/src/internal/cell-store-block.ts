@@ -14,17 +14,25 @@ function population(mask: number): number {
   mask = (mask & 0x33333333) + ((mask >>> 2) & 0x33333333);
   return (((mask + (mask >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
 }
-export function blockValue<Value>(block: Immutable<CellBlock<Value>>, offset: number, remember = true): Immutable<Value> {
+function blockSlot(block: Pick<CellBlock<unknown>, "low" | "high">, offset: number): number {
   const bit = offset % 32, preceding = bit === 0 ? 0 : 0xffffffff >>> (32 - bit);
-  const index = (offset < 32 ? 0 : population(block.low)) + population((offset < 32 ? block.low : block.high) & preceding);
+  return (offset < 32 ? 0 : population(block.low)) + population((offset < 32 ? block.low : block.high) & preceding);
+}
+/** Synchronous private access; consumers cannot mutate sealed payloads. */
+export function consumeBlockPayload<Value, Result>(block: Immutable<CellBlock<Value>>, offset: number,
+  consume: (payload: CellBlockPayload<Value>, slot: number) => Result): Result | undefined {
+  const payload = payloads.get(block) as CellBlockPayload<Value> | undefined;
+  return payload ? consume(payload, blockSlot(block, offset)) : undefined;
+}
+export function blockValue<Value>(block: Immutable<CellBlock<Value>>, offset: number, remember = true): Immutable<Value> {
+  const index = blockSlot(block, offset);
   const payload = payloads.get(block);
   return payload ? (!remember && payload.readUnobserved ? payload.readUnobserved(index) : payload.read(index)) as Immutable<Value>
     : block.values ? block.values[index] : block.single as Immutable<Value>;
 }
 export function blockFieldReader<Value>(block: Immutable<CellBlock<Value>>, offset: number): CellFieldReader {
   const payload = payloads.get(block);
-  const bit = offset % 32, preceding = bit === 0 ? 0 : 0xffffffff >>> (32 - bit);
-  const index = (offset < 32 ? 0 : population(block.low)) + population((offset < 32 ? block.low : block.high) & preceding);
+  const index = blockSlot(block, offset);
   let expanded = false, value: Immutable<Value>;
   const read = () => {if (!expanded) {value = blockValue(block, offset); expanded = true;} return value;};
   return Object.assign((path: readonly string[]) => payload?.field ? payload.field(index, path) : readDataField(read(), path),

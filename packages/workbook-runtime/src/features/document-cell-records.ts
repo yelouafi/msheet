@@ -5,11 +5,15 @@ import { CellStoreBuilder } from "../internal/cell-store-builder";
 import type { Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 
+type DocumentCellDecoder<T> = ((input: unknown) => T | Immutable<T>) | {
+  write(input: unknown, builder: CellStoreBuilder<T>, row: number, col: number): void;
+};
+
 /** Rebuild one sparse store from logical document records. The supplied decoder
  * validates that store's payload; it receives no workbook or lifecycle authority.
  * Only the completed store escapes. Callers still validate cross-owner semantics. */
 export function* planDocumentCellRecords<T>(input: unknown, grid: {readonly rows: number; readonly cols: number},
-  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget, codec: CellBlockCodec<T> = new PackedCellCodec<T>()): Generator<void, CellStore<T>, unknown> {
+  decode: DocumentCellDecoder<T>, budget: CalculationBudget, codec: CellBlockCodec<T> = new PackedCellCodec<T>()): Generator<void, CellStore<T>, unknown> {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid document grid.");
   if (!Array.isArray(input)) throw new TypeError("Expected document cell records.");
   budget.charge("maxMaterializedCells", input.length);
@@ -32,13 +36,14 @@ export function* planDocumentCellRecords<T>(input: unknown, grid: {readonly rows
       || row >= grid.rows || col >= grid.cols) throw new TypeError("Document cell lies outside its worksheet.");
     if (builder.has(row, col)) throw new TypeError("Duplicate document cell coordinate.");
     yield;
-    builder.add(row, col, decode(fields.data.value));
+    if (typeof decode === "function") builder.add(row, col, decode(fields.data.value));
+    else decode.write(fields.data.value, builder, row, col);
   }
   return yield* builder.planFinish();
 }
 
 export function prepareDocumentCellRecords<T>(input: unknown, grid: {readonly rows: number; readonly cols: number},
-  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget, codec: CellBlockCodec<T> = new PackedCellCodec<T>()): CellStore<T> {
+  decode: DocumentCellDecoder<T>, budget: CalculationBudget, codec: CellBlockCodec<T> = new PackedCellCodec<T>()): CellStore<T> {
   const plan = planDocumentCellRecords(input, grid, decode, budget, codec);
   let step = plan.next();
   while (!step.done) step = plan.next();

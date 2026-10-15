@@ -1,4 +1,5 @@
-import {StoredProgramCodec, createProgramMaterializer, evaluateStoredScalarProgram, readStoredProgramReferences, type StoredFormulaProgram} from "../internal/stored-formula-program";
+import {documentFormulaSources, documentFormulas, type DocumentFormulaFeed} from "../internal/document-formula-feed";
+import {StoredProgramCodec, createProgramMaterializer, evaluateStoredScalarAt, readStoredDirectReferencesAt, evaluateStoredScalarProgram, readStoredProgramReferences, type StoredFormulaProgram} from "../internal/stored-formula-program";
 import {FormulaProgramCompiler} from "../internal/formula-program-compiler";
 import {UniformCellCodec} from "../internal/uniform-cell-codec";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
@@ -87,6 +88,7 @@ export function* planCalculation(input: {
   readonly changes: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>;
   /** Dispatcher-proven empty authored bases or complete removals. */
   readonly initialLiteralProjectionSheets?: readonly string[];
+  readonly documentFormulaFeed?: DocumentFormulaFeed;
   readonly settings: Immutable<WorkbookSettings>;
   readonly registry: FormulaFunctionRegistryReadView;
   readonly now: Date;
@@ -158,6 +160,8 @@ export function* planCalculation(input: {
   // A workbook with no formula programs has no prior formula/spill projection
   // to retire. Derive literal edits during the effect scan, and discard that
   // shortcut if any new formula establishes lifecycle work for this command.
+  const documentCoordinates = input.documentFormulaFeed
+    ? documentFormulaSources(input.documentFormulaFeed, input.sheets, input.previousCells) : undefined;
   const initialFormulaProjection = Object.values(input.previousPrograms).every(store => store === null);
   const readProgram = initialFormulaProjection ? readUnobservedStoredCell : readStoredCell;
   let literalEditors: Map<string, CalculatedProjection> | undefined = initialFormulaProjection
@@ -171,7 +175,8 @@ export function* planCalculation(input: {
     if (after?.kind === "formula" && !(before?.kind === "formula" && before.formula === after.formula))
       releasedClaims.add(locationKey({ sheetId, row: change.row, col: change.col }));
   }
-  for (const [sheetId, changes] of Object.entries(input.changes)) {
+  for (const sheetId of Object.keys(documentCoordinates ?? input.changes)) {
+    const changes = documentCoordinates ? documentFormulas(input.sheets[sheetId].cells, documentCoordinates[sheetId]) : input.changes[sheetId];
     // A dispatcher-proven complete removal in a workbook with no formulas has
     // no readers, programs or spills to retire. The literal projection below
     // resets this sheet directly, without expanding deleted before records.
@@ -274,6 +279,13 @@ export function* planCalculation(input: {
           editor.delete(row + r, col + c);
         }
       } else editor.delete(row, col);
+    }
+    if (documentCoordinates) for (const [sheetId, coordinates] of Object.entries(documentCoordinates)) {
+      const editor = clean.get(sheetId)!;
+      for (const [row, col] of storedCellCoordinatesInRange(coordinates, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
+        if (++workSinceCheckpoint === 128) {workSinceCheckpoint = 0; yield;}
+        editor.delete(row, col);
+      }
     }
     for (const [sheetId, changes] of Object.entries(input.changes)) {
       const editor = clean.get(sheetId)!;
@@ -847,9 +859,14 @@ export function* planCalculation(input: {
         componentStack.push(key);
         activePath.push(key);
         const run = () => {
+          const context = makeContext(location);
+          if (documentCoordinates) {
+            const scalar = evaluateStoredScalarAt(programs[location.sheetId] ?? null, location.row, location.col, context);
+            if (scalar !== undefined) return scalar;
+          }
           const program = readProgram(programs[location.sheetId] ?? null, location.row, location.col);
           if (!program.present) throw Error("Prepared formula program is missing.");
-          const context = makeContext(location), scalar = evaluateStoredScalarProgram(program.value, context);
+          const scalar = documentCoordinates ? undefined : evaluateStoredScalarProgram(program.value, context);
           if (scalar !== undefined) return scalar;
           const logical = materializer.read(program.value);
           return logical.kind === "invalid"
@@ -938,6 +955,8 @@ export function* planCalculation(input: {
       }).filter(location => hasProgram(location))
         .sort((a, b) => a.sheetId.localeCompare(b.sheetId) || a.row - b.row || a.col - b.col), aliases,
       references: location => {
+        const direct = documentCoordinates ? readStoredDirectReferencesAt(programs[location.sheetId] ?? null, location.row, location.col) : undefined;
+        if (direct) return direct;
         const program = readProgram(programs[location.sheetId] ?? null, location.row, location.col);
         if (!program.present || program.value.kind !== "compiled") return [];
         const compiled = readStoredProgramReferences(program.value);
@@ -1111,15 +1130,15 @@ export function prepareCalculation(input: Parameters<typeof planCalculation>[0])
 /** The compiler's closed editor and parse locals must leave the suspended
  * calculation frame once its immutable program store is complete. */
 function* planCompiledSheet(previous: CellStore<StoredFormulaProgram>, codec: StoredProgramCodec,
-  changes: Iterable<CellChange<AuthoredCell>>, compiler: FormulaProgramCompiler, checkpoint: () => boolean,
-  onChange: (change: CellChange<AuthoredCell>, content: Immutable<AuthoredCell["content"]> | null, hadProgram: boolean) => void):
+  changes: Iterable<CellChange<AuthoredCell> | {readonly row: number; readonly col: number; readonly source: string}>, compiler: FormulaProgramCompiler, checkpoint: () => boolean,
+  onChange: (change: {readonly row: number; readonly col: number}, content: Immutable<AuthoredCell["content"]> | null, hadProgram: boolean) => void):
   Generator<void, CellStore<StoredFormulaProgram>, unknown> {
   const initial = previous === null ? codec.createInitialBuilder() : undefined;
   const editor = initial ? undefined : new CellEditor<StoredFormulaProgram>(previous, codec);
   try {
   for (const change of changes) {
     if (checkpoint()) yield;
-    const content = change.after.present ? change.after.value.content : null;
+    const content = "source" in change ? {kind: "formula" as const, formula: change.source} : change.after.present ? change.after.value.content : null;
     const hadProgram = hasStoredCell(previous, change.row, change.col);
     onChange(change, content, hadProgram);
     if (content?.kind !== "formula") {

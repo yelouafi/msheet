@@ -1,3 +1,4 @@
+import {numberBackend} from "@msheet/core/numeric";
 import {expect, it} from "vitest";
 import {parse} from "@msheet/formula-language";
 import {tokenize} from "@msheet/formula/tokenizer";
@@ -235,4 +236,48 @@ it("refreshes a cache hit before evicting the least recently used program", () =
   expect(held).toHaveLength(128); expect(cache.read(roots[0])).toBe(held[0]);
   cache.read(roots[128]); expect(cache.read(roots[0])).toBe(held[0]);
   const evicted = cache.read(roots[1]); expect(evicted).toEqual(held[1]); expect(evicted).not.toBe(held[1]); cache.clear();
+});
+
+it("reads direct ordering channels by their exact paths across mixed sealed slots and preserves observed identities", async () => {
+  const {readStoredDirectReferencesAt} = await import("../internal/stored-formula-program");
+  const codec = new StoredProgramCodec(), builder = codec.createInitialBuilder();
+  for (const row of [0, 31, 32, 63, 64, 128]) builder.set(row, 2, compile("A1+$A$1+A2:A4+Other!$B$2+Missing!C3"));
+  builder.set(33, 2, compile("Sales[Amount]+Rate+A1"));
+  builder.set(65, 2, {kind: "invalid", message: "exact invalid message"});
+  const cells = finish(builder.planFinish()); codec.close();
+  const observed = readStoredCell(cells, 31, 2);
+  if (!observed.present) throw Error("Missing observed program");
+  for (const row of [0, 31, 32, 63, 64, 128]) {
+    const references = readStoredDirectReferencesAt(cells, row, 2);
+    if (!references) throw Error("Missing direct cursor");
+    expect(references.length).toBe(4);
+    expect(Array.from({length: references.length}, (_, index) => ({...references.at(index)!}))).toEqual([
+      {sheet: "Missing", top: 2, bottom: 2, left: 2, right: 2},
+      {sheet: "Other", top: 1, bottom: 1, left: 1, right: 1},
+      {sheet: null, top: 1, bottom: 3, left: 0, right: 0},
+      {sheet: null, top: 0, bottom: 0, left: 0, right: 0},
+    ]);
+  }
+  expect(readStoredDirectReferencesAt(cells, 33, 2)).toBeUndefined();
+  expect(readStoredDirectReferencesAt(cells, 65, 2)?.length).toBe(0);
+  expect(readStoredDirectReferencesAt(cells, 66, 2)).toBeUndefined();
+  const reread = readStoredCell(cells, 31, 2);
+  expect(reread.present && reread.value).toBe(observed.value);
+  expect(materializeStoredProgram(observed.value)).toEqual(compile("A1+$A$1+A2:A4+Other!$B$2+Missing!C3"));
+});
+
+it("uses distinct ranked slots for direct references and scalar evaluation in sparse blocks across row bands", async () => {
+  const {readStoredDirectReferencesAt, evaluateStoredScalarAt} = await import("../internal/stored-formula-program");
+  const codec = new StoredProgramCodec(), builder = codec.createInitialBuilder();
+  const rows = [0, 31, 32, 63, 64, 95, 96, 127, 128, 193];
+  for (const row of rows) builder.set(row, 2, compile(`A${row + 2}+${row + 11}`));
+  const cells = finish(builder.planFinish()); codec.close();
+  for (const row of rows) {
+    const cursor = readStoredDirectReferencesAt(cells, row, 2);
+    if (!cursor) throw Error("Missing direct cursor");
+    expect(cursor.length).toBe(1);
+    expect({...cursor.at(0)!}).toEqual({sheet: null, top: row + 1, bottom: row + 1, left: 0, right: 0});
+    expect(evaluateStoredScalarAt(cells, row, 2, {currentSheet: "S", numeric: numberBackend, getRangeValues: () => [],
+      getCellValue: (_sheet, referenceRow, col) => ({kind: "number", value: referenceRow * 10 + col})})).toEqual({kind: "number", value: row * 11 + 21});
+  }
 });

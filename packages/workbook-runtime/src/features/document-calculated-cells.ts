@@ -1,20 +1,24 @@
+import {captureDocumentScalar} from "../internal/document-cell-captures";
+import type {CellStoreBuilder} from "../internal/cell-store-builder";
 import { readStoredCell, storedCells } from "../internal/cell-store";
 import { ownData } from "../internal/owned-data";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "../model/calculation-limits";
 import { readDocumentRecord } from "../model/document-record";
-import { decodeDocumentValue } from "../model/document-value";
+import { decodeDocumentValueFields, documentValueFromFields } from "../model/document-value";
 import type { CalculatedCell } from "../model/workbook";
 import { prepareDocumentCellRecords } from "./document-cell-records";
 
-function decodeResult(input: unknown): CalculatedCell {
-  const record = readDocumentRecord(input, ["value", "spill"]), value = decodeDocumentValue(record.value);
-  if (record.spill === undefined) return {value};
+function decodeResult(input: unknown, builder: CellStoreBuilder<CalculatedCell>, row: number, col: number): void {
+  const record = readDocumentRecord(input, ["value", "spill"]), fields = decodeDocumentValueFields(record.value);
+  if (record.spill === undefined) {builder.addCaptured(row, col, captureDocumentScalar(fields)); return;}
+  const value = documentValueFromFields(fields);
   const spill = readDocumentRecord(record.spill, ["kind", "height", "width", "anchor"]);
   if (spill.kind === "anchor") {
     if (Object.hasOwn(spill, "anchor") || ![spill.height, spill.width].every(item => typeof item === "number" && Number.isSafeInteger(item) && item > 0)) {
       throw new TypeError("Invalid document spill dimensions.");
     }
-    return {value, spill: {kind: "anchor", height: spill.height as number, width: spill.width as number}};
+    builder.add(row, col, {value, spill: {kind: "anchor", height: spill.height as number, width: spill.width as number}});
+    return;
   }
   if (spill.kind === "child") {
     if (Object.hasOwn(spill, "height") || Object.hasOwn(spill, "width")) throw new TypeError("Invalid document spill child.");
@@ -22,7 +26,8 @@ function decodeResult(input: unknown): CalculatedCell {
     if (![anchor.row, anchor.col].every(item => typeof item === "number" && Number.isSafeInteger(item) && item >= 0)) {
       throw new TypeError("Invalid document spill anchor coordinate.");
     }
-    return {value, spill: {kind: "child", anchor: {row: anchor.row as number, col: anchor.col as number}}};
+    builder.add(row, col, {value, spill: {kind: "child", anchor: {row: anchor.row as number, col: anchor.col as number}}});
+    return;
   }
   throw new TypeError("Unknown document spill state.");
 }
@@ -39,7 +44,7 @@ function decodeResult(input: unknown): CalculatedCell {
  * counted disagreement there, not an undecodable file. */
 export function prepareDocumentCalculatedCells(input: unknown, grid: {readonly rows: number; readonly cols: number},
   limits: CalculationLimits, budget: CalculationBudget, options: {readonly topology?: "validate" | "claims"} = {}) {
-  const cells = prepareDocumentCellRecords<CalculatedCell>(input, grid, decodeResult, budget);
+  const cells = prepareDocumentCellRecords<CalculatedCell>(input, grid, {write: decodeResult}, budget);
   if (options.topology === "claims") return ownData(cells);
   const children = new Map<string, number>();
   for (const [row, col, cell] of storedCells<CalculatedCell>(cells)) {

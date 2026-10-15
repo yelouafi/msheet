@@ -55,7 +55,7 @@ it("queries a range at a spill alias coordinate rather than its distant anchor c
 
 /** Small linear oracle: resolve rectangles against authored/alias coordinates,
  * then recursively walk dependencies in discovery order. No sparse index or IDs. */
-function referenceOrder(input: Parameters<typeof orderFormulas>[0]) {
+function referenceOrder(input: Omit<Parameters<typeof orderFormulas>[0], "references"> & {references: (location: FormulaLocation) => readonly FormulaReference[]}) {
   const locations: FormulaLocation[] = [];
   for (const location of input.locations) {
     const id = locations.findIndex(other => other.sheetId === location.sheetId && other.row === location.row && other.col === location.col);
@@ -151,4 +151,21 @@ it.each(["return", "throw"])("releases suspended reference arrays on %s while le
   expect(references).toBeDefined(); expect(references!.deref()).toBeUndefined(); expect(plan.next().done).toBe(true); expect(edges).toBe(stoppedAt);
   const result = orderFormulas(input);
   expect(result.order).toHaveLength(300); expect(result.order[0]).toBe(locations[1]); expect(result.order[299]).toBe(locations[0]);
+});
+
+it("uses the same alias, deduplication and range discovery order for an indexable reference cursor", () => {
+  const owner = {sheetId: "S", row: 0, col: 0}, first = {sheetId: "S", row: 1, col: 0}, second = {sheetId: "T", row: 2, col: 1};
+  const references = [point(2, 1, "T"), point(5), point(1), {sheet: null, top: 1, bottom: 5, left: 0, right: 1}, point(0, 0, "unresolved")];
+  const events: string[] = [];
+  const result = orderFormulas({locations: [owner, first, second], aliases: new Map([[formulaLocationKey({sheetId: "S", row: 5, col: 0}), first]]),
+    resolveSheet: name => name === "T" ? "T" : undefined,
+    references: location => {
+      events.push(`references:${location.sheetId}:${location.row}`);
+      return location === owner ? {length: references.length, at: index => {events.push(`read:${index}`); return references[index];}} : [];
+    }, chargeEdge: () => {events.push("edge");},
+    beginFormula: () => work => {events.push("enter"); try {return work();} finally {events.push("leave");}},
+  });
+  expect(result.order).toEqual([second, first, owner]);
+  expect(events).toEqual(["enter", "references:S:0", "leave", "read:0", "enter", "edge", "leave", "read:1", "enter", "edge", "leave",
+    "read:2", "read:3", "read:4", "enter", "references:T:2", "leave", "enter", "references:S:1", "leave"]);
 });

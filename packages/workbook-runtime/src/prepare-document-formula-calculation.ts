@@ -1,11 +1,13 @@
+import {createDocumentFormulaFeed, releaseDocumentFormulaFeed} from "./internal/document-formula-feed";
+import type {StoredValue} from "./model/value";
 import {UniformCellCodec} from "./internal/uniform-cell-codec";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import {isValidSpillClaim, spillRectsOverlap} from "./features/spill-claims";
 import { ownData, type Immutable } from "./internal/owned-data";
 import {CellStoreBuilder} from "./internal/cell-store-builder";
-import { readStoredCell, readUnobservedStoredCell, readStoredCellFields, storedCellFieldsInRange, storedCells, unobservedStoredCells, type CellChange, type CellStore } from "./internal/cell-store";
-import type { AuthoredCell, CalculatedCell, FormulaEvaluationInput, WorkbookState } from "./model/workbook";
+import { readStoredCell, readStoredCellFields, storedCellFieldsInRange, type CellStore } from "./internal/cell-store";
+import type { CalculatedCell, FormulaEvaluationInput, WorkbookState } from "./model/workbook";
 import type { CalculationBudget, CalculationLimits } from "./model/calculation-limits";
 import { planCalculatedState } from "./prepare-calculated-state";
 import {runPivotCalculationPlan} from "./internal/pivot-calculation-plan";
@@ -21,48 +23,48 @@ export function prepareDocumentFormulaCalculation(...args: Parameters<typeof pla
 export function* planDocumentFormulaCalculation(candidate: Immutable<WorkbookState>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget,
   replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>) {
-  const changes: Record<string, Iterable<CellChange<AuthoredCell>>> = Object.create(null);
+  const coordinates: Record<string, CellStore<true>> = Object.create(null);
   const literalCells: Record<string, CellStore<CalculatedCell>> = Object.create(null);
   let work = 0;
   for (const [id, sheet] of Object.entries(candidate.document.sheets)) {
     const formulas = new CellStoreBuilder<true>(new UniformCellCodec<true>());
     const literals = new CellStoreBuilder<CalculatedCell>(new PackedCellCodec<CalculatedCell>());
-    for (const [row, col, value] of unobservedStoredCells<AuthoredCell>(sheet.cells)) {
+    for (const [row, col, read] of storedCellFieldsInRange(sheet.cells, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
       budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
       if (++work % 128 === 0) yield;
       // Annotation/format-only cells need no literal cache. Preserve their
       // sparse representation while still rebuilding every nonempty literal
       // value required by formulas authored after this document is loaded.
-      if (value.content.kind === "literal" && value.content.value === null) {
+      const kind = read(["content", "kind"]);
+      if (kind === "literal" && read(["content", "value"]) === null) {
         budget.charge("maxCellReads", 1);
         if (!readStoredCell(candidate.calculation.cells[id] ?? null, row, col).present) continue;
       }
       // Seed independently from authored values. Only formulas need compilation
       // and dependency preparation; saved result agreement is checked later.
-      if (value.content.kind === "literal") literals.add(row, col, {value: value.content.value});
+      if (kind === "literal") {
+        const field = (...path: string[]) => read(["content", "value", ...path]);
+        const valueKind = field("kind");
+        const value = valueKind === "number" ? {kind: "number" as const, value: field("value") as number}
+          : valueKind === "error" ? {kind: "error" as const, type: field("type"),
+            ...(field("message") === undefined ? {} : {message: field("message")})}
+          : field();
+        literals.add(row, col, {value: value as StoredValue});
+      }
       else formulas.add(row, col, true);
     }
-    changes[id] = replayFormulaChanges(sheet.cells, yield* formulas.planFinish());
+    coordinates[id] = yield* formulas.planFinish();
     literalCells[id] = yield* literals.planFinish();
   }
   const {claims, droppedClaimCells} = yield* planSavedSpillClaims(candidate, limits, budget);
   const empty = ownData({...candidate, calculation: {...candidate.calculation, cells: literalCells, programs: {}, dependencies: {},
     readIndex: {}, volatileFormulas: {}, spillAnchors: claims, formulaEvaluations: {}}});
-  const prepared = yield* planCalculatedState(empty, changes, registry, limits, new Date(candidate.evaluation.time), budget, false,
-    {replayEvaluations});
-  return prepared.status === "prepared" ? {...prepared, droppedClaimCells} : prepared;
-}
-
-/** Replay only formula coordinates. The initial scan owns all file-proportional
- * charges; calculation retains its checkpoints every 128 returned changes. */
-function replayFormulaChanges(authored: CellStore<AuthoredCell>, coordinates: CellStore<true>): Iterable<CellChange<AuthoredCell>> {
-  return {[Symbol.iterator]: function* (): Generator<CellChange<AuthoredCell>> {
-    for (const [row, col] of storedCells(coordinates)) {
-      const after = readUnobservedStoredCell(authored, row, col);
-      if (!after.present) throw new Error("Missing captured authored formula.");
-      yield {row, col, before: {present: false}, after};
-    }
-  }};
+  const feed = createDocumentFormulaFeed(empty.document.sheets, empty.calculation.cells, coordinates);
+  try {
+    const prepared = yield* planCalculatedState(empty, {}, registry, limits, new Date(candidate.evaluation.time), budget, false,
+      {replayEvaluations, documentFormulaFeed: feed});
+    return prepared.status === "prepared" ? {...prepared, droppedClaimCells} : prepared;
+  } finally {releaseDocumentFormulaFeed(feed);}
 }
 
 type SpillClaims = Record<string, CellStore<{readonly height: number; readonly width: number}>>;

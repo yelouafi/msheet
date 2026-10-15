@@ -25,11 +25,17 @@ function decodeSource(input: unknown, value: Immutable<StoredValue>): Exclude<Ce
  * evaluating formula text. Syntactically invalid formulas can legitimately have
  * saved error results; formula/result coherence is a separate loading step. */
 export function decodeDocumentContent(input: unknown): Immutable<CellContent> {
+  const fields = decodeDocumentContentFields(input);
+  return typeof fields === "string" ? ownData({kind: "formula", formula: fields}) : fields;
+}
+
+/** Formula text is a validated field, before allocating its logical wrapper. */
+export function decodeDocumentContentFields(input: unknown): string | Immutable<Extract<CellContent, {kind: "literal"}>> {
   const content = readDocumentRecord(input, ["kind", "formula", "input", "value", "source"]);
   if (content.kind === "formula") {
     if (Object.keys(content).some(key => key !== "kind" && key !== "formula")
       || typeof content.formula !== "string" || !content.formula.startsWith("=")) throw new TypeError("Invalid document formula content.");
-    return ownData({kind: "formula", formula: content.formula});
+    return content.formula;
   }
   if (content.kind !== "literal" || Object.hasOwn(content, "formula") || typeof content.input !== "string") {
     throw new TypeError("Invalid document literal content.");

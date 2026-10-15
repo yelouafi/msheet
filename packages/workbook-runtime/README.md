@@ -121,8 +121,12 @@ Internal coordinate stores use persistent column directories and 64-row blocks
 with two occupancy masks. Generic stores retain dense owned payload references;
 semantic cell stores pack shared exact record shapes, numeric channels and text
 channels in private block payloads. Blocks with fewer than eight occupied slots
-retain owned references to avoid packing overhead. Loading captures channels
-directly and materializes only these small reference blocks. Published
+retain owned references to avoid packing overhead. Document loading validates
+common formula-only authored records and scalar saved results into private field captures, then writes those channels through
+the same block codec without creating or recapturing logical cell wrappers.
+Other records use the full logical decoder, including formatting, annotations,
+literal source metadata and spills. Loading materializes only small reference
+blocks; every shape uses the same semantic readers after sealing. Published
 roots are frozen owned tokens whose directories are held privately by weak keys;
 no mutable block draft escapes preparation. Generic payload identity is retained,
 unchanged blocks and roots are reused, and closed editors retain their immutable
@@ -168,17 +172,23 @@ executes eligible scalar templates directly from packed parameters with the
 ordinary evaluator's coercion, lifting, numeric backend and per-node accounting.
 Fallback evaluation uses an LRU of at most 128 expanded programs, cleared on
 completion or cancellation.
-Initial calculation reads create temporary program roots without filling published
-handle caches; later calculations retain stable ordinary handles and materializer
-keys. Coordinate-only program scans do not manufacture roots.
+A private document feed binds reconstruction to the exact sealed authored and
+literal stores. Its formula classification masks and source fields supply compilation
+and cleanup without logical authored replay; ordinary first-formula commands still
+replay their effects. Direct-reference ordering reads indexable schema channels
+only when names and structured references are empty. Complex references retain
+complete eager resolver expansion inside the formula budget scope before any
+direct-edge charges. Initial document scalar evaluation borrows a sealed program
+block/slot synchronously, without temporary tokens or WeakRefs. Unsupported syntax
+uses the bounded materializer; observed programs keep stable ordinary tokens.
+Coordinate-only program scans do not manufacture roots.
 Deferred cycle probes execute or materialize on invocation, and extensions still receive
 fresh mutable ASTs. Uniform evaluation-stamp blocks share one owned reference;
 mixed blocks preserve each stamp's identity. These representations do not change
 per-formula charges, native documents, public snapshots or exact history.
 
-Document reconstruction retains compact formula-coordinate masks for repeated
-replay, keeping long literal runs outside calculation iterators. Private reconstruction
-scans inspect scalar fields or unobserved logical records without populating
+Document reconstruction releases its feed on completion, rejection or cancellation.
+Private reconstruction scans inspect scalar fields without populating
 observed graph caches. The compiler's completed helper releases its closed editor
 before evaluation. Once a calculation pass is stable, private finalization helpers
 release consumed editors and read

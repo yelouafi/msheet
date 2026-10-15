@@ -482,7 +482,12 @@ speedup. On 2026-10-15 the owner also approved slice 2 and a raw-JavaScript
 bundle increase while finishing slice 2. The resulting raw-JavaScript ceiling
 is 3,720,000 B, covering the combined measured 3,716,208 B build; the owner
 specified no numeric ceiling. Slices 3–4 remain design only. Design sign-off
-does not establish a performance gain. Production still recomputes. The candidate keeps that policy,
+does not establish a performance gain. The owner subsequently approved promotion
+and merge of combined slices 1–2, accepting the measured gain and treating
+browser timing failures also observed on baseline as non-blocking for this merge.
+The incomplete timing coverage and failed browser measurements remain recorded
+below; existing test thresholds are unchanged. Production still recomputes.
+The implementation keeps that policy,
 the current evaluator/compiler, public facade, native bytes, format-adapter
 boundary and single prepare/publish transaction. Spreadsheet
 behavior remains the existing Excel-compatible behavior covered by runtime
@@ -663,8 +668,8 @@ history release; an index win alone cannot establish the time target.
 
 Each slice is a complete runtime vertical using the current load, command,
 export and history paths, with an ordinary generic representation for all
-other shapes. Slice 1 has staff review and owner approval; its isolated
-implementation and assessment are recorded below. Slice 2 is approved;
+other shapes. Slices 1–2 have staff review and owner approval and are promoted
+together under the acceptance decision recorded below;
 slices 3–4 require owner approval before implementation.
 No production switch or alternate app load API is added.
 
@@ -781,8 +786,9 @@ no further budget increase or later slice is implied.
 
 #### Validated-construction assessment (2026-10-15)
 
-Slice 1 is preserved as commit `15653488` on local branch
-`codex/construction-slice-one`; the primary checkout's runtime is unchanged.
+Slice 1 was initially preserved as commit `15653488` on local branch
+`codex/construction-slice-one` and is now included in the combined promotion.
+The measurements in this subsection cover that first slice alone.
 Common formula-only authored cells and scalar saved results now pass validated
 fields into private captures through the existing builder and packed codec.
 This avoids temporary logical wrappers and ownership/capture traversals while
@@ -844,9 +850,9 @@ baseline already measured 3,703,438 B against 3,700,000 B; the candidate measure
 checks failed only that ceiling; all gzip, individual chunk and CSS ceilings
 passed. The owner subsequently accepted the bundle increase and approved the
 next slice; the final ceiling is 3,720,000 B for the combined implementation
-through slice 2. Retain the source in the combined candidate while completing
-workflow acceptance; this budget decision
-does not establish whole-workflow performance or authorize slices 3–4.
+through slice 2. The subsequent combined promotion decision is recorded below.
+The budget decision itself does not establish whole-workflow performance or
+authorize slices 3–4.
 
 Reproduction tools and measurement boundaries are documented in
 `packages/workbook-runtime/benchmarks/profiling/README.md`. Raw samples, host
@@ -858,9 +864,9 @@ those scratch artifacts are not versioned.
 #### Program-consumption assessment (2026-10-15)
 
 Slice 2 source is preserved at `a0b509c8` on local branch
-`codex/construction-slice-two`, following slice 1. The primary checkout's runtime
-remains unchanged. A private document capability binds exact authored and literal
-owners, feeds the existing compiler, and lets cleanup use formula masks. Initial
+`codex/construction-slice-two`, following slice 1. Both slices are now promoted
+to the primary checkout by owner decision. A private document capability binds
+exact authored and literal owners, feeds the existing compiler, and lets cleanup use formula masks. Initial
 ordering consumes direct reference channels; names and structured references
 retain eager complete expansion and its error/charge order. Scalar evaluation
 borrows a sealed program slot, keeping the existing instructions and generic
@@ -911,7 +917,8 @@ these residual deltas are consistent with the common warm-read/cache pattern
 and show no distinct retained-version growth in these measurements.
 Array-buffer residue was at most 0.049 MB; array buffers are included in external
 bytes and must not be added twice. Observed workflow peaks were within the
-unchanged +10% memory margin; the missing control still prevents full acceptance.
+unchanged +10% memory margin; the missing control remains an evidence limitation
+accepted in the promotion decision below.
 
 Independent fresh strict reopening passed for the edited million-formula save
 and the existing typical 100k native fixture: zero changed cells, filter rows,
@@ -939,15 +946,23 @@ checks completed. One unchanged-baseline comparison also failed (paste 1,204 ms,
 recorded frame 105 ms). This establishes neither a new candidate regression nor
 a passed frame gate; the ceiling was not relaxed and neither test was retried.
 
-**Disposition:** source implementation and review of slices 1–2 are complete;
-retain the combined candidate in isolation. Incomplete matched timing/control
-coverage and the failed browser frame gate prevent unqualified promotion.
-The budget blocker is resolved. Slices 3–4 remain unimplemented and require a
-new owner decision. Raw evidence is local under `.tmp/construction-slice-two/`
+**Disposition: promoted and merged by owner approval (2026-10-15).** The owner
+accepted the observed 22–23% opening gain and explicitly directed promotion of
+combined slices 1–2; browser timing failures also occurring on baseline do not
+block this merge. This accepts the bounded evidence with its remaining limits:
+the three-pair/100k timing series is incomplete and the browser frame gate did
+not pass. It does not recast those checks as successful or change their future
+thresholds. Source review, functional tests, strict reopen, history checks,
+observed memory results and the approved bundle limit support the merge.
+Merged runtime source matches the verified candidate's 596-file SHA-256
+`25957c4a61e22ecb769cba4007d3db4a23168557ea33e34d8dd69c23cd408894`.
+Repository checks and the ordinary release build pass in the primary checkout.
+Slices 3–4 remain unimplemented and require a new owner decision.
+Raw evidence is local under `.tmp/construction-slice-two/`
 and the isolated checkout's `.tmp/`; the source commit and these conclusions
 are durable, while scratch measurements are not versioned.
 
-### Latest acceptance results (2026-10-07, final production build)
+### Historical production acceptance results (2026-10-07)
 
 Three sequential samples, not minima selected across attempts; all original
 gates passed:
@@ -974,27 +989,30 @@ limit was reduced to obtain the passes. (Older failing numbers from before the
 October work, e.g. paste 1,684 ms / clear 1,174 ms / autosave 2,297 ms, are
 superseded.)
 
-**Bundle (2026-10-14 production build, total JavaScript gate failing).** Measured with the budget
+### Current production bundle (2026-10-15)
+
+All bundle gates pass on the merged release build. Sizes use the budget
 checker's gzip method (Vite's rounded output differs):
 
 | Measurement | Result | Ceiling |
 | --- | ---: | ---: |
-| Total JavaScript | 3,703,438 B | 3,700,000 B |
-| Total JavaScript gzip | 964,596 B | 1,050,000 B |
-| Before grid usable JavaScript gzip | 791,422 B | 820,000 B |
-| Largest JavaScript | 1,469,185 B | 1,500,000 B |
-| Largest JavaScript gzip | 389,700 B | 400,000 B |
+| Total JavaScript | 3,716,208 B | 3,720,000 B |
+| Total JavaScript gzip | 968,248 B | 1,050,000 B |
+| Before grid usable JavaScript gzip | 792,101 B | 820,000 B |
+| Largest JavaScript | 1,471,730 B | 1,500,000 B |
+| Largest JavaScript gzip | 390,035 B | 400,000 B |
 | Largest CSS | 58,766 B | 59,500 B |
 
-Total JavaScript exceeds the unchanged ceiling by 3,438 B (previously 3,308 B).
-Ordering-local numeric IDs add 130 B raw / 39 B gzip against the bulk-index build.
-All other bundle gates pass. A ceiling change requires an explicit owner decision.
+The owner-approved raw ceiling covers combined construction's 12,770 B increase
+over the 3,703,438 B baseline. This primary check uses Node 24.13.1 / zlib
+1.3.1-e00f703; the isolated candidate used Node 23.11.0 / zlib 1.2.12. Raw sizes
+match, while gzip readings differ slightly with the compressor version.
 
 The largest chunk is still the ~1.47 MB runtime chunk, and Vite's >500 kB
 chunk-size warning remains. (September's over-budget readings, e.g. increment 949
 at 1,986 gzip bytes over, predate the October work and are superseded.) Rerun
-`npm run check:bundle-size` after production changes; budgets may be tightened by
-deliberate code-splitting, never raised to absorb growth.
+`npm run check:bundle-size` after production changes; further ceiling changes
+require an explicit owner decision with measured before/after sizes.
 
 ## Retained optimizations (2026-10-07/08)
 
