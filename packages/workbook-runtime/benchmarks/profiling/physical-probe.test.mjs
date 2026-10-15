@@ -79,6 +79,20 @@ test('source mapping never maps Node or empty inspector frames into the measured
   assert.equal(locate({...frame, url: 'file:///tmp/phases.mjs'}).source, 'owned-data.ts');
 });
 
+test('authored counters distinguish replay from field classification and reject unknown paths', () => {
+  const file = '/packages/workbook-runtime/src/prepare-document-formula-calculation.ts';
+  const source = body => `function* planDocumentFormulaCalculation() {${body}}`;
+  const legacy = instrumentPhysical(source('const after = readUnobservedStoredCell(authored, row, col);'), file, false, true);
+  assert.match(legacy, /count\("replayAuthoredReads"\)/);
+  assert.doesNotMatch(legacy, /authoredFieldScans/);
+  const fields = source('const kind = read(["content", "kind"]); createDocumentFormulaFeed();');
+  const current = instrumentPhysical(fields, file, false, true);
+  assert.match(current, /count\("authoredFieldScans"\)/);
+  assert.doesNotMatch(current, /replayAuthoredReads/);
+  assert.throws(() => instrumentPhysical(source('const kind = read(["content", "kind"]);'), file, false, true), /Missing authored replay/);
+  assert.throws(() => instrumentPhysical(source('createDocumentFormulaFeed();'), file, false, true), /anchor changed/);
+});
+
 test('copy counters instrument actual sources only in their separate variant and preserve valid syntax', async () => {
   for (const relative of ['../../../core/src/owned-data.ts', '../../src/internal/packed-graph.ts',
     '../../src/internal/stored-program-root.ts', '../../src/internal/stored-formula-program.ts',

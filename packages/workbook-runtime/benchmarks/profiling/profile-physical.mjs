@@ -10,11 +10,14 @@ import {loadPreparedWorkbookRuntime} from '@msheet/workbook-runtime';
 import {cellDirectory} from '../../src/internal/cell-store-root.ts';
 import {blockSize} from '../../src/internal/cell-store-block.ts';
 
-const [fixture, output, mode = 'timing', workflowFlag] = process.argv.slice(2);
+const [fixture, output, mode = 'timing', workflowFlag, historyText = '0'] = process.argv.slice(2);
 if (!fixture || !output || !['timing', 'cpu', 'retained', 'allocation', 'copies'].includes(mode))
-  throw Error('profile-physical <native fixture> <output.json> [timing|cpu|retained|allocation|copies]');
+  throw Error('profile-physical <native fixture> <output.json> [timing|cpu|retained|allocation|copies] [workflow [historyCount]]');
 if (workflowFlag !== undefined && (workflowFlag !== 'workflow' || mode !== 'timing'))
   throw Error('workflow requires plain timing mode');
+const historyCount = Number(historyText);
+if (!Number.isSafeInteger(historyCount) || historyCount < 0 || historyCount > 100 || (historyCount && !workflowFlag))
+  throw Error('history count requires workflow and must be an integer from 0 to 100');
 if (!globalThis.gc) throw Error('Use --expose-gc');
 const diagnostic = ['retained', 'allocation'].includes(mode);
 const phases = {}, spans = [], stack = [], packs = [], copyCounts = {};
@@ -129,6 +132,41 @@ if (workflowFlag === 'workflow') {
     peakRssBytes: memory().peakRssBytes, editedFile,
     editedSha256: createHash('sha256').update(saved).digest('hex'), editedBytes: saved.byteLength,
     guards: 'middle edit, retained old snapshot, undo/redo and deterministic native save'};
+  if (historyCount) {
+    await collect();
+    const beforeHistory = memory(), versions = [], historyStart = performance.now();
+    for (let index = 0; index < historyCount; index++) {
+      const target = (row + index + 1) % rows, view = runtime.snapshot();
+      const previous = view.cell('sheet-1', {row: target, col: 9}).value.value;
+      const input = 600 + index;
+      const next = await runtime.execute({kind: 'cells.write', sheetId: 'sheet-1', writes: [{row: target, col: 0, input: String(input)}]});
+      assert.equal(next.status, 'committed');
+      const expected = allFormula ? input + 9 : input + target * 50 + 15;
+      assert.equal(runtime.snapshot().cell('sheet-1', {row: target, col: 9}).value.value, expected);
+      assert.equal(view.cell('sheet-1', {row: target, col: 9}).value.value, previous);
+      versions.push({history: next.commit.history, view, target, previous, expected});
+    }
+    const editsMs = performance.now() - historyStart;
+    await collect();
+    const retainedHistory = memory();
+    for (let index = versions.length - 1; index >= 0; index--) {
+      const version = versions[index];
+      assert.equal(version.view.cell('sheet-1', {row: version.target, col: 9}).value.value, version.previous);
+      assert.equal((await runtime.restore(version.history, 'undo')).status, 'committed');
+      assert.equal(runtime.snapshot().cell('sheet-1', {row: version.target, col: 9}).value.value, version.previous);
+    }
+    for (const version of versions) {
+      assert.equal((await runtime.restore(version.history, 'redo')).status, 'committed');
+      assert.equal(runtime.snapshot().cell('sheet-1', {row: version.target, col: 9}).value.value, version.expected);
+    }
+    for (let index = versions.length - 1; index >= 0; index--)
+      assert.equal((await runtime.restore(versions[index].history, 'undo')).status, 'committed');
+    versions.length = 0;
+    await collect();
+    workflow.history = {count: historyCount, editsMs, before: beforeHistory, retained: retainedHistory, released: memory(),
+      guards: 'retained snapshots across localized edits, all undo/redo values, return to saved version, release and GC'};
+    workflow.peakRssBytes = memory().peakRssBytes;
+  }
 }
 const elapsedMs = end - start, accountedMs = Object.values(phases).reduce((a, b) => a + b, 0);
 assert(accountedMs <= elapsedMs + 1, 'Exclusive phase accounting must not exceed total time');

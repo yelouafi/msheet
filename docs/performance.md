@@ -479,9 +479,10 @@ approved this reviewer in place of the workflow's Claude Opus route. The owner
 approved implementation of slice 1 on 2026-10-15 and relaxed the hard 2×
 requirement: accept a demonstrated useful gain, rather than an arbitrary minimum
 speedup. On 2026-10-15 the owner also approved slice 2 and a raw-JavaScript
-ceiling increase from 3,700,000 to 3,715,000 B, covering slice 1's measured
-3,714,048 B build. Slices 3–4 remain design only. Design sign-off does not establish a
-performance gain. Production still recomputes. The candidate keeps that policy,
+bundle increase while finishing slice 2. The resulting raw-JavaScript ceiling
+is 3,720,000 B, covering the combined measured 3,716,208 B build; the owner
+specified no numeric ceiling. Slices 3–4 remain design only. Design sign-off
+does not establish a performance gain. Production still recomputes. The candidate keeps that policy,
 the current evaluator/compiler, public facade, native bytes, format-adapter
 boundary and single prepare/publish transaction. Spreadsheet
 behavior remains the existing Excel-compatible behavior covered by runtime
@@ -620,7 +621,7 @@ allocation evidence and implementation cost. A smaller repeatable gain is
 acceptable. An effect hidden by host noise is inconclusive, not a pass or a
 reason to keep tuning indefinitely. Correctness, memory, existing workflow
 budgets are unchanged. The only bundle exception is the owner-approved raw-JS
-ceiling of 3,715,000 B; other ceilings remain unchanged.
+ceiling of 3,720,000 B; other ceilings remain unchanged.
 
 Use one existing process for additive arithmetic, not the independent phase
 medians: `all-formula-1m-phases-timing-3.json` took 45.993 s. It was not an
@@ -728,6 +729,56 @@ relative-region extension, checkpoint revival, native-format rewrite or further 
 increase is authorized by this plan. Idle-host timing confirmation and the
 candidate's actual page/history costs remain experimental questions.
 
+#### Program-consumption implementation contract
+
+Slice 2 is T3 and owner-approved. In-session staff review returned
+go-with-changes; the following constraints resolve that review before coding.
+Existing Excel-compatible calculation results and command semantics remain the
+reference behavior; this slice changes private consumption, not formula rules.
+
+Create a private document feed only in `planDocumentFormulaCalculation`, bound
+to the exact sealed authored stores and literal seeds. It supplies repeatable
+coordinate/kind/formula-source access in the existing traversal order, feeding
+classification, compilation and formula-coordinate cleanup. Root orchestration
+passes this capability internally; neither a boolean nor empty previous program
+stores prove document loading. Ordinary commands, including the first formula
+entered into an empty workbook, retain their current change-replay path.
+
+The stored-program owner derives direct-reference access plans from exact
+template paths. Plans use weak template keys and retain no per-slot buffers.
+Use the cursor only when names and structured references are empty; otherwise
+keep complete eager expansion inside the formula-budget runner, before any
+direct-edge iteration. Preserve dependency order/deduplication, aliases,
+reference anchors and spelling, charges and checkpoint boundaries. Complex
+expansion failures must still precede earlier direct-edge charges.
+
+The same owner synchronously accesses sealed program block/slots for initial
+scalar execution, without temporary owned tokens or handle WeakRefs. Reuse
+existing scalar instructions and their `undefined` unsupported sentinel.
+Unsupported syntax keeps the existing materializer/evaluator, invalid messages,
+detached extension ASTs and 128-program cache bound. Deferred cycle reevaluation
+retains locations/access mechanics, not expanded ASTs. Observed program tokens
+and published payloads retain their existing contracts.
+
+All new capabilities remain preparation-local and release on completion,
+rejection, return or throw. Literal seeding, spill claims, replay stamps, strict
+agreement and actual reads remain intact. Result drafts/agreement, traces/index,
+relative R1C1 regions and native formats are outside this slice.
+
+Required headless exits cover direct/range/duplicate/anchored and qualified
+references; unresolved/cross-sheet names and structured references; exact ordering
+callback/charge sequences; invalid formulas, scalar errors, custom numeric
+backends and extension mutation; cycles and blocked-spill restarts; load then
+edit/undo/redo/strict reopen; ordinary first-formula commands; and cancellation
+and bounded AST lifetimes. Compare loaded results, stamps, reports and limit
+outcomes. Separate diagnostics must confirm the targeted authored expansions
+and scalar-program tokens disappear. Run `verify:change`, independent challenge,
+staff diff review, affected release builds and the approved bundle ceiling.
+One fresh bounded matched opening/workflow series plus existing mixed/churn,
+browser interaction/frame and autosave gates evaluates the combined candidate.
+Preserve all samples and stop performance conclusions on host contention;
+no further budget increase or later slice is implied.
+
 #### Validated-construction assessment (2026-10-15)
 
 Slice 1 is preserved as commit `15653488` on local branch
@@ -791,9 +842,10 @@ so those roles ran in-session; CLI success is not claimed.
 baseline already measured 3,703,438 B against 3,700,000 B; the candidate measured
 3,714,048 B, adding 10,610 B and exceeding the ceiling by 14,048 B. Both bundle
 checks failed only that ceiling; all gzip, individual chunk and CSS ceilings
-passed. The owner subsequently accepted that increase and authorized a
-3,715,000 B ceiling plus implementation of slice 2. Retain the source in the
-combined candidate while completing workflow acceptance; this budget decision
+passed. The owner subsequently accepted the bundle increase and approved the
+next slice; the final ceiling is 3,720,000 B for the combined implementation
+through slice 2. Retain the source in the combined candidate while completing
+workflow acceptance; this budget decision
 does not establish whole-workflow performance or authorize slices 3–4.
 
 Reproduction tools and measurement boundaries are documented in
@@ -802,6 +854,98 @@ observations and summaries from this bounded run remain locally under
 `.tmp/construction-slice-one/`; verification logs are in the isolated checkout's
 `.tmp/`. Durable conclusions and sample durations are recorded here because
 those scratch artifacts are not versioned.
+
+#### Program-consumption assessment (2026-10-15)
+
+Slice 2 source is preserved at `a0b509c8` on local branch
+`codex/construction-slice-two`, following slice 1. The primary checkout's runtime
+remains unchanged. A private document capability binds exact authored and literal
+owners, feeds the existing compiler, and lets cleanup use formula masks. Initial
+ordering consumes direct reference channels; names and structured references
+retain eager complete expansion and its error/charge order. Scalar evaluation
+borrows a sealed program slot, keeping the existing instructions and generic
+fallback. Ordinary command replay and observed program identities are retained.
+The same reconstruction owner also serves trusted formula-environment updates.
+
+Independent in-session staff and challenge reviews found no remaining source
+blocker. Focused validation passed 109 tests; a deliberately incorrect slot-zero
+access failed the varying-reference/literal test, then the restored source
+passed. The final `verify:change` passed on its first attempt: seven affected
+workspace typechecks, 8,620 tests including all native capacity cases, and zero
+changed sources without related tests. Runtime/parity builds and the ordinary
+release build passed. The implement/challenge CLI again could not initialize
+inside the sandbox; the corresponding roles ran in-session. No Stryker was run.
+
+The final combined release contains 3,716,208 B raw JavaScript, versus
+3,703,438 B baseline and 3,714,048 B after slice 1. One bounded factoring pass
+reduced slice 2's added cost to 2,160 B. The owner requested a ceiling increase
+and completion of this slice; the final raw ceiling is 3,720,000 B. All bundle
+checks pass under that limit, with other ceilings unchanged. Total gzip is
+967,357 B and before-grid-usable gzip is 791,507 B.
+
+**Opening observations are promising, but the planned acceptance series is
+incomplete.** Fresh plain Node 23.11.0 processes used the same native fixture,
+default 4,345,298,944 B heap and first-edit/save/100-history workflow. The two
+completed pairs had no detected host contention:
+
+| Pair | Baseline open, s | Candidate open, s | Duration reduction | Load peak RSS, baseline → candidate GB | Workflow peak RSS, baseline → candidate GB |
+| --- | ---: | ---: | ---: | --- | --- |
+| 1 | 41.537 | 32.066 | 22.8% | 2.487 → 2.266 | 3.349 → 3.384 |
+| 2 | 40.819 | 31.795 | 22.1% | 3.074 → 2.904 | 3.316 → 3.338 |
+
+First edits were 15.43/15.17 ms baseline and 15.98/15.04 ms candidate; native
+serialize/write took 18.157/17.666 s and 16.846/16.986 s respectively. These
+are paired observations, not completed three-process medians or a browser-open
+speedup. The third baseline opened in 40.984 s, but a Chrome renderer reached
+83–86% CPU at 40.8/42.9 s. The driver retained that sample as contended and
+canceled the third candidate and the 100k timing control. No automatic rerun or
+selection of replacement samples followed.
+
+All five saved outputs had identical SHA-256
+`fde6838d604f60f5a4a14aa4e9403b8eeef34c5c410532cba2ac523bf4f9b68a`.
+The two complete pairs passed retained snapshots and every undo/redo check for
+100 localized edits. Held-history heap deltas were 8.05/8.08 MB baseline and
+8.11/8.12 MB candidate, plus 0.691 MB array buffers in both. After release and
+GC, residual heap deltas were 1.69/1.73 MB and 1.756/1.756 MB respectively;
+these residual deltas are consistent with the common warm-read/cache pattern
+and show no distinct retained-version growth in these measurements.
+Array-buffer residue was at most 0.049 MB; array buffers are included in external
+bytes and must not be added twice. Observed workflow peaks were within the
+unchanged +10% memory margin; the missing control still prevents full acceptance.
+
+Independent fresh strict reopening passed for the edited million-formula save
+and the existing typical 100k native fixture: zero changed cells, filter rows,
+Pivots, dropped claims or resource errors. The typical reopen is correctness
+evidence, not completion of its canceled timing/history comparison.
+
+Separate counters used the same original native fixture/hash, Node and default
+heap as the baseline diagnostic at `7b575c971f5c`. Combined slices 1–2 reduced
+packed-graph materializations from 7,000,000 to 3,000,000: the three authored
+expansion passes and ordering's reference expansion disappeared. Temporary
+program roots fell from 2,000,000 to zero, as did 1,000,000 complete reference
+reads and 2,000,000 authored replay reads. Classification instead scanned
+1,000,000 field views. Newly owned shallow record constructions fell from
+26,850,194 to 12,950,194 (13.9 million fewer). These are exact diagnostic
+construction counts, not copied bytes, unique live objects or all JS allocations;
+new unowned wrappers/cursors are not counted by that ownership metric. Result
+draft, sealing and agreement materializations remain for later design work.
+
+One compiled WKWebView formula control run passed all value, stamp and trace/
+identity guards for chain-equivalent, branch-switch and the post-churn disjoint
+range. Autosave/reopen passed at 1,217 ms against 1,500 ms, with a 62 ms main-thread
+gap against 75 ms. The compiled bulk-edit gate **failed**: candidate frame time
+was 100 ms against strict `<100 ms`, although paste was 917 ms and all semantic
+checks completed. One unchanged-baseline comparison also failed (paste 1,204 ms,
+recorded frame 105 ms). This establishes neither a new candidate regression nor
+a passed frame gate; the ceiling was not relaxed and neither test was retried.
+
+**Disposition:** source implementation and review of slices 1–2 are complete;
+retain the combined candidate in isolation. Incomplete matched timing/control
+coverage and the failed browser frame gate prevent unqualified promotion.
+The budget blocker is resolved. Slices 3–4 remain unimplemented and require a
+new owner decision. Raw evidence is local under `.tmp/construction-slice-two/`
+and the isolated checkout's `.tmp/`; the source commit and these conclusions
+are durable, while scratch measurements are not versioned.
 
 ### Latest acceptance results (2026-10-07, final production build)
 
