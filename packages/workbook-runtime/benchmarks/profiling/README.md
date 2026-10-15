@@ -1,5 +1,45 @@
 # Calculation phase and CPU diagnostics
 
+## Validated document construction
+
+`profile-document-construction.mjs` isolates the two runtime record-decoding
+stages used by native loading: authored cells and saved calculated cells. It
+does not measure native envelope decoding, evaluation, adoption, commands or
+browser latency. Each count produces that many records in **each** store;
+`1000000` means one million authored plus one million calculated entries.
+`common` uses formula-only authored records and scalar numeric results. `mixed`
+adds a formatted authored record and a spill descriptor every eleventh entry,
+mixing generic and direct captures within the same 64-row column blocks.
+
+Build the same entry against each source checkout (install its own workspace
+dependencies; do not share workspace symlinks), then alternate fresh processes:
+
+```sh
+bun build packages/workbook-runtime/benchmarks/profiling/profile-document-construction.mjs \
+  --target=node --outfile=.tmp/document-construction.mjs
+/path/to/pinned/node --expose-gc .tmp/document-construction.mjs \
+  .tmp/document-common.json 1000000 common timing
+/path/to/pinned/node --expose-gc .tmp/document-construction.mjs \
+  .tmp/document-mixed.json 1000000 mixed allocation
+```
+
+Pin the same Node/default heap for both variants and set `PROBE_COMMIT` to the
+actual commit or a clearly labeled dirty-source fingerprint. Fixture generation
+and initial GC occur before timing. Every stored field/count/checksum and held
+midpoint/tail observed identity is checked after timings and memory readings.
+Both source arrays stay alive through the retained-memory reading; deltas include
+both stores and their overhead, not only channel payloads. Report heap, external
+and array buffers separately (array buffers are included in external).
+
+`allocation` adds inspector sampling and writes `<output>.heapprofile`, including
+collected JS allocations. Its timing is diagnostic only; sampling excludes typed
+array backing buffers and is not a byte-copy count or retained heap. Compare
+plain `timing` medians independently. Keep all samples and host-contention
+observations; this focused measurement cannot establish end-to-end opening or
+workflow acceptance. Smoke both modes with a small count before large runs.
+
+## Calculation probe loader
+
 These Node 24 probes measure source directly and do not modify production files.
 The loader installs timing/counter hooks in memory, fails on missing source anchors,
 and resolves every msheet import against `MSHEET_SOURCE_ROOT`. Hooks support the
@@ -401,3 +441,144 @@ remaining monitored original-order repeats from this pass when external work is
 quiet. For an entirely fresh experiment, move the previous sequence captures and
 decision log into a separate directory first. The report distinguishes completed
 runs from pending replication; no synthetic samples fill a missing process.
+
+## Native construction and physical representation study
+
+`build-physical.mjs` bundles shipping source into isolated Node probes;
+production files and loading policy are never changed. Bun is the builder, not
+the measured JS engine. Run the selected Node binary with its default heap:
+
+```sh
+bun packages/workbook-runtime/benchmarks/profiling/build-physical.mjs
+/opt/homebrew/bin/node --expose-gc .tmp/physical-profile/plain.mjs \
+  /path/to/native.msheet .tmp/physical-profile/plain.json timing
+/opt/homebrew/bin/node --expose-gc .tmp/physical-profile/phases.mjs \
+  /path/to/native.msheet .tmp/physical-profile/phases.json timing
+/opt/homebrew/bin/node --expose-gc .tmp/physical-profile/phases.mjs \
+  /path/to/native.msheet .tmp/physical-profile/cpu.json cpu
+/opt/homebrew/bin/node --expose-gc .tmp/physical-profile/census.mjs \
+  /path/to/native.msheet .tmp/physical-profile/retained.json retained
+/opt/homebrew/bin/node --expose-gc .tmp/physical-profile/census.mjs \
+  /path/to/native.msheet .tmp/physical-profile/allocation.json allocation
+node --test packages/workbook-runtime/benchmarks/profiling/physical-probe.test.mjs
+```
+
+Add `workflow` after `timing` on the **plain** bundle to measure the first engine
+edit, verify retained-snapshot/undo/redo behavior, then serialize and write a
+native save. It records load peak RSS separately from the full workflow peak,
+and writes `<output>.edited.msheet` plus its SHA-256. The edit uses a fixed
+clock/random source; compare all variants' edited bytes, then strictly reopen a
+saved output independently. This workflow uses the public runtime and normal
+native encoding, with no checkpoint capture; it does not measure browser frames,
+session creation or worker transfer. The opening timer still ends at adoption.
+Workflow mode rejects instrumented bundles so later edits cannot pollute phase
+totals. Run a small fixture smoke before large confirmation samples.
+
+Use the handoff's existing million-formula and typical 100k native fixtures.
+Record `PROBE_COMMIT`, fixture hash, Node version and actual heap limit. Three
+fresh processes per timing variant alternate P1/I1/I2/P2/P3/I3; retain all samples.
+Run builds and tests before or after this series, never concurrently. Check host
+load; desktop contention prevents an idle-host acceptance claim. Opening includes
+file read, native decoding, complete recomputation, agreement and adoption. It
+excludes adapter setup and module initialization. It uses the earlier harness's
+recompute adapter/prepared-runtime path and existing native fixtures, stopping at
+runtime adoption; session creation and checkpoint-sidecar reads are omitted.
+These probes complement that workflow harness, not its browser/edit/save gates.
+
+The scopes subtract child durations, including synchronous generator delegation.
+Their exclusive values may be summed **within one sample**; medians of phases
+need not sum to the median opening. `evaluation` is the remaining calculation
+orchestration/evaluation work, not pure arithmetic. `metadata` combines exact
+read collection finalization, reverse-entry capture, stamp insertion and spill
+bookkeeping; `reverseIndex` is sorting and sealing the captured reverse entries.
+`formulaScan` includes formula-coordinate and literal projections and spill-claim
+preparation; `reconstruction` includes result agreement and remaining assembly.
+`resultSeal`, `traceSeal` and `stampSeal` are explicit store finalizations; ordinary
+ownership checks/freezing also occur inside other scopes. CPU self samples can
+identify those costs but must not be added to phase durations. Anchors fail closed
+when source structure changes.
+
+CPU mode samples at 1 ms. Separate heap runs sample at 32 KiB: `retained` excludes
+collected objects and forces collection after opening; `allocation` requests
+samples for objects collected by both minor and major GC. These are stochastic
+JS allocation estimates attributed to their nearest named loading scope, not
+exact object counts or retained graph dominators. Do not subtract independent
+runs and call the result an exact temporary-allocation total. Native/external
+backing stores are not covered by JS sample weights. Memory endpoints report
+`heapUsed`, `external`, `arrayBuffers`, RSS and peak RSS separately;
+`arrayBuffers` is included in `external`, so never add both.
+
+The census bundle observes packed graphs through WeakRefs and retains only the
+already-published state for read-only traversal. After crossing jobs and forcing
+GC, it counts surviving packed channel slots/typed bytes, block occupancy and
+reverse-tree nodes exactly for that diagnostic process. Graph typed bytes exclude
+JS array headers, string storage, templates, directories and other external
+buffers. Probe WeakRefs themselves add diagnostic overhead; memory-run times and
+peaks are not timing baselines. No published object, read index, coordinate domain
+or mutation path is changed. Value guards and zero-result-disagreement checks run
+after opening and memory collection.
+
+For files named `all-formula-1m-{plain,phases}-timing-{1,2,3}.json` and analogous
+`*-{phases-cpu,census-retained,census-allocation}-1.json` diagnostics,
+`summarize-physical.mjs <directory>` prints timing medians, sampled allocations and
+exact channel counts. Keep raw profiles in `.tmp`; record durable interpretation
+and feasibility in `docs/performance.md`, not a new report or optimization loop.
+
+### Copy paths and exact construction counters
+
+`analyze-physical-copies.mjs <profile-directory>` reuses the existing CPU and
+cumulative-allocation profiles; it does not rerun the workbook or change runtime
+source. It resolves only frames whose URLs belong to the mapped probe bundle.
+Inspector, Node builtin and empty frames must not be mapped through a workbook
+source map. Phase attribution uses both source suffix and function name;
+reverse-index construction is separated by its source, including anonymous
+generator frames. Source locations identify the instrumented source and can
+differ slightly from shipping line numbers.
+
+```sh
+node packages/workbook-runtime/benchmarks/profiling/analyze-physical-copies.mjs \
+  .tmp/physical-profile > .tmp/physical-copy-study/attribution.jsons
+```
+
+`sites` are exclusive leaf weights within a phase. `ownership` and `packedReads`
+are inclusive stack dimensions and overlap; never add them. `consumers` assign
+each weight to one recognized semantic caller, with unmatched/inlined paths
+left under `other`. These remain sampled allocation-origin bytes and CPU stack
+weights, not exact bytes copied, retained dominators or a savings forecast.
+GC without a JS ancestor is left outside semantic caller attribution.
+
+The separate `copies` variant counts actual operations only between the start
+of file reading and completed runtime adoption. It excludes setup and value
+guards. Its elapsed time and phase timings include counter overhead and are
+**not performance baselines**. Production and the plain/phase/census probes
+install no copy counters. Calls before the probe is installed are ignored.
+
+```sh
+bun packages/workbook-runtime/benchmarks/profiling/build-physical.mjs \
+  .tmp/physical-copy-study
+PROBE_COMMIT=7b575c971f5c /opt/homebrew/Cellar/node/23.11.0/bin/node --expose-gc \
+  .tmp/physical-copy-study/copies.mjs /path/to/native.msheet \
+  .tmp/physical-copy-study/copies.json copies
+```
+
+Record the actual runtime version and heap limit, not the shell's default
+`node`: the shell selected Node 24 during the initial counter smoke, while the
+first study used Node 23. The million-formula counters were confirmed with Node
+v23.11.0/default heap and matched the Node 24 diagnostic exactly; both artifacts
+are retained. Neither diagnostic is a timing comparison.
+
+`packedGraphNodes` counts decoded drafts after memo/bridge reuse checks.
+`ownedShallowRecords`, `ownedDeepRecords` and `ownedDeepArrays` count new owned
+copies; `ownedInputReuse` counts the already-owned fast path and must not be
+called a copy. Program-reference, authored-replay, draft-result and temporary
+program-token counters identify consumers without inferring counts from sampled
+allocation weights. The normal middle/tail and full agreement guards still run.
+
+The narrow follow-up's raw data is under `.tmp/physical-copy-study`. Its timing
+confirmation was capped at six alternating 1M opens and two plain small
+controls, using explicit Node 23, the same native digest and the unchanged heap.
+Process CPU/name monitoring ran before and every two seconds during samples.
+The first attempted opening encountered Chrome-renderer and external Node CPU
+activity; it was retained and the remaining list was cancelled. It establishes
+no idle-host median or optimization speedup. Do not selectively rerun samples
+to remove that limitation from the record.

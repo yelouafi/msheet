@@ -263,6 +263,542 @@ review was used, not a claimed CLI pass. The prototype's ordinary release build
 still fails the unchanged total-JavaScript ceiling: 3,704,187 B against
 3,700,000 B (baseline 3,703,438 B). No ceiling or production load policy changed.
 
+### Physical representation study (2026-10-15, diagnostic; no runtime change)
+
+The bounded first study profiles shipping source at `7b575c971f5c`, using the
+handoff's existing native fixtures. Instrumentation exists only in diagnostic
+bundles built by
+[`build-physical.mjs`](../packages/workbook-runtime/benchmarks/profiling/build-physical.mjs);
+[reproduction and measurement definitions](../packages/workbook-runtime/benchmarks/profiling/README.md#native-construction-and-physical-representation-study)
+are maintained beside the probes. Raw inputs remain in the handoff checkout;
+raw samples, CPU profiles and heap samples are in `.tmp/physical-profile` in the
+main checkout. They are temporary artifacts, not new committed reports.
+
+The fixed run list is three alternating fresh processes per plain/phase variant
+for each fixture, then one CPU, one retained-heap and one cumulative-allocation
+sample per fixture: **18 processes**, plus an initial 100k probe smoke. Node
+v23.11.0 retains the same **4,345,298,944 B** heap limit. Opening includes file
+read, recomputation, agreement and adoption. All eighteen processes pass
+middle/tail value and zero-result-disagreement guards outside timing. This
+shipping-path probe stops at runtime adoption; the prior experiment's session
+creation and checkpoint-sidecar reads are omitted. It complements the existing
+workflow harness and does not replace edit/save/browser gates.
+The million-formula native input is the same 4,899,945 B file used above. The
+100k control has 20k formulas, 80k literals and 30k reverse reads.
+
+**Timing precision is limited by host contention.** No study build or test suite
+ran concurrently with these samples. Chrome was busy at intake, and another
+Node workload appeared during the retained-memory diagnostic; its purpose could
+not be established before it exited. Retain all samples. The unexpectedly faster
+instrumented series is not an optimization or an estimate of negative overhead.
+These are construction diagnostics, not replacement acceptance medians or an
+idle-host speedup claim. An idle-host series remains necessary before selecting
+a prototype on a narrow time margin.
+
+| Opening, seconds | Plain samples | Phase-instrumented samples |
+| --- | --- | --- |
+| 1M all-formula | 42.431 / 63.382 / 57.832 | 42.295 / 46.170 / 45.993 |
+| Median | 57.832 | 45.993 |
+| 100k typical | 2.691 / 2.683 / 2.695 | 2.774 / 2.777 / 2.701 |
+| Median | 2.691 | 2.774 |
+
+Plain median peak opening RSS is **2.901 GB** for 1M and **0.373 GB** for the
+control. Memory diagnostics use forced collection and allocation sampling, so
+their peaks and elapsed times are not timing baselines.
+
+The phase scopes below are **exclusive within each process**. Rows show each
+phase's median; those medians need not sum to the median opening. Native record
+expansion still combines authored/result/replay wire expansion; the subsequent
+semantic decoding stages are separated. Evaluation includes calculation
+orchestration, not just arithmetic. Metadata includes trace finalization, stamp
+insertion, reverse-entry capture and spill bookkeeping; it is not index time
+alone.
+
+| Construction step | 1M, seconds | 100k typical, seconds |
+| --- | ---: | ---: |
+| Envelope decompression / UTF-8 / JSON, excluding record expansion | 0.255 | 0.025 |
+| Native record expansion and wire checks | 3.312 | 0.204 |
+| Authored semantic decoding / ownership / packing | 3.413 | 0.605 |
+| Saved result decoding / packing | 3.183 | 0.293 |
+| Saved evaluation stamps and ownership checks | 2.720 | 0.076 |
+| Formula/literal coordinate scan and spill-claim preparation | 1.464 | 0.284 |
+| Program compilation / binding / packing and dirty selection | 3.571 | 0.195 |
+| Formula ordering, including exact reference materialization | 6.446 | 0.132 |
+| Evaluation and remaining calculation orchestration | 8.703 | 0.465 |
+| Result-store finalization | 0.201 | 0.006 |
+| Trace / stamp / reverse-entry metadata construction | 6.679 | 0.161 |
+| Forward-trace store finalization | 0.201 | 0.005 |
+| Reverse-index sorting / deduplication / tree sealing | 1.417 | 0.034 |
+| Evaluation-stamp store finalization | 0.106 | 0.004 |
+| Remaining reconstruction / result agreement | 2.491 | 0.217 |
+| Candidate settlement | <0.001 | <0.001 |
+
+Sealing also occurs inside decoding and metadata construction. A separate 1 ms
+CPU sample attributes **10.989 s** of self weights to `core/owned-data.ts`,
+**6.333 s** to `packed-graph.ts`, and **4.726 s** to GC. These sampled weights
+overlap the phase table and must not be added to it. They establish significant
+copying/graph/collection costs, not permission to remove ownership or validation.
+
+**Retained memory and allocation churn.** In the separate 1M retained diagnostic,
+post-GC `heapUsed` is 512.886 MB (499.186 MB above setup), `external` is
+131.902 MB and `arrayBuffers` is 129.719 MB. Array buffers are already included
+in external memory. The exact surviving packed numeric buffers total
+**124.800 MB**; the retained native byte buffer adds 4.900 MB. JS heap sampling
+attributes approximately **504.208 MB** to surviving allocations made during
+opening. Probe WeakRefs and inspector effects are included; this is not an exact
+retained-size/dominator analysis.
+
+A separate run requesting samples of objects collected by both minor and major
+GC estimates **86.114 GB of cumulative JS allocation**, excluding external
+backing stores. This is a stochastic allocation estimate, not simultaneous live
+memory or an exact count of temporary bytes. The control estimates 6.220 GB of
+cumulative allocation and 23.932 MB of surviving sampled allocation. Independent
+runs must not be subtracted to claim an exact temporary-allocation total.
+
+| Allocation origin | 1M cumulative sampled JS GB | 1M surviving sampled JS MB |
+| --- | ---: | ---: |
+| Envelope / native records | 2.339 | 30.468 |
+| Authored decoding | 7.834 | 21.690 |
+| Saved result / stamp decoding | 12.244 | 1.180 |
+| Programs | 7.431 | 25.291 |
+| Ordering | 13.958 | 0.173 |
+| Evaluation orchestration | 16.791 | 28.971 |
+| Metadata excluding reverse-index construction | 8.074 | 0.790 |
+| Reverse entries, owners, sorting and tree construction | 4.286 | 359.113 |
+| Other scans / finalization / agreement / probe | 13.159 | 36.533 |
+
+The exact census finds **900,000 reverse nodes**, and 15,630 blocks in each of
+five stores: authored cells, results, programs, dependencies and stamps. There
+are one million entries in each store, not five million independent expanded
+cell objects. Program blocks retain eleven Float64 parameters per formula
+(**88 B/formula**); trace blocks retain four Float64 coordinates per actual
+point read (**28.8 B/formula**, 32 B/read). Results already use **8 B/formula**
+for numeric payloads. The control's surviving packed buffers total **4.960 MB**.
+
+The following is a physical-design screening table, **not an approved layout or
+measured savings forecast**. Current JS bytes are sampled allocation-origin
+attribution; typed payload bytes and logical counts are exact. Proposed payload
+budgets exclude unspecified headers, shared dictionaries and irregular-case
+storage. Savings are therefore conditional and must not be summed as a promise.
+
+| Component | Current bytes per formula, 1M fixture | Candidate representation / construction path | Plausible savings to test |
+| --- | --- | --- | --- |
+| Reverse index | ~359.1 JS; ~399 B per read | Immutable interval pages constructed directly from trace channels. An illustrative 96 B/read budget includes six Float64 owner/bounds coordinates, three Float64 augmentations, page-local links and tags. | ~273 MB before page overhead at 900k reads; sorting/construction time still needs measurement. |
+| Programs | ~25.3 JS + 88 typed | Relative formula-region descriptors with exact lexical templates and 16–32 B/formula parameter targets; compile directly into final page channels. | ~56–72 MB of parameter storage if eligible; also target repeated reference expansion in ordering. |
+| Forward traces | ~16.3 JS + 28.8 typed | Specialized point records use 16–24 B/read for coordinates/tags; region descriptors can amortize repeated regular edges. Keep exact general range/function/name/visibility traces. | 7.2–14.4 MB of point payload before header changes; region savings unquantified. |
+| Numeric results | ~18.9 JS + 8 typed | Specialized numeric pages, filled during evaluation without logical-result-to-generic-graph staging. | Numeric payload is already at the 8 B floor; at most the ~18.9 MB JS overhead is exposed, not a forecast. |
+| Authored data / native decode | ~21.7 authored JS + ~30.5 envelope-origin JS; one text slot per cell | Validate wire records while constructing final authored channels; preserve exact formula spelling and required boundary checks. | Retained savings unquantified; target the measured expansion/capture churn instead of promising string compression. |
+| Replay stamps | 1M logical entries / 15,630 uniform blocks; separate retained byte attribution unresolved | Stream validated stamp pairs into shared epoch/region records with explicit per-cell overrides. | Construction target is the 2.720 s decoding phase and metadata insertion; do not assume one stamp object per formula or discard replay inputs. |
+
+**Feasibility and next decision.** The reverse sort/seal phase alone has a
+1.417 s median. Within the three actual phase samples, eliminating all metadata
+plus reverse sort/seal exposes only 7.420 / 8.278 / 8.406 s of
+42.295 / 46.170 / 45.993 s opening. Native/semantic decoding alone also falls
+short of halving those openings. Combining decoding, programs, ordering and
+metadata/index work covers 29.445 / 31.159 / 32.057 s: halving opening solely
+through that group requires removing **72% / 74% / 72%** of its measured time.
+A credible 2× proposal therefore needs direct validated construction together
+with much less program/reference materialization and ordering work, or additional
+reductions in evaluation staging. The cumulative allocation sample points to
+ordering and evaluation staging as well as retained bytes. This is a feasibility
+requirement, not evidence that those reductions are attainable. No
+single-component prototype is justified yet by a claimed 2× ceiling.
+
+**Narrow copy-path follow-up.** Source-mapped analysis of the existing CPU and
+cumulative-allocation samples now separates semantic consumers from generic
+`ownData` and packed-graph helpers. It maps only frames from the actual probe
+bundle; Node/inspector coordinates are not workbook source positions. A separate
+diagnostic-only counter bundle confirms actual operation counts on the same 1M
+native input, with Node v23.11.0 and the unchanged 4,345,298,944 B heap. The first
+counter smoke used the shell's Node 24; the million-formula counts matched the
+explicit Node 23 confirmation exactly. Neither counter run is a timing baseline.
+
+| Copy/construction path | Exact count on the 1M fixture | Existing sampled allocation / CPU attribution | Replacement to assess |
+| --- | --- | --- | --- |
+| Ordering reads packed program references through `readStoredProgramReferences` / `selectFields` / `#read` | 1M selected-reference reads decode 4.9M graph nodes; ordering also creates 1M temporary program tokens. | Packed-read stacks: 9.710 GB of cumulative JS allocation and 3.822 s CPU weight. | A private indexable reference cursor reads direct-reference channels without expanded arrays/records or temporary tokens. Keep ordinary name/structured-reference materialization and resolution where required. |
+| Authored formula cells are expanded for initial classification, compilation replay and cleanup replay | Each of the three passes reads 1M authored graphs / decodes 2M graph nodes. | Compilation replay consumer: 3.750 GB / 1.199 s; cleanup replay consumer: 3.746 GB / 1.094 s. The initial scan is separate. | Read kind/source fields directly. Compilation needs formula text; the cleanup pass only needs formula classification on this load path. Preserve the general command-change path and all loading charges. |
+| Evaluation reads private calculated drafts via `readCaptured`, then restores domain values | 1M draft-graph reads decode 2M nodes; projection reads total 1.9M, including bounded-cache hits. | Draft-read consumer: 3.650 GB / 0.894 s. | Read scalar fields directly from private draft channels, producing the required detached domain value without a generic stored-cell graph in between. |
+| Evaluation builds stored scalar/result wrappers before generic capture | Numeric value and result records are separately owned and then captured into channels. No new write-call counter was added. | Result-write consumer: 2.152 GB / 0.739 s; value-store consumer: 0.342 GB / 0.327 s. | A private validated scalar writer can fill final channels directly. Retain finite-number checks, `-0` normalization, errors and numeric-backend behavior. |
+| Read collectors finish owned arrays/records, then forward storage captures channels and the reverse index captures owner/range entries | Metadata makes 5.7M `ownData` calls; 2M are already-owned reuse, not copies. | Trace-finish consumer: 3.508 GB / 1.925 s. Reverse-index allocations remain a separate dimension. | Transfer final actual-read channels once into trace storage and let reverse indexes refer to those records. Keep ordering, kinds, deduplication and unchanged-trace reuse. |
+| Saved/recomputed result agreement expands records for comparison | 2M result-graph reads decode 4M nodes in reconstruction. | Agreement consumer: 7.802 GB / 2.246 s, including comparison and traversal, not copying alone. | Compare packed fields directly while preserving complete logical agreement, absence/presence, spill/error metadata, samples and charges. Do not replace semantic comparison with checksums. |
+
+Counts and sampled weights are different measurements. Each consumer's weights
+count allocations/samples once, but ownership and packed-read dimensions
+overlap. The values above are not additive forecasts: comparison, charging,
+traversal and final storage are still necessary, and a replacement also costs
+time. Inlining can leave allocation paths under `other`. GC is not assigned to
+an arbitrary consumer. This does not establish a 2× construction budget.
+
+The clearest removable detour is **packed channels → expanded private graph →
+owned copy → field inspection or recapture**. In `PackedGraphCodec.#read`, a
+private decoded draft is passed to `ownData` before use; the counters distinguish
+those new owned records/arrays from already-owned reuse. Reading channels can
+avoid both the draft and its copy for consumers that need only fields. It does
+not make the generic ownership boundary redundant. Keep ordinary observed
+identity behavior, detached evaluator/extension values and all publication
+guarantees; do not make `ownData` trust arbitrary frozen objects or expose mutable
+buffers. Initial calculated/dependency builders already exist, so extending
+their direct paths is the subject of a design, not a claim that bulk builders
+are missing.
+
+The bounded timing confirmation did not obtain an idle-host series. Its first
+plain opening took 44.804 s; two-second process monitoring found active Chrome
+renderers and external Node workloads in 11 during-run observations. The sample
+is retained; the remaining five large and two small openings were cancelled.
+No confirmation median or
+new speedup is claimed. Counter/value/agreement guards passed independently of
+timing precision. Raw attribution, counts and host observations are retained in
+`.tmp/physical-copy-study`; reproduction and probe tests live beside the tools.
+
+Independent staff source review accepts these as candidate eliminations, not
+implementation approval. It specifically requires exact reference expansion and
+per-formula budgets; detached numeric values and validation; actual trace kind,
+owner, insertion/dedup rules and function metadata; unchanged-trace/root reuse;
+and full agreement semantics, including property presence and array holes.
+
+All candidates must keep existing persistent directories where useful. An edit
+copies affected pages and paths into a private candidate; region edits split
+only affected spans and may use ordinary irregular records. Retained versions
+and undo pin old page roots and descriptors; published buffers cannot be reused
+or mutated. Irregular formulas, dynamic actual reads, cycles, spills and Pivots
+keep a complete fallback representation and ordinary recalculation semantics.
+Use Float64/safe-integer coordinates or an equally lossless encoding; Uint32 is
+acceptable only for bounded page-local offsets/links, never global coordinates.
+Native clocks/seeds, spill claims and retained manual Pivot snapshots remain
+semantic inputs. Cancellation discards the private candidate, one publisher
+adopts it, and save failure leaves committed edits intact.
+
+### Combined construction design
+
+**Scope and decision.** This is a T3 proposal for internal storage and loading
+construction in `workbook-runtime`, with four bounded implementation slices.
+The design document itself is T0. Independent in-session staff review returned
+**GO** after resolving capability equality/detachment, short-trace allocation,
+page lifetime and index intersection/owner-removal requirements below. The owner
+approved this reviewer in place of the workflow's Claude Opus route. The owner
+approved implementation of slice 1 on 2026-10-15 and relaxed the hard 2×
+requirement: accept a demonstrated useful gain, rather than an arbitrary minimum
+speedup. Slices 2–4 remain design only. Design sign-off does not establish a
+performance gain. Production still recomputes. The candidate keeps that policy,
+the current evaluator/compiler, public facade, native bytes, format-adapter
+boundary and single prepare/publish transaction. Spreadsheet
+behavior remains the existing Excel-compatible behavior covered by runtime
+tests; no new formula or file-format behavior is proposed.
+
+The construction rule is **validate fields → write private final channels → seal
+pages → publish once**. A reader that only needs fields does not expand a whole
+stored graph. Ordinary observed reads still materialize immutable logical
+records with the existing identity contract. Private cursors cannot escape to
+evaluators, extensions, snapshots or public APIs. No caller supplies an
+incremental hint or an alternative state for adoption.
+
+#### Storage and construction
+
+| Owner / stage | Proposed representation and construction | Necessary work retained |
+| --- | --- | --- |
+| Runtime document decoders | Add private field writers to the existing 64-row cell-block builders for common formula-only authored cells and scalar calculated records. Validate unknown input completely before writing each slot; copy scalar fields into channels instead of constructing owned wrappers and recapturing them. Records with formatting, annotations, spills or other fields use the complete existing codec initially. | Native decompression/JSON/envelope decoding stays in its current package. Runtime accepts the same format-neutral unknown document. Coordinate uniqueness, descriptors, accepted fields, scalar normalization, all cross-owner checks and budget charges remain. No raw input object or buffer is retained as trusted storage. |
+| Initial formula feed and programs | One private load-only coordinate/kind/source view over sealed authored blocks supplies classification and compilation. The initial cleanup uses its classification mask, not full authored replay. Program blocks keep existing shared structures and parameter channels. Add an indexable cursor over their reference fields for ordering, and a block/slot execution capability for private initial evaluation. | Preserve compilation, source spelling, anchor flags, exact reference order/deduplication, sheet/name/structured-reference resolution, errors and per-formula limits. Complex reference expansion can materialize through the existing resolver. General command replay is unchanged: an empty previous program store is **not** sufficient evidence of a load. Observed program tokens retain their identity semantics. |
+| Calculated projection | A tagged scalar channel in each 64-row block holds number/string/boolean/empty/error values, presence and optional-field flags. The initial evaluator reads a private draft through a scalar accessor and writes validated scalar fields directly. Unsupported record shapes use the generic codec in the same block abstraction. | Evaluator inputs remain detached domain values, including boxed numeric `CellValue`s. Preserve numeric backends, finite checks, `-0` normalization, error conversion, spill placement and budget scopes. No second evaluator or batched formula semantics. Live edits use the same logical read/write contract. |
+| Actual-read traces | Per-owner descriptors retain ordered values/inputs/occupancy sequences and name/function/volatile metadata. Range records use private segmented channels, with Float64 coordinates and kind/sheet selectors. Collectors append to their private drafts and seal final records once; forward dependencies and reverse entries reference those sealed records. Metadata outside the specialized shape remains fully represented. | These are actual reads, not compiled reference guesses. Keep range normalization, per-kind insertion/dedup rules, owner identity, unresolved sheet names, function last-write behavior, unchanged-trace reuse and all tracing charges. If evaluation revisits an owner during settling, superseded private records must be released rather than accumulated. |
+| Reverse read index | Replace per-entry owned AVL nodes with a persistent interval B+ tree, independently rooted by target sheet. Leaves hold sorted/deduplicated locators into exact sealed trace pages; branch/leaf bounds retain top-order and bottom/left/right pruning. Initial construction sorts locators with the current comparator, then bulk-seals leaves and branches. | Same read kinds, owner tie-breaks, duplicate behavior and intersecting owner results. Query consumers that require a particular traversal order must retain it explicitly; no semantic dependence on a new tree walk is permitted. General rectangle reads and high fanout remain supported. |
+| Result agreement | Compare the two logical stores through private scalar/field cursors; use existing complete comparison for irregular records. Decode only disagreement samples or observed records. | Compare complete values and metadata, property presence, array holes and alias-value semantics, spill geometry, errors and absence. Preserve row-major samples, resource-error precedence and the existing charging sequence. Both strict and recompute modes retain their current report/rejection behavior. Checksums cannot stand in for agreement. |
+
+Trace/index roots and segment capabilities use already-owned opaque tokens with
+private weak-key payload registries, following `internal/cell-store-root.ts`;
+typed arrays never enter the owned logical record graph. Register a sealed
+payload once, never rebind a published token. Extend `equal-data.ts` and
+`detach-data.ts` recognition: identical tokens compare equal; distinct opaque
+roots must never compare equal merely because their visible marker fields
+match, and detachment preserves the capability. Explicit logical readers serve
+every dependency/index consumer; a token must never be mistaken for an expanded
+dependency record. Compare changed logical traces completely before sealing
+and retain the old descriptor/index root for a no-op. Adapt all direct consumers,
+including dirty selection, calculation editors and sheet removal, in slice 4.
+Tests must hold old capabilities across edits, distinguish equal-shaped opaque
+tokens with different contents and prove no-op root/trace reuse.
+
+The first layout does **not** introduce relative R1C1 regions. Shared program
+structures remain shared, while coordinates and anchor flags stay in their
+current lossless parameter encoding. Relative regions would add split/merge,
+structural-edit and source-preservation decisions without being necessary to
+remove the measured expansion detours. Their possible 56–72 MB parameter saving
+in the earlier screening table is therefore excluded from this proposal's
+memory case. Uniform evaluation stamps also stay as they are; the measured
+15,630 blocks are not one million retained stamp objects.
+
+#### Page size, edits and history
+
+Keep existing persistent column directories and 64-row cell blocks. A scalar
+numeric channel costs 512 B for a full block before tags, masks and directory
+overhead; its 8 B/value is necessary payload, not removable allocation. A changed
+cell copies its affected block payload and directory paths, never every formula
+or every sheet. Generic and specialized blocks coexist and serialize through
+the same logical reader. Copy/paste, fill, insert/delete, moves and sorts keep
+their existing semantic plans and recompile/invalidate affected coordinates;
+there is no region descriptor to repair separately.
+
+Use 128–256 range locators per index leaf and 32–64 children per branch,
+except the root; bulk sealing redistributes a short final page. Split/merge
+maintenance preserves those occupancy bounds and logarithmic height. Trace
+segments contain at most 256 range records. Capacities are physical bounds, not
+new spreadsheet limits. Four Float64 range coordinates cost 32 B/read; owner and
+sheet/kind metadata add to that. A locator uses a bounded page-table selector
+and slot, targeting 8 B/entry, with object references shared in each leaf's
+local page table. The page table can contain at most 256 references. Page-local
+selectors/slots may be Uint32; workbook coordinates and any arithmetic remain
+safe-integer/Float64. Bounds also use lossless coordinates. Account separately
+for masks, owner descriptors, strings, page tables, slack and JS wrappers;
+the payload arithmetic is not a retained-memory prediction.
+
+Capacity is not allocation length: a sealed trace segment allocates channels
+for its actual used slots, so a one-read owner never allocates 256 reads. Initial
+construction may fill shared private segments up to the bound across owners,
+then compact the final partial segment. A changed owner gets exact-length new
+segments (full 256-slot segments plus an exact tail for long traces); it does
+not copy every other owner sharing an old segment. Descriptors contain only
+their own ordered page/slot spans. Compact superseded private slots before
+sealing; retain no append-only draft arena. Tests and census cover one-read
+owners, empty traces, long traces and repeated branch changes, counting both
+payload slack and segment-wrapper overhead.
+
+The ownership graph is a DAG: owner descriptors reference their segments;
+segments reference only sealed payloads and bounded local scalar dictionaries.
+Owner coordinates needed by a reverse query are stored as scalar segment fields,
+not back-pointers. No segment references an owner descriptor, another segment,
+the candidate, builder, runtime, workbook root or version/page registry. Index
+leaves reference exact segments, never mutable global IDs or an append-only
+version arena. A live locator can therefore pin only that segment and its
+bounded local payload, not the rest of a long trace. Long traces span multiple
+segments without truncation. Unchanged trace descriptors and roots are reused,
+while modified owners build fresh segments. No published typed-array buffer or
+writable view escapes or is ever reused for a later version.
+
+For one inserted/deleted reverse entry, copy at most one bounded leaf and the
+branch path, plus bounded siblings for split/merge/rebalancing. An update of
+`k` actual-read entries costs at most `O(k log E)` paths and bounded-page copies,
+where `E` is the number of indexed reads; batch shared paths inside the private
+editor. There is no workbook-wide CSR rebuild on a one-cell edit. A changed
+trace costs its actual length plus affected index paths; a high-fanout edit
+still legitimately recalculates all dependent formulas. Intersection queries
+can still visit many leaves for overlapping rectangles. Measure this against
+the existing mixed/range-tail/churn controls, rather than claiming all queries
+are logarithmic.
+
+Index invariants retain the current comparator and normalized target sheet
+names, including uppercase unresolved names. Intersections are inclusive:
+`entry.top <= query.bottom && entry.bottom >= query.top && entry.left <=
+query.right && entry.right >= query.left`. Bounds must include all descendants;
+pruning can never exclude an intersecting entry. Owner identity includes sheet
+ID, row and column, and read kind participates in duplicate identity. Removing
+a sheet removes its **owners'** entries across target roots; it must not simply
+drop the root keyed by that sheet's name. Surviving formulas' dynamic references
+to a deleted/unresolved sheet stay indexed for later creation/rename, as required
+by `remove-calculation-sheet.ts`. Test boundary-touching rectangles, disjoint
+columns, each read kind, owner/target-sheet differences and delete/recreate.
+
+Undo/redo retain exact old roots and pages; they do not replay calculation.
+Measure a deterministic sequence of 100 localized edit versions retained at
+once, undo/redo, then release/GC, as well as the first edit. Report the affected
+formulas, traces and pages; run high-fanout behavior separately under its existing
+controls, rather than expecting constant space for semantically changed values.
+Track heap, external
+and array-buffer bytes without double counting, and detect retained builders,
+source records and old-root back-links. Cancellation at every construction and
+sealing stage discards all private state, including unstarted generators.
+Publication remains one atomic adoption. Async version checks, saved clocks/
+seeds, spill claims and manual Pivot snapshots stay intact; save failure leaves
+the committed version intact.
+
+#### Combined time and memory budget
+
+The owner removed the hard 2× promotion requirement on 2026-10-15. Keep the
+accounting below as the original stretch scenario, not per-slice acceptance
+ceilings. Assess slice 1 by matched end-to-end and decode-phase measurements,
+allocation evidence and implementation cost. A smaller repeatable gain is
+acceptable. An effect hidden by host noise is inconclusive, not a pass or a
+reason to keep tuning indefinitely. Correctness, memory, existing workflow
+budgets and bundle ceilings are unchanged.
+
+Use one existing process for additive arithmetic, not the independent phase
+medians: `all-formula-1m-phases-timing-3.json` took 45.993 s. It was not an
+idle-host confirmation. The table gives the **original stretch ceilings** for
+that accounting example, not forecasts inferred from allocation or CPU weights
+and not the current acceptance threshold. A fresh matched baseline remains
+necessary before judging a candidate.
+
+| Exclusive work group | Existing process, s | Original stretch ceiling, s | Construction lever |
+| --- | ---: | ---: | --- |
+| Envelope/native records, saved stamps, stamp sealing, settlement and unaccounted work | 6.844 | 6.844 | No assumed improvement. |
+| Runtime authored and saved-result decoding | 6.785 | 2.500 | Validated scalar fields directly into final pages. |
+| Formula scan, compilation and ordering | 11.592 | 4.000 | Field feed, direct reference cursor, no private transient tokens. Compilation/resolution remain. |
+| Evaluation excluding the other named phases | 9.450 | 5.000 | Direct draft/result channels and removal of cleanup replay. Arithmetic, contexts and limits remain. |
+| Metadata, trace sealing and reverse-index construction | 8.607 | 2.500 | One trace construction and paged locator index. Sorting remains. |
+| Result sealing | 0.225 | 0.250 | No assumed improvement. |
+| Remaining reconstruction/agreement | 2.491 | 1.250 | Complete field comparison without double expansion. |
+| **Total** | **45.993** | **22.344** | **Below 22.996 s needed for 2× in this example.** |
+
+The adjustable 39.148 s must fit within 16.152 s even if the fixed group does
+not grow: about 59% must disappear. That is aggressive and **not established**
+by the samples. This design covers that combined work; it does not claim the
+ceilings are achievable. Missing this superseded stretch scenario does not
+reject a useful gain or authorize excluding workflows or an open-ended tuning
+loop. Instrumented phase times explain
+a result; only plain matched runs establish the speedup.
+
+The memory case is narrower: remove expanded graphs and the sampled ~359 MB
+reverse-index object origin, while adding bounded trace/index pages. Do not
+count that full sampled amount as reclaimable, or subtract allocation samples
+from live heap. The prototype must report measured retained bytes per formula
+and per actual read, page/dictionary/slack overhead, load/workflow peak RSS,
+and retained-history cost. The earlier 96 B/read index illustration is not an
+approved ceiling or a promise. Promotion requires load and workflow peak RSS
+at most 10% over the matched baseline, with no unexplained retained growth after
+history release; an index win alone cannot establish the time target.
+
+#### Bounded slices and exit criteria
+
+Each slice is a complete runtime vertical using the current load, command,
+export and history paths, with an ordinary generic representation for all
+other shapes. Slice 1 has staff review and owner approval; its isolated
+implementation and assessment are recorded below. Later slices require owner approval before implementation.
+No production switch or alternate app load API is added.
+
+1. **Validated construction.** Add common authored/scalar-result page writers
+   behind runtime document decoding. Round-trip native bytes, rejection cases,
+   retained snapshots and commands must agree with the current representation.
+   Measure the authored/saved-result phase group and end-to-end benefit; saved
+   stamps and native decoding are controls. No 2× or per-group floor applies.
+2. **Program consumption.** Add the explicit private initial-load field feed,
+   ordering cursor and initial block/slot execution path. Remove full-record
+   scan/compilation/cleanup replay on the measured simple-formula path. Keep
+   generic live-command replay and ordinary program identity. Test names,
+   structured/cross-sheet refs, cycles, errors and low per-formula limits.
+3. **Calculated channels and agreement.** Use scalar projection drafts/writers
+   and complete field comparison. Test custom numeric backends, errors,
+   normalization, absence/presence, spills, disagreement samples, strict and
+   recompute, filters/Pivot settling, clocks/seeds and resource-error precedence.
+4. **Actual traces and reverse index.** Transfer actual-read channels once,
+   bulk-build the paged index, then use persistent page edits for live commands.
+   Differentially compare index queries and recalculated results across dynamic
+   branch changes, read kinds, unresolved/resolved sheets, names/functions,
+   range tails, churn and page split/merge boundaries. Validate retained
+   versions, release, cancellation and undo/redo; do not ship an initial-only
+   index that falls back to rebuilding everything on the first edit.
+
+The new index uses deterministic comparator-order traversal, but does not
+silently canonicalize dirty selection as a separate semantic change. Its query
+consumer currently builds insertion-ordered dirty/pending work; metadata and
+restart-copy loops can consume that order even though formula ordering sorts
+locations later. Before accepting slice 4, differential tests must show exact
+results, evaluation stamps, limit outcomes and first-rejection behavior against
+the current path for the same commands. Wherever order is observable, preserve
+the existing semantic processing order explicitly. If that cannot be separated
+from AVL topology without changing behavior, stop and revise the index design.
+
+For each slice, add headless behavior tests at the owning runtime layer,
+run `verify:change`, affected builds, challenge and staff diff review before
+acceptance. Low limits and canceled preparations must leave the prior version
+unchanged. At the integrated gate, strict fresh reopen and seeded command/rebuild
+checks must agree after edits, fill/paste, structure, undo/redo and save; native
+output must remain equivalent, with exact bytes for the fixed deterministic
+fixture. XLSX adapter tests must preserve its documented diagnostics/losses.
+
+Use isolated counters to verify that the measured simple-formula path no longer
+decodes generic graphs for ordering, the three authored passes, private result
+draft reads or agreement; do not use call counts as spreadsheet behavior tests.
+Run three alternating fresh **plain** processes per variant for the 1M fixture
+and the typical 100k control, on the same explicit Node version/default heap,
+with all samples and host contention retained. At most one bounded confirmation
+series: if the host is busy, retain the evidence and defer the conclusion.
+Require a demonstrated useful opening/construction gain and the unchanged memory
+gates plus no regression in existing
+mixed/churn, first-edit, browser interaction/frame and autosave gates; complete
+browser acceptance for a candidate proposed for retention. Bundle ceilings remain
+unchanged, including the already failing baseline raw-JavaScript ceiling.
+
+After slice 1, present the measured gain and cost for staff/owner reassessment;
+do not start slice 2 automatically. Stop if there is no demonstrated useful
+gain, the host prevents a bounded conclusion, or correctness, edit/history,
+memory or bundle gates fail. No fifth implementation slice,
+relative-region extension, checkpoint revival, native-format rewrite or budget
+increase is authorized by this plan. Idle-host timing confirmation and the
+candidate's actual page/history costs remain experimental questions.
+
+#### Validated-construction assessment (2026-10-15)
+
+Slice 1 is preserved as commit `15653488` on local branch
+`codex/construction-slice-one`; the primary checkout's runtime is unchanged.
+Common formula-only authored cells and scalar saved results now pass validated
+fields into private captures through the existing builder and packed codec.
+This avoids temporary logical wrappers and ownership/capture traversals while
+retaining the final layout. Formatting, annotations, literals and spills keep
+complete generic decoding. All error types and optional messages have explicit
+coverage: an early capture-template mistake was reproduced and fixed before
+the final gate.
+
+Three alternating fresh plain processes per variant measured runtime record
+construction on Node 23.11.0 with its default 4,345,298,944 B heap limit.
+Each process decoded one million authored records **and** one million saved
+results, with generated source arrays retained through the memory measurement.
+The mixed control made every eleventh record formatted or a spill anchor,
+mixing generic and direct captures within the same 64-row blocks. No host
+contention was detected in these runs. Timers exclude native decoding,
+calculation, adoption and browser work; these are construction results only.
+
+| Shape | Baseline duration samples, ms | Candidate duration samples, ms | Median reduction | Median peak RSS, baseline → candidate |
+| --- | --- | --- | ---: | --- |
+| Common | 5395 / 5387 / 5349 | 3690 / 3693 / 3694 | 31.4% | 844.7 → 764.5 MB |
+| Mixed | 5773 / 5808 / 5851 | 4208 / 4315 / 4244 | 26.9% | 918.3 → 838.3 MB |
+
+Retained heap deltas stayed essentially unchanged: 37.39 → 37.34 MB common,
+61.246 → 61.245 MB mixed. Separate allocation profiles showed 41.1% and 35.2%
+less sampled cumulative JS allocation respectively. Those samples include
+collected objects, exclude typed-array backing bytes and are neither live-heap
+sizes nor exact copied-byte counts; their timings are not speedup evidence.
+
+On the existing million-formula native fixture, counter runs confirmed
+authored owned shallow records fell from 2,031,284 to 31,284 and saved-result
+records from 2,031,271 to 31,271: **four million temporary owned records avoided**.
+About five million fewer `ownData` calls also include one million already-owned
+reuses, so that call reduction must not be called five million copies removed.
+Other formula/evaluation/metadata passes remain unchanged.
+
+The bounded full native workflow series stopped after its first baseline run
+because a Chrome renderer reached 122% CPU during save. That single run opened
+in 42.200 s, edited in 16.3 ms and serialized/wrote in 17.760 s; it is retained
+as evidence, not a matched performance conclusion. No candidate full-workflow
+sample or 100k control series followed. A small deterministic baseline/candidate
+open/edit/undo/redo/save smoke produced identical native bytes. Faster whole-book
+opening, full-workflow peak memory, retained-history cost and browser/frame/
+autosave acceptance remain unestablished. No automatic timing rerun is planned.
+
+The final `verify:change` passed seven affected workspace typechecks and 8,606
+tests, including large native round-trip/capacity coverage, with zero uncovered
+changed sources. Focused construction tests, diagnostic probe tests,
+`npm run check`, and both ordinary release builds passed. An existing
+incremental-import work-limit probe was retargeted to the shared field decoder;
+its limits and observable assertions remain. Independent in-session challenge
+and staff diff review found no remaining correctness blocker; staff confirmed
+that the focused measurements show a useful construction gain under the revised
+criterion. The implement/challenge CLI could not initialize in this sandbox,
+so those roles ran in-session; CLI success is not claimed.
+
+**Promotion is blocked by the unchanged raw-JavaScript bundle ceiling.** The
+baseline already measured 3,703,438 B against 3,700,000 B; the candidate measured
+3,714,048 B, adding 10,610 B and exceeding the ceiling by 14,048 B. Both bundle
+checks failed only that ceiling; all gzip, individual chunk and CSS ceilings
+passed. No budget was raised. Retain the isolated source for reassessment,
+without promoting it or starting slices 2–4. The measured construction gain is
+useful, but the incomplete workflow evidence and bundle failure prevent full
+acceptance.
+
+Reproduction tools and measurement boundaries are documented in
+`packages/workbook-runtime/benchmarks/profiling/README.md`. Raw samples, host
+observations and summaries from this bounded run remain locally under
+`.tmp/construction-slice-one/`; verification logs are in the isolated checkout's
+`.tmp/`. Durable conclusions and sample durations are recorded here because
+those scratch artifacts are not versioned.
+
 ### Latest acceptance results (2026-10-07, final production build)
 
 Three sequential samples, not minima selected across attempts; all original
