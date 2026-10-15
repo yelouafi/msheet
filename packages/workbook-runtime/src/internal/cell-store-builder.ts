@@ -1,8 +1,9 @@
+import type {GraphCapture} from "./packed-graph";
 import type {CellBlockCodec} from "./cell-store-codec";
 import {ownData, type Immutable} from "./owned-data";
 import {assertIndex} from "./numeric-tree";
 import {planFinishCellBlocks, type CellBlockDrafts, type CellStore} from "./cell-store";
-import {draftCellBlock, hasBlockOffset, writeBlockOffset} from "./cell-store-block";
+import {draftCellBlock, hasBlockOffset, markBlockOffset, writeBlockOffset} from "./cell-store-block";
 
 /** Detached document loading captures directly into private block drafts. */
 export class CellStoreBuilder<Value> {
@@ -20,12 +21,27 @@ export class CellStoreBuilder<Value> {
     assertIndex(row); assertIndex(col);
     if (this.has(row, col)) throw new TypeError("Duplicate document cell coordinate.");
     const captured = ownData(value) as Immutable<Value>;
+    writeBlockOffset(this.#block(row, col), row % 64, captured);
+  }
+
+  /** Only document decoders supply captures after complete field validation. */
+  addCaptured(row: number, col: number, capture: GraphCapture<Value>): void {
+    if (this.#finished) throw new Error("Cell store builder is closed.");
+    assertIndex(row); assertIndex(col);
+    if (this.has(row, col)) throw new TypeError("Duplicate document cell coordinate.");
+    const block = this.#block(row, col);
+    if (!block.payload?.writeCaptured) throw new Error("Cell codec cannot write validated captures.");
+    block.payload.writeCaptured(row % 64, capture);
+    markBlockOffset(block, row % 64);
+  }
+
+  #block(row: number, col: number) {
     let bands = this.#drafts.get(col);
     if (!bands) {bands = new Map(); this.#drafts.set(col, bands);}
     const band = Math.floor(row / 64);
     let block = bands.get(band);
     if (!block) {block = draftCellBlock(undefined, this.codec, true); bands.set(band, block);}
-    writeBlockOffset(block, row % 64, captured);
+    return block;
   }
 
   planFinish(): Generator<void, CellStore<Value>, unknown> {

@@ -121,8 +121,12 @@ Internal coordinate stores use persistent column directories and 64-row blocks
 with two occupancy masks. Generic stores retain dense owned payload references;
 semantic cell stores pack shared exact record shapes, numeric channels and text
 channels in private block payloads. Blocks with fewer than eight occupied slots
-retain owned references to avoid packing overhead. Loading captures channels
-directly and materializes only these small reference blocks. Published
+retain owned references to avoid packing overhead. Document loading validates
+common formula-only authored records and scalar saved results into private field captures, then writes those channels through
+the same block codec without creating or recapturing logical cell wrappers.
+Other records use the full logical decoder, including formatting, annotations,
+literal source metadata and spills. Loading materializes only small reference
+blocks; every shape uses the same semantic readers after sealing. Published
 roots are frozen owned tokens whose directories are held privately by weak keys;
 no mutable block draft escapes preparation. Generic payload identity is retained,
 unchanged blocks and roots are reused, and closed editors retain their immutable

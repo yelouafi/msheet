@@ -1,6 +1,6 @@
 import type {Immutable} from "./owned-data";
 import type {ScalarField} from "./cell-field";
-import type {GraphFieldProjection} from "./packed-graph";
+import type {GraphCapture, GraphFieldProjection} from "./packed-graph";
 
 /** Private packed payloads expose logical reads, never their buffers. */
 export interface CellBlockPayload<Value> {
@@ -13,6 +13,8 @@ export interface CellBlockPayload<Value> {
 }
 export interface CellPayloadDraft<Value> {
   write(offset: number, value: Immutable<Value>): void;
+  /** Already validated private field captures; no logical source graph exists. */
+  writeCaptured?(offset: number, capture: GraphCapture<Value>): void;
   delete(offset: number): void;
   finish(offsets: readonly number[]): CellBlockPayload<Value>;
 }
