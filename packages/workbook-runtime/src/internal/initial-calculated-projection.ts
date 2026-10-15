@@ -1,9 +1,14 @@
 import {ownData, type Immutable} from "./owned-data";
 import {assertIndex, findNumeric, type NumericTree} from "./numeric-tree";
 import {cellDirectory, type CellBlock} from "./cell-store-root";
-import {blockValue, deleteBlockOffset, hasBlockOffset, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
-import {hasStoredCell, planFinishCellBlocks, readUnobservedStoredCell, type CellBlockDrafts, type CellEditor, type CellPresence, type CellStore} from "./cell-store";
+import {blockValue, deleteBlockOffset, hasBlockOffset, markBlockOffset, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
+import {hasStoredCell, planFinishCellBlocks, readUnobservedStoredCell, readStoredCellFields, type CellBlockDrafts, type CellEditor, type CellPresence, type CellStore} from "./cell-store";
 import {PackedCellCodec} from "./packed-cell-codec";
+import type {CellValue} from "@msheet/core/types";
+import {restoreValue} from "../model/value";
+import type {DocumentValueFields} from "../model/document-value";
+import {captureDocumentScalar, capturedScalarFields} from "./document-cell-captures";
+import {calculatedScalarFields, equalScalarFields, scalarDomainValue} from "./calculated-scalar-fields";
 import type {CalculatedCell} from "../model/workbook";
 
 export type CalculatedProjection = Pick<CellEditor<CalculatedCell>, "read" | "set" | "delete" | "planFinishCells">;
@@ -29,6 +34,38 @@ export class InitialCalculatedProjection {
     if (this.#reads.size === 128) this.#reads.delete(this.#reads.keys().next().value!);
     this.#reads.set(key, value);
     return value;
+  }
+
+  /** Detached evaluator values without materializing a calculated record. */
+  readScalar(row: number, col: number): CellValue {
+    this.#check(row, col);
+    const draft = this.#drafts.get(col)?.get(Math.floor(row / 64));
+    let fields: DocumentValueFields | undefined;
+    if (draft) {
+      if (!hasBlockOffset(draft, row % 64)) return null;
+      fields = capturedScalarFields(this.#payload(draft).capture(row % 64)!);
+    } else {
+      const read = readStoredCellFields(this.base, row, col);
+      if (!read) return null;
+      fields = calculatedScalarFields(read);
+    }
+    if (fields) return scalarDomainValue(fields);
+    const cell = this.read(row, col);
+    return cell.present ? restoreValue(cell.value.value) : null;
+  }
+
+  /** Fields were validated at the same formula boundary as ordinary writes.
+   * Sealing compares against the seed, preserving exact block/root no-ops. */
+  setScalar(row: number, col: number, fields: DocumentValueFields): void {
+    this.#check(row, col);
+    const draft = this.#draft(row, col);
+    markBlockOffset(draft, row % 64);
+    const original = readStoredCellFields(this.base, row, col), previous = original && calculatedScalarFields(original);
+    if (previous && equalScalarFields(previous, fields)) {
+      const cell = readUnobservedStoredCell(this.base, row, col);
+      if (cell.present) this.#payload(draft).write(row % 64, cell.value);
+    } else this.#payload(draft).writeCaptured!(row % 64, captureDocumentScalar(fields));
+    this.#reads.delete(`${row}:${col}`);
   }
 
   set(row: number, col: number, value: CalculatedCell | Immutable<CalculatedCell>): void {

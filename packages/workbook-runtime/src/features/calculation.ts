@@ -39,7 +39,7 @@ import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationI
 import { planFormulaOrder } from "./formula-order";
 import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateFormula, beginFormulaComputation, formulaLimitLedger, isScopedBudget } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
-import { storeFormulaScalarValue } from "../model/formula-value";
+import { storeFormulaScalarFields, storeFormulaScalarValue } from "../model/formula-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import type { GeneratedCell, GeneratedSheet } from "../model/generated-sheet";
 import { collapseSpillMembers, createSpillClaims, locationKey, locationOfKey, scanSpillRivals, spillCells, spillHasAuthoredObstruction, spillWithinArrayLimit, type Location } from "./spill-claims";
@@ -398,7 +398,9 @@ export function* planCalculation(input: {
         if (cell.present) return restoreValue(cell.value.value);
         if (generated.regions.some(region => isCoordInBounds(normalizeBounds(region.range), location))) return null;
       }
-      const value = editors.get(location.sheetId)!.read(location.row, location.col);
+      const editor = editors.get(location.sheetId)!;
+      if (editor instanceof InitialCalculatedProjection) return editor.readScalar(location.row, location.col);
+      const value = editor.read(location.row, location.col);
       return value.present ? restoreValue(value.value.value) : null;
     }
 
@@ -441,7 +443,10 @@ export function* planCalculation(input: {
 
     function project(location: Location, result: FormulaResult): void {
       if (!isArrayLikeValue(result)) {
-        write(location, {value: storeFormulaScalarValue(result)}); return;
+        const editor = editors.get(location.sheetId)!;
+        if (editor instanceof InitialCalculatedProjection) editor.setScalar(location.row, location.col, storeFormulaScalarFields(result));
+        else write(location, {value: storeFormulaScalarValue(result)});
+        return;
       }
       const array = toArrayLikeResult(result);
       if (!Number.isSafeInteger(array.height) || array.height < 1 || !Number.isSafeInteger(array.width) || array.width < 1

@@ -85,3 +85,36 @@ describe("comparing saved and recomputed filter visibility", () => {
     expect(countChangedFilterRows(undefined, undefined, budget())).toBe(0);
   });
 });
+
+it.each([false, true])("compares complete irregular shapes with alias-value semantics (packed: %s)", packed => {
+  const holes = new Array(2), explicit = [undefined, undefined], shared = {value: 7};
+  const pairs: [unknown, unknown][] = [
+    [{value: num(-0)}, {value: num(0)}],
+    [{value: {kind: "error", type: ErrorType.REF}}, {value: {kind: "error", type: ErrorType.REF, message: undefined}}],
+    [{value: null}, {value: null, spill: undefined}],
+    [{value: {kind: "number", value: 2, extra: undefined}}, {value: num(2)}],
+    [Object.assign([], {value: true}), {value: true}],
+    [{value: Object.assign([], {kind: "number", value: 3})}, {value: num(3)}],
+    [{value: "array", metadata: holes}, {value: "array", metadata: explicit}],
+    [{value: "aliases", metadata: [shared, shared]}, {value: "aliases", metadata: [{value: 7}, {value: 7}]}],
+    [{value: num(1), spill: {kind: "anchor", width: 2, height: 1}}, {value: num(1), spill: {kind: "anchor", width: 1, height: 2}}],
+  ];
+  const saved = new CellEditor<CalculatedCell>(null, packed ? new PackedCellCodec() : undefined), rebuilt = new CellEditor<CalculatedCell>(null, packed ? new PackedCellCodec() : undefined);
+  for (const [index, [before, after]] of pairs.entries()) {saved.set(index, 0, before as CalculatedCell); rebuilt.set(index, 0, after as CalculatedCell);}
+  expect(compareDocumentResultAgreement(saved.finish().cells, rebuilt.finish().cells, budget(), 3))
+    .toEqual({changed: 8, samples: [{row: 0, col: 0}, {row: 1, col: 0}, {row: 2, col: 0}]});
+});
+
+it("keeps saved-first traversal and charges before field inspection or rebuilt-only checks", () => {
+  const saved = store([[100, 0, {value: "saved"}], [0, 1, {value: "saved"}]]), rebuilt = store([[0, 0, {value: "new"}]]);
+  const original = budget(), charges: number[] = [];
+  const limited = {...original, charge: (name: Parameters<typeof original.charge>[0], amount: number) => {
+    charges.push(amount); if (charges.length === 3) throw Error("resource first"); original.charge(name, amount);
+  }};
+  expect(() => compareDocumentResultAgreement(saved, rebuilt, limited, 1)).toThrow("resource first");
+  expect(charges).toEqual([2, 2, 3]);
+  expect(compareDocumentResultAgreement(saved, rebuilt, createCalculationBudget(resolveCalculationLimits({maxCellReads: 7})), 1))
+    .toEqual({changed: 3, samples: [{row: 0, col: 0}]});
+  for (const maxCellReads of [1, 3, 6]) expect(() => compareDocumentResultAgreement(saved, rebuilt,
+    createCalculationBudget(resolveCalculationLimits({maxCellReads})), 1)).toThrow("maxCellReads");
+});

@@ -37,3 +37,19 @@ export function captureDocumentScalar(fields: DocumentValueFields): GraphCapture
   }
   return typeof fields[1] === "string" ? {template: stringTemplate, numbers: noNumbers, texts: [fields[1]]} : scalarCaptures.get(fields[1])!;
 }
+
+const scalarShapes = new Map<object, DocumentValueFields>([
+  [numberTemplate, ["number", 0]], [stringTemplate, ["scalar", ""]],
+  ...[...scalarCaptures].map(([value, capture]) => [capture.template, ["scalar", value] as DocumentValueFields] as const),
+  ...[...errorTemplates].flatMap(([type, templates]) => [[templates.absent, ["error", type, undefined] as DocumentValueFields],
+    [templates.message, ["error", type, ""] as DocumentValueFields]] as const),
+]);
+
+/** Only the fixed validated templates qualify; generic captures remain generic. */
+export function capturedScalarFields(capture: GraphCapture<CalculatedCell>): DocumentValueFields | undefined {
+  const shape = scalarShapes.get(capture.template);
+  if (!shape) return undefined;
+  if (shape[0] === "number") return ["number", capture.numbers[0]];
+  if (shape[0] === "error") return ["error", shape[1], shape[2] === undefined ? undefined : capture.texts[0]];
+  return typeof shape[1] === "string" ? ["scalar", capture.texts[0]] : shape;
+}

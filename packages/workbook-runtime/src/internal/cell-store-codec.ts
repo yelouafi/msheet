@@ -8,7 +8,7 @@ export interface CellBlockPayload<Value> {
   read(index: number): Immutable<Value>;
   readUnobserved?(index: number): Immutable<Value>;
   field?(index: number, path: readonly string[]): ScalarField;
-  hasOnlyFields?(index: number, path: readonly string[], allowed: readonly string[]): boolean;
+  hasOnlyFields?(index: number, path: readonly string[], allowed: readonly string[], exact?: boolean): boolean;
   projectFields?<Next>(fields: GraphFieldProjection): CellBlockPayload<Next>;
 }
 export interface CellPayloadDraft<Value> {

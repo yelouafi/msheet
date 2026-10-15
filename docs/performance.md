@@ -480,9 +480,11 @@ approved implementation of slice 1 on 2026-10-15 and relaxed the hard 2×
 requirement: accept a demonstrated useful gain, rather than an arbitrary minimum
 speedup. On 2026-10-15 the owner also approved slice 2 and a raw-JavaScript
 bundle increase while finishing slice 2. The resulting raw-JavaScript ceiling
-is 3,720,000 B, covering the combined measured 3,716,208 B build; the owner
-specified no numeric ceiling. The owner approved slice 3 on 2026-10-15;
-slice 4 remains design only. Design sign-off
+is 3,720,000 B, originally covering the combined slices 1–2 build of 3,716,208 B; the owner
+specified no numeric ceiling. The owner approved slice 3 on 2026-10-15 and then
+directed its merge after reviewing the higher observed load RSS and incomplete
+timing confirmation. That acceptance applies to this merge; general memory and
+browser thresholds remain unchanged. Slice 4 remains design only. Design sign-off
 does not establish a performance gain. The owner subsequently approved promotion
 and merge of combined slices 1–2, accepting the measured gain and treating
 browser timing failures also observed on baseline as non-blocking for this merge.
@@ -669,9 +671,9 @@ history release; an index win alone cannot establish the time target.
 
 Each slice is a complete runtime vertical using the current load, command,
 export and history paths, with an ordinary generic representation for all
-other shapes. Slices 1–2 have staff review and owner approval and are promoted
-together under the acceptance decision recorded below;
-slice 3 has owner approval; slice 4 requires owner approval before implementation.
+other shapes. Slices 1–3 have staff source review and owner approval and are
+promoted under the respective acceptance decisions recorded below;
+slice 4 requires owner approval before implementation.
 No production switch or alternate app load API is added.
 
 1. **Validated construction.** Add common authored/scalar-result page writers
@@ -958,16 +960,17 @@ observed memory results and the approved bundle limit support the merge.
 Merged runtime source matches the verified candidate's 596-file SHA-256
 `25957c4a61e22ecb769cba4007d3db4a23168557ea33e34d8dd69c23cd408894`.
 Repository checks and the ordinary release build pass in the primary checkout.
-Slice 3 is an isolated candidate assessed below; slice 4 remains unimplemented
+Slice 3's subsequent promotion is assessed below; slice 4 remains unimplemented
 and requires a new owner decision.
 Raw evidence is local under `.tmp/construction-slice-two/`
 and the isolated checkout's `.tmp/`; the source commit and these conclusions
 are durable, while scratch measurements are not versioned.
 
-#### Calculated-channels assessment (2026-10-15, isolated candidate)
+#### Calculated-channels assessment (2026-10-15, promoted by owner approval)
 
-Slice 3 is implemented on `codex/construction-slice-three`, against the merged
-slices 1–2 at `f94f28b6`. It shares scalar validation with ordinary domain writes,
+Slice 3 was implemented as `dcd11571` on `codex/construction-slice-three`, against
+the merged slices 1–2 at `f94f28b6`, and is now included in production. It shares
+scalar validation with ordinary domain writes,
 including boxed numeric backends, finite checks, negative-zero normalization and
 formula `TypeError` conversion. Private initial projections capture validated
 scalar fields and return detached evaluator values without expanding calculated
@@ -1059,13 +1062,19 @@ before-grid gzip is 792,194 B, largest JavaScript is 1,473,809 B / 390,720 B gzi
 and CSS is 58,766 B. Gzip differences from the primary checkout's Node 24 build
 must not be interpreted as a source-only size comparison.
 
-**Disposition: retain isolated; do not promote.** Source and functional exits
-pass, and the targeted materializations disappear, but the clean pair exceeds
+**Disposition: promoted and merged by owner approval (2026-10-15).** Source and
+functional exits pass, and the targeted materializations disappear. Staff
+recommended retaining the candidate in isolation because the clean pair exceeds
 the load-memory allowance and contention prevents the complete acceptance
-series. Final staff assessment recommends preserving this candidate without
-merging it into production. No memory/bundle ceiling is relaxed, no further
-tuning or timing retry was performed, and slice 4 remains unapproved. Raw data
-is under `.tmp/construction-slice-three/` in the primary checkout and `.tmp/` in
+series. After receiving those findings, the owner explicitly directed the merge,
+accepting the observed **18.53%** load-RSS increase, incomplete timing confirmation
+and the browser frame failure also observed on baseline. This is an acceptance
+exception for this merge, not a passed memory/frame gate or a change to general
+thresholds. The bundle ceiling is unchanged. No further tuning or timing retry
+was performed, and slice 4 remains unapproved. Merged runtime source matches the
+reviewed and verified 597-file fingerprint above. Repository checks, the ordinary
+release build and bundle checks also pass in the primary checkout. Raw data is under
+`.tmp/construction-slice-three/` in the primary checkout and `.tmp/` in
 `/private/tmp/msheet-construction-slice-three`; decisions are durable here and
 source is preserved in git.
 
@@ -1103,17 +1112,18 @@ checker's gzip method (Vite's rounded output differs):
 
 | Measurement | Result | Ceiling |
 | --- | ---: | ---: |
-| Total JavaScript | 3,716,208 B | 3,720,000 B |
-| Total JavaScript gzip | 968,248 B | 1,050,000 B |
-| Before grid usable JavaScript gzip | 792,101 B | 820,000 B |
-| Largest JavaScript | 1,471,730 B | 1,500,000 B |
-| Largest JavaScript gzip | 390,035 B | 400,000 B |
+| Total JavaScript | 3,718,902 B | 3,720,000 B |
+| Total JavaScript gzip | 969,055 B | 1,050,000 B |
+| Before grid usable JavaScript gzip | 792,776 B | 820,000 B |
+| Largest JavaScript | 1,473,809 B | 1,500,000 B |
+| Largest JavaScript gzip | 390,661 B | 400,000 B |
 | Largest CSS | 58,766 B | 59,500 B |
 
-The owner-approved raw ceiling covers combined construction's 12,770 B increase
-over the 3,703,438 B baseline. This primary check uses Node 24.13.1 / zlib
-1.3.1-e00f703; the isolated candidate used Node 23.11.0 / zlib 1.2.12. Raw sizes
-match, while gzip readings differ slightly with the compressor version.
+The existing owner-approved raw ceiling covers construction's 15,464 B increase
+over the 3,703,438 B baseline. Slice 3 adds 2,694 B within that unchanged ceiling.
+This primary check uses Node 24.13.1 / zlib 1.3.1-e00f703; the reviewed candidate
+used Node 23.11.0 / zlib 1.2.12. Raw sizes match, while gzip readings differ
+slightly with the compressor version.
 
 The largest chunk is still the ~1.47 MB runtime chunk, and Vite's >500 kB
 chunk-size warning remains. (September's over-budget readings, e.g. increment 949

@@ -213,13 +213,18 @@ When the previous version has no formula programs, its literal result projection
 is an immutable seed for private calculated block drafts. Each calculation pass
 gets independent drafts with read/overwrite/delete support and a shared 128-entry
 decoded-read cache, rather than a per-cell effect map. Returned reads stay immutable;
-their identity is private to preparation. Finalization revokes writes before yielding,
+their identity is private to preparation. Initial scalar evaluation shares the domain
+validator with ordinary writes, captures validated fields directly, and returns
+detached domain scalars without expanding calculated records. Generic records
+retain the complete codec and its template/alias equality. Finalization revokes writes before yielding,
 preserves unchanged seed blocks and releases staging on completion or cancellation.
 Spill restarts retain only the first pass still needed for comparison. Workbooks
 with previous formula programs retain ordinary result editors and exact history.
-Saved-result agreement uses unobserved logical reads and coordinate masks for its
-presence pass, keeping private validation from repopulating whole-sheet decoded
-caches. Its logical read charges and disagreement diagnostics remain unchanged.
+Saved-result agreement proves complete scalar object shapes through private field
+readers, with unobserved complete logical comparison for spills, arrays, explicit
+undefined fields and other graphs. That fallback retains alias-value equality.
+The presence pass uses coordinate masks; saved records still charge first, followed
+by all rebuilt coordinates, preserving resource precedence and row-major samples.
 
 The public entry point does not export the implementation class, raw state,
 storage editors, preparation functions, publication authority or generic mutable
