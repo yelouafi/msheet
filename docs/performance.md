@@ -117,6 +117,152 @@ The preceding direct-export pair reduced 1M-formula native file import from
 pair measures startup restore only. The separate default-heap strict capacity
 test also passes; see below.
 
+### Native restoration experiment
+
+Evaluate one T3 prototype of app-local restoration before further local tuning or
+a language change. Production opening still recomputes. The experiment does not
+approve changing that production policy. Microsoft documents saving Excel's
+[last calculation order](https://support.microsoft.com/en-gb/excel/excel-calculation-chain-metadata)
+to avoid rebuilding it on every load; that is reuse of metadata, not persistence
+of a complete dependency graph.
+
+**Data and ownership.** Keep native v3 as the sole durable source of authored
+data, calculated values and semantic replay inputs: clocks/seeds, spill claims
+and retained manual Pivot snapshots. An optional app-local sidecar supplements
+it with exact actual-read traces and compatibility/integrity metadata. Recompile
+programs through the existing compiler; derive indexes through their existing
+owners. Do not duplicate native payloads, serialize executable code or add a
+second evaluator. Runtime owns semantic decoding; the app owns IndexedDB and I/O.
+
+**Restore policy.** A compatible checkpoint supplies app-saved calculated state;
+it has not passed full strict result agreement. Report its provenance explicitly
+in the experiment. Compatibility and checksums establish neither mathematical
+correctness nor authenticity. Production promotion requires an explicit decision
+to accept such state without full recalculation. External native/XLSX imports,
+portable saves and strict diagnostic APIs keep their current contracts.
+
+The private constructor follows this sequence:
+
+1. Validate native bytes and authored/replay data normally. Check the whole
+   workbook for positive eligibility: the fixed built-in function environment,
+   default numeric backend, exact limits and scalar numeric/direct-reference
+   arithmetic supported by the existing compiler. Richer content uses the full
+   rebuild path for the entire workbook.
+2. Verify workbook/repository-version binding, the exact native-byte digest,
+   sidecar-body integrity, checkpoint schema/build and calculation-environment
+   identity. Do not fingerprint function source or closures; custom or unknown
+   environments rebuild. Native plus sidecar must fit the existing compressed
+   and decompressed byte ceilings; exceeding a cache allowance is a cache miss.
+3. Bound and validate sidecar structure before large allocation. Require exactly
+   one trace per authored formula, no duplicate/orphan owners, valid column
+   lengths, reference domains and counts. Preserve read kinds and ordering.
+   Eligibility checks must not introduce an alternate formula interpreter.
+4. Privately construct the complete immutable candidate, then issue and consume
+   the existing one-use prepared-load capability. Persisted data cannot supply
+   that capability. Publish once, with fresh session history; no replacement API
+   or partially editable workbook is introduced.
+5. Missing, corrupt, incompatible or unsupported cache data takes one fallback
+   to the current native recompute path. Invalid native data keeps existing
+   recovery behavior. Constructor/programming failures surface instead of being
+   swallowed as cache misses. Release all abandoned staging.
+
+**Capture and storage.** Native bytes and traces must originate from one pinned
+committed version. Install a sidecar only with its matching document/version in
+one repository transaction; a native-only save atomically removes an obsolete
+sidecar. Failed native saving keeps the edit committed and reports save failure
+with retry as today. Optional-cache failure may produce a valid native-only save,
+but unexpected capture failures remain diagnosable. Opening neither rewrites
+native bytes nor marks the workbook modified. Measure capture through durable
+write and cache readiness; defer any background attachment design until evidence
+justifies its extra lifecycle.
+
+**One bounded proof.** Exercise the real engine/session through native save,
+sidecar serialization, fresh-process restore, middle/tail reads, source edit,
+dependent recalculation, retained earlier snapshot, undo/redo, native save and
+fresh reopen. Differentially compare the complete logical outcome with a full
+rebuild. Small cases must cover cross-sheet references, missing/orphan traces,
+wrong pairs, body corruption, environment/limit mismatch, cancellation and stale
+save captures. Introduce complex formulas and cycles after restoration to prove
+the ordinary command path still works. Existing dynamic-branch, volatile, spill,
+Pivot and SUM/range cases are whole-workbook fallback controls, not excluded
+product behavior. No application path is promoted by this proof alone.
+
+Use the existing 1M row-chain fixture and 100k typical control, with identical
+native bytes and at least three alternating fresh processes per variant on an
+idle host. Measure full reconstruction and checkpoint restore separately in Node
+and compiled Bun.WebView; retain every sample. Include native/sidecar size,
+capture/save/cache-readiness time, Node peak RSS, first-edit latency and the cost
+of digest verification. Browser JS heap remains unavailable in WebKit.
+
+Predeclare these experiment gates:
+
+- Restore median must be at most **50%** of the same-run full-rebuild median
+  (the prior 1M baseline is 41.356 s, not a promised future baseline).
+- Median process peak RSS must be at most **110%** of its matched baseline;
+  existing default-heap capacity checks remain required.
+- First-edit input-to-observed-frame median must be below **100 ms** and no
+  slower than baseline plus the greater of **10% or 17 ms**, allowing one frame
+  of measurement granularity. Verify the edit's calculated values after timing.
+- Existing interaction, autosave, format-size and bundle ceilings stay unchanged;
+  checkpoint construction/write costs are included in relevant save gates.
+  The inherited total-JavaScript failure is recorded, never converted to a pass.
+
+Staff review precedes code. Correctness tests belong in runtime/session and app
+persistence; complete `verify:change`, independent challenge, affected builds and
+same-workflow browser checks for the prototype. A failed or inconclusive benefit
+gate ends this experiment and informs the physical-model review; it does not
+start another tuning loop. Rust/Wasm requires separate matched end-to-end evidence.
+
+**Outcome (2026-10-15): rejected; production still recomputes.** The isolated
+prototype is retained on `codex/native-restoration-experiment`. Staff review
+confirmed that the failed benefit gate ends the experiment; do not promote this
+path or continue tuning it. Reusing saved values avoids recalculation, but the
+remaining authored/result decoding, program compilation and index construction
+still cost too much. This is evidence for reviewing the physical model, not
+evidence of a TypeScript language ceiling.
+
+Node v23.11.0 used the unchanged 4,345,298,944-byte heap limit and identical native
+bytes in three alternating fresh processes per variant. All samples are retained
+below; no best-run selection:
+
+| 1M formula cells (100k rows × 10 columns) | Full rebuild | Checkpoint restore |
+| --- | ---: | ---: |
+| Open samples, seconds | 41.220 / 40.207 / 41.696 | 27.256 / 26.934 / 28.202 |
+| Open median, seconds | 41.220 | 27.256 |
+| Median load peak RSS, decimal GB | 2.905 | 3.116 |
+| Median full-workflow peak RSS, decimal GB | 3.565 | 3.706 |
+| Median first engine edit, ms (not browser frame latency) | 16.772 | 29.965 |
+| Median native serialization + checkpoint capture + write, seconds | 27.630 | 30.881 |
+
+The **1.51×** opening improvement fails the required **2×**. Load peak RSS rises
+7.3%, and full-workflow peak RSS rises 4.0%; both satisfy the 10% allowance. Both
+variants enable checkpoint capture when saving, so their save rows compare
+rebuild-origin and restore-origin state, not checkpoint saving against native-only
+saving. Capture alone has a median of 9.787 s after rebuild and 13.161 s after
+restore. The initial captured native file is 4,899,945 B; the sidecar adds
+6,084,996 B compressed / 31,888,942 B decompressed. Digest work is small by
+comparison: 37.3 ms median across restore and subsequent capture combined.
+
+All six edited native outputs are byte-identical; an independent strict reopen
+reports zero disagreements. The 100k typical control correctly falls back to
+recomputation, with open samples 2.719 / 2.715 / 3.102 s versus
+2.712 / 2.728 / 2.689 s and identical edited outputs. An unrelated test job was
+observed during the last control pair; those samples remain included.
+
+The compiled Bun.WebView smoke check covers restored middle/tail values, source
+edit and dependent values, undo/redo, durable save and fresh checkpoint reopen.
+Its single 100k diagnostic run opened in 2.758 s, with a 151 ms first observed
+edit frame and 3.152 s autosave including capture (1.236 s maximum sampled main
+thread gap). These are not acceptance medians. The full browser timing series
+and existing interaction/autosave performance gates were left **incomplete**
+after the decisive Node benefit failure; no browser performance pass is claimed.
+
+`verify:change`, repository checks, affected builds and independent reviews pass.
+The challenge CLI could not initialize its local server; an independent narrow
+review was used, not a claimed CLI pass. The prototype's ordinary release build
+still fails the unchanged total-JavaScript ceiling: 3,704,187 B against
+3,700,000 B (baseline 3,703,438 B). No ceiling or production load policy changed.
+
 ### Latest acceptance results (2026-10-07, final production build)
 
 Three sequential samples, not minima selected across attempts; all original
