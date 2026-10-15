@@ -93,8 +93,13 @@ function instrumentCopyCounters(source, filename) {
       'export function readStoredProgramReferences(root: StoredFormulaProgram): Immutable<ProgramReferences> {' + count('programReferenceReads'));
   }
   if (filename.endsWith('/workbook-runtime/src/prepare-document-formula-calculation.ts')) {
-    source = replaceOnce(source, 'const after = readUnobservedStoredCell(authored, row, col);',
-      count('replayAuthoredReads') + '\nconst after = readUnobservedStoredCell(authored, row, col);');
+    const replay = 'const after = readUnobservedStoredCell(authored, row, col);';
+    if (source.includes(replay)) source = replaceOnce(source, replay, count('replayAuthoredReads') + '\n' + replay);
+    else {
+      if (!source.includes('createDocumentFormulaFeed(')) throw Error('Missing authored replay or explicit document feed');
+      const fields = 'const kind = read(["content", "kind"]);';
+      source = replaceOnce(source, fields, count('authoredFieldScans') + '\n' + fields);
+    }
   }
   if (filename.endsWith('/workbook-runtime/src/internal/initial-calculated-projection.ts')) {
     source = replaceOnce(source, 'read(row: number, col: number): CellPresence<CalculatedCell> {',

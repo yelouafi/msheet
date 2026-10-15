@@ -479,9 +479,10 @@ approved this reviewer in place of the workflow's Claude Opus route. The owner
 approved implementation of slice 1 on 2026-10-15 and relaxed the hard 2×
 requirement: accept a demonstrated useful gain, rather than an arbitrary minimum
 speedup. On 2026-10-15 the owner also approved slice 2 and a raw-JavaScript
-ceiling increase from 3,700,000 to 3,715,000 B, covering slice 1's measured
-3,714,048 B build. Slices 3–4 remain design only. Design sign-off does not establish a
-performance gain. Production still recomputes. The candidate keeps that policy,
+bundle increase while finishing slice 2. The resulting raw-JavaScript ceiling
+is 3,720,000 B, covering the combined measured 3,716,208 B build; the owner
+specified no numeric ceiling. Slices 3–4 remain design only. Design sign-off
+does not establish a performance gain. Production still recomputes. The candidate keeps that policy,
 the current evaluator/compiler, public facade, native bytes, format-adapter
 boundary and single prepare/publish transaction. Spreadsheet
 behavior remains the existing Excel-compatible behavior covered by runtime
@@ -620,7 +621,7 @@ allocation evidence and implementation cost. A smaller repeatable gain is
 acceptable. An effect hidden by host noise is inconclusive, not a pass or a
 reason to keep tuning indefinitely. Correctness, memory, existing workflow
 budgets are unchanged. The only bundle exception is the owner-approved raw-JS
-ceiling of 3,715,000 B; other ceilings remain unchanged.
+ceiling of 3,720,000 B; other ceilings remain unchanged.
 
 Use one existing process for additive arithmetic, not the independent phase
 medians: `all-formula-1m-phases-timing-3.json` took 45.993 s. It was not an
@@ -841,9 +842,10 @@ so those roles ran in-session; CLI success is not claimed.
 baseline already measured 3,703,438 B against 3,700,000 B; the candidate measured
 3,714,048 B, adding 10,610 B and exceeding the ceiling by 14,048 B. Both bundle
 checks failed only that ceiling; all gzip, individual chunk and CSS ceilings
-passed. The owner subsequently accepted that increase and authorized a
-3,715,000 B ceiling plus implementation of slice 2. Retain the source in the
-combined candidate while completing workflow acceptance; this budget decision
+passed. The owner subsequently accepted the bundle increase and approved the
+next slice; the final ceiling is 3,720,000 B for the combined implementation
+through slice 2. Retain the source in the combined candidate while completing
+workflow acceptance; this budget decision
 does not establish whole-workflow performance or authorize slices 3–4.
 
 Reproduction tools and measurement boundaries are documented in
