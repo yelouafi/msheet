@@ -728,6 +728,56 @@ relative-region extension, checkpoint revival, native-format rewrite or further 
 increase is authorized by this plan. Idle-host timing confirmation and the
 candidate's actual page/history costs remain experimental questions.
 
+#### Program-consumption implementation contract
+
+Slice 2 is T3 and owner-approved. In-session staff review returned
+go-with-changes; the following constraints resolve that review before coding.
+Existing Excel-compatible calculation results and command semantics remain the
+reference behavior; this slice changes private consumption, not formula rules.
+
+Create a private document feed only in `planDocumentFormulaCalculation`, bound
+to the exact sealed authored stores and literal seeds. It supplies repeatable
+coordinate/kind/formula-source access in the existing traversal order, feeding
+classification, compilation and formula-coordinate cleanup. Root orchestration
+passes this capability internally; neither a boolean nor empty previous program
+stores prove document loading. Ordinary commands, including the first formula
+entered into an empty workbook, retain their current change-replay path.
+
+The stored-program owner derives direct-reference access plans from exact
+template paths. Plans use weak template keys and retain no per-slot buffers.
+Use the cursor only when names and structured references are empty; otherwise
+keep complete eager expansion inside the formula-budget runner, before any
+direct-edge iteration. Preserve dependency order/deduplication, aliases,
+reference anchors and spelling, charges and checkpoint boundaries. Complex
+expansion failures must still precede earlier direct-edge charges.
+
+The same owner synchronously accesses sealed program block/slots for initial
+scalar execution, without temporary owned tokens or handle WeakRefs. Reuse
+existing scalar instructions and their `undefined` unsupported sentinel.
+Unsupported syntax keeps the existing materializer/evaluator, invalid messages,
+detached extension ASTs and 128-program cache bound. Deferred cycle reevaluation
+retains locations/access mechanics, not expanded ASTs. Observed program tokens
+and published payloads retain their existing contracts.
+
+All new capabilities remain preparation-local and release on completion,
+rejection, return or throw. Literal seeding, spill claims, replay stamps, strict
+agreement and actual reads remain intact. Result drafts/agreement, traces/index,
+relative R1C1 regions and native formats are outside this slice.
+
+Required headless exits cover direct/range/duplicate/anchored and qualified
+references; unresolved/cross-sheet names and structured references; exact ordering
+callback/charge sequences; invalid formulas, scalar errors, custom numeric
+backends and extension mutation; cycles and blocked-spill restarts; load then
+edit/undo/redo/strict reopen; ordinary first-formula commands; and cancellation
+and bounded AST lifetimes. Compare loaded results, stamps, reports and limit
+outcomes. Separate diagnostics must confirm the targeted authored expansions
+and scalar-program tokens disappear. Run `verify:change`, independent challenge,
+staff diff review, affected release builds and the approved bundle ceiling.
+One fresh bounded matched opening/workflow series plus existing mixed/churn,
+browser interaction/frame and autosave gates evaluates the combined candidate.
+Preserve all samples and stop performance conclusions on host contention;
+no further budget increase or later slice is implied.
+
 #### Validated-construction assessment (2026-10-15)
 
 Slice 1 is preserved as commit `15653488` on local branch

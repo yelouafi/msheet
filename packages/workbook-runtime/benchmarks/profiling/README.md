@@ -474,6 +474,15 @@ session creation or worker transfer. The opening timer still ends at adoption.
 Workflow mode rejects instrumented bundles so later edits cannot pollute phase
 totals. Run a small fixture smoke before large confirmation samples.
 
+An optional fifth argument, `workflow 100`, also retains 100 localized edit
+versions and snapshots, verifies every undo/redo value, returns to the saved
+version, then releases the histories and forces GC. History records report
+before/held/released heap, external and array-buffer bytes; array buffers are
+included in external. Its full-workflow peak includes these edits, while the
+opening and first-edit/save timers remain separate. Use the same count and
+fixture for both variants; this is a sparse row-edit control, not a high-fanout
+memory claim.
+
 Use the handoff's existing million-formula and typical 100k native fixtures.
 Record `PROBE_COMMIT`, fixture hash, Node version and actual heap limit. Three
 fresh processes per timing variant alternate P1/I1/I2/P2/P3/I3; retain all samples.
