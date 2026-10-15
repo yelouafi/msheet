@@ -484,7 +484,10 @@ is 3,720,000 B, originally covering the combined slices 1–2 build of 3,716,208
 specified no numeric ceiling. The owner approved slice 3 on 2026-10-15 and then
 directed its merge after reviewing the higher observed load RSS and incomplete
 timing confirmation. That acceptance applies to this merge; general memory and
-browser thresholds remain unchanged. Slice 4 remains design only. Design sign-off
+browser thresholds remain unchanged. The owner approved slice 4 on 2026-10-15;
+in-session staff review returned GO-with-changes before implementation, requiring
+a dedicated dependency codec, shared exact-length trace segments and persistent
+live page edits. Design sign-off
 does not establish a performance gain. The owner subsequently approved promotion
 and merge of combined slices 1–2, accepting the measured gain and treating
 browser timing failures also observed on baseline as non-blocking for this merge.
@@ -673,7 +676,7 @@ Each slice is a complete runtime vertical using the current load, command,
 export and history paths, with an ordinary generic representation for all
 other shapes. Slices 1–3 have staff source review and owner approval and are
 promoted under the respective acceptance decisions recorded below;
-slice 4 requires owner approval before implementation.
+slice 4 is owner-approved for implementation and requires its own acceptance.
 No production switch or alternate app load API is added.
 
 1. **Validated construction.** Add common authored/scalar-result page writers
@@ -730,7 +733,7 @@ browser acceptance for a candidate proposed for retention. Bundle ceilings apply
 with the owner's explicit raw-JavaScript exception recorded above.
 
 After each slice, present the measured gain and cost for staff/owner reassessment;
-slices 2–3 now have owner approval, but slice 4 does not. Stop if there is no demonstrated useful
+slices 2–4 now have owner approval for implementation. Stop if there is no demonstrated useful
 gain, the host prevents a bounded conclusion, or correctness, edit/history,
 memory or bundle gates fail. No fifth implementation slice,
 relative-region extension, checkpoint revival, native-format rewrite or further budget
@@ -960,8 +963,8 @@ observed memory results and the approved bundle limit support the merge.
 Merged runtime source matches the verified candidate's 596-file SHA-256
 `25957c4a61e22ecb769cba4007d3db4a23168557ea33e34d8dd69c23cd408894`.
 Repository checks and the ordinary release build pass in the primary checkout.
-Slice 3's subsequent promotion is assessed below; slice 4 remains unimplemented
-and requires a new owner decision.
+Slice 3's subsequent promotion is assessed below. Slice 4 was approved later,
+as recorded in the combined design above.
 Raw evidence is local under `.tmp/construction-slice-two/`
 and the isolated checkout's `.tmp/`; the source commit and these conclusions
 are durable, while scratch measurements are not versioned.
@@ -1071,12 +1074,153 @@ accepting the observed **18.53%** load-RSS increase, incomplete timing confirmat
 and the browser frame failure also observed on baseline. This is an acceptance
 exception for this merge, not a passed memory/frame gate or a change to general
 thresholds. The bundle ceiling is unchanged. No further tuning or timing retry
-was performed, and slice 4 remains unapproved. Merged runtime source matches the
+was performed. Slice 4 was approved later, as recorded above. Merged runtime source matches the
 reviewed and verified 597-file fingerprint above. Repository checks, the ordinary
 release build and bundle checks also pass in the primary checkout. Raw data is under
 `.tmp/construction-slice-three/` in the primary checkout and `.tmp/` in
 `/private/tmp/msheet-construction-slice-three`; decisions are durable here and
 source is preserved in git.
+
+#### Actual-traces and reverse-index assessment (2026-10-15, isolated candidate)
+
+Slice 4 is committed as `410a2ee6` on `codex/construction-slice-four` against
+production `fb2cac4b`; it is **not promoted or merged**. The owner approved implementation,
+and in-session staff approved the design and final source. Independent challenge
+also approved the final source. Runtime source comprises 599 non-test `.ts` files,
+SHA-256 `18752fa94af002bbf30aa7215fabde6366078e7f97835517ee92900894ab736b`
+(sorted paths relative to `src`, path/NUL/content/NUL). Production remains at
+slice 3. No native format, public API, evaluator, budget or loading policy changed.
+
+Dependency blocks now use a dedicated capability-preserving codec. Complete
+logical observations remain available, while forward traces and the persistent
+interval B+ index share sealed range segments. Initial construction and live
+metadata passes seal bounded fresh batches; changed owners do not copy old
+owners' records. Equal traces reuse tokens, metadata-only changes reuse spans,
+and index locator replacement refreshes ancestor fences as well as leaves.
+Queries, split/merge/root collapse, cancellation and retained versions use this
+same representation. Private registries expose no writable production views.
+
+The initial live path allocated a tiny segment per changed owner and exhausted
+the default heap during the all-formula capacity test. The corrected batching
+path reduced a two-command, 20k-cell diagnostic from **9,040 segments / 54,240
+typed-array wrappers to 80 / 480**, holding the same 18,000 reads and 990,000 B
+of trace channels. The final gate passes all three native-capacity cases under
+the unchanged 4,345,298,944 B heap. Its all-formula case records 3.767 GB sampled
+peak heap and 4.954 GB process peak RSS; the separate baseline capacity suite
+also passes (3.695 GB sampled heap / 5.016 GB peak RSS). These full build,
+export/import and document-comparison workflows are not the opening probe.
+
+Final `verify:change -- --base fb2cac4b` passes: **8,669 tests / 1,684 files**,
+seven affected workspace typechecks, large persistence/capacity coverage and no
+untested changed source. Repository checks, runtime builds, the release build
+and 13 physical/browser-assertion integrity tests pass. A queued rename/paste regression caught
+unconditional page yields; bounded work checkpoints fix it without changing the
+coordinator. Initial cleanup tests now track segment identities, not owner
+objects which scalar channels intentionally stop retaining. Manual pruning,
+capability-equality and cleanup mutants fail their targeted tests and were
+restored. The retarget regression fails before the fix and proves superseded
+segments release while the new index remains live.
+
+A true baseline/candidate comparison matches all 30 commands in five scenarios:
+dynamic references and fanout, contested spills, blocked cycles, sheet lifecycle,
+and first resource-limit rejection. It compares full documents including clocks
+and evaluation stamps, logical traces, volatile dependencies, strict reports,
+retained snapshots and exact undo/redo. Fresh processes strictly reopen the edited
+1M save and original typical 100k control with zero report counts and expected
+values. Both 70-cell smokes retain/release 100 versions and produce identical
+saves. The edited 1M bytes also match baseline exactly, SHA-256
+`fde6838d604f60f5a4a14aa4e9403b8eeef34c5c410532cba2ac523bf4f9b68a`
+(4,899,978 B).
+
+**Retained storage improves; process peak does not pass.** Fresh diagnostic
+censuses use Node 23.11.0/default heap, the same pinned 1M fixture, forced GC
+after crossing jobs, and no concurrent repository jobs:
+
+| Retained endpoint | Baseline | Candidate |
+| --- | ---: | ---: |
+| JS heap | 514.776 MB | 382.274 MB |
+| External, including array buffers | 131.906 MB | 167.002 MB |
+| Heap + external | **646.682 MB** | **549.276 MB** |
+| Process RSS | 2.415 GB | 2.562 GB |
+| Reverse index | 900,000 AVL nodes | 3,572 pages |
+
+Heap plus external falls **97.406 MB (15.06%)**, approximately 646.7 to 549.3 B
+per formula for the complete measured workbook, not just dependency storage.
+Lower live storage does not imply lower RSS: V8 reservation, native allocations,
+fragmentation and transient work are outside that sum. Census instrumentation
+and WeakRefs add diagnostic overhead; its times and peaks are not acceptance
+baselines. Array buffers are already included in external.
+
+The exact census finds 1,000,000 trace descriptors, 900,000 spans/actual reads,
+3,517 segments, 21,102 trace-channel wrappers, 7,034 dictionary entries and one
+shared empty metadata record. There are no unused segment records or segments
+referenced only by the forward or reverse side. Trace channels occupy **49.5 MB
+(55 B/read)**; index channels add **14.4 MB (16 B/read, including prefix maxima)**.
+The 3,516 leaves have 255–256 entries; 56 branches have 55–64 children, maximum
+depth two. Leaf segment tables contain 44,082 references in total. Object headers,
+JS arrays, strings, descriptors and registry overhead are excluded from channel
+bytes and included in the measured heap. Program/result channels remain 88/8 MB.
+An isolated counter run confirms 1,000,000 trace tokens, 3,517 segment seals and
+zero logical trace reads during opening. Owned shallow constructions fall
+4,950,194 to 4,257,283 against the source-matched slice-3 counter capture; these
+are operations, not copied bytes or live-object counts.
+
+The single bounded alternating plain series stopped after B1/C1. Chrome renderers
+and another Node process became busy 36.79 s into the candidate process, after
+opening, with seven contended observations during the workflow. Remaining 1M
+repeats and all 100k timing samples were canceled; nothing was retried.
+
+| Single observed pair | Baseline | Candidate |
+| --- | ---: | ---: |
+| Opening | 28.087 s | 27.497 s |
+| Load peak RSS | 2.439 GB | **2.893 GB** |
+| First edit | 15.840 ms | 16.816 ms |
+| Save/write | 17.503 s | 18.983 s, contended |
+| Whole-workflow peak RSS | 3.341 GB | 3.060 GB, contended |
+
+Opening is about 2.1% faster in this one pair, **not a confirmed speedup or
+median**. Load peak RSS rises **18.58%**, failing the 10% allowance. The lower
+observed workflow peak is not complete timing/memory confirmation. All 100
+retained edit versions, undo/redo values and release guards pass. Heap growth
+after history release is about 1.8 MB in both variants, giving no new growth
+signal in this sample rather than proving universal leak freedom.
+
+The compiled WKWebView bulk check fails the strict `<100 ms` frame gate:
+candidate **111 ms**, baseline comparison **99 ms (passes)**. Neither was retried.
+Candidate paste/clear/undo/redo are 944/234/158/96 ms, paste gap 142 ms, maximum
+interaction latency 111.5 ms and handler time 2 ms. All semantic checks complete,
+including 107,384 persisted cells and clearing them. Compiled autosave/reopen
+passes at **922 ms** against 1,500 ms and a **48 ms** gap against 75 ms.
+The first formula-control attempt exposed an order-sensitive JSON comparison in
+the browser assertion shim: equal range fields arrived in a different object-key
+order. A tiny reproduction confirms the same values; the corrected structural
+comparison has regression tests for key order, wrong bounds, field presence and
+array/read order. Runtime source and timing boundaries are unchanged. Two older
+ownership-instrumented sequence-boundary tests fail on unchanged baseline source
+with a missing ownership-registry anchor; those diagnostics were not repaired or
+counted as passing in this slice.
+The completed unprofiled WKWebView controls pass all values, evaluation stamps,
+trace and root-identity guards. One process per source measures equivalent-chain,
+branch-switch and post-churn range medians of **79.5/603.5/58 ms baseline** and
+**78/800/63 ms candidate**. Branch switching is about 32.6% slower in these
+observations; this remains an unresolved cost, not a repeated throughput result.
+No control or timing threshold was weakened and no latency retry was performed.
+
+The final release has **3,725,290 B raw JavaScript**, 6,388 B above production and
+**5,290 B over the fixed 3,720,000 B ceiling**. One staff-approved factoring
+recovered 294 B; no further size tuning or ceiling increase was performed.
+Other ceilings pass: largest JS 1,468,584 B / 389,617 B gzip, total gzip 971,057 B,
+before-grid gzip 794,979 B and CSS 58,766 B (Node 23.11.0 build).
+
+**Disposition: retain isolated.** Staff approves source correctness but does
+not approve promotion. Retained storage improves, while load peak RSS, the raw
+bundle ceiling and browser frame gate fail, branch-switch cost is unresolved,
+and timing confirmation is incomplete.
+Earlier owner exceptions for slices 1–3 do not apply to this candidate. Merging
+requires an explicit owner decision on these findings; no fifth slice or further
+optimization loop is implied. Raw evidence is under
+`.tmp/construction-slice-four/` in the primary checkout; the final gate log is in
+the isolated checkout's `.tmp/verify-slice-four-final.log`.
 
 ### Historical production acceptance results (2026-10-07)
 

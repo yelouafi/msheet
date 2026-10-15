@@ -25,14 +25,8 @@ const build = await Bun.build({entrypoints: [entry], target: 'browser', format: 
       const [, pkg, ...rest] = path.split('/');
       return {path: resolve(sourceRoot, 'packages', pkg, 'src', rest.length ? rest.join('/') + '.ts' : 'index.ts')};
     });
-    builder.onResolve({filter: /^node:assert\/strict$/}, () => ({path: 'matrix-assert', namespace: 'matrix'}));
-    // The matrix uses these three assertion forms, over numbers and plain trace
-    // arrays with fixed field order. Do not use this shim as a general Node assert.
-    builder.onLoad({filter: /.*/, namespace: 'matrix'}, () => ({loader: 'js', contents: `
-      function check(condition) {if (!condition) throw Error('Browser matrix assertion failed');}
-      check.equal=(actual, expected)=>check(Object.is(actual, expected));
-      check.deepEqual=(actual, expected)=>check(JSON.stringify(actual)===JSON.stringify(expected));
-      export default check;`}));
+    builder.onResolve({filter: /^node:assert\/strict$/}, () => ({path: resolve(root,
+      'packages/workbook-runtime/benchmarks/profiling/matrix-browser-assert.mjs')}));
     if (instrumentOwnership) builder.onLoad({filter: /\/core\/src\/owned-data\.ts$/}, async ({path}) => ({
       loader: 'ts', contents: instrumentOwnershipSource(await Bun.file(path).text()),
     }));

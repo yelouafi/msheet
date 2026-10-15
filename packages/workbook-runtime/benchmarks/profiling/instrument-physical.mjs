@@ -23,6 +23,14 @@ function replaceOnce(source, anchor, replacement) {
   return source.replace(anchor, replacement);
 }
 
+function enterFunction(source, filename, name, text) {
+  const tree = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
+  const matches = tree.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name && node.body);
+  if (matches.length !== 1) throw Error(`Physical probe function changed: ${name}`);
+  const at = matches[0].body.getStart(tree) + 1;
+  return source.slice(0, at) + '\n' + text + '\n' + source.slice(at);
+}
+
 export function instrumentPhysical(source, filename, census = false, copies = false) {
   const suffix = Object.keys(physicalScopes).find(key => filename.endsWith('/' + key));
   if (suffix) {
@@ -59,6 +67,15 @@ export function instrumentPhysical(source, filename, census = false, copies = fa
     source = replaceOnce(source, '...(identities.length ? {identities} : {})};\n  }\n  read(',
       '...(identities.length ? {identities} : {})});\n  }\n  read(');
   }
+  // Block-level weak observations avoid adding one probe WeakRef per formula.
+  // Private registries are exposed only in this diagnostic bundle, never plain
+  // probes or production; no token/payload is retained through these weak maps.
+  if (census && filename.endsWith('/workbook-runtime/src/internal/dependency-trace.ts'))
+    source = enterFunction(source, filename, 'registerTrace', 'globalThis.__physical.traceMaps ??= {traces, segments};');
+  if (census && filename.endsWith('/workbook-runtime/src/internal/dependency-cell-codec.ts'))
+    source = enterFunction(source, filename, 'payload', 'globalThis.__physical.dependencyBlock(tokens);');
+  if (census && filename.endsWith('/workbook-runtime/src/internal/read-index.ts') && source.includes('function sealLeaf('))
+    source = enterFunction(source, filename, 'sealLeaf', 'globalThis.__physical.indexPages ??= pages;');
   if (copies) source = instrumentCopyCounters(source, filename);
   return source;
 }
@@ -107,6 +124,10 @@ function instrumentCopyCounters(source, filename) {
   }
   if (filename.endsWith('/workbook-runtime/src/internal/packed-cell-codec.ts')) {
     source = replaceOnce(source, 'return graphs.readCaptured(capture);', count('resultDraftGraphReads') + '\nreturn graphs.readCaptured(capture);');
+  }
+  if (filename.endsWith('/workbook-runtime/src/internal/dependency-trace.ts')) {
+    for (const [name, counter] of [['readDependencies', 'dependencyLogicalReads'], ['registerTrace', 'dependencyTraceTokens'], ['sealSegment', 'dependencySegments']])
+      source = enterFunction(source, filename, name, count(counter));
   }
   return source;
 }
