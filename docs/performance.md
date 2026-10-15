@@ -250,6 +250,62 @@ are not committed. The table uses the final implementation after sparse-property
 validation and direct export grouping; the initial prototype batch is retained
 separately under `initial-measurements/` and is not pooled with it.
 
+#### Full recalculation and opening breakdown
+
+A diagnostic pass at `335ad2db` separates native opening from the public
+`workbook.recalculate` / `mode: "all"` command on the same 100k-row by 10-column,
+1M-formula fixture. Its native v5 SHA-256 is
+`037c352e1f6e3c7dbea825ddc0d9420a2394940fcab1e4e902cf72cd70e62e71`.
+Three fresh plain Node 24.13.1 processes use the default 4,496,293,888 B heap and
+unset `NODE_OPTIONS`. Opening has the preceding prepare/adopt boundary; after
+opening, two GCs run outside timing, then the complete recalculate-all command
+is timed through publication. The already compiled programs and published
+results/dependencies remain present. There is no preparation scheduler, browser
+or file I/O in either timed boundary.
+
+Plain opening samples are **19.405 / 19.804 / 19.854 s**, median **19.804 s**;
+recalculate-all samples are **29.095 / 29.516 / 29.075 s**, median **29.095 s**.
+The opening median is 5.9% above the earlier 18.704 s; desktop background work
+was observed, so this batch is not an idle-host regression comparison. All
+completed samples are retained and kept separate from the preceding batch.
+
+Three separate instrumented fresh processes alternate with the plain runs.
+Their opening/recalculation medians are 19.841/29.330 s. The table gives
+exclusive component medians, including natural GC time within each scope;
+component medians and rounding need not sum to the median total. The initial
+load's calculation pipeline alone, including compilation, ordering, evaluation
+and metadata construction, has a 15.530 s inclusive median. This is distinct
+from both formula evaluation alone and the public recalculate-all command.
+
+| Work, seconds | Opening | Recalculate all |
+| --- | ---: | ---: |
+| Decompress, parse/decode native records, validate/adopt authored pages | 1.37 | — |
+| Validate and build retained formula clock/seed inputs | 2.59 | — |
+| Classify formula cells, compile and pack programs | 2.72 | — |
+| Prepare locations and order formula dependencies | 1.92 | 7.35 |
+| Evaluate formulas, observe reads and write results | 3.43 | 6.12 |
+| Prepare formula/dependency metadata | 6.28 | 7.75 |
+| Seal dependency traces and reverse index | 0.66 | <0.01 |
+| Other selection, projection cleanup and finalization | 0.79 | 7.93 |
+
+One additional narrow instrumented process isolates full dirty selection inside
+the last row: **0.321 s during opening / 6.712 s during recalculate-all**. This
+is one diagnostic sample, not a median. The full command marks every program
+dirty using selection that follows the existing reverse index and reads prior
+calculated cells. On opening, compilation already selected the formulas against
+empty prior indexes/results. Ordering also differs: loading's document feed can
+read direct-reference channels; the live command uses the ordinary stored-program
+reference path. Evaluation and metadata reconciliation consult existing results
+and traces. Reusing programs therefore does not make the live full-command path
+cheaper than constructing these simple formula chains from scratch.
+
+Each instrumented opening and full command counts exactly 1,000,000 formula
+evaluations. After every completed run, all 1,000,000 calculated numeric values
+match the literal row/column oracle; retained snapshots and opening resource-error
+guards pass. The physical-probe integrity suite passes all 11 tests. Probes and
+raw samples are ignored under `.tmp/recalc-breakdown/`; no production runtime
+source, limits or calculation policy changed.
+
 ### Deferred native restoration experiment
 
 The following app-local restoration design is a deferred experiment, before further
