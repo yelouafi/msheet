@@ -1,5 +1,5 @@
 import {existingCorpusFile, readCorpusFile, writeCorpusFile, regeneratingCorpus} from "./helpers/corpus-files.mjs";
-import {decodeNativeDocumentV4} from "../native-document-v4";
+import {decodeNativeDocumentV5} from "../native-document-v5";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {CALCULATION_SEMANTICS_VERSION, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
@@ -57,7 +57,7 @@ if (regeneratingCorpus) {
       const bytes = await gzipNativeTestFile(await readCorpusFile(workbook.name, "msheet"));
       // Decode for the report without the adapter's recomputation erasing disagreements.
       const envelope = JSON.parse(await readCorpusFile(workbook.name, "msheet"));
-      const loaded = loadWorkbookRuntime(decodeNativeDocumentV4(envelope.document), {...workbook.options, resultAgreement: "recompute"}, error => {throw error;});
+      const loaded = loadWorkbookRuntime(decodeNativeDocumentV5(envelope.document), {...workbook.options, resultAgreement: "recompute"}, error => {throw error;});
       expect(loaded.status).toBe("loaded");
       if (loaded.status !== "loaded") throw new Error(loaded.message);
       try {

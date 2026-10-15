@@ -28,6 +28,11 @@ it("replays exact canonical document order and immutable data after adoption, ed
     expect(Object.isFrozen(rows[0])).toBe(true); expect(Object.isFrozen(rows[0].data)).toBe(true);
     for (let index = 1; index < rows.length; index++) expect(reader.compareCoordinates(rows[index - 1], rows[index])).toBeLessThan(0);
     expect(materialize(reader)).toEqual(expected); expect(materialize(reader)).toEqual(expected);
+    const pages = reader.authoredPages("sheet-1"), pinnedPages = JSON.stringify(pages);
+    expect(pages.pages.length).toBeGreaterThan(0);
+    (pages.pages[0][4] as any)[0].content.input = "mutated detached projection";
+    expect(JSON.stringify(reader.authoredPages("sheet-1"))).toBe(pinnedPages);
+    expect(() => reader.authoredPages("missing")).toThrow("Unknown document sheet.");
     const loaded = loadPreparedWorkbookRuntime(prepared.prepared, {}, onError);
     if (loaded.status !== "loaded") throw Error(loaded.message);
     try {
@@ -36,10 +41,12 @@ it("replays exact canonical document order and immutable data after adoption, ed
       if (edit.status !== "committed") throw Error("Expected edit");
       expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 101});
       expect(materialize(reader)).toEqual(expected);
+      expect(JSON.stringify(reader.authoredPages("sheet-1"))).toBe(pinnedPages);
       expect((await loaded.runtime.restore(edit.commit.history, "undo")).status).toBe("committed");
       expect(loaded.runtime.snapshot().document()).toEqual(expected);
       expect((await loaded.runtime.restore(edit.commit.history, "redo")).status).toBe("committed");
       expect(materialize(reader)).toEqual(expected);
+      expect(JSON.stringify(reader.authoredPages("sheet-1"))).toBe(pinnedPages);
     } finally {loaded.runtime.dispose();}
     expect(() => preparedWorkbookLoadReader({} as PreparedWorkbookLoad)).toThrow("unused prepared workbook load");
   } finally {source.dispose();}

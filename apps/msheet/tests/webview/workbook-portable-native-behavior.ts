@@ -16,10 +16,15 @@ export async function exercisePortableNativeWorkbook(view: Bun.WebView, origin: 
   const open = async (index: number, fileName: string) => {await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
     files.items.add(new File([window.__portableDownloads[${index}].blob], ${JSON.stringify(fileName)})); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);};
   const fresh = async () => {await shortcut("n"); await ui.wait(`['Untitled spreadsheet', 'Feuille de calcul sans titre'].includes(document.querySelector('[data-testid="workbook-name"]')?.textContent)`); await ui.value(""); await ui.saved(); expect(await ui.cell(0, 0)).toBeUndefined();};
-  await ui.paste("Portable original\t=1+2"); await ui.value("Portable original");
+  await ui.paste(["Portable original\t=1+2", ...Array.from({length: 8}, (_, index) => `${index + 1}\t=A${index + 2}+3`)].join("\n"));
+  await ui.value("Portable original");
+  expect(await ui.cell(8, 1)).toMatchObject({input: "=A9+3", value: {kind: "number", value: 11}});
   const original = await ui.document(); await save(1, "Untitled spreadsheet.msheet");
   const bytes = new Uint8Array(await view.evaluate(`window.__portableDownloads[0].blob.arrayBuffer().then(buffer => Array.from(new Uint8Array(buffer)))`) as number[]);
-  expect(JSON.parse(await readNativeTestFile(bytes))).toMatchObject({format: "msheet", version: 4});
+  const native = JSON.parse(await readNativeTestFile(bytes));
+  expect(native).toMatchObject({format: "msheet", version: 5});
+  expect(native.document.sheets["sheet-1"].cells.pages).toHaveLength(2);
+  expect(native.document.sheets["sheet-1"].cells.pages.find((page: unknown[]) => page.length === 8)).toBeDefined();
   expect((await new RuntimeMsheetFormatAdapter({}).import(bytes)).document).toEqual(original);
   expect(await ui.cell(0, 1)).toMatchObject({input: "=1+2", value: {kind: "number", value: 3}});
   await fresh(); await ui.settings({"Display language": "fr"}); await french();
@@ -28,6 +33,7 @@ export async function exercisePortableNativeWorkbook(view: Bun.WebView, origin: 
   await ui.paste("Portable edited"); await ui.value("Portable edited"); await save(2, "Quarterly.msheet");
   await fresh(); await open(1, "Roundtrip.msheet"); await name("Roundtrip"); await ui.value("Portable edited"); await french();
   expect(await ui.cell(0, 1)).toMatchObject({input: "=1+2", value: {kind: "number", value: 3}});
+  expect(await ui.cell(8, 1)).toMatchObject({input: "=A9+3", value: {kind: "number", value: 11}});
   const reopened = await ui.document();
   // A pending undo entry and the current DOM host must survive a rejected open.
   await ui.paste("Edit before rejected open"); await ui.value("Edit before rejected open"); const before = await ui.document();

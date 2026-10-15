@@ -1,6 +1,6 @@
 {
   "format": "msheet",
-  "version": 4,
+  "version": 5,
   "document": {
     "workbook": {
       "customColors": [],
@@ -71,125 +71,199 @@
         "showGridlines": true,
         "visibility": "visible",
         "cells": {
-          "runs": [
-            0,
-            0,
-            1,
-            0,
-            3,
-            1,
-            0,
-            6,
-            1,
-            0,
-            8,
-            1,
-            5,
-            0,
-            1,
-            5,
-            4,
-            1,
-            5,
-            6,
-            1,
-            5,
-            9,
-            1,
-            6,
-            0,
-            1,
-            6,
-            3,
-            1,
-            6,
-            6,
-            1,
-            6,
-            8,
-            1,
-            27,
-            0,
-            1,
-            12,
-            0,
-            2,
-            12,
-            3,
-            1,
-            12,
-            5,
-            1,
-            28,
-            0,
-            1
-          ],
-          "residuals": [
-            {
-              "content": {
-                "kind": "formula"
-              }
-            },
-            {
-              "content": {
-                "kind": "literal",
-                "source": {
-                  "fractionDigits": 0,
-                  "isPercent": false,
-                  "kind": "number"
+          "version": 1,
+          "templates": [],
+          "pages": [
+            [
+              0,
+              0,
+              402657377,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(3,2,10,2)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(2)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "block",
+                    "kind": "literal",
+                    "source": {
+                      "kind": "text"
+                    },
+                    "value": "block"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=B13+1",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=UNIQUE(B23:D31)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=C24:D27*2",
+                    "kind": "formula"
+                  }
                 }
-              }
-            },
-            {
-              "content": {
-                "kind": "literal",
-                "source": {
-                  "kind": "text"
+              ]
+            ],
+            [
+              1,
+              0,
+              4096,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=A13+1",
+                    "kind": "formula"
+                  }
                 }
-              }
-            }
-          ],
-          "indices": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1,
-            2,
-            2,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "values": [
-            "=SEQUENCE(3,2,10,2)",
-            "=FILTER(A1:B3,A1:A3>10)",
-            "=SORT({3;1;2})",
-            "=UNIQUE({2;2;1})",
-            "=SEQUENCE(2)",
-            "={10;20}",
-            2,
-            "Header",
-            "block",
-            "={1,2}",
-            "=SEQUENCE(G6)",
-            "=SEQUENCE(1,2)",
-            "=UNIQUE(B23:D31)",
-            "=B13+1",
-            "=A13+1",
-            "=D13+1",
-            "={1;2;3}+F15",
-            "=C24:D27*2"
-          ],
-          "inputs": []
+              ]
+            ],
+            [
+              3,
+              0,
+              4161,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=FILTER(A1:B3,A1:A3>10)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "={1,2}",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=D13+1",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              4,
+              0,
+              32,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "={10;20}",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              5,
+              0,
+              4096,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "={1;2;3}+F15",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              6,
+              0,
+              97,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=SORT({3;1;2})",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "2",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": false,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 2
+                    }
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(G6)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              8,
+              0,
+              65,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=UNIQUE({2;2;1})",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(1,2)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              9,
+              0,
+              32,
+              0,
+              [
+                {
+                  "content": {
+                    "input": "Header",
+                    "kind": "literal",
+                    "source": {
+                      "kind": "text"
+                    },
+                    "value": "Header"
+                  }
+                }
+              ]
+            ]
+          ]
         }
       }
     },
@@ -358,7 +432,6 @@
           ]
         }
       }
-    },
-    "errors": []
+    }
   }
 }

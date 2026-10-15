@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {CALCULATION_SEMANTICS_VERSION, loadWorkbookRuntime, prepareWorkbookLoad, preparedWorkbookLoadDocument, type WorkbookDocument} from "@msheet/workbook-runtime";
-import {decodeNativeDocumentV4, encodeNativeDocumentV4} from "../native-document-v4";
+import {decodeNativeDocumentV5, encodeNativeDocumentV5} from "../native-document-v5";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 import {readCorpusFile} from "./helpers/corpus-files.mjs";
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
@@ -128,7 +128,7 @@ describe.each(CORPUS_WORKBOOKS)("S7a $name", workbook => {
   });
   it.each(variants)("E1-E4 $name: recompute restores the oracle; strict rejects only disagreement", async variant => {
     const envelope = JSON.parse(await readCorpusFile(workbook.name, "msheet"));
-    const replay = prepareWorkbookLoad(decodeNativeDocumentV4(envelope.document), workbook.options);
+    const replay = prepareWorkbookLoad(decodeNativeDocumentV5(envelope.document), workbook.options);
     if (replay.status !== "prepared") throw Error(replay.message);
     const document: WorkbookDocument = JSON.parse(JSON.stringify(preparedWorkbookLoadDocument(replay.prepared)));
     const savedEvaluations = JSON.parse(JSON.stringify(document.results.formulaEvaluations));
@@ -147,12 +147,12 @@ describe.each(CORPUS_WORKBOOKS)("S7a $name", workbook => {
       expect(projection).toEqual(JSON.parse(await readCorpusFile(workbook.name, "results")));
       expect(loaded.report).toMatchObject({...expectedCounts, droppedClaimCells: 0, resourceErrors: workbook.resourceErrors,
         semanticsChanged: variant.semanticsChanged, savedSemantics: variant.stamp});
-      const bytes = await gzipNativeTestFile(JSON.stringify({...envelope, document: encodeNativeDocumentV4(document)}));
+      const bytes = await gzipNativeTestFile(JSON.stringify({...envelope, document: encodeNativeDocumentV5(document)}));
       const adapter = new RuntimeMsheetFormatAdapter({...workbook.options, resultAgreement: "strict"});
       if (variant.target) {
         const strict = loadWorkbookRuntime(document, {...workbook.options, resultAgreement: "strict"}, error => {throw error;});
         expect(strict).toMatchObject({status: "rejected", code: "invalidDocument"});
-        // v4 never saves these perturbed outputs. Its import derives the oracle from retained inputs.
+        // v5 never saves these perturbed outputs. Its import derives the oracle from retained inputs.
         const native = await adapter.import(bytes);
         expect(native.diagnostics).toEqual([]);
         const reopened = loadWorkbookRuntime(native.document, workbook.options, error => {throw error;});
@@ -172,7 +172,7 @@ describe.each(CORPUS_WORKBOOKS)("S7a $name", workbook => {
   });
   it.each(variants)("E5 $name: an ordinary edit exports the current stamp and generator-plus-edit results", async variant => {
     const envelope = JSON.parse(await readCorpusFile(workbook.name, "msheet"));
-    const replay = prepareWorkbookLoad(decodeNativeDocumentV4(envelope.document), workbook.options);
+    const replay = prepareWorkbookLoad(decodeNativeDocumentV5(envelope.document), workbook.options);
     if (replay.status !== "prepared") throw Error(replay.message);
     const document: WorkbookDocument = JSON.parse(JSON.stringify(preparedWorkbookLoadDocument(replay.prepared)));
     (document.results.evaluation as {calculationSemantics: number}).calculationSemantics = variant.stamp;
@@ -199,7 +199,7 @@ describe.each(CORPUS_WORKBOOKS)("S7a $name", workbook => {
       expect(exported.diagnostics).toEqual([]);
       const exportedEnvelope = JSON.parse(await readNativeTestFile(exported.bytes));
       expect(exportedEnvelope.document.results.evaluation.calculationSemantics).toBe(3);
-      const reopened = loadWorkbookRuntime(decodeNativeDocumentV4(exportedEnvelope.document), {...workbook.options, resultAgreement: "strict"}, error => {throw error;});
+      const reopened = loadWorkbookRuntime(decodeNativeDocumentV5(exportedEnvelope.document), {...workbook.options, resultAgreement: "strict"}, error => {throw error;});
       expect(reopened.status).toBe("loaded");
       if (reopened.status !== "loaded") throw new Error(reopened.message);
       try {expect(projectCorpus(reopened.runtime.snapshot(), workbook.options, intents)).toEqual(edited);}

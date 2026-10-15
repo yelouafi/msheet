@@ -16,7 +16,10 @@ export function array(value: unknown): unknown[] {
   if (!Array.isArray(value)) invalidWire("Expected a native document column.");
   return value;
 }
-export function assertJson(value: unknown, ancestors = new Set<object>()): void {
+/** Authored records can contain own undefined before graph encoding. Envelope,
+ * replay and encoded-page callers keep strict JSON validation by default. */
+export function assertJson(value: unknown, ancestors = new Set<object>(), allowUndefined = false): void {
+  if (value === undefined && allowUndefined) return;
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number" && Number.isFinite(value) && !Object.is(value, -0)) return;
   if (value && typeof value === "object") {
@@ -24,12 +27,12 @@ export function assertJson(value: unknown, ancestors = new Set<object>()): void 
     ancestors.add(value);
   }
   if (Array.isArray(value)) {
-    for (let index = 0; index < value.length; index++) assertJson(value[index], ancestors);
+    for (let index = 0; index < value.length; index++) assertJson(value[index], ancestors, allowUndefined);
     ancestors.delete(value);
     return;
   }
   if (value && typeof value === "object" && [null, Object.prototype].includes(Object.getPrototypeOf(value))) {
-    for (const entry of Object.values(value)) assertJson(entry, ancestors);
+    for (const entry of Object.values(value)) assertJson(entry, ancestors, allowUndefined);
     ancestors.delete(value);
     return;
   }

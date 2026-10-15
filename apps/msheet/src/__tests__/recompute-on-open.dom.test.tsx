@@ -45,7 +45,7 @@ it("opens authored autosave inputs from older semantics recalculated with no not
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]});
   const text = await readNativeTestFile((await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes); source.dispose();
   const native = JSON.parse(text);
-  expect(native.version).toBe(4);
+  expect(native.version).toBe(5);
   expect(native.document.results).not.toHaveProperty("cells");
   native.document.results.evaluation.calculationSemantics = 1;
   await seedLibrary(await gzipNativeTestFile(JSON.stringify(native)));

@@ -26,7 +26,7 @@ function* planWorkbookDocument(input: unknown, registry: FormulaFunctionRegistry
     const value = readDocumentRecord(input, replay ? ["kind", "authored", "replay"] : [...Object.keys(documentAuthoredFields), "results"]);
     const {results, ...authored} = value;
     yield;
-    const decoded = decodeDocumentAuthored(replay ? value.authored : authored, budget, readEnvironmentNumeric(registry));
+    const decoded = decodeDocumentAuthored(replay ? value.authored : authored, budget, readEnvironmentNumeric(registry), undefined, replay);
     yield;
     return yield* planReconstructDocumentResults(decoded, replay ? value.replay : results, registry, limits, budget, agreement, replay);
   } catch (error) {

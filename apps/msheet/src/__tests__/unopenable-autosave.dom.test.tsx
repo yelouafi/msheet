@@ -238,8 +238,8 @@ it.each([
 it.each([
   ["en", "{bad", '“Quarterly report” could not be opened because the saved file is corrupt (invalid JSON). A new workbook was started; the saved copy is kept in this browser (File > Workbooks).'],
   ["fr", "{bad", '« Quarterly report » n’a pas pu être ouvert : le fichier enregistré est corrompu (JSON invalide). Un nouveau classeur a été créé ; la copie enregistrée est conservée dans ce navigateur (Fichier > Classeurs).'],
-  ["en", '{"format":"msheet","version":4,"document":{}}', '“Quarterly report” could not be opened because its data is incomplete or invalid. A new workbook was started; the saved copy is kept in this browser (File > Workbooks).'],
-  ["fr", '{"format":"msheet","version":4,"document":{}}', '« Quarterly report » n’a pas pu être ouvert : ses données sont incomplètes ou non valides. Un nouveau classeur a été créé ; la copie enregistrée est conservée dans ce navigateur (Fichier > Classeurs).'],
+  ["en", '{"format":"msheet","version":5,"document":{}}', '“Quarterly report” could not be opened because its data is incomplete or invalid. A new workbook was started; the saved copy is kept in this browser (File > Workbooks).'],
+  ["fr", '{"format":"msheet","version":5,"document":{}}', '« Quarterly report » n’a pas pu être ouvert : ses données sont incomplètes ou non valides. Un nouveau classeur a été créé ; la copie enregistrée est conservée dans ce navigateur (Fichier > Classeurs).'],
 ] as const)("startup explains invalid saved data with a notice fragment in %s (%s)", async (language, json, message) => {
   const bytes = await gzipNativeTestFile(json), stored = await seedNamed(bytes);
   localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));

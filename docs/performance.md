@@ -76,8 +76,8 @@ These tools have no budgets and do not run in ordinary tests or `verify:change`:
 
 The following historical comparison used native v3. Native file import and startup
 restore shared one complete semantic preparation. Canonical export encoded reusable
-runtime records without materializing another full document. The current v4 policy
-and measurements are described below.
+runtime records without materializing another full document. The recalculation
+policy and shared-page prototype measurements are described below.
 
 The latest compiled Bun.WebView comparison uses ordering-local numeric IDs against
 the bulk-index build. Three fresh processes per variant run in alternating order
@@ -170,6 +170,86 @@ browser baseline. The release bundle is 3,726,204 B raw JavaScript and 972,277 B
 gzip. No timing, memory or bundle ceiling was raised for v4. Raw samples and
 temporary bundles are under `.tmp/recalc-native/` and are not committed.
 
+### Shared authored pages (native v5 prototype)
+
+Native v5 uses runtime's authored page structure: 64-row column blocks, two
+occupancy masks, a sheet-wide graph-template table and numeric/text channels.
+JSON remains the transport. Import validates structure and cell meaning, copies
+channels into owned storage and constructs the ordinary private runtime blocks.
+Common formulas and literals, including source metadata and exact input spelling,
+avoid expanded authored graphs, per-cell capture and repacking. Rich pages retain
+complete decoding in groups of at most 64 cells. Sparse pages below eight cells
+retain reference-backed runtime storage; their wire representation uses records
+when JSON is lossless, or graph tags to preserve admitted own-undefined comment
+fields. Programs, dependency indexes and calculated values are
+still rebuilt on opening; saved formula-evaluation replay metadata still expands
+into per-formula records.
+
+Three fresh processes per variant compare native v4 at `29b7c8f1` against the
+shared-page implementation, alternating pair order. Node 24.13.1 uses the default
+heap with `NODE_OPTIONS` unset; repository tests/builds are paused during the
+series. Timing includes
+native preparation and prepared-runtime adoption, excludes file reads/module
+initialization, and measures neither browser navigation nor time to paint.
+Forced GC occurs before timing and twice after opening for retained measurements,
+never inside the timed boundary. Peak RSS is the process high-water mark sampled
+immediately after adoption. MB/GB below are decimal.
+
+| Profile / measure | Native v4 | Shared pages |
+| --- | ---: | ---: |
+| Typical 100k: opening median | 1.642 s | 1.154 s |
+| Typical 100k: opening peak RSS median | 383.0 MB | 340.5 MB |
+| Typical 100k: compressed file | 360,755 B | 412,340 B |
+| Typical 100k: decompressed JSON | 1,325,784 B | 1,879,144 B |
+| All-formula 1M: opening median | 21.938 s | 18.704 s |
+| All-formula 1M: opening peak RSS median | 2.959 GB | 2.194 GB |
+| All-formula 1M: post-GC heap + external median | 540.8 MB | 544.0 MB |
+| All-formula 1M: compressed file | 2,200,778 B | 2,535,819 B |
+| All-formula 1M: decompressed JSON | 18,569,999 B | 16,110,840 B |
+
+Opening improves 29.7% for the mix and 14.7% for formulas; peak RSS falls 11.1%
+and 25.8%. Retained process memory (including input buffers and host/module data)
+is effectively flat: the saving is temporary loading work, not a smaller
+steady-state runtime. Both profiles' complete reopened logical
+documents have equal canonical SHA-256 digests, ignoring object-key order and
+undefined object properties. Probes and a subsequent source edit also pass.
+Native reports retain `resultsCompared:false`; these comparisons are diagnostic
+verification, not a restored production result check.
+
+Compressed files grow 14.3% and 15.2%. JSON grows 41.7% for the mix but shrinks
+13.2% for formulas; common literal source fields now occupy generic channels
+rather than the previous residual dictionary. Existing native byte ceilings
+remain unchanged.
+
+Prepared export projects packed authored pages directly. A separate single
+fresh-process pair measures 403 to 91 ms for the mix and 2.835 to 1.486 s for
+formulas; canonical re-exports equal the input JSON. These are individual samples,
+not medians. Formula-coordinate sorting and replay-record encoding remain work
+in this path. Ordinary full-document materialization and worker transfer retain
+their existing contracts: materialization medians remain about 1.0/10.0 s for
+100k/1M. Committed-document adapter export then measures 269 to 284 ms for the
+mix (5.6% slower) and 4.273 to 3.348 s for formulas (21.6% faster). This route
+groups already-materialized authored records and captures at most 64 cells at a
+time, without constructing a temporary runtime store. Prepared-export gains must
+not be claimed as browser autosave gains.
+
+The production build is 3,735,614 B raw JavaScript and 975,807 B gzip, with
+798,512 B gzip before the grid is usable. Raw JavaScript exceeds the unchanged
+3,730,000 B ceiling by 5,614 B; other bundle ceilings pass. This is an explicit
+acceptance failure, not an approved budget increase. The measured raw increase
+from native v4 is 9,410 B.
+
+Compiled Bun.WebView checks cover 150 serialized edits/reload and dense mixed
+page download/edit/reopen, including rejected-open preservation. The separate
+VLRP-scale autosave budget check measures 910 ms with a 46 ms maximum main-thread
+gap, within the unchanged 1,500/75 ms limits. This is one browser process without
+a paired baseline; it establishes budget compliance, not an autosave speedup.
+
+Raw samples and temporary bundles are under `.tmp/packed-native-pages/` and
+are not committed. The table uses the final implementation after sparse-property
+validation and direct export grouping; the initial prototype batch is retained
+separately under `initial-measurements/` and is not pooled with it.
+
 ### Deferred native restoration experiment
 
 The following app-local restoration design is a deferred experiment, before further
@@ -179,7 +259,7 @@ recalculation policy. Microsoft documents saving Excel's
 to avoid rebuilding it on every load; that is reuse of metadata, not persistence
 of a complete dependency graph.
 
-**Data and ownership.** Native v4 is the sole durable source of authored data
+**Data and ownership.** The native file is the sole durable source of authored data
 and semantic replay inputs: clocks/seeds, spill claims, filter seeds, automatic
 row heights and every retained Pivot capture/revision. Calculated values belong
 to a recomputed runtime or a separately evaluated experimental checkpoint. An optional app-local sidecar supplements

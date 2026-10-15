@@ -6,7 +6,7 @@ import type { WorkbookFormatAdapter, WorkbookFormatDiagnostic } from "@msheet/wo
 import { NativeWorkbookFormatError, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_MIME_TYPE, NATIVE_WORKBOOK_MAX_FILE_BYTES, NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES, checkNativeByteLimit } from "./native-envelope";
 import {encodeRuntimeMsheetReader, exportRuntimeMsheet, RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
 import {gunzipNativeBytes} from "./native-compression";
-import {decodeNativeDocumentV4} from "./native-document-v4";
+import {decodeNativeDocumentV5} from "./native-document-v5";
 export {RUNTIME_NATIVE_WORKBOOK_VERSION} from "./export-runtime-msheet";
 
 export {NativeWorkbookFormatError} from "./native-envelope";
@@ -20,7 +20,7 @@ export interface RuntimeMsheetAdapterOptions extends WorkbookLoadOptions {
   readonly maxDocumentBytes?: number;
 }
 
-/** Native v4 persists the replacement document, including retained calculation
+/** Native v5 persists the replacement document, including retained calculation
  * inputs and authored overrides. Historical native versions are unsupported. */
 export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<RuntimeWorkbookDocument, WorkbookFormatDiagnostic> {
   readonly format = {id: "msheet", extension: NATIVE_WORKBOOK_EXTENSION, mimeType: NATIVE_WORKBOOK_MIME_TYPE} as const;
@@ -54,7 +54,7 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
       throw new NativeWorkbookFormatError("unsupported-version", "This native workbook version is not supported.");
     if (Object.keys(value).some(key => !["format", "version", "document"].includes(key)) || !("document" in value))
       throw new NativeWorkbookFormatError("invalid-envelope", "Invalid native workbook envelope fields.");
-    return decodeNativeDocumentV4(value.document);
+    return decodeNativeDocumentV5(value.document);
   }
 
   async import(bytes: Uint8Array) {

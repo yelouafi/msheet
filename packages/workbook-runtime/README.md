@@ -35,7 +35,14 @@ does not consume that preparation. `validateWorkbookDocumentReader(input,
 options)` performs the same complete semantic validation as document validation
 before exposing this serialization capability. Record order follows the existing
 canonical radix traversal, including coordinates above 32 bits; it is not numeric
-row-major order. Ordinary document APIs still return owned arrays.
+row-major order. Its `authoredPages(sheetId)` projection returns detached,
+versioned data-only column/64-row pages, with canonical graph templates and
+numeric/text channels. It copies packed channels without reading/capturing each
+authored graph. Ordinary snapshot and worker document APIs still return owned
+arrays; packing their already-materialized authored records is a separate
+serialization cost. That path groups borrowed records and owns/captures at most
+one 64-cell page at a time, without assembling a temporary runtime directory. Readers never expose private roots, mutable buffers or
+identity caches.
 
 `startLoadWorkbookRuntime(document, options, onListenerError)` is the cooperative
 form: it returns `{result, cancel}`. The host `preparationScheduler` runs between
@@ -126,6 +133,21 @@ Pivot output. The existing calculation/spill/Pivot/filter plans build runtime
 metadata once. Reports explicitly mark `resultsCompared:false` and preserve resource,
 semantics and dropped-claim diagnostics. Full `WorkbookDocument` loading still
 recalculates and compares saved outputs strictly, including the differential oracle.
+Only explicit replay preparation accepts authored page DTOs; full-document
+validators retain their authored-array contract. The runtime validates complete
+page structure before semantic interpretation, copies channels into owned private
+storage, validates ordinary formula/literal/source fields using the same domain
+checks as logical documents, and directly adopts eligible blocks. Rich graph
+pages use the complete authored decoder and codec with at most 64 records live;
+reference-backed pages below eight cells use ordinary records when JSON-safe.
+Rare sparse records with admitted own undefined fields reuse graph wire and
+return to reference storage after complete decoding, preserving property presence
+without changing the runtime packing threshold.
+Malformed descriptors reject rather than choosing a permissive fallback. The
+existing persistent directory, copy-on-write editors and history remain the
+owners after adoption. Page projection canonicalizes template/channel order
+without expanding common graphs; formula evaluation replay remains record-based.
+
 Native replay normalizes an explicitly cached blank literal to an absent cache;
 authored content, public blank reads and subsequent edits keep their semantics.
 

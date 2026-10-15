@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {ErrorType} from "@msheet/core/errors";
 import {loadWorkbookRuntime, prepareWorkbookLoad, preparedWorkbookLoadDocument, type WorkbookDocument} from "@msheet/workbook-runtime";
-import {decodeNativeDocumentV4, encodeNativeDocumentV4} from "../native-document-v4";
+import {decodeNativeDocumentV5, encodeNativeDocumentV5} from "../native-document-v5";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 import {readCorpusFile} from "./helpers/corpus-files.mjs";
 import {gzipNativeTestFile} from "./helpers/native-test-file";
@@ -13,14 +13,14 @@ async function olderCorpus(name: string) {
   const workbook = CORPUS_WORKBOOKS.find(workbook => workbook.name === name);
   if (!workbook) throw new Error(`Missing corpus workbook ${name}`);
   const envelope = JSON.parse(await readCorpusFile(name, "msheet"));
-  const replay = prepareWorkbookLoad(decodeNativeDocumentV4(envelope.document), workbook.options);
+  const replay = prepareWorkbookLoad(decodeNativeDocumentV5(envelope.document), workbook.options);
   if (replay.status !== "prepared") throw Error(replay.message);
   const document: Mutable<WorkbookDocument> = JSON.parse(JSON.stringify(preparedWorkbookLoadDocument(replay.prepared)));
   document.results.evaluation.calculationSemantics = 1;
   return {workbook, envelope, document};
 }
 async function importVariant(variant: Awaited<ReturnType<typeof olderCorpus>>) {
-  const bytes = await gzipNativeTestFile(JSON.stringify({...variant.envelope, document: encodeNativeDocumentV4(variant.document)}));
+  const bytes = await gzipNativeTestFile(JSON.stringify({...variant.envelope, document: encodeNativeDocumentV5(variant.document)}));
   const imported = await new RuntimeMsheetFormatAdapter({...variant.workbook.options, resultAgreement: "recompute"}).import(bytes);
   expect(imported.diagnostics).toEqual([]);
   const loaded = loadWorkbookRuntime(imported.document, variant.workbook.options, error => {throw error;});

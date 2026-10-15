@@ -1,18 +1,18 @@
 import {isCommittedWorkbookDocument, validateWorkbookDocumentReader} from "@msheet/workbook-runtime/validation";
 import type {WorkbookDocumentReader} from "@msheet/workbook-runtime";
 import type {RuntimeMsheetAdapterOptions, RuntimeWorkbookDocument} from "./runtime-msheet-adapter";
-import {encodeNativeDocumentV4, encodeNativeDocumentReader} from "./native-document-v4";
+import {encodeNativeDocumentV5, encodeNativeDocumentReader} from "./native-document-v5";
 import {NativeWorkbookFormatError, NATIVE_WORKBOOK_MAX_FILE_BYTES, NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES, checkNativeByteLimit, encodeNativeWorkbookEnvelope} from "./native-envelope";
 import {gzipNativeBytes} from "./native-compression";
 export {NATIVE_WORKBOOK_MAX_FILE_BYTES, NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES} from "./native-envelope";
 
-export const RUNTIME_NATIVE_WORKBOOK_VERSION = 4;
+export const RUNTIME_NATIVE_WORKBOOK_VERSION = 5;
 
-/** Serialize a complete, validated document using the native v4 wire format.
+/** Serialize a complete, validated document using the native v5 wire format.
  * Workers receive such documents from the host's committed snapshots or strict
  * validation. The limits preserve the adapter's configured caps. */
 export async function encodeRuntimeMsheetFile(document: RuntimeWorkbookDocument, maxFileBytes = NATIVE_WORKBOOK_MAX_FILE_BYTES, maxDocumentBytes = NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES): Promise<Uint8Array> {
-  return encodeFile(document, encodeNativeDocumentV4, maxFileBytes, maxDocumentBytes);
+  return encodeFile(document, encodeNativeDocumentV5, maxFileBytes, maxDocumentBytes);
 }
 
 /** Same transport for a complete, version-pinned runtime record reader. */

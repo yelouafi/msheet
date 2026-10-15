@@ -118,3 +118,10 @@ export function sealCellBlock<Value>(draft: CellBlockDraft<Value>, base?: Immuta
 function referenceBlock<Value>(low: number, high: number, values: readonly Immutable<Value>[]): Immutable<CellBlock<Value>> {
   return ownData(values.length === 1 ? {low, high, single: values[0]} : {low, high, values}) as Immutable<CellBlock<Value>>;
 }
+
+/** Adopt only a runtime-validated, privately owned payload. */
+export function adoptCellBlock<Value>(low: number, high: number, payload: CellBlockPayload<Value>): Immutable<CellBlock<Value>> {
+  const block = ownData({low, high});
+  payloads.set(block, payload as CellBlockPayload<unknown>);
+  return block;
+}

@@ -20,13 +20,7 @@ export function* planDocumentAuthoredCells(input: unknown, grid: {readonly rows:
       builder.addCaptured(row, col, captureDocumentFormula(fields));
       return;
     }
-    const content = typeof fields === "string" ? ownData({kind: "formula" as const, formula: fields}) : fields;
-    const format = record.format === undefined ? undefined : decodeDocumentCellFormat(record.format);
-    builder.add(row, col, ownData({content, ...(format === undefined ? {} : {format}),
-      ...(record.hyperlink === undefined ? {} : {hyperlink: decodeDocumentHyperlink(record.hyperlink, budget)}),
-      ...(record.note === undefined ? {} : {note: decodeDocumentNote(record.note)}),
-      ...(record.commentThread === undefined ? {} : {commentThread: decodeDocumentCommentThread(record.commentThread, budget)}),
-    }));
+    builder.add(row, col, authoredCellFromFields(record, fields, budget));
   }}, budget);
 }
 
@@ -35,4 +29,19 @@ export function prepareDocumentAuthoredCells(...args: Parameters<typeof planDocu
   let step = plan.next();
   while (!step.done) step = plan.next();
   return step.value;
+}
+
+/** Complete validation shared by logical records and bounded rich pages. */
+export function decodeDocumentAuthoredCell(input: unknown, budget: CalculationBudget) {
+  const record = readDocumentRecord(input, ["content", "format", "hyperlink", "note", "commentThread"]);
+  return authoredCellFromFields(record, decodeDocumentContentFields(record.content), budget);
+}
+function authoredCellFromFields(record: Readonly<Record<string, unknown>>, fields: ReturnType<typeof decodeDocumentContentFields>, budget: CalculationBudget) {
+  const content = typeof fields === "string" ? ownData({kind: "formula" as const, formula: fields}) : fields;
+  const format = record.format === undefined ? undefined : decodeDocumentCellFormat(record.format);
+  return ownData({content, ...(format === undefined ? {} : {format}),
+    ...(record.hyperlink === undefined ? {} : {hyperlink: decodeDocumentHyperlink(record.hyperlink, budget)}),
+    ...(record.note === undefined ? {} : {note: decodeDocumentNote(record.note)}),
+    ...(record.commentThread === undefined ? {} : {commentThread: decodeDocumentCommentThread(record.commentThread, budget)}),
+  });
 }

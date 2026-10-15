@@ -5,7 +5,7 @@ import {encodeRuntimeMsheetFile, exportRuntimeMsheet, NATIVE_WORKBOOK_MAX_FILE_B
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 import {createRichEncodingWorkbook, RICH_ENCODING_OPTIONS} from "./helpers/rich-encoding-workbook";
 
-it("asynchronously encodes validated rich documents as native v4 files shared with runtime export", async () => {
+it("asynchronously encodes validated rich documents as native v5 files shared with runtime export", async () => {
   const runtime = await createRichEncodingWorkbook();
   try {
     const source = runtime.snapshot().document();
@@ -14,7 +14,7 @@ it("asynchronously encodes validated rich documents as native v4 files shared wi
     if (validated.status !== "validated") throw new Error(validated.message);
     const bytes = await encodeRuntimeMsheetFile(validated.document);
     expect(bytes).toBeInstanceOf(Uint8Array);
-    expect(JSON.parse(await readNativeTestFile(bytes))).toMatchObject({format: "msheet", version: 4});
+    expect(JSON.parse(await readNativeTestFile(bytes))).toMatchObject({format: "msheet", version: 5});
     const exported = await exportRuntimeMsheet(source, RICH_ENCODING_OPTIONS);
     expect(exported.diagnostics).toEqual([]);
     expect(JSON.parse(await readNativeTestFile(exported.bytes))).toEqual(JSON.parse(await readNativeTestFile(bytes)));
@@ -29,7 +29,7 @@ it("asynchronously encodes validated rich documents as native v4 files shared wi
   } finally {runtime.dispose();}
 });
 
-it("applies the native file cap after v4 serialization and preserves configurable export limits", async () => {
+it("applies the native file cap after v5 serialization and preserves configurable export limits", async () => {
   const runtime = await createRichEncodingWorkbook();
   try {
     const source = runtime.snapshot().document();

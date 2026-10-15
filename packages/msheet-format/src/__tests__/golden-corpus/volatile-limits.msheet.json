@@ -1,6 +1,6 @@
 {
   "format": "msheet",
-  "version": 4,
+  "version": 5,
   "document": {
     "workbook": {
       "customColors": [],
@@ -39,55 +39,84 @@
         "showGridlines": true,
         "visibility": "visible",
         "cells": {
-          "runs": [
-            0,
-            0,
-            1,
-            0,
-            2,
-            1,
-            0,
-            5,
-            1,
-            0,
-            7,
-            1,
-            1,
-            0,
-            1,
-            3,
-            0,
-            1,
-            4,
-            0,
-            1
-          ],
-          "residuals": [
-            {
-              "content": {
-                "kind": "formula"
-              }
-            }
-          ],
-          "indices": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "values": [
-            "=RAND()",
-            "=RANDARRAY(2,2)",
-            "=SEQUENCE(4)",
-            "=SEQUENCE(5)",
-            "=RANDBETWEEN(10,20)",
-            "=NOW()",
-            "=TODAY()"
-          ],
-          "inputs": []
+          "version": 1,
+          "templates": [],
+          "pages": [
+            [
+              0,
+              0,
+              27,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=RAND()",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=RANDBETWEEN(10,20)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=NOW()",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=TODAY()",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              2,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=RANDARRAY(2,2)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              5,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(4)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              7,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(5)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ]
+          ]
         }
       }
     },
@@ -167,7 +196,6 @@
           ]
         }
       }
-    },
-    "errors": []
+    }
   }
 }

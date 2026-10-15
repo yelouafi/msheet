@@ -4,6 +4,14 @@ import type { StoredValue } from "./value";
 
 const errors = new Set<string>(Object.values(ErrorType));
 
+export function validateDocumentNumeric(value: unknown): asserts value is number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError("Invalid document numeric value.");
+}
+export function validateDocumentError(type: unknown, message: unknown): void {
+  if (typeof type !== "string" || !errors.has(type) || (message !== undefined && typeof message !== "string"))
+    throw new TypeError("Invalid document error value.");
+}
+
 export type DocumentValueFields = readonly ["scalar", null | boolean | string]
   | readonly ["number", number] | readonly ["error", ErrorType, string | undefined];
 
@@ -34,14 +42,13 @@ export function decodeDocumentValueFields(input: unknown): DocumentValueFields {
     value[key] = fields[key].value;
   }
   if (value.kind === "number") {
-    if (Object.keys(value).some(key => key !== "kind" && key !== "value")
-      || typeof value.value !== "number" || !Number.isFinite(value.value)) throw new TypeError("Invalid document numeric value.");
+    if (Object.keys(value).some(key => key !== "kind" && key !== "value")) throw new TypeError("Invalid document numeric value.");
+    validateDocumentNumeric(value.value);
     return ["number", Object.is(value.value, -0) ? 0 : value.value];
   }
   if (value.kind === "error") {
-    if (Object.keys(value).some(key => !["kind", "type", "message"].includes(key))
-      || typeof value.type !== "string" || !errors.has(value.type)
-      || (value.message !== undefined && typeof value.message !== "string")) throw new TypeError("Invalid document error value.");
+    if (Object.keys(value).some(key => !["kind", "type", "message"].includes(key))) throw new TypeError("Invalid document error value.");
+    validateDocumentError(value.type, value.message);
     return ["error", value.type as ErrorType, value.message as string | undefined];
   }
   throw new TypeError("Unknown document cell value kind.");

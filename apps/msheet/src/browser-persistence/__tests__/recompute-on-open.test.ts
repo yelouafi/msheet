@@ -26,7 +26,7 @@ async function replayDocument(limits?: object) {
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}, {row: 1, col: 0, input: "=A1*10"}]});
   const bytes = (await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes; source.dispose();
   const native = JSON.parse(await readNativeTestFile(bytes));
-  expect(native.version).toBe(4);
+  expect(native.version).toBe(5);
   expect(native.document.results).not.toHaveProperty("cells");
   return bytes;
 }
@@ -286,9 +286,7 @@ it("still routes a structurally invalid stored copy to startup recovery in recom
   const stale = await replayDocument();
   const parsed = JSON.parse(await readNativeTestFile(stale));
   const cells = parsed.document.sheets["sheet-1"].cells;
-  cells.runs.push(...cells.runs.slice(0, 3));
-  cells.indices.push(cells.indices[0]);
-  cells.values.push(cells.values[0]);
+  cells.pages.push(JSON.parse(JSON.stringify(cells.pages[0])));
   const broken = await gzipNativeTestFile(JSON.stringify(parsed));
   const repository = new IndexedDbWorkbookLibrary(indexedDB), record = await repository.create(broken);
   await repository.setActive(record.entry.id);

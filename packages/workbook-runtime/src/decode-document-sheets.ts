@@ -1,3 +1,4 @@
+import {planAuthoredCellPages} from "./authored-cell-pages";
 import { MAX_THREADED_COMMENTS_PER_SHEET } from "@msheet/core/threaded-comments";
 import { storedCellFieldsInRange } from "./internal/cell-store";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -20,7 +21,7 @@ import { decodeDocumentPrintSettings } from "./features/document-print-settings"
  * sheets only after every payload succeeds under one budget. Cross-workbook
  * references and authored/calculated/generated ownership are validated later,
  * before any runtime construction or publication. */
-export function decodeDocumentSheets(input: unknown, order: unknown, workbookName: string | null, budget: CalculationBudget) {
+export function decodeDocumentSheets(input: unknown, order: unknown, workbookName: string | null, budget: CalculationBudget, allowPages = false) {
   const catalog = decodeDocumentSheetHeaders(input, order, workbookName, budget);
   const sheets: Record<string, Immutable<AuthoredSheet>> = Object.create(null);
   let nextBorderOrder = 1;
@@ -29,7 +30,11 @@ export function decodeDocumentSheets(input: unknown, order: unknown, workbookNam
     if (!descriptor || !("value" in descriptor)) throw new TypeError("Invalid document sheet entry.");
     const source = readDocumentRecord(descriptor.value, documentSheetFields), header = catalog.sheets[id];
     const grid = {rows: header.gridRows, cols: header.gridCols};
-    const cells = prepareDocumentAuthoredCells(source.cells, grid, budget);
+    let cells;
+    if (allowPages && !Array.isArray(source.cells)) {
+      const plan = planAuthoredCellPages(source.cells, grid, budget);
+      let step = plan.next(); while (!step.done) step = plan.next(); cells = step.value;
+    } else cells = prepareDocumentAuthoredCells(source.cells, grid, budget);
     let commentCount = 0;
     for (const [, , read] of storedCellFieldsInRange(cells, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
       budget.charge("maxCellReads", 1);

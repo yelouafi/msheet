@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {encodeNativeDocumentV4} from "../native-document-v4";
+import {encodeNativeDocumentV5} from "../native-document-v5";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 import {createRichEncodingWorkbook, RICH_ENCODING_OPTIONS} from "./helpers/rich-encoding-workbook";
 import {gzipNativeTestFile} from "./helpers/native-test-file";
@@ -8,7 +8,7 @@ it.each(["result", "fields", "sourceMembers", "layout", "definition", "revision"
   "rejects removed Pivot payloads and malformed retained inputs: %s", async scenario => {
     const source = await createRichEncodingWorkbook();
     try {
-      const wire = encodeNativeDocumentV4(source.snapshot().document()) as any;
+      const wire = encodeNativeDocumentV5(source.snapshot().document()) as any;
       expect(Object.keys(wire.results.pivots)).toEqual(["pivot-1"]);
       const pivot = wire.results.pivots["pivot-1"];
       expect(Object.keys(pivot).sort()).toEqual(["definitionSnapshot", "locale", "resultRevision", "sourceRevision", "sourceSnapshot"]);
@@ -19,7 +19,7 @@ it.each(["result", "fields", "sourceMembers", "layout", "definition", "revision"
       if (scenario === "locale") pivot.locale = "not_a_locale";
       if (scenario === "missing") delete wire.results.pivots["pivot-1"];
       if (scenario === "orphan") wire.results.pivots.extra = pivot;
-      const bytes = await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 4, document: wire}));
+      const bytes = await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 5, document: wire}));
       await expect(new RuntimeMsheetFormatAdapter(RICH_ENCODING_OPTIONS).prepareImport(bytes)).rejects.toMatchObject({code: "invalid-document"});
       expect(source.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 1.5});
     } finally {source.dispose();}

@@ -21,10 +21,10 @@ export const documentAuthoredFields = Object.freeze({sheets: true, sheetOrder: t
 /** Private authored loading stage. Catalogs are decoded in ownership order;
  * features receive only their explicit dependencies. Calculation reconstruction
  * and remaining cross-owner consistency checks must precede publication. */
-export function decodeDocumentAuthored(input: unknown, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, reconcileTables?: unknown) {
+export function decodeDocumentAuthored(input: unknown, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, reconcileTables?: unknown, allowPages = false) {
   const value = readDocumentRecord(input, Object.keys(documentAuthoredFields));
   const metadata = decodeDocumentWorkbookMetadata(value.settings, value.defaultGrid, value.customColors, budget);
-  const decodedSheets = decodeDocumentSheets(value.sheets, value.sheetOrder, metadata.settings.workbookName, budget);
+  const decodedSheets = decodeDocumentSheets(value.sheets, value.sheetOrder, metadata.settings.workbookName, budget, allowPages);
   let {sheets} = decodedSheets;
   const {sheetOrder, nextBorderOrder} = decodedSheets;
   for (const sheet of Object.values(sheets)) validateDocumentValidationSources(sheet.dataValidationRules ?? [], sheets, budget);

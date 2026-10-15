@@ -4,6 +4,8 @@ import type {GraphCapture, GraphFieldProjection} from "./packed-graph";
 
 /** Private packed payloads expose logical reads, never their buffers. */
 export interface CellBlockPayload<Value> {
+  /** Private synchronous projection only; callers must detach every channel. */
+  readonly packedGraph?: import("./packed-graph").PackedGraph<Value>;
   readonly references?: readonly Immutable<Value>[];
   read(index: number): Immutable<Value>;
   readUnobserved?(index: number): Immutable<Value>;

@@ -55,7 +55,8 @@ export interface WorkbookImportDocument {
  * contract uses the same private preparation and one-shot adoption as documents. */
 export interface WorkbookRecalculationInput {
   readonly kind: "authored-recalculation";
-  readonly authored: Omit<WorkbookDocument, "results">;
+  readonly authored: Omit<WorkbookDocument, "results" | "sheets"> & {readonly sheets: Record<string,
+    Omit<WorkbookDocumentSheet, "cells"> & {readonly cells: WorkbookDocumentSheet["cells"] | import("./authored-cell-pages").AuthoredCellPages}>};
   readonly replay: Omit<WorkbookDocument["results"], "cells" | "pivots"> & {
     readonly spillClaims: Record<string, readonly {readonly row: number; readonly col: number;
       readonly data: {readonly height: number; readonly width: number}}[]>;

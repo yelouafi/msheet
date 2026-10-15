@@ -25,7 +25,7 @@ it("keeps stored gzip bytes intact for webview adapter imports and exposes JSON 
     expect(new Uint8Array(bytes)).toEqual(exported.bytes);
     expect((await adapter.import(new Uint8Array(bytes))).document).toEqual(document);
     const text = await evaluate(readActiveLibraryDocument);
-    expect(JSON.parse(text)).toMatchObject({format: "msheet", version: 4, document: {workbook: {settings: {workbookName: "Budget"}}}});
+    expect(JSON.parse(text)).toMatchObject({format: "msheet", version: 5, document: {workbook: {settings: {workbookName: "Budget"}}}});
     expect((await repository.get(stored.entry.id)).document).toEqual(exported.bytes);
   } finally {runtime.dispose();}
 });

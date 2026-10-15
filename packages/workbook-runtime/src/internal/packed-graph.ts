@@ -2,9 +2,9 @@ import {ownData, type Immutable} from './owned-data';
 import {equalData} from './equal-data';
 import {objectField, type ScalarField} from './cell-field';
 
-type Field = readonly [0] | readonly [1, null | boolean | string] | readonly [2, number] | readonly [3, number] | readonly [4, number];
-interface NodeShape {readonly length: number; readonly fields: readonly (readonly [string, Field])[]}
-interface Template {readonly root: Field; readonly nodes: readonly NodeShape[]; readonly numbers: number; readonly texts: number}
+export type Field = readonly [0] | readonly [1, null | boolean | string] | readonly [2, number] | readonly [3, number] | readonly [4, number];
+export interface NodeShape {readonly length: number; readonly fields: readonly (readonly [string, Field])[]}
+export interface Template {readonly root: Field; readonly nodes: readonly NodeShape[]; readonly numbers: number; readonly texts: number}
 export type GraphFieldProjection = readonly {readonly key: string; readonly path: readonly string[]}[];
 interface ProjectionShape {readonly template: Template; readonly numbers: readonly (number | {readonly value: number})[]; readonly texts: readonly number[]; readonly nodes: ReadonlyMap<number, number>}
 const projections = new WeakMap<Template, WeakMap<object, ProjectionShape>>();
@@ -72,6 +72,8 @@ class ObservedIdentity extends IdentityBase {
 }
 const cachedNodes = new WeakMap<object, (WeakRef<object> | undefined)[]>();
 const fixedStrings = new Set(['kind', 'type', 'op', 'functionId', 'sourceName', 'name', 'qualifier', 'sheet', 'tableName', 'area', 'temporalKind', 'errorType']);
+/** Canonical string tag policy shared with the authored-page schema. */
+export function packedGraphStringIsFixed(key: string): boolean {return fixedStrings.has(key);}
 function observeGraph(value: unknown): void {
   const pending = value && typeof value === 'object' ? [value] : [];
   const visited = new Set<object>();
@@ -162,7 +164,7 @@ export class PackedGraphCodec<Value> {
     function field(value: unknown, key = ''): Field {
       if (value === undefined) return [0];
       if (typeof value === 'number') {const index = numbers.length; numbers.push(value); return [2, index];}
-      if (typeof value === 'string' && !fixedStrings.has(key)) {const index = texts.length; texts.push(value); return [3, index];}
+      if (typeof value === 'string' && !packedGraphStringIsFixed(key)) {const index = texts.length; texts.push(value); return [3, index];}
       if (value === null || typeof value === 'string' || typeof value === 'boolean') return [1, value];
       if (!value || typeof value !== 'object') throw TypeError('Packed graph requires owned data.');
       const existing = memo.get(value); if (existing !== undefined) return [4, existing];

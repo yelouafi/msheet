@@ -13,7 +13,7 @@ export const openPhaseFunctions = [
   ["workbook-runtime/src/export-workbook-document.ts", "exportWorkbookDocument", "exportDocument"],
   ["workbook-runtime/src/validate-workbook-document.ts", "validateWorkbookDocument", "validation"],
   ["msheet-format/src/native-compression.ts", "gunzipNativeBytes", "gunzip"],
-  ["msheet-format/src/native-document-v4.ts", "decodeNativeDocumentV4", "decodeNative"],
+  ["msheet-format/src/native-document-v5.ts", "decodeNativeDocumentV5", "decodeNative"],
   ["msheet-format/src/export-runtime-msheet.ts", "encodeRuntimeMsheetFile", "serializeAndGzip"],
   ["msheet-format/src/export-runtime-msheet.ts", "encodeRuntimeMsheetReader", "serializeAndGzip"],
   ["workbook-xlsx/src/runtime-xlsx-import.ts", "parseRuntimeXlsxWorkbook", "xlsxImport"],

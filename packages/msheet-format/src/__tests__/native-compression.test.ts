@@ -7,7 +7,7 @@ import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file
 afterEach(() => vi.unstubAllGlobals());
 const adapter = new RuntimeMsheetFormatAdapter({});
 it.each(["plain JSON", "truncated gzip", "trailing junk", "wrong method"])("rejects %s as invalid-compression", async scenario => {
-  const text = JSON.stringify({format: "msheet", version: 4, document: {}});
+  const text = JSON.stringify({format: "msheet", version: 5, document: {}});
   const gzip = await gzipNativeTestFile(text);
   const bytes = scenario === "plain JSON" ? new TextEncoder().encode(text)
     : scenario === "truncated gzip" ? gzip.slice(0, -8)

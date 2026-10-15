@@ -8,6 +8,7 @@ export class PackedCellCodec<Value> implements CellBlockCodec<Value> {
   readonly #graphs = new PackedGraphCodec<Value>();
   equals(left: Immutable<Value>, right: Immutable<Value>): boolean {return this.#graphs.equals(left, right);}
   observe(value: Immutable<Value>): void {this.#graphs.observe(value);}
+  adopt(pack: PackedGraph<Value>): CellBlockPayload<Value> {return this.#payload(pack);}
   #payload(pack: PackedGraph<Value>): CellBlockPayload<Value> {
     const graphs = this.#graphs;
     return packedPayload(graphs, pack);
@@ -87,7 +88,7 @@ export class PackedCellCodec<Value> implements CellBlockCodec<Value> {
 
 // Keep source captures and packs out of the projected payload's closure.
 function packedPayload<Value>(graphs: PackedGraphCodec<Value>, pack: PackedGraph<Value>): CellBlockPayload<Value> {
-  return {read: index => graphs.read(pack, index), readUnobserved: index => graphs.read(pack, index, false), field: (index, path) => graphs.field(pack, index, path),
+  return {packedGraph: pack, read: index => graphs.read(pack, index), readUnobserved: index => graphs.read(pack, index, false), field: (index, path) => graphs.field(pack, index, path),
     hasOnlyFields: (index, path, allowed, exact) => graphs.hasOnlyFields(pack, index, path, allowed, exact),
     projectFields: <Next>(fields: import("./packed-graph").GraphFieldProjection) => {
       const captures = Array.from({length: pack.count}, (_, slot) => graphs.project<Next>(pack, slot, fields));

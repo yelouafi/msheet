@@ -74,3 +74,6 @@ export type {WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";
 
 export type {WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";
 export {isCommittedWorkbookDocument} from "./internal/committed-document";
+
+export {packAuthoredCellPages, authoredPageFormulaCoordinates} from "./authored-cell-pages";
+export type {AuthoredCellPages, AuthoredGraphPage, AuthoredRecordPage} from "./authored-cell-pages";

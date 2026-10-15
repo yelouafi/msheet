@@ -1,5 +1,6 @@
+import {projectAuthoredCellPages, type AuthoredCellPages} from "./authored-cell-pages";
 import type {WorkbookDocument, WorkbookDocumentCell, WorkbookDocumentResultCell, WorkbookDocumentSheet} from "./workbook-document";
-import type {WorkbookState} from "./model/workbook";
+import type {AuthoredCell, WorkbookState} from "./model/workbook";
 import {planWorkbookDocumentProjection} from "./export-workbook-document";
 import {compareRadixKeys, planOrderedStoredCells, type CellStore} from "./internal/cell-store";
 import type {Immutable} from "./internal/owned-data";
@@ -18,6 +19,8 @@ export interface WorkbookDocumentRecords extends Omit<Immutable<WorkbookDocument
  * is independently immutable; iterating retains no expanded-cell cache. */
 export interface WorkbookDocumentReader {
   readonly document: WorkbookDocumentRecords;
+  /** Detached data-only authored projection, without per-cell graph reads. */
+  readonly authoredPages: (sheetId: string) => AuthoredCellPages;
   /** Anchor extents from the sealed calculation index; no calculated values are read. */
   readonly spillClaims: Readonly<Record<string, Iterable<{readonly row: number; readonly col: number;
     readonly data: {readonly height: number; readonly width: number}}>>>;
@@ -42,5 +45,14 @@ export function createWorkbookDocumentReader(state: Immutable<WorkbookState>): W
   let step = plan.next();
   while (!step.done) step = plan.next();
   const spillClaims = Object.fromEntries(state.document.sheetOrder.map(id => [id, records(state.calculation.spillAnchors[id] ?? null)]));
-  return Object.freeze({document: step.value, spillClaims: Object.freeze(spillClaims), compareCoordinates});
+  const authoredPages = authoredPageProjection(Object.fromEntries(state.document.sheetOrder.map(id => [id, state.document.sheets[id].cells])));
+  return Object.freeze({document: step.value, authoredPages, spillClaims: Object.freeze(spillClaims), compareCoordinates});
+}
+
+// This closure owns only authored roots, never a WorkbookState/derived stores.
+function authoredPageProjection(stores: Readonly<Record<string, CellStore<AuthoredCell>>>): WorkbookDocumentReader["authoredPages"] {
+  return sheetId => {
+    if (!Object.hasOwn(stores, sheetId)) throw new TypeError("Unknown document sheet.");
+    return projectAuthoredCellPages(stores[sheetId]);
+  };
 }

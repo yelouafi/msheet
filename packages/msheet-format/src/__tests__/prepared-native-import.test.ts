@@ -2,7 +2,7 @@ import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadPreparedWorkbookRuntime, type PreparedWorkbookLoad} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
-import {decodeNativeDocumentV4} from "../native-document-v4";
+import {decodeNativeDocumentV5} from "../native-document-v5";
 import {encodeRuntimeMsheetFile} from "../export-runtime-msheet";
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
 
@@ -44,7 +44,7 @@ it("recalculates authored inputs without saved results or agreement work", async
   const wire = JSON.parse(await readNativeTestFile(bytes));
   expect(wire.document.results).not.toHaveProperty("cells");
   const adapter = new RuntimeMsheetFormatAdapter({}), load = await adapter.prepareImport(bytes);
-  await expect(adapter.export(decodeNativeDocumentV4(wire.document) as never)).rejects.toMatchObject({code: "invalid-document"});
+  await expect(adapter.export(decodeNativeDocumentV5(wire.document) as never)).rejects.toMatchObject({code: "invalid-document"});
   expect(load.report).toMatchObject({resultsCompared: false, changedCells: 0, changedPivots: 0, changedFilterRows: 0});
   const canonical = await adapter.exportPrepared(load.prepared);
   expect(await readNativeTestFile(canonical.bytes)).toBe(await readNativeTestFile(bytes));
@@ -61,10 +61,10 @@ it("recalculates authored inputs without saved results or agreement work", async
 it("preserves native envelope, schema and byte-limit failures for prepared imports", async () => {
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   await expect(adapter.prepareImport(new Uint8Array([255]))).rejects.toMatchObject({code: "invalid-compression"});
-  for (const [value, code] of [[null, "invalid-envelope"], [{format: "other", version: 4}, "invalid-envelope"],
+  for (const [value, code] of [[null, "invalid-envelope"], [{format: "other", version: 5}, "invalid-envelope"],
     [{format: "msheet", version: 2, document: {}}, "unsupported-version"],
-    [{format: "msheet", version: 4, document: {}, extra: true}, "invalid-envelope"],
-    [{format: "msheet", version: 4, document: {}}, "invalid-document"]] as const) {
+    [{format: "msheet", version: 5, document: {}, extra: true}, "invalid-envelope"],
+    [{format: "msheet", version: 5, document: {}}, "invalid-document"]] as const) {
     await expect(adapter.prepareImport(await gzipNativeTestFile(JSON.stringify(value)))).rejects.toMatchObject({code});
   }
   await expect(new RuntimeMsheetFormatAdapter({maxFileBytes: 1}).prepareImport(new Uint8Array(2))).rejects.toMatchObject({code: "too-large"});
