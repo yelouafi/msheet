@@ -188,7 +188,7 @@ export class WorkbookRuntime {
   static prepareLoad(input: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
-    const prepared = prepareWorkbookDocument(input, registry, limits, readResultAgreement(options));
+    const prepared = prepareWorkbookDocument(input, registry, limits, readResultAgreement(options), true);
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
     const handle = Object.freeze({}) as PreparedWorkbookLoad;
@@ -218,7 +218,7 @@ export class WorkbookRuntime {
   static startFromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
-    const preparation = startWorkbookDocumentPreparation(input, registry, limits, options.preparationScheduler, readResultAgreement(options));
+    const preparation = startWorkbookDocumentPreparation(input, registry, limits, options.preparationScheduler, readResultAgreement(options), true);
     let cancelled = false;
     const result = preparation.result.then(prepared => {
       if (cancelled) return {status: "rejected" as const, code: "loadCancelled", message: "Workbook loading was cancelled."};

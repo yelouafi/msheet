@@ -1,5 +1,5 @@
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
-import {encodeNativeDocumentV3, decodeNativeDocumentV3} from "../native-document-v3";
+import {encodeNativeDocumentV4, decodeNativeDocumentV4} from "../native-document-v4";
 import { expect, it, vi } from "vitest";
 import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
 import { exportRuntimeMsheet } from "../export-runtime-msheet";
@@ -40,18 +40,18 @@ async function fixture() {
   return runtime;
 }
 
-it("round-trips native v3 retained results, authored overrides and Unicode through the public runtime", async () => {
+it("round-trips native v4 retained captures, authored overrides and Unicode through the public runtime", async () => {
   const runtime = await fixture(), before = runtime.snapshot(), adapter = new RuntimeMsheetFormatAdapter(options);
   const exported = await adapter.export(before.document());
   expect(exported.diagnostics).toEqual([]);
-  expect(JSON.parse(await readNativeTestFile(exported.bytes)).version).toBe(3);
+  expect(JSON.parse(await readNativeTestFile(exported.bytes)).version).toBe(4);
   const imported = await adapter.import(exported.bytes);
   expect(imported.document).toEqual(before.document()); expect(imported.diagnostics).toEqual([]);
   // Only this assertion installs ambient defaults: native loading must still
   // require its own host packs rather than borrowing that global registry.
   setDefaultFormulaFunctionPacks(FORMULA_FUNCTION_PACKS);
   try {
-    await expect(new RuntimeMsheetFormatAdapter({}).import(exported.bytes)).rejects.toMatchObject({code: "invalid-document"});
+    expect((await new RuntimeMsheetFormatAdapter({}).import(exported.bytes)).document.results.cells["sheet-1"].find(cell => cell.row === 10 && cell.col === 0)?.data.value).toMatchObject({kind: "error", type: "#NAME?"});
   } finally {setDefaultFormulaFunctionPacks([]);}
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   if (loaded.status !== "loaded") throw new Error(loaded.message);
@@ -76,10 +76,10 @@ it("adopts prepared native loads with exact volatile, manual Pivot and authored 
 it("rejects malformed encoding/envelopes and unsupported native versions", async () => {
   const adapter = new RuntimeMsheetFormatAdapter({});
   await expect(adapter.import(new Uint8Array([255]))).rejects.toMatchObject({code: "invalid-compression"});
-  for (const [value, code] of [[null, "invalid-envelope"], [{format: "other", version: 3}, "invalid-envelope"],
+  for (const [value, code] of [[null, "invalid-envelope"], [{format: "other", version: 4}, "invalid-envelope"],
     [{format: "msheet", version: 1, document: {}}, "unsupported-version"], [{format: "msheet", version: 2, document: {}}, "unsupported-version"],
-    [{format: "msheet", version: 3}, "invalid-envelope"], [{format: "msheet", version: 3, document: {}, extra: true}, "invalid-envelope"],
-    [{format: "msheet", version: 3, document: {}}, "invalid-document"]]) {
+    [{format: "msheet", version: 4}, "invalid-envelope"], [{format: "msheet", version: 4, document: {}, extra: true}, "invalid-envelope"],
+    [{format: "msheet", version: 4, document: {}}, "invalid-document"]]) {
     await expect(adapter.import(await gzipNativeTestFile(JSON.stringify(value)))).rejects.toMatchObject({code});
   }
 });
@@ -95,7 +95,7 @@ it("bounds bytes and semantic work and validates exports before invoking seriali
   expect((await limited.export(document)).bytes.length).toBeGreaterThan(0);
   const summing = createWorkbookRuntime({rows: 20, cols: 5, ...options}, () => {});
   await summing.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "1"}, {row: 1, col: 0, input: "2"}, {row: 0, col: 1, input: "=SUM(A1:A2)"}]});
-  await expect(limited.export(summing.snapshot().document())).rejects.toMatchObject({code: "invalid-document"});
+  await expect(limited.export(JSON.parse(JSON.stringify(summing.snapshot().document())))).rejects.toMatchObject({code: "invalid-document"});
   const getter = vi.fn(), input = {...document}; Object.defineProperty(input, "sheets", {get: getter});
   const adapter = new RuntimeMsheetFormatAdapter(options);
   await expect(adapter.export(input)).rejects.toMatchObject({code: "invalid-document"});
@@ -202,19 +202,23 @@ it.each([null, 40])("round-trips automatic row minimum %j through native bytes",
   expect(shrunk.document.results.automaticRows).toBeUndefined(); loaded.runtime.dispose();
 });
 
-it("imports stale saved results only when the host chose recompute, and never relaxes export", async () => {
-  const runtime = createWorkbookRuntime({rows: 20, cols: 5, ...options}, () => {});
+it("rejects removed native saved results in both host agreement modes and keeps full-document export strict", async () => {
+  const runtime = createWorkbookRuntime({}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]});
-  const strictAdapter = new RuntimeMsheetFormatAdapter(options);
-  const text = await readNativeTestFile((await strictAdapter.export(runtime.snapshot().document())).bytes);
-  const stale = await gzipNativeTestFile(text.replace('"values":[2]', '"values":[99]'));
-  expect(JSON.parse(await readNativeTestFile(stale)).document.results.cells["sheet-1"].values).toEqual([99]);
-  await expect(strictAdapter.import(stale)).rejects.toMatchObject({code: "invalid-document"});
-  const recompute = new RuntimeMsheetFormatAdapter({...options, resultAgreement: "recompute"});
-  const imported = await recompute.import(stale);
-  expect(imported.document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 2}}}]);
-  const staleDocument = decodeNativeDocumentV3(JSON.parse(await readNativeTestFile(stale)).document);
-  await expect(recompute.export(staleDocument)).rejects.toMatchObject({code: "invalid-document"});
+  try {
+    const adapter = new RuntimeMsheetFormatAdapter({}), source = runtime.snapshot().document();
+    const envelope = JSON.parse(await readNativeTestFile((await adapter.export(source)).bytes));
+    expect(envelope.document.results).not.toHaveProperty("cells");
+    envelope.document.results.cells = {"sheet-1": {values: [99]}};
+    const stale = await gzipNativeTestFile(JSON.stringify(envelope));
+    for (const resultAgreement of ["strict", "recompute"] as const) {
+      const selected = new RuntimeMsheetFormatAdapter({resultAgreement});
+      await expect(selected.import(stale)).rejects.toMatchObject({code: "invalid-document"});
+      const staleDocument = JSON.parse(JSON.stringify(source));
+      staleDocument.results.cells["sheet-1"][0].data.value.value = 99;
+      await expect(selected.export(staleDocument)).rejects.toMatchObject({code: "invalid-document"});
+    }
+  } finally {runtime.dispose();}
 });
 
 it("exports a document whose over-limit formula is already recorded as #CALC!, and rejects any other disagreement", async () => {
@@ -228,7 +232,7 @@ it("exports a document whose over-limit formula is already recorded as #CALC!, a
   const adapter = new RuntimeMsheetFormatAdapter(limits);
   const exported = await adapter.export(published);
   // Load the exported document itself (no repairing import) so the saved bytes must already agree.
-  const savedDocument = decodeNativeDocumentV3(JSON.parse(await readNativeTestFile(exported.bytes)).document);
+  const savedDocument = decodeNativeDocumentV4(JSON.parse(await readNativeTestFile(exported.bytes)).document);
   const reloaded = loadWorkbookRuntime(savedDocument, {...limits, resultAgreement: "strict"}, () => {});
   if (reloaded.status !== "loaded") throw Error(reloaded.message);
   expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0});
@@ -279,7 +283,7 @@ it.each(["strict", "recompute"] as const)("preserves load-refusal codes across n
     const filter: any = JSON.parse(JSON.stringify(runtime.snapshot().document()));
     expect(filter.sheets["sheet-1"].cells).toHaveLength(3);
     filter.sheets["sheet-1"].cells[1].data.content.formula = "=IF(SUBTOTAL(103,B2:B2)=1,0,10)";
-    const native = async (document: typeof filter) => gzipNativeTestFile(JSON.stringify({format: "msheet", version: 3, document: encodeNativeDocumentV3(document)}));
+    const native = async (document: typeof filter) => gzipNativeTestFile(JSON.stringify({format: "msheet", version: 4, document: encodeNativeDocumentV4(document)}));
     const adapter = new RuntimeMsheetFormatAdapter({...options, resultAgreement});
     await expect(adapter.import(await native(filter))).rejects.toMatchObject({code: "filterCalculationDidNotSettle",
       message: "Filtering and calculation did not settle within the command limit."});

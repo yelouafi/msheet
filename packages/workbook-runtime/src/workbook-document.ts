@@ -37,7 +37,8 @@ export interface WorkbookDocument extends Omit<AuthoredWorkbook, "sheets"> {
 
 /** Adapter input for a fresh calculation. Pivot owners must have a retained capture or be explicitly
  * selected for rebuilding, and evaluation inputs must be chosen explicitly. This is
- * distinct from a native document whose saved formula results must replay exactly. */
+ * distinct from lossless native replay, which also supplies per-formula evaluations,
+ * spill claims and the filter fixed-point seed. */
 export interface WorkbookImportDocument {
   readonly authored: Omit<WorkbookDocument, "results">;
   readonly retainedPivots: WorkbookDocument["results"]["pivots"];
@@ -47,4 +48,18 @@ export interface WorkbookImportDocument {
   /** Explicitly initialize these reports when the source format has no captures. */
   readonly rebuildPivots?: readonly string[];
   readonly evaluation: Immutable<WorkbookState["evaluation"]> & {calculationSemantics?: number};
+}
+
+/** Lossless authored inputs and the minimal state needed to replay calculation.
+ * No calculated cell values or derived Pivot reports are accepted here. This
+ * contract uses the same private preparation and one-shot adoption as documents. */
+export interface WorkbookRecalculationInput {
+  readonly kind: "authored-recalculation";
+  readonly authored: Omit<WorkbookDocument, "results">;
+  readonly replay: Omit<WorkbookDocument["results"], "cells" | "pivots"> & {
+    readonly spillClaims: Record<string, readonly {readonly row: number; readonly col: number;
+      readonly data: {readonly height: number; readonly width: number}}[]>;
+    readonly pivots: Immutable<Record<string, Pick<CalculatedPivot,
+      "sourceSnapshot" | "definitionSnapshot" | "locale" | "sourceRevision" | "resultRevision">>>;
+  };
 }

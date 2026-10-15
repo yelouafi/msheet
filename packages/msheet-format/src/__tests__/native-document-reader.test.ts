@@ -2,14 +2,14 @@ import {expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, prepareWorkbookLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, loadPreparedWorkbookRuntime, validateWorkbookDocument} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
-import {encodeNativeDocumentReader, encodeNativeDocumentV3, decodeNativeDocumentV3} from "../native-document-v3";
+import {encodeNativeDocumentReader, encodeNativeDocumentV4, decodeNativeDocumentV4} from "../native-document-v4";
 import {readNativeTestFile} from "./helpers/native-test-file";
 import * as documentExport from "../../../workbook-runtime/src/export-workbook-document";
 
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const onError = (error: unknown) => {throw error;};
 
-it("encodes the exact v3 wire for radix boundaries, independent catalogs, errors, literals, spills and volatile inputs", async () => {
+it("encodes the exact v4 wire for radix boundaries, independent catalogs, errors, literals, spills and volatile inputs", async () => {
   const source = createWorkbookRuntime({rows: 300, cols: 32, ...options}, onError);
   try {
     expect((await source.execute({kind: "sheet.create", name: "Second"})).status).toBe("committed");
@@ -23,11 +23,15 @@ it("encodes the exact v3 wire for radix boundaries, independent catalogs, errors
     }
     const expected = source.snapshot().document(), prepared = prepareWorkbookLoad(expected, options);
     if (prepared.status !== "prepared") throw Error(prepared.message);
-    const reader = preparedWorkbookLoadReader(prepared.prepared), wire = encodeNativeDocumentReader(reader), expectedWire = encodeNativeDocumentV3(preparedWorkbookLoadDocument(prepared.prepared));
-    expect(wire.errors).toEqual([{type: "#REF!"}, {type: "#NAME?", message: "Unknown function: UNKNOWN"}, {type: "#DIV/0!"}]);
+    const reader = preparedWorkbookLoadReader(prepared.prepared), wire = encodeNativeDocumentReader(reader), expectedWire = encodeNativeDocumentV4(preparedWorkbookLoadDocument(prepared.prepared));
+    expect(wire.errors).toEqual([{type: "#REF!"}]);
     expect(wire).toEqual(expectedWire); expect(JSON.stringify(wire)).toBe(JSON.stringify(expectedWire));
     expect(encodeNativeDocumentReader(reader)).toEqual(wire);
-    expect(decodeNativeDocumentV3(wire)).toEqual(expected);
+    const unreadable = {*[Symbol.iterator](): Generator<never> {throw Error("Calculated values iterated");}};
+    const noCalculatedReads = {...reader, document: {...reader.document, results: {...reader.document.results,
+      cells: Object.fromEntries(Object.keys(reader.document.sheets).map(id => [id, unreadable]))}}};
+    expect(encodeNativeDocumentReader(noCalculatedReads)).toEqual(wire);
+    expect(decodeNativeDocumentV4(wire).authored.sheets).toEqual(expected.sheets);
     const {bytes} = await new RuntimeMsheetFormatAdapter(options).exportPrepared(prepared.prepared);
     const exported = JSON.parse(await readNativeTestFile(bytes)); expect(exported.document).toEqual(wire);
     const loaded = loadPreparedWorkbookRuntime(prepared.prepared, {}, onError);
@@ -44,7 +48,7 @@ it("exports strict documents and prepared loads without constructing full docume
     ]).flat()})).status).toBe("committed");
     const document = source.snapshot().document(), validated = validateWorkbookDocument(document);
     if (validated.status !== "validated") throw Error(validated.message);
-    const expected = JSON.stringify(encodeNativeDocumentV3(validated.document));
+    const expected = JSON.stringify(encodeNativeDocumentV4(validated.document));
     const spy = vi.spyOn(documentExport, "exportWorkbookDocument").mockImplementation(() => {throw Error("Full document materialized");});
     try {
       const adapter = new RuntimeMsheetFormatAdapter({}), exported = await adapter.export(document);

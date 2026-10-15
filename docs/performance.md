@@ -17,7 +17,7 @@ Gates are enforced by tests/scripts, not by this document; read the numbers ther
   interaction latency < 200 ms; handler < 16 ms; input-to-observed-frame < 100 ms.
 - **Autosave** — `apps/msheet/tests/webview/persistence-performance.test.ts`
   (`npm run bench:persistence`): edit-to-complete-save **< 1,500 ms** and
-  main-thread gap **< 75 ms**, plus strict native decoding and IndexedDB restore.
+  main-thread gap **< 75 ms**, plus native input validation and IndexedDB restore.
 - **Bundle** — `scripts/check-build-budgets.mjs` (`npm run check:bundle-size`).
 - Resource limits, atomicity, cancellation, ownership and save integrity are
   correctness requirements, not performance trade-offs.
@@ -74,10 +74,10 @@ These tools have no budgets and do not run in ordinary tests or `verify:change`:
 
 ### Native opening (2026-10-14)
 
-Native file import and startup restore share one complete semantic preparation.
-Canonical native export encodes reusable runtime records directly into v3 columns,
-without materializing another full document. Validation, calculation and exact
-native round trips remain required.
+The following historical comparison used native v3. Native file import and startup
+restore shared one complete semantic preparation. Canonical export encoded reusable
+runtime records without materializing another full document. The current v4 policy
+and measurements are described below.
 
 The latest compiled Bun.WebView comparison uses ordering-local numeric IDs against
 the bulk-index build. Three fresh processes per variant run in alternating order
@@ -117,18 +117,72 @@ The preceding direct-export pair reduced 1M-formula native file import from
 pair measures startup restore only. The separate default-heap strict capacity
 test also passes; see below.
 
-### Native restoration experiment
+### Native recalculation on opening (2026-10-15)
 
-Evaluate one T3 prototype of app-local restoration before further local tuning or
-a language change. Production opening still recomputes. The experiment does not
-approve changing that production policy. Microsoft documents saving Excel's
+Native v4 saves authored inputs plus semantic replay state; opening recalculates
+and builds runtime metadata once. Calculated cell values, duplicate literal results,
+spill children and derived Pivot reports are absent from native files. The strict
+full-document oracle remains available separately. Compare measurements before
+choosing further optimizations; no app-local checkpoint is implemented or approved
+by this native replay change.
+
+One bounded fresh-process pair compares `24fc995d` with native v4, using Node
+24.13.1 with the default heap and `--expose-gc`. Both use the same logical fixtures;
+an untimed baseline decoder and strict v4 export convert the old fixture bytes
+outside the production reader. Preparation/adoption is timed in isolation from
+tests and builds. Values below are single samples, not medians or a confirmed
+repeatable speedup. MB/GB use decimal units.
+File sizes use canonical re-export under the same Node compressor; baseline
+opening reads the original v3 inputs (446,698 B and 4,899,945 B), whose JSON
+matches those canonical exports, while v4 reads the converted files.
+
+| Profile / measure | Before | Native v4 |
+| --- | ---: | ---: |
+| Typical 100k cells: opening | 1.986 s | 1.642 s |
+| Typical 100k cells: opening peak RSS | 455.8 MB | 377.9 MB |
+| Typical 100k cells: compressed file | 444,907 B | 360,755 B |
+| Typical 100k cells: decompressed JSON | 1,997,319 B | 1,325,784 B |
+| All-formula 1M cells: opening | 25.870 s | 22.013 s |
+| All-formula 1M cells: opening peak RSS | 3.043 GB | 2.970 GB |
+| All-formula 1M cells: post-GC heap + external | 543.6 MB | 541.3 MB |
+| All-formula 1M cells: compressed file | 4,888,149 B | 2,200,778 B |
+| All-formula 1M cells: decompressed JSON | 27,548,118 B | 18,569,999 B |
+
+The million-formula pair opens 14.9% faster and saves 55.0% of compressed bytes,
+but peak RSS improves only 2.4%; removing redundant results does not solve the
+large opening spike. Post-GC process measurements include the retained input
+buffer and host/module data, not just runtime stores. Complete untimed logical
+document comparisons visit 1,960,045 fields for 100k and 20,000,045 for 1M with
+no differences, ignoring object-key order and absent undefined properties. Native
+reports explicitly say `resultsCompared:false`; these comparisons are external
+verification, not work performed by production opening. Raw JSON digests differ
+because v4 canonicalizes metadata key order.
+
+Committed-document adapter export falls from 2.277 to 0.274 s for 100k and
+33.438 to 4.570 s for 1M: the adapter now recognizes the existing committed
+snapshot proof instead of recalculating before encoding. This is an adapter API
+measurement, not a browser autosave speedup; the app's export worker already used
+its trusted encoding path. Full-document materialization still costs 1M-cell
+work, and its public contract remains unchanged. A separate compiled Bun.WebView
+VLRP-scale autosave run measures 804 ms with a 44 ms maximum main-thread gap,
+within the existing 1,500/75 ms budgets; this is one process, without a paired
+browser baseline. The release bundle is 3,726,204 B raw JavaScript and 972,277 B
+gzip. No timing, memory or bundle ceiling was raised for v4. Raw samples and
+temporary bundles are under `.tmp/recalc-native/` and are not committed.
+
+### Deferred native restoration experiment
+
+The following app-local restoration design is a deferred experiment, before further
+local tuning or a language change. It does not approve changing production's
+recalculation policy. Microsoft documents saving Excel's
 [last calculation order](https://support.microsoft.com/en-gb/excel/excel-calculation-chain-metadata)
 to avoid rebuilding it on every load; that is reuse of metadata, not persistence
 of a complete dependency graph.
 
-**Data and ownership.** Keep native v3 as the sole durable source of authored
-data, calculated values and semantic replay inputs: clocks/seeds, spill claims
-and retained manual Pivot snapshots. An optional app-local sidecar supplements
+**Data and ownership.** Native v4 is the sole durable source of authored data
+and semantic replay inputs: clocks/seeds, spill claims, filter seeds, automatic
+row heights and every retained Pivot capture/revision. Calculated values belong
+to a recomputed runtime or a separately evaluated experimental checkpoint. An optional app-local sidecar supplements
 it with exact actual-read traces and compatibility/integrity metadata. Recompile
 programs through the existing compiler; derive indexes through their existing
 owners. Do not duplicate native payloads, serialize executable code or add a

@@ -20,15 +20,15 @@ const A1 = {row: 0, col: 0}, A2 = {row: 1, col: 0};
 const value = (session: {snapshot(): {workbook: {cell(sheetId: string, at: {row: number; col: number}): {value?: unknown} | undefined}}}, at: {row: number; col: number}) =>
   session.snapshot().workbook.cell("sheet-1", at)?.value;
 
-/** A1 =1+1, A2 =A1*10, stored with a stale A1 result (99, true value 2). */
-async function staleDocument(limits?: object) {
+/** A1 =1+1 and A2 =A1*10, stored without any calculated values. */
+async function replayDocument(limits?: object) {
   const source = createWorkbookSession({rows: 20, cols: 10, ...packs, calculationLimits: limits}, () => {});
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}, {row: 1, col: 0, input: "=A1*10"}]});
   const bytes = (await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes; source.dispose();
-  const text = await readNativeTestFile(bytes);
-  const stale = text.replace('"values":[2,20]', '"values":[99,20]');
-  expect(stale).not.toBe(text);
-  return await gzipNativeTestFile(stale);
+  const native = JSON.parse(await readNativeTestFile(bytes));
+  expect(native.version).toBe(4);
+  expect(native.document.results).not.toHaveProperty("cells");
+  return bytes;
 }
 async function strictReport(raw: Uint8Array, calculationLimits?: {maxCellReads: number}) {
   const runtime = {...packs, calculationLimits};
@@ -51,7 +51,7 @@ async function calculationLimitDocument(volatile = false) {
   } finally {source.dispose();}
 }
 
-it("autosaves a live #CALC! edit and silently reopens a strictly agreeing stored copy under the same limits", async () => {
+it("autosaves a live #CALC! edit and silently reopens under the same limits", async () => {
   const limits = {maxCellReads: 5};
   const repository = new IndexedDbWorkbookLibrary(indexedDB), record = await repository.create(await calculationLimitDocument());
   await repository.setActive(record.entry.id);
@@ -85,7 +85,7 @@ it("autosaves a live #CALC! edit and silently reopens a strictly agreeing stored
   } finally {host.dispose();}
 });
 
-it("duplicates and renames library workbooks holding a recorded #CALC!", async () => {
+it("duplicates and renames library workbooks replaying #CALC!", async () => {
   const limits = {maxCellReads: 5};
   const repository = new IndexedDbWorkbookLibrary(indexedDB);
   const source = await repository.create(await calculationLimitDocument(true));
@@ -127,7 +127,7 @@ it("duplicates and renames library workbooks holding a recorded #CALC!", async (
   } finally {host.dispose();}
 });
 
-it("recalculates TODAY() and autosaves an unrelated edit when a recorded #CALC! depends on it", async () => {
+it("recalculates TODAY() and autosaves an unrelated edit when a calculation-limited formula depends on it", async () => {
   vi.useFakeTimers({toFake: ["Date"]});
   vi.setSystemTime(new Date("2024-01-01T12:00:00Z"));
   const limits = {maxCellReads: 5};
@@ -158,8 +158,8 @@ it("recalculates TODAY() and autosaves an unrelated edit when a recorded #CALC! 
   } finally {host.dispose();}
 });
 
-it("opens a stale autosave recomputed, without saving or marking modified; the first edit saves a strictly reloadable copy", async () => {
-  const stored = await staleDocument();
+it("opens native autosave inputs recalculated, without saving or marking modified; the first edit saves a strictly reloadable copy", async () => {
+  const stored = await replayDocument();
   let raw: Uint8Array | null = stored;
   const backend = {load: vi.fn(async () => raw), save: vi.fn(async (value: Uint8Array) => {raw = value;})};
   const states: WorkbookPersistenceState[] = [];
@@ -179,10 +179,10 @@ it("opens a stale autosave recomputed, without saving or marking modified; the f
   owner.dispose();
 });
 
-it("opens stale library entries recomputed through the library host: startup, open and duplicate never write; an edit then saves", async () => {
-  const stale = await staleDocument();
+it("opens native library inputs recalculated through the library host: startup, open and duplicate never write; an edit then saves", async () => {
+  const stale = await replayDocument();
   const repository = new IndexedDbWorkbookLibrary(indexedDB);
-  const first = await repository.create(await staleDocument(), null, "a.msheet"), second = await repository.create(stale, null, "b.msheet");
+  const first = await repository.create(await replayDocument(), null, "a.msheet"), second = await repository.create(stale, null, "b.msheet");
   await repository.setActive(first.entry.id);
   const before = await records(repository);
   const host = await openWorkbookLibraryHost(repository, {runtime: packs, onError: error => {throw error;}});
@@ -213,7 +213,7 @@ it("opens stale library entries recomputed through the library host: startup, op
 });
 
 it("E9 silently opens a stamp 1 IndexedDB autosave without rewriting it, then stamps the first edit with 3", async () => {
-  const older = JSON.parse(await readNativeTestFile(await staleDocument()));
+  const older = JSON.parse(await readNativeTestFile(await replayDocument()));
   expect(older.document.results.evaluation.calculationSemantics).toBe(3);
   older.document.results.evaluation.calculationSemantics = 1;
   const stored = await gzipNativeTestFile(JSON.stringify(older));
@@ -248,8 +248,8 @@ it("E9 silently opens a stamp 1 IndexedDB autosave without rewriting it, then st
   } finally {host.dispose();}
 });
 
-it("opens a stale native file recomputed through the library host's file import", async () => {
-  const bytes = await staleDocument();
+it("opens authored native inputs recalculated through the library host's file import", async () => {
+  const bytes = await replayDocument();
   const file = {name: "stale.msheet", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)} as unknown as File;
   const host = await openWorkbookLibraryHost(new IndexedDbWorkbookLibrary(indexedDB), {runtime: packs, onError: error => {throw error;}});
   const initial = host.entry.id;
@@ -273,7 +273,7 @@ it("opens an over-limit formula as #CALC! through the library host", async () =>
   expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
   expect(value(host.session, {row: 0, col: 1})).toEqual({kind: "number", value: 7});
   expect(await records(repository)).toEqual(before);
-  // The first edit autosaves despite the resource error, keeping the recorded #CALC!.
+  // The first edit autosaves despite the resource error, reproducing #CALC! under the same limits.
   expect((await host.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 3, input: "5"}]})).status).toBe("committed");
   await host.flush();
   expect(host.state).toBe("saved");
@@ -283,7 +283,7 @@ it("opens an over-limit formula as #CALC! through the library host", async () =>
 });
 
 it("still routes a structurally invalid stored copy to startup recovery in recompute mode", async () => {
-  const stale = await staleDocument();
+  const stale = await replayDocument();
   const parsed = JSON.parse(await readNativeTestFile(stale));
   const cells = parsed.document.sheets["sheet-1"].cells;
   cells.runs.push(...cells.runs.slice(0, 3));

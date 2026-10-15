@@ -1,4 +1,4 @@
-import {createWorkbookSession, loadWorkbookSession} from "@msheet/session/runtime";
+import {createWorkbookSession, loadPreparedWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {createWorkbookSessionPersistence, type openPersistedWorkbookSession, type WorkbookPersistenceState} from "./workbook-session-persistence";
 import {createLibraryPersistenceBackend, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
@@ -150,8 +150,8 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       return operate(async () => {
         // Stage the renamed document before adding the new library entry.
         const source = await repository.get(id);
-        const document = (await adapter.import(source.document)).document;
-        const loaded = loadWorkbookSession(document, {...options.runtime, resultAgreement: "recompute"}, options.onError);
+        const load = await adapter.prepareImport(source.document);
+        const loaded = loadPreparedWorkbookSession(load.prepared, options.runtime ?? {}, options.onError);
         if (loaded.status !== "loaded") throw Object.assign(new Error(loaded.message), {code: loaded.code});
         let clone: StoredWorkbook;
         try {

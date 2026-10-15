@@ -1,7 +1,7 @@
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
 import {expect, it} from "vitest";
 import {CALCULATION_SEMANTICS_VERSION, createWorkbookRuntime, loadWorkbookRuntime, type WorkbookDocument} from "@msheet/workbook-runtime";
-import {decodeNativeDocumentV3, encodeNativeDocumentV3} from "../native-document-v3";
+import {decodeNativeDocumentV4, encodeNativeDocumentV4} from "../native-document-v4";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 import {createRichEncodingWorkbook, RICH_ENCODING_OPTIONS} from "./helpers/rich-encoding-workbook";
 
@@ -21,7 +21,7 @@ function codecDocument() {
     sheetOrder: ["s"],
     sheets: {s: {cells: literals.map((content, col) => ({row: 0, col,
       data: {content: {kind: "literal", ...content}, format: {bold: true}, futureField: {text: "retain"}}}))}},
-    results: {evaluation: {time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []}, cells: {s: [
+    results: {pivots: {}, filteredRows: {s: {}}, evaluation: {time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []}, cells: {s: [
       // The first literal has no result; the next differs in numeric value.
       {row: 0, col: 1, data: {value: {kind: "number", value: 8}}},
       {row: 0, col: 2, data: {value: {kind: "number", value: 0.5}, futureResult: true}},
@@ -32,39 +32,34 @@ function codecDocument() {
   } as unknown as WorkbookDocument;
 }
 
-it("preserves absent, explicit and equal literal results, all StoredValue kinds, sentinel text and every input fallback", () => {
-  const document = codecDocument(), wire = encodeNativeDocumentV3(document), decoded = decodeNativeDocumentV3(wire);
-  expect(decoded).toEqual(document);
-  expect(decoded.sheets.s.cells).toHaveLength(11);
-  expect(decoded.results.cells.s).toEqual([
-    {row: 0, col: 1, data: {value: {kind: "number", value: 8}}},
-    {row: 0, col: 2, data: {futureResult: true, value: {kind: "number", value: 0.5}}},
-    {row: 0, col: 8, data: {value: "[]"}},
-    {row: 0, col: 9, data: {value: {kind: "error", type: "#NAME?", message: "Different error"}}},
-    {row: 0, col: 10, data: {value: {kind: "error", type: "#DIV/0!"}}},
-  ]);
+it("omits literal result duplicates while preserving all authored StoredValue kinds, sentinel text and input exceptions", () => {
+  const document = codecDocument(), wire = encodeNativeDocumentV4(document), decoded = decodeNativeDocumentV4(wire);
+  expect(decoded.authored.sheets.s.cells).toEqual(document.sheets.s.cells);
+  expect(decoded.authored.sheets.s.cells).toHaveLength(11);
+  expect(wire.results).not.toHaveProperty("cells");
+  expect(decoded.replay.spillClaims.s).toEqual([]);
   expect((wire.sheets.s as {cells: {inputs: unknown}}).cells.inputs).toEqual([[0, "1.50"], [1, "007"], [2, "50%"], [3, "'123"]]);
-  expect(wire.errors).toEqual([{type: "#NAME?", message: "Unknown function: SUM"}, {type: "#DIV/0!"}, {type: "#NAME?", message: "Different error"}]);
+  expect(wire.errors).toEqual([{type: "#NAME?", message: "Unknown function: SUM"}, {type: "#DIV/0!"}]);
 });
 
 it("decodes fresh residual objects and payloads for every cell", () => {
-  const decoded = decodeNativeDocumentV3(encodeNativeDocumentV3(codecDocument()));
-  expect(decoded.sheets.s.cells).toHaveLength(11);
-  expect(decoded.sheets.s.cells[0].data.format).toEqual({bold: true});
-  expect(decoded.sheets.s.cells[0].data.format).not.toBe(decoded.sheets.s.cells[1].data.format);
-  expect(decoded.sheets.s.cells[0].data.content).not.toBe(decoded.sheets.s.cells[1].data.content);
-  expect(decoded.results.cells.s[1].data.value).not.toBe((decoded.sheets.s.cells[2].data.content as {value: unknown}).value);
+  const decoded = decodeNativeDocumentV4(encodeNativeDocumentV4(codecDocument()));
+  expect(decoded.authored.sheets.s.cells).toHaveLength(11);
+  expect(decoded.authored.sheets.s.cells[0].data.format).toEqual({bold: true});
+  expect(decoded.authored.sheets.s.cells[0].data.format).not.toBe(decoded.authored.sheets.s.cells[1].data.format);
+  expect(decoded.authored.sheets.s.cells[0].data.content).not.toBe(decoded.authored.sheets.s.cells[1].data.content);
+  expect(decoded.replay).not.toHaveProperty("cells");
 });
 
 it("round-trips the rich S1 oracle exactly in original list order and strictly loads adapter bytes with zero differences", async () => {
   const runtime = await createRichEncodingWorkbook();
   try {
     const document = runtime.snapshot().document();
-    const decoded = decodeNativeDocumentV3(encodeNativeDocumentV3(document));
-    expect(decoded).toEqual(document);
-    expect(decoded.sheets["sheet-1"].cells).toHaveLength(13);
-    expect(decoded.results.cells["sheet-1"]).toHaveLength(16);
-    expect(decoded.results.formulaEvaluations["sheet-1"]).toHaveLength(5);
+    const decoded = decodeNativeDocumentV4(encodeNativeDocumentV4(document));
+    expect(decoded.authored).toEqual((({results: _results, ...authored}) => authored)(document));
+    expect(decoded.authored.sheets["sheet-1"].cells).toHaveLength(13);
+    expect(decoded.replay.spillClaims["sheet-1"]).toHaveLength(1);
+    expect(decoded.replay.formulaEvaluations["sheet-1"]).toHaveLength(5);
     const adapter = new RuntimeMsheetFormatAdapter({...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     const exported = await adapter.export(document), imported = await adapter.import(exported.bytes);
     expect(Array.from(exported.bytes.slice(0, 3))).toEqual([0x1f, 0x8b, 0x08]);
@@ -92,11 +87,11 @@ it("preserves command-built chunk order in authored, result and evaluation lists
     expect(document.sheets["sheet-1"].cells.map(cell => cell.row)).toEqual([0, 4096, 1]);
     expect(document.results.cells["sheet-1"].map(cell => cell.row)).toEqual([0, 4096, 1]);
     expect(document.results.formulaEvaluations["sheet-1"].map(cell => cell.row)).toEqual([4096, 1]);
-    const decoded = decodeNativeDocumentV3(encodeNativeDocumentV3(document));
-    expect(decoded.sheets["sheet-1"].cells).toEqual(document.sheets["sheet-1"].cells);
-    expect(decoded.results.cells["sheet-1"]).toEqual(document.results.cells["sheet-1"]);
-    expect(decoded.results.formulaEvaluations["sheet-1"]).toEqual(document.results.formulaEvaluations["sheet-1"]);
-    expect(decoded).toEqual(document);
+    const decoded = decodeNativeDocumentV4(encodeNativeDocumentV4(document));
+    expect(decoded.authored.sheets["sheet-1"].cells).toEqual(document.sheets["sheet-1"].cells);
+    expect(decoded.replay).not.toHaveProperty("cells");
+    expect(decoded.replay.formulaEvaluations["sheet-1"]).toEqual(document.results.formulaEvaluations["sheet-1"]);
+    expect(decoded.authored).toEqual((({results: _results, ...authored}) => authored)(document));
   } finally {runtime.dispose();}
 });
 
@@ -114,12 +109,12 @@ it("preserves full authored numeric precision and input through codec, adapter b
       kind: "literal", value: {kind: "number", value: 0.30000000000000004}, input: "0.30000000000000004",
       source: {kind: "number", fractionDigits: 17, isPercent: false},
     });
-    const decoded = decodeNativeDocumentV3(encodeNativeDocumentV3(document));
-    expect(decoded.sheets["sheet-1"].cells[0].data.content).toEqual({
+    const decoded = decodeNativeDocumentV4(encodeNativeDocumentV4(document));
+    expect(decoded.authored.sheets["sheet-1"].cells[0].data.content).toEqual({
       kind: "literal", value: {kind: "number", value: 0.30000000000000004}, input: "0.30000000000000004",
       source: {kind: "number", fractionDigits: 17, isPercent: false},
     });
-    expect(decoded).toEqual(document);
+    expect(decoded.authored).toEqual((({results: _results, ...authored}) => authored)(document));
     const adapter = new RuntimeMsheetFormatAdapter({resultAgreement: "strict"});
     const exported = await adapter.export(document);
     const envelope = JSON.parse(await readNativeTestFile(exported.bytes));
@@ -148,15 +143,15 @@ it.each(["codec", "strict", "recompute"] as const)("rejects duplicate sparse inp
   const runtime = createWorkbookRuntime({}, error => {throw error;});
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "1.50"}]})).status).toBe("committed");
-    const document = runtime.snapshot().document(), wire = encodeNativeDocumentV3(document);
+    const document = runtime.snapshot().document(), wire = encodeNativeDocumentV4(document);
     const authored = wire.sheets["sheet-1"] as {cells: {inputs: [number, string][]}};
     expect(authored.cells.inputs).toEqual([[0, "1.50"]]);
     authored.cells.inputs.push([0, "changed"]);
     expect(authored.cells.inputs).toEqual([[0, "1.50"], [0, "changed"]]);
     if (mode === "codec") {
-      expect(() => decodeNativeDocumentV3(wire)).toThrowError(expect.objectContaining({code: "invalid-document"}));
+      expect(() => decodeNativeDocumentV4(wire)).toThrowError(expect.objectContaining({code: "invalid-document"}));
     } else {
-      const bytes = await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 3, document: wire}));
+      const bytes = await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 4, document: wire}));
       await expect(new RuntimeMsheetFormatAdapter({resultAgreement: mode}).import(bytes)).rejects.toMatchObject({code: "invalid-document"});
     }
     expect(runtime.snapshot().document()).toEqual(document);
@@ -167,40 +162,40 @@ it("preserves an explicit empty-input exception for a nonempty numeric literal",
   const document = {
     sheetOrder: ["s"],
     sheets: {s: {cells: [{row: 0, col: 0, data: {content: {kind: "literal", value: {kind: "number", value: 1.5}, input: ""}}}]}},
-    results: {evaluation: {time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []},
+    results: {pivots: {}, filteredRows: {s: {}}, evaluation: {time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []},
       cells: {s: [{row: 0, col: 0, data: {value: {kind: "number", value: 1.5}}}]}},
   } as unknown as WorkbookDocument;
-  const wire = encodeNativeDocumentV3(document);
+  const wire = encodeNativeDocumentV4(document);
   expect((wire.sheets.s as {cells: {inputs: unknown; values: unknown}}).cells.inputs).toEqual([[0, ""]]);
   expect((wire.sheets.s as {cells: {values: unknown}}).cells.values).toEqual([1.5]);
-  const decoded = decodeNativeDocumentV3(wire);
-  expect(decoded.sheets.s.cells).toEqual([{row: 0, col: 0,
+  const decoded = decodeNativeDocumentV4(wire);
+  expect(decoded.authored.sheets.s.cells).toEqual([{row: 0, col: 0,
     data: {content: {kind: "literal", value: {kind: "number", value: 1.5}, input: ""}}}]);
-  expect(decoded.results.cells.s).toHaveLength(1);
-  expect(decoded.results.formulaEvaluations.s).toEqual([]);
-  expect(decoded).toEqual(document);
+  expect(decoded.replay.spillClaims.s).toEqual([]);
+  expect(decoded.replay.formulaEvaluations.s).toEqual([]);
+  expect(decoded.authored.sheets).toEqual(document.sheets);
 });
 
-it.each(["short authored", "short result", "short evaluations", "intern index", "error index", "pair index", "run overflow", "extra key"])(
-  "rejects malformed v3 wire: %s with invalid-document before semantic validation", async scenario => {
+it.each(["short authored", "removed result", "short evaluations", "intern index", "error index", "pair index", "run overflow", "extra key"])(
+  "rejects malformed v4 wire: %s with invalid-document before semantic validation", async scenario => {
     const runtime = await createRichEncodingWorkbook();
     try {
-      const wire = encodeNativeDocumentV3(runtime.snapshot().document());
+      const wire = encodeNativeDocumentV4(runtime.snapshot().document());
       const authored = wire.sheets["sheet-1"] as {cells: {values: unknown[]; indices: number[]; runs: number[]; extra?: boolean}};
-      const results = wire.results.cells["sheet-1"] as {values: unknown[]};
+      const results = wire.results as unknown as Record<string, unknown>;
       const evaluations = wire.results.formulaEvaluations["sheet-1"] as {indices: number[]};
       switch (scenario) {
         case "short authored": authored.cells.values.pop(); break;
-        case "short result": results.values.pop(); break;
+        case "removed result": results.cells = {}; break;
         case "short evaluations": evaluations.indices.pop(); break;
         case "intern index": authored.cells.indices[0] = 999; break;
-        case "error index": results.values[0] = [999]; break;
+        case "error index": authored.cells.values[0] = [999]; break;
         case "pair index": evaluations.indices[0] = 999; break;
         case "run overflow": authored.cells.runs = [0, Number.MAX_SAFE_INTEGER, authored.cells.values.length]; break;
         case "extra key": authored.cells.extra = true; break;
       }
-      expect(() => decodeNativeDocumentV3(wire)).toThrowError(expect.objectContaining({code: "invalid-document"}));
-      const bytes = await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 3, document: wire}));
+      expect(() => decodeNativeDocumentV4(wire)).toThrowError(expect.objectContaining({code: "invalid-document"}));
+      const bytes = await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 4, document: wire}));
       await expect(new RuntimeMsheetFormatAdapter(RICH_ENCODING_OPTIONS).import(bytes)).rejects.toMatchObject({code: "invalid-document"});
     } finally {runtime.dispose();}
   });
@@ -211,7 +206,7 @@ it.each(["missing evaluation", "orphan evaluation", "non-JSON", "cyclic"])("fail
   if (scenario === "orphan evaluation") document.results.formulaEvaluations.s.push({row: 2, col: 0, data: {time: 1, randomSeed: 2}});
   if (scenario === "non-JSON") document.extra = Infinity;
   if (scenario === "cyclic") document.extra = document;
-  expect(() => encodeNativeDocumentV3(document as unknown as WorkbookDocument)).toThrowError(expect.objectContaining({code: "invalid-document"}));
+  expect(() => encodeNativeDocumentV4(document as unknown as WorkbookDocument)).toThrowError(expect.objectContaining({code: "invalid-document"}));
 });
 
 it.each(["typical", "all-formula"])("fits the %s 50k command-built cell profile within its byte ceiling", async profile => {
@@ -230,7 +225,7 @@ it.each(["typical", "all-formula"])("fits the %s 50k command-built cell profile 
     expect(document.sheets["sheet-1"].cells).toHaveLength(50000);
     expect(document.results.cells["sheet-1"]).toHaveLength(50000);
     expect(document.results.formulaEvaluations["sheet-1"]).toHaveLength(profile === "typical" ? 10000 : 50000);
-    expect(decodeNativeDocumentV3(encodeNativeDocumentV3(document))).toEqual(document);
+    expect(decodeNativeDocumentV4(encodeNativeDocumentV4(document)).authored.sheets).toEqual(document.sheets);
     const adapter = new RuntimeMsheetFormatAdapter({});
     const {bytes} = await adapter.export(document);
     expect(Array.from(bytes.slice(0, 3))).toEqual([0x1f, 0x8b, 0x08]);
@@ -242,10 +237,10 @@ it.each(["typical", "all-formula"])("fits the %s 50k command-built cell profile 
   } finally {runtime.dispose();}
 }, 120000);
 
-it.each(["strict", "recompute"] as const)("rejects a native v3 file without its required stamp through %s with invalid-document", async resultAgreement => {
+it.each(["strict", "recompute"] as const)("rejects a native v4 file without its required stamp through %s with invalid-document", async resultAgreement => {
   const runtime = createWorkbookRuntime({}, error => {throw error;});
   try {
-    const envelope = JSON.parse(JSON.stringify({format: "msheet", version: 3, document: encodeNativeDocumentV3(runtime.snapshot().document())}));
+    const envelope = JSON.parse(JSON.stringify({format: "msheet", version: 4, document: encodeNativeDocumentV4(runtime.snapshot().document())}));
     const evaluation = envelope.document.results.evaluation as {calculationSemantics?: number};
     delete evaluation.calculationSemantics;
     const bytes = await gzipNativeTestFile(JSON.stringify(envelope));

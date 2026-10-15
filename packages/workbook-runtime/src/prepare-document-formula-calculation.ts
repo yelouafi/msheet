@@ -22,7 +22,7 @@ export function prepareDocumentFormulaCalculation(...args: Parameters<typeof pla
 
 export function* planDocumentFormulaCalculation(candidate: Immutable<WorkbookState>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget,
-  replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>) {
+  replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>, replayClaims?: SpillClaims) {
   const coordinates: Record<string, CellStore<true>> = Object.create(null);
   const literalCells: Record<string, CellStore<CalculatedCell>> = Object.create(null);
   let work = 0;
@@ -56,7 +56,7 @@ export function* planDocumentFormulaCalculation(candidate: Immutable<WorkbookSta
     coordinates[id] = yield* formulas.planFinish();
     literalCells[id] = yield* literals.planFinish();
   }
-  const {claims, droppedClaimCells} = yield* planSavedSpillClaims(candidate, limits, budget);
+  const {claims, droppedClaimCells} = yield* planSavedSpillClaims(candidate, limits, budget, replayClaims);
   const empty = ownData({...candidate, calculation: {...candidate.calculation, cells: literalCells, programs: {}, dependencies: {},
     readIndex: {}, volatileFormulas: {}, spillAnchors: claims, formulaEvaluations: {}}});
   const feed = createDocumentFormulaFeed(empty.document.sheets, empty.calculation.cells, coordinates);
@@ -77,19 +77,22 @@ type SpillClaims = Record<string, CellStore<{readonly height: number; readonly w
  * dropped (it then holds nothing) and its area is reported; the survivors are
  * disjoint, so which spill a cell is held by never depends on iteration order.
  * Claims of a workbook that is not loaded from a file never conflict. */
-export function* planSavedSpillClaims(candidate: Immutable<WorkbookState>, limits: CalculationLimits, budget: CalculationBudget):
+export function* planSavedSpillClaims(candidate: Immutable<WorkbookState>, limits: CalculationLimits, budget: CalculationBudget, replayClaims?: SpillClaims):
   Generator<void, {readonly claims: SpillClaims; readonly droppedClaimCells: number}, unknown> {
   type Claim = {sheetId: string; row: number; col: number; height: number; width: number};
   const claimed: Claim[] = [], dropped = new Set<Claim>();
   let work = 0;
   for (const [id, sheet] of Object.entries(candidate.document.sheets)) {
-    for (const [row, col, read] of storedCellFieldsInRange(candidate.calculation.cells[id] ?? null, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
+    for (const [row, col, read] of storedCellFieldsInRange<unknown>(replayClaims ? replayClaims[id] ?? null : candidate.calculation.cells[id] ?? null, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
       budget.charge("maxCellReads", 1);
       if (++work % 128 === 0) yield;
-      if (read(["spill", "kind"]) !== "anchor") continue;
+      if (!replayClaims && read(["spill", "kind"]) !== "anchor") continue;
       const authored = readStoredCellFields(sheet.cells, row, col);
-      if (authored?.(["content", "kind"]) !== "formula") continue;
-      const claim = {sheetId: id, row, col, height: read(["spill", "height"]) as number, width: read(["spill", "width"]) as number};
+      if (authored?.(["content", "kind"]) !== "formula") {
+        if (replayClaims) throw new TypeError("Spill claim has no authored formula owner.");
+        continue;
+      }
+      const claim = {sheetId: id, row, col, height: read(replayClaims ? ["height"] : ["spill", "height"]) as number, width: read(replayClaims ? ["width"] : ["spill", "width"]) as number};
       claimed.push(claim);
       if (!isValidSpillClaim(claim, sheet.gridRows, sheet.gridCols, limits.maxArrayCells)) dropped.add(claim);
     }

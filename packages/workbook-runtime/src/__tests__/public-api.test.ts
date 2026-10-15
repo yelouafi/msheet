@@ -5,7 +5,8 @@ import type { WorkbookCommand, WorkbookHistoryChange, WorkbookRuntime } from "@m
 
 it("exports semantic factories, prepared loads, document validation and provenance, range adapters and the read-budget error", () => {
   expect(Object.keys(api).sort()).toEqual(["CALCULATION_SEMANTICS_VERSION", "CalculationLimitError", "captureWorkbookDocument", "captureWorkbookFormulaFunctionPacks", "captureWorkbookNumericBackend", "createWorkbookRangeDocumentImportTask", "createWorkbookRuntime", "exportWorkbookRangeDocument", "importWorkbookRangeDocument", "importWorkbookRangeDocuments", "importWorkbookRuntime", "isCommittedWorkbookDocument", "loadPreparedWorkbookRuntime", "loadWorkbookRuntime", "prepareWorkbookLoad", "preparedWorkbookLoadDocument", "preparedWorkbookLoadReader", "startLoadWorkbookRuntime", "validateWorkbookDocument", "validateWorkbookDocumentReader"]);
-  expect(Object.keys(validation)).toEqual(["validateWorkbookDocument", "validateWorkbookDocumentReader"]);
+  expect(Object.keys(validation)).toEqual(["validateWorkbookDocument", "validateWorkbookDocumentReader", "isCommittedWorkbookDocument"]);
+  expect(validation.isCommittedWorkbookDocument).toBe(api.isCommittedWorkbookDocument);
   expect(validation.validateWorkbookDocument).toBe(api.validateWorkbookDocument);
   const runtime: WorkbookRuntime = api.createWorkbookRuntime({}, () => {});
   expect(Object.keys(runtime).sort()).toEqual(["attachRowHeightResolver", "cancelPendingCommands", "checkCellShift", "composeHistory", "dispose", "execute", "pendingCommandCount", "refreshRowHeights", "restore", "restoreWithRowHeightRefresh", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);

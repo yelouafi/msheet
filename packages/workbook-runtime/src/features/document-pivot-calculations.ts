@@ -15,7 +15,7 @@ export function decodeDocumentPivotCalculations(input: unknown,
   owners: Readonly<Record<string, Immutable<AuthoredPivot>>>,
   sources: Readonly<Record<string, Immutable<PivotSource>>>,
   locale: string, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend,
-  disagreeing?: Set<string>) {
+  disagreeing?: Set<string>, inputsOnly = false) {
   if (!input || typeof input !== "object" || Array.isArray(input)
     || ![null, Object.prototype].includes(Object.getPrototypeOf(input))) throw new TypeError("Invalid Pivot calculation catalog.");
   const entries = Object.getOwnPropertyDescriptors(input), keys = Reflect.ownKeys(entries), ownerIds = Object.keys(owners);
@@ -30,7 +30,7 @@ export function decodeDocumentPivotCalculations(input: unknown,
     if (!Object.hasOwn(sources, owner.sourceId)) throw new TypeError("Missing Pivot calculation source.");
     const source = sources[owner.sourceId];
     const calculation = decodeDocumentCalculatedPivot(entries[id].value, source, budget, numericBackend,
-      disagreeing && (() => { disagreeing.add(id); }));
+      disagreeing && (() => { disagreeing.add(id); }), inputsOnly);
     validateDocumentDerivedData(calculation.definitionSnapshot, owner.definition, budget);
     if (source.refreshPolicy === "onSourceChange"
       && (calculation.sourceRevision !== source.revision || calculation.locale !== locale)) {

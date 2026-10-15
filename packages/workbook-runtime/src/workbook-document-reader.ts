@@ -18,6 +18,9 @@ export interface WorkbookDocumentRecords extends Omit<Immutable<WorkbookDocument
  * is independently immutable; iterating retains no expanded-cell cache. */
 export interface WorkbookDocumentReader {
   readonly document: WorkbookDocumentRecords;
+  /** Anchor extents from the sealed calculation index; no calculated values are read. */
+  readonly spillClaims: Readonly<Record<string, Iterable<{readonly row: number; readonly col: number;
+    readonly data: {readonly height: number; readonly width: number}}>>>;
   readonly compareCoordinates: (left: Coordinate, right: Coordinate) => number;
 }
 const compareCoordinates = (left: Coordinate, right: Coordinate) => compareRadixKeys(left.row, right.row) || compareRadixKeys(left.col, right.col);
@@ -38,5 +41,6 @@ export function createWorkbookDocumentReader(state: Immutable<WorkbookState>): W
   const plan = planWorkbookDocumentProjection<false>(state, function* <T>(store: CellStore<T>) {return records(store);});
   let step = plan.next();
   while (!step.done) step = plan.next();
-  return Object.freeze({document: step.value, compareCoordinates});
+  const spillClaims = Object.fromEntries(state.document.sheetOrder.map(id => [id, records(state.calculation.spillAnchors[id] ?? null)]));
+  return Object.freeze({document: step.value, spillClaims: Object.freeze(spillClaims), compareCoordinates});
 }

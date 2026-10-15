@@ -13,7 +13,7 @@ it("captures numeric semantics for exact native export validation and reload", a
     const original = runtime.snapshot().document(), exported = await adapter.export(original);
     expect((await adapter.import(exported.bytes)).document).toEqual(original);
     expect(original.results.cells["sheet-1"][0].data.value).toEqual({kind: "number", value: 13});
-    await expect(new RuntimeMsheetFormatAdapter({}).import(exported.bytes)).rejects.toThrow();
+    expect((await new RuntimeMsheetFormatAdapter({}).import(exported.bytes)).document.results.cells["sheet-1"][0].data.value).toEqual({kind: "number", value: 3});
     expect(runtime.snapshot().document()).toEqual(original);
   } finally {runtime.dispose();}
 });

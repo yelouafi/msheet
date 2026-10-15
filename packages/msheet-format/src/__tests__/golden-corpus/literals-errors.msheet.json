@@ -1,43 +1,43 @@
 {
   "format": "msheet",
-  "version": 3,
+  "version": 4,
   "document": {
     "workbook": {
+      "customColors": [],
+      "defaultGrid": {
+        "cols": 16,
+        "rows": 40
+      },
+      "namedRanges": {},
+      "pivotSources": {},
+      "pivotTables": {},
       "settings": {
-        "locale": "en-US",
-        "functionLanguage": "",
+        "currencySymbol": "",
         "dateOrderPreference": "browser",
         "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
         "thousandsSeparator": "",
-        "currencySymbol": "",
         "workbookName": null
       },
-      "defaultGrid": {
-        "rows": 40,
-        "cols": 16
-      },
-      "customColors": [],
+      "sheetObjects": {},
       "sheetOrder": [
         "sheet-1"
       ],
-      "namedRanges": {},
-      "tables": {},
-      "pivotSources": {},
-      "pivotTables": {},
-      "sheetObjects": {}
+      "tables": {}
     },
     "sheets": {
       "sheet-1": {
-        "id": "sheet-1",
-        "name": "Sheet1",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Sheet1",
         "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             0,
@@ -100,9 +100,9 @@
               "content": {
                 "kind": "literal",
                 "source": {
-                  "kind": "number",
                   "fractionDigits": 0,
-                  "isPercent": false
+                  "isPercent": false,
+                  "kind": "number"
                 }
               }
             },
@@ -112,17 +112,17 @@
               }
             },
             {
-              "format": {
-                "displayFormat": "0%",
-                "displayFormatSource": "auto"
-              },
               "content": {
                 "kind": "literal",
                 "source": {
-                  "kind": "number",
                   "fractionDigits": 0,
-                  "isPercent": true
+                  "isPercent": true,
+                  "kind": "number"
                 }
+              },
+              "format": {
+                "displayFormat": "0%",
+                "displayFormatSource": "auto"
               }
             },
             {
@@ -217,10 +217,17 @@
     },
     "results": {
       "evaluation": {
-        "time": 1735689600000,
+        "calculationSemantics": 3,
         "randomSeed": 1073741824,
-        "calculationSemantics": 3
+        "time": 1735689600000
       },
+      "filteredRows": {
+        "sheet-1": {}
+      },
+      "spillClaims": {
+        "sheet-1": []
+      },
+      "pivots": {},
       "formulaEvaluations": {
         "sheet-1": {
           "runs": [
@@ -282,140 +289,11 @@
             0
           ]
         }
-      },
-      "cells": {
-        "sheet-1": {
-          "runs": [
-            0,
-            0,
-            1,
-            0,
-            2,
-            1,
-            0,
-            4,
-            1,
-            1,
-            0,
-            1,
-            1,
-            2,
-            1,
-            1,
-            4,
-            1,
-            1,
-            6,
-            1,
-            2,
-            0,
-            1,
-            2,
-            2,
-            1,
-            2,
-            4,
-            1,
-            3,
-            0,
-            1,
-            3,
-            2,
-            1,
-            3,
-            4,
-            1,
-            4,
-            0,
-            1,
-            4,
-            2,
-            1,
-            4,
-            4,
-            1,
-            5,
-            4,
-            1,
-            6,
-            4,
-            1
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "values": [
-            [],
-            [
-              1
-            ],
-            125,
-            [],
-            [
-              2
-            ],
-            0,
-            "",
-            [],
-            [
-              3
-            ],
-            2,
-            [],
-            [
-              4
-            ],
-            11,
-            [],
-            [],
-            true,
-            false,
-            true
-          ],
-          "inputs": []
-        }
-      },
-      "pivots": {},
-      "filteredRows": {
-        "sheet-1": {}
       }
     },
     "errors": [
       {
         "type": "#N/A"
-      },
-      {
-        "type": "#VALUE!"
-      },
-      {
-        "type": "#NUM!"
-      },
-      {
-        "type": "#NAME?",
-        "message": "Unknown function: MissingFunction"
-      },
-      {
-        "type": "#DIV/0!"
       }
     ]
   }

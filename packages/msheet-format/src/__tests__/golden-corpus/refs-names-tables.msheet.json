@@ -1,118 +1,118 @@
 {
   "format": "msheet",
-  "version": 3,
+  "version": 4,
   "document": {
     "workbook": {
-      "settings": {
-        "locale": "en-US",
-        "functionLanguage": "",
-        "dateOrderPreference": "browser",
-        "decimalSeparator": "",
-        "thousandsSeparator": "",
-        "currencySymbol": "",
-        "workbookName": null
-      },
-      "defaultGrid": {
-        "rows": 40,
-        "cols": 16
-      },
       "customColors": [],
-      "sheetOrder": [
-        "sheet-1",
-        "sheet-2",
-        "sheet-3"
-      ],
+      "defaultGrid": {
+        "cols": 16,
+        "rows": 40
+      },
       "namedRanges": {
         "RATE": {
-          "name": "Rate",
-          "sheetId": "sheet-1",
-          "start": {
-            "row": 0,
-            "col": 0
-          },
           "end": {
-            "row": 0,
-            "col": 0
+            "col": 0,
+            "row": 0
           },
+          "name": "Rate",
           "scope": {
             "kind": "workbook"
+          },
+          "sheetId": "sheet-1",
+          "start": {
+            "col": 0,
+            "row": 0
           }
         },
         "worksheet:sheet-2:RATE": {
-          "name": "Rate",
-          "sheetId": "sheet-2",
-          "start": {
-            "row": 0,
-            "col": 0
-          },
           "end": {
-            "row": 0,
-            "col": 0
+            "col": 0,
+            "row": 0
           },
+          "name": "Rate",
           "scope": {
             "kind": "worksheet",
             "sheetId": "sheet-2"
-          }
-        }
-      },
-      "tables": {
-        "table-1": {
-          "id": "table-1",
-          "name": "Sales",
-          "sheetId": "sheet-1",
-          "range": {
-            "start": {
-              "row": 0,
-              "col": 3
-            },
-            "end": {
-              "row": 3,
-              "col": 4
-            }
           },
-          "hasHeaders": true,
-          "columns": [
-            {
-              "id": "column_1",
-              "name": "Item",
-              "index": 0
-            },
-            {
-              "id": "column_2",
-              "name": "Amount",
-              "index": 1,
-              "total": {
-                "function": "sum"
-              }
-            }
-          ],
-          "showTotals": true,
-          "style": {
-            "showHeaderRow": true,
-            "showFilterButtons": true,
-            "bandedRows": true,
-            "bandedColumns": false,
-            "firstColumn": false,
-            "lastColumn": false
+          "sheetId": "sheet-2",
+          "start": {
+            "col": 0,
+            "row": 0
           }
         }
       },
       "pivotSources": {},
       "pivotTables": {},
-      "sheetObjects": {}
+      "settings": {
+        "currencySymbol": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
+        "thousandsSeparator": "",
+        "workbookName": null
+      },
+      "sheetObjects": {},
+      "sheetOrder": [
+        "sheet-1",
+        "sheet-2",
+        "sheet-3"
+      ],
+      "tables": {
+        "table-1": {
+          "columns": [
+            {
+              "id": "column_1",
+              "index": 0,
+              "name": "Item"
+            },
+            {
+              "id": "column_2",
+              "index": 1,
+              "name": "Amount",
+              "total": {
+                "function": "sum"
+              }
+            }
+          ],
+          "hasHeaders": true,
+          "id": "table-1",
+          "name": "Sales",
+          "range": {
+            "end": {
+              "col": 4,
+              "row": 3
+            },
+            "start": {
+              "col": 3,
+              "row": 0
+            }
+          },
+          "sheetId": "sheet-1",
+          "showTotals": true,
+          "style": {
+            "bandedColumns": false,
+            "bandedRows": true,
+            "firstColumn": false,
+            "lastColumn": false,
+            "showFilterButtons": true,
+            "showHeaderRow": true
+          }
+        }
+      }
     },
     "sheets": {
       "sheet-1": {
-        "id": "sheet-1",
-        "name": "Sheet1",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Sheet1",
         "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             0,
@@ -139,9 +139,9 @@
               "content": {
                 "kind": "literal",
                 "source": {
-                  "kind": "number",
                   "fractionDigits": 0,
-                  "isPercent": false
+                  "isPercent": false,
+                  "kind": "number"
                 }
               }
             },
@@ -187,16 +187,16 @@
         }
       },
       "sheet-2": {
-        "id": "sheet-2",
-        "name": "Inputs",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-2",
+        "merges": {},
+        "name": "Inputs",
         "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             0,
@@ -211,9 +211,9 @@
               "content": {
                 "kind": "literal",
                 "source": {
-                  "kind": "number",
                   "fractionDigits": 0,
-                  "isPercent": false
+                  "isPercent": false,
+                  "kind": "number"
                 }
               }
             },
@@ -237,16 +237,16 @@
         }
       },
       "sheet-3": {
-        "id": "sheet-3",
-        "name": "Report",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-3",
+        "merges": {},
+        "name": "Report",
         "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             0,
@@ -302,10 +302,21 @@
     },
     "results": {
       "evaluation": {
-        "time": 1735690260000,
+        "calculationSemantics": 3,
         "randomSeed": 1073741824,
-        "calculationSemantics": 3
+        "time": 1735690260000
       },
+      "filteredRows": {
+        "sheet-1": {},
+        "sheet-2": {},
+        "sheet-3": {}
+      },
+      "spillClaims": {
+        "sheet-1": [],
+        "sheet-2": [],
+        "sheet-3": []
+      },
+      "pivots": {},
       "formulaEvaluations": {
         "sheet-1": {
           "runs": [
@@ -395,135 +406,6 @@
             1
           ]
         }
-      },
-      "cells": {
-        "sheet-1": {
-          "runs": [
-            0,
-            0,
-            1,
-            0,
-            3,
-            2,
-            1,
-            0,
-            1,
-            1,
-            3,
-            2,
-            2,
-            3,
-            2,
-            3,
-            3,
-            2
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "values": [
-            [],
-            [],
-            [],
-            [],
-            [],
-            [],
-            [],
-            [],
-            [],
-            10
-          ],
-          "inputs": []
-        },
-        "sheet-2": {
-          "runs": [
-            0,
-            0,
-            2,
-            1,
-            1,
-            1
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0,
-            0,
-            0
-          ],
-          "values": [
-            [],
-            22,
-            9
-          ],
-          "inputs": []
-        },
-        "sheet-3": {
-          "runs": [
-            0,
-            0,
-            1,
-            1,
-            0,
-            1,
-            2,
-            0,
-            1,
-            2,
-            2,
-            1,
-            3,
-            0,
-            1,
-            3,
-            2,
-            1,
-            5,
-            0,
-            1
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "values": [
-            27,
-            17,
-            10,
-            17,
-            10,
-            9,
-            15
-          ],
-          "inputs": []
-        }
-      },
-      "pivots": {},
-      "filteredRows": {
-        "sheet-1": {},
-        "sheet-2": {},
-        "sheet-3": {}
       }
     },
     "errors": []

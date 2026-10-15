@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-import {createWorkbookRuntime, isCommittedWorkbookDocument, loadWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
+import {createWorkbookRuntime, isCommittedWorkbookDocument, loadPreparedWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 
 // Kept separate from the ordinary suite, like workbook-runtime's capacity cases.
@@ -103,9 +103,9 @@ async function runCapacityCase(profile: string, rows: number, cols: number, writ
     expect(jsonBytes).toBeGreaterThan(0);
     expect(jsonBytes).toBeLessThanOrEqual(268_435_456);
 
-    const imported = await phase("strict adapter import", () => adapter.import(bytes));
+    const imported = await phase("prepare native import", () => adapter.prepareImport(bytes));
     expect(imported.diagnostics).toEqual([]);
-    const loaded = await phase("load workbook runtime", () => loadWorkbookRuntime(imported.document, {...options, resultAgreement: "strict"}, error => {throw error;}));
+    const loaded = await phase("load workbook runtime", () => loadPreparedWorkbookRuntime(imported.prepared, {}, error => {throw error;}));
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw new Error(`Reload rejected: ${loaded.message}`);
     try {

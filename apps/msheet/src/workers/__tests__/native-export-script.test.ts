@@ -5,7 +5,7 @@ import {planNativeExportTransfer, type NativeExportRequest} from "../native-expo
 
 afterEach(() => {vi.unstubAllGlobals(); vi.unstubAllEnvs();});
 
-it("exports the rich S1 document through the real worker handler as reloadable native v3 bytes", async () => {
+it("exports the rich S1 document through the real worker handler as reloadable native v4 bytes", async () => {
   vi.stubEnv("TZ", "UTC");
   const runtime = await createRichEncodingWorkbook();
   try {

@@ -1,44 +1,44 @@
 {
   "format": "msheet",
-  "version": 3,
+  "version": 4,
   "document": {
     "workbook": {
+      "customColors": [],
+      "defaultGrid": {
+        "cols": 16,
+        "rows": 40
+      },
+      "namedRanges": {},
+      "pivotSources": {},
+      "pivotTables": {},
       "settings": {
-        "locale": "en-US",
-        "functionLanguage": "",
+        "currencySymbol": "",
         "dateOrderPreference": "browser",
         "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
         "thousandsSeparator": "",
-        "currencySymbol": "",
         "workbookName": null
       },
-      "defaultGrid": {
-        "rows": 40,
-        "cols": 16
-      },
-      "customColors": [],
+      "sheetObjects": {},
       "sheetOrder": [
         "sheet-2",
         "sheet-1"
       ],
-      "namedRanges": {},
-      "tables": {},
-      "pivotSources": {},
-      "pivotTables": {},
-      "sheetObjects": {}
+      "tables": {}
     },
     "sheets": {
       "sheet-2": {
-        "id": "sheet-2",
-        "name": "Observer",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-2",
+        "merges": {},
+        "name": "Observer",
         "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             0,
@@ -71,16 +71,16 @@
         }
       },
       "sheet-1": {
-        "id": "sheet-1",
-        "name": "Ledger",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Ledger",
         "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             4,
@@ -95,9 +95,9 @@
               "content": {
                 "kind": "literal",
                 "source": {
-                  "kind": "number",
                   "fractionDigits": 0,
-                  "isPercent": false
+                  "isPercent": false,
+                  "kind": "number"
                 }
               }
             },
@@ -125,10 +125,19 @@
     },
     "results": {
       "evaluation": {
-        "time": 1735690560000,
+        "calculationSemantics": 3,
         "randomSeed": 1073741824,
-        "calculationSemantics": 3
+        "time": 1735690560000
       },
+      "filteredRows": {
+        "sheet-1": {},
+        "sheet-2": {}
+      },
+      "spillClaims": {
+        "sheet-2": [],
+        "sheet-1": []
+      },
+      "pivots": {},
       "formulaEvaluations": {
         "sheet-2": {
           "runs": [
@@ -172,77 +181,8 @@
             0
           ]
         }
-      },
-      "cells": {
-        "sheet-2": {
-          "runs": [
-            0,
-            0,
-            3,
-            1,
-            0,
-            1
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "values": [
-            1,
-            [
-              0
-            ],
-            [
-              0
-            ],
-            [
-              0
-            ]
-          ],
-          "inputs": []
-        },
-        "sheet-1": {
-          "runs": [
-            4,
-            3,
-            2,
-            5,
-            3,
-            2
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "values": [
-            [],
-            10,
-            [],
-            30
-          ],
-          "inputs": []
-        }
-      },
-      "pivots": {},
-      "filteredRows": {
-        "sheet-1": {},
-        "sheet-2": {}
       }
     },
-    "errors": [
-      {
-        "type": "#REF!"
-      }
-    ]
+    "errors": []
   }
 }

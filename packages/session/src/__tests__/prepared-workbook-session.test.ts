@@ -2,11 +2,15 @@ import {expect, it} from "vitest";
 import {createWorkbookRuntime, prepareWorkbookLoad} from "@msheet/workbook-runtime";
 import {loadPreparedWorkbookSession} from "../index";
 
-it("starts fresh session history and supports edits and exact undo after adoption", async () => {
+it.each(["document", "replay"])("starts fresh session history and supports edits and exact undo after %s adoption", async mode => {
   const source = createWorkbookRuntime({rows: 10, cols: 5}, error => {throw error;});
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "3"}, {row: 0, col: 1, input: "=A1+1"}]});
   const document = source.snapshot().document(); source.dispose();
-  const load = prepareWorkbookLoad(document, {});
+  const {results, ...authored} = document;
+  const {cells: _cells, pivots: _pivots, ...metadata} = results;
+  const input = mode === "document" ? document : {kind: "authored-recalculation", authored,
+    replay: {...metadata, spillClaims: {"sheet-1": []}, pivots: {}}};
+  const load = prepareWorkbookLoad(input, {});
   if (load.status !== "prepared") throw Error(load.message);
   const loaded = loadPreparedWorkbookSession(load.prepared, {}, error => {throw error;});
   if (loaded.status !== "loaded") throw Error(loaded.message);

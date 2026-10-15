@@ -1,69 +1,50 @@
 {
   "format": "msheet",
-  "version": 3,
+  "version": 4,
   "document": {
     "workbook": {
+      "customColors": [],
+      "defaultGrid": {
+        "cols": 16,
+        "rows": 40
+      },
+      "namedRanges": {},
+      "pivotSources": {},
+      "pivotTables": {},
       "settings": {
-        "locale": "en-US",
-        "functionLanguage": "",
+        "currencySymbol": "",
         "dateOrderPreference": "browser",
         "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
         "thousandsSeparator": "",
-        "currencySymbol": "",
         "workbookName": null
       },
-      "defaultGrid": {
-        "rows": 40,
-        "cols": 16
-      },
-      "customColors": [],
+      "sheetObjects": {},
       "sheetOrder": [
         "sheet-1",
         "sheet-2",
         "sheet-3"
       ],
-      "namedRanges": {},
       "tables": {
         "table-1": {
-          "id": "table-1",
-          "name": "FilteredSales",
-          "sheetId": "sheet-1",
-          "range": {
-            "start": {
-              "row": 0,
-              "col": 0
-            },
-            "end": {
-              "row": 6,
-              "col": 2
-            }
-          },
-          "hasHeaders": true,
           "columns": [
             {
               "id": "column_1",
-              "name": "Status",
-              "index": 0
+              "index": 0,
+              "name": "Status"
             },
             {
               "id": "column_2",
-              "name": "Amount",
-              "index": 1
+              "index": 1,
+              "name": "Amount"
             },
             {
               "id": "column_3",
-              "name": "Score",
-              "index": 2
+              "index": 2,
+              "name": "Score"
             }
           ],
-          "style": {
-            "showHeaderRow": true,
-            "showFilterButtons": true,
-            "bandedRows": true,
-            "bandedColumns": false,
-            "firstColumn": false,
-            "lastColumn": false
-          },
           "filter": {
             "criteria": {
               "0": {
@@ -73,8 +54,6 @@
                 ]
               },
               "1": {
-                "type": "compound",
-                "operator": "and",
                 "criteria": [
                   {
                     "type": "greaterThanOrEqual",
@@ -84,62 +63,83 @@
                     "type": "lessThanOrEqual",
                     "value": 30
                   }
-                ]
+                ],
+                "operator": "and",
+                "type": "compound"
               },
               "2": {
-                "type": "color",
+                "color": "#0000ff",
                 "target": "bgColor",
-                "color": "#0000ff"
+                "type": "color"
               }
             }
+          },
+          "hasHeaders": true,
+          "id": "table-1",
+          "name": "FilteredSales",
+          "range": {
+            "end": {
+              "col": 2,
+              "row": 6
+            },
+            "start": {
+              "col": 0,
+              "row": 0
+            }
+          },
+          "sheetId": "sheet-1",
+          "style": {
+            "bandedColumns": false,
+            "bandedRows": true,
+            "firstColumn": false,
+            "lastColumn": false,
+            "showFilterButtons": true,
+            "showHeaderRow": true
           }
         }
-      },
-      "pivotSources": {},
-      "pivotTables": {},
-      "sheetObjects": {}
+      }
     },
     "sheets": {
       "sheet-1": {
-        "id": "sheet-1",
-        "name": "Sheet1",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
-        "rowHeights": {},
         "conditionalFormats": [
           {
-            "id": "rule-1",
-            "priority": 0,
-            "ranges": [
-              {
-                "start": {
-                  "row": 1,
-                  "col": 2
-                },
-                "end": {
-                  "row": 6,
-                  "col": 2
-                }
-              }
-            ],
             "condition": {
-              "type": "formula",
-              "formula": "=C2>Threshold!$A$1"
+              "formula": "=C2>Threshold!$A$1",
+              "type": "formula"
             },
             "format": {
               "bgColor": "#0000ff"
             },
             "formulaAnchor": {
-              "row": 1,
-              "col": 2
-            }
+              "col": 2,
+              "row": 1
+            },
+            "id": "rule-1",
+            "priority": 0,
+            "ranges": [
+              {
+                "end": {
+                  "col": 2,
+                  "row": 6
+                },
+                "start": {
+                  "col": 2,
+                  "row": 1
+                }
+              }
+            ]
           }
         ],
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Sheet1",
+        "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             0,
@@ -194,9 +194,9 @@
               "content": {
                 "kind": "literal",
                 "source": {
-                  "kind": "number",
                   "fractionDigits": 0,
-                  "isPercent": false
+                  "isPercent": false,
+                  "kind": "number"
                 }
               }
             }
@@ -259,16 +259,16 @@
         }
       },
       "sheet-2": {
-        "id": "sheet-2",
-        "name": "Threshold",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-2",
+        "merges": {},
+        "name": "Threshold",
         "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             0,
@@ -280,9 +280,9 @@
               "content": {
                 "kind": "literal",
                 "source": {
-                  "kind": "number",
                   "fractionDigits": 0,
-                  "isPercent": false
+                  "isPercent": false,
+                  "kind": "number"
                 }
               }
             }
@@ -297,28 +297,10 @@
         }
       },
       "sheet-3": {
-        "id": "sheet-3",
-        "name": "Settled",
-        "gridRows": 40,
-        "gridCols": 16,
-        "visibility": "visible",
-        "showGridlines": true,
         "borderEdges": {},
-        "merges": {},
         "columnWidths": {},
-        "rowHeights": {},
         "filters": {
           "default": {
-            "range": {
-              "start": {
-                "row": 0,
-                "col": 0
-              },
-              "end": {
-                "row": 2,
-                "col": 0
-              }
-            },
             "criteria": {
               "0": {
                 "type": "greaterThan",
@@ -326,9 +308,27 @@
               }
             },
             "hasHeaders": true,
-            "hasTotals": false
+            "hasTotals": false,
+            "range": {
+              "end": {
+                "col": 0,
+                "row": 2
+              },
+              "start": {
+                "col": 0,
+                "row": 0
+              }
+            }
           }
         },
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-3",
+        "merges": {},
+        "name": "Settled",
+        "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
         "cells": {
           "runs": [
             0,
@@ -372,10 +372,28 @@
     },
     "results": {
       "evaluation": {
-        "time": 1735690080000,
+        "calculationSemantics": 3,
         "randomSeed": 1073741824,
-        "calculationSemantics": 3
+        "time": 1735690080000
       },
+      "filteredRows": {
+        "sheet-1": {
+          "1": true,
+          "2": true,
+          "4": true,
+          "6": true
+        },
+        "sheet-2": {},
+        "sheet-3": {
+          "1": true
+        }
+      },
+      "spillClaims": {
+        "sheet-1": [],
+        "sheet-2": [],
+        "sheet-3": []
+      },
+      "pivots": {},
       "formulaEvaluations": {
         "sheet-1": {
           "runs": [
@@ -429,160 +447,6 @@
             0,
             0
           ]
-        }
-      },
-      "cells": {
-        "sheet-1": {
-          "runs": [
-            0,
-            0,
-            3,
-            0,
-            4,
-            1,
-            1,
-            0,
-            3,
-            1,
-            4,
-            1,
-            2,
-            0,
-            3,
-            2,
-            4,
-            1,
-            3,
-            0,
-            3,
-            3,
-            4,
-            1,
-            4,
-            0,
-            3,
-            5,
-            0,
-            3,
-            6,
-            0,
-            3
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "values": [
-            [],
-            [],
-            [],
-            55,
-            [],
-            [],
-            [],
-            55,
-            [],
-            [],
-            [],
-            55,
-            [],
-            [],
-            [],
-            55,
-            [],
-            [],
-            [],
-            [],
-            [],
-            [],
-            [],
-            [],
-            []
-          ],
-          "inputs": []
-        },
-        "sheet-2": {
-          "runs": [
-            0,
-            0,
-            1
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0
-          ],
-          "values": [
-            []
-          ],
-          "inputs": []
-        },
-        "sheet-3": {
-          "runs": [
-            0,
-            0,
-            1,
-            1,
-            0,
-            1,
-            2,
-            0,
-            1
-          ],
-          "residuals": [
-            {}
-          ],
-          "indices": [
-            0,
-            0,
-            0
-          ],
-          "values": [
-            [],
-            110,
-            160
-          ],
-          "inputs": []
-        }
-      },
-      "pivots": {},
-      "filteredRows": {
-        "sheet-1": {
-          "1": true,
-          "2": true,
-          "4": true,
-          "6": true
-        },
-        "sheet-2": {},
-        "sheet-3": {
-          "1": true
         }
       }
     },

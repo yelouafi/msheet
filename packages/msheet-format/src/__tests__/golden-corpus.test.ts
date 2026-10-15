@@ -1,5 +1,5 @@
 import {existingCorpusFile, readCorpusFile, writeCorpusFile, regeneratingCorpus} from "./helpers/corpus-files.mjs";
-import {decodeNativeDocumentV3} from "../native-document-v3";
+import {decodeNativeDocumentV4} from "../native-document-v4";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {CALCULATION_SEMANTICS_VERSION, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
@@ -57,11 +57,11 @@ if (regeneratingCorpus) {
       const bytes = await gzipNativeTestFile(await readCorpusFile(workbook.name, "msheet"));
       // Decode for the report without the adapter's recomputation erasing disagreements.
       const envelope = JSON.parse(await readCorpusFile(workbook.name, "msheet"));
-      const loaded = loadWorkbookRuntime(decodeNativeDocumentV3(envelope.document), {...workbook.options, resultAgreement: "recompute"}, error => {throw error;});
+      const loaded = loadWorkbookRuntime(decodeNativeDocumentV4(envelope.document), {...workbook.options, resultAgreement: "recompute"}, error => {throw error;});
       expect(loaded.status).toBe("loaded");
       if (loaded.status !== "loaded") throw new Error(loaded.message);
       try {
-        expect(loaded.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+        expect(loaded.report).toEqual({resultsCompared: false, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
           resourceErrors: workbook.resourceErrors, samples: workbook.resourceSamples,
           semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
         expect((await new RuntimeMsheetFormatAdapter({...workbook.options, resultAgreement: "strict"}).import(bytes)).diagnostics).toEqual([]);

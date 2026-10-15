@@ -30,3 +30,6 @@ function validateDocument<T>(input: unknown, options: DocumentValidationOptions,
   if (prepared.status !== "prepared") throw new Error("Document validation did not produce a complete state.");
   return {status: "validated" as const, document: project(ownData(prepared.state))};
 }
+
+// Export-only hosts can recognize committed documents without importing the runtime facade.
+export {isCommittedWorkbookDocument} from "./internal/committed-document";

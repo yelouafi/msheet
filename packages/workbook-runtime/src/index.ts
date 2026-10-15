@@ -28,7 +28,7 @@ export type { WorksheetProtectionDefinition } from "./features/sheet-protection"
 export { CalculationLimitError } from "./model/calculation-limits";
 export { CALCULATION_SEMANTICS_VERSION } from "./model/calculation-semantics";
 export type { CalculationLimits } from "./model/calculation-limits";
-export type { WorkbookImportDocument, WorkbookDocument, WorkbookDocumentSheet, WorkbookDocumentCell, WorkbookDocumentResultCell } from "./workbook-document";
+export type { WorkbookRecalculationInput, WorkbookImportDocument, WorkbookDocument, WorkbookDocumentSheet, WorkbookDocumentCell, WorkbookDocumentResultCell } from "./workbook-document";
 
 export type { SlicerMembersSnapshot, SlicerMemberSnapshot } from "./features/slicer-members";
 

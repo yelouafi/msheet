@@ -1,9 +1,9 @@
 # @msheet/msheet-format
 
-Lossless native `.msheet` serialization for the current `WorkbookDocument`.
-The package owns the gzip-compressed version-3 UTF-8 JSON envelope and semantic
-validation.
-Historical native versions 0, 1 and 2 are unsupported.
+Lossless native `.msheet` serialization of authored inputs and semantic replay state.
+The package owns the gzip-compressed version-4 UTF-8 JSON envelope and delegates
+semantic validation and recalculation to the runtime. Versions 0–3 are unsupported;
+there is no migration reader.
 
 The package root exports `RuntimeMsheetFormatAdapter` for the generic byte-oriented
 adapter contract, `exportRuntimeMsheet`, format constants and typed errors.
@@ -11,22 +11,21 @@ The `/runtime` entry exposes the same current adapter; `/runtime-export` is the
 export-only worker entry. Construct the adapter with an options object (use
 `{}` for defaults), then await `export(document)` or `import(bytes)`.
 
-For native opening, `prepareImport(bytes)` performs the same complete runtime
-semantic validation and reconstruction, returning an opaque prepared load plus
-its report and settings. `exportPrepared(prepared)` writes canonical recomputed
-bytes before the load is consumed, without repeating reconstruction. The runtime
-or session prepared-load constructor adopts it once with its captured host
-functions, arithmetic and limits. Startup can adopt directly without producing
-another document or rewriting the stored bytes. Ordinary `import` and `export`
-retain their document-based validation contracts.
+For native opening, `prepareImport(bytes)` validates authored inputs and replay state,
+recalculates once, and returns an opaque prepared load with report and settings.
+`exportPrepared(prepared)` streams canonical inputs before adoption, without another
+calculation or expanded document arrays. Runtime/session adoption consumes the load
+once with its captured host functions, arithmetic and limits. Startup and library
+duplication use this path. Generic `import(bytes)` materializes the reconstructed
+canonical `WorkbookDocument` for callers that require the adapter's document contract.
 
-Strict export and prepared export encode reusable canonical runtime records
-directly into the existing v3 columns. They do not expand a second complete
-`WorkbookDocument`. All authored columns precede result columns, preserving error
-intern order and exact file output. Compact authored-column cursors check literal
-cache tags and formula evaluation pairing without retaining a map of every cell.
-The ordinary document encoder keeps its order-preserving array contract for
-workers; both paths share the wire mapping, JSON checks, byte caps and compression.
+Export of committed snapshot documents encodes without recalculation. Untrusted
+full-document callers still undergo strict saved-result validation; the strict
+`WorkbookDocument` oracle remains independent of native replay. Prepared export uses
+reusable authored/evaluation records and the runtime's spill-anchor index, without
+iterating calculated cell values. The array-based document encoder extracts only
+spill extents from its result records. Both paths share columns, JSON checks, byte
+caps and compression.
 
 The separate `/clipboard` entry owns the versioned workbook clipboard envelope
 (`application/x-msheet-ranges+json`), bound to its companion plain text. The
@@ -34,27 +33,39 @@ earlier `application/x-msheet` wire format was removed before release (2026-10).
 
 Browser file selection, downloads, and local persistence remain app-owned.
 
-Native v3 keeps `{format, version, document}` and uses `application/vnd.msheet`.
-Its document contains plain workbook metadata, sheets, retained results and an error table.
-Each sheet's authored cells and result cells have independent, order-preserving
-coordinate runs (flat `[row, col, count]` triples), residual intern tables,
-residual indexes and typed payload columns. Runs extend only along consecutive
-columns in the same row. Formula evaluations use their own runs and indexes
-into `{time, randomSeed}` pair tables. Other payloads remain plain JSON.
+Native v4 keeps `{format, version, document}` and uses `application/vnd.msheet`.
+Its document contains workbook metadata, authored sheets, replay inputs and an error
+table. Authored cells use order-preserving coordinate runs (`[row, col, count]`),
+residual intern tables, residual indexes and typed payload columns. Runs extend along
+consecutive columns in one row. Formula evaluations use their own runs and indexes
+into `{time, randomSeed}` pair tables, preserving each formula's evaluation history.
 
-Literal values encode as JSON numbers, strings, booleans or null; errors encode
-as `[errorIndex]` with optional messages retained in the error table. A result
-payload `[]` means deeply equal to its authored literal. Absent results remain
-absent. Authored input is derived only when it exactly equals `String(number)`,
-the text itself, `TRUE`/`FALSE`, the empty string for null, or the error type;
-otherwise a sparse input exception preserves it. Formula text stays in A1 form.
-Residuals preserve every other field and decode into independent objects.
-The generic column module has no runtime/core dependency; the document mapping
-is native-adapter specific. Wire structure is checked before mandatory runtime semantic validation and
-reconstruction. Compression uses concurrent
-writers and readers on CompressionStream / DecompressionStream, without Blob.stream() or a library. Import accepts gzip
-only and aborts decompression as soon as its document cap is exceeded. There
-is no migration reader or production round-trip self-check.
+Literal values encode as numbers, strings, booleans or null; typed errors encode as
+`[errorIndex]`, retaining optional messages. Authored input is derived only when it
+exactly equals `String(number)`, the text itself, `TRUE`/`FALSE`, empty text for null,
+or the error type; otherwise a sparse input exception preserves it. Formula text
+stays in A1 form. Native files contain no calculated cell records, duplicate literal
+results, spill children or derived Pivot fields/results/layout. Replay retains the
+global evaluation/semantics stamp, automatic row heights, filtered-row fixed-point
+seed, explicit spill-anchor coordinates/extents, and every Pivot's sourceSnapshot,
+definitionSnapshot, locale, sourceRevision and resultRevision, including automatic
+captures and distinct sibling manual captures.
+
+The runtime validates owners, coordinates, catalogs, captures and formula evaluation
+pairing before a prepared load can escape. Unknown and removed wire fields reject.
+Malformed claim dimensions/coordinates or non-formula owners reject; overlapping,
+out-of-grid or over-limit rectangles follow the existing claim policy: drop the
+claims and report `droppedClaimCells`, then recalculate. Native reports set
+`resultsCompared:false`; zero changed-cell/Pivot/filter counts make no saved-output
+agreement claim. Resource errors and semantics changes remain reported. Host
+`resultAgreement` applies to full documents, not native inputs with no saved outputs.
+Native blank literal caches normalize to absence; authored cells and public blank
+reads retain their meaning. Lossless replay assumes the same host environment/limits.
+
+Wire structure is checked before runtime semantic validation. The generic column
+module has no runtime/core dependency. Compression streams readers/writers concurrently;
+import accepts gzip only and aborts decompression at its document cap. There is no
+production saved-result comparison or round-trip self-check.
 
 The compressed file cap (`maxFileBytes`) is 64 MiB by default; the decompressed
 JSON cap (`maxDocumentBytes`) is 256 MiB. Export checks JSON before compression
@@ -77,7 +88,7 @@ and the host can report the save failure and allow retry.
 ## Golden calculation corpus
 
 The command generators in `src/__tests__/helpers/corpus-workbooks.ts` freeze
-small workbooks as readable `golden-corpus/*.results.json` and native v3
+small workbooks as readable `golden-corpus/*.results.json` and native v4
 `*.msheet.json` envelopes. Clock and random inputs are pinned for every command;
 tests pin UTC and generators use the workbook locale `en-US` with canonical
 function language. `limits` records host overrides (an empty object uses host

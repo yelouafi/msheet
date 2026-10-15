@@ -1,11 +1,10 @@
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
-import {decodeNativeDocumentV3, encodeNativeDocumentV3} from "../native-document-v3";
 import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 
-it.each(["range", "table"] as const)("retains independent manual and %s filter hiding and rejects inconsistent saved visibility", async kind => {
+it.each(["range", "table"] as const)("retains independent manual and %s filter hiding and recalculates from the retained filter seed", async kind => {
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, sheetId = "sheet-1";
   const runtime = createWorkbookRuntime({...options, rows: 10, cols: 5}, () => {});
   const commit = async (command: WorkbookCommand) => expect(await runtime.execute(command)).toMatchObject({status: "committed"});
@@ -23,13 +22,17 @@ it.each(["range", "table"] as const)("retains independent manual and %s filter h
     const exported = await adapter.export(document), imported = await adapter.import(exported.bytes);
     expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
     expect(imported.document).toEqual(document);
+    const envelope = JSON.parse(await readNativeTestFile(exported.bytes));
+    envelope.document.results.filteredRows[sheetId] = {};
+    const replayed = await adapter.import(await gzipNativeTestFile(JSON.stringify(envelope)));
+    expect(replayed.document.results.filteredRows[sheetId]).toEqual({2: true});
+    expect(replayed.document).toEqual(document);
+    // The strict full-document oracle still detects both visibility and value drift.
     for (const corrupt of ["filter", "subtotal"] as const) {
-      const envelope = JSON.parse(await readNativeTestFile(exported.bytes));
-      envelope.document = decodeNativeDocumentV3(envelope.document);
-      if (corrupt === "filter") envelope.document.results.filteredRows[sheetId] = {};
-      else envelope.document.results.cells[sheetId].find((cell: {row: number; col: number}) => cell.row === 0 && cell.col === 2).data.value = {kind: "number", value: 10};
-      envelope.document = encodeNativeDocumentV3(envelope.document);
-      await expect(adapter.import(await gzipNativeTestFile(JSON.stringify(envelope)))).rejects.toMatchObject({code: "invalid-document"});
+      const stale = JSON.parse(JSON.stringify(document));
+      if (corrupt === "filter") stale.results.filteredRows[sheetId] = {};
+      else stale.results.cells[sheetId].find((cell: {row: number; col: number}) => cell.row === 0 && cell.col === 2).data.value = {kind: "number", value: 10};
+      await expect(adapter.export(stale)).rejects.toMatchObject({code: "invalid-document"});
     }
     const loaded = loadWorkbookRuntime(imported.document, options, () => {});
     if (loaded.status !== "loaded") throw Error(loaded.message);

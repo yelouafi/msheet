@@ -40,13 +40,15 @@ const mount = async () => {
 const packs = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const stored = activeStoredWorkbook;
 
-it("opens a stale autosave recomputed with no notice and no write; the first edit saves a strictly reloadable copy", async () => {
+it("opens authored autosave inputs from older semantics recalculated with no notice and no write; the first edit saves a strictly reloadable copy", async () => {
   const source = createWorkbookSession({rows: 20, cols: 10, ...packs}, () => {});
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]});
   const text = await readNativeTestFile((await new RuntimeMsheetFormatAdapter(packs).export(source.snapshot().workbook.document())).bytes); source.dispose();
-  const staleText = text.replace('"values":[2]', '"values":[99]');
-  expect(staleText).not.toBe(text);
-  await seedLibrary(await gzipNativeTestFile(staleText));
+  const native = JSON.parse(text);
+  expect(native.version).toBe(4);
+  expect(native.document.results).not.toHaveProperty("cells");
+  native.document.results.evaluation.calculationSemantics = 1;
+  await seedLibrary(await gzipNativeTestFile(JSON.stringify(native)));
   const before = await stored();
   const screen = await mount();
   expect(screen.queryByTestId("unopenable-workbook-notice")).toBeNull();

@@ -61,7 +61,7 @@ export function loadWorkbookRuntime(document: unknown, options: WorkbookLoadOpti
   return loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime), report: loaded.report});
 }
 
-/** Validate and calculate once, retaining the sealed state for a later new
+/** Validate a WorkbookDocument or discriminated WorkbookRecalculationInput and calculate once, retaining the sealed state for a later new
  * runtime. The host environment and limits are captured by this preparation. */
 export function prepareWorkbookLoad(document: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
   const prepared = RuntimeImplementation.prepareLoad(document, options);

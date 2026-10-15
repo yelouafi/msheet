@@ -63,13 +63,13 @@ it("builds the rich encoding oracle from commands with literal inputs, metadata,
   } finally {runtime.dispose();}
 });
 
-it("exports the committed rich v3 corpus unchanged with complete document agreement", async () => {
+it("exports the committed rich v4 corpus unchanged with complete document agreement", async () => {
   const runtime = await createRichEncodingWorkbook();
   try {
     const document = runtime.snapshot().document(), adapter = new RuntimeMsheetFormatAdapter({...RICH_ENCODING_OPTIONS, resultAgreement: "strict"});
     const exported = await adapter.export(document);
     expect(exported.diagnostics).toEqual([]);
-    expect(JSON.parse(await readNativeTestFile(exported.bytes)).version).toBe(3);
+    expect(JSON.parse(await readNativeTestFile(exported.bytes)).version).toBe(4);
     const native = await readCorpusFile("rich", "msheet");
     expect(JSON.parse(await readNativeTestFile(exported.bytes))).toEqual(JSON.parse(native));
     const imported = await adapter.import(await gzipNativeTestFile(native));

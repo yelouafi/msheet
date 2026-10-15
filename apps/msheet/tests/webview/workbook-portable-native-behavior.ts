@@ -19,7 +19,7 @@ export async function exercisePortableNativeWorkbook(view: Bun.WebView, origin: 
   await ui.paste("Portable original\t=1+2"); await ui.value("Portable original");
   const original = await ui.document(); await save(1, "Untitled spreadsheet.msheet");
   const bytes = new Uint8Array(await view.evaluate(`window.__portableDownloads[0].blob.arrayBuffer().then(buffer => Array.from(new Uint8Array(buffer)))`) as number[]);
-  expect(JSON.parse(await readNativeTestFile(bytes))).toMatchObject({format: "msheet", version: 3});
+  expect(JSON.parse(await readNativeTestFile(bytes))).toMatchObject({format: "msheet", version: 4});
   expect((await new RuntimeMsheetFormatAdapter({}).import(bytes)).document).toEqual(original);
   expect(await ui.cell(0, 1)).toMatchObject({input: "=1+2", value: {kind: "number", value: 3}});
   await fresh(); await ui.settings({"Display language": "fr"}); await french();

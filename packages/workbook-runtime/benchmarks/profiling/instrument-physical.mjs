@@ -3,7 +3,7 @@ import ts from 'typescript';
 // Diagnostic build only. Coarse scopes use exclusive accounting in the runner.
 export const physicalScopes = {
   'msheet-format/src/runtime-msheet-adapter.ts': {'#decode': 'nativeEnvelope'},
-  'msheet-format/src/native-document-v3.ts': {decodeNativeDocumentV3: 'nativeRecords'},
+  'msheet-format/src/native-document-v4.ts': {decodeNativeDocumentV4: 'nativeRecords'},
   'workbook-runtime/src/decode-document-authored.ts': {decodeDocumentAuthored: 'authored'},
   'workbook-runtime/src/features/document-calculated-cells.ts': {prepareDocumentCalculatedCells: 'savedResults'},
   'workbook-runtime/src/features/document-formula-evaluations.ts': {decodeDocumentFormulaEvaluations: 'savedStamps'},

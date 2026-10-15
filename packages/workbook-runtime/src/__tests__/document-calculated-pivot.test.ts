@@ -112,7 +112,7 @@ it("requires explicit valid historical calculation inputs", async () => {
   const document = (await fixture()).snapshot().document(), saved = document.results.pivots["pivot-1"];
   const source = document.pivotSources[document.pivotTables["pivot-1"].sourceId];
   for (const patch of [{locale: undefined}, {locale: ""}, {locale: "invalid_locale"}, {locale: []}, {definitionSnapshot: undefined}]) {
-    expect(() => decodeDocumentCalculatedPivot({...saved, ...patch}, source, budget())).toThrow();
+    expect(() => decodeDocumentCalculatedPivot({...saved, ...patch}, source, budget())).toThrow(TypeError);
   }
 });
 
@@ -133,4 +133,17 @@ it("uses the captured locale for label filtering, not the host locale", () => {
       dataRange: {start: {row: 1, col: 0}, end: {row: 2, col: 0}}}});
   expect(decodeDocumentCalculatedPivot(JSON.parse(JSON.stringify(saved)), source, budget())).toEqual(saved);
   expect(() => decodeDocumentCalculatedPivot({...saved, locale: "en-US"}, source, budget())).toThrow();
+});
+
+
+it("reconstructs retained Pivot inputs directly and refuses removed output fields", async () => {
+  const runtime = await fixture();
+  try {
+    const document = runtime.snapshot().document(), saved = document.results.pivots["pivot-1"];
+    const source = document.pivotSources[document.pivotTables["pivot-1"].sourceId];
+    const {sourceSnapshot, definitionSnapshot, locale, sourceRevision, resultRevision} = saved;
+    const inputs = {sourceSnapshot, definitionSnapshot, locale, sourceRevision, resultRevision};
+    expect(decodeDocumentCalculatedPivot(inputs, source, budget(), numberBackend, undefined, true)).toEqual(saved);
+    expect(() => decodeDocumentCalculatedPivot({...inputs, result: saved.result}, source, budget(), numberBackend, undefined, true)).toThrow(TypeError);
+  } finally {runtime.dispose();}
 });

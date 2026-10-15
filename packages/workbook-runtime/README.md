@@ -113,9 +113,21 @@ separate from retained formula/spill results. Manual Pivot source snapshots and
 layouts are retained even when source cells have since changed. Export is bounded
 and excludes storage topology, dependency indexes, history and allocator state.
 This format-neutral document contract belongs to this package and is the one
-contract all adapters (native `msheet-format`, `workbook-xlsx`) read and write.
+full-document contract adapters can read and write.
 The export can be loaded through the loading API; file-format conversion remains
 the adapter's responsibility.
+
+Native replay uses the format-neutral `WorkbookRecalculationInput` discriminator
+`kind:"authored-recalculation"` through the same `prepareWorkbookLoad` transaction
+and opaque, one-use adoption. Its authored document and validated replay inputs
+retain per-formula evaluations, spill claims, filter fixed-point seed, automatic
+row heights and all Pivot captures/revisions, with no saved calculated values or
+Pivot output. The existing calculation/spill/Pivot/filter plans build runtime
+metadata once. Reports explicitly mark `resultsCompared:false` and preserve resource,
+semantics and dropped-claim diagnostics. Full `WorkbookDocument` loading still
+recalculates and compares saved outputs strictly, including the differential oracle.
+Native replay normalizes an explicitly cached blank literal to an absent cache;
+authored content, public blank reads and subsequent edits keep their semantics.
 
 Internal coordinate stores use persistent column directories and 64-row blocks
 with two occupancy masks. Generic stores retain dense owned payload references;

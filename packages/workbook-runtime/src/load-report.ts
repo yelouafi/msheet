@@ -1,4 +1,4 @@
-/** How a load treats saved results. Both modes run the same reconstruction
+/** How a full-document load treats saved results. Both modes run the same reconstruction
  * (recalculate from authored cells, settle filters and Pivots, compare with the
  * saved results); "strict" then refuses any workbook with changed cells, filter rows or
  * Pivots or dropped claims, "recompute" opens the recomputed workbook. Never persisted. */
@@ -13,10 +13,13 @@ export interface WorkbookLoadReportSample {
   readonly reason: "changed" | "resourceLimit";
 }
 
-/** What recomputation found different from the saved results. Units are kept
+/** Full-document differences, or replay diagnostics when resultsCompared is false. Units are kept
  * separate: cells, filtered rows, Pivots (distinct reports) and claim cells
  * (the area of dropped saved spill claims). */
 export interface WorkbookLoadReport {
+  /** False for authored replay inputs: there are no saved cell/Pivot outputs to compare.
+   * changedCells/changedPivots are then zero, rather than evidence of agreement. */
+  readonly resultsCompared?: false;
   /** Distinct addresses whose saved and recomputed records differ. A cell whose saved result was not
    * #CALC! but recomputes to a resource error counts here and in resourceErrors. */
   readonly changedCells: number;

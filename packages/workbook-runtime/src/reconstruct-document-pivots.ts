@@ -21,9 +21,9 @@ export function reconstructDocumentPivots(input: {
   readonly sheets: Readonly<Record<string, Immutable<AuthoredSheet>>>;
   readonly tables: Readonly<Record<string, Immutable<SpreadsheetTable>>>;
   readonly locale: string;
-}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend) {
+}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, inputsOnly = false) {
   const disagreeing = new Set<string>();
-  const pivots = decodeDocumentPivotCalculations(input.results, input.owners, input.sources, input.locale, budget, numericBackend, disagreeing);
+  const pivots = decodeDocumentPivotCalculations(input.results, input.owners, input.sources, input.locale, budget, numericBackend, disagreeing, inputsOnly);
   // Saved worksheet results are a cache that recalculation replaces, so they cannot block a report's place.
   validateDocumentPivotPlacements({...input, calculatedCells: {}, calculations: pivots}, budget);
   const owners = Object.values(input.owners);
