@@ -170,7 +170,7 @@ browser baseline. The release bundle is 3,726,204 B raw JavaScript and 972,277 B
 gzip. No timing, memory or bundle ceiling was raised for v4. Raw samples and
 temporary bundles are under `.tmp/recalc-native/` and are not committed.
 
-### Shared authored pages (native v5 prototype)
+### Shared authored pages (native v5)
 
 Native v5 uses runtime's authored page structure: 64-row column blocks, two
 occupancy masks, a sheet-wide graph-template table and numeric/text channels.
@@ -234,10 +234,10 @@ time, without constructing a temporary runtime store. Prepared-export gains must
 not be claimed as browser autosave gains.
 
 The production build is 3,735,614 B raw JavaScript and 975,807 B gzip, with
-798,512 B gzip before the grid is usable. Raw JavaScript exceeds the unchanged
-3,730,000 B ceiling by 5,614 B; other bundle ceilings pass. This is an explicit
-acceptance failure, not an approved budget increase. The measured raw increase
-from native v4 is 9,410 B.
+798,512 B gzip before the grid is usable. The measured raw increase from native
+v4 is 9,410 B. The owner approved promotion on 2026-10-15 and raised only the
+total raw JavaScript ceiling from 3,730,000 B to 3,740,000 B. The build passes
+this ceiling and all other unchanged bundle ceilings.
 
 Compiled Bun.WebView checks cover 150 serialized edits/reload and dense mixed
 page download/edit/reopen, including rejected-open preservation. The separate
