@@ -375,6 +375,141 @@ passed unchanged. No source repair, new skip or timeout increase was used. Raw J
 ceilings pass. Both changes remain isolated on `codex/full-recalc-paths` pending
 explicit promotion.
 
+#### Does formula bookkeeping pay for itself?
+
+A bounded comparison uses the optimized, unpromoted source at `8b0c2840` on
+`codex/full-recalc-paths`. Production source is unchanged by this diagnostic.
+The three scratch bundles share the same source and default limits:
+
+- **Current:** incremental selection and static dependency ordering.
+- **Forced full:** sets `full: true` for every calculation. This retains earlier
+  edit invalidation, result publication, trace reconciliation and reverse-index
+  maintenance. It also enables the packed-reference ordering cursor, whereas
+  ordinary incremental ordering still expands stored references. This compares
+  the existing incremental and full paths; it does not isolate selection alone
+  or represent an engine without dependency tracking.
+- **Restricted ordering elision:** returns the existing sorted formula locations
+  from the ordering generator. Call-site location preparation and sorting remain.
+  The tested fixtures are shallow and already in dependency order, including
+  setup/load. This omits static edge-limit checks and ordering checkpoints, so it
+  is a restricted counterfactual, not a generally equivalent runtime change.
+
+Three fresh plain Node 24.13.1 processes per strategy/workload rotate
+current/full/elision, full/elision/current, elision/current/full. `NODE_OPTIONS`
+is unset, the heap limit remains 4,496,293,888 B, and two forced GCs precede each
+timed command. The native fixture and SHA-256 are the same as above. A full
+recalculation precedes the local edit: replace the middle row's first formula
+with `=900000`, preserving one million formulas and changing ten results.
+The 10k fanout has one literal source and 10k direct dependents. The 10k branch
+fixture flips `IF(A1,Brow,Crow)` between equal-valued branches, then edits an
+inactive branch cell and an active branch cell. Timers cover complete public
+commands through publication; validation, setup and forced GC are outside edit
+timers. These are cold-after-GC commands in fresh workflows, not typing latency
+or a steady-state browser benchmark. The preceding complete-state guards and
+captured clock/seed inputs differ from earlier batches, so the absolute full-
+recalc median is not a direct regression comparison with those measurements.
+
+| Command, plain median | Current | Forced full | Restricted ordering elision |
+| --- | ---: | ---: | ---: |
+| 1M formulas, recalculate all | 22.700 s | 22.618 s | 20.831 s |
+| 1M formulas, edit one ten-formula row | 48.25 ms | 22.525 s | 49.67 ms |
+| 10k fanout, all formulas affected | 278.94 ms | 242.07 ms | 223.28 ms |
+| 10k branches, switch every dependency | 942.03 ms | 890.44 ms | 854.31 ms |
+| 10k branches, edit inactive branch | 1.84 ms | 469.71 ms | 1.92 ms |
+| 10k branches, edit one active branch | 2.60 ms | 472.22 ms | 2.54 ms |
+
+Current/full/elision full-recalc samples are respectively
+21.501/22.890/22.700, 22.798/22.618/22.607 and 21.248/20.831/20.437 s.
+Local-edit samples are 48.253/48.827/48.188 ms,
+22.531/21.985/22.525 s and 51.239/47.896/49.672 ms. All samples are retained;
+there are no timing retries or exclusions. Host CPU snapshots are retained,
+but this is not a controlled idle-host or browser comparison. Process-lifetime
+memory peaks include preceding guards and are not used to claim memory gains.
+
+The current selective path delivers large savings relative to the current
+forced-full path on these edits: the local 1M edit is about **467 times faster**,
+and the inactive/active branch edits about **255/181 times faster**. These are
+observed path ratios, not total bookkeeping ROI against an optimized engine
+without an index. Exact stamp coverage
+checks confirm ten, zero and one refreshed formulas respectively, versus every
+formula under forced full. A branch switch refreshes all 10k formulas and
+retargets their actual read records even though displayed results do not change.
+Matching results alone would not establish that the index was updated correctly.
+
+When every formula is affected, selection cannot avoid evaluation. Forced full
+is 13.2% faster on fanout and 5.5% faster on branch switching, despite retaining
+dependency maintenance and earlier invalidation. The packed-reference versus
+expanded-reference difference prevents attributing these gains to selection or
+index cost alone. Restricted ordering elision improves full-recalc median 8.2%,
+fanout 20.0% and branch switching 9.3% on these layouts; removing that stage is
+not a path to a twofold full-recalc gain here. Existing reversed-chain and
+resource-limit behavior still requires ordering semantics outside this study.
+
+Every completed command checks all values, formula inputs, actual dependency
+traces and per-formula replay stamps outside timing; normalized value/input/trace
+digests agree across all strategies and repetitions. Retained snapshots are
+also checked. Eighteen small smoke processes cover all strategies, plain and
+instrumented, including exact undo/redo document equality. Scratch tooling,
+source/bundle hashes, raw samples and host observations are ignored under
+`.tmp/bookkeeping-comparison/` in the primary checkout. Instrumented phase runs
+are separate from the plain samples; setup/opening scopes include per-formula
+dirty-wrapper timing overhead and are not used for opening performance claims.
+`plain-series/summary.json` retains every sample and the minimum/maximum range
+for every table entry, including fanout and all branch controls.
+
+One separate current-path diagnostic measures the complete 1M full command at
+22.394 s, with exactly 1,000,000 evaluations and packed-reference cursor reads.
+Its exclusive scopes are:
+
+| Full-recalc work | Diagnostic time |
+| --- | ---: |
+| Select every formula | 0.465 s |
+| Clear prior result projection | 4.217 s |
+| Prepare locations and order dependencies | 1.771 s |
+| Evaluate, observe reads and write results | 8.243 s |
+| Reconcile formula/dependency metadata | 7.570 s |
+| Seal evaluation stamps | 0.113 s |
+| Seal traces and reverse index, combined | <0.001 s |
+
+These are individual instrumented scopes, including natural GC, not medians or
+additive promises of removable work. Evaluation includes observation and writes;
+it is not arithmetic-only. The final index seal being cheap does not make
+tracking free: metadata still reads and compares every prior trace, even when
+the reverse index itself is unchanged. Full selection performs no prior-cell
+reads or reverse-index queries. By contrast, the local diagnostic evaluates ten
+formulas, expands ten ordering-reference lists and performs eleven selection
+queries. Its dirty include/invalidation scopes total 0.452 ms and ordering with
+setup 0.412 ms within the 48.079 ms public command.
+
+The separate 10k fanout diagnostics evaluate 10k formulas and make 10,001
+selection queries plus 10k prior-cell reads in **all three strategies**. Current
+ordering expands 10k reference lists and costs 66.44 ms; forced full makes 10k
+packed-cursor reads and costs 15.12 ms. Ordering elision makes neither kind of
+reference read. These exclude the retained 2.93/3.26/3.45 ms location setup;
+dirty propagation still costs 59.02/57.49/55.32 ms and forced full adds a 4.82 ms
+bulk scan. Other scopes also move, so the 51.32 ms ordering difference is not
+an additive whole-command promise or proof of a selection-policy win.
+
+On the current branch-switch diagnostic, metadata preparation costs 136.86 ms
+and finishing changed traces costs 326.65 ms. The latter scope **includes applying
+reverse-index updates** in `planFinishedDependencies`, not just packing traces;
+the subsequent final index seal is another 2.25 ms. Evaluation/observation/writes
+cost 338.06 ms, despite unchanged displayed results. After retargeting, inactive
+and active edits evaluate zero/one formulas and make one/two selection queries.
+This is why the index must follow actual reads rather than only result changes.
+All nine diagnostic processes pass the same complete guards, with evaluation
+counts matching stamp coverage. Their latencies remain separate from plain
+performance claims; no production limits, budgets or code were changed.
+
+The next bounded experiments should isolate packed cursors in incremental
+ordering for all-affected edits, then attribute unchanged-trace reconciliation
+more finely before trying packed comparison of prior records. The entire
+7.570 s metadata scope is not proven removable. Preserve ordered reads, every
+dependency channel and exact fallback when anything changes; unchanged values
+do not prove unchanged dependencies. Local ordering is already too small to
+offer a material local-edit gain in this probe. Retain the index and optimize
+its consumption, with the equal-valued branch switch as a required control.
+
 ### Deferred native restoration experiment
 
 The following app-local restoration design is a deferred experiment, before further
