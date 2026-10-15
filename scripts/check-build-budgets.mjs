@@ -13,10 +13,12 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // total JS gzip ceiling with before-grid-usable gzip <= 820,000 bytes and
 // all emitted JS gzip <= 1,050,000 bytes, including workers. Formula packs
 // are needed before the grid is usable; keeping them lazy is not a goal.
+// Owner decision, 2026-10-15: accept validated construction's measured 10,610 B
+// increase (3,703,438 -> 3,714,048 B). Raise only total raw JS to 3,715,000 B.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_700_000,
+  totalJavaScriptBytes: 3_715_000,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,
