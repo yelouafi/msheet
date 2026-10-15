@@ -331,6 +331,50 @@ The isolated slice passes 8,744 affected tests, seven typechecks, independent
 staff/challenge reviews, runtime/parity and app builds, repository checks and
 unchanged bundle ceilings (3,735,620 B raw JS, +6 B). It is not promoted to `rust`.
 
+The following packed-reference slice enables the existing program-owner cursor
+for `input.full` as well as document loading. Names, structured references and
+unsupported storage retain complete fallback expansion; scalar evaluation,
+incremental ordering, alias handling, edge charges and persisted data are
+unchanged. The diagnostic 1M run replaces 1,000,000 generic ordering-reference
+expansions with 1,000,000 direct cursor attempts and zero generic expansions.
+Ordering falls from 7.723 to 1.358 s (7.994 to 1.633 s including location setup).
+The command still evaluates all 1M formulas; its full selection scan retains zero
+old-cell/index queries. These are operation counts and individual instrumented
+samples, not whole-command allocation totals or plain timing medians.
+
+Fresh plain processes compare this second slice against committed bulk selection
+at `b3ddb581`, using the same Node/default-heap/GC boundaries, unchanged v5 files
+and three alternating pairs per profile. This batch is separate from the first
+slice's contended comparison; do not attribute its gain to bulk selection alone.
+
+| Measure | Bulk selection | Bulk + packed references |
+| --- | ---: | ---: |
+| 1M full-recalc samples, seconds | 27.343 / 26.802 / 27.382 | 21.371 / 21.641 / 22.873 |
+| 1M full-recalc median | 27.343 s | **21.641 s** |
+| 1M opening median | 19.484 s | 19.475 s |
+| 1M opening peak RSS median | 2.196 GB | 2.203 GB |
+| 1M opening + recalc workflow peak RSS median | 3.384 GB | 3.421 GB |
+| Typical 100k full-recalc samples, seconds | 1.077 / 0.897 / 1.216 | 0.781 / 0.781 / 0.860 |
+| Typical 100k full-recalc median | 1.077 s | **0.781 s** |
+| Typical 100k opening median | 1.167 s | 1.205 s |
+
+The observed full-recalc median improves 20.9% for 1M and 27.5% for the control.
+Opening and workflow peak memory do not improve. Desktop background activity
+remains present, including a 2.618 s control opening outlier; all samples and
+host observations are retained, without timing retries or exclusions. All six
+calculated-value/input digests match within each profile, and every 1M numeric
+value passes its oracle. Evidence is ignored under
+`.tmp/full-recalc-paths/slice-2-series/` and `slice-2/` in the primary checkout.
+
+Final validation passes 8,747 affected tests, seven typechecks, independent
+staff/challenge reviews, runtime/parity and app builds, and repository checks.
+The first gate had one 5,000 ms Pivot DOM test timeout (5,038 ms); the same test
+passed in isolation (1.61 s), its whole 32-test file passed, and a full gate retry
+passed unchanged. No source repair, new skip or timeout increase was used. Raw JS is
+3,735,628 B (+8 B for packed reads; +14 B for both slices); all existing bundle
+ceilings pass. Both changes remain isolated on `codex/full-recalc-paths` pending
+explicit promotion.
+
 ### Deferred native restoration experiment
 
 The following app-local restoration design is a deferred experiment, before further

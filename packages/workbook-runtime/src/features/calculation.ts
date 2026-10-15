@@ -964,7 +964,7 @@ export function* planCalculation(input: {
       }).filter(location => hasProgram(location))
         .sort((a, b) => a.sheetId.localeCompare(b.sheetId) || a.row - b.row || a.col - b.col), aliases,
       references: location => {
-        const direct = documentCoordinates ? readStoredDirectReferencesAt(programs[location.sheetId] ?? null, location.row, location.col) : undefined;
+        const direct = documentCoordinates || input.full ? readStoredDirectReferencesAt(programs[location.sheetId] ?? null, location.row, location.col) : undefined;
         if (direct) return direct;
         const program = readProgram(programs[location.sheetId] ?? null, location.row, location.col);
         if (!program.present || program.value.kind !== "compiled") return [];
