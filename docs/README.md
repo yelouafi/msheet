@@ -21,3 +21,4 @@ history, not here. Design intent that code cannot explain lives in `/AGENTS.md`.
 | [named-range-manager.md](named-range-manager.md) | Named-range ownership contract |
 | [workbook-background-preparation.md](workbook-background-preparation.md) | Command-coordinator background preparation contract |
 | [workbook-clipboard-interoperability.md](workbook-clipboard-interoperability.md) | Clipboard interop evidence |
+| [apps/onboarding/](../apps/onboarding/README.md) | Interactive onboarding page for formula evaluation in workbook-runtime (open index.html) |

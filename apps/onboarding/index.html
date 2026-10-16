@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside a spreadsheet: how msheet evaluates formulas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="bar" aria-label="Pipeline">
+  <a href="#s1" data-st="compile">compile</a><a href="#s2" data-st="dirty">dirty</a><a href="#s3" data-st="order">order</a><a href="#s4" data-st="evaluate">evaluate</a><a href="#s4b" data-st="reconcile">reconcile</a><a href="#s5" data-st="publish">publish</a>
+</nav>
+
+<section class="scene hero" id="s1" data-st="compile">
+  <div class="caption">
+    <h2>Change one cell. Watch the workbook catch up.</h2>
+    <p>Only the formulas that depend on the edit are recalculated, in dependency order.</p>
+    <div class="legend"><span><i style="background:var(--yellow)"></i>dirty</span><span><i style="background:var(--cyan)"></i>evaluating</span><span><i style="background:var(--mint)"></i>fresh</span><span><i style="background:var(--magenta)"></i>read edge</span></div>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>planCalculatedState</code> in <code>packages/workbook-runtime/src/prepare-calculated-state.ts</code></li>
+      <li><code>planCalculation</code> in <code>features/calculation.ts</code>: compile, select, order, evaluate, reconcile</li>
+      <li>Open: <code>planDocumentFormulaCalculation</code>. Edit: <code>prepare-authored-cell-changes.ts</code>. Recalculate all: <code>workbook.recalculate</code> in <code>prepare-command.ts</code> (<code>full</code>)</li></ul></details>
+  </div>
+  <div class="visual" id="v1"></div>
+</section>
+
+<section class="scene flip" id="s2" data-st="dirty">
+  <div class="caption">
+    <h2>Who needs to know?</h2>
+    <p>Every formula registers the areas it read. Drop a probe on a cell: any area containing it points to a reader, and readers become probes too.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>createDirtyFormulaSelection</code>: <code>include</code>, <code>invalidate</code>, <code>drain</code> in <code>features/dirty-formulas.ts</code></li>
+      <li><code>intersectingReads</code> in <code>internal/read-index.ts</code></li>
+      <li>No value cutoff here: the closure is structural. Equal results are detected later.</li></ul></details>
+  </div>
+  <div class="visual" id="v2"></div>
+</section>
+
+<section class="scene" id="s3" data-st="order">
+  <div class="caption">
+    <h2>In what order?</h2>
+    <p>A depth-first walk puts every formula after the ones it needs. A cycle is not rejected here: the walk skips it and evaluation flags it.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>planFormulaOrder</code> in <code>features/formula-order.ts</code>: explicit stack, post-order</li>
+      <li>Ordering uses static <code>references</code>; only dirty formulas are nodes.</li>
+      <li>Cycle comment: "Leave cycle detection to evaluation"</li></ul></details>
+  </div>
+  <div class="visual" id="v3"></div>
+</section>
+
+<section class="scene flip" id="s4" data-st="evaluate">
+  <div class="caption">
+    <h2>Evaluate, and listen to what it reads</h2>
+    <p>Each formula runs while the engine records every cell and range it actually touches. That trace is what the next edit will be matched against.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>calculate</code> and <code>read</code> inside <code>planCalculation</code>; a read of a formula cell recurses</li>
+      <li><code>CalculationReads</code> in <code>features/calculation-reads.ts</code>; a range is one recorded rectangle</li>
+      <li><code>project</code> stores the result</li></ul></details>
+  </div>
+  <div class="visual" id="v4"></div>
+</section>
+
+<section class="scene" id="s4b" data-st="reconcile">
+  <div class="caption">
+    <h2>Same reads? Keep the old trace.</h2>
+    <p>New traces are compared with the old ones. Equal ones are kept untouched; changed ones are resealed and the reverse index is edited.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>planPrepareCalculationMetadata</code> in <code>features/calculation.ts</code></li>
+      <li><code>reuseNumericDependencyTrace</code>, <code>captureNumericDependencyBatch</code> in <code>internal/dependency-trace.ts</code></li>
+      <li><code>ReadIndexEditor.updateTrace</code>; on open, <code>InitialReadIndexBuilder</code></li></ul></details>
+  </div>
+  <div class="visual" id="v4b"></div>
+</section>
+
+<section class="scene flip" id="s5" data-st="publish">
+  <div class="caption">
+    <h2>Publish is one pointer swap.</h2>
+    <p>The new version is built off to the side. Readers holding the old one keep a valid snapshot.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>VersionStore.prepare</code> and <code>publish</code> in <code>internal/version-store.ts</code></li>
+      <li>Called by <code>internal/command-coordinator.ts</code></li></ul></details>
+  </div>
+  <div class="visual" id="v5"></div>
+</section>
+
+<section class="scene wide" id="s6">
+  <div class="caption">
+    <h2>Same answer, less stuff.</h2>
+    <p>Run one command down both paths. The generic path allocates objects; the packed path reads numbers off tapes. Where the code cannot use a fast path, the right lane says so.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li>Reference cursor: <code>readStoredDirectReferencesAt</code>, used when <code>documentCoordinates || input.full</code> and no names or structured references</li>
+      <li>Scalar templates: <code>scalarProgramTemplate</code>, <code>evaluateScalarInstructions</code> (<code>packages/formula/src/evaluator.ts</code>)</li>
+      <li>Bulk selection: the <code>input.full</code> loop; trace channels: <code>NumericDependencyRanges</code></li>
+      <li>Scalar compare: <code>calculatedScalarFields</code>, <code>CellEditor.revert</code></li>
+      <li>Numbers: <code>docs/performance.md</code> (not repeated here)</li></ul></details>
+  </div>
+  <div class="visual" id="v6"></div>
+</section>
+
+<section class="scene wide" id="s7">
+  <div class="caption">
+    <h2>A cell's address is one number.</h2>
+    <p>Sheet (19 bits), row (20) and column (14) fold into one exact 53-bit integer. The code multiplies and adds instead of shifting, because JavaScript bit operators only work on 32 bits.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>packCellKey</code>, <code>packWorkbookCellKey</code>, <code>MAX_ROWS</code>, <code>MAX_COLS</code>, <code>MAX_SHEET_COUNT</code> in <code>packages/core/src/cell-address.ts</code></li>
+      <li><code>LocationCodec</code> in <code>internal/location-codec.ts</code>: ordinals are per calculation</li></ul></details>
+  </div>
+  <div class="visual" id="v7"></div>
+</section>
+
+<section class="scene wide" id="s8">
+  <div class="caption">
+    <h2>Where cells actually live.</h2>
+    <p>Zoom from a sheet to one 64-row block, its two bitmasks, and the number and text tapes. Click a light to follow one cell down the chain.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>CellStore</code>, <code>storedBlock</code> in <code>internal/cell-store.ts</code>; <code>NumericTree</code> in <code>internal/numeric-tree.ts</code></li>
+      <li><code>blockSlot</code>, <code>hasBlockOffset</code> in <code>internal/cell-store-block.ts</code></li>
+      <li><code>PackedCellCodec.pack</code> (fewer than 8 slots stay references), <code>PackedGraphCodec</code> in <code>internal/packed-graph.ts</code></li></ul></details>
+  </div>
+  <div class="visual" id="v8"></div>
+</section>
+
+<section class="scene flip" id="s9">
+  <div class="caption">
+    <h2>Unpacking costs something.</h2>
+    <p>Reading a slot as an object allocates a card. Asking for one field just pulls a value off the tape.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>PackedGraphCodec.read</code> (remember or not), <code>field</code>, <code>selectFields</code> in <code>internal/packed-graph.ts</code></li>
+      <li>Identity cache <code>cachedNodes</code> holds WeakRefs; intern pool of 128 weak nodes</li></ul></details>
+  </div>
+  <div class="visual" id="v9"></div>
+</section>
+
+<section class="scene wide" id="s10">
+  <div class="caption">
+    <h2>Finding dependents fast.</h2>
+    <p>Read areas live in a tree of intervals. A query skips every page whose bounds miss it. Demo pages are tiny; the real ones hold 128 to 256 reads.</p>
+    <details class="code"><summary>Where this lives in the code</summary><ul>
+      <li><code>ReadIndexEditor</code>, <code>InitialReadIndexBuilder</code>, <code>intersectingReads</code> in <code>internal/read-index.ts</code></li>
+      <li>Real sizes: leaves 128 to 256 locators, branches 32 to 64 children; initial build partitions by 256 and 64</li></ul></details>
+  </div>
+  <div class="visual" id="v10"></div>
+</section>
+
+<section class="end" id="s11">
+  <h2 style="font-size:clamp(40px,5.2vw,64px);font-weight:900;letter-spacing:-.025em;line-height:1.02;margin:0 0 10px">Map of the code</h2>
+  <p>Hover or focus a file to see its symbols.</p>
+  <div id="v11"></div>
+  <details class="code"><summary>What this page could not confirm</summary><ul>
+    <li>Exact channel indices of a real packed program (real AST nodes also carry spans and anchor flags); scenes show the structure only.</li>
+    <li>When <code>readStoredDirectReferencesAt</code> has no payload to read; sealed program blocks always register one.</li>
+    <li>The generic-path counts come from reading the code and <code>docs/performance.md</code>; old commits were not re-run.</li>
+    <li>The settle loop (cycles, rival spills, restart scope) is summarized only.</li>
+    <li>Scene 6 treats "generic" as a contrast; the code picks a path per formula and command.</li></ul></details>
+</section>
+
+<details class="foot"><summary>teaching model</summary><div>Animations run <code>sim.js</code>, a small model of the algorithm's shape (numbers, references, + - * /, SUM). It is not the real engine. Counts are illustrative, not measurements.</div></details>
+
+<script src="sim.js"></script>
+<script src="common.js"></script>
+<script src="scenes-a.js"></script>
+<script src="scenes-b.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
