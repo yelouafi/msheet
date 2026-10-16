@@ -738,7 +738,7 @@ and two separate GC diagnostics remain ignored under
 `.tmp/dependency-descriptor-pages/`. This result favors removing measured
 construction/consumption work before compressing another retained wrapper layer.
 
-### Scalar calculated-result consumption experiment (2026-10-16)
+### Scalar calculated-result consumption (2026-10-16)
 
 This experiment starts from accepted numeric construction at `2dba52a7`, without
 the rejected descriptor pages. It removes repeated expansion of packed
@@ -881,8 +881,9 @@ Frozen sources, manifests, fixture bytes, the separate pilot, per-process plain
 results and diagnostics remain ignored under `.tmp/scalar-calculation/`.
 The unchanged harness and reproduction switches are documented in
 `packages/workbook-runtime/benchmarks/profiling/README.md`. Preserve these
-artifacts for any later comparison. This experiment has not been merged into
-`rust`.
+artifacts for any later comparison. After reviewing the measured gains,
+tradeoffs and validation limits, the owner approved merging this slice into
+`rust` on 2026-10-16. All bundle ceilings remain unchanged.
 
 ### Deferred native restoration experiment
 
