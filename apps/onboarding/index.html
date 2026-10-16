@@ -15,6 +15,7 @@
   <div class="caption">
     <h2>Change one cell. Watch the workbook catch up.</h2>
     <p>Only the formulas that depend on the edit are recalculated, in dependency order.</p>
+    <p class="hint" style="font-size:15px">Prefer to read? <a href="guide.html">The written guide</a> covers the same ground with code.</p>
     <div class="legend"><span><i style="background:var(--yellow)"></i>dirty</span><span><i style="background:var(--cyan)"></i>evaluating</span><span><i style="background:var(--mint)"></i>fresh</span><span><i style="background:var(--magenta)"></i>read edge</span></div>
     <details class="code"><summary>Where this lives in the code</summary><ul>
       <li><code>planCalculatedState</code> in <code>packages/workbook-runtime/src/prepare-calculated-state.ts</code></li>
@@ -144,7 +145,7 @@
 
 <section class="end" id="s11">
   <h2 style="font-size:clamp(40px,5.2vw,64px);font-weight:900;letter-spacing:-.025em;line-height:1.02;margin:0 0 10px">Map of the code</h2>
-  <p>Hover or focus a file to see its symbols.</p>
+  <p>Hover or focus a file to see its symbols. For the prose version, with code excerpts and tests, read <a href="guide.html">the written guide</a>.</p>
   <div id="v11"></div>
   <details class="code"><summary>What this page could not confirm</summary><ul>
     <li>Exact channel indices of a real packed program (real AST nodes also carry spans and anchor flags); scenes show the structure only.</li>
