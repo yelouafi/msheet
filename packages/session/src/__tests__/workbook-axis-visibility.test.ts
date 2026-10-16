@@ -51,9 +51,9 @@ it("skips filters and collapsed groups without showing either when manual rows a
 });
 
 it("handles huge collapsed intervals and refuses to hide the final visible row", async () => {
-  const session = createWorkbookSession({rows: 1_000_000_000, cols: 3}, () => {});
-  await session.execute({kind: "outline.create", sheetId: id, axis: "row", start: 0, end: 999_999_998, collapsed: true});
-  await session.selectCell(id, {row: 999_999_999, col: 0});
+  const session = createWorkbookSession({rows: 1_000_000, cols: 3}, () => {});
+  await session.execute({kind: "outline.create", sheetId: id, axis: "row", start: 0, end: 999_998, collapsed: true});
+  await session.selectCell(id, {row: 999_999, col: 0});
   const before = session.snapshot();
   expect(getWorkbookStructuralReadModel(before).axes[0].options.find(option => option.operation === "hide")?.enabled).toBe(false);
   expect(await session.execute(command("row", "hide"))).toMatchObject({status: "rejected", code: "invalidAxisVisibilitySelection"});
@@ -61,8 +61,8 @@ it("handles huge collapsed intervals and refuses to hide the final visible row",
 });
 
 it("shows sparse manual rows across a huge selected band", async () => {
-  const session = createWorkbookSession({rows: 1_000_000_000, cols: 3}, () => {});
-  await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 7, hidden: true}, {index: 800_000_000, hidden: true}]});
+  const session = createWorkbookSession({rows: 1_000_000, cols: 3}, () => {});
+  await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 7, hidden: true}, {index: 800_000, hidden: true}]});
   await session.selectHeader(id, {kind: "all"});
   expect((await session.execute(command("row", "show"))).status).toBe("committed");
   expect(session.snapshot().workbook.sheet(id).hiddenRows).toEqual({}); session.dispose();

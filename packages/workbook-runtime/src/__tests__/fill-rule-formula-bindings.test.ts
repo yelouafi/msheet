@@ -7,7 +7,7 @@ import {copyCellContent} from "../features/copy-cell-content";
 import {AxisSplice} from "../internal/axis-splice";
 import {createCalculationBudget, resolveCalculationLimits} from "../model/calculation-limits";
 const budget = () => createCalculationBudget(resolveCalculationLimits());
-const host = {id: "s", name: "Data"}, grid = {rows: 1000000, cols: 1000000};
+const host = {id: "s", name: "Data"}, grid = {rows: 1000000, cols: 16384};
 it.each(["down", "up", "left", "right"] as const)("copies resolved historical donor formulas for %s", direction => {
   const formula = "=SUM(A6:$C$9)", basis = {formula, anchor: {row: 0, col: 0}, host, target: host};
   const bindings = prepareStructuralFormulaBindings(basis, [{start: {row: 0, col: 0}, end: {row: 14, col: 10}}],

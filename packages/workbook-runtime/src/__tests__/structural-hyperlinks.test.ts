@@ -42,13 +42,13 @@ it("composes host relocation with target insertion without translating the targe
 
 it("preserves no-op identity and discards budget failures on sparse hosts", () => {
   const editor = new CellEditor<AuthoredCell>(null);
-  for (const row of [0, 100_000_000]) editor.set(row, 100_000_000, {content: literal, hyperlink: {kind: "range", sheetId: "s", range: range(1, 2)}});
+  for (const row of [0, 500_000]) editor.set(row, 16383, {content: literal, hyperlink: {kind: "range", sheetId: "s", range: range(1, 2)}});
   const cells = editor.finish().cells, splice = new AxisSplice("insert", 10, 0, 1);
   const unchanged = prepareStructuralHyperlinks(cells, "other", "row", splice, budget());
   expect(unchanged.cells).toBe(cells); expect(unchanged.changes).toEqual([]);
   for (const limits of [{maxCellReads: 1}, {maxMaterializedCells: 1}])
     expect(() => prepareStructuralHyperlinks(cells, "s", "row", splice, budget(limits))).toThrow("Calculation limit");
-  expect(readStoredCell(cells, 0, 100_000_000)).toMatchObject({value: {hyperlink: {range: range(1, 2)}}});
+  expect(readStoredCell(cells, 0, 16383)).toMatchObject({value: {hyperlink: {range: range(1, 2)}}});
 });
 
 it("invalidates overflowing link targets while preserving reversed surviving endpoints", () => {

@@ -1,3 +1,4 @@
+import { isCellCoordinate, MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import type { CellCoord } from "@msheet/core/types";
 import { createPivotGeneratedRegion, type PivotTabularLayout } from "@msheet/pivot";
@@ -26,7 +27,7 @@ export function preparePivotProjection(
   for (const pivot of pivots) {
     const {width, height, cells} = pivot.layout;
     if (![pivot.anchor.row, pivot.anchor.col, width, height].every(n => Number.isSafeInteger(n) && n >= 0)
-      || !Number.isSafeInteger(pivot.anchor.row + height) || !Number.isSafeInteger(pivot.anchor.col + width)) throw new TypeError("Invalid Pivot projection extent.");
+      || !isCellCoordinate(pivot.anchor.row, pivot.anchor.col) || pivot.anchor.row + height > MAX_ROWS || pivot.anchor.col + width > MAX_COLS) throw new TypeError("Invalid Pivot projection extent.");
     if (!width || !height) {
       if (cells.length) throw new TypeError("Empty Pivot projection contains cells.");
       continue;

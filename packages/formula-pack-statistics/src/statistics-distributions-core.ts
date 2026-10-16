@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellValue } from "@msheet/core/types";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
@@ -1110,6 +1111,7 @@ function collectRangeGrid(
 ): Collected | SpreadsheetError {
   // Direct range node — read grid straight from the context.
   if (arg.type === "range") {
+    if (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) return new SpreadsheetError(ErrorType.REF);
     const minRow = Math.min(arg.start.row, arg.end.row);
     const maxRow = Math.max(arg.start.row, arg.end.row);
     const minCol = Math.min(arg.start.col, arg.end.col);

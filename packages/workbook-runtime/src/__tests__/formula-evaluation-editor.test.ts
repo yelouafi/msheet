@@ -13,11 +13,11 @@ function finish(editor: FormulaEvaluationEditor) {
 
 it("matches ordinary stamp edits across mixed rows, safe-integer coordinates, removals and overwrites", () => {
   const initial = new CellEditor<FormulaEvaluationInput>(null);
-  for (const row of [0, 1, 17, 2 ** 35]) for (const col of [0, 2, 2 ** 36]) initial.set(row, col, before);
+  for (const row of [0, 1, 17, 524288]) for (const col of [0, 2, 8192]) initial.set(row, col, before);
   let base = initial.finish().cells;
   const batches = [
-    [[0, 0, true], [0, 2, false], [1, 2, true], [17, 0, false], [2 ** 35, 2 ** 36, true], [100, 1, true]],
-    [[100, 1, false], [0, 0, false], [0, 0, true], [1, 2, false], [1, 2, true], [2 ** 35, 0, true]],
+    [[0, 0, true], [0, 2, false], [1, 2, true], [17, 0, false], [524288, 8192, true], [100, 1, true]],
+    [[100, 1, false], [0, 0, false], [0, 0, true], [1, 2, false], [1, 2, true], [524288, 0, true]],
   ] as const;
   for (const batch of batches) {
     const reference = new CellEditor(base), editor = new FormulaEvaluationEditor(base, after);

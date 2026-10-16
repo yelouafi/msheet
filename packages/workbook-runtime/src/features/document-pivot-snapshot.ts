@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { createPivotRegionSource } from "@msheet/pivot";
 import { ownData } from "../internal/owned-data";
 import { equalData } from "../internal/equal-data";
@@ -16,7 +17,7 @@ export function decodeDocumentPivotSnapshot(input: unknown, budget: CalculationB
   const sourceInput = record(value.source, ["id", "kind", "revision", "refreshPolicy", "tableId", "sheetId", "range", "fieldIds", "fields", "headerRow", "dataRange"]);
   if (typeof sourceInput.id !== "string") throw new TypeError("Invalid retained Pivot source identity.");
   // The catalog here describes historical identities only, not current owners.
-  const grid = {rows: Number.MAX_SAFE_INTEGER, cols: Number.MAX_SAFE_INTEGER};
+  const grid = {rows: MAX_ROWS, cols: MAX_COLS};
   const sources = decodeDocumentPivotSources({[sourceInput.id]: sourceInput},
     {[value.sheetId]: {gridRows: grid.rows, gridCols: grid.cols}},
     typeof sourceInput.tableId === "string" ? {[sourceInput.tableId]: {id: sourceInput.tableId}} : {}, budget);

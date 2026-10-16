@@ -7,7 +7,6 @@ import type { Immutable } from "./internal/owned-data";
 import type { WorkbookState, CalculatedCell } from "./model/workbook";
 import type { CalculationDependencies, CalculationRangeRead } from "./model/calculation-dependencies";
 import type { CalculationBudget } from "./model/calculation-limits";
-import { formulaLocationKey } from "./features/formula-order";
 
 /** Root adapter from one candidate's complete observed calculation to the
  * scoped dependency planner. No lifecycle authority enters that planner. */
@@ -25,7 +24,7 @@ export function prepareCandidatePivotOrder(state: Immutable<WorkbookState>, refr
       const spill = cell.present && cell.value.spill?.kind === "anchor" ? cell.value.spill : undefined;
       const dependencies = readStoredCell<CalculationDependencies>(state.calculation.dependencies[sheetId] ?? null, row, col);
       budget.charge("maxDependencyEdges", 1 + (dependencies.present ? dependencies.value.values.length + dependencies.value.occupancy.length : 0));
-      formulas.push({id: formulaLocationKey({sheetId, row, col}),
+      formulas.push({id: String(formulas.length),
         output: range(sheetId, {topLeft: {row, col}, bottomRight: {row: row + (spill?.height ?? 1) - 1, col: col + (spill?.width ?? 1) - 1}}),
         reads: dependencies.present ? [...dependencies.value.values, ...dependencies.value.occupancy] : [],
       });

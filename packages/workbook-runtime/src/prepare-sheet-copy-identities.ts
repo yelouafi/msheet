@@ -1,3 +1,4 @@
+import { MAX_SHEET_COUNT } from "@msheet/core/cell-address";
 import { prepareSheetCopyIdentities, type SheetCopyIdentityCatalog, type SheetCopyIdentityKind } from "./features/sheet-copy-identities";
 import type { Immutable } from "./internal/owned-data";
 import type { CalculationBudget } from "./model/calculation-limits";
@@ -8,6 +9,7 @@ import type { CalculatedPivot, WorkbookState } from "./model/workbook";
  * to the copied sheet/table are duplicated; external sources remain shared. */
 export function prepareWorkbookSheetCopyIdentities(state: Immutable<WorkbookState>, sheetId: string, budget: CalculationBudget) {
   const document = state.document;
+  if (Object.keys(document.sheets).length >= MAX_SHEET_COUNT) throw new TypeError("Worksheet catalog capacity exhausted.");
   if (!Object.hasOwn(document.sheets, sheetId)) throw new TypeError("Missing sheet copy source.");
   const empty = () => ({sheets: new Set<string>(), tables: new Set<string>(), columns: new Set<string>(), rules: new Set<string>(),
     objects: new Set<string>(), outlines: new Set<string>(), pivots: new Set<string>(), pivotSources: new Set<string>(), pivotFields: new Set<string>()});

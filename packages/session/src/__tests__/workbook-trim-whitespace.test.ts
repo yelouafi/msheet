@@ -24,7 +24,7 @@ it("trims overlapping areas once, preserves literal types and restores exact his
   expect((await session.execute(getWorkbookTrimWhitespaceReadModel(session.snapshot()).command!)).status).toBe("unchanged"); session.dispose();
 });
 it("disables excessive selections and refuses commands during editing", async () => {
-  const session = createWorkbookSession({rows: 1_000_000_000, cols: 3}, () => {});
+  const session = createWorkbookSession({rows: 1_000_000, cols: 3}, () => {});
   const command = getWorkbookTrimWhitespaceReadModel(session.snapshot()).command!;
   await session.selectHeader(id, {kind: "all"}); expect(getWorkbookTrimWhitespaceReadModel(session.snapshot())).toMatchObject({enabled: false, errorCode: "sourceTooLarge"});
   session.goTo("A1"); session.beginEdit(); const before = session.snapshot();

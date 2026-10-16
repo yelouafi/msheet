@@ -46,11 +46,11 @@ it("preserves formatting, links, notes and comment threads as owned cell data", 
 
 it("does not enumerate empty columns in very wide sparse ranges", () => {
   const editor = new CellEditor<AuthoredCell>(null);
-  editor.set(0, 100_000_000, {content: {kind: "literal", input: "Far", value: "Far"}});
+  editor.set(0, 16383, {content: {kind: "literal", input: "Far", value: "Far"}});
   const cells = editor.finish().cells;
-  const moved = prepareRowCellPermutation(cells, {topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 100_000_000}}, [1, 0],
+  const moved = prepareRowCellPermutation(cells, {topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 16384}}, [1, 0],
     createCalculationBudget(resolveCalculationLimits({maxCellReads: 2, maxMaterializedCells: 3})));
-  expect(readStoredCell(moved.cells, 1, 100_000_000)).toMatchObject({value: {content: {input: "Far"}}});
+  expect(readStoredCell(moved.cells, 1, 16383)).toMatchObject({value: {content: {input: "Far"}}});
 });
 
 it("validates permutations and discards budget failures without mutating source cells", () => {

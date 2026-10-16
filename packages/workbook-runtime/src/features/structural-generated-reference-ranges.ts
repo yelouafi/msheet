@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { SelectionRange } from "@msheet/core/types";
 import type { AxisSplice } from "../internal/axis-splice";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -7,7 +8,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 
 import type { GeneratedReferenceRegion as Region } from "../model/generated-reference-region";
 function normalized(range: Immutable<SelectionRange>): SelectionRange {
-  if (![range.start.row, range.start.col, range.end.row, range.end.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+  if (![range.start, range.end].every(point => isCellCoordinate(point.row, point.col)))
     throw new TypeError("Invalid generated reference coordinate.");
   return {start: {row: Math.min(range.start.row, range.end.row), col: Math.min(range.start.col, range.end.col)},
     end: {row: Math.max(range.start.row, range.end.row), col: Math.max(range.start.col, range.end.col)}};

@@ -1,3 +1,4 @@
+import {isGridSize} from "@msheet/core/cell-address";
 import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-reference-regions";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import { getNamedRangeScope } from "@msheet/core/named-ranges";
@@ -21,7 +22,7 @@ export function prepareStructuralNameBindings(name: Immutable<NamedRange>, calle
   const byId = new Map<string, CallerSheet>();
   for (const caller of callers) {
     budget.charge("maxCellReads", 1);
-    if (!caller.id || !caller.name || byId.has(caller.id) || ![caller.gridRows, caller.gridCols].every(n => Number.isSafeInteger(n) && n >= 1 && n < Number.MAX_SAFE_INTEGER))
+    if (!caller.id || !caller.name || byId.has(caller.id) || !isGridSize(caller.gridRows, caller.gridCols))
       throw new TypeError("Invalid named-formula caller sheet.");
     byId.set(caller.id, caller);
   }

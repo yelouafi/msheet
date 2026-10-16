@@ -1,3 +1,4 @@
+import { MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
 import type {CellCoord, SelectionRange} from "@msheet/core/types";
 import {rewriteFormulaReferenceCoordinates, translateFormulaReferences, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {RuleFormulaBindingSlot, StructuralFormulaBinding} from "../model/rule-formula-binding";
@@ -49,12 +50,12 @@ export function groupFilledFormulaRule(slot: Immutable<RuleFormulaBindingSlot>, 
           for (const axis of ["row", "col"] as const) {
             if (axis === "row" ? flags.absRow : flags.absCol) continue;
             const lower = binding.basis.anchor[axis] - point[axis];
-            addCut(axis, lower); addCut(axis, Number.MAX_SAFE_INTEGER + lower);
+            addCut(axis, lower); addCut(axis, (axis === "row" ? MAX_ROWS : MAX_COLS) + lower);
             // A repeated block first instantiates its source, then translates.
             // Source-side errors must stay broken even if the destination fits.
             if (step?.kind === "translate" && step.axis === axis) {
               const displacement = step.destinationStart - step.sourceStart;
-              addCut(axis, lower + displacement); addCut(axis, Number.MAX_SAFE_INTEGER + lower + displacement);
+              addCut(axis, lower + displacement); addCut(axis, (axis === "row" ? MAX_ROWS : MAX_COLS) + lower + displacement);
             }
           }
         return {start, end};

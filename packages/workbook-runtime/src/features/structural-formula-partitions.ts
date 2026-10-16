@@ -1,3 +1,4 @@
+import { MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
 import { rewriteFormulaReferenceCoordinates } from "@msheet/formula-language";
 import type { CellCoord } from "@msheet/core/types";
 import type { AxisSplice } from "../internal/axis-splice";
@@ -14,7 +15,7 @@ export function partitionStructuralFormulaAxis(input: {
   readonly target: {readonly id: string; readonly name: string};
   readonly start: number; readonly end: number;
 }, axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget) {
-  if (axis !== "row" && axis !== "col" || ![input.start, input.end, input.anchor[axis]].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER)
+  if (axis !== "row" && axis !== "col" || ![input.start, input.end, input.anchor[axis]].every(n => Number.isSafeInteger(n) && n >= 0 && n < (axis === "row" ? MAX_ROWS : MAX_COLS))
     || input.start > input.end) throw new TypeError("Invalid formula partition interval.");
   const cuts = new Set<number>();
   const add = (value: number) => {
@@ -36,7 +37,7 @@ export function partitionStructuralFormulaAxis(input: {
           for (const boundary of boundaries) add(boundary - offset);
         // Translation can invalidate a relative reference at the coordinate
         // domain's edges even when the structural splice is far away.
-        add(-offset); add(Number.MAX_SAFE_INTEGER - offset);
+        add(-offset); add((axis === "row" ? MAX_ROWS : MAX_COLS) - offset);
       }
       if (anchors.start[absolute] !== anchors.end[absolute]) {
         const fixed = anchors.start[absolute] ? start[axis] : end[axis];

@@ -1,3 +1,4 @@
+import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
 import type {CellCoord} from "@msheet/core/types";
 import {readStoredCell, type CellStore} from "../internal/cell-store";
@@ -11,9 +12,9 @@ import {isProtectedCellEditable} from "./cell-command-protection";
  * not acquire write authority, nor can they complete an overwritten spill. */
 export function checkPasteSpecialContentOwnership(sheet: Immutable<Pick<AuthoredSheet, "cells" | "merges" | "protection">> & {readonly calculated: CellStore<CalculatedCell>; readonly generated?: Immutable<GeneratedSheet>},
   affected: readonly Readonly<CellCoord>[], budget: CalculationBudget) {
-  const selected = new Set<string>();
-  for (const {row, col} of affected) {budget.charge("maxMaterializedCells", 1); selected.add(`${row}:${col}`);}
-  const checked = new Set<string>();
+  const selected = new Set<CellKey>();
+  for (const {row, col} of affected) {budget.charge("maxMaterializedCells", 1); selected.add(packCellKey(row, col));}
+  const checked = new Set<CellKey>();
   for (const coord of affected) {
     budget.charge("maxCellReads", 1);
     if (sheet.protection && !isProtectedCellEditable(sheet.protection, sheet.cells, coord.row, coord.col, budget))
@@ -30,7 +31,7 @@ export function checkPasteSpecialContentOwnership(sheet: Immutable<Pick<Authored
     const entry = readStoredCell<CalculatedCell>(sheet.calculated, coord.row, coord.col);
     if (!entry.present || !entry.value.spill) continue;
     const anchor = entry.value.spill.kind === "anchor" ? coord : entry.value.spill.anchor;
-    const key = `${anchor.row}:${anchor.col}`;
+    const key = packCellKey(anchor.row, anchor.col);
     if (checked.has(key)) continue;
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1); checked.add(key);
     const owner = readStoredCell<CalculatedCell>(sheet.calculated, anchor.row, anchor.col);
@@ -39,7 +40,7 @@ export function checkPasteSpecialContentOwnership(sheet: Immutable<Pick<Authored
     for (let row = anchor.row; row < anchor.row + spill.height; row++) {
       for (let col = anchor.col; col < anchor.col + spill.width; col++) {
         budget.charge("maxCellReads", 1);
-        if (!selected.has(`${row}:${col}`)) throw new TypeError("Paste Special must overwrite the complete destination spill.");
+        if (!selected.has(packCellKey(row, col))) throw new TypeError("Paste Special must overwrite the complete destination spill.");
       }
     }
   }

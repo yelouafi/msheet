@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { decodeDocumentFormulaMove } from "./document-formula-move";
 import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-reference-regions";
 import type { CellCoord } from "@msheet/core/types";
@@ -14,7 +15,7 @@ import { decodeDocumentFormulaBinding } from "./document-formula-binding";
 
 function point(input: unknown) {
   const value = record(input, ["row", "col"]);
-  if (![value.row, value.col].every(value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+  if (!isCellCoordinate(value.row as number, value.col as number))
     throw new TypeError("Invalid Pivot formula coordinate.");
   return {row: value.row as number, col: value.col as number};
 }

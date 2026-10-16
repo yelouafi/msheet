@@ -34,8 +34,8 @@ it("retains independent caller histories through edits on both sheets", () => {
   expect(() => extendStructuralNameBindings([initial[0], initial[0]], sheets.report, "row", new AxisSplice("insert", 20, 5, 1), budget())).toThrow("Duplicate");
 });
 it("keeps enormous caller coverage compact and fails invalid ownership", () => {
-  const large = callers.map(caller => ({...caller, gridRows: 100000000}));
-  const result = prepareStructuralNameBindings(name, large, sheets.data, "row", new AxisSplice("insert", 100000000, 5, 1), budget());
+  const large = callers.map(caller => ({...caller, gridRows: 500000}));
+  const result = prepareStructuralNameBindings(name, large, sheets.data, "row", new AxisSplice("insert", 500000, 5, 1), budget());
   expect(result.reduce((sum, owner) => sum + owner.bindings.length, 0)).toBeLessThan(20);
   expect(() => prepareStructuralNameBindings(name, [callers[1]], sheets.data, "row", new AxisSplice("insert", 20, 5, 1), budget())).toThrow("reference worksheet");
 });

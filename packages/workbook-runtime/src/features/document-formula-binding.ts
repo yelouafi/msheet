@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import {decodeTableRangeConversion} from "./table-range-conversion-binding";
 import {decodeNameReferenceRename} from "./name-reference-rename";
 import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-reference-regions";
@@ -35,7 +36,9 @@ function index(input: unknown): number {
 }
 function point(input: unknown) {
   const value = record(input, ["row", "col"]);
-  return {row: index(value.row), col: index(value.col)};
+  const point = {row: index(value.row), col: index(value.col)};
+  if (!isCellCoordinate(point.row, point.col)) throw new TypeError("Invalid formula coordinate.");
+  return point;
 }
 function sheet(input: unknown, budget: CalculationBudget) {
   const value = record(input, ["id", "name"]);

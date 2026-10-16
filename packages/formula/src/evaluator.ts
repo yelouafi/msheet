@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "./ast";
 import type { CellRef, CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
@@ -22,6 +23,7 @@ import {
 } from "./reference-value";
 
 function createReferenceFromCellRef(ref: CellRef, ctx: EvalContext) {
+  if (!isCellCoordinate(ref.row, ref.col)) return new SpreadsheetError(ErrorType.REF);
   const sheet = ref.sheet ?? ctx.currentSheet;
   return createReferenceValue({
     sheet,
@@ -42,6 +44,7 @@ function resolveReferenceEndpoint(
   }
 
   if (node.type === "range") {
+    if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.start.sheet ?? node.end.sheet ?? ctx.currentSheet;
     const startRow = Math.min(node.start.row, node.end.row);
     const endRow = Math.max(node.start.row, node.end.row);
@@ -99,12 +102,14 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
           ?? new SpreadsheetError(ErrorType.REF);
 
       case "cellRef": {
+        if (!isCellCoordinate(node.ref.row, node.ref.col)) return new SpreadsheetError(ErrorType.REF);
         const sheet = node.ref.sheet ?? ctx.currentSheet;
         return ctx.getCellValue(sheet, node.ref.row, node.ref.col);
       }
 
       case "range":
       {
+        if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
         const sheet = node.start.sheet ?? node.end.sheet ?? ctx.currentSheet;
         const startRow = Math.min(node.start.row, node.end.row);
         const endRow = Math.max(node.start.row, node.end.row);
@@ -122,6 +127,7 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
 
       case "referenceRange": {
         const start = createReferenceFromCellRef(node.start, ctx);
+        if (isError(start)) return start;
         const end = resolveReferenceEndpoint(node.end, ctx);
         if (isError(end)) return end;
         if (start.sheet !== end.sheet) return new SpreadsheetError(ErrorType.VALUE);
@@ -292,8 +298,10 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
       case "string": return parameters.texts[parameters.textStart + node.value];
       case "boolean": return node.value;
       case "error": return new SpreadsheetError(node.errorType);
-      case "cellRef": return ctx.getCellValue(node.sheet ?? ctx.currentSheet,
-        parameters.numbers[parameters.numberStart + node.row], parameters.numbers[parameters.numberStart + node.col]);
+      case "cellRef": {
+        const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
+        return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
+      }
       case "unaryOp": return evaluateUnaryResult(node.op, evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
       case "postfixOp": return evaluatePostfixResult(evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
       case "binaryOp": {

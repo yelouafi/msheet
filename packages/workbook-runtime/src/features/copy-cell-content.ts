@@ -1,3 +1,4 @@
+import { isCellCoordinate } from "@msheet/core/cell-address";
 import {rewriteFormulaReferenceCoordinates} from "@msheet/formula-language";
 import type {CellCoord} from "@msheet/core/types";
 import {ownData, type Immutable} from "../internal/owned-data";
@@ -8,7 +9,7 @@ import type {CalculationBudget} from "../model/calculation-limits";
  * bindings remain separate participants in whole-range transfer preparation. */
 export function copyCellContent(content: Immutable<CellContent>, source: Readonly<CellCoord>, destination: Readonly<CellCoord>,
   sourceSheetName: string, budget: CalculationBudget): Immutable<CellContent> {
-  for (const coord of [source, destination]) if (![coord.row, coord.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+  for (const coord of [source, destination]) if (!isCellCoordinate(coord.row, coord.col))
     throw new TypeError("Cell copy coordinates must be nonnegative safe integers.");
   budget.charge("maxCellReads", 1);
   if (content.kind !== "formula") return ownData(content);
@@ -26,7 +27,7 @@ export function copyCellContent(content: Immutable<CellContent>, source: Readonl
         col: flags.absCol ? coord.col : coord.col + colOffset,
       });
       const nextStart = translate(start, anchors.start), nextEnd = translate(end, anchors.end);
-      return [nextStart.row, nextStart.col, nextEnd.row, nextEnd.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER)
+      return isCellCoordinate(nextStart.row, nextStart.col) && isCellCoordinate(nextEnd.row, nextEnd.col)
         ? {start: nextStart, end: nextEnd} : null;
     }});
   return ownData({kind: "formula", formula});

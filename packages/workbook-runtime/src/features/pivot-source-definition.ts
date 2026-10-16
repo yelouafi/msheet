@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { createPivotRegionSource, createPivotRangeSource, createPivotTableSource, PivotSourceResolutionError } from "@msheet/pivot";
 import type { PivotSourceDefinition } from "../commands";
 import type { PivotSource } from "../model/workbook";
@@ -12,7 +13,7 @@ export function preparePivotSourceDefinition(id: string, revision: number, input
   if (input.refreshPolicy !== undefined && input.refreshPolicy !== "manual" && input.refreshPolicy !== "onSourceChange") return reject("Invalid refresh policy.");
   try {
     if (input.kind === "region") {
-      const source = createPivotRegionSource({...input, id, fields: input.fields.map(field => ({...field}))}, {rows: Number.MAX_SAFE_INTEGER, cols: Number.MAX_SAFE_INTEGER});
+      const source = createPivotRegionSource({...input, id, fields: input.fields.map(field => ({...field}))}, {rows: MAX_ROWS, cols: MAX_COLS});
       return {status: "prepared", source: ownData({...source, revision})};
     }
     if (input.kind === "range") {

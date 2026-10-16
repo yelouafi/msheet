@@ -233,14 +233,14 @@ describe("sparse range traversal", () => {
 
   it("traverses only cells within inclusive row and column bounds", () => {
     const editor = new CellEditor<number>(null);
-    for (const row of [0, 16, 256, Number.MAX_SAFE_INTEGER]) {
-      for (const col of [0, 16, 256, Number.MAX_SAFE_INTEGER]) editor.set(row, col, row);
+    for (const row of [0, 16, 256, 16383]) {
+      for (const col of [0, 16, 256, 16383]) editor.set(row, col, row);
     }
     const cells = editor.finish().cells;
     expect([...storedCellsInRange(cells, 16, 16, 256, 256)])
       .toEqual([...storedCells(cells)].filter(([row, col]) => row >= 16 && row <= 256 && col >= 16 && col <= 256));
-    expect([...storedCellsInRange(cells, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)])
-      .toEqual([[Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]]);
+    expect([...storedCellsInRange(cells, 16383, 16383, 16383, 16383)])
+      .toEqual([[16383, 16383, 16383]]);
     expect([...storedCellsInRange(cells, 0, 1, 1, 0)]).toEqual([]);
     expect(() => [...storedCellsInRange(cells, -1, 0, 1, 1)]).toThrow(RangeError);
     expect(() => [...numericEntriesInRange(null, 0, Infinity)]).toThrow(RangeError);

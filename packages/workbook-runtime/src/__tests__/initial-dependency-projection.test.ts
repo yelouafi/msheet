@@ -19,7 +19,7 @@ function trace(row: number, col: number) {
 
 it("matches ordinary empty-base effects in insertion order, preserving ownership, aliases and safe coordinates", () => {
   const projection = new InitialDependencyProjection(), ordinary = new CellEditor<CalculationDependencies>(null, new PackedCellCodec());
-  const coordinates = [[100, 3], [31, 2], [Number.MAX_SAFE_INTEGER, 4_294_967_296], [0, 1]];
+  const coordinates = [[100, 3], [31, 2], [1048575, 16383], [0, 1]];
   for (const [row, col] of coordinates) {
     const input = trace(row, col); ordinary.set(row, col, input); projection.set(row, col, input);
     input.values[0].top = 999; input.functions[0].volatile = false;

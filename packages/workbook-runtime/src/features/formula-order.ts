@@ -1,10 +1,11 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import type { CellRef } from "@msheet/core/types";
 import type { Immutable } from "../internal/owned-data";
 import type { FormulaReference, FormulaNameReference } from "../model/formula-program";
+import type {Location, LocationKey, LocationCodec} from "../internal/location-codec";
 
-export interface FormulaLocation { readonly sheetId: string; readonly row: number; readonly col: number }
-export const formulaLocationKey = (location: FormulaLocation) => JSON.stringify([location.sheetId, location.row, location.col]);
+export type FormulaLocation = Location;
 
 export function collectFormulaReferences(ast: Immutable<ASTNode>): readonly FormulaReference[] {
   return collectFormulaDependencies(ast).references;
@@ -61,8 +62,9 @@ export interface FormulaReferenceCursor {readonly length: number; at(index: numb
 /** Order static dependencies using an explicit stack. Range references query
  * the sparse formula/spill index; they never enumerate empty worksheet cells. */
 export function* planFormulaOrder(input: {
+  readonly locationCodec: LocationCodec;
   readonly locations: readonly FormulaLocation[];
-  readonly aliases: ReadonlyMap<string, FormulaLocation>;
+  readonly aliases: ReadonlyMap<LocationKey, FormulaLocation>;
   readonly references: (location: FormulaLocation) => readonly FormulaReference[] | FormulaReferenceCursor;
   readonly resolveSheet: (name: string, current: string) => string | undefined;
   readonly chargeEdge: () => void;
@@ -72,8 +74,8 @@ export function* planFormulaOrder(input: {
 }) {
   let work = 0;
   const checkpoint = () => ++work % 128 === 0;
-  const locations: FormulaLocation[] = [], keys: string[] = [];
-  const direct = new Map<string, number>();
+  const locations: FormulaLocation[] = [], keys: LocationKey[] = [];
+  const direct = new Map<LocationKey, number>();
   type Point = { row: number; col: number; target: number };
   type PointIndex = {rows: Point[]; columns: Point[]};
   let points: Map<string, PointIndex> | undefined, states: Uint8Array | undefined;
@@ -82,14 +84,14 @@ export function* planFormulaOrder(input: {
   try {
   for (const location of input.locations) {
     if (checkpoint()) yield;
-    const key = formulaLocationKey(location), id = direct.get(key);
+    const key = input.locationCodec.key(location), id = direct.get(key);
     if (id === undefined) {direct.set(key, locations.length); keys.push(key); locations.push(location);}
     else locations[id] = location;
   }
   for (const [key, target] of input.aliases) {
     if (checkpoint()) yield;
     // A newly authored formula overrides an old spill alias at that coordinate.
-    const targetKey = formulaLocationKey(target), id = direct.get(targetKey);
+    const targetKey = input.locationCodec.hasSheet(target.sheetId) ? input.locationCodec.key(target) : undefined, id = targetKey === undefined ? undefined : direct.get(targetKey);
     // A prior alias in the shared lookup must not become an authored target.
     if (!direct.has(key) && id !== undefined && keys[id] === targetKey) direct.set(key, id);
   }
@@ -100,7 +102,7 @@ export function* planFormulaOrder(input: {
       if (checkpoint()) yield;
       const location = locations[target];
       let {sheetId, row, col} = location;
-      if (key !== keys[target]) [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+      if (key !== keys[target]) ({sheetId, row, col} = input.locationCodec.location(key));
       let sheet = result.get(sheetId);
       if (!sheet) { sheet = {rows: [], columns: []}; result.set(sheetId, sheet); }
       const point = {row, col, target};
@@ -130,9 +132,11 @@ export function* planFormulaOrder(input: {
       const reference = Array.isArray(references) ? references[index] : (references as FormulaReferenceCursor).at(index)!;
       if (checkpoint()) yield;
       const sheetId = reference.sheet === null ? location.sheetId : input.resolveSheet(reference.sheet, location.sheetId);
-      if (!sheetId) continue;
+      if (sheetId === undefined || !input.locationCodec.hasSheet(sheetId)
+        || !isCellCoordinate(reference.top, reference.left) || !isCellCoordinate(reference.bottom, reference.right)) continue;
       if (reference.top === reference.bottom && reference.left === reference.right) {
-        const target = direct.get(formulaLocationKey({ sheetId, row: reference.top, col: reference.left }));
+        const key = input.locationCodec.key({ sheetId, row: reference.top, col: reference.left });
+        const target = direct.get(key);
         if (target !== undefined) add(target);
         continue;
       }

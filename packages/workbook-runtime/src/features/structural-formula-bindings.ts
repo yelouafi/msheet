@@ -1,3 +1,4 @@
+import {isCellCoordinate, MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {prepareTableRangeReferences} from "./table-range-references";
 import { rewriteStructuralFormulaReferences } from "./structural-formula-references";
 import { rewriteStructuralGeneratedFormulaReferences } from "./structural-generated-formula-references";
@@ -30,8 +31,7 @@ export function prepareStructuralFormulaBindings(basis: Basis, ranges: readonly 
   const coverage: SelectionRange[] = [];
   for (const range of ranges) {
     budget.charge("maxMaterializedCells", 1);
-    if (range.sheet !== undefined || ![range.start.row, range.start.col, range.end.row, range.end.col]
-      .every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER)) throw new TypeError("Invalid formula binding coverage.");
+    if (range.sheet !== undefined || ![range.start, range.end].every(point => isCellCoordinate(point.row, point.col))) throw new TypeError("Invalid formula binding coverage.");
     coverage.push({start: {row: Math.min(range.start.row, range.end.row), col: Math.min(range.start.col, range.end.col)},
       end: {row: Math.max(range.start.row, range.end.row), col: Math.max(range.start.col, range.end.col)}});
   }
@@ -155,8 +155,8 @@ export function copyStructuralFormulaBinding(binding: Immutable<StructuralFormul
   axis: "row" | "col", sourceIndex: number, budget: CalculationBudget) {
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
   const other = axis === "row" ? "col" : "row";
-  if (![range.start.row, range.start.col, range.end.row, range.end.col, sourceIndex]
-    .every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER)
+  if ((![range.start, range.end].every(point => isCellCoordinate(point.row, point.col))
+    || !Number.isInteger(sourceIndex) || sourceIndex < 0 || sourceIndex >= (axis === "row" ? MAX_ROWS : MAX_COLS))
     || range.start.row > range.end.row || range.start.col > range.end.col
     || sourceIndex < binding.range.start[axis] || sourceIndex > binding.range.end[axis]
     || range.start[other] < binding.range.start[other] || range.end[other] > binding.range.end[other])
@@ -280,7 +280,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
       point = {...point, [step.axis]: step.sourceIndex};
     } else point = {...point, [step.axis]: step.sourceStart + (point[step.axis] - step.destinationStart)};
   }
-  for (const coord of [point, binding.basis.anchor]) if (![coord.row, coord.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
+  for (const coord of [point, binding.basis.anchor]) if (!isCellCoordinate(coord.row, coord.col))
     throw new TypeError("Invalid formula binding basis coordinate.");
   budget.charge("maxExpressionSteps", binding.basis.formula.length);
   let formula = translateFormulaReferences(binding.basis.formula, point.row - binding.basis.anchor.row, point.col - binding.basis.anchor.col);

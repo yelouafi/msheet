@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellValue } from "@msheet/core/types";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { EvalContext } from "@msheet/formula/eval-context";
@@ -8,8 +9,6 @@ import { defineVectorizedFormulaFunction } from "@msheet/formula/function-runner
 import { getCountArg } from "@msheet/formula/function-groups/shared";
 import {
   ArrayLikeResultData,
-  EXCEL_MAX_COL_INDEX,
-  EXCEL_MAX_ROW_INDEX,
   buildAddressResult,
   getAddressSheetPrefix,
   getCurrentCellIndex,
@@ -274,10 +273,8 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
       const endCol = startCol + nextWidth - 1;
 
       if (
-        startRow < 0
-        || startCol < 0
-        || endRow > EXCEL_MAX_ROW_INDEX
-        || endCol > EXCEL_MAX_COL_INDEX
+        !isCellCoordinate(startRow, startCol)
+        || !isCellCoordinate(endRow, endCol)
       ) {
         return new SpreadsheetError(ErrorType.REF);
       }

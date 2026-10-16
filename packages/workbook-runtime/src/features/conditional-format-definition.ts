@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { normalizeConditionalFormatRule } from "@msheet/conditional-formatting";
 import type { CellCoord, ConditionalFormatRule } from "@msheet/core/types";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -31,7 +32,7 @@ export function prepareConditionalFormatDefinition(input: Immutable<ConditionalF
   // This exception cannot authorize a different newly supplied anchor.
   const retained = input.formulaAnchor && retainedAnchor
     && input.formulaAnchor.row === retainedAnchor.row && input.formulaAnchor.col === retainedAnchor.col
-    && [retainedAnchor.row, retainedAnchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER);
+    && isCellCoordinate(retainedAnchor.row as number, retainedAnchor.col as number);
   if (input.formulaAnchor !== undefined && !valid(input.formulaAnchor) && !retained)
     throw new TypeError("Conditional-format formula anchor must be inside its worksheet.");
   if (input.stopIfTrue !== undefined && typeof input.stopIfTrue !== "boolean")

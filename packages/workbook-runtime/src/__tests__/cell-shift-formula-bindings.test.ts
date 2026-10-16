@@ -99,13 +99,13 @@ it("replays successive local shifts, whole-axis edits, sheet rename and copy in 
   expect(initial.every(binding => binding.transforms.length <= 2)).toBe(true);
 });
 
-it("keeps foreign-host and billion-cell bindings compact with bounded preparation and replay", () => {
-  const shift = new CellShift("delete", "row", 1_000_000_000, 5, 2, 1, 1);
-  const coverage = [{start: {row: 0, col: 0}, end: {row: 999_999_999, col: 9}}];
+it("keeps foreign-host and million-row bindings compact with bounded preparation and replay", () => {
+  const shift = new CellShift("delete", "row", 1_000_000, 5, 2, 1, 1);
+  const coverage = [{start: {row: 0, col: 0}, end: {row: 999_999, col: 9}}];
   const bindings = prepareCellShiftFormulaBindings({...basis, formula: "=Data!$B6", host: {id: "other", name: "Other"}}, coverage, shift,
     budget({maxMaterializedCells: 20, maxCellReads: 20, maxDependencyEdges: 100}));
   expect(bindings).toHaveLength(1);
-  expect(read(bindings, {row: 100_000_000, col: 0})).toBe("=Data!$B100000004");
+  expect(read(bindings, {row: 500_000, col: 0})).toBe("=Data!$B500004");
   const local = prepareCellShiftFormulaBindings(basis, coverage, shift, budget({maxMaterializedCells: 100, maxCellReads: 100, maxDependencyEdges: 100}));
   expect(local.length).toBeLessThanOrEqual(9);
   expect(() => prepareCellShiftFormulaBindings(basis, coverage, shift, budget({maxMaterializedCells: 1}))).toThrow("Calculation limit");

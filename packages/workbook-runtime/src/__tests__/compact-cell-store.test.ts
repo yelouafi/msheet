@@ -31,11 +31,13 @@ it("preserves occupancy, undefined payloads and safe coordinates across block bo
   expect(() => hasStoredCell(cells, 0, Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
   expect([...storedCellsInRange(cells, 31, 0, 64, 16)])
     .toEqual(entries.filter(([row, col]) => row >= 31 && row <= 64 && col <= 16));
-  const edit = new CellEditor(cells);
-  for (const row of [31, 32, 63, 64, Number.MAX_SAFE_INTEGER]) edit.delete(row, Number.MAX_SAFE_INTEGER);
+  const editable = new CellStoreBuilder<number | undefined>();
+  for (const [row, col, value] of entries) if (row < 1048576 && col < 16384) editable.add(row, col, value);
+  const edit = new CellEditor(finish(editable.planFinish()));
+  for (const row of [31, 32, 63, 64, 128]) edit.delete(row, 16);
   const result = edit.finish();
   expect(result.changes).toHaveLength(5);
-  expect([...storedCells(result.cells)]).toHaveLength(51);
+  expect([...storedCells(result.cells)]).toHaveLength(15);
   expect([...storedCells(cells)]).toEqual(entries);
   const empty = new CellEditor(result.cells);
   for (const [row, col] of storedCells(result.cells)) empty.delete(row, col);

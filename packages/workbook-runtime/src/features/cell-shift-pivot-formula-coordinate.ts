@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellCoord } from "@msheet/core/types";
 import type { CellShift } from "../internal/cell-shift";
 import type { Immutable } from "../internal/owned-data";
@@ -8,7 +9,7 @@ export function projectCellShiftPivotFormulaCoordinate(point: Immutable<CellCoor
   const mapped = shift.mapCoordinate(point);
   if (!mapped && (!threshold || shift.kind === "insert")) throw new TypeError("Invalid Pivot formula coordinate.");
   const next = mapped ?? {...point, [shift.axis]: Math.min(shift.index, shift.size - 1)};
-  if (![next.row, next.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+  if (!isCellCoordinate(next.row, next.col))
     throw new TypeError("Invalid Pivot formula coordinate.");
   return next;
 }

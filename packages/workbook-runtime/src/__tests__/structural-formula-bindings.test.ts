@@ -60,8 +60,8 @@ it("keeps edit chains flat and bounds iterative resolution", () => {
 });
 
 it("keeps large rule coverage compact and round-trips binding data without closures", () => {
-  const bindings = prepareStructuralFormulaBindings(basis, [{start: {row: 0, col: 0}, end: {row: 100_000_000, col: 0}}],
-    "row", new AxisSplice("insert", 100_000_001, 5, 1), budget({maxMaterializedCells: 30}));
+  const bindings = prepareStructuralFormulaBindings(basis, [{start: {row: 0, col: 0}, end: {row: 500_000, col: 0}}],
+    "row", new AxisSplice("insert", 500_001, 5, 1), budget({maxMaterializedCells: 30}));
   expect(bindings).toHaveLength(3);
   expect(readStructuralFormulaBinding(JSON.parse(JSON.stringify(bindings[1])), {row: 11, col: 0}, budget())).toBe("=A17");
   expect(Object.isFrozen(bindings[0].basis)).toBe(true);

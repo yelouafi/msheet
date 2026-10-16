@@ -63,12 +63,12 @@ it("relocates surviving records and discards overflow without mutating retained 
 
 it("bounds sparse relocation and leaves its source intact after exhaustion", () => {
   const editor = new CellEditor<AuthoredCell>(null);
-  editor.set(100_000_000, 100_000_000, {content: {kind: "literal", input: "Far", value: "Far"}});
-  const original = editor.finish().cells, splice = new AxisSplice("insert", 100_000_002, 0, 1);
+  editor.set(500_000, 16383, {content: {kind: "literal", input: "Far", value: "Far"}});
+  const original = editor.finish().cells, splice = new AxisSplice("insert", 500_002, 0, 1);
   const result = prepareStructuralCellPositions(original, "row", splice, budget({maxCellReads: 2, maxMaterializedCells: 2}));
-  expect(readStoredCell(result.cells, 100_000_001, 100_000_000)).toEqual(readStoredCell(original, 100_000_000, 100_000_000));
+  expect(readStoredCell(result.cells, 500_001, 16383)).toEqual(readStoredCell(original, 500_000, 16383));
   for (const limits of [{maxCellReads: 1}, {maxMaterializedCells: 1}])
     expect(() => prepareStructuralCellPositions(original, "row", splice, budget(limits))).toThrow("Calculation limit");
   expect([...storedCells(original)]).toHaveLength(1);
-  expect(readStoredCell(original, 100_000_000, 100_000_000).present).toBe(true);
+  expect(readStoredCell(original, 500_000, 16383).present).toBe(true);
 });

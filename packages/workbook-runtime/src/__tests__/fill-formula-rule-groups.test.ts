@@ -44,20 +44,20 @@ it("retains errors introduced earlier in a copied formula history", () => {
 });
 
 it("preserves upper coordinate boundaries", () => {
-  const max = Number.MAX_SAFE_INTEGER;
+  const max = 1048576;
   for (const formula of [`=A${max-1}`, `=A${max-1}:A${max-3}`, `=$A${max-1}+A$1`])
     for (const transforms of [[], [{kind: "copy" as const, axis: "row" as const, sourceIndex: max-4}],
       [{kind: "translate" as const, axis: "row" as const, sourceStart: max-6, destinationStart: max-4}]])
       verify({range: range(max-4, 0, max-1, 2), basis: {formula, anchor: {row: max-4, col: 0}, host, target: host}, transforms});
 });
 
-it("partitions a billion-by-billion coverage without enumerating cells", () => {
-  const binding: StructuralFormulaBinding = {range: range(0, 0, 999999999, 999999999),
+it("partitions a full Excel-grid coverage without enumerating cells", () => {
+  const binding: StructuralFormulaBinding = {range: range(0, 0, 1048575, 16383),
     basis: {formula: "=C3+A1", anchor: {row: 2, col: 2}, host, target: host}, transforms: []};
   const limited = createCalculationBudget(resolveCalculationLimits({maxCellReads: 100, maxMaterializedCells: 100}));
   const groups = groupFilledFormulaRule({formula: binding.basis.formula, bindings: [binding]}, limited);
   expect(groups).toHaveLength(2);
-  expect(groups.reduce((sum, group) => sum + group.ranges.reduce((n, r) => n + (r.end.row-r.start.row+1)*(r.end.col-r.start.col+1), 0), 0)).toBe(1e18);
+  expect(groups.reduce((sum, group) => sum + group.ranges.reduce((n, r) => n + (r.end.row-r.start.row+1)*(r.end.col-r.start.col+1), 0), 0)).toBe(17179869184);
 });
 
 it("bounds exact replay of retained history without mutating its input", () => {

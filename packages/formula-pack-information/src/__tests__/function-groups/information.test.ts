@@ -142,6 +142,11 @@ describe("conformity audit: batch 3 information (information)", () => {
         ["returns text type for concatenated text", { formula: '="Mr. "&A2', grid: typeGrid, expected: "Mr. Smith" }],
         ["returns text type for the concatenated expression result", { formula: '=TYPE("Mr. "&A2)', grid: typeGrid, expected: 2 }],
         ["returns error type when numeric addition hits text", { formula: "=TYPE(2+A2)", grid: typeGrid, expected: 16 }],
+        ["classifies an invalid row endpoint as an error", { formula: "=TYPE(A1048576:A1048577)", expected: 16 }],
+        ["classifies an invalid column endpoint as an error", { formula: "=TYPE(XFD1:XFE1)", expected: 16 }],
+        ["classifies an invalid point as an error", { formula: "=TYPE(A1048577)", expected: 16 }],
+        ["classifies a valid whole column without materializing it", { formula: "=TYPE(A1:A1048576)", expected: 64 }],
+        ["classifies a valid last row without materializing it", { formula: "=TYPE(A1048576:XFD1048576)", expected: 64 }],
         ["returns array type for an array constant", { formula: "=TYPE({1,2;3,4})", expected: 64 }],
         ["returns array type for a function-produced dynamic array", { formula: "=TYPE(SEQUENCE(2,2))", expected: 64 }],
       ]);

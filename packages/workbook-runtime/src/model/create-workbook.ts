@@ -1,3 +1,4 @@
+import { isGridSize } from "@msheet/core/cell-address";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { WorkbookSettings, WorkbookState } from "./workbook";
 import { prepareSettings } from "../features/settings";
@@ -11,8 +12,8 @@ export function createEmptyWorkbook(options: {
   const input = ownData(options);
   const rows = input.rows ?? DEFAULT_ROWS;
   const cols = input.cols ?? DEFAULT_COLS;
-  if (!Number.isSafeInteger(rows) || rows < 1 || !Number.isSafeInteger(cols) || cols < 1) {
-    throw new RangeError("Grid dimensions must be positive safe integers.");
+  if (!isGridSize(rows, cols)) {
+    throw new RangeError("Grid dimensions must be positive integers within worksheet limits (1,048,576 rows and 16,384 columns).");
   }
   const settings = prepareSettings({
     locale: "en-US", functionLanguage: "", dateOrderPreference: "browser",

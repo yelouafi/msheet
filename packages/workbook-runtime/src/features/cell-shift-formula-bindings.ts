@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellRange, SelectionRange } from "@msheet/core/types";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { StructuralFormulaBinding } from "../model/rule-formula-binding";
@@ -50,7 +51,7 @@ export function extendCellShiftFormulaBindings(current: readonly Immutable<Struc
   for (const binding of current) {
     budget.charge("maxCellReads", 1);
     const hostMoves = binding.basis.host.id === target.id, range = binding.range;
-    for (const point of [range.start, range.end]) if (![point.row, point.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
+    for (const point of [range.start, range.end]) if (!isCellCoordinate(point.row, point.col))
       throw new TypeError("Invalid cell shift formula coverage.");
     if (range.start.row > range.end.row || range.start.col > range.end.col) throw new TypeError("Invalid cell shift formula coverage.");
     if (hostMoves) {

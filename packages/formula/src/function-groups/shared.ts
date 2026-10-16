@@ -1,5 +1,6 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "../ast";
-import { SpreadsheetError, isError } from "@msheet/core/errors";
+import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import type { EvalContext } from "../eval-context";
 import { coerceScalarToNumeric, coerceToNumeric } from "../coercion";
 import type { NumericValue } from "@msheet/core/numeric";
@@ -12,6 +13,7 @@ export function collectNumbers(
 ): NumericValue[] | SpreadsheetError {
   const numbers: NumericValue[] = [];
   for (const arg of args) {
+    if (arg.type === "range" && (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col))) return new SpreadsheetError(ErrorType.REF);
     const values = arg.type === "range"
       ? ctx.getRangeValues(
         arg.start.sheet ?? ctx.currentSheet,

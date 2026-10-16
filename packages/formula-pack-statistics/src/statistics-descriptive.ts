@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type {
@@ -33,6 +34,7 @@ function collectNumbersA(
 ): NumericValue[] | SpreadsheetError {
   const numbers: NumericValue[] = [];
   for (const arg of args) {
+    if (arg.type === "range" && (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col))) return new SpreadsheetError(ErrorType.REF);
     const values =
       arg.type === "range"
         ? ctx.getRangeValues(

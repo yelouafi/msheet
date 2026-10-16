@@ -14,8 +14,8 @@ const basis = {formula: "=Report!$B$9+Data!$B$9", formulaAnchor: {row: 4, col: 1
 it("keeps generated offsets attached to the report even beyond the historical shift lane", () => {
   const initial = createPivotFormulaProgram(basis, budget());
   const shifted = extendCellShiftPivotFormulaProgram(initial, host, new CellShift("insert", "row", 30, 0, 2, 1, 2), budget());
-  expect(readPivotFormulaProgram(shifted, {row: 100000000, col: 100}, budget())).toEqual({
-    cell: {row: 100000006, col: 101}, formula: "=Report!$B$11+Data!$B$9"});
+  expect(readPivotFormulaProgram(shifted, {row: 500000, col: 100}, budget())).toEqual({
+    cell: {row: 500006, col: 101}, formula: "=Report!$B$11+Data!$B$9"});
   expect(getPivotFormulaProgramPlacement(shifted, budget())).toEqual({host, anchor: {row: 6, col: 1}});
   const other = extendCellShiftPivotFormulaProgram(shifted, foreign, new CellShift("delete", "row", 30, 8, 1, 1, 1), budget());
   expect(readPivotFormulaProgram(other, {row: 0, col: 0}, budget()).formula).toBe("=Report!$B$11+#REF!");

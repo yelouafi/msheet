@@ -1,3 +1,4 @@
+import { isGridSize, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
 import { documentSheetFields } from "../model/document-sheet-fields";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { ownData } from "../internal/owned-data";
@@ -17,7 +18,7 @@ export function decodeDocumentSheetHeaders(sheetsInput: unknown, orderInput: unk
   if (!sheetsInput || typeof sheetsInput !== "object" || Array.isArray(sheetsInput)
     || ![null, Object.prototype].includes(Object.getPrototypeOf(sheetsInput)) || !Array.isArray(orderInput)) throw new TypeError("Invalid document sheet catalog.");
   const fields = Object.getOwnPropertyDescriptors(sheetsInput), keys = Reflect.ownKeys(fields);
-  if (!keys.length || orderInput.length !== keys.length) throw new TypeError("Document sheet order must include every sheet.");
+  if (!keys.length || keys.length > MAX_SHEET_COUNT || orderInput.length !== keys.length) throw new TypeError("Document sheet order must include every sheet.");
   budget.charge("maxMaterializedCells", keys.length * 2);
   const sheets: Record<string, DocumentSheetHeader> = Object.create(null), names = new Set<string>();
   let visible = false;
@@ -28,7 +29,7 @@ export function decodeDocumentSheetHeaders(sheetsInput: unknown, orderInput: unk
     const name = sheet.name.toUpperCase();
     if (names.has(name) || workbookName !== null && sheet.name.trim().toUpperCase() === workbookName.trim().toUpperCase()) throw new TypeError("Document qualifier names conflict.");
     names.add(name);
-    if (![sheet.gridRows, sheet.gridCols].every(value => typeof value === "number" && Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid document worksheet grid.");
+    if (typeof sheet.gridRows !== "number" || typeof sheet.gridCols !== "number" || !isGridSize(sheet.gridRows, sheet.gridCols)) throw new TypeError("Invalid document worksheet grid.");
     const rows = sheet.gridRows as number, cols = sheet.gridCols as number;
     const visibility = sheet.visibility === undefined ? "visible" : sheet.visibility, showGridlines = sheet.showGridlines === undefined ? true : sheet.showGridlines;
     if (visibility !== "visible" && visibility !== "hidden" || typeof showGridlines !== "boolean") throw new TypeError("Invalid document sheet visibility.");

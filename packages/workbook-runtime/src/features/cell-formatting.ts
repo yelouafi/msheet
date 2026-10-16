@@ -1,3 +1,4 @@
+import { isCellCoordinate } from "@msheet/core/cell-address";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellFormat } from "@msheet/core/types";
 import { mergeCellFormats } from "@msheet/core/cell-format";
@@ -17,6 +18,7 @@ export function prepareCellFormatting(cells: CellStore<AuthoredCell>, writes: re
   const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   let requiredRows = 0, requiredCols = 0;
   for (const {row, col, format} of writes) {
+    if (!isCellCoordinate(row, col)) throw new TypeError("Invalid cell formatting coordinate.");
     budget.charge("maxMaterializedCells", 1);
     const patch = prepareAuthoredFormatPatch(format);
     const previous = editor.read(row, col);

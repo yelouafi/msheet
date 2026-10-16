@@ -1,5 +1,5 @@
 import { decodeStructuredReferenceColumn, encodeStructuredReferenceColumn, isStructuredReferenceEscape } from "@msheet/formula/structured-reference-syntax";
-import { colToLetter, letterToCol } from "@msheet/core/cell-address";
+import { colToLetter, letterToCol, isCellCoordinate } from "@msheet/core/cell-address";
 import { ErrorType } from "@msheet/core/errors";
 import type { CellCoord } from "@msheet/core/types";
 import type {
@@ -61,6 +61,9 @@ export function rewriteFormulaReferenceCoordinates(input: string, options: Formu
   const rewrite = (first: FormulaToken, last: FormulaToken, owner: FormulaToken, sheetName: string) => {
     const a = parseCellRefToken(first.value), b = parseCellRefToken(last.value);
     if (!a || !b) return;
+    // An already-invalid reference stays broken; unrelated structural edits must
+    // not repair it or reject the workbook (including unselected lazy branches).
+    if (!isCellCoordinate(a.row, a.col) || !isCellCoordinate(b.row, b.col)) return;
     const mapped = options.mapRange(Object.freeze({row: a.row, col: a.col}), Object.freeze({row: b.row, col: b.col}),
       Object.freeze({sheetName, start: Object.freeze({absRow: a.absRow, absCol: a.absCol}), end: Object.freeze({absRow: b.absRow, absCol: b.absCol})}));
     const areas = mapped && "areas" in mapped ? mapped.areas : undefined;
@@ -68,9 +71,13 @@ export function rewriteFormulaReferenceCoordinates(input: string, options: Formu
     if (areas && areas.length > 1) {
       if (first === last) throw new TypeError("A single reference cannot become a union.");
       const qualifier = owner === first ? "" : `${serializeSheetName(sheetName)}!`;
+      for (const area of areas) for (const coord of [area.start, area.end])
+        if (!coord || ![coord.row, coord.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER)) throw new TypeError("Invalid rewritten formula coordinate.");
+      if (areas.some(area => !isCellCoordinate(area.start.row, area.start.col) || !isCellCoordinate(area.end.row, area.end.col))) {
+        edits.push({start: owner.position, end: last.position + last.value.length, text: ErrorType.REF});
+        return;
+      }
       const parts = areas.map(area => {
-        for (const coord of [area.start, area.end]) if (!coord || ![coord.row, coord.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
-          throw new TypeError("Invalid rewritten formula coordinate.");
         const start = formatCellRefToken({...a, ...area.start}), end = formatCellRefToken({...b, ...area.end});
         return qualifier + (start === end ? start : `${start}:${end}`);
       });
@@ -84,6 +91,10 @@ export function rewriteFormulaReferenceCoordinates(input: string, options: Formu
     }
     for (const coord of [result.start, result.end]) if (!coord || ![coord.row, coord.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
       throw new TypeError("Invalid rewritten formula coordinate.");
+    if (!isCellCoordinate(result.start.row, result.start.col) || !isCellCoordinate(result.end.row, result.end.col)) {
+      edits.push({start: owner.position, end: last.position + last.value.length, text: ErrorType.REF});
+      return;
+    }
     if (first === last && (result.start.row !== result.end.row || result.start.col !== result.end.col))
       throw new TypeError("A single reference cannot become a range.");
     const endpoints = first === last ? [[first, a, result.start] as const]
@@ -155,7 +166,7 @@ function shiftCellRefToken(
   const nextCol = ref.absCol ? ref.col : ref.col + colOffset;
   const nextRow = ref.absRow ? ref.row : ref.row + rowOffset;
 
-  if (![nextCol, nextRow].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER)) {
+  if (!isCellCoordinate(ref.row, ref.col) || !isCellCoordinate(nextRow, nextCol)) {
     return { value: ErrorType.REF, valid: false };
   }
 

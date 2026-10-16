@@ -1,3 +1,4 @@
+import {LocationCodec} from "./internal/location-codec";
 import {createDirtyFormulaSelection} from "./features/dirty-formulas";
 import {readRuleFormulaInstances, type WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";
 import {readDefinedNameFormula} from "./read-defined-name-formula";
@@ -239,12 +240,11 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
   }));
   return Object.freeze({revision, sheets,
     volatileDependentFormulas() {
-      const selection = createDirtyFormulaSelection({...state.calculation, sheetName: id => state.document.sheets[id].name});
+      const locations = new LocationCodec(Object.keys(state.document.sheets));
+      const selection = createDirtyFormulaSelection({...state.calculation, locations, sheetName: id => state.document.sheets[id].name});
       const order = new Map(state.document.sheetOrder.map((id, index) => [id, index]));
-      return ownData([...selection.dirty].map(key => {
-        const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
-        return {sheetId, row, col};
-      }).sort((a, b) => order.get(a.sheetId)! - order.get(b.sheetId)! || a.row - b.row || a.col - b.col));
+      return ownData([...selection.dirty].map(key => locations.location(key))
+        .sort((a, b) => order.get(a.sheetId)! - order.get(b.sheetId)! || a.row - b.row || a.col - b.col));
     },
     localizeFormula(input: string) {
       if (typeof input !== "string") throw new TypeError("Expected canonical formula text.");

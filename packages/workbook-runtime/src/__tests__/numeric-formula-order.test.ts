@@ -1,13 +1,15 @@
+import {LocationCodec} from "../internal/location-codec";
 import {expect, it} from "vitest";
-import {formulaLocationKey, orderFormulas, planFormulaOrder, type FormulaLocation} from "../features/formula-order";
+import {orderFormulas, planFormulaOrder, type FormulaLocation} from "../features/formula-order";
 import type {FormulaReference} from "../model/formula-program";
 
 const point = (row: number, col = 0, sheet: string | null = null): FormulaReference => ({sheet, top: row, bottom: row, left: col, right: col});
 
 it("keeps first coordinate position and last object, charging duplicate/self/completed edges exactly once per owner including ID zero", () => {
+  const locationCodec = new LocationCodec(["S", "T", 'S,\"💠']);
   const old = {sheetId: "S", row: 0, col: 0}, replacement = {...old}, reader = {sheetId: "S", row: 1, col: 0};
   const events: string[] = []; let formula = 0;
-  const result = orderFormulas({locations: [old, reader, replacement], aliases: new Map(), resolveSheet: () => undefined,
+  const result = orderFormulas({locationCodec, locations: [old, reader, replacement], aliases: new Map(), resolveSheet: () => undefined,
     beginFormula: () => {
       const id = formula++; events.push(`begin:${id}`);
       return work => {events.push(`enter:${id}`); try {return work();} finally {events.push(`leave:${id}`);}};
@@ -25,13 +27,14 @@ it("keeps first coordinate position and last object, charging duplicate/self/com
 });
 
 it("accepts aliases targeting formula zero, rejects alias chains and absent targets, and keeps authored overrides", () => {
+  const locationCodec = new LocationCodec(["S", "T", 'S,\"💠']);
   const anchor = {sheetId: "S", row: 5, col: 0}, alias = {sheetId: "S", row: 6, col: 0};
   const aliasReader = {sheetId: "S", row: 0, col: 0}, chainReader = {sheetId: "S", row: 1, col: 0};
   const overrideReader = {sheetId: "S", row: 2, col: 0}, override = {sheetId: "S", row: 7, col: 0};
   let current: FormulaLocation | undefined; const charged: FormulaLocation[] = [];
-  const result = orderFormulas({locations: [anchor, aliasReader, chainReader, overrideReader, override],
-    aliases: new Map([[formulaLocationKey(alias), anchor], [formulaLocationKey({sheetId: "S", row: 8, col: 0}), alias],
-      [formulaLocationKey({sheetId: "S", row: 9, col: 0}), {sheetId: "missing", row: 0, col: 0}], [formulaLocationKey(override), anchor]]),
+  const result = orderFormulas({locationCodec, locations: [anchor, aliasReader, chainReader, overrideReader, override],
+    aliases: new Map([[locationCodec.key(alias), anchor], [locationCodec.key({sheetId: "S", row: 8, col: 0}), alias],
+      [locationCodec.key({sheetId: "S", row: 9, col: 0}), {sheetId: "missing", row: 0, col: 0}], [locationCodec.key(override), anchor]]),
     resolveSheet: () => undefined,
     references: location => {current = location; return location === aliasReader ? [point(6)]
       : location === chainReader ? [point(8), point(9)] : location === overrideReader ? [point(7)] : [];},
@@ -42,10 +45,11 @@ it("accepts aliases targeting formula zero, rejects alias chains and absent targ
 });
 
 it("queries a range at a spill alias coordinate rather than its distant anchor coordinate", () => {
+  const locationCodec = new LocationCodec(["S", "T", 'S,\"💠']);
   const reader = {sheetId: "T", row: 0, col: 0}, anchor = {sheetId: "S", row: 0, col: 0};
-  const alias = {sheetId: "S", row: Number.MAX_SAFE_INTEGER, col: 2 ** 35};
+  const alias = {sheetId: "S", row: 1048575, col: 16382};
   let edges = 0;
-  const result = orderFormulas({locations: [reader, anchor], aliases: new Map([[formulaLocationKey(alias), anchor]]),
+  const result = orderFormulas({locationCodec, locations: [reader, anchor], aliases: new Map([[locationCodec.key(alias), anchor]]),
     resolveSheet: name => name === "S" ? "S" : undefined,
     references: location => location === reader ? [{sheet: "S", top: alias.row - 1, bottom: alias.row, left: alias.col, right: alias.col + 1}] : [],
     chargeEdge: () => {edges++;},
@@ -63,7 +67,7 @@ function referenceOrder(input: Omit<Parameters<typeof orderFormulas>[0], "refere
   }
   const points = locations.map(owner => ({sheet: owner.sheetId, row: owner.row, col: owner.col, owner}));
   for (const [key, target] of input.aliases) {
-    const [sheet, row, col] = JSON.parse(key) as [string, number, number];
+    const {sheetId: sheet, row, col} = input.locationCodec.location(key);
     if (locations.some(owner => owner.sheetId === sheet && owner.row === row && owner.col === col)) continue;
     const owner = locations.find(owner => owner.sheetId === target.sheetId && owner.row === target.row && owner.col === target.col);
     if (owner) points.push({sheet, row, col, owner});
@@ -87,20 +91,21 @@ function referenceOrder(input: Omit<Parameters<typeof orderFormulas>[0], "refere
 }
 
 it("matches exact object and edge-discovery order against a linear oracle for sparse cross-sheet ranges and cycles", () => {
+  const locationCodec = new LocationCodec(["S", "T", 'S,\"💠']);
   let seed = 731;
   const random = (limit: number) => {seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % limit;};
   for (let trial = 0; trial < 24; trial++) {
-    const locations = Array.from({length: 48}, (_, id) => ({sheetId: id % 2 ? "S" : "T", row: id * 2 ** 32, col: id % 7 * 2 ** 33}));
+    const locations = Array.from({length: 48}, (_, id) => ({sheetId: id % 2 ? "S" : "T", row: id * 16384, col: id % 7 * 1024}));
     for (let id = locations.length - 1; id > 0; id--) {const other = random(id + 1); [locations[id], locations[other]] = [locations[other], locations[id]];}
     const references = new Map<FormulaLocation, FormulaReference[]>();
     for (const location of locations) {
       const first = locations[random(locations.length)], last = locations[random(locations.length)];
       references.set(location, [point(first.row, first.col, first.sheetId), point(first.row, first.col, first.sheetId),
-        {sheet: last.sheetId, top: Math.min(first.row, last.row), bottom: Math.max(first.row, last.row), left: 0, right: 2 ** 36},
+        {sheet: last.sheetId, top: Math.min(first.row, last.row), bottom: Math.max(first.row, last.row), left: 0, right: 16383},
         point(0, 0, "absent")]);
     }
-    const alias = {sheetId: "S", row: Number.MAX_SAFE_INTEGER, col: 2 ** 35};
-    const input = {locations, aliases: new Map([[formulaLocationKey(alias), locations[0]]]),
+    const alias = {sheetId: "S", row: 1048575, col: 16382};
+    const input = {locationCodec, locations, aliases: new Map([[locationCodec.key(alias), locations[0]]]),
       references: (location: FormulaLocation) => references.get(location)!, resolveSheet: (name: string) => name === "absent" ? undefined : name,
       chargeEdge: () => {},
     };
@@ -116,9 +121,10 @@ it("matches exact object and edge-discovery order against a linear oracle for sp
 });
 
 it.each(["begin", "reference", "wrapped-edge"])("preserves the exact %s callback failure and closes the planner", phase => {
+  const locationCodec = new LocationCodec(["S", "T", 'S,\"💠']);
   const location = {sheetId: "S", row: 0, col: 0}, failure = Error(phase);
   let calls = 0, edges = 0;
-  const plan = planFormulaOrder({locations: [location], aliases: new Map(), resolveSheet: () => undefined,
+  const plan = planFormulaOrder({locationCodec, locations: [location], aliases: new Map(), resolveSheet: () => undefined,
     beginFormula: () => {
       if (phase === "begin") throw failure;
       return work => {if (++calls === 2 && phase === "wrapped-edge") throw failure; return work();};
@@ -130,12 +136,13 @@ it.each(["begin", "reference", "wrapped-edge"])("preserves the exact %s callback
 });
 
 it.each(["return", "throw"])("releases suspended reference arrays on %s while leaving a successful order usable", async method => {
+  const locationCodec = new LocationCodec(["S", "T", 'S,\"💠']);
   const v8Module = "node:v8", vmModule = "node:vm", timersModule = "node:timers/promises";
   const {setFlagsFromString} = await import(v8Module), {runInNewContext} = await import(vmModule), {setImmediate: nextJob} = await import(timersModule);
   setFlagsFromString("--expose-gc"); const collect = runInNewContext("gc") as () => void;
   const locations = Array.from({length: 300}, (_, row) => ({sheetId: "S", row, col: 0}));
   let references: WeakRef<object> | undefined, edges = 0;
-  const input = {locations, aliases: new Map<string, FormulaLocation>(), resolveSheet: () => undefined,
+  const input = {locationCodec, locations, aliases: new Map(), resolveSheet: () => undefined,
     references: (location: FormulaLocation) => {
       const result = location === locations[0] ? [{sheet: null, top: 0, bottom: 299, left: 0, right: 0}] : [];
       if (result.length) references = new WeakRef(result);
@@ -154,10 +161,11 @@ it.each(["return", "throw"])("releases suspended reference arrays on %s while le
 });
 
 it("uses the same alias, deduplication and range discovery order for an indexable reference cursor", () => {
+  const locationCodec = new LocationCodec(["S", "T", 'S,\"💠']);
   const owner = {sheetId: "S", row: 0, col: 0}, first = {sheetId: "S", row: 1, col: 0}, second = {sheetId: "T", row: 2, col: 1};
   const references = [point(2, 1, "T"), point(5), point(1), {sheet: null, top: 1, bottom: 5, left: 0, right: 1}, point(0, 0, "unresolved")];
   const events: string[] = [];
-  const result = orderFormulas({locations: [owner, first, second], aliases: new Map([[formulaLocationKey({sheetId: "S", row: 5, col: 0}), first]]),
+  const result = orderFormulas({locationCodec, locations: [owner, first, second], aliases: new Map([[locationCodec.key({sheetId: "S", row: 5, col: 0}), first]]),
     resolveSheet: name => name === "T" ? "T" : undefined,
     references: location => {
       events.push(`references:${location.sheetId}:${location.row}`);
@@ -168,4 +176,22 @@ it("uses the same alias, deduplication and range discovery order for an indexabl
   expect(result.order).toEqual([second, first, owner]);
   expect(events).toEqual(["enter", "references:S:0", "leave", "read:0", "enter", "edge", "leave", "read:1", "enter", "edge", "leave",
     "read:2", "read:3", "read:4", "enter", "references:T:2", "leave", "enter", "references:S:1", "leave"]);
+});
+
+it("keeps ordering and edge limits independent of arena discovery without allocating absent references", () => {
+  const first = {sheetId: 'S,\"💠', row: 0, col: 0}, last = {sheetId: 'S,\"💠', row: 1048575, col: 16382};
+  for (const discovery of [[first, last], [last, first]]) {
+    const locationCodec = new LocationCodec(["S", "T", 'S,\"💠']);
+    for (const location of discovery) locationCodec.key(location);
+    let edges = 0;
+    const input = {locationCodec, locations: [first, last], aliases: new Map(), resolveSheet: () => undefined,
+      references: (location: FormulaLocation) => location === first ? [point(last.row, last.col), point(last.row, last.col), point(100, 100)] : [],
+      chargeEdge: () => {if (++edges > 1) throw Error("one edge");},
+    };
+    expect(orderFormulas(input).order).toEqual([last, first]);
+    expect(edges).toBe(1);
+    const failure = Error("edge refused");
+    expect(() => orderFormulas({...input, chargeEdge: () => {throw failure;}})).toThrow(failure);
+
+  }
 });

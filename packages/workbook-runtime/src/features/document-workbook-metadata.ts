@@ -1,3 +1,4 @@
+import { isGridSize } from "@msheet/core/cell-address";
 import { MAX_DOCUMENT_CUSTOM_COLORS, normalizeDocumentColor } from "@msheet/core/document-colors";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -22,8 +23,7 @@ export function decodeDocumentWorkbookMetadata(settingsInput: unknown, gridInput
   const captured = settings as unknown as WorkbookSettings;
   const normalized = prepareSettings(captured, captured);
   const grid = readDocumentRecord(gridInput, ["rows", "cols"]);
-  if (typeof grid.rows !== "number" || !Number.isSafeInteger(grid.rows) || grid.rows < 1
-    || typeof grid.cols !== "number" || !Number.isSafeInteger(grid.cols) || grid.cols < 1) throw new TypeError("Invalid default workbook grid.");
+  if (typeof grid.rows !== "number" || typeof grid.cols !== "number" || !isGridSize(grid.rows, grid.cols)) throw new TypeError("Invalid default workbook grid.");
   if (!Array.isArray(colorsInput) || colorsInput.length > MAX_DOCUMENT_CUSTOM_COLORS) throw new TypeError("Invalid workbook custom-color collection.");
   budget.charge("maxMaterializedCells", colorsInput.length);
   const customColors: string[] = [], seen = new Set<string>();

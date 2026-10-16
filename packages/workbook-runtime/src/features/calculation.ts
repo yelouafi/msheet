@@ -1,3 +1,5 @@
+import {MAX_ROWS, MAX_COLS, isCellCoordinate} from "@msheet/core/cell-address";
+import {LocationCodec, type LocationKey} from "../internal/location-codec";
 import {captureDependencyBatch} from "../internal/dependency-trace";
 import {documentFormulaSources, documentFormulas, type DocumentFormulaFeed} from "../internal/document-formula-feed";
 import {StoredProgramCodec, createProgramMaterializer, evaluateStoredScalarAt, readStoredDirectReferencesAt, evaluateStoredScalarProgram, readStoredProgramReferences, type StoredFormulaProgram} from "../internal/stored-formula-program";
@@ -37,13 +39,13 @@ import { ownData, type Immutable } from "../internal/owned-data";
 import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
 import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationInput } from "../model/workbook";
-import { formulaLocationKey, planFormulaOrder } from "./formula-order";
+import { planFormulaOrder } from "./formula-order";
 import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateFormula, beginFormulaComputation, formulaLimitLedger, isScopedBudget } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
 import { storeFormulaScalarFields, storeFormulaScalarValue } from "../model/formula-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import type { GeneratedCell, GeneratedSheet } from "../model/generated-sheet";
-import { collapseSpillMembers, createSpillClaims, locationKey, locationOfKey, scanSpillRivals, spillCells, spillHasAuthoredObstruction, spillWithinArrayLimit, type Location } from "./spill-claims";
+import { collapseSpillMembers, createSpillClaims, scanSpillRivals, spillCells, spillHasAuthoredObstruction, spillWithinArrayLimit, type Location } from "./spill-claims";
 
 export interface CalculationSheet {
   readonly rowGroups?: readonly Immutable<WorksheetOutlineGroup>[];
@@ -101,6 +103,7 @@ export function* planCalculation(input: {
    * for this command. Dependency-invalidated volatile formulas still rerun. */
   readonly includeVolatile?: boolean;
 }) {
+  const locations = new LocationCodec(Object.keys(input.sheets));
   const materializer = createProgramMaterializer(), programCodecs: StoredProgramCodec[] = [];
   const compiler = new FormulaProgramCompiler(input.registry);
   const initialProjections = new Set<InitialCalculatedProjection>();
@@ -148,7 +151,7 @@ export function* planCalculation(input: {
   charge("maxMaterializedCells", Object.values(input.tables ?? {}).reduce((count, table) => count + 1 + table.columns.length, 0));
   const tables = detachData<Record<string, SpreadsheetTable>>(input.tables ?? {});
   const programs = { ...input.previousPrograms };
-  const selected = createDirtyFormulaSelection({ volatileFormulas: input.includeVolatile === false ? {} : input.previousVolatileFormulas,
+  const selected = createDirtyFormulaSelection({ locations, volatileFormulas: input.includeVolatile === false ? {} : input.previousVolatileFormulas,
     readIndex: input.previousReadIndex, cells: input.previousCells, sheetName: id => input.sheets[id].name });
   const literalProjections = new WeakMap<object, CalculatedCell>();
   function literalProjection(content: Immutable<Extract<AuthoredCell["content"], {kind: "literal"}>>) {
@@ -170,12 +173,12 @@ export function* planCalculation(input: {
     ? new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<CalculatedCell>(input.previousCells[id] ?? null, new PackedCellCodec<CalculatedCell>())])) : undefined;
   const initialLiteralSheets = new Set(input.initialLiteralProjectionSheets ?? []);
   let workSinceCheckpoint = 0;
-  const releasedClaims = new Set<string>();
+  const releasedClaims = new Set<LocationKey>();
   for (const [sheetId, placed] of Object.entries(input.placed ?? {})) for (const change of placed) {
     const after = change.after.present ? change.after.value.content : undefined;
     const before = change.before.present ? change.before.value.content : undefined;
     if (after?.kind === "formula" && !(before?.kind === "formula" && before.formula === after.formula))
-      releasedClaims.add(locationKey({ sheetId, row: change.row, col: change.col }));
+      releasedClaims.add(locations.key({ sheetId, row: change.row, col: change.col }));
   }
   for (const sheetId of Object.keys(documentCoordinates ?? input.changes)) {
     const changes = documentCoordinates ? documentFormulas(input.sheets[sheetId].cells, documentCoordinates[sheetId]) : input.changes[sheetId];
@@ -209,8 +212,8 @@ export function* planCalculation(input: {
   const nameFormulas = createNameFormulaReader(input.budget, input.registry);
   const resolvePivotData = createPivotDataResolver(input.pivots ?? {}, input.pivotResults ?? {}, input.budget, input.settings.locale, readEnvironmentNumeric(input.registry));
   const sheetIdsByName = new Map(Object.entries(input.sheets).map(([id, sheet]) => [sheet.name.toUpperCase(), id]));
-  const previousAliases = spillCells(input.previousSpillAnchors);
-  let claimAliases = input.claims ? spillCells(input.claims) : previousAliases;
+  const previousAliases = spillCells(locations, input.previousSpillAnchors);
+  let claimAliases = input.claims ? spillCells(locations, input.claims) : previousAliases;
   // Who holds a cell when two spills want it (owner decision Q1; Excel 16.113.3, probed 2026-10-10).
   // A spill HOLDS the cells it shows in the version being replaced: the cells of the anchors in its
   // spill index (calculation.spillAnchors, which is exactly the spill anchors among the saved/calculated
@@ -223,7 +226,7 @@ export function* planCalculation(input: {
   // alone, never of evaluation order.
   // A spill that loses is blocked: it shows #SPILL! (not #CYCLE!) even when its formula is circular, because
   // only a spill that is placed has the shape of a circular one and nothing is placed here.
-  const { claimWinner } = createSpillClaims(() => claimAliases, releasedClaims);
+  const { claimWinner } = createSpillClaims(locations, () => claimAliases, releasedClaims);
   if (input.pivotDataChanged) {
     for (const [sheetId, store] of Object.entries(input.previousDependencies)) for (const [row, col, dependencies] of storedCells<CalculationDependencies>(store)) {
       charge("maxDependencyEdges");
@@ -246,7 +249,7 @@ export function* planCalculation(input: {
     if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
     // Every current formula is selected; retain earlier removed owners without
     // traversing their old spill footprints or reverse dependencies again.
-    selected.dirty.add(formulaLocationKey({ sheetId, row, col }));
+    selected.dirty.add(locations.key({ sheetId, row, col }));
   }
   for (const id of new Set([...Object.keys(input.generated ?? {}), ...Object.keys(input.previousGenerated ?? {})])) {
     const next = input.generated?.[id], previous = input.previousGenerated?.[id];
@@ -272,7 +275,7 @@ export function* planCalculation(input: {
     // Clear only the previous formula projection, including removed formulas.
     for (const key of selected.dirty) {
       if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
-      const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+      const {sheetId, row, col} = locations.location(key);
       if (!hasStoredCell(input.previousPrograms[sheetId] ?? null, row, col)) continue;
       const editor = clean.get(sheetId);
       if (!editor) continue;
@@ -303,7 +306,7 @@ export function* planCalculation(input: {
     return clean;
   }
   // A full recalculation starts as a load does, without the old spills (everything is dirty and they would only order the work).
-  let aliases = input.full ? new Map<string, Location>() : previousAliases;
+  let aliases = input.full ? new Map<LocationKey, Location>() : previousAliases;
   // Circular formulas (owner decision Q2): a cycle member keeps its spill geometry, which comes
   // from evaluating it with the members of its own cycle reading as blank (Excel's starting
   // value), and every cell of that range then shows #CYCLE!. Whether a formula is a member can
@@ -328,35 +331,35 @@ export function* planCalculation(input: {
   let restarted = false;
   // Formulas involved in a blocked spill or a circular spill (the blocked formula, whoever blocks it,
   // the members), accumulated over the passes of the first run.
-  const contested = new Set<string>();
+  const contested = new Set<LocationKey>();
   // While the restart runs only these are calculated again; the rest keep their first-run results.
-  let restartScope: Set<string> | undefined;
-  let firstRun: { editors: Map<string, CalculatedProjection>; observed: Map<string, CalculationReads>; projectedAliases: Map<string, Location> } | undefined;
-  const frozenCycles = new Map<string, { reads: CalculationReads; group: string; blocked: boolean }>();
-  let seededCycles = new Map<string, string>();
-  let previousMemberExtents = new Map<string, string>();
+  let restartScope: Set<LocationKey> | undefined;
+  let firstRun: { editors: Map<string, CalculatedProjection>; observed: Map<LocationKey, CalculationReads>; projectedAliases: Map<LocationKey, Location> } | undefined;
+  const frozenCycles = new Map<LocationKey, { reads: CalculationReads; group: LocationKey; blocked: boolean }>();
+  let seededCycles = new Map<LocationKey, LocationKey>();
+  let previousMemberExtents = new Map<LocationKey, string>();
   for (let pass = 0; ; pass++) {
     // Retry from the immutable seed, retaining only the first run still needed
     // by restart comparisons. No mutable block is shared between passes.
     discardOtherInitialProjections(firstRun?.editors.values() ?? []);
-    // Cycle member -> its cycle (the least member key). Members of one cycle read each other
+    // Cycle member -> its cycle (the least member coordinate). Members of one cycle read each other
     // as blank; a member reading another cycle's member sees that cycle's #CYCLE!.
-    const cycleKeys = new Map<string, string>([...seededCycles, ...[...frozenCycles].map(([key, frozen]): [string, string] => [key, frozen.group])]);
+    const cycleKeys = new Map<LocationKey, LocationKey>([...seededCycles, ...[...frozenCycles].map(([key, frozen]): [LocationKey, LocationKey] => [key, frozen.group])]);
     // Tarjan's strongly connected components over the reads of this pass (see closeComponent).
-    const components = new Map<string, { index: number; low: number; stacked: boolean }>();
-    const componentStack: string[] = [];
-    const selfReads = new Set<string>();
-    const exactCycles = new Map<string, string>();
+    const components = new Map<LocationKey, { index: number; low: number; stacked: boolean }>();
+    const componentStack: LocationKey[] = [];
+    const selfReads = new Set<LocationKey>();
+    const exactCycles = new Map<LocationKey, LocationKey>();
     let lateMember = false;
     // Off only while a member is evaluated as if its cycle were broken (see calculate).
     let blankMemberReads = true;
-    const sameCycle = (a: string | undefined, b: string) => blankMemberReads && a !== undefined && cycleKeys.has(a) && cycleKeys.get(a) === cycleKeys.get(b);
+    const sameCycle = (a: LocationKey | undefined, b: LocationKey) => blankMemberReads && a !== undefined && cycleKeys.has(a) && cycleKeys.get(a) === cycleKeys.get(b);
     const passDirty = new Set(selected.dirty);
     const passDirtyCount = passDirty.size;
     const editors = yield* cleanProjection();
-    const states = new Map<string, "evaluating" | "done">();
-    const activePath: string[] = [];
-    const observed = new Map<string, CalculationReads>();
+    const states = new Map<LocationKey, "evaluating" | "done">();
+    const activePath: LocationKey[] = [];
+    const observed = new Map<LocationKey, CalculationReads>();
     const collector = () => observed.get(activePath[activePath.length - 1]);
     const trackedRegistry: FormulaFunctionRegistryReadView = Object.freeze(Object.assign(Object.create(null), input.registry, {
       getFunctionDefinition: Object.freeze((id: string | null | undefined) => {
@@ -380,13 +383,13 @@ export function* planCalculation(input: {
     let staleRead = false;
     // Each read remembers who made it: a cycle member reading a cell that another member's spill
     // later covers saw blank, which is exactly what members read of each other, so it is not stale.
-    const singleReads = new Map<string, string | undefined>();
-    const moreReaders = new Map<string, Set<string | undefined>>(); // only for cells read by several formulas
-    type ReadRect = { sheetId: string; top: number; left: number; bottom: number; right: number; reader: string | undefined };
+    const singleReads = new Map<LocationKey, LocationKey | undefined>();
+    const moreReaders = new Map<LocationKey, Set<LocationKey | undefined>>(); // only for cells read by several formulas
+    type ReadRect = { sheetId: string; top: number; left: number; bottom: number; right: number; reader: LocationKey | undefined };
     const finishedRangeReads: ReadRect[] = [];
     const activeRangeReads: (ReadRect & { cursor: number })[] = [];
-    const projectedAliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));
-    const blockedSpills = new Set<string>();
+    const projectedAliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locations.key(anchor))));
+    const blockedSpills = new Set<LocationKey>();
     const requiredGrid: Record<string, { rows: number; cols: number }> = {};
 
     function write(location: Location, cell: CalculatedCell): void {
@@ -412,30 +415,31 @@ export function* planCalculation(input: {
       if (record) collector()?.range("values", { sheet, top: row, left: col, bottom: row, right: col });
       charge("maxCellReads");
       const sheetId = sheetIdsByName.get(sheet.toUpperCase());
-      if (!sheetId || !Number.isSafeInteger(row) || row < 0 || !Number.isSafeInteger(col) || col < 0) return new SpreadsheetError(ErrorType.REF);
+      if (!sheetId || !isCellCoordinate(row, col)) return new SpreadsheetError(ErrorType.REF);
       const location = { sheetId, row, col };
-      const key = locationKey(location);
       // A cycle member starts from blank when it reads another member (Excel's
       // starting value); the members' results are then replaced by #CYCLE!.
       const reader = activePath[activePath.length - 1];
       if (hasProgram(location)) {
-        const value = calculate(location);
+        const value = calculate(location), key = locations.key(location);
         noteRead(reader, key);
         return sameCycle(reader, key) ? null : value;
       }
       // The first pass has no spill map of its own: the previous version's range
       // of a re-evaluated anchor is stale, so an anchor's old result must not
       // feed (or cycle through) its own new evaluation.
+      const key = locations.key(location);
       const anchor = projectedAliases.get(key) ?? (pass > 0 ? aliases.get(key) : undefined);
       if (anchor) {
         // A cell inside a spill depends on the cell that owns it: editing the anchor
         // must revisit readers even when the new spill no longer covers this cell.
         collector()?.range("values", { sheet: input.sheets[anchor.sheetId].name, top: anchor.row, left: anchor.col, bottom: anchor.row, right: anchor.col });
         calculate(anchor);
-        noteRead(reader, locationKey(anchor));
-        if (cycleKeys.has(locationKey(anchor))) return sameCycle(reader, locationKey(anchor)) ? null : new SpreadsheetError(ErrorType.CYCLE);
+        noteRead(reader, locations.key(anchor));
+        if (cycleKeys.has(locations.key(anchor))) return sameCycle(reader, locations.key(anchor)) ? null : new SpreadsheetError(ErrorType.CYCLE);
       }
       if (record) {
+        const key = locations.key(location);
         if (!singleReads.has(key)) singleReads.set(key, reader);
         else if (singleReads.get(key) !== reader) {
           const others = moreReaders.get(key);
@@ -482,7 +486,7 @@ export function* planCalculation(input: {
       charge("maxDependencyEdges");
       const spillBounds = {topLeft: {row: location.row, col: location.col},
         bottomRight: {row: occupancy.bottom, col: occupancy.right}};
-      let blocked = false;
+      let blocked = occupancy.bottom >= MAX_ROWS || occupancy.right >= MAX_COLS;
       for (const id in sheet.merges) {
         if (!Object.hasOwn(sheet.merges, id)) continue;
         charge("maxDependencyEdges");
@@ -501,10 +505,10 @@ export function* planCalculation(input: {
       if (!blocked) blocked = spillHasAuthoredObstruction(location, array.height, array.width, sheet.cells, () => charge("maxCellReads"));
       // Other spills on the cells: the ones already placed in this pass, and (a hint, verified at the end
       // of the pass) the ones the previous pass placed that this pass has not reached yet.
-      const self = locationKey(location);
+      const self = locations.key(location);
       const { placedRivals, hintedRivals, contested: collided } = blocked
-        ? { placedRivals: new Map<string, string[]>(), hintedRivals: new Map<string, string[]>(), contested: [] }
-        : scanSpillRivals(location, array.height, array.width, projectedAliases, aliases);
+        ? { placedRivals: new Map<LocationKey, LocationKey[]>(), hintedRivals: new Map<LocationKey, LocationKey[]>(), contested: [] }
+        : scanSpillRivals(locations, location, array.height, array.width, projectedAliases, aliases);
       for (const key of collided) contested.add(key);
       // A rival that outranks this spill blocks it. A hinted rival (placed by the previous pass) that this pass
       // does not place after all changes the placements, so the pass does not settle and the block is lifted.
@@ -514,19 +518,20 @@ export function* planCalculation(input: {
         contested.add(self);
         for (const rival of [...placedRivals.keys(), ...hintedRivals.keys()]) contested.add(rival);
         for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
-          const targetKey = locationKey({ ...location, row: location.row + row, col: location.col + col });
-          if ((row || col) && hasProgram({ ...location, row: location.row + row, col: location.col + col })) contested.add(targetKey);
+          const target = { ...location, row: location.row + row, col: location.col + col };
+          if ((row || col) && hasProgram(target)) contested.add(locations.key(target));
         }
         write(location, { value: storeValue(new SpreadsheetError(ErrorType.SPILL)) }); return;
       }
       for (const rival of placedRivals.keys()) evict(rival);
       if (!staleRead) staleRead = spillLandsOnRead(location, array.height, array.width);
+      const anchor = locations.location(self);
       for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
         const target = { ...location, row: location.row + row, col: location.col + col };
         write(target, { value: values[row][col], spill: !row && !col
           ? { kind: "anchor", height: array.height, width: array.width }
           : { kind: "child", anchor: { row: location.row, col: location.col } } });
-        if (row || col) projectedAliases.set(locationKey(target), location);
+        if (row || col) projectedAliases.set(locations.key(target), anchor);
       }
       const previous = requiredGrid[location.sheetId] ?? { rows: 0, cols: 0 };
       requiredGrid[location.sheetId] = {
@@ -538,8 +543,8 @@ export function* planCalculation(input: {
     // pass is repeated (its readers saw the old cells). Only a spill calculated in this pass can lose: a
     // spill kept from the previous version holds every cell it covers, so no rival outranks it. A pass limit
     // bounds a command whose rankings do not settle.
-    function evict(key: string): void {
-      const at = locationOfKey(key), extent = collapseSpillMembers(editors.get(at.sheetId)!, projectedAliases, at);
+    function evict(key: LocationKey): void {
+      const at = locations.location(key), extent = collapseSpillMembers(locations, editors.get(at.sheetId)!, projectedAliases, at);
       if (!extent) return;
       const { height, width } = extent;
       blockedSpills.add(key);
@@ -552,11 +557,11 @@ export function* planCalculation(input: {
     function spillLandsOnRead(anchor: Location, height: number, width: number): boolean {
       const bottom = anchor.row + height - 1, right = anchor.col + width - 1;
       // Reads by cycle members of a cycle member's spill are exempt (see singleReads).
-      const anchorKey = locationKey(anchor);
-      const stale = (reader: string | undefined) => !sameCycle(reader, anchorKey);
+      const anchorKey = locations.key(anchor);
+      const stale = (reader: LocationKey | undefined) => !sameCycle(reader, anchorKey);
       if (singleReads.size) for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) {
         if (!r && !c) continue;
-        const cell = locationKey({ sheetId: anchor.sheetId, row: anchor.row + r, col: anchor.col + c });
+        const cell = locations.key({ sheetId: anchor.sheetId, row: anchor.row + r, col: anchor.col + c });
         if (singleReads.has(cell) && (stale(singleReads.get(cell)) || [...moreReaders.get(cell) ?? []].some(stale))) return true;
       }
       const overlap = (rect: ReadRect) => {
@@ -669,7 +674,7 @@ export function* planCalculation(input: {
             collector()?.range("inputs", { sheet, top: row, left: col, bottom: row, right: col });
             charge("maxCellReads");
             const sheetId = sheetIdsByName.get(sheet.toUpperCase());
-            if (!sheetId || !Number.isSafeInteger(row) || row < 0 || !Number.isSafeInteger(col) || col < 0) return null;
+            if (!sheetId || !isCellCoordinate(row, col)) return null;
             const cell = readStoredCell<AuthoredCell>(input.sheets[sheetId].cells, row, col);
             return cell.present ? cell.value.content.kind === "formula" ? cell.value.content.formula : cell.value.content.input : null;
           },
@@ -750,15 +755,15 @@ export function* planCalculation(input: {
     }
 
     // Make `participants` one cycle, merging any cycle they already belong to.
-    function flagCycle(participants: readonly string[]): void {
+    function flagCycle(participants: readonly LocationKey[]): void {
       const merged = new Set(participants.map(participant => cycleKeys.get(participant) ?? participant));
-      const group = [...merged].reduce((least, id) => id < least ? id : least);
+      const group = [...merged].reduce((least, id) => locations.compare(id, least) < 0 ? id : least);
       for (const [member, id] of cycleKeys) if (merged.has(id)) cycleKeys.set(member, group);
       for (const participant of participants) cycleKeys.set(participant, group);
     }
 
     // `reader` read formula `target`: while the target's component is still open the reader belongs to it.
-    function noteRead(reader: string | undefined, target: string): void {
+    function noteRead(reader: LocationKey | undefined, target: LocationKey): void {
       if (reader === undefined) return;
       const read = components.get(target);
       if (!read?.stacked) return;
@@ -771,10 +776,10 @@ export function* planCalculation(input: {
     // only flags the formulas on the path that met the cycle, so a member reached later by another
     // route would escape (and which ones escape would depend on evaluation order); the component
     // is every member, whatever the order.
-    function closeComponent(key: string): void {
+    function closeComponent(key: LocationKey): void {
       if (components.get(key)!.low !== components.get(key)!.index) return;
-      const members: string[] = [];
-      let member: string;
+      const members: LocationKey[] = [];
+      let member: LocationKey;
       do { member = componentStack.pop()!; components.get(member)!.stacked = false; members.push(member); } while (member !== key);
       if (members.length === 1 && !selfReads.has(key)) return;
       if (members.some(participant => !cycleKeys.has(participant))) lateMember = true;
@@ -788,7 +793,7 @@ export function* planCalculation(input: {
     // does makes the member depend on the occupancy of that range too, so it is revisited then.
     // It runs after every formula of the pass is calculated, so that nothing evaluated for the first
     // time can see members as non-blank.
-    const brokenCycleShapes: { location: Location; key: string; evaluateAgain: () => FormulaResult }[] = [];
+    const brokenCycleShapes: { location: Location; key: LocationKey; evaluateAgain: () => FormulaResult }[] = [];
     function noteBrokenCycleShapes(): void {
       blankMemberReads = false;
       try {
@@ -823,7 +828,7 @@ export function* planCalculation(input: {
     // A cell whose tolerated limit was hit after it was projected: #CALC! without any spill, recorded in the ledger.
     // The anchors no longer match the previous pass, so the pass repeats and its readers recalculate.
     function collapseToResourceError(location: Location): void {
-      const extent = collapseSpillMembers(editors.get(location.sheetId)!, projectedAliases, location);
+      const extent = collapseSpillMembers(locations, editors.get(location.sheetId)!, projectedAliases, location);
       if (extent) selected.invalidate({ sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
         bottom: location.row + extent.height - 1, right: location.col + extent.width - 1 }, false);
       write(location, { value: storeValue(new SpreadsheetError(ErrorType.CALC)) });
@@ -831,7 +836,7 @@ export function* planCalculation(input: {
     }
 
     function calculate(location: Location): CellValue {
-      const key = locationKey(location);
+      const key = locations.key(location);
       if (!passDirty.has(key)) return currentValue(location);
       if (states.get(key) === "done") return currentValue(location);
       if (states.get(key) === "evaluating") {
@@ -924,7 +929,7 @@ export function* planCalculation(input: {
         return cell.present && cell.value.spill?.kind === "anchor" ? cell.value.spill : { height: 1, width: 1 };
       };
       for (const key of restartScope) {
-        const location = locationOfKey(key);
+        const location = locations.location(key);
         const before = extent(firstRun.editors, location), after = extent(editors, location);
         for (let r = 0; r < Math.max(before.height, after.height); r++) for (let c = 0; c < Math.max(before.width, after.width); c++) {
           const was = firstRun.editors.get(location.sheetId)!.read(location.row + r, location.col + c);
@@ -958,10 +963,8 @@ export function* planCalculation(input: {
       });
     }
     const { order } = yield* planFormulaOrder({
-      locations: [...passDirty].map(key => {
-        const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
-        return { sheetId, row, col };
-      }).filter(location => hasProgram(location))
+      locationCodec: locations,
+      locations: [...passDirty].map(key => locations.location(key)).filter(location => hasProgram(location))
         .sort((a, b) => a.sheetId.localeCompare(b.sheetId) || a.row - b.row || a.col - b.col), aliases,
       references: location => {
         const direct = documentCoordinates || input.full ? readStoredDirectReferencesAt(programs[location.sheetId] ?? null, location.row, location.col) : undefined;
@@ -986,7 +989,7 @@ export function* planCalculation(input: {
     // The restart calculates only its scope; everything else dirty keeps what the first run left.
     if (restartScope && firstRun) for (const key of passDirty) {
       if (restartScope.has(key)) continue;
-      const location = locationOfKey(key), old = firstRun.editors.get(location.sheetId)!.read(location.row, location.col);
+      const location = locations.location(key), old = firstRun.editors.get(location.sheetId)!.read(location.row, location.col);
       if (old.present) {
         write(location, old.value);
         if (old.value.spill?.kind === "anchor") {
@@ -996,7 +999,7 @@ export function* planCalculation(input: {
             const target = { ...location, row: location.row + r, col: location.col + c };
             const child = firstRun.editors.get(location.sheetId)!.read(target.row, target.col);
             if (child.present) write(target, child.value);
-            projectedAliases.set(locationKey(target), location);
+            projectedAliases.set(locations.key(target), location);
           }
           const previous = requiredGrid[location.sheetId] ?? { rows: 0, cols: 0 };
           requiredGrid[location.sheetId] = { rows: Math.max(previous.rows, location.row + height), cols: Math.max(previous.cols, location.col + width) };
@@ -1013,8 +1016,8 @@ export function* planCalculation(input: {
     noteBrokenCycleShapes();
     for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {
       const before = aliases.get(key), after = projectedAliases.get(key);
-      if (before && after && locationKey(before) === locationKey(after)) continue;
-      const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+      if (before && after && locations.key(before) === locations.key(after)) continue;
+      const {sheetId, row, col} = locations.location(key);
       selected.invalidate({ sheet: input.sheets[sheetId].name, top: row, bottom: row, left: col, right: col }, false);
     }
     // Flags that do not match the components found (a member reached late, or a seed whose cycle
@@ -1024,7 +1027,7 @@ export function* planCalculation(input: {
       && [...exactCycles.keys()].every(key => cycleKeys.has(key));
     const settledPass = cyclesAgree && !staleRead && passDirtyCount === selected.dirty.size && aliases.size === projectedAliases.size && [...aliases].every(([key, anchor]) => {
       const next = projectedAliases.get(key);
-      return next !== undefined && locationKey(anchor) === locationKey(next);
+      return next !== undefined && locations.key(anchor) === locations.key(next);
     });
     // The tie-break should make every command settle well inside this bound. If it does not, an edit is
     // rejected (an unsettled result could differ from what a load computes, and the file would not reopen);
@@ -1040,7 +1043,7 @@ export function* planCalculation(input: {
       pass = -1;
       seededCycles = new Map();
       previousMemberExtents = new Map();
-      aliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));
+      aliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locations.key(anchor))));
       continue;
     }
     if (settledPass && contested.size && !restarted && !input.full) {
@@ -1049,9 +1052,9 @@ export function* planCalculation(input: {
       // what that result shows, which is what a reload of it would find in the document.
       claimAliases = new Map(projectedAliases);
       releasedClaims.clear();
-      restartScope = new Set([...contested, ...cycleKeys.keys()].filter(key => passDirty.has(key) && hasProgram(locationOfKey(key))));
+      restartScope = new Set([...contested, ...cycleKeys.keys()].filter(key => passDirty.has(key) && hasProgram(locations.location(key))));
       firstRun = { editors, observed, projectedAliases };
-      aliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locationKey(anchor))));
+      aliases = new Map([...previousAliases].filter(([, anchor]) => !selected.dirty.has(locations.key(anchor))));
       frozenCycles.clear();
       pass = -1;
       seededCycles = new Map();
@@ -1082,7 +1085,7 @@ export function* planCalculation(input: {
         if (++workSinceCheckpoint === 128) {workSinceCheckpoint = 0; return true;}
         return false;
       };
-      yield* planPrepareCalculationMetadata(passDirty, observed, cells, input.previousDependencies, dependencyEditors, evaluationEditors, spillEditors,
+      yield* planPrepareCalculationMetadata(locations, passDirty, observed, cells, input.previousDependencies, dependencyEditors, evaluationEditors, spillEditors,
         hasProgram, evaluationAt, checkpoint, readIndexEditor instanceof InitialReadIndexBuilder ? {index: readIndexEditor, volatile: volatileEditors} : undefined);
       const dependencies = yield* planFinishedDependencies(dependencyEditors, readIndexEditor, volatileEditors, checkpoint);
       const readIndex = yield* readIndexEditor.planFinish();
@@ -1094,15 +1097,15 @@ export function* planCalculation(input: {
       for (const [id, editor] of evaluationEditors) formulaEvaluations[id] = (yield* editor.planFinishCells());
       return Object.freeze({ formulaEvaluations, cells, programs, dependencies, readIndex, volatileFormulas, spillAnchors, requiredGrid });
     }
-    const memberExtents = new Map<string, string>();
+    const memberExtents = new Map<LocationKey, string>();
     for (const key of exactCycles.keys()) {
-      const at = locationOfKey(key), cell = editors.get(at.sheetId)!.read(at.row, at.col);
+      const at = locations.location(key), cell = editors.get(at.sheetId)!.read(at.row, at.col);
       memberExtents.set(key, cell.present && cell.value.spill?.kind === "anchor" ? `${cell.value.spill.height}x${cell.value.spill.width}` : "1x1");
     }
     if (pass >= FREEZE_CYCLES_FROM_PASS) {
       // A frozen formula is not evaluated again, so what it depends on must cover everything that
       // could unfreeze it: the reads of every member of its cycle (editing a partner, or removing it).
-      const groupOf = (key: string) => exactCycles.get(key) ?? seededCycles.get(key)!;
+      const groupOf = (key: LocationKey) => exactCycles.get(key) ?? seededCycles.get(key)!;
       const known = new Set([...exactCycles.keys(), ...seededCycles.keys()]);
       for (const key of known) {
         // Flipping: member in one pass and not the next, or a member whose spill keeps changing size.
@@ -1200,7 +1203,7 @@ function* planFinishedDependencies(editors: Map<string, DependencyProjectionEdit
   return dependencies;
 }
 
-function* planPrepareCalculationMetadata(dirty: ReadonlySet<string>, observed: Map<string, CalculationReads>,
+function* planPrepareCalculationMetadata(locations: LocationCodec, dirty: ReadonlySet<LocationKey>, observed: Map<LocationKey, CalculationReads>,
   cells: Readonly<Record<string, CellStore<CalculatedCell>>>, previousDependencies: Readonly<Record<string, CellStore<CalculationDependencies>>>,
   dependencyEditors: Map<string, DependencyProjectionEditor>,
   evaluationEditors: Map<string, Pick<CellEditor<FormulaEvaluationInput>, "set" | "delete">>,
@@ -1219,7 +1222,7 @@ function* planPrepareCalculationMetadata(dirty: ReadonlySet<string>, observed: M
   try {
   for (const key of dirty) {
     if (checkpoint()) yield;
-    const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
+    const {sheetId, row, col} = locations.location(key);
     const ownsProgram = programExists({sheetId, row, col});
     const evaluationEditor = evaluationEditors.get(sheetId)!;
     if (!ownsProgram) evaluationEditor.delete(row, col);

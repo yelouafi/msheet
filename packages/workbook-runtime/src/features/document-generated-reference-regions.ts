@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { AxisSplice } from "../internal/axis-splice";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -13,7 +14,7 @@ export function decodeDocumentGeneratedReferenceRegions(input: unknown, axis: "r
   budget.charge("maxMaterializedCells", input.length);
   const point = (input: unknown) => {
     const value = record(input, ["row", "col"]);
-    if (![value.row, value.col].every(n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
+    if (!isCellCoordinate(value.row as number, value.col as number))
       throw new TypeError("Invalid generated reference coordinate.");
     return {row: value.row as number, col: value.col as number};
   };

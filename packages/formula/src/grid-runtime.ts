@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS, isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
 import type { CellValue, NamedRange, Worksheet } from "@msheet/core/types";
@@ -23,14 +24,15 @@ export type ArrayLikeResultData = FormulaReferenceValue | ReturnType<typeof crea
 
 type ArrayLikeProjectionSource = ArrayLikeData | ArrayLikeResultData;
 
-export const EXCEL_MAX_COL_INDEX = 16383; // XFD
-export const EXCEL_MAX_ROW_INDEX = 1048575; // 1,048,576 rows
+export const EXCEL_MAX_COL_INDEX = MAX_COLS - 1; // XFD
+export const EXCEL_MAX_ROW_INDEX = MAX_ROWS - 1; // 1,048,576 rows
 
 export function resolveReferenceData(
   arg: ASTNode,
   ctx: EvalContext,
 ): ReferenceData | SpreadsheetError {
   if (arg.type === "cellRef") {
+    if (!isCellCoordinate(arg.ref.row, arg.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.ref.sheet ?? ctx.currentSheet;
     return createReferenceValue({
       sheet,
@@ -49,6 +51,7 @@ export function resolveReferenceData(
   }
 
   if (arg.type === "range") {
+    if (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(arg.start.row, arg.end.row);
     const endRow = Math.max(arg.start.row, arg.end.row);
@@ -85,6 +88,7 @@ export function resolveNamedRangeFormulaResult(
   if (!sheet) return new SpreadsheetError(ErrorType.REF);
 
   const { start, end } = namedRange;
+  if (!isCellCoordinate(start.row, start.col) || !isCellCoordinate(end.row, end.col)) return new SpreadsheetError(ErrorType.REF);
   return createReferenceValue({
     sheet: sheet.name,
     startRow: start.row,
@@ -102,6 +106,7 @@ export function resolveReferenceOperand(
 ): ReferenceData | SpreadsheetError {
   const ref = resolveReferenceData(arg, ctx);
   if (!isError(ref)) return ref;
+  if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
   return isReferenceValue(value) ? value : new SpreadsheetError(ErrorType.VALUE);
@@ -114,6 +119,7 @@ export function resolveArrayLikeOperand(
 ): ArrayLikeData | SpreadsheetError {
   const ref = resolveReferenceData(arg, ctx);
   if (!isError(ref)) return toArrayLikeResult(ref);
+  if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
   return isArrayLikeValue(value)
@@ -128,6 +134,7 @@ export function resolveArrayLikeResultOperand(
 ): ArrayLikeResultData | SpreadsheetError {
   const ref = resolveReferenceData(arg, ctx);
   if (!isError(ref)) return ref;
+  if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
   return isReferenceValue(value) || isArrayValue(value)

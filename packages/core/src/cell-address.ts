@@ -1,5 +1,40 @@
 import type { CellCoord } from "./types";
 
+export const MAX_ROWS = 2 ** 20;
+export const MAX_COLS = 2 ** 14;
+export const MAX_SHEET_COUNT = 2 ** 19;
+const CELL_KEY_SPACE = 2 ** 34;
+declare const cellKeyBrand: unique symbol;
+declare const workbookCellKeyBrand: unique symbol;
+export type CellKey = number & {readonly [cellKeyBrand]: true};
+export type WorkbookCellKey = number & {readonly [workbookCellKeyBrand]: true};
+
+export function isCellCoordinate(row: number, col: number): boolean {
+  return Number.isInteger(row) && row >= 0 && row < MAX_ROWS && Number.isInteger(col) && col >= 0 && col < MAX_COLS;
+}
+export function isGridSize(rows: number, cols: number): boolean {
+  return Number.isInteger(rows) && rows > 0 && rows <= MAX_ROWS && Number.isInteger(cols) && cols > 0 && cols <= MAX_COLS;
+}
+/** Arithmetic position keys; existing string keys below remain wire/map APIs. */
+export function packCellKey(row: number, col: number): CellKey {
+  if (!isCellCoordinate(row, col)) throw new RangeError("Cell coordinates exceed worksheet limits.");
+  return (row * MAX_COLS + col) as CellKey;
+}
+function assertCellKey(key: number): void {
+  if (!Number.isInteger(key) || key < 0 || key >= CELL_KEY_SPACE) throw new RangeError("Invalid packed cell key.");
+}
+export function cellKeyRow(key: number): number {assertCellKey(key); return Math.floor(key / MAX_COLS);}
+export function cellKeyCol(key: number): number {assertCellKey(key); return key % MAX_COLS;}
+export function packWorkbookCellKey(sheetOrdinal: number, row: number, col: number): WorkbookCellKey {
+  if (!Number.isInteger(sheetOrdinal) || sheetOrdinal < 0 || sheetOrdinal >= MAX_SHEET_COUNT) throw new RangeError("Invalid worksheet ordinal.");
+  return (sheetOrdinal * CELL_KEY_SPACE + packCellKey(row, col)) as WorkbookCellKey;
+}
+function assertWorkbookCellKey(key: number): void {
+  if (!Number.isSafeInteger(key) || key < 0) throw new RangeError("Invalid packed workbook cell key.");
+}
+export function workbookCellKeySheet(key: number): number {assertWorkbookCellKey(key); return Math.floor(key / CELL_KEY_SPACE);}
+export function workbookCellKeyCell(key: number): CellKey {assertWorkbookCellKey(key); return (key % CELL_KEY_SPACE) as CellKey;}
+
 export function cellKey(row: number, col: number): string {
   return `${row},${col}`;
 }

@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { collectRuleFormulas, decodeDocumentRuleFormulaSlots } from "./document-rule-formula-slots";
 import type { CellCoord, DataValidationCondition, DataValidationListSource, DataValidationNumericMode, DataValidationOperand, DataValidationRule } from "@msheet/core/types";
 import { isValidDataValidationLiteralOperandValue } from "@msheet/data-validation";
@@ -6,7 +7,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 import { readDocumentRecord as record } from "../model/document-record";
 
 type Grid = {readonly rows: number; readonly cols: number};
-const unboundedGrid: Grid = {rows: Number.MAX_SAFE_INTEGER, cols: Number.MAX_SAFE_INTEGER};
+const unboundedGrid: Grid = {rows: MAX_ROWS, cols: MAX_COLS};
 
 function list(input: unknown, budget: CalculationBudget): unknown[] {
   if (!Array.isArray(input)) throw new TypeError("Expected a document validation list.");

@@ -19,10 +19,10 @@ it("owns overlapping range requests and publishes recalculated results with exac
   await runtime.restore(result.commit.history, "redo"); expect(runtime.snapshot().document()).toEqual(after.document());
   expect((await runtime.execute(hide)).status).toBe("unchanged");
 });
-it("clears sparse overrides across a billion rows without enumerating the grid", async () => {
-  const runtime = createWorkbookRuntime({rows: 1_000_000_000, cols: 3}, () => {});
-  await runtime.execute({...hide, ranges: [{start: 7, end: 7}, {start: 900_000_000, end: 900_000_000}]});
-  expect((await runtime.execute({...hide, ranges: [{start: 0, end: 999_999_999}], hidden: false})).status).toBe("committed");
+it("clears sparse overrides across a million rows without enumerating the grid", async () => {
+  const runtime = createWorkbookRuntime({rows: 1_000_000, cols: 3}, () => {});
+  await runtime.execute({...hide, ranges: [{start: 7, end: 7}, {start: 900_000, end: 900_000}]});
+  expect((await runtime.execute({...hide, ranges: [{start: 0, end: 999_999}], hidden: false})).status).toBe("committed");
   expect(runtime.snapshot().sheet(id).hiddenRows).toEqual({});
 });
 it("rejects invalid and over-budget ranges without partial publication", async () => {

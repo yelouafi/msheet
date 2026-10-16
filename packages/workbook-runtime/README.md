@@ -17,6 +17,22 @@ without a runtime. Loading options contain host-owned formula packs,
 calculation limits and an optional Pivot executor. The loaded runtime has fresh
 local history and the same public methods as a blank runtime; it never mutates or replaces an existing runtime.
 
+Worksheets support up to 1,048,576 rows and 16,384 columns, with zero-based cell
+coordinates. Creation, loading and commands reject dimensions or cell writes
+beyond those limits; rejected commands publish nothing. Formula references
+beyond the limits return `#REF!` when evaluated, while an array crossing the
+global row/column maximum returns `#SPILL!`. Smaller materialized grids may still grow up to
+these limits. Existing fixed-axis insertion/deletion policies remain unchanged.
+
+Internal point maps use the arithmetic keys from `@msheet/core/cell-address`:
+row/column positions occupy 34 bits; adding a worksheet ordinal fits in an exact
+53-bit JavaScript integer. A calculation's location codec retains only its input
+worksheet catalog, supporting at most 524,288 sheets. Workbook keys belong to
+that catalog scope and never enter documents, published state or history.
+Per-sheet keys identify positions independently of the catalog. Neither key's
+numeric ordering defines formula scheduling or spill priority. Existing string
+keys used by document maps and adapters keep their contracts.
+
 `prepareWorkbookLoad(document, options)` performs that same complete load but
 returns an opaque, one-use preparation. `preparedWorkbookLoadDocument(prepared)`
 exports canonical data for serialization without recalculation; the preparation
@@ -34,8 +50,8 @@ cache. Acquiring it requires an unused preparation; iterating an acquired reader
 does not consume that preparation. `validateWorkbookDocumentReader(input,
 options)` performs the same complete semantic validation as document validation
 before exposing this serialization capability. Record order follows the existing
-canonical radix traversal, including coordinates above 32 bits; it is not numeric
-row-major order. Its `authoredPages(sheetId)` projection returns detached,
+canonical radix traversal, independently of packed numeric key order; it is not
+numeric row-major order. Its `authoredPages(sheetId)` projection returns detached,
 versioned data-only column/64-row pages, with canonical graph templates and
 numeric/text channels. It copies packed channels without reading/capturing each
 authored graph. Ordinary snapshot and worker document APIs still return owned

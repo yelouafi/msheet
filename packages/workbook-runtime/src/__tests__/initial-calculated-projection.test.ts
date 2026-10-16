@@ -13,7 +13,7 @@ const number = (value: number): CalculatedCell => ({value: {kind: "number", valu
 
 it("owns sparse draft writes and keeps held reads exact across overwrite, deletion and reinsertion", () => {
   const projection = new InitialCalculatedProjection(null), ordinary = new CellEditor<CalculatedCell>(null, new PackedCellCodec());
-  const coordinates = [[0, 0], [31, 0], [32, 0], [63, 0], [64, 0], [127, 4], [Number.MAX_SAFE_INTEGER, 4_294_967_296]];
+  const coordinates = [[0, 0], [31, 0], [32, 0], [63, 0], [64, 0], [127, 4], [1048575, 16383]];
   for (const [row, col] of coordinates) {
     const source = {value: {kind: "number" as const, value: 7}}; projection.set(row, col, source); ordinary.set(row, col, source);
     source.value.value = 999;

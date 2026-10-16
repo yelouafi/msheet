@@ -63,16 +63,16 @@ it("retains newer navigation and owns queued grouping input", async () => {
   expect(session.snapshot().selection.activeCell).toEqual({row: 6, col: 6}); session.dispose();
 });
 it("preserves sparse manual overrides and rejects collapsing the last visible interval", async () => {
-  const session = createWorkbookSession({rows: 1_000_000_000, cols: 3}, () => {});
-  await session.execute({kind: "outline.create", sheetId: id, axis: "row", start: 0, end: 999_999_998, collapsed: false});
-  await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 999_999_999, hidden: true}]});
+  const session = createWorkbookSession({rows: 1_000_000, cols: 3}, () => {});
+  await session.execute({kind: "outline.create", sheetId: id, axis: "row", start: 0, end: 999_998, collapsed: false});
+  await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 999_999, hidden: true}]});
   const before = session.snapshot();
   expect(getWorkbookOutlineReadModel(before).axes[0].groups[0].enabled).toBe(false);
   expect((await session.execute(getWorkbookOutlineReadModel(before).axes[0].groups[0].command)).status).toBe("rejected");
   expect(session.snapshot()).toBe(before);
-  await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 999_999_999, hidden: false}, {index: 3, hidden: true}]});
+  await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 999_999, hidden: false}, {index: 3, hidden: true}]});
   await session.execute(getWorkbookOutlineReadModel(session.snapshot()).axes[0].groups[0].command);
-  expect(session.snapshot().selection.activeCell.row).toBe(999_999_999);
+  expect(session.snapshot().selection.activeCell.row).toBe(999_999);
   await session.execute(getWorkbookOutlineReadModel(session.snapshot()).axes[0].groups[0].command);
   expect(session.snapshot().workbook.sheet(id).hiddenRows).toEqual({3: true}); session.dispose();
 });

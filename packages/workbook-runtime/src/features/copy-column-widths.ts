@@ -1,3 +1,4 @@
+import {MAX_COLS} from "@msheet/core/cell-address";
 import {ownData} from "../internal/owned-data";
 import {equalData} from "../internal/equal-data";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -6,8 +7,8 @@ type Columns = {readonly cols: number; readonly widths: Readonly<Record<number, 
 /** Dedicated width-paste participant. Missing source overrides reset destination
  * columns to their default; ordinary rich paste does not invoke this helper. */
 export function copyColumnWidths(source: Columns, destination: Columns, first: number, last: number, start: number, budget: CalculationBudget) {
-  const validIndex = (n: number) => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER;
-  if (![source.cols, destination.cols].every(n => validIndex(n) && n > 0) || ![first, last, start].every(validIndex)
+  const validIndex = (n: number) => Number.isSafeInteger(n) && n >= 0 && n < MAX_COLS;
+  if (![source.cols, destination.cols].every(n => Number.isInteger(n) && n > 0 && n <= MAX_COLS) || ![first, last, start].every(validIndex)
     || first > last || last >= source.cols) throw new TypeError("Invalid width-copy source columns.");
   const end = start + last - first;
   if (!validIndex(end) || end >= destination.cols) throw new TypeError("Width-copy destination must fit inside the worksheet.");

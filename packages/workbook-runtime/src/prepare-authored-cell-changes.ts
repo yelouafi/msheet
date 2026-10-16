@@ -1,3 +1,4 @@
+import { isGridSize } from "@msheet/core/cell-address";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
@@ -45,6 +46,7 @@ export function* planAuthoredWorkbookChanges(state: Immutable<WorkbookState>, pr
     for (const sheetId of Object.keys(prepared)) {
       const sheet = document.sheets[sheetId], input = prepared[sheetId];
       if (!sheet) throw new TypeError("Missing authored-cell change worksheet.");
+      if (!isGridSize(Math.max(sheet.gridRows, input.requiredRows), Math.max(sheet.gridCols, input.requiredCols))) throw new TypeError("Invalid authored-cell grid extent.");
       sheets[sheetId] = {...sheet, cells: input.cells,
         gridRows: Math.max(sheet.gridRows, input.requiredRows), gridCols: Math.max(sheet.gridCols, input.requiredCols)};
     }

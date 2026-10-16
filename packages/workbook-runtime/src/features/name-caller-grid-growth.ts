@@ -1,3 +1,4 @@
+import {isGridSize} from "@msheet/core/cell-address";
 import type { NameFormulaBinding } from "../model/name-formula-binding";
 import type { StructuralFormulaBinding } from "../model/rule-formula-binding";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -11,7 +12,7 @@ type Grid = {readonly rows: number; readonly cols: number};
  * the resolved nearest edge history; existing programs remain unchanged.
  * Rows extend first, then columns, covering the new corner exactly once. */
 export function growNameCallerBindings(owner: Immutable<NameFormulaBinding>, previous: Grid, next: Grid, budget: CalculationBudget) {
-  if (![previous.rows, previous.cols, next.rows, next.cols].every(size => Number.isSafeInteger(size) && size > 0 && size < Number.MAX_SAFE_INTEGER)
+  if (!isGridSize(previous.rows, previous.cols) || !isGridSize(next.rows, next.cols)
     || next.rows < previous.rows || next.cols < previous.cols) throw new TypeError("Invalid named caller grid growth.");
   decodeDocumentFormulaBindings(owner.bindings, owner.callerSheetId,
     [{start: {row: 0, col: 0}, end: {row: previous.rows - 1, col: previous.cols - 1}}], previous, budget);

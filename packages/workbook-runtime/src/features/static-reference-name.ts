@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { ownData } from "../internal/owned-data";
 import { parse } from "@msheet/formula/parser";
 import { tokenize } from "@msheet/formula/tokenizer";
@@ -25,7 +26,7 @@ export function readStaticReferenceName(formula: string, budget: CalculationBudg
     }
     const refs = node.type === "cellRef" ? [node.ref] : node.type === "range" ? [node.start, node.end] : undefined;
     if (!refs || refs.some(ref => !ref.sheet || !ref.absRow || !ref.absCol
-      || ![ref.row, ref.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))) return undefined;
+      || !isCellCoordinate(ref.row as number, ref.col as number))) return undefined;
     const start = refs[0], end = refs[refs.length - 1];
     if (start.sheet !== end.sheet) return undefined;
     budget.charge("maxMaterializedCells", 1);

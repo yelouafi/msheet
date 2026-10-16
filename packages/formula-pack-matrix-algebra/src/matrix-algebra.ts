@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { EvalContext } from "@msheet/formula/eval-context";
@@ -25,6 +26,7 @@ function resolveMatrixOfNumbers(
 ): NumericMatrix | SpreadsheetError {
   let matrix: { height: number; width: number; values: CellValue[][] };
   if (node.type === "range") {
+    if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(node.start.row, node.end.row);
     const endRow = Math.max(node.start.row, node.end.row);
@@ -36,6 +38,7 @@ function resolveMatrixOfNumbers(
       values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
     };
   } else if (node.type === "cellRef") {
+    if (!isCellCoordinate(node.ref.row, node.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.ref.sheet ?? ctx.currentSheet;
     matrix = {
       height: 1,

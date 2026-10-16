@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { BorderEdge, BorderStyle } from "@msheet/core/types";
 import { createBorderStyle, createBorderEdgeKey, getCellBorderEdgeRef, getBorderEdgeOwnerForSide, type BorderSide } from "@msheet/core/borders";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
@@ -13,7 +14,7 @@ export function prepareCellBorders(current: Readonly<Record<string, Immutable<Bo
   const pending = new Map<string, {key: string; owner: "start" | "end"; row: number; col: number; style: BorderStyle | null}>();
   for (const write of writes) {
     budget.charge("maxMaterializedCells", 1);
-    if (!write || ![write.row, write.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER)
+    if (!write || !isCellCoordinate(write.row, write.col)
       || !["top", "right", "bottom", "left"].includes(write.side)) throw new TypeError("Invalid cell border coordinate or side.");
     let style: BorderStyle | null = null;
     if (write.style !== null) {

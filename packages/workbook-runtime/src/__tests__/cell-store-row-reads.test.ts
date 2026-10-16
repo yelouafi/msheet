@@ -3,13 +3,13 @@ import {CellEditor, readStoredCell} from "../internal/cell-store";
 
 it("keeps base row reads separate from pending writes, missing rows and canceled edits", () => {
   const initial = new CellEditor<number>(null);
-  for (const row of [0, 16, 2 ** 32, Number.MAX_SAFE_INTEGER]) {
+  for (const row of [0, 16, 262144, 1048575]) {
     initial.set(row, 0, row);
     initial.set(row, 16, row + 1);
   }
   const base = initial.finish().cells;
   const editor = new CellEditor(base);
-  for (const row of [0, 1, 16, 2 ** 32, Number.MAX_SAFE_INTEGER, 1, 0]) {
+  for (const row of [0, 1, 16, 262144, 1048575, 1, 0]) {
     for (const col of [0, 16, 1, 0]) expect(editor.read(row, col)).toEqual(readStoredCell(base, row, col));
   }
   editor.set(0, 0, 42);

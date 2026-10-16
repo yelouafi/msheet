@@ -30,9 +30,9 @@ it("matches per-cell ownership for mixed deletion ranges", () => {
   expect(actual).toEqual(expected);
 });
 it("keeps huge generated rectangles compact and rejects ambiguous ownership", () => {
-  const region = {id: "pivot", range: rect(0, 0, 999999999, 999999999), destination: {row: 0, col: 2}};
+  const region = {id: "pivot", range: rect(0, 0, 999999, 16381), destination: {row: 0, col: 2}};
   const limited = createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 20, maxDependencyEdges: 100}));
-  expect(project(region.range, [region], "col", new AxisSplice("insert", 1000000000, 0, 2), limited)).toEqual([rect(0, 2, 999999999, 1000000001)]);
+  expect(project(region.range, [region], "col", new AxisSplice("insert", 16384, 0, 2), limited)).toEqual([rect(0, 2, 999999, 16383)]);
   expect(() => project(rect(0, 0), [region, {...region, id: "other"}], "row", new AxisSplice("delete", 20, 1, 1), budget())).toThrow("Overlapping");
   expect(() => project(rect(0, 0), [{...region, destination: {row: Number.MAX_SAFE_INTEGER - 1, col: 0}}], "row", new AxisSplice("delete", 20, 1, 1), budget())).toThrow("coordinate");
 });

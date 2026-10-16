@@ -7,7 +7,7 @@ const red = {style: {color: "#ff0000", width: 1, lineStyle: "solid" as const}, o
 const blue = {style: {color: "#0000ff", width: 2, lineStyle: "dashed" as const}, order: 9};
 const geometry = (direction: FillDirection, size = 3) => prepareFillRangeGeometry({start: {row: 0, col: 0},
   end: {row: direction === "up" || direction === "down" ? size - 1 : 0, col: direction === "left" || direction === "right" ? size - 1 : 0}},
-  direction, {rows: 1000000, cols: 1000000}, budget());
+  direction, {rows: 1000000, cols: 16384}, budget());
 it("retains original source and outside owners while replacing both sides of internal edges", () => {
   const edges = {"h:1:0": {start: red, end: blue}, "h:3:0": {start: red, end: blue}};
   const result = fillRangeBorders(edges, geometry("down"), 10, budget());

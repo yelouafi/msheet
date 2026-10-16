@@ -1,3 +1,4 @@
+import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {doBoundsIntersect, isBoundsContained, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
 import type {CellCoord, CellRange} from "@msheet/core/types";
 import {readStoredCell, storedCellsInRange, type CellStore} from "../internal/cell-store";
@@ -36,12 +37,12 @@ export function validateMoveRangeOwners(source: Sheet, destination: Sheet, bound
     if (doBoundsIntersect(bounds, normalizeBounds(region.range)))
       throw new TypeError("Range move source intersects a generated Pivot result.");
   }
-  const checked = new Set<string>();
+  const checked = new Set<CellKey>();
   for (const [row, col, cell] of storedCellsInRange(source.calculated, bounds.topLeft.row, bounds.topLeft.col,
     bounds.bottomRight.row, bounds.bottomRight.col, () => budget.charge("maxCellReads", 1))) {
     if (!cell.spill) continue;
     const anchor = cell.spill.kind === "anchor" ? {row, col} : cell.spill.anchor;
-    const key = `${anchor.row}:${anchor.col}`;
+    const key = packCellKey(anchor.row, anchor.col);
     if (checked.has(key)) continue;
     budget.charge("maxCellReads", 1);
     const owner = readStoredCell(source.calculated, anchor.row, anchor.col);

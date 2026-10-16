@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import { rewriteStructuralGeneratedFormulaReferences } from "./structural-generated-formula-references";
 import type { CellCoord } from "@msheet/core/types";
@@ -26,7 +27,7 @@ export function projectStructuralPivotFormulaInstance(input: {
   const source = {row: input.reportAnchor.row + input.offset.row, col: input.reportAnchor.col + input.offset.col};
   const cell = {row: moved.row + input.offset.row, col: moved.col + input.offset.col};
   for (const point of [input.formulaAnchor, input.reportAnchor, input.offset, source, cell]) {
-    if (![point.row, point.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+    if (!isCellCoordinate(point.row, point.col))
       throw new TypeError("Invalid Pivot formula coordinate.");
   }
   budget.charge("maxExpressionSteps", input.formula.length);

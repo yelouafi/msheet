@@ -1,3 +1,4 @@
+import { isCellCoordinate } from "@msheet/core/cell-address";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {readEnvironmentNumeric} from "../formula-environment";
 import { createCellDataFromInput, isFormulaInput } from "@msheet/formula-language";
@@ -30,8 +31,7 @@ function* planCellInputEditor(
     if (!entry || typeof entry !== "object" || typeof entry.input !== "string"
       || entry.interpretation !== undefined && entry.interpretation !== "auto" && entry.interpretation !== "text"
       || entry.formulaMode !== undefined && entry.formulaMode !== "user" && entry.formulaMode !== "canonical"
-      || !Number.isSafeInteger(entry.row) || entry.row < 0 || entry.row >= Number.MAX_SAFE_INTEGER
-      || !Number.isSafeInteger(entry.col) || entry.col < 0 || entry.col >= Number.MAX_SAFE_INTEGER) {
+      || !isCellCoordinate(entry.row, entry.col)) {
       throw new TypeError("Cell input requires text and valid coordinates.");
     }
     requiredRows = Math.max(requiredRows, entry.row + 1);

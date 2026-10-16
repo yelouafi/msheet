@@ -54,11 +54,11 @@ it("preserves a manual Pivot's captured source and layout alongside newer author
 });
 
 it("exports sparse logical cells without traversing a huge blank worksheet grid", async () => {
-  const runtime = createWorkbookRuntime({rows: 1_000_000_000, cols: 1_000_000_000, calculationLimits: {maxCellReads: 5, maxMaterializedCells: 10, maxArrayCells: 1}}, () => {});
-  await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 999_999_999, col: 999_999_999, input: "7"}]});
+  const runtime = createWorkbookRuntime({rows: 1_000_000, cols: 16384, calculationLimits: {maxCellReads: 5, maxMaterializedCells: 10, maxArrayCells: 1}}, () => {});
+  await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 999_999, col: 16383, input: "7"}]});
   const document = runtime.snapshot().document();
   expect(document.sheets["sheet-1"].cells).toHaveLength(1);
-  expect(document.sheets["sheet-1"].cells[0]).toMatchObject({row: 999_999_999, col: 999_999_999});
+  expect(document.sheets["sheet-1"].cells[0]).toMatchObject({row: 999_999, col: 16383});
 });
 
 it("exports regardless of calculation limits and leaves retained reads and command processing usable", async () => {

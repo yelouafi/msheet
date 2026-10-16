@@ -1,3 +1,4 @@
+import { isCellCoordinate, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {prepareTableConversion} from "./prepare-table-conversion";
 import {mapAutomaticRows} from "./automatic-row-heights";
@@ -942,6 +943,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       ]}, registry, limits, now, budget, commandBase, copyOrigins);
     }
     case "sheet.create": {
+      if (Object.keys(document.sheets).length >= MAX_SHEET_COUNT) return {status: "rejected", code: "identityLimit", message: "Worksheet catalog capacity exhausted."};
       if (typeof command.name === "string" && document.settings.workbookName?.toUpperCase() === command.name.trim().toUpperCase()) {
         return { status: "rejected", code: "qualifierConflict", message: "Worksheet name conflicts with the workbook name." };
       }
@@ -1019,7 +1021,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
     case "cells.format": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
-      if (!Array.isArray(command.writes) || command.writes.some(write => !write || ![write.row, write.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER)))
+      if (!Array.isArray(command.writes) || command.writes.some(write => !write || !isCellCoordinate(write.row, write.col)))
         return {status: "rejected", code: "invalidCellFormat", message: "Formatting requires valid cell coordinates."};
       for (const write of command.writes) if ((base.state.calculation.generated[command.sheetId]?.regions ?? []).some(region => isCoordInBounds(normalizeBounds(region.range), write)))
         return {status: "rejected", code: "pivotResultCell", message: "Use Pivot formatting to change generated result cells."};
@@ -1150,8 +1152,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       if (!Array.isArray(command.writes) || command.writes.some(write => !write || typeof write.input !== "string"
         || write.interpretation !== undefined && write.interpretation !== "auto" && write.interpretation !== "text"
         || write.formulaMode !== undefined && write.formulaMode !== "user" && write.formulaMode !== "canonical"
-        || !Number.isSafeInteger(write.row) || write.row < 0 || write.row >= Number.MAX_SAFE_INTEGER
-        || !Number.isSafeInteger(write.col) || write.col < 0 || write.col >= Number.MAX_SAFE_INTEGER)) {
+        || !isCellCoordinate(write.row, write.col))) {
         return { status: "rejected", code: "invalidCellWrite", message: "Cell writes require text and valid coordinates." };
       }
       for (const write of command.writes) {

@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {TableRangeConversion} from "../model/rule-formula-binding";
 import type {CalculationBudget} from "../model/calculation-limits";
 import {readDocumentRecord as record} from "../model/document-record";
@@ -19,7 +20,7 @@ export function decodeTableRangeConversion(input: unknown, budget: CalculationBu
     record(column.value, ["id", "name", "index"]);
   }
   const decoded = decodeDocumentTables({[table.id]: value.table}, {[table.sheetId]: {
-    gridRows: Number.MAX_SAFE_INTEGER, gridCols: Number.MAX_SAFE_INTEGER, merges: {},
+    gridRows: MAX_ROWS, gridCols: MAX_COLS, merges: {},
   }}, [], budget)[table.id];
   return ownData({kind: "convertTableToRange", sheetName: value.sheetName, table: decoded});
 }

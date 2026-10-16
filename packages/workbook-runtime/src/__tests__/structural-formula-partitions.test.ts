@@ -22,8 +22,8 @@ it("distinguishes absolute references, external hosts and endpoint orientation c
 });
 
 it("partitions large sparse coverage without enumerating cells and bounds syntax work", () => {
-  const large = {...input, end: 100_000_000}, splice = new AxisSplice("insert", 100_000_001, 5, 1);
-  expect(partitionStructuralFormulaAxis(large, "row", splice, budget({maxMaterializedCells: 3}))).toEqual([0, 5, 100_000_001]);
+  const large = {...input, end: 500_000}, splice = new AxisSplice("insert", 500_001, 5, 1);
+  expect(partitionStructuralFormulaAxis(large, "row", splice, budget({maxMaterializedCells: 3}))).toEqual([0, 5, 500_001]);
   expect(() => partitionStructuralFormulaAxis(large, "row", splice, budget({maxMaterializedCells: 2}))).toThrow("Calculation limit");
   expect(() => partitionStructuralFormulaAxis(large, "row", splice, budget({maxExpressionSteps: 1}))).toThrow("Calculation limit");
 });

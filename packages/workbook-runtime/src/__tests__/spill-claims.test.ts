@@ -1,19 +1,21 @@
+import {LocationCodec, type LocationKey} from "../internal/location-codec";
 import {describe, expect, it} from "vitest";
 import {CellEditor} from "../internal/cell-store";
 import type {CalculatedCell} from "../model/workbook";
 import {
-  collapseSpillMembers, createSpillClaims, isValidSpillClaim, locationKey, scanSpillRivals, spillCells, spillRectsOverlap,
+  collapseSpillMembers, createSpillClaims, isValidSpillClaim, scanSpillRivals, spillCells, spillRectsOverlap,
   type Location,
 } from "../features/spill-claims";
 
+const locations = new LocationCodec(["s"]);
 const at = (row: number, col: number, sheetId = "s"): Location => ({sheetId, row, col});
-const key = (row: number, col: number) => locationKey(at(row, col));
+const key = (row: number, col: number) => locations.key(at(row, col));
 
 describe("claimWinner", () => {
   // Two rivals contest the cell (2,2): the spill anchored at (1,1) and the one at (2,0).
   const upperLeft = key(1, 1), lower = key(2, 0), cell = key(2, 2);
-  const winner = (held: Location | undefined, released: string[] = [], a = upperLeft, b = lower) =>
-    createSpillClaims(() => new Map(held ? [[cell, held]] : []), new Set(released)).claimWinner(a, b, [cell]);
+  const winner = (held: Location | undefined, released: LocationKey[] = [], a = upperLeft, b = lower) =>
+    createSpillClaims(locations, () => new Map(held ? [[cell, held]] : []), new Set(released)).claimWinner(a, b, [cell]);
 
   it("keeps the spill that held the cell over the upper-left one", () => {
     expect(winner(at(2, 0))).toBe(lower);
@@ -31,11 +33,24 @@ describe("claimWinner", () => {
     expect(winner(at(2, 0), [lower])).toBe(upperLeft);
   });
   it("reads the holders as of each call, so a restart that adopts new holders is seen", () => {
-    let holders = new Map<string, Location>();
-    const {claimWinner} = createSpillClaims(() => holders, new Set());
+    let holders = new Map<LocationKey, Location>();
+    const {claimWinner} = createSpillClaims(locations, () => holders, new Set());
     expect(claimWinner(upperLeft, lower, [cell])).toBe(upperLeft);
     holders = new Map([[cell, at(2, 0)]]);
     expect(claimWinner(upperLeft, lower, [cell])).toBe(lower);
+  });
+  it("uses held and coordinate priority independently of coordinate discovery and keeps empty footprints clear", () => {
+    for (const reverse of [false, true]) {
+      const scope = new LocationCodec(["s"]), upper = at(1, 1), lower = at(2, 0);
+      for (const anchor of reverse ? [lower, upper] : [upper, lower]) scope.key(anchor);
+      const upperId = scope.key(upper)!, lowerId = scope.key(lower)!, overlap = scope.key(at(2, 2));
+      const {claimWinner} = createSpillClaims(scope, () => new Map([[overlap, lower]]), new Set());
+      expect(claimWinner(upperId, lowerId, [overlap])).toBe(lowerId);
+      const unheld = createSpillClaims(scope, () => new Map(), new Set());
+      expect(unheld.claimWinner(lowerId, upperId, [overlap])).toBe(upperId);
+      const empty = scanSpillRivals(scope, upper, 32, 32, new Map(), new Map());
+      expect(empty.contested).toEqual([]); expect(empty.placedRivals.size).toBe(0); expect(empty.hintedRivals.size).toBe(0);
+    }
   });
 });
 
@@ -63,16 +78,31 @@ describe("the valid-claim predicate", () => {
 });
 
 describe("spillCells and scanSpillRivals", () => {
+  it("keeps claims without child aliases empty", () => {
+    const scope = new LocationCodec(["s"]), editor = new CellEditor<{readonly height: number; readonly width: number}>(null);
+    editor.set(7, 8, {height: 1, width: 1});
+    expect(spillCells(scope, {s: editor.finish().cells}).size).toBe(0);
+  });
+  it("reuses one anchor per footprint and omits moved claims past the global edge", () => {
+    const editor = new CellEditor<{readonly height: number; readonly width: number}>(null);
+    editor.set(262144, 0, {height: 1, width: 3});
+    editor.set(1048575, 16382, {height: 1, width: 3});
+    const aliases = spillCells(locations, {s: editor.finish().cells});
+    expect(aliases.size).toBe(3);
+    expect(aliases.get(key(262144, 1))).toEqual(at(262144, 0));
+    expect(aliases.get(key(262144, 2))).toBe(aliases.get(key(262144, 1)));
+    expect(aliases.get(key(1048575, 16383))).toEqual(at(1048575, 16382));
+  });
   it("maps each non-anchor cell of the given spills to its anchor", () => {
     const editor = new CellEditor<{readonly height: number; readonly width: number}>(null);
     editor.set(1, 1, {height: 1, width: 2});
-    const aliases = spillCells({s: editor.finish().cells});
+    const aliases = spillCells(locations, {s: editor.finish().cells});
     expect([...aliases]).toEqual([[key(1, 2), at(1, 1)]]);
   });
   it("splits rivals into placed and hinted, and never counts the spill's own anchor", () => {
     const placed = new Map([[key(0, 1), at(0, 1)]]);
     const hint = new Map([[key(1, 0), at(1, 0)], [key(0, 1), at(9, 9)]]);
-    const scan = scanSpillRivals(at(0, 0), 2, 2, placed, hint);
+    const scan = scanSpillRivals(locations, at(0, 0), 2, 2, placed, hint);
     expect([...scan.placedRivals]).toEqual([[key(0, 1), [key(0, 1)]]]);
     expect([...scan.hintedRivals]).toEqual([[key(1, 0), [key(1, 0)]]]);
     expect(scan.contested.length).toBe(4);
@@ -94,15 +124,15 @@ describe("collapseSpillMembers", () => {
 
   it("deletes the members and their aliases, keeps the anchor and other spills, and returns the extent", () => {
     const {editor, aliases} = setup();
-    expect(collapseSpillMembers(editor, aliases, at(1, 1))).toEqual({height: 2, width: 2});
+    expect(collapseSpillMembers(locations, editor, aliases, at(1, 1))).toEqual({height: 2, width: 2});
     expect([1, 2].flatMap(r => [1, 2].map(c => editor.read(r, c).present))).toEqual([true, false, false, false]);
     expect(editor.read(3, 3).present).toBe(true);
     expect([...aliases.keys()]).toEqual([key(3, 3)]);
   });
   it("does nothing when the cell is not a spill anchor", () => {
     const {editor, aliases} = setup();
-    expect(collapseSpillMembers(editor, aliases, at(1, 2))).toBeUndefined();
-    expect(collapseSpillMembers(editor, aliases, at(5, 5))).toBeUndefined();
+    expect(collapseSpillMembers(locations, editor, aliases, at(1, 2))).toBeUndefined();
+    expect(collapseSpillMembers(locations, editor, aliases, at(5, 5))).toBeUndefined();
     expect(editor.read(2, 2).present).toBe(true);
     expect(aliases.size).toBe(4);
   });

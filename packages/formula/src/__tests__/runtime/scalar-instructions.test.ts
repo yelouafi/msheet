@@ -93,3 +93,15 @@ it.each([1, 2, 3, 4, 5])("stops before the charged node at resource step %s", fa
   expect(steps).toBe(failAt);
   expect(reads).toEqual(failAt <= 3 ? [] : [0]);
 });
+
+it("validates fetched reference coordinates rather than scalar parameter indices", () => {
+  const calls: number[][] = [];
+  const ctx: EvalContext = {currentSheet: "S", numeric: numberBackend, getRangeValues: () => [],
+    getCellValue: (_sheet, row, col) => {calls.push([row, col]); return numberBackend.fromNumber(9);}};
+  const instruction: ScalarInstruction = {type: "cellRef", sheet: undefined, row: 0, col: 1};
+  for (const numbers of [[1048576, 0], [0, 16384], [-1, 0], [0.5, 0]])
+    expect(evaluateScalarInstructions(instruction, {...parameters, numbers}, ctx)).toMatchObject({type: ErrorType.REF});
+  expect(calls).toEqual([]);
+  expect(evaluateScalarInstructions(instruction, {...parameters, numbers: [1048575, 16383]}, ctx)).toEqual({kind: "number", value: 9});
+  expect(calls).toEqual([[1048575, 16383]]);
+});

@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { decodeDocumentPivotRuleFormulas } from "./document-pivot-rule-formulas";
 import { collectRuleFormulas, decodeDocumentRuleFormulaSlots } from "./document-rule-formula-slots";
 import { ownData } from "../internal/owned-data";
@@ -12,8 +13,8 @@ export function decodeDocumentConditionalFormats(input: unknown, grid: {readonly
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid conditional-format grid.");
   const coord = (input: unknown, historical = false) => {
     const value = record(input, ["row", "col"]);
-    if (typeof value.row !== "number" || !Number.isSafeInteger(value.row) || value.row < 0 || value.row >= (historical ? Number.MAX_SAFE_INTEGER : grid.rows)
-      || typeof value.col !== "number" || !Number.isSafeInteger(value.col) || value.col < 0 || value.col >= (historical ? Number.MAX_SAFE_INTEGER : grid.cols)) throw new TypeError("Invalid conditional-format coordinate.");
+    if (typeof value.row !== "number" || !Number.isSafeInteger(value.row) || value.row < 0 || value.row >= (historical ? MAX_ROWS : grid.rows)
+      || typeof value.col !== "number" || !Number.isSafeInteger(value.col) || value.col < 0 || value.col >= (historical ? MAX_COLS : grid.cols)) throw new TypeError("Invalid conditional-format coordinate.");
     return {row: value.row, col: value.col};
   };
   const list = (input: unknown) => {

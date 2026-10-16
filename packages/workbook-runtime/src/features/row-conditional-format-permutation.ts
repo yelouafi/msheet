@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { prepareRowRuleFormulaPermutation } from "./row-rule-formula-permutation";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { projectConditionalFormatFormulaLabels } from "./project-conditional-format-formula-labels";
@@ -22,7 +23,7 @@ export function prepareRowConditionalFormatPermutation(current: readonly Immutab
   for (const rule of current) {
     budget.charge("maxCellReads", 1);
     if (!rule.id || ids.has(rule.id) || (!rule.ranges.length && !rule.scope)) throw new TypeError("Invalid conditional-format identity or ranges.");
-    if (rule.formulaAnchor && ![rule.formulaAnchor.row, rule.formulaAnchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+    if (rule.formulaAnchor && !isCellCoordinate(rule.formulaAnchor.row as number, rule.formulaAnchor.col as number))
       throw new TypeError("Invalid conditional-format anchor.");
     ids.add(rule.id);
   }

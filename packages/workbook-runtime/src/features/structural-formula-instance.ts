@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import { rewriteStructuralGeneratedFormulaReferences } from "./structural-generated-formula-references";
 import type { CellCoord } from "@msheet/core/types";
@@ -22,7 +23,7 @@ export function projectStructuralFormulaInstance(input: {
 }, axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget) {
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
   for (const point of [input.anchor, input.cell]) {
-    if (![point.row, point.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
+    if (!isCellCoordinate(point.row, point.col))
       throw new TypeError("Invalid relative formula coordinate.");
   }
   const destination = (input.cellSheetId ?? input.host.id) === input.target.id ? splice.mapIndex(input.cell[axis]) : input.cell[axis];

@@ -16,7 +16,7 @@ async function fixture(kind: "conditionalFormat" | "dataValidation", formula: st
 
 it("checks constant rule references without enumerating a billion covered cells", () => {
   const host = {id: "report", name: "Report"}, target = {id: "data", name: "Data"};
-  const range = {start: {row: 0, col: 0}, end: {row: 999_999_999, col: 0}};
+  const range = {start: {row: 0, col: 0}, end: {row: 999_999, col: 0}};
   const shift = new CellShift("insert", "row", 20, 4, 2, 4, 4);
   const budget = () => createCalculationBudget(resolveCalculationLimits({maxCellReads: 1000, maxMaterializedCells: 1000}));
   const safe = prepareCellShiftRuleBindings({ranges: [range]}, ["=Data!$E$5>0"], range.start, host, target, shift, budget());

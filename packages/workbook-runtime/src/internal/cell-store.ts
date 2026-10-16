@@ -1,3 +1,4 @@
+import {packCellKey, isCellCoordinate, type CellKey} from "@msheet/core/cell-address";
 import type {CellBlockCodec, CellBlockPayload} from "./cell-store-codec";
 import { createOwnedArrayBuilder, ownData, type Immutable } from "./owned-data";
 import { assertIndex, planChangeNumeric, findNumeric, numericEntriesInRange, type NumericChange, type NumericTree } from "./numeric-tree";
@@ -301,14 +302,14 @@ export class CellEditor<Value> {
   readonly #base: CellStore<Value>;
   readonly #codec?: CellBlockCodec<Value>;
   #finished = false;
-  readonly #changes = new Map<string, PendingCellChange<Value>>();
+  readonly #changes = new Map<CellKey, PendingCellChange<Value>>();
 
   constructor(base: CellStore<Value>, codec = cellCodec(base)) { this.#base = base; this.#codec = cellCodec(base) ?? codec; }
 
   read(row: number, col: number): CellPresence<Value> {
     assertIndex(row);
     assertIndex(col);
-    const key = `${row}:${col}`, pending = this.#changes.get(key);
+    const key = packCellKey(row, col), pending = this.#changes.get(key);
     if (!pending) return readStoredCell(this.#base, row, col);
     // A read owns the exposed presence record without sealing effects that may
     // still be superseded. Cache it privately to retain repeated-read identity.
@@ -327,7 +328,7 @@ export class CellEditor<Value> {
 
   delete(row: number, col: number): void {
     this.#check(row, col);
-    const key = `${row}:${col}`;
+    const key = packCellKey(row, col);
     if (!hasStoredCell(this.#base, row, col)) this.#changes.delete(key);
     else this.#changes.set(key, {row, col, before: undefined, after: absent});
   }
@@ -407,20 +408,19 @@ export class CellEditor<Value> {
 
   #check(row: number, col: number): void {
     if (this.#finished) throw new Error("Cell editor is closed.");
-    assertIndex(row);
-    assertIndex(col);
+    if (!isCellCoordinate(row, col)) throw new RangeError("Invalid cell coordinate.");
   }
 
   #resolveBefore(change: PendingCellChange<Value>): CellChange<Value> {
     if (change.before !== undefined) return change as CellChange<Value>;
     const resolved = {...change, before: readStoredCell(this.#base, change.row, change.col)};
-    this.#changes.set(`${change.row}:${change.col}`, resolved);
+    this.#changes.set(packCellKey(change.row, change.col), resolved);
     return resolved;
   }
 
   #record(row: number, col: number, after: CellPresence<Value>): void {
     const before = readStoredCell(this.#base, row, col);
-    const key = `${row}:${col}`;
+    const key = packCellKey(row, col);
     if (before.present === after.present && (!before.present || (after.present && (this.#codec ? this.#codec.equals(before.value, after.value) : Object.is(before.value, after.value))))) {
       this.#changes.delete(key);
     // Values were captured by set(). Provisional effect records stay private

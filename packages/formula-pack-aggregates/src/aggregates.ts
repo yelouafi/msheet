@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
@@ -160,6 +161,7 @@ function resolveReferenceValue(
   evaluate?: AggregateEvaluate,
 ): FormulaReferenceValue | FormulaMultiAreaReferenceValue | SpreadsheetError | null {
   if (arg.type === "range") {
+    if (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(arg.start.row, arg.end.row);
     const endRow = Math.max(arg.start.row, arg.end.row);
@@ -176,6 +178,7 @@ function resolveReferenceValue(
   }
 
   if (arg.type === "cellRef") {
+    if (!isCellCoordinate(arg.ref.row, arg.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.ref.sheet ?? ctx.currentSheet;
     return createReferenceValue({
       sheet,

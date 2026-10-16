@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { AuthoredName as NamedRange } from "../model/workbook";
 import { decodeDocumentNameBindings } from "./document-name-bindings";
 import { getNamedRangeStorageKey, isValidNamedRangeName } from "@msheet/core/named-ranges";
@@ -32,8 +33,7 @@ export function decodeDocumentNames(input: unknown, sheets: Readonly<Record<stri
     if (!sheet && value.referenceError !== "#REF!") throw new TypeError("Missing defined-name target worksheet.");
     const coord = (input: unknown, inGrid: boolean) => {
       const value = record(input, ["row", "col"]);
-      if (typeof value.row !== "number" || !Number.isSafeInteger(value.row) || value.row < 0 || value.row >= Number.MAX_SAFE_INTEGER
-        || typeof value.col !== "number" || !Number.isSafeInteger(value.col) || value.col < 0 || value.col >= Number.MAX_SAFE_INTEGER
+      if (typeof value.row !== "number" || typeof value.col !== "number" || !isCellCoordinate(value.row, value.col)
         || inGrid && sheet && (value.row >= sheet.gridRows || value.col >= sheet.gridCols)) throw new TypeError("Invalid defined-name coordinate.");
       return {row: value.row, col: value.col};
     };

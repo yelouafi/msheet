@@ -47,8 +47,8 @@ it("retains a split generated/authored reference through successive edits and se
 });
 
 it("handles huge areas without cell enumeration and enforces preparation budgets", () => {
-  const reference = decode({sheetId: "s", areas: [area(0, 0, 999_999_999, 999_999_999)]}, budget({maxMaterializedCells: 20}));
-  expect(project(reference, "s", "row", new AxisSplice("insert", 1_000_000_000, 5, 2), [], budget({maxMaterializedCells: 30}))?.areas)
-    .toEqual([area(0, 0, 999_999_999, 999_999_999)]);
+  const reference = decode({sheetId: "s", areas: [area(0, 0, 999_999, 16383)]}, budget({maxMaterializedCells: 20}));
+  expect(project(reference, "s", "row", new AxisSplice("insert", 1_000_000, 5, 2), [], budget({maxMaterializedCells: 30}))?.areas)
+    .toEqual([area(0, 0, 999_999, 16383)]);
   expect(() => decode({sheetId: "s", areas: [area(0, 0), area(2, 2)]}, budget({maxMaterializedCells: 1}))).toThrow("Calculation limit");
 });

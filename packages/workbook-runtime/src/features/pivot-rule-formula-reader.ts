@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellCoord, ConditionalFormatCondition, ConditionalFormatPivotScope } from "@msheet/core/types";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { Immutable } from "../internal/owned-data";
@@ -77,7 +78,7 @@ export function createPivotRuleFormulaReader(input: {
     },
     resolve(formula: string, cell: Immutable<CellCoord>) {
       if (thresholds) throw new TypeError("Pivot thresholds require rule-wide evaluation.");
-      if (![cell.row, cell.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+      if (!isCellCoordinate(cell.row as number, cell.col as number))
         throw new TypeError("Invalid Pivot formula caller.");
       budget.charge("maxExpressionSteps", formula.length);
       const program = programs.get(formula);

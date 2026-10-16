@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import {normalizeNamedRangeKey} from "@msheet/core/named-ranges";
 import {readDocumentRecord as record} from "../model/document-record";
 import {ownData} from "../internal/owned-data";
@@ -11,7 +12,9 @@ function index(value: unknown) {
   return value;
 }
 function point(input: unknown) {
-  const value = record(input, ["row", "col"]); return {row: index(value.row), col: index(value.col)};
+  const value = record(input, ["row", "col"]); const point = {row: index(value.row), col: index(value.col)};
+  if (!isCellCoordinate(point.row, point.col)) throw new TypeError("Invalid formula coordinate.");
+  return point;
 }
 function label(input: unknown, budget: CalculationBudget) {
   if (typeof input !== "string" || !input.trim()) throw new TypeError("Invalid formula move name.");
@@ -41,8 +44,7 @@ export function decodeDocumentFormulaMove(input: unknown, budget: CalculationBud
   const sourceRange = {start: point(range.start), end: point(range.end)}, targetStart = point(value.targetStart);
   if (sourceRange.end.row < sourceRange.start.row || sourceRange.end.col < sourceRange.start.col)
     throw new TypeError("Invalid formula move range.");
-  index(targetStart.row + sourceRange.end.row - sourceRange.start.row);
-  index(targetStart.col + sourceRange.end.col - sourceRange.start.col);
+  if (!isCellCoordinate(targetStart.row + sourceRange.end.row - sourceRange.start.row, targetStart.col + sourceRange.end.col - sourceRange.start.col)) throw new TypeError("Invalid formula move destination.");
   const raw = record(value.nameScope, ["sourceSheetId", "targetSheetId", "sourceSheetName", "targetSheetName", "sourceLocalNames",
     "unresolvedSourceNames", "shadowedWorkbookNames", "workbookQualifier"]);
   const seen = new Set<string>();
