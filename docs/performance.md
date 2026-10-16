@@ -510,6 +510,116 @@ do not prove unchanged dependencies. Local ordering is already too small to
 offer a material local-edit gain in this probe. Retain the index and optimize
 its consumption, with the equal-valued branch switch as a required control.
 
+#### Packed coordinate identities (2026-10-16, isolated branch)
+
+The runtime now computes cell identities from bounded coordinates instead of
+constructing/parsing JSON identities or registering temporary per-cell IDs. The
+shared `core/cell-address` helpers encode a worksheet position as
+`row * 16384 + col` (34 bits), and a catalog-scoped workbook position as
+`sheetOrdinal * 2**34 + cellKey` (53 bits, at most `9007199254740991`). These are
+exact JavaScript numbers, using arithmetic rather than 32-bit bitwise operators.
+`LocationCodec` retains only a copied sheet catalog and its ordinal map; there
+is no per-cell registry, reverse coordinate array or interning cache. The same
+catalog gives the same keys across calculations. Workbook keys do not cross calculation
+or snapshot scopes, so later sheet additions/deletions may safely change
+ordinals. Native data and published history keep their existing representation.
+
+This requires Excel-sized worksheets: at most 1,048,576 rows and 16,384 columns,
+with at most `2**19` active sheets addressable by the codec. Existing smaller
+resource limits remain. Runtime creation, native loading, commands and growth
+validate through their existing owners before publication. Evaluated invalid
+references return `#REF!`; lazy branches remain lazy; arrays crossing the global
+maximum return `#SPILL!`. Fixed-size structural clipping/obstruction policies
+remain unchanged. The helper also replaces the five reviewed runtime point-map
+keys and the session Pivot-style, clipboard-format, text-to-columns and renderer
+point-cache keys. Rectangle/variant cache keys, saved string maps and dependency
+trace/index payloads were not repacked. The runtime README owns the full contract.
+
+The frozen candidate is source `86eb22b6` (runtime slice `8a484cab`), compared
+with the frozen JSON runtime at `8b0c2840`, which already includes bulk full-dirty
+selection and packed ordering-reference reads. Node 24.13.1 uses the default
+4,496,293,888-byte heap limit, no heap override and no production instrumentation.
+Three fresh processes per version/workload run sequentially in A/B, B/A, A/B
+order, separate from tests/builds. All 18 processes pass complete value, formula
+input, actual dependency-trace and replay-stamp checks outside the timers, plus
+retained-snapshot checks. The native fixture remains SHA-256
+`037c352e1f6e3c7dbea825ddc0d9420a2394940fcab1e4e902cf72cd70e62e71`.
+
+| Public operation, median | JSON identities | Packed coordinates |
+| --- | ---: | ---: |
+| 1M formulas: native opening | 19.526 s | 18.851 s |
+| 1M formulas: recalculate all | 23.018 s | **20.297 s** |
+| 1M formulas: edit one ten-formula row | 53.702 ms | 49.932 ms |
+| 10k formulas: fanout edit | 289.692 ms | 285.524 ms |
+| 10k formulas: equal-valued branch switch | 977.501 ms | 965.101 ms |
+| Inactive branch edit (zero formulas) | 1.926 ms | 1.907 ms |
+| Active branch edit (one formula) | 2.662 ms | 2.696 ms |
+
+Full recalculation improves **11.8%** in this study: baseline samples are
+23.018 / 23.206 / 22.604 s, candidate samples 20.297 / 20.362 / 20.095 s.
+CPU median also falls, 28.874 to 24.088 CPU-seconds. All 1M formulas still
+evaluate; the local edit evaluates ten, fanout and branch switch 10k each, and
+the inactive/active controls zero/one. Other latency differences are modest or
+noisy: opening and local-edit ranges overlap, and fanout/branch controls show
+little change. Fixture-setup medians are 303.754 to 294.575 ms for fanout and
+887.008 to 894.191 ms for branches, also without a large gain. No 2x gain is
+required or claimed. Host snapshots record desktop
+CPU activity, including VS Code and WindowServer; these are observed desktop
+medians, not an idle-host guarantee. Every sample is retained without exclusions.
+
+| Native workflow memory, median | JSON identities | Packed coordinates |
+| --- | ---: | ---: |
+| Opening peak process RSS, before validation | 2.200 GB | 2.143 GB |
+| Recalculate-all endpoint heap, before validation | 2.055 GB | **2.699 GB** |
+| Recalculate-all endpoint process RSS | 3.171 GB | **3.296 GB** |
+| Before local edit, after validation and forced GC: heap | 717.3 MB | 669.5 MB |
+| End of workflow, after forced GC: heap | 659.7 MB | 659.7 MB |
+| End of workflow, after forced GC: process RSS | 3.582 GB | 3.172 GB |
+| Whole-workflow peak RSS, including validation | 3.972 GB | 3.692 GB |
+
+The opening peak falls 57.8 MB (2.6%); its sample ranges are 2.177–2.222 GB
+versus 2.136–2.144 GB. **Memory is not uniformly better:** recalculate-all ends
+with 644.5 MB more heap and 125.0 MB more RSS at the median. Heap endpoints
+include uncollected allocation; changed GC scheduling is a possible explanation,
+not an established attribution. The later post-GC heap does not show increased
+retention in this workflow, which does not universally rule out leaks. The
+before-local-edit candidate heap samples are 669.5 / 669.3 / 717.3 MB. Later
+process peaks include the complete validation traversals and cannot establish a
+pure recalculate-all peak reduction. All command memory endpoints and samples
+remain in the raw evidence. Owner acceptance of the endpoint tradeoff is needed
+before promoting this isolated branch.
+
+Separate allocation controls hold 1M identity keys plus a dirty `Set`, then
+measure after GC, with three fresh alternating processes per representation.
+The first-sheet native coordinates use **60.979 MB JSON versus 21.020 MB packed**.
+A second-sheet namespace, whose keys exceed `2**34`, uses **60.979 versus
+37.004 MB**. Thus numeric-key storage cost depends on the values/namespace; this
+does not establish a universal 21 MB cost or a whole-runtime memory reduction.
+Clearing the keys and dictionary leaves less than 0.058 MB over the initial
+heap reading in these controls. Source inspection confirms dictionary storage
+scales with sheets rather than cells. Additional plain controls pass sparse
+`SUM(B1:B100000)`, cyclic-spill retries, breaking the cycle and another
+independent edit, preserving a retained snapshot. Six small smoke processes also
+check exact undo/redo documents.
+
+Both slices passed staff design/diff review, independent challenge and their
+`verify:change` gates, owning high-key/boundary tests, repository checks and
+affected builds, including runtime parity. Bundle ceilings remain unchanged:
+candidate total JavaScript is 3,738,903 B against 3,740,000 B. The final plain
+bundle SHA-256 is
+`1f191c102773757869eff5f1e57c215114b0c7bcfd58fe9203fec0f973237d02`.
+In the primary checkout, `.tmp/bookkeeping-comparison/packed-bundles/manifest.json`
+pins source/bundle hashes; `packed-plain-series/{summary.json,packed-summary.json}`
+keeps timings, CPU and all command memory samples with per-process host logs;
+`packed-memory-series/summary.json` and `packed-key-controls/controls.json` keep
+the allocation and sparse/spill controls. For a new comparison, copy the harness
+and frozen baseline into a fresh sibling scratch directory to preserve this
+evidence. Run `build-packed.mjs`, `packed-series.mjs` (a fresh output directory),
+`summarize-packed.mjs`, then
+`build-key-controls.mjs`, `packed-memory-series.mjs` and `packed-key-controls.mjs`
+in that same scratch directory. No further graph rewrite or promotion follows
+from this bounded comparison.
+
 ### Deferred native restoration experiment
 
 The following app-local restoration design is a deferred experiment, before further
