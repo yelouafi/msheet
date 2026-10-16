@@ -6,6 +6,7 @@ import { assertIndex, planChangeNumeric, findNumeric, numericEntriesInRange, typ
 import {cellCodec, cellDirectory, createCellStoreRoot, type CellBlock, type CellStoreRoot} from "./cell-store-root";
 import {consumeBlockPayload, blockFieldReader, blockSize, blockValue, deleteBlockOffset, draftCellBlock, hasBlockOffset, projectCellBlock, sealCellBlock, writeBlockOffset, type CellBlockDraft} from "./cell-store-block";
 import type {CellFieldReader} from "./cell-field";
+import {dataHasOnlyFields, readDataField} from "./cell-field";
 import type {GraphFieldProjection} from "./packed-graph";
 
 export type CellStore<Value> = CellStoreRoot<Value> | null;
@@ -317,6 +318,25 @@ export class CellEditor<Value> {
     if (after.present) this.#codec?.observe?.(after.value);
     if (after !== pending.after) this.#changes.set(key, {...pending, after});
     return after;
+  }
+
+  /** Snapshot of this editor's current fields. Captured pending values and
+   * immutable base payloads stay exact when later edits replace this slot. */
+  readFields(row: number, col: number): CellFieldReader | undefined {
+    assertIndex(row); assertIndex(col);
+    const pending = this.#changes.get(packCellKey(row, col));
+    if (!pending) return readStoredCellFields(this.#base, row, col);
+    if (!pending.after.present) return undefined;
+    const value = pending.after.value;
+    return Object.assign((path: readonly string[]) => readDataField(value, path),
+      {hasOnly: (path: readonly string[], allowed: readonly string[], exact?: boolean) => dataHasOnlyFields(value, path, allowed, exact)});
+  }
+
+  /** Discard only this coordinate's unpublished change, restoring the exact
+   * immutable base. This cannot replace a store or publish workbook state. */
+  revert(row: number, col: number): void {
+    this.#check(row, col);
+    this.#changes.delete(packCellKey(row, col));
   }
 
   set(row: number, col: number, value: Value | Immutable<Value>): void {

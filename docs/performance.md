@@ -721,6 +721,169 @@ per-process results, phase samples, allocation profiles and the aggregate are
 ignored under `.tmp/numeric-dependencies/series/`. Preserve those files when
 running another comparison; use fresh output paths.
 
+### Rejected retained dependency descriptor pages
+
+The follow-up to numeric dependency construction grouped retained descriptors
+into bounded numeric pages, with inline singleton descriptors for sparse owners.
+Three fresh alternating Node 24.19/default-heap processes per source showed
+1M-workflow post-GC heap plus external falling from 845.34 to 729.97 MB, but cold
+ten-formula edits rose from 37.08 to 45.24 ms (+22%). Opening and full-recalc
+timings were broadly neutral. Sparse descriptor construction regressed 16.4%,
+opening median peak RSS rose 3.8%, and raw JavaScript added 2,356 B, exceeding the
+unchanged ceiling by 1,413 B. The higher recalc endpoint heap was collectible in
+a separate phase-only control; that did not cancel the latency/RSS regressions.
+The owner rejected promotion. `rust` keeps the numeric-construction baseline
+`2dba52a7`; no ceiling changed. Complete candidate sources, all 30 plain processes
+and two separate GC diagnostics remain ignored under
+`.tmp/dependency-descriptor-pages/`. This result favors removing measured
+construction/consumption work before compressing another retained wrapper layer.
+
+### Scalar calculated-result consumption experiment (2026-10-16)
+
+This experiment starts from accepted numeric construction at `2dba52a7`, without
+the rejected descriptor pages. It removes repeated expansion of packed
+calculated records during ordinary recalculation: cleanup reads spill fields,
+scalar evaluation reads detached values through field views, and an exact
+complete scalar match against the immutable base discards only that coordinate's
+unpublished result edit. Changed results still use the normal captured editor
+write. Spills, extra fields and explicit undefined fields require the complete
+logical handling. Published storage, dependency descriptors, resource accounting,
+cycle/spill policy and history remain unchanged. Native loading already uses a
+scalar projection, so this primarily targets recalculation rather than opening.
+
+The new owning-layer regression reproduces **1,152 old-result packed reads**
+for 256 packed scalar slots before the change and zero after, while checking
+exact calculated/dependency/index roots. Additional tests cover pending field
+views, restoration/deletion/closure, explicit undefined/error shapes, detached
+numbers, sparse cross-sheet boundaries, scalar-to-spill-to-scalar transitions
+across 31/32 and 63/64, retained snapshots and exact undo/redo. A separate CPU
+capture supports prioritizing result cleanup/writes over SCC bookkeeping; its
+capture includes harness GC before the operation timer and inspector shutdown,
+so it is not a pure operation timing or a savings forecast.
+
+The frozen candidate source fingerprint is
+`df0d4384f8c56d02f9257e536fa9b1cddc4c8cf2f4254d16f58597569572f04d`,
+SHA-256 of Python default `json.dumps` of the parsed package manifest. The
+manifest file SHA-256 is
+`3d892d267293e555cf575ab8ed0eca82ddb766553a367ee3244bda37d13b9cc5`.
+Node 24.19.0/Linux x64 uses its default 4,496,293,888-byte heap, production weak
+caches and empty `NODE_OPTIONS`. Three fresh processes per source/size run in
+AB/BA/AB order, sequentially after all verification and builds, using identical
+native-v5 fixtures and the unchanged `numeric-dependency-workflow.mjs` harness.
+GC and complete guards stay outside operation timers. All twelve workflows
+pass every value, authored formula, all seven dependency channels, exact stamps,
+retained state and undo/redo-root checks. Four earlier 100k pilot workflows and
+one matrix per source remain separate from these confirmatory samples.
+
+| Public operation, median of three processes | Baseline | Scalar consumption |
+| --- | ---: | ---: |
+| 1M native opening | 26.500 s | 26.678 s |
+| 1M full recalculation | 26.541 s | **16.966 s** (-36.1%) |
+| 1M ten-formula edit after forced GC | 38.94 ms | 38.26 ms |
+| 100k native opening | 2.664 s | 2.641 s |
+| 100k full recalculation | 2.277 s | **1.591 s** (-30.1%) |
+| 100k ten-formula edit after forced GC | 21.63 ms | **22.98 ms** (+1.35 ms) |
+
+The 1M full-recalc samples are 26.541 / 26.620 / 26.351 s versus
+16.493 / 17.312 / 16.966 s, with nonoverlapping observed ranges. Opening shows
+no consistent improvement. Cold-edit samples remain variable: 37.14 / 38.94 /
+61.15 ms versus 37.12 / 46.22 / 38.26 ms at 1M, and 22.71 / 21.63 / 21.31 ms
+versus 22.98 / 20.73 / 27.19 ms at 100k. All samples are retained, including the
+slower ones. The 100k cold-edit median increases 6.2%, with overlapping ranges;
+this work does not establish a general local-edit or browser typing-latency win.
+
+| 1M-workflow memory, median of three processes | Baseline | Scalar consumption |
+| --- | ---: | ---: |
+| Recalc endpoint heap, before validation | 1,685.53 MB | **2,036.54 MB** |
+| Recalc endpoint external | 173.57 MB | 174.57 MB |
+| Recalc endpoint RSS | 2,853.22 MB | 2,860.57 MB |
+| Opening lifetime peak RSS, before validation | 1,914.98 MB | 1,790.66 MB |
+| Whole-workflow peak RSS, including validation | 3,428.34 MB | 2,970.67 MB |
+| Final post-GC heap | 671.72 MB | 671.73 MB |
+| Final post-GC external | 173.57 MB | 173.57 MB |
+| Final post-GC heap plus external | 845.29 MB | 845.30 MB |
+| Final post-GC RSS | 3,010.51 MB | 2,448.54 MB |
+
+Retained memory is unchanged, while transient memory is mixed. Recalc endpoint
+heap rises **351.01 MB** (+20.8%); endpoint RSS is close at the median, and
+whole-workflow peak RSS is lower. Endpoint heap includes pending garbage, and
+RSS includes allocator behavior. Process peaks include earlier phases: opening
+peaks are 1,997.73 / 1,914.98 / 1,743.31 MB versus 1,790.66 / 2,229.19 /
+1,754.79 MB, so lower medians do not mean every sample improves. Array buffers
+are included in external and must not be added again. At 100k, final post-GC
+heap plus external remains 118.24 MB in both sources.
+
+The higher endpoint median triggers exactly one separate phase-only GC pair,
+after the plain series and CPU capture. Both fresh sequential processes use
+the same frozen sources, fixture, default heap and production weak-cache setting,
+without allocation sampling, and pass every guard. These are single diagnostic
+readings, excluded from the primary timings:
+
+| Full-recalc diagnostic heap | Baseline | Scalar consumption |
+| --- | ---: | ---: |
+| Endpoint, before collection | 1,675.46 MB | 2,027.48 MB |
+| After synchronous GC in the completing job | 1,069.20 MB | 796.83 MB |
+| After crossing jobs and collecting, before guards | 729.15 MB | 671.62 MB |
+
+External memory is 173.57 MB throughout the baseline; the candidate goes from
+174.57 MB at endpoint/same-job GC to 173.57 MB after cross-job GC. Cross-job RSS
+is 2,621.33 versus 2,262.84 MB. The candidate's extra endpoint heap is collectible
+under this schedule, with lower live heap before guards and no new retained
+problem observed in this workflow. This neither establishes a general leak
+proof nor identifies the allocation/GC-scheduling cause. It does not erase the
+plain endpoint increase, explain the earlier local 644.5 MB packed-key gap, or
+turn the unchanged final post-guard memory into a retained-representation gain.
+
+The unchanged 10k-formula mixed matrix runs three fresh processes per source in
+AB/BA/AB order, five warmups and twenty measured edits per shape/process. All
+840 measured edits pass value, selected-read, stamp and root-identity guards.
+The table gives medians of the three process medians:
+
+| Warm edit matrix | Baseline | Scalar consumption |
+| --- | ---: | ---: |
+| Fanout | 305.97 ms | 289.89 ms |
+| Chain equivalent | 135.00 ms | 129.99 ms |
+| Chain source | 321.03 ms | 301.97 ms |
+| Chain changing | 159.20 ms | 149.66 ms |
+| Branch same | 716.20 ms | 689.95 ms |
+| Branch switch | 1,113.14 ms | 1,058.90 ms |
+| Range disjoint | 91.08 ms | 85.71 ms |
+
+These 3.7–6.0% median improvements do not establish a uniform tail gain. Using
+the nineteenth ordered observation from each twenty-edit process as its p95,
+median process p95 rises from 167.55 to 175.04 ms for changing-chain edits and
+752.43 to 773.99 ms for same-branch edits; those observed process ranges overlap.
+Every shape's maximum is lower in the candidate, including disjoint range
+275.93 to 121.96 ms, but maxima are descriptive samples, not tail guarantees.
+All 18 plain processes complete successfully and sequentially, with no retries
+or exclusions. Pilot and diagnostic samples are excluded from primary medians
+by their declared measurement modes, rather than by their timing results.
+
+One separate CPU workflow per source uses the same scratch harness and passes
+all ordinary guards. Inclusive sampled stack weights for cleanup fall from
+6.12 to 1.02 seconds and for result projection from 5.07 to 1.47 seconds, while
+`currentValue` rises from 1.25 to 1.98 seconds. These observations support
+removing the larger record round trip rather than claiming every field access
+is faster. The scopes overlap and must not be added; captures include untimed
+pre-operation GC and inspector shutdown, and their times are excluded from the
+plain comparison. Sampling is not an allocation-byte or retained-size measure.
+
+The affected gate passes **8,798 tests**, seven typechecks, corpus validation,
+changed-test lint and source-coverage checks. Runtime/parity and app production
+builds and repository checks pass. Independent inherited-model design/diff and
+challenge reviews find no blockers. These are not the specified Claude or CLI
+roles: CLI model access remains blocked by the session proxy's HTTP 403 policy,
+and macOS Bun.WebView/browser acceptance remains unrun on Linux. Raw JavaScript
+is **3,741,663 B**, adding **606 B**, within the unchanged 3,742,000 B ceiling;
+all other bundle ceilings also pass. No ceiling has changed.
+
+Frozen sources, manifests, fixture bytes, the separate pilot, per-process plain
+results and diagnostics remain ignored under `.tmp/scalar-calculation/`.
+The unchanged harness and reproduction switches are documented in
+`packages/workbook-runtime/benchmarks/profiling/README.md`. Preserve these
+artifacts for any later comparison. This experiment has not been merged into
+`rust`.
+
 ### Deferred native restoration experiment
 
 The following app-local restoration design is a deferred experiment, before further

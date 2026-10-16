@@ -9,6 +9,7 @@ import {FormulaProgramCompiler} from "../internal/formula-program-compiler";
 import {UniformCellCodec} from "../internal/uniform-cell-codec";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {InitialCalculatedProjection, type CalculatedProjection} from "../internal/initial-calculated-projection";
+import {calculatedScalarFields, equalScalarFields, scalarDomainValue} from "../internal/calculated-scalar-fields";
 import { createNameFormulaReader } from "./name-formula-reader";
 import { createPivotDataResolver } from "./pivot-data-resolver";
 import type { AuthoredPivot, CalculatedPivot } from "../model/workbook";
@@ -43,7 +44,8 @@ import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationI
 import { planFormulaOrder } from "./formula-order";
 import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateFormula, beginFormulaComputation, formulaLimitLedger, isScopedBudget } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
-import { storeFormulaScalarFields, storeFormulaScalarValue } from "../model/formula-value";
+import { storeFormulaScalarFields } from "../model/formula-value";
+import {documentValueFromFields} from "../model/document-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import type { GeneratedCell, GeneratedSheet } from "../model/generated-sheet";
 import { collapseSpillMembers, createSpillClaims, scanSpillRivals, spillCells, spillHasAuthoredObstruction, spillWithinArrayLimit, type Location } from "./spill-claims";
@@ -280,9 +282,17 @@ export function* planCalculation(input: {
       if (!hasStoredCell(input.previousPrograms[sheetId] ?? null, row, col)) continue;
       const editor = clean.get(sheetId);
       if (!editor) continue;
-      const previous = editor.read(row, col);
-      if (previous.present && previous.value.spill?.kind === "anchor") {
-        for (let r = 0; r < previous.value.spill.height; r++) for (let c = 0; c < previous.value.spill.width; c++) {
+      let spill: {height: number; width: number} | undefined;
+      if (editor instanceof CellEditor) {
+        const fields = editor.readFields(row, col);
+        if (fields?.(["spill", "kind"]) === "anchor")
+          spill = {height: fields(["spill", "height"]) as number, width: fields(["spill", "width"]) as number};
+      } else {
+        const previous = editor.read(row, col);
+        if (previous.present && previous.value.spill?.kind === "anchor") spill = previous.value.spill;
+      }
+      if (spill) {
+        for (let r = 0; r < spill.height; r++) for (let c = 0; c < spill.width; c++) {
           if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
           editor.delete(row + r, col + c);
         }
@@ -408,6 +418,10 @@ export function* planCalculation(input: {
       }
       const editor = editors.get(location.sheetId)!;
       if (editor instanceof InitialCalculatedProjection) return editor.readScalar(location.row, location.col);
+      if (editor instanceof CellEditor) {
+        const read = editor.readFields(location.row, location.col), scalar = read && calculatedScalarFields(read);
+        if (scalar) return scalarDomainValue(scalar);
+      }
       const value = editor.read(location.row, location.col);
       return value.present ? restoreValue(value.value.value) : null;
     }
@@ -452,9 +466,14 @@ export function* planCalculation(input: {
 
     function project(location: Location, result: FormulaResult): void {
       if (!isArrayLikeValue(result)) {
-        const editor = editors.get(location.sheetId)!;
-        if (editor instanceof InitialCalculatedProjection) editor.setScalar(location.row, location.col, storeFormulaScalarFields(result));
-        else write(location, {value: storeFormulaScalarValue(result)});
+        const editor = editors.get(location.sheetId)!, fields = storeFormulaScalarFields(result);
+        if (editor instanceof InitialCalculatedProjection) editor.setScalar(location.row, location.col, fields);
+        else {
+          const read = readStoredCellFields(input.previousCells[location.sheetId] ?? null, location.row, location.col);
+          const previous = read && calculatedScalarFields(read);
+          if (editor instanceof CellEditor && previous && equalScalarFields(previous, fields)) editor.revert(location.row, location.col);
+          else editor.set(location.row, location.col, {value: documentValueFromFields(fields)});
+        }
         return;
       }
       const array = toArrayLikeResult(result);

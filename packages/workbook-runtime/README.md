@@ -44,6 +44,12 @@ return owned records; exceptional spill-restart and frozen-cycle merging may
 use that logical boundary. Dependency descriptors, sealed coordinate payloads
 and transient calculation-state maps retain their existing layout.
 
+Ordinary calculation inspects scalar result and spill fields without expanding
+complete packed calculated records. A complete scalar-shape match against the
+immutable base cancels the provisional result edit, retaining exact no-op roots.
+Spill metadata, extra fields and explicit undefined fields require the full
+comparison path. Evaluator scalar reads remain detached from stored values.
+
 `prepareWorkbookLoad(document, options)` performs that same complete load but
 returns an opaque, one-use preparation. `preparedWorkbookLoadDocument(prepared)`
 exports canonical data for serialization without recalculation; the preparation
