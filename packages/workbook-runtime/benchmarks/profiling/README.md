@@ -1,5 +1,44 @@
 # Calculation phase and CPU diagnostics
 
+## Numeric dependency construction
+
+`numeric-dependency-workflow.mjs` compares the same native v5 row-chain bytes
+under frozen sources. It checks every value, formula, dependency channel and
+replay stamp outside timers, plus retained state and undo/redo roots. Timed
+boundaries are native preparation/adoption, full public recalculation and a
+ten-formula row edit. Each operation starts after two GCs in separate jobs.
+Run three alternating fresh processes per source, sequentially, without tests
+or builds. The loader honors package export paths within `MSHEET_SOURCE_ROOT`.
+
+```sh
+MSHEET_SOURCE_ROOT=/path/to/baseline node --expose-gc --import ./packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs \
+  packages/workbook-runtime/benchmarks/profiling/numeric-dependency-workflow.mjs fixture .tmp/numeric.msheet unused 100000
+MSHEET_SOURCE_ROOT=/path/to/source node --expose-gc --import ./packages/workbook-runtime/benchmarks/profiling/resolve-msheet.mjs \
+  packages/workbook-runtime/benchmarks/profiling/numeric-dependency-workflow.mjs workflow .tmp/numeric.msheet .tmp/numeric-results.json 100000
+```
+
+The final argument is rows, with ten formulas per row. Reports distinguish
+pre-validation operation endpoints, process-lifetime peak RSS, and post-guard
+post-GC memory. Whole-process peaks include earlier phases and guards; they do
+not isolate recalculation's peak. Array buffers are already included in external.
+These are Node diagnostics, not browser acceptance or typing latency.
+
+Separate diagnostic processes can set `PROBE_NUMERIC_PHASES=1` for fail-closed
+calculation-boundary memory observations, and `PROBE_NUMERIC_ALLOCATION=1` for
+a 64 KiB inspector allocation sample around full recalculation, written beside
+the result as `.heapprofile`. Sampling includes subsequently collected objects
+but excludes native/external buffers. Diagnostic times must remain separate
+from plain comparisons. The script shares no mutable instrumentation with
+production, and no GC runs inside an operation timer.
+
+Phase diagnostics also compare full-recalculation heap after a synchronous GC
+in the same job with heap after crossing jobs and collecting again, before
+logical validation. `PROBE_DEPENDENCY_WEAKREF=off` is a diagnostic counterfactual
+that disables only dependency logical-read memoization. It changes private
+read identity, so it is neither a production candidate nor a throughput claim.
+It helps distinguish weak-reference kept targets from ordinary uncollected
+allocation; other runtime weak caches remain enabled.
+
 ## Validated document construction
 
 `profile-document-construction.mjs` isolates the two runtime record-decoding

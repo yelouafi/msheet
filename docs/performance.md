@@ -620,6 +620,107 @@ evidence. Run `build-packed.mjs`, `packed-series.mjs` (a fresh output directory)
 in that same scratch directory. No further graph rewrite or promotion follows
 from this bounded comparison.
 
+### Direct numeric dependency construction (2026-10-16)
+
+This bounded follow-up to `4f54059c` collects values, inputs and occupancy reads
+as numeric fields, compares them with retained trace tokens, and seals changed
+observations directly into the existing shared numeric channels. Ordinary
+calculation no longer expands previous dependency graphs or constructs fresh
+range objects before packing them. Untouched neighboring slots travel through
+the existing cell-page publication path as tokens. Metadata-only changes share
+their range spans; unchanged traces, dependency roots and reverse-index roots
+retain identity. Frozen-cycle merging and exceptional spill restarts retain
+their logical compatibility paths.
+
+This changes temporary construction, not the retained representation: the
+55-byte read payload and per-formula token/span descriptors remain. Rectangles
+remain rectangles, retained pages remain immutable and shared with history, and
+sheet dictionaries carry stable sheet names. Paged calculation flags, smaller
+point payloads and fewer retained per-formula descriptors are later work.
+
+The comparison freezes the baseline and candidate production sources, uses
+Node 24.19.0 on Linux x64 with its default 4,496,293,888-byte heap limit, and
+runs three fresh processes per source in alternating AB/BA/AB order. No tests,
+builds or other benchmark processes run alongside timed operations. Both
+sources open identical native-v5 bytes: the 100,000-row by ten-column,
+all-formula row-chain fixture is 2,535,815 B, SHA-256
+`4bd4d3198afc820cbfde717df484a6cabad6e5627983e13d289c6fc4c2499dd2`.
+The candidate source manifest SHA-256 is
+`b93455fd97c1fb4b6fb2a10175023a5cfb9a16d06cf74964e1bfe7a38ac1275a`.
+The tracked `numeric-dependency-workflow.mjs` harness times public native
+prepare/adopt, full recalculation and a ten-formula row edit. Forced GC and
+complete validation remain outside timers. Every value, authored formula, all
+seven dependency channels, exact evaluation-stamp coverage, retained state and
+undo/redo roots pass. All samples are retained, without retries or exclusions.
+
+| 1M-formula workflow, median of three processes | Baseline | Numeric construction |
+| --- | ---: | ---: |
+| Native opening | 32.581 s | **25.975 s** (-20.3%) |
+| Full recalculation | 36.233 s | **25.588 s** (-29.4%) |
+| Ten-formula row edit, after forced GC | 53.59 ms | **37.51 ms** (-30.0%) |
+| Recalculation endpoint heap, before validation | 2,292.54 MB | **1,597.27 MB** |
+| Recalculation endpoint RSS | 2,922.94 MB | 2,816.45 MB |
+| Opening lifetime peak RSS, before validation | 2,002.53 MB | **2,073.03 MB** (+3.5%) |
+| Final post-GC heap | 671.15 MB | 671.74 MB |
+
+Memory is not uniformly better: opening peak RSS rises, and final retained heap
+is effectively unchanged. Recalculation endpoint heap falls 695.27 MB, but
+includes pending garbage and targets kept alive by WeakRef operations during
+the current JavaScript job. It is neither retained-size nor peak-heap evidence.
+Final external and array-buffer bytes are identical. Whole-workflow peak RSS,
+including validation, is 3,447.75 versus 3,422.54 MB. The 100k-formula control
+shows opening 3.235 to 2.663 s, full recalculation 3.138 to 2.227 s and row edit
+23.89 to 22.45 ms. These cold-after-GC Node edits do not establish browser
+typing latency or reproduce the earlier local-machine absolute timings.
+
+The unchanged seven-shape matrix also passes all guards: three fresh processes
+per source, five warmups and twenty measured edits per shape, 840 measured
+edits total. Medians of process medians improve about 6.0% for fanout, 3.5% for
+equivalent-chain edits, 5.8% for source-chain edits, 4.9% for changing-chain
+edits, 2.1% for same-branch edits and 10.0% for branch switches. Disjoint-range
+edits are neutral/noisy (89.13 versus 88.82 ms). These are three independent
+process comparisons per source, not 840 independent source comparisons.
+
+Separate diagnostic processes sample JavaScript allocation at 64 KiB, including
+objects collected during the full-recalculation interval. Estimated allocations
+under dependency-metadata preparation fall from 8.72 to 1.59 GB; total sampled
+JavaScript allocation falls from 27.95 to 20.73 GB. Sampling perturbs execution
+and excludes external buffers; these estimates support the construction-path
+explanation and are not production timing or retained-memory measurements.
+
+Non-sampling, phase-only controls use the same fixture and harness. On the
+production baseline, synchronous GC in the completing job leaves 1,685.43 MB
+JavaScript heap used; crossing jobs and collecting before validation leaves
+728.58 MB. Disabling
+only dependency logical-read WeakRef memoization leaves 1,003.06 and 663.02 MB,
+respectively. This intervention changes private read identity, reconstruction
+and GC behavior; it is not a shipping variant or a timing comparison. It shows
+that dependency-cache kept targets materially contribute to temporary heap,
+without attributing the entire candidate reduction to that cache. A single
+phase-only pre-key JSON-identity control (`8b0c2840`) leaves 2,219.53 MB at the
+recalculation endpoint versus 2,285.14 MB for the packed baseline, with nearly
+identical same-job and next-job post-GC heaps. That single-run Linux control
+does not reproduce or fully explain the earlier local 644.5 MB endpoint gap.
+
+The affected `verify:change` gate passes 8,792 tests, seven typechecks, corpus and
+changed-test checks. Runtime build/parity, app production build, repository checks,
+staff review and an independent inherited-model source challenge pass. These
+reviews do not substitute for the workflow's specified Claude reviewer. The
+repository CLI challenge is blocked by proxy HTTP 403 responses and produced no
+review report; it is not a passed gate. macOS Bun.WebView/browser performance
+gates remain unrun on this Linux host. The release build adds 2,154 B raw
+JavaScript (3,738,903 to 3,741,057 B), exceeding the previous 3,740,000 B ceiling
+by 1,057 B. After reviewing these results and limitations, the owner approved
+merging into `rust` and raising only the raw-JavaScript ceiling to 3,742,000 B.
+The release bundle passes the approved ceiling and all other unchanged bundle
+ceilings.
+
+Reproduction and diagnostic switches are documented in
+`packages/workbook-runtime/benchmarks/profiling/README.md`. Raw fixture bytes,
+per-process results, phase samples, allocation profiles and the aggregate are
+ignored under `.tmp/numeric-dependencies/series/`. Preserve those files when
+running another comparison; use fresh output paths.
+
 ### Deferred native restoration experiment
 
 The following app-local restoration design is a deferred experiment, before further

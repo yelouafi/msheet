@@ -5,7 +5,8 @@ import {loadWorkbookRuntime} from "../index";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {readStoredCell, storedCellCoordinatesInRange} from "../internal/cell-store";
 import {InitialReadIndexBuilder, readIndexPages} from "../internal/read-index";
-import {InitialDependencyProjection} from "../features/initial-dependency-projection";
+import {NumericDependencyProjection} from "../internal/numeric-dependency-projection";
+import * as dependencyTrace from "../internal/dependency-trace";
 import {planDocumentFormulaCalculation} from "../prepare-document-formula-calculation";
 import {createFormulaEnvironment} from "../formula-environment";
 import {createCommandBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculation-limits";
@@ -19,13 +20,14 @@ it("builds initial indexes without replaying packed dependency effects and keeps
     expect((await source.execute({kind: "cells.write", sheetId, writes: [
       {row: 0, col: 0, input: "1"}, {row: 0, col: 1, input: "=A1+1"}, {row: 0, col: 2, input: "3"},
     ]})).status).toBe("committed");
-    const document = source.snapshot().document(), finish = InitialDependencyProjection.prototype.planFinishProjection;
+    const document = source.snapshot().document(), finish = NumericDependencyProjection.prototype.planFinishCells;
     let finished = 0;
-    vi.spyOn(InitialDependencyProjection.prototype, "planFinishProjection").mockImplementation(function (this: InitialDependencyProjection) {
+    vi.spyOn(dependencyTrace, "readDependencies").mockImplementation(() => {throw Error("Packed dependency effects were expanded.");});
+    vi.spyOn(NumericDependencyProjection.prototype, "planFinishCells").mockImplementation(function (this: NumericDependencyProjection) {
       const plan = finish.call(this);
       return (function* () {
         const result = yield* plan; finished++;
-        return {...result, changes: {*[Symbol.iterator](): Generator<never> {throw Error("Initial effects were replayed.");}}};
+        return result;
       })();
     });
     const loaded = loadWorkbookRuntime(document, {...options, resultAgreement: "strict"}, onError);
@@ -140,7 +142,7 @@ it.each(["return", "throw"])("discards a partially collected initial index when 
       updates++; return addTrace.apply(this, args);
     });
     const discard = vi.spyOn(InitialReadIndexBuilder.prototype, "discard");
-    const discardProjection = vi.spyOn(InitialDependencyProjection.prototype, "discard");
+    const discardProjection = vi.spyOn(NumericDependencyProjection.prototype, "discard");
     plan = planDocumentFormulaCalculation(state, createFormulaEnvironment([]), DEFAULT_CALCULATION_LIMITS,
       createCommandBudget(DEFAULT_CALCULATION_LIMITS), state.calculation.formulaEvaluations);
     let step = plan.next(); while (!step.done && updates === 0) step = plan.next();

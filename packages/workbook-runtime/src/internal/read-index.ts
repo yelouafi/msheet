@@ -1,6 +1,6 @@
 import type {CalculationDependencies, CalculationRangeRead} from "../model/calculation-dependencies";
 import {ownData, type Immutable} from "./owned-data";
-import {captureDependencies, compareLocators, entryLocator, locatorCoordinate, locatorEntry, locatorSheet, traceLocators,
+import {captureDependencies, compareLocators, entryLocator, locatorCoordinate, locatorEntry, locatorSheet, locatorKind, sameDependencyRanges, traceLocators,
   type ReadLocator, type TraceEntry, type TraceSegment, type TraceToken} from "./dependency-trace";
 export type {ReadKind} from "./dependency-trace";
 export type ReadIndexEntry = TraceEntry;
@@ -60,11 +60,11 @@ export function* intersectingReads(root: ReadIndexTree, range: CalculationRangeR
     }
   }
 }
-function entries(owner: ReadIndexEntry["owner"], reads: Immutable<CalculationDependencies> | undefined, previous?: Immutable<CalculationDependencies>): Map<string, ReadLocator> {
+function entries(token: TraceToken | undefined): Map<string, ReadLocator> {
   const result = new Map<string, ReadLocator>();
-  if (reads) for (const locator of traceLocators(captureDependencies(reads, owner, previous))) {
-    const entry = locatorEntry(locator);
-    result.set(JSON.stringify([entry.kind, entry.sheet, entry.top, entry.left, entry.bottom, entry.right]), locator);
+  if (token) for (const locator of traceLocators(token)) {
+    result.set(JSON.stringify([locatorKind(locator), locatorSheet(locator), locatorCoordinate(locator, 0), locatorCoordinate(locator, 1),
+      locatorCoordinate(locator, 2), locatorCoordinate(locator, 3)]), locator);
   }
   return result;
 }
@@ -230,7 +230,12 @@ export class ReadIndexEditor {
   }
   update(owner: ReadIndexEntry["owner"], before: Immutable<CalculationDependencies> | undefined, after: Immutable<CalculationDependencies> | undefined): void {
     if (this.#closed) throw Error("Read index editor is closed."); if (before === after) return;
-    const oldEntries = entries(owner, before), newEntries = entries(owner, after, before);
+    this.updateTrace(before && captureDependencies(before, owner), after && captureDependencies(after, owner, before));
+  }
+  updateTrace(before: TraceToken | undefined, after: TraceToken | undefined): void {
+    if (this.#closed) throw Error("Read index editor is closed.");
+    if (before === after || before && after && sameDependencyRanges(before, after)) return;
+    const oldEntries = entries(before), newEntries = entries(after);
     for (const [key, locator] of oldEntries) if (!newEntries.has(key)) this.#change(locatorSheet(locator), locator, "remove");
     for (const [key, locator] of newEntries) {
       const previous = oldEntries.get(key);

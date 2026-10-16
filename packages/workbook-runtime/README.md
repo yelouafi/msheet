@@ -33,6 +33,17 @@ Per-sheet keys identify positions independently of the catalog. Neither key's
 numeric ordering defines formula scheduling or spill priority. Existing string
 keys used by document maps and adapters keep their contracts.
 
+Ordinary calculation records value, input and occupancy dependencies in numeric
+collectors, then seals bounded shared trace segments without expanded range
+graphs. Previous traces and untouched neighboring cell slots are borrowed as
+opaque handles. Equal ordered reads retain their trace and store roots;
+metadata-only changes share range segments and preserve the reverse-index root.
+Published dictionaries keep worksheet names/IDs rather than calculation-scoped
+ordinals, including unresolved worksheet names. Logical dependency readers still
+return owned records; exceptional spill-restart and frozen-cycle merging may
+use that logical boundary. Dependency descriptors, sealed coordinate payloads
+and transient calculation-state maps retain their existing layout.
+
 `prepareWorkbookLoad(document, options)` performs that same complete load but
 returns an opaque, one-use preparation. `preparedWorkbookLoadDocument(prepared)`
 exports canonical data for serialization without recalculation; the preparation

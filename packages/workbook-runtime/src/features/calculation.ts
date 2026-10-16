@@ -1,6 +1,8 @@
 import {MAX_ROWS, MAX_COLS, isCellCoordinate} from "@msheet/core/cell-address";
 import {LocationCodec, type LocationKey} from "../internal/location-codec";
-import {captureDependencyBatch} from "../internal/dependency-trace";
+import {captureNumericDependencyBatch, dependencyMetadata, reuseNumericDependencyTrace, type TraceToken} from "../internal/dependency-trace";
+import {readDependencyTrace} from "../internal/dependency-cell-codec";
+import {NumericDependencyProjection} from "../internal/numeric-dependency-projection";
 import {documentFormulaSources, documentFormulas, type DocumentFormulaFeed} from "../internal/document-formula-feed";
 import {StoredProgramCodec, createProgramMaterializer, evaluateStoredScalarAt, readStoredDirectReferencesAt, evaluateStoredScalarProgram, readStoredProgramReferences, type StoredFormulaProgram} from "../internal/stored-formula-program";
 import {FormulaProgramCompiler} from "../internal/formula-program-compiler";
@@ -18,7 +20,6 @@ import { InitialReadIndexBuilder, ReadIndexEditor, type ReadIndex } from "../int
 import { createDirtyFormulaSelection } from "./dirty-formulas";
 import {planInitialLiteralProjection} from "./literal-projection";
 import { CalculationReads } from "./calculation-reads";
-import {InitialDependencyProjection, createDependencyProjection, type DependencyProjectionEditor} from "./initial-dependency-projection";
 import { FormulaEvaluationEditor } from "./formula-evaluation-editor";
 import type { CalculationDependencies } from "../model/calculation-dependencies";
 import { expandNameDependencies } from "./name-dependencies";
@@ -108,7 +109,7 @@ export function* planCalculation(input: {
   const compiler = new FormulaProgramCompiler(input.registry);
   const initialProjections = new Set<InitialCalculatedProjection>();
   let activeReadIndex: InitialReadIndexBuilder | ReadIndexEditor | undefined;
-  const dependencyEditors = new Map<string, DependencyProjectionEditor>();
+  const dependencyEditors = new Map<string, NumericDependencyProjection>();
   function discardOtherInitialProjections(keep: Iterable<CalculatedProjection>) {
     if (!initialProjections.size) return;
     const retained = new Set(keep);
@@ -412,7 +413,7 @@ export function* planCalculation(input: {
     }
 
     function read(sheet: string, row: number, col: number, record = true): CellValue {
-      if (record) collector()?.range("values", { sheet, top: row, left: col, bottom: row, right: col });
+      if (record) collector()?.rangeFields("values", sheet, row, col, row, col);
       charge("maxCellReads");
       const sheetId = sheetIdsByName.get(sheet.toUpperCase());
       if (!sheetId || !isCellCoordinate(row, col)) return new SpreadsheetError(ErrorType.REF);
@@ -433,7 +434,7 @@ export function* planCalculation(input: {
       if (anchor) {
         // A cell inside a spill depends on the cell that owns it: editing the anchor
         // must revisit readers even when the new spill no longer covers this cell.
-        collector()?.range("values", { sheet: input.sheets[anchor.sheetId].name, top: anchor.row, left: anchor.col, bottom: anchor.row, right: anchor.col });
+        collector()?.rangeFields("values", input.sheets[anchor.sheetId].name, anchor.row, anchor.col, anchor.row, anchor.col);
         calculate(anchor);
         noteRead(reader, locations.key(anchor));
         if (cycleKeys.has(locations.key(anchor))) return sameCycle(reader, locations.key(anchor)) ? null : new SpreadsheetError(ErrorType.CYCLE);
@@ -597,7 +598,7 @@ export function* planCalculation(input: {
     }
 
     function getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
-      collector()?.range("values", { sheet, top: startRow, left: startCol, bottom: endRow, right: endCol });
+      collector()?.rangeFields("values", sheet, startRow, startCol, endRow, endCol);
       const height = endRow - startRow + 1, width = endCol - startCol + 1;
       if (![startRow, startCol, endRow, endCol].every(n => Number.isSafeInteger(n) && n >= 0)
         || height < 1 || width < 1 || height > input.limits.maxArrayCells / width) exceed("maxArrayCells");
@@ -664,14 +665,14 @@ export function* planCalculation(input: {
           resolvePivotData: request => {
             const {sheet, row, col} = request.pivotTable;
             collector()?.function("getpivotdata", input.registry.getFunctionDefinition("getpivotdata")?.volatile ?? false);
-            collector()?.range("values", {sheet, top: row, bottom: row, left: col, right: col});
+            collector()?.rangeFields("values", sheet, row, col, row, col);
             charge("maxDependencyEdges");
             const sheetId = sheetIdsByName.get(sheet.toUpperCase());
             try { return sheetId ? resolvePivotData(sheetId, row, col, {dataField: request.dataField, items: request.items}) : new SpreadsheetError(ErrorType.REF); }
             catch (error) { if (error instanceof CalculationLimitError) record(error); else if (error instanceof Error) fatal ??= error; throw error; }
           },
           getCellInput: (sheet, row, col) => {
-            collector()?.range("inputs", { sheet, top: row, left: col, bottom: row, right: col });
+            collector()?.rangeFields("inputs", sheet, row, col, row, col);
             charge("maxCellReads");
             const sheetId = sheetIdsByName.get(sheet.toUpperCase());
             if (!sheetId || !isCellCoordinate(row, col)) return null;
@@ -1078,7 +1079,7 @@ export function* planCalculation(input: {
       const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, input.evaluation && !input.replayEvaluations
         ? new FormulaEvaluationEditor(input.previousEvaluations?.[id] ?? null, input.evaluation)
         : new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null, new UniformCellCodec<FormulaEvaluationInput>())]));
-      for (const id of Object.keys(input.sheets)) dependencyEditors.set(id, createDependencyProjection(input.previousDependencies[id] ?? null, id, readIndexEditor instanceof InitialReadIndexBuilder ? readIndexEditor : undefined));
+      for (const id of Object.keys(input.sheets)) dependencyEditors.set(id, new NumericDependencyProjection(input.previousDependencies[id] ?? null));
       const volatileEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<true>(input.previousVolatileFormulas[id] ?? null, new UniformCellCodec<true>())]));
       const spillEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<{ readonly height: number; readonly width: number }>(input.previousSpillAnchors[id] ?? null)]));
       const checkpoint = () => {
@@ -1086,8 +1087,8 @@ export function* planCalculation(input: {
         return false;
       };
       yield* planPrepareCalculationMetadata(locations, passDirty, observed, cells, input.previousDependencies, dependencyEditors, evaluationEditors, spillEditors,
-        hasProgram, evaluationAt, checkpoint, readIndexEditor instanceof InitialReadIndexBuilder ? {index: readIndexEditor, volatile: volatileEditors} : undefined);
-      const dependencies = yield* planFinishedDependencies(dependencyEditors, readIndexEditor, volatileEditors, checkpoint);
+        hasProgram, evaluationAt, checkpoint, readIndexEditor, volatileEditors);
+      const dependencies = yield* planFinishedDependencies(dependencyEditors);
       const readIndex = yield* readIndexEditor.planFinish();
       const volatileFormulas: Record<string, CellStore<true>> = {};
       for (const [id, editor] of volatileEditors) volatileFormulas[id] = (yield* editor.planFinishCells());
@@ -1122,7 +1123,7 @@ export function* planCalculation(input: {
   }
   } finally {
     activeReadIndex?.discard();
-    for (const editor of dependencyEditors.values()) if (editor instanceof InitialDependencyProjection) editor.discard();
+    for (const editor of dependencyEditors.values()) editor.discard();
     dependencyEditors.clear();
     for (const projection of initialProjections) projection.discard();
     initialProjections.clear(); materializer.clear(); compiler.close();
@@ -1181,23 +1182,11 @@ function* planFinishedCalculatedCells(editors: Map<string, CalculatedProjection>
   return cells;
 }
 
-function* planFinishedDependencies(editors: Map<string, DependencyProjectionEditor>, readIndex: Pick<ReadIndexEditor, "update">,
-  volatile: Map<string, CellEditor<true>>, checkpoint: () => boolean):
+function* planFinishedDependencies(editors: Map<string, NumericDependencyProjection>):
   Generator<void, Record<string, CellStore<CalculationDependencies>>, unknown> {
   const dependencies: Record<string, CellStore<CalculationDependencies>> = {};
   for (const [sheetId, editor] of editors) {
-    const finished = yield* editor.planFinishProjection();
-    // Initial projection feeds sealed trace capabilities directly to its index;
-    // only live edits consume logical changes here.
-    if (!(readIndex instanceof InitialReadIndexBuilder)) for (const change of finished.changes) {
-      if (checkpoint()) yield;
-      readIndex.update({sheetId, row: change.row, col: change.col},
-        change.before.present ? change.before.value : undefined, change.after.present ? change.after.value : undefined);
-      const target = volatile.get(sheetId)!;
-      if (change.after.present && change.after.value.functions.some(fn => fn.volatile)) target.set(change.row, change.col, true);
-      else target.delete(change.row, change.col);
-    }
-    dependencies[sheetId] = finished.cells;
+    dependencies[sheetId] = yield* editor.planFinishCells();
     editors.delete(sheetId);
   }
   return dependencies;
@@ -1205,19 +1194,30 @@ function* planFinishedDependencies(editors: Map<string, DependencyProjectionEdit
 
 function* planPrepareCalculationMetadata(locations: LocationCodec, dirty: ReadonlySet<LocationKey>, observed: Map<LocationKey, CalculationReads>,
   cells: Readonly<Record<string, CellStore<CalculatedCell>>>, previousDependencies: Readonly<Record<string, CellStore<CalculationDependencies>>>,
-  dependencyEditors: Map<string, DependencyProjectionEditor>,
+  dependencyEditors: Map<string, NumericDependencyProjection>,
   evaluationEditors: Map<string, Pick<CellEditor<FormulaEvaluationInput>, "set" | "delete">>,
   spillEditors: Map<string, CellEditor<{readonly height: number; readonly width: number}>>,
   programExists: (location: Location) => boolean, evaluationFor: (location: Location) => Immutable<FormulaEvaluationInput> | undefined,
   checkpoint: () => boolean,
-  initial?: {index: InitialReadIndexBuilder; volatile: Map<string, CellEditor<true>>}): Generator<void, void, unknown> {
-  const pending: {owner: {sheetId: string; row: number; col: number}; reads: Immutable<CalculationDependencies>;
-    previous?: Immutable<CalculationDependencies>; editor: DependencyProjectionEditor}[] = [];
+  readIndex: InitialReadIndexBuilder | ReadIndexEditor, volatile: Map<string, CellEditor<true>>): Generator<void, void, unknown> {
+  const pending: {owner: {sheetId: string; row: number; col: number}; reads: CalculationReads;
+    previous?: TraceToken; editor: NumericDependencyProjection}[] = [];
   let freshReads = 0;
-  const flush = () => {
-    captureDependencyBatch(pending);
-    for (const {owner, reads, editor} of pending) editor.set(owner.row, owner.col, reads);
-    pending.length = 0; freshReads = 0;
+  const flush = function* () {
+    let tokens = captureNumericDependencyBatch(pending);
+    try {
+      for (let index = 0; index < pending.length; index++) {
+        if (checkpoint()) yield;
+        const {owner, editor, previous} = pending[index], token = tokens[index];
+        if (previous === token) continue;
+        editor.setTrace(owner.row, owner.col, token);
+        if (readIndex instanceof InitialReadIndexBuilder) readIndex.addTrace(token);
+        else readIndex.updateTrace(previous, token);
+        const target = volatile.get(owner.sheetId)!;
+        if (dependencyMetadata(token).functions.some(fn => fn.volatile)) target.set(owner.row, owner.col, true);
+        else target.delete(owner.row, owner.col);
+      }
+    } finally {tokens = []; pending.length = 0; freshReads = 0;}
   };
   try {
   for (const key of dirty) {
@@ -1231,26 +1231,21 @@ function* planPrepareCalculationMetadata(locations: LocationCodec, dirty: Readon
       if (evaluation) evaluationEditor.set(row, col, evaluation);
     }
     const editor = dependencyEditors.get(sheetId)!;
-    if (!ownsProgram) editor.delete(row, col);
+    if (!ownsProgram) {
+      const previous = readDependencyTrace(previousDependencies[sheetId] ?? null, row, col);
+      editor.delete(row, col);
+      if (readIndex instanceof ReadIndexEditor) readIndex.updateTrace(previous, undefined);
+      volatile.get(sheetId)!.delete(row, col);
+    }
     else {
       const observation = observed.get(key);
       if (observation) {
-        const previous = readStoredCell(previousDependencies[sheetId] ?? null, row, col);
-        const reads = observation.finish(previous.present ? previous.value : undefined);
-        if (!previous.present || reads !== previous.value) {
-          if (!initial) {
-            pending.push({owner: {sheetId, row, col}, reads, previous: previous.present ? previous.value : undefined, editor});
-            // finish() retains each equal ordered range array. Count only fresh
-            // range channels, while metadata-only writes remain owner-bounded.
-            if (!previous.present || reads.values !== previous.value.values || reads.inputs !== previous.value.inputs || reads.occupancy !== previous.value.occupancy)
-              freshReads += reads.values.length + reads.inputs.length + reads.occupancy.length;
-            if (pending.length === 256 || freshReads >= 256) flush();
-          } else {
-            editor.set(row, col, reads);
-            const volatile = initial.volatile.get(sheetId)!;
-            if (reads.functions.some(fn => fn.volatile)) volatile.set(row, col, true);
-            else volatile.delete(row, col);
-          }
+        const previous = readDependencyTrace(previousDependencies[sheetId] ?? null, row, col);
+        const owner = {sheetId, row, col}, reused = reuseNumericDependencyTrace(observation, owner, previous);
+        if (!reused || reused !== previous) {
+          pending.push({owner, reads: observation, previous, editor});
+          if (!reused) for (const kind of ["values", "inputs", "occupancy"] as const) freshReads += observation.numericRanges(kind)?.length ?? 0;
+          if (pending.length === 256 || freshReads >= 256) yield* flush();
         }
       }
     }
@@ -1267,7 +1262,7 @@ function* planPrepareCalculationMetadata(locations: LocationCodec, dirty: Readon
     }
   }
 
-  flush();
+  yield* flush();
   } finally {pending.length = 0; freshReads = 0;}
 
 }

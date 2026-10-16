@@ -7,6 +7,8 @@ import {ownData} from "../internal/owned-data";
 import {captureDependencies, dependencyTraceSegments, traceLocators, locatorEntry} from "../internal/dependency-trace";
 import {ReadIndexEditor, InitialReadIndexBuilder, updateReadIndex, intersectingReads, readIndexPages} from "../internal/read-index";
 import {InitialDependencyProjection} from "../features/initial-dependency-projection";
+import {NumericDependencyProjection} from "../internal/numeric-dependency-projection";
+import {captureNumericDependencyBatch} from "../internal/dependency-trace";
 async function gc() {
   const v8 = "node:v8", vm = "node:vm", timers = "node:timers/promises";
   const {setFlagsFromString} = await import(v8), {runInNewContext} = await import(vm), {setImmediate} = await import(timers);
@@ -134,10 +136,16 @@ it.each(["pending", "sealed"])("canceled live metadata releases %s batch records
   const refs: WeakRef<object>[] = [];
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: Array.from({length: 600}, (_, row) => ({row, col: 1, input: `=A${row + 1}+1`}))})).status).toBe("committed");
-    const before = runtime.read(), finish = CalculationReads.prototype.finish;
-    const spy = vi.spyOn(CalculationReads.prototype, "finish").mockImplementation(function (this: CalculationReads, previous) {
-      const result = finish.call(this, previous); refs.push(new WeakRef(result)); return result;
-    });
+    const before = runtime.read(), numericRanges = CalculationReads.prototype.numericRanges,
+      setTrace = NumericDependencyProjection.prototype.setTrace, seen = new WeakSet<object>();
+    const spy = phase === "pending"
+      ? vi.spyOn(CalculationReads.prototype, "numericRanges").mockImplementation(function (this: CalculationReads, kind) {
+        if (!seen.has(this)) {seen.add(this); refs.push(new WeakRef(this));}
+        return numericRanges.call(this, kind);
+      })
+      : vi.spyOn(NumericDependencyProjection.prototype, "setTrace").mockImplementation(function (this: NumericDependencyProjection, row, col, token) {
+        refs.push(new WeakRef(token)); return setTrace.call(this, row, col, token);
+      });
     plan = planWorkbookCommand(before, ownData({kind: "cells.write", sheetId: "sheet-1", writes: Array.from({length: 600}, (_, row) => ({row, col: 1, input: `=C${row + 1}+1`}))}), createFormulaEnvironment([]));
     let step = plan.next(); while (!step.done && refs.length < (phase === "pending" ? 1 : 256)) step = plan.next();
     expect(step.done).toBe(false); expect(refs.length).toBeGreaterThan(0); expect(refs.length).toBeLessThan(600);
@@ -146,4 +154,26 @@ it.each(["pending", "sealed"])("canceled live metadata releases %s batch records
     await gc(); for (const reference of refs) expect(reference.deref()).toBeUndefined();
     expect(runtime.read()).toBe(before); expect(plan.next().done).toBe(true);
   } finally {plan?.return(undefined as never); vi.restoreAllMocks(); runtime.dispose();}
+});
+
+function numericDrafts() {
+  const projection = new NumericDependencyProjection(null), refs: WeakRef<object>[] = [];
+  for (let row = 0; row < 300; row++) {
+    const reads = new CalculationReads(); reads.rangeFields("values", "S", row, 0, row, 0);
+    const [token] = captureNumericDependencyBatch([{reads, owner: {sheetId: "owner", row, col: 0}}]);
+    projection.setTrace(row, 0, token); refs.push(new WeakRef(token));
+  }
+  return {projection, refs};
+}
+it.each(["discard", "unstarted return", "unstarted throw", "sealing return", "sealing throw", "finish"])("releases numeric projection traces after %s with its editor and plan retained", async phase => {
+  const held = numericDrafts(), plan = phase === "discard" ? undefined : held.projection.planFinishCells();
+  if (phase.startsWith("sealing")) expect(plan!.next().done).toBe(false);
+  if (phase === "discard") held.projection.discard();
+  else if (phase.endsWith("return")) plan!.return(null);
+  else if (phase.endsWith("throw")) expect(() => plan!.throw(Error("cancel numeric projection"))).toThrow("cancel numeric projection");
+  else while (!plan!.next().done) { /* Drop published trace projection. */ }
+  await gc(); expect(held.refs).toHaveLength(300);
+  for (const reference of held.refs) expect(reference.deref()).toBeUndefined();
+  expect(plan?.next().done ?? true).toBe(true);
+  expect(() => held.projection.delete(0, 0)).toThrow("closed");
 });

@@ -1,5 +1,6 @@
 import type {CalculationDependencies, CalculationRangeRead} from "../model/calculation-dependencies";
 import {ownData, type Immutable} from "./owned-data";
+import type {NumericDependencyRanges} from "./numeric-dependency-ranges";
 
 export type ReadKind = "values" | "inputs" | "occupancy";
 export interface ReadOwner {readonly sheetId: string; readonly row: number; readonly col: number}
@@ -22,7 +23,13 @@ interface TraceSpan {readonly segment: TraceSegment; readonly start: number; rea
 interface TraceData {
   readonly ownerSheet: string; readonly ownerRow: number; readonly ownerCol: number;
   readonly spans: TraceSpan | readonly TraceSpan[];
-  readonly metadata: Pick<Immutable<CalculationDependencies>, "visibility" | "tables" | "functions" | "names">;
+  readonly metadata: DependencyMetadata;
+}
+export type DependencyMetadata = Pick<Immutable<CalculationDependencies>, "visibility" | "tables" | "functions" | "names">;
+export interface NumericDependencyObservation {
+  numericRanges(kind: ReadKind): Pick<NumericDependencyRanges, "length" | "matches" | "forEach"> | undefined;
+  finishMetadata(previous?: DependencyMetadata): DependencyMetadata;
+  aliasId?(kind: ReadKind, index: number): number;
 }
 const segments = new WeakMap<object, SegmentData>();
 const traces = new WeakMap<object, TraceData>();
@@ -30,32 +37,22 @@ const logical = new WeakMap<object, WeakRef<Immutable<CalculationDependencies>>>
 const captured = new WeakMap<object, TraceToken>();
 export function isDependencyCapability(value: object): boolean {return segments.has(value) || traces.has(value);}
 const sameOwner = (a: TraceData, b: ReadOwner) => a.ownerSheet === b.sheetId && a.ownerRow === b.row && a.ownerCol === b.col;
-const emptyMetadata = ownData({visibility: [], tables: [], functions: [], names: []});
+export const emptyDependencyMetadata: DependencyMetadata = ownData({visibility: [], tables: [], functions: [], names: []});
 const spansOf = (data: TraceData): readonly TraceSpan[] => Array.isArray(data.spans) ? data.spans : [data.spans as TraceSpan];
 
-/** Exact-length sealed channels. No source records, owner objects or other
- * segments are retained by a segment; reverse locators pin only this payload. */
-function sealSegment(entries: readonly TraceEntry[], aliasIds?: readonly number[]): TraceSegment {
-  const count = entries.length, coordinates = new Float64Array(count * 4), owners = new Float64Array(count * 2);
-  const sheets: string[] = [], ownerSheets: string[] = [], selectors = new Uint8Array(count), ownerSelectors = new Uint8Array(count), tags = new Uint8Array(count);
-  const selector = (dictionary: string[], value: string) => {let index = dictionary.indexOf(value); if (index < 0) {index = dictionary.length; dictionary.push(value);} return index;};
-  for (let slot = 0; slot < count; slot++) {
-    const entry = entries[slot];
-    coordinates.set([entry.top, entry.left, entry.bottom, entry.right], slot * 4);
-    owners.set([entry.owner.row, entry.owner.col], slot * 2);
-    selectors[slot] = selector(sheets, entry.sheet); ownerSelectors[slot] = selector(ownerSheets, entry.owner.sheetId); tags[slot] = kinds.indexOf(entry.kind);
-  }
-  const aliases = Uint32Array.from(aliasIds ?? entries.map((_, index) => index));
-  const token = ownData({kind: "trace-segment" as const});
-  segments.set(token, {coordinates, owners, sheets: Object.freeze(sheets), ownerSheets: Object.freeze(ownerSheets), selectors, ownerSelectors, kinds: tags, aliases});
-  return token;
-}
 export function locatorEntry(locator: ReadLocator): TraceEntry {
   const data = segments.get(locator.segment)!, slot = locator.slot, offset = slot * 4;
   return {sheet: data.sheets[data.selectors[slot]], top: data.coordinates[offset], left: data.coordinates[offset + 1], bottom: data.coordinates[offset + 2], right: data.coordinates[offset + 3],
     owner: {sheetId: data.ownerSheets[data.ownerSelectors[slot]], row: data.owners[slot * 2], col: data.owners[slot * 2 + 1]}, kind: kinds[data.kinds[slot]]};
 }
-export function entryLocator(entry: TraceEntry): ReadLocator {return {segment: sealSegment([entry]), slot: 0};}
+export function entryLocator(entry: TraceEntry): ReadLocator {
+  const [token] = captureNumericDependencyBatch([{owner: entry.owner, reads: {
+    numericRanges: kind => kind === entry.kind ? {length: 1, matches: () => false,
+      forEach: visit => visit(entry.sheet, entry.top, entry.left, entry.bottom, entry.right, 0)} : undefined,
+    finishMetadata: () => emptyDependencyMetadata,
+  }}]);
+  return traceLocators(token).next().value!;
+}
 
 function sameRecords(left: readonly object[], right: readonly object[]): boolean {
   if (left === right) return true;
@@ -76,54 +73,106 @@ export function captureDependencies(reads: Immutable<CalculationDependencies>, o
   if (existing && (!owner || sameOwner(traces.get(existing)!, owner))) return existing;
   return captureDependencyBatch([{reads, owner: owner ?? {sheetId: "", row: 0, col: 0}, previous}])[0];
 }
-/** Resolve immutable reuse before any fresh range channels are allocated. */
-function retainedTrace(reads: Immutable<CalculationDependencies>, owner: ReadOwner, previous?: Immutable<CalculationDependencies>): TraceToken | undefined {
-  const existing = captured.get(reads);
-  if (existing && sameOwner(traces.get(existing)!, owner)) return existing;
-  const old = previous && captured.get(previous), oldData = old && traces.get(old);
-  if (!oldData || !sameOwner(oldData, owner) || !kinds.every(kind => sameRecords(reads[kind], previous![kind]))) return undefined;
-  if ((["visibility", "tables", "functions", "names"] as const).every(kind => sameRecords(reads[kind], previous![kind]))) {
-    captured.set(reads, old!); return old;
-  }
-  return registerTrace(reads, owner, spansOf(oldData));
-}
-
-function registerTrace(reads: Immutable<CalculationDependencies>, owner: ReadOwner, spans: readonly TraceSpan[]): TraceToken {
-  const token = ownData({kind: "dependency-trace" as const});
-  traces.set(token, {ownerSheet: owner.sheetId, ownerRow: owner.row, ownerCol: owner.col, spans: spans.length === 1 ? spans[0] : Object.freeze(spans),
-    metadata: !reads.visibility.length && !reads.tables.length && !reads.functions.length && !reads.names.length ? emptyMetadata
-      : ownData({visibility: reads.visibility, tables: reads.tables, functions: reads.functions, names: reads.names})});
-  captured.set(reads, token);
-  return token;
-}
 /** A stable metadata pass seals bounded batches before existing cell writes.
  * Changed owners share only fresh segments, never a cross-command draft arena.
  * Equal ranges retain old spans; initial owners also feed the reverse builder. */
 export function captureDependencyBatch(batch: readonly {reads: Immutable<CalculationDependencies>; owner: ReadOwner; previous?: Immutable<CalculationDependencies>}[]): readonly TraceToken[] {
-  const spans = batch.map(() => [] as TraceSpan[]), tokens: TraceToken[] = [];
-  let entries: TraceEntry[] = [], aliasIds: number[] = [];
-  let chunks: {owner: number; start: number; length: number}[] = [];
-  const flush = () => {
-    if (!entries.length) return;
-    const segment = sealSegment(entries, aliasIds);
-    for (const chunk of chunks) spans[chunk.owner].push({segment, start: chunk.start, length: chunk.length});
-    entries = []; aliasIds = []; chunks = [];
-  };
-  for (let index = 0; index < batch.length; index++) {
-    const {reads, owner, previous} = batch[index];
-    const retained = retainedTrace(reads, owner, previous);
-    if (retained) {tokens[index] = retained; continue;}
+  // Logical compatibility callers borrow their arrays through a cursor. Their
+  // cross-channel object aliases remain distinct from collector deduplication.
+  const numeric = batch.map(({reads, owner, previous}) => {
     const aliases = new Map<object, number>();
-    for (const kind of kinds) for (const range of reads[kind]) {
-      let id = aliases.get(range); if (id === undefined) {id = aliases.size; aliases.set(range, id);}
-      const last = chunks[chunks.length - 1];
-      if (last?.owner === index) last.length++; else chunks.push({owner: index, start: entries.length, length: 1});
-      entries.push({...range, owner, kind}); aliasIds.push(id);
-      if (entries.length === 256) flush();
+    const existing = captured.get(reads);
+    const observation: NumericDependencyObservation = {
+      numericRanges: kind => ({length: reads[kind].length,
+        matches: (index, sheet, top, left, bottom, right) => {
+          const value = reads[kind][index];
+          return !!value && value.sheet === sheet && value.top === top && value.left === left && value.bottom === bottom && value.right === right;
+        },
+        forEach: visit => reads[kind].forEach((r, index) => visit(r.sheet, r.top, r.left, r.bottom, r.right, index)),
+      }),
+      finishMetadata: () => !reads.visibility.length && !reads.tables.length && !reads.functions.length && !reads.names.length ? emptyDependencyMetadata
+        : ownData({visibility: reads.visibility, tables: reads.tables, functions: reads.functions, names: reads.names}),
+      aliasId: (kind, index) => {const range = reads[kind][index]; let id = aliases.get(range);
+        if (id === undefined) {id = aliases.size; aliases.set(range, id);} return id;},
+    };
+    return {reads: observation, owner, previous: existing && sameOwner(traces.get(existing)!, owner) ? existing : previous && captured.get(previous)};
+  });
+  const tokens = captureNumericDependencyBatch(numeric);
+  batch.forEach(({reads}, index) => captured.set(reads, tokens[index])); return tokens;
+}
+
+export function dependencyMetadata(token: TraceToken): DependencyMetadata {return traces.get(token)!.metadata;}
+export function sameDependencyRanges(left: TraceToken, right: TraceToken): boolean {
+  return traces.get(left)!.spans === traces.get(right)!.spans;
+}
+
+function matchesNumericRanges(reads: NumericDependencyObservation, data: TraceData): boolean {
+  const offsets = [0, 0, 0];
+  for (const span of spansOf(data)) {
+    const segment = segments.get(span.segment)!;
+    for (let slot = span.start; slot < span.start + span.length; slot++) {
+      const kind = segment.kinds[slot], ranges = reads.numericRanges(kinds[kind]), offset = slot * 4;
+      if (!ranges?.matches(offsets[kind]++, segment.sheets[segment.selectors[slot]], segment.coordinates[offset], segment.coordinates[offset + 1],
+        segment.coordinates[offset + 2], segment.coordinates[offset + 3])) return false;
     }
   }
+  return kinds.every((kind, index) => offsets[index] === (reads.numericRanges(kind)?.length ?? 0));
+}
+
+/** Resolve no-ops before reserving fresh batch capacity. Stable owners must not
+ * fragment a later changed owner's shared segment or allocate staging buffers. */
+export function reuseNumericDependencyTrace(reads: NumericDependencyObservation, owner: ReadOwner, previous?: TraceToken): TraceToken | undefined {
+  const old = previous && traces.get(previous);
+  if (!old || !sameOwner(old, owner) || !matchesNumericRanges(reads, old)) return undefined;
+  const metadata = reads.finishMetadata(old.metadata);
+  if (metadata === old.metadata || (["visibility", "tables", "functions", "names"] as const).every(kind => sameRecords(metadata[kind], old.metadata[kind]))) return previous;
+  const token = ownData({kind: "dependency-trace" as const});
+  traces.set(token, {...old, metadata}); return token;
+}
+
+/** Numeric observations enter exact shared channels directly. Neither prior
+ * logical traces nor fresh range/entry graphs are materialized by this path. */
+export function captureNumericDependencyBatch(batch: readonly {reads: NumericDependencyObservation; owner: ReadOwner; previous?: TraceToken}[]): readonly TraceToken[] {
+  const spans = batch.map(() => [] as TraceSpan[]), tokens: TraceToken[] = [], metadata: DependencyMetadata[] = [];
+  const allocate = () => ({coordinates: new Float64Array(256 * 4), owners: new Float64Array(256 * 2),
+    selectors: new Uint8Array(256), ownerSelectors: new Uint8Array(256), kinds: new Uint8Array(256), aliases: new Uint32Array(256)});
+  let count = 0, buffers: ReturnType<typeof allocate> | undefined;
+  let sheets: string[] = [], ownerSheets: string[] = [], chunks: {owner: number; start: number; length: number}[] = [];
+  const selector = (dictionary: string[], value: string) => {let i = dictionary.indexOf(value); if (i < 0) {i = dictionary.length; dictionary.push(value);} return i;};
+  const flush = () => {
+    if (!count) return;
+    const segment = ownData({kind: "trace-segment" as const}), data = buffers!;
+    segments.set(segment, {coordinates: data.coordinates.slice(0, count * 4), owners: data.owners.slice(0, count * 2),
+      selectors: data.selectors.slice(0, count), ownerSelectors: data.ownerSelectors.slice(0, count), kinds: data.kinds.slice(0, count), aliases: data.aliases.slice(0, count),
+      sheets: Object.freeze(sheets), ownerSheets: Object.freeze(ownerSheets)});
+    for (const chunk of chunks) spans[chunk.owner].push({segment, start: chunk.start, length: chunk.length});
+    count = 0; sheets = []; ownerSheets = []; chunks = [];
+  };
+  for (let index = 0; index < batch.length; index++) {
+    const {reads, owner, previous} = batch[index], old = previous && traces.get(previous);
+    const reused = reuseNumericDependencyTrace(reads, owner, previous);
+    if (reused) {tokens[index] = reused; continue;}
+    metadata[index] = reads.finishMetadata(old?.metadata);
+    let alias = 0;
+    for (let kind = 0; kind < kinds.length; kind++) reads.numericRanges(kinds[kind])?.forEach((sheet, top, left, bottom, right, readIndex) => {
+      const last = chunks[chunks.length - 1];
+      if (last?.owner === index) last.length++; else chunks.push({owner: index, start: count, length: 1});
+      const offset = count * 4, data = buffers ??= allocate();
+      data.coordinates[offset] = top; data.coordinates[offset + 1] = left; data.coordinates[offset + 2] = bottom; data.coordinates[offset + 3] = right;
+      data.owners[count * 2] = owner.row; data.owners[count * 2 + 1] = owner.col;
+      data.selectors[count] = selector(sheets, sheet); data.ownerSelectors[count] = selector(ownerSheets, owner.sheetId);
+      data.kinds[count] = kind; data.aliases[count] = reads.aliasId?.(kinds[kind], readIndex) ?? alias++; count++;
+      if (count === 256) flush();
+    });
+  }
   flush();
-  return batch.map(({reads, owner}, index) => tokens[index] ?? registerTrace(reads, owner, spans[index]));
+  return batch.map(({owner}, index) => {
+    if (tokens[index]) return tokens[index];
+    const token = ownData({kind: "dependency-trace" as const}), ownerSpans = spans[index];
+    traces.set(token, {ownerSheet: owner.sheetId, ownerRow: owner.row, ownerCol: owner.col,
+      spans: ownerSpans.length === 1 ? ownerSpans[0] : Object.freeze(ownerSpans), metadata: metadata[index]});
+    return token;
+  });
 }
 
 export function readDependencies(token: TraceToken, remember = true): Immutable<CalculationDependencies> {
@@ -163,3 +212,4 @@ export function compareLocators(a: ReadLocator, b: ReadLocator): number {
 export function locatorCoordinate(locator: ReadLocator, field: number): number {return segments.get(locator.segment)!.coordinates[locator.slot * 4 + field];}
 
 export function locatorSheet(locator: ReadLocator): string {const data = segments.get(locator.segment)!; return data.sheets[data.selectors[locator.slot]];}
+export function locatorKind(locator: ReadLocator): ReadKind {return kinds[segments.get(locator.segment)!.kinds[locator.slot]];}

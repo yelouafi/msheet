@@ -3,12 +3,10 @@ import {WorkbookRuntime} from "../WorkbookRuntime";
 import {planDocumentFormulaCalculation} from "../prepare-document-formula-calculation";
 import {createFormulaEnvironment} from "../formula-environment";
 import {createCommandBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculation-limits";
-import {CellEditor} from "../internal/cell-store";
 import {InitialReadIndexBuilder} from "../internal/read-index";
 import {exportWorkbookDocument} from "../export-workbook-document";
 import {CalculationReads} from "../features/calculation-reads";
-import {CellStoreBuilder} from "../internal/cell-store-builder";
-import {DependencyCellCodec} from "../internal/dependency-cell-codec";
+import {NumericDependencyProjection} from "../internal/numeric-dependency-projection";
 import {InitialCalculatedProjection} from "../internal/initial-calculated-projection";
 import {InitialProgramBuilder} from "../internal/stored-formula-program";
 
@@ -27,14 +25,10 @@ it("releases consumed calculation and dependency editors while the read index is
       Array.from({length: 300}, (_, row) => [{row, col: 0, input: String(row)}, {row, col: 1, input: `=A${row + 1}+1`}]).flat(),
     })).status).toBe("committed");
     const captured = runtime.read().state, expected = runtime.snapshot().document();
-    const finishCells = InitialCalculatedProjection.prototype.planFinishCells, finishProjection = CellEditor.prototype.planFinishProjection,
-      finishIndex = InitialReadIndexBuilder.prototype.planFinish, finishReads = CalculationReads.prototype.finish,
-      finishBuilder = CellStoreBuilder.prototype.planFinish, finishPrograms = InitialProgramBuilder.prototype.planFinish;
-    const builderSpy = vi.spyOn(CellStoreBuilder.prototype, "planFinish").mockImplementation(function (this: CellStoreBuilder<unknown>) {
-      if (this.codec instanceof DependencyCellCodec && this.has(0, 1)) dependencies.push(new WeakRef(this));
-      return finishBuilder.call(this);
-    });
-    const readsSpy = vi.spyOn(CalculationReads.prototype, "finish").mockImplementation(function (this: CalculationReads, previous) {
+    const finishCells = InitialCalculatedProjection.prototype.planFinishCells, finishProjection = NumericDependencyProjection.prototype.planFinishCells,
+      finishIndex = InitialReadIndexBuilder.prototype.planFinish, finishReads = CalculationReads.prototype.finishMetadata,
+      finishPrograms = InitialProgramBuilder.prototype.planFinish;
+    const readsSpy = vi.spyOn(CalculationReads.prototype, "finishMetadata").mockImplementation(function (this: CalculationReads, previous) {
       readTraces.push(new WeakRef(this)); return finishReads.call(this, previous);
     });
     const programsSpy = vi.spyOn(InitialProgramBuilder.prototype, "planFinish").mockImplementation(function (this: InitialProgramBuilder) {
@@ -44,7 +38,7 @@ it("releases consumed calculation and dependency editors while the read index is
       calculated.push(new WeakRef(this));
       return finishCells.call(this);
     });
-    const projectionSpy = vi.spyOn(CellEditor.prototype, "planFinishProjection").mockImplementation(function (this: CellEditor<unknown>) {
+    const projectionSpy = vi.spyOn(NumericDependencyProjection.prototype, "planFinishCells").mockImplementation(function (this: NumericDependencyProjection) {
       dependencies.push(new WeakRef(this)); return finishProjection.call(this);
     });
     const indexSpy = vi.spyOn(InitialReadIndexBuilder.prototype, "planFinish").mockImplementation(function (this: InitialReadIndexBuilder) {
@@ -56,7 +50,7 @@ it("releases consumed calculation and dependency editors while the read index is
     expect(indexStarted).toBe(true); expect(step.done).toBe(false);
     expect(calculated).toHaveLength(1); expect(dependencies).toHaveLength(1); expect(compiled).toHaveLength(1);
     // The observers must not retain their recorded method contexts/results.
-    cellsSpy.mockClear(); programsSpy.mockClear(); projectionSpy.mockClear(); indexSpy.mockClear(); readsSpy.mockClear(); builderSpy.mockClear();
+    cellsSpy.mockClear(); programsSpy.mockClear(); projectionSpy.mockClear(); indexSpy.mockClear(); readsSpy.mockClear();
     for (let pass = 0; pass < 5; pass++) {await nextJob(); collect();}
     expect(calculated[0].deref()).toBeUndefined(); expect(dependencies[0].deref()).toBeUndefined();
     expect(compiled[0].deref()).toBeUndefined();
