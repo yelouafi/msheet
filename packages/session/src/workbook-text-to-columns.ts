@@ -1,5 +1,5 @@
 import {normalizeBounds, doBoundsIntersect} from "@msheet/core/bounds";
-import {coordToLabel, labelToCoord} from "@msheet/core/cell-address";
+import {coordToLabel, labelToCoord, packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {ownData} from "@msheet/core/owned-data";
 import {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError, TextToColumnsLimitError, type SpreadsheetTextToColumnsQuote} from "@msheet/core/text-to-columns";
 import {CalculationLimitError, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
@@ -88,16 +88,16 @@ function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCo
     destinationRange = {start: anchor!, end};
     if (end.row >= 1_048_576 || end.col >= 16_384 || !validCoord(end)) return finish("destinationTooLarge");
     if (merged(target.id, destinationRange)) return finish("mergedCells");
-    const existing = new Map<string, WorkbookCellSnapshot>();
+    const existing = new Map<CellKey, WorkbookCellSnapshot>();
     if (anchor!.row < target.rows && anchor!.col < target.columns) {
       const clipped = {start: anchor!, end: {row: Math.min(end.row, target.rows - 1), col: Math.min(end.col, target.columns - 1)}};
-      for (const entry of workbook.cells(target.id, clipped)) existing.set(`${entry.row}:${entry.col}`, entry.cell);
+      for (const entry of workbook.cells(target.id, clipped)) existing.set(packCellKey(entry.row, entry.col), entry.cell);
     }
     const pivots = workbook.pivotReports().filter(report => report.sheetId === target.id && report.range);
     let blankSpill = false;
     for (let row = 0; row < count; row++) for (let col = 0; col < width; col++) {
       const coord = {row: anchor!.row + row, col: anchor!.col + col}, value = rows[row][col] ?? "";
-      const cell = existing.get(`${coord.row}:${coord.col}`);
+      const cell = existing.get(packCellKey(coord.row, coord.col));
       blankSpill ||= value === "" && cell?.spill?.kind === "child";
       if (hasContent(cell) && !(source.sheetId === target.id && inside(coord, source.range))) {
         overwriteCount++; overwriteFirstCellLabel ??= coordToLabel(coord);

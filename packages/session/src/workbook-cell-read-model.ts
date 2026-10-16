@@ -1,3 +1,4 @@
+import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import { deriveWorkbookCheckboxReadModel, type WorkbookCheckboxReadModel } from "./workbook-checkbox";
 import { SpreadsheetError } from "@msheet/core/errors";
 import { expandBoundsToMergedRegions, getMergeBounds } from "@msheet/core/merges";
@@ -82,12 +83,12 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
     const range = {start: bounds.topLeft, end: bounds.bottomRight};
     const cells = snapshot.workbook.referenceCells([{sheetId, range}])[0].cells;
     const formats = snapshot.workbook.formats(sheetId, range);
-    const pivotStyles = new Map(snapshot.workbook.pivotCellStyles(sheetId, range).map(entry => [`${entry.row}:${entry.col}`, entry.pivotTableStyle]));
+    const pivotStyles = new Map<CellKey, NonNullable<WorkbookCellReadModel["pivotTableStyle"]>>(snapshot.workbook.pivotCellStyles(sheetId, range).map(entry => [packCellKey(entry.row, entry.col), entry.pivotTableStyle]));
     const models: ReturnType<typeof deriveWorkbookCellContentReadModel>[] = [];
     for (let index = 0; index < cells.length; index++) {
       const entry = cells[index], coord = {row: entry.row, col: entry.col}, merge = getMergeBounds(sheet, coord);
       if (merge.topLeft.row !== coord.row || merge.topLeft.col !== coord.col) continue;
-      models.push(deriveWorkbookCellContentReadModel(snapshot.workbook, coord, sheetId, merge, entry.cell ?? undefined, formats[index], pivotStyles.get(`${entry.row}:${entry.col}`),
+      models.push(deriveWorkbookCellContentReadModel(snapshot.workbook, coord, sheetId, merge, entry.cell ?? undefined, formats[index], pivotStyles.get(packCellKey(entry.row, entry.col)),
         deriveWorkbookCheckboxReadModel(sheet.dataValidationRules ?? [], sheetId, coord, entry.cell ?? undefined)));
     }
     content = Object.freeze(models);

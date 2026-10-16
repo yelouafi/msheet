@@ -1,3 +1,4 @@
+import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import { getWorkbookCellReadModel, getWorkbookCellReadModels, type WorkbookCellReadModel, type WorkbookSessionSnapshot } from "@msheet/session/runtime";
 import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
 import { buildCanvasCellModelsForWindow, createCanvasCellSourceProvider } from "./sheet-canvas-cell-model";
@@ -41,10 +42,10 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
   if (!Number.isFinite(scale) || scale <= 0) throw new RangeError("Canvas scale must be positive and finite.");
   if (layout.rowBoundaries.length !== sheet.rows + 1 || layout.columnBoundaries.length !== sheet.columns + 1)
     throw new RangeError("Canvas layout must match its worksheet dimensions.");
-  const cache = new Map<string, WorkbookCellReadModel>();
+  const cache = new Map<CellKey, WorkbookCellReadModel>();
   const retain = (model: WorkbookCellReadModel) => {
     if (cache.size >= 20_000) cache.clear();
-    cache.set(`${model.coord.row}:${model.coord.col}`, model);
+    cache.set(packCellKey(model.coord.row, model.coord.col), model);
     return model;
   };
   const displayText = (model: WorkbookCellReadModel) => model.isEditing || model.hidden || model.checkbox && model.checkbox.state !== "invalid" ? ""
@@ -53,7 +54,7 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
   return createCanvasCellSourceProvider({layout, scale, cacheScope: scope, renderKey: scope,
     reader: {
       createReadContext: () => undefined,
-      getCellReadModel: (row, col) => cache.get(`${row}:${col}`) ?? retain(getWorkbookCellReadModel(snapshot, {row, col}, sheetId)),
+      getCellReadModel: (row, col) => cache.get(packCellKey(row, col)) ?? retain(getWorkbookCellReadModel(snapshot, {row, col}, sheetId)),
       getCellReadModels: bounds => {
         const models = getWorkbookCellReadModels(snapshot, bounds, sheetId);
         for (const model of models) retain(model);

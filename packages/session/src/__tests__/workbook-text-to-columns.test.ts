@@ -180,3 +180,24 @@ it("bounds source rows before both preview and command execution", async () => {
     expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
   } finally {session.dispose();}
 });
+
+it("detects high-row existing cells and preserves their formats through overwrite and history", async () => {
+  const row = 262145, session = createWorkbookSession({rows: row + 2, cols: 4}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Tea,12"}, {row, col: 2, input: "keep"}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [{row, col: 2, format: {bold: true, bgColor: "#ffee88"}}]})).status).toBe("committed");
+    select(session);
+    const destination = {sheetId, anchor: "B262146"};
+    expect(read(session.snapshot(), {destination})).toMatchObject({canApply: false, errorCode: "overwriteRequired", overwriteCount: 1, overwriteFirstCellLabel: "C262146"});
+    const before = session.snapshot(), model = read(before, {destination, allowOverwrite: true});
+    expect(model).toMatchObject({canApply: true, destinationRangeLabel: "Sheet1!B262146:C262146", overwriteCount: 1});
+    expect((await session.execute(model.command!)).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.workbook.cell(sheetId, {row, col: 1})?.value).toBe("Tea");
+    expect(after.workbook.cell(sheetId, {row, col: 2})).toMatchObject({value: {kind: "number", value: 12}, format: {bold: true, bgColor: "#ffee88"}});
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+    expect(before.workbook.cell(sheetId, {row, col: 2})?.input).toBe("keep");
+  } finally {session.dispose();}
+});

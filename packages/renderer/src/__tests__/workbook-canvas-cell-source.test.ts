@@ -130,3 +130,23 @@ it("stops neighboring text overflow at an otherwise blank checkbox", async () =>
   expect(cells[0].textClipRect).toEqual({left: 0, width: layout.columnBoundaries[2]});
   session.dispose();
 });
+
+it("keeps high and low row cache entries distinct for text overflow and retained snapshots", async () => {
+  const low = 1, high = 262145, session = createWorkbookSession({rows: high + 2, cols: 4}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: low, col: 0, input: "Low heading"}, {row: high, col: 0, input: "High heading"}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: low, col: 2, format: {bgColor: "#ff0000"}}, {row: high, col: 1, format: {bgColor: "#00ff00"}}]})).status).toBe("committed");
+    const snapshot = session.snapshot(), {layout} = createWorkbookGridWindowInput(snapshot), provider = createWorkbookCanvasCellSource(snapshot, layout);
+    const highModels = provider.getReadModels({topLeft: {row: high, col: 0}, bottomRight: {row: high, col: 2}});
+    const lowModels = provider.getReadModels({topLeft: {row: low, col: 0}, bottomRight: {row: low, col: 2}});
+    expect(highModels).toHaveLength(3); expect(lowModels).toHaveLength(3);
+    const highRect = getBoundsLayoutRect(layout, highModels[0].bounds)!, lowRect = getBoundsLayoutRect(layout, lowModels[0].bounds)!;
+    const highSource = provider.createSource(highModels[0], highRect), lowSource = provider.createSource(lowModels[0], lowRect);
+    expect(highSource).toMatchObject({displayText: "High heading", textClipRect: {left: 0, width: layout.columnBoundaries[1]}});
+    expect(lowSource).toMatchObject({displayText: "Low heading", textClipRect: {left: 0, width: layout.columnBoundaries[2]}});
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: high, col: 1, format: {bgColor: null}}]})).status).toBe("committed");
+    expect(provider.createSource(highModels[0], highRect)).toEqual(highSource);
+    const next = createWorkbookCanvasCellSource(session.snapshot(), layout), nextModels = next.getReadModels({topLeft: {row: high, col: 0}, bottomRight: {row: high, col: 2}});
+    expect(next.createSource(nextModels[0], highRect)?.textClipRect).toEqual({left: 0, width: layout.columnBoundaries[4]});
+  } finally {session.dispose();}
+});

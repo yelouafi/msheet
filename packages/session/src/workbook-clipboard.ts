@@ -1,3 +1,4 @@
+import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
@@ -37,9 +38,9 @@ function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardRead
   const rows = Array.from({length: source.rows}, () => Array<string>(source.cols).fill(""));
   const settings = workbook.settings;
   for (const range of source.ranges) {
-    const formats = new Map(workbook.formats(source.sheetId, range).map(entry => [`${entry.row}:${entry.col}`, entry]));
+    const formats = new Map<CellKey, ReturnType<WorkbookSnapshot["formats"]>[number]>(workbook.formats(source.sheetId, range).map(entry => [packCellKey(entry.row, entry.col), entry]));
     for (const {row, col, cell} of workbook.cells(source.sheetId, range)) {
-      const presentation = formats.get(`${row}:${col}`), value = cell.value;
+      const presentation = formats.get(packCellKey(row, col)), value = cell.value;
       rows[row - source.range.start.row][col - source.range.start.col] = presentation?.hidden ? "" : formatCellDisplay({
         input: cell.input, source: cell.source, format: presentation?.format,
         value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
