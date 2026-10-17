@@ -77,19 +77,54 @@ it("matches the uncached reader through range edits, spill, cycle, copy, structu
   } finally {fast.dispose(); slow.dispose(); vi.restoreAllMocks(); vi.useRealTimers();}
 });
 
-it("keeps per-cell range limits identical to the uncached path", async () => {
+it("matches uncached calculation for repeated, distinct and overlapping ranges beyond cache capacity", async () => {
   vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
   vi.spyOn(Math, "random").mockReturnValue(0.5);
-  const limits = {maxCellReads: 3, maxMaterializedCells: 4};
-  const fast = new WorkbookRuntime({...options, calculationLimits: limits}, () => {});
-  const slow = new WorkbookRuntime({...options, calculationLimits: limits}, () => {});
-  const command = {kind: "cells.write" as const, sheetId, writes: [
-    {row: 0, col: 0, input: "1"}, {row: 1, col: 0, input: "2"}, {row: 2, col: 0, input: "3"},
-    {row: 3, col: 0, input: "4"}, {row: 0, col: 1, input: "=SUM(A1:A4)"},
-  ]};
-  try {
+  const wideOptions = {...options, rows: 5300};
+  const fast = new WorkbookRuntime(wideOptions, () => {}), slow = new WorkbookRuntime(wideOptions, () => {});
+  const execute = async (command: Parameters<WorkbookRuntime["execute"]>[0]) => {
     expect((await fast.execute(command)).status).toBe("committed");
     expect((await withSlowReader(() => slow.execute(command))).status).toBe("committed");
+    compare(fast, slow);
+  };
+  try {
+    await execute({kind: "cells.write", sheetId, writes: [
+      ...Array.from({length: 5200}, (_, row) => ({row, col: 0, input: "1"})),
+      {row: 0, col: 1, input: "=SUM(A1:A5000)+SUM(A1:A5000)"},
+      {row: 0, col: 2, input: "=SUM(A2501:A5200)+SUM(A2501:A5200)"},
+      {row: 0, col: 3, input: "=SUM(A1:A4096)+SUM(A4097:A4608)+SUM(A4097:A4608)"},
+    ]});
+    expect(fast.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 10000});
+    expect(fast.snapshot().cell(sheetId, {row: 0, col: 2})?.value).toEqual({kind: "number", value: 5400});
+    expect(fast.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 5120});
+    await execute({kind: "cells.write", sheetId, writes: [
+      {row: 0, col: 0, input: "2"}, {row: 5100, col: 0, input: "2"},
+    ]});
+    expect(fast.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 10002});
+    expect(fast.snapshot().cell(sheetId, {row: 0, col: 2})?.value).toEqual({kind: "number", value: 5402});
+    expect(fast.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 5121});
+  } finally {fast.dispose(); slow.dispose(); vi.restoreAllMocks(); vi.useRealTimers();}
+});
+
+it("charges cache hits after a prior calculated version until the read limit is exhausted", async () => {
+  vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
+  const limits = {maxCellReads: 8, maxMaterializedCells: 8};
+  const fast = new WorkbookRuntime({...options, calculationLimits: limits}, () => {});
+  const slow = new WorkbookRuntime({...options, calculationLimits: limits}, () => {});
+  const setup = {kind: "cells.write" as const, sheetId, writes: [
+    {row: 0, col: 0, input: "1"}, {row: 1, col: 0, input: "2"}, {row: 2, col: 0, input: "3"},
+    {row: 3, col: 0, input: "4"}, {row: 0, col: 1, input: "=SUM(A1:A4)+SUM(A1:A4)"},
+  ]};
+  try {
+    expect((await fast.execute(setup)).status).toBe("committed");
+    expect((await withSlowReader(() => slow.execute(setup))).status).toBe("committed");
+    compare(fast, slow);
+    expect(fast.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 20});
+    const extraRead = {kind: "cells.write" as const, sheetId,
+      writes: [{row: 0, col: 1, input: "=SUM(A1:A4)+SUM(A1:A4)+A1"}]};
+    expect((await fast.execute(extraRead)).status).toBe("committed");
+    expect((await withSlowReader(() => slow.execute(extraRead))).status).toBe("committed");
     compare(fast, slow);
     expect(fast.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toMatchObject({kind: "error", type: "#CALC!"});
   } finally {fast.dispose(); slow.dispose(); vi.restoreAllMocks(); vi.useRealTimers();}

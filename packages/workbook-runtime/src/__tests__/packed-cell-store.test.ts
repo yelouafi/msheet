@@ -42,6 +42,37 @@ it("keeps prepared scalar reads current through packed base, pending writes, del
   expect(selected(4, 0)).toBeNull();
 });
 
+it("bounds prepared scalar reuse by first encountered base cells across large and overlapping ranges", () => {
+  const builder = new CellStoreBuilder<CalculatedCell>(new PackedCellCodec());
+  for (let row = 0; row < 6000; row++) builder.add(row, 0, {value: {kind: "number", value: row}});
+  const editor = new CellEditor(finish(builder.planFinish()));
+  let classifications = 0;
+  const selected = editor.prepareFieldSelector(read => {
+    classifications++;
+    return calculatedScalarFields(read);
+  });
+  const scan = (first: number, last: number) => {
+    for (let row = first; row <= last; row++) expect(selected(row, 0)).toEqual(["number", row]);
+  };
+  scan(0, 4999); expect(classifications).toBe(5000);
+  scan(0, 4999); expect(classifications).toBe(5904); // The first 4096 are retained.
+  scan(2500, 5499); expect(classifications).toBe(7308); // 1596 overlap hits, 1404 misses.
+  scan(5500, 5999); expect(classifications).toBe(7808);
+  scan(5500, 5999); expect(classifications).toBe(8308); // Later distinct keys never displace earlier keys.
+
+  let occupiedClassifications = 0;
+  const occupied = editor.prepareFieldSelector(read => {
+    occupiedClassifications++;
+    return calculatedScalarFields(read);
+  });
+  for (let row = 0; row < 4096; row++) expect(occupied(row, 0)).toEqual(["number", row]);
+  expect(occupiedClassifications).toBe(4096);
+  for (let repeat = 1; repeat <= 2; repeat++) {
+    for (let row = 4096; row < 4608; row++) expect(occupied(row, 0)).toEqual(["number", row]);
+    expect(occupiedClassifications).toBe(4096 + repeat * 512);
+  }
+});
+
 it("packs numeric channels exactly and preserves field presence, array holes and aliases", () => {
   const codec = new PackedGraphCodec<unknown>();
   const values = [-0, NaN, Infinity, -Infinity, 5, 6, 7, 8, 9];
