@@ -374,7 +374,7 @@ For a quick, paired compilation diagnostic, run
 baseline and diagnostic bundles under `.tmp/if-closure-probe`, then alternates
 fresh Bun processes for `=IF(A1,Bn,Cn)` with a stable or switching condition.
 The diagnostic bundle injects one shared closure at the calculation call site;
-production source is not edited. Full values, active read traces and evaluation
+production source is not edited. Full values, every dependency channel and evaluation
 stamps are asserted outside the edit timer. This fixed scalar shape estimates
 the opportunity from avoiding fallback materialization and AST dispatch. It is
 not a general IF compiler, a retained-heap measurement or a browser latency gate.

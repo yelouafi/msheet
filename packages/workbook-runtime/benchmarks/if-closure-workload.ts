@@ -15,6 +15,11 @@ if (process.env.IF_PROBE_VARIANT === "closure") globalThis.__ifClosureProbe = ({
   assert.equal(col, 3);
   const valueError = () => new SpreadsheetError(ErrorType.VALUE);
   try {ctx.resources?.step?.();} catch {return valueError();} // function call
+  // The calculation context wraps this lookup to record the active IF
+  // implementation in the formula's dependency metadata.
+  const definition = ctx.functionRegistry?.getFunctionDefinition("if")
+    ?? ctx.functionRegistry?.resolveFunctionDefinition("IF");
+  assert(definition && definition.id === "if" && !definition.volatile);
   let condition: FormulaResult;
   try {ctx.resources?.step?.(); condition = ctx.getCellValue(ctx.currentSheet, 0, 0);} catch {return valueError();}
   if (isError(condition)) return condition;
@@ -61,10 +66,14 @@ try {
       const oldTrace = readStoredCell(before.dependencies[sheetId], row, 3);
       assert(trace.present && oldTrace.present);
       if (trace.value !== oldTrace.value) changedTraces++;
-      assert.deepEqual(trace.value.values.map(read => ({...read})), [
-        {sheet: "SHEET1", top: 0, bottom: 0, left: 0, right: 0},
-        {sheet: "SHEET1", top: row, bottom: row, left: source ? 1 : 2, right: source ? 1 : 2},
-      ]);
+      assert.deepEqual(JSON.parse(JSON.stringify(trace.value)), {
+        visibility: [], tables: [], functions: [{id: "if", volatile: false}], occupancy: [],
+        values: [
+          {sheet: "SHEET1", top: 0, bottom: 0, left: 0, right: 0},
+          {sheet: "SHEET1", top: row, bottom: row, left: source ? 1 : 2, right: source ? 1 : 2},
+        ],
+        inputs: [], names: [],
+      });
       const stamp = readStoredCell(state.calculation.formulaEvaluations[sheetId], row, 3);
       assert(stamp.present && stamp.value === state.evaluation);
     }

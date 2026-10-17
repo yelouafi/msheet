@@ -38,4 +38,4 @@ for (const shape of ["stable", "switch"]) for (let round = 0; round < rounds; ro
   assert.equal(pair.length, 2);
   assert.deepEqual(pair[0].traces, pair[1].traces);
 }
-console.log(JSON.stringify({scope: "public execute in separate Bun processes; benchmark-only source injection; scalar IF shape only; full result, trace and stamp checks outside edit timers", count, warmups, iterations, rounds, results}, null, 2));
+console.log(JSON.stringify({scope: "public execute in separate Bun processes; benchmark-only source injection; scalar IF shape only; full result, complete dependency and stamp checks outside edit timers", count, warmups, iterations, rounds, results}, null, 2));
