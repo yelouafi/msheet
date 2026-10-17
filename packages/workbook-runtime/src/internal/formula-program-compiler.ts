@@ -8,7 +8,7 @@ import {collectFormulaDependencies} from "../features/formula-order";
 import type {FormulaProgram} from "../model/formula-program";
 import {PackedGraphCodec, type GraphCapture} from "./packed-graph";
 import {ownData} from "./owned-data";
-import {programField, scalarProgramTemplate} from "./scalar-program-template";
+import {canExecuteScalarPlan, programField, scalarProgramTemplate} from "./scalar-program-template";
 import type {CapturedFormulaProgram} from "./stored-formula-program";
 
 interface Layout {readonly key: string; readonly references: ReadonlyMap<number, CellRef>}
@@ -37,12 +37,13 @@ function tokenLayout(tokens: readonly Token[]): Layout | undefined {
     } else if (token.type === TokenType.Number || token.type === TokenType.String)
       key.push([token.type, token.position, width]);
     else if (token.type === TokenType.Identifier) {
-      if (tokens[index + 1]?.type !== TokenType.Exclamation || tokens[index + 2]?.type !== TokenType.CellRef) return undefined;
+      if (!((tokens[index + 1]?.type === TokenType.Exclamation && tokens[index + 2]?.type === TokenType.CellRef)
+        || (token.value.toUpperCase() === "IF" && tokens[index + 1]?.type === TokenType.LParen))) return undefined;
       key.push([token.type, token.position, width, token.value]);
     } else if (token.type === TokenType.Boolean || token.type === TokenType.Error
       || (token.type >= TokenType.Plus && token.type <= TokenType.NEQ)
       || token.type === TokenType.LParen || token.type === TokenType.RParen
-      || token.type === TokenType.Exclamation || token.type === TokenType.EOF)
+      || token.type === TokenType.Exclamation || token.type === TokenType.Comma || token.type === TokenType.EOF)
       key.push([token.type, token.position, width, token.value]);
     else return undefined;
   }
@@ -50,8 +51,9 @@ function tokenLayout(tokens: readonly Token[]): Layout | undefined {
 }
 
 function templateBinding(program: Extract<FormulaProgram, {kind: "compiled"}>, capture: GraphCapture<FormulaProgram>,
-  tokens: readonly Token[], layout: Layout): Binding | undefined {
-  if (!scalarProgramTemplate(capture.template)) return undefined;
+  tokens: readonly Token[], layout: Layout, registry: FormulaFunctionRegistryReadView): Binding | undefined {
+  const plan = scalarProgramTemplate(capture.template);
+  if (!plan || !canExecuteScalarPlan(plan, registry)) return undefined;
   const literals: {token: number; channel: number}[] = [];
   const references = new Map<number, {token: number; rows: number[]; cols: number[]}>();
   function channel(path: readonly string[], kind: 2 | 3) {
@@ -91,6 +93,8 @@ function templateBinding(program: Extract<FormulaProgram, {kind: "compiled"}>, c
       case "boolean": case "error": return true;
       case "unaryOp": case "postfixOp": return visit(node.operand, [...path, "operand"]);
       case "binaryOp": return visit(node.left, [...path, "left"]) && visit(node.right, [...path, "right"]);
+      case "functionCall": return node.functionId === "if"
+        && node.args.every((arg, index) => visit(arg, [...path, "args", String(index)]));
       default: return false;
     }
   }
@@ -135,7 +139,7 @@ export class FormulaProgramCompiler {
       program = {kind: "compiled", ast, ...collectFormulaDependencies(ast)};
     } catch (error) {return this.#invalid(error);}
     const capture = this.#graphs.capture(ownData(program));
-    const binding = layout && templateBinding(program, capture, tokens, layout);
+    const binding = layout && templateBinding(program, capture, tokens, layout, this.registry);
     if (binding && layout) {
       if (this.#templates.size === 128) this.#templates.delete(this.#templates.keys().next().value!);
       this.#templates.set(layout.key, binding);

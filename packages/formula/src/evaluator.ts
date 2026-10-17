@@ -278,13 +278,56 @@ export type ScalarInstruction =
   | {readonly type: "cellRef"; readonly row: number; readonly col: number; readonly sheet: string | undefined}
   | {readonly type: "unaryOp"; readonly op: "+" | "-"; readonly operand: ScalarInstruction}
   | {readonly type: "postfixOp"; readonly operand: ScalarInstruction}
-  | {readonly type: "binaryOp"; readonly op: string; readonly left: ScalarInstruction; readonly right: ScalarInstruction};
+  | {readonly type: "binaryOp"; readonly op: string; readonly left: ScalarInstruction; readonly right: ScalarInstruction}
+  | {readonly type: "if"; readonly functionId: string; readonly sourceName: string; readonly args: readonly ScalarInstruction[]};
 
 export interface ScalarParameters {
   readonly numbers: ArrayLike<number>;
   readonly texts: readonly string[];
   readonly numberStart: number;
   readonly textStart: number;
+}
+
+export type ScalarExecutable = (parameters: ScalarParameters, ctx: EvalContext) => FormulaResult;
+
+/** Build one reusable closure tree. Each node keeps the interpreter's exception
+ * boundary and charge; execution receives only the current cell's channels. */
+export function compileScalarInstructions(node: ScalarInstruction): ScalarExecutable {
+  const child = node.type === "unaryOp" || node.type === "postfixOp" ? compileScalarInstructions(node.operand) : undefined;
+  const left = node.type === "binaryOp" ? compileScalarInstructions(node.left) : undefined;
+  const right = node.type === "binaryOp" ? compileScalarInstructions(node.right) : undefined;
+  const args = node.type === "if" ? node.args.map(compileScalarInstructions) : undefined;
+  return (parameters, ctx) => {
+    try {
+      ctx.resources?.step?.();
+      switch (node.type) {
+        case "number": return ctx.numeric.parseFormulaLiteral(parameters.texts[parameters.textStart + node.literal])
+          ?? new SpreadsheetError(ErrorType.VALUE);
+        case "string": return parameters.texts[parameters.textStart + node.value];
+        case "boolean": return node.value;
+        case "error": return new SpreadsheetError(node.errorType);
+        case "cellRef": {
+          const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
+          return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
+        }
+        case "unaryOp": return evaluateUnaryResult(node.op, child!(parameters, ctx), ctx);
+        case "postfixOp": return evaluatePostfixResult(child!(parameters, ctx), ctx);
+        case "binaryOp": {
+          const l = left!(parameters, ctx);
+          if (isError(l)) return l;
+          const r = right!(parameters, ctx);
+          return isError(r) ? r : evaluateBinaryResult(node.op, l, r, ctx);
+        }
+        case "if": {
+          const registry = ctx.functionRegistry;
+          const definition = registry?.getFunctionDefinition(node.functionId)
+            ?? registry?.resolveFunctionDefinition(node.sourceName);
+          if (!definition?.compiledIf) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
+          return definition.compiledIf.execute(args!.map(arg => () => arg(parameters, ctx)), ctx);
+        }
+      }
+    } catch {return new SpreadsheetError(ErrorType.VALUE);}
+  };
 }
 
 /** Same operation semantics, node charges, exception boundaries and left-first
@@ -310,6 +353,13 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
         const right = evaluateScalarInstructions(node.right, parameters, ctx);
         if (isError(right)) return right;
         return evaluateBinaryResult(node.op, left, right, ctx);
+      }
+      case "if": {
+        const registry = ctx.functionRegistry;
+        const definition = registry?.getFunctionDefinition(node.functionId)
+          ?? registry?.resolveFunctionDefinition(node.sourceName);
+        if (!definition?.compiledIf) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
+        return definition.compiledIf.execute(node.args.map(arg => () => evaluateScalarInstructions(arg, parameters, ctx)), ctx);
       }
     }
   } catch {return new SpreadsheetError(ErrorType.VALUE);}

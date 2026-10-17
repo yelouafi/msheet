@@ -1,4 +1,5 @@
-import type {ScalarInstruction} from "@msheet/formula/evaluator";
+import {compileScalarInstructions, type ScalarExecutable, type ScalarInstruction} from "@msheet/formula/evaluator";
+import type {FormulaFunctionRegistryReadView} from "@msheet/formula/function-registry";
 import type {ErrorType} from "@msheet/core/errors";
 import type {FormulaProgram} from "../model/formula-program";
 import type {GraphCapture} from "./packed-graph";
@@ -17,14 +18,27 @@ export function programField(template: ProgramTemplate, path: readonly string[])
   return field;
 }
 
-const plans = new WeakMap<ProgramTemplate, ScalarInstruction | null>();
+export interface ScalarProgramPlan {
+  readonly instruction: ScalarInstruction;
+  readonly execute: ScalarExecutable;
+  readonly calls: readonly {readonly functionId: string; readonly sourceName: string}[];
+}
+const plans = new WeakMap<ProgramTemplate, ScalarProgramPlan | null>();
+
+/** Check every call against the captured, untracked environment before the
+ * executable charges a node or reads a cell. Inactive calls stay unobserved. */
+export function canExecuteScalarPlan(plan: ScalarProgramPlan, registry: FormulaFunctionRegistryReadView | undefined): boolean {
+  return plan.calls.every(call => {
+    const definition = registry?.getFunctionDefinition(call.functionId)
+      ?? registry?.resolveFunctionDefinition(call.sourceName);
+    return definition?.id === "if" && !!definition.compiledIf;
+  });
+}
 
 /** Compile executable structure once; plans retain no slot, source tree or
  * backing channels. Other syntax keeps the ordinary AST evaluator. */
-export function scalarProgramTemplate(template: ProgramTemplate): ScalarInstruction | undefined {
+export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramPlan | undefined {
   if (plans.has(template)) return plans.get(template) ?? undefined;
-  const eligible = programField(template, ["canEvaluateOwnedAst"]);
-  if (eligible?.[0] !== 1 || eligible[1] !== true) {plans.set(template, null); return undefined;}
   const active = new Set<number>(), memo = new Map<number, ScalarInstruction>();
   function build(field: Field | undefined): ScalarInstruction | undefined {
     if (field?.[0] !== 4 || active.has(field[1])) return undefined;
@@ -62,12 +76,36 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarInstruct
         if (left && right && typeof op === "string") result = {type: "binaryOp", op, left, right};
         break;
       }
+      case "functionCall": {
+        const functionId = constant("functionId"), sourceName = constant("sourceName"), args = at("args");
+        if (functionId !== "if" || typeof sourceName !== "string" || args?.[0] !== 4) break;
+        const shape = template.nodes[args[1]];
+        if (shape.length < 0 || shape.fields.length !== shape.length) break;
+        const children: ScalarInstruction[] = [];
+        for (let i = 0; i < shape.length; i++) {
+          const entry = shape.fields.find(field => field[0] === String(i));
+          const child = build(entry?.[1]);
+          if (!child) break;
+          children.push(child);
+        }
+        if (children.length === shape.length) result = {type: "if", functionId, sourceName, args: children};
+        break;
+      }
     }
     active.delete(index);
     if (result) memo.set(index, result);
     return result;
   }
   const result = build(programField(template, ["ast"]));
-  plans.set(template, result ? ownData(result) : null);
-  return result;
+  if (!result) {plans.set(template, null); return undefined;}
+  const instruction = ownData(result), calls: {functionId: string; sourceName: string}[] = [];
+  function collect(node: ScalarInstruction): void {
+    if (node.type === "if") {calls.push({functionId: node.functionId, sourceName: node.sourceName}); node.args.forEach(collect);}
+    else if (node.type === "unaryOp" || node.type === "postfixOp") collect(node.operand);
+    else if (node.type === "binaryOp") {collect(node.left); collect(node.right);}
+  }
+  collect(instruction);
+  const plan = {instruction, execute: compileScalarInstructions(instruction), calls};
+  plans.set(template, plan);
+  return plan;
 }

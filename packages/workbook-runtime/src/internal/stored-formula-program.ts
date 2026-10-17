@@ -1,8 +1,8 @@
 import {ownData, type Immutable} from "./owned-data";
 import {PackedGraphCodec, packedGraphParameters, type GraphCapture, type PackedGraph} from "./packed-graph";
-import {programField, scalarProgramTemplate, type ProgramTemplate} from "./scalar-program-template";
-import {evaluateScalarInstructions} from "@msheet/formula/evaluator";
+import {canExecuteScalarPlan, programField, scalarProgramTemplate, type ProgramTemplate} from "./scalar-program-template";
 import type {EvalContext} from "@msheet/formula/eval-context";
+import type {FormulaFunctionRegistryReadView} from "@msheet/formula/function-registry";
 import type {CellBlockCodec, CellBlockPayload, CellPayloadDraft} from "./cell-store-codec";
 import {deleteBlockOffset, hasBlockOffset, markBlockOffset} from "./cell-store-block";
 import {consumeStoredCellPayload, planFinishCellBlocks, type CellBlockDrafts, type CellStore} from "./cell-store";
@@ -154,27 +154,27 @@ export function materializeStoredProgram(root: StoredFormulaProgram): Immutable<
 }
 
 /** Undefined means unsupported syntax, never a cached calculation result. */
-export function evaluateStoredScalarProgram(root: StoredFormulaProgram, context: EvalContext) {
+export function evaluateStoredScalarProgram(root: StoredFormulaProgram, context: EvalContext, registry = context.functionRegistry) {
   if (root.kind !== "compiled") return undefined;
   const state = packet(root);
   if (state.kind === "capture") {
-    const instruction = scalarProgramTemplate(state.capture.template);
-    return instruction && evaluateScalarInstructions(instruction, {...state.capture, numberStart: 0, textStart: 0}, context);
+    const plan = scalarProgramTemplate(state.capture.template);
+    return plan && canExecuteScalarPlan(plan, registry) ? plan.execute({...state.capture, numberStart: 0, textStart: 0}, context) : undefined;
   }
-  return evaluateScalarBlock(state.block, state.slot, context);
+  return evaluateScalarBlock(state.block, state.slot, context, registry);
 }
-function evaluateScalarBlock(block: ProgramBlock, slot: number, context: EvalContext) {
+function evaluateScalarBlock(block: ProgramBlock, slot: number, context: EvalContext, registry: FormulaFunctionRegistryReadView | undefined) {
   const graph = block.graph;
   const template = Array.isArray(graph.templates) ? graph.templates[slot] : graph.templates as ProgramTemplate;
-  const instruction = scalarProgramTemplate(template);
-  return instruction && evaluateScalarInstructions(instruction, packedGraphParameters(graph, slot), context);
+  const plan = scalarProgramTemplate(template);
+  return plan && canExecuteScalarPlan(plan, registry) ? plan.execute(packedGraphParameters(graph, slot), context) : undefined;
 }
 
 /** Initial evaluation stays in the program owner; no owned token or WeakRef. */
-export function evaluateStoredScalarAt(cells: CellStore<StoredFormulaProgram>, row: number, col: number, context: EvalContext) {
+export function evaluateStoredScalarAt(cells: CellStore<StoredFormulaProgram>, row: number, col: number, context: EvalContext, registry = context.functionRegistry) {
   return consumeStoredCellPayload(cells, row, col, (payload, slot) => {
     const block = programPayloads.get(payload);
-    return block && evaluateScalarBlock(block, slot, context);
+    return block && evaluateScalarBlock(block, slot, context, registry);
   });
 }
 

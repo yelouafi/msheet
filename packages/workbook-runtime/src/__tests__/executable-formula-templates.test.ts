@@ -12,6 +12,9 @@ import {collectFormulaDependencies} from "../features/formula-order";
 import {createFormulaEnvironment} from "../formula-environment";
 import {CellEditor, readStoredCell} from "../internal/cell-store";
 import {PackedGraphCodec} from "../internal/packed-graph";
+import {createArrayValue} from "@msheet/formula/reference-value";
+import type {CellValue} from "@msheet/core/types";
+import type {FormulaFunctionRegistryReadView} from "@msheet/formula/function-registry";
 
 const registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
 function logical(expression: string): FormulaProgram {
@@ -61,15 +64,114 @@ it("parses a matching scalar layout once and evicts the least recently used layo
 
 it("keeps unsupported programs and exact invalid diagnostics on the existing parser path", () => {
   const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
-  const expressions = ["SUM(A1:A3)", "IF(A1,B1,C1)", "Rate+A1", "Sales[Amount]", "{1,2;3,4}", "LAMBDA(x,x+1)(2)",
+  const expressions = ["SUM(A1:A3)", "IF(A1,SUM(B1:B2),C1)", "IF(A1:A2,B1,C1)", "Rate+A1", "Sales[Amount]", "{1,2;3,4}", "LAMBDA(x,x+1)(2)",
     "A1+", "A1 B1", '"unterminated', "A1!+", "()", "A1,A2"];
-  expect(expressions).toHaveLength(12);
+  expect(expressions).toHaveLength(13);
   for (const expression of expressions) {
     const root = codec.capturePrepared(compiler.compile(expression)); codec.pack([root]);
     expect(materializeStoredProgram(root), expression).toEqual(logical(expression));
     expect(evaluateStoredScalarProgram(root, {currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []})).toBeUndefined();
   }
   compiler.close(); codec.close();
+});
+
+it("compiles nested IF shapes with interpreter-identical results and ordered observations", () => {
+  const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
+  const n = (value: number) => numberBackend.fromNumber(value);
+  const array = createArrayValue({height: 2, width: 1, values: [[true], [false]]});
+  const cases: readonly [string, Record<string, CellValue>][] = [
+    ["IF(A1>0,B1+C1,D1*2)", {"0:0": n(1), "0:1": n(3), "0:2": n(4), "0:3": n(5)}],
+    ["IF(A1>0,B1+C1,D1*2)", {"0:0": n(-1), "0:1": n(3), "0:2": n(4), "0:3": n(5)}],
+    ["1+IF(A1,B1,C1)", {"0:0": false, "0:1": n(2), "0:2": n(7)}],
+    ["IF(A1,IF(B1,C1,D1),E1)", {"0:0": true, "0:1": false, "0:2": n(3), "0:3": n(4), "0:4": n(5)}],
+    ["IF(A1,B1)", {"0:0": false, "0:1": n(5)}],
+    ["IF(A1,IF(B1,C1,D1),E1)", {"0:0": false, "0:1": true, "0:2": n(3), "0:3": n(4), "0:4": n(5)}],
+    ["IF(A1)", {"0:0": true}],
+    ["IF(A1,B1,C1)", {"0:0": new Error("array") as unknown as CellValue, "0:1": n(2), "0:2": n(3)}],
+    ["IF(A1,B1,C1)", {"0:0": n(1), "0:1": n(2), "0:2": n(3)}],
+  ];
+  for (const [expression, values] of cases) {
+    const read = (events: string[]) => {
+      const tracked = Object.freeze(Object.assign(Object.create(null), registry, {
+        getFunctionDefinition: (id: string) => {events.push(`function:${id}`); return registry.getFunctionDefinition(id);},
+      })) as FormulaFunctionRegistryReadView;
+      return {currentSheet: "S", numeric: numberBackend, functionRegistry: tracked,
+        getCellValue: (_sheet: string, row: number, col: number) => {
+          events.push(`read:${row}:${col}`);
+          return values[`${row}:${col}`] instanceof Error ? array as unknown as CellValue : values[`${row}:${col}`] ?? null;
+        }, getRangeValues: () => [], resources: {step: () => {events.push("step");},
+          reserveArray: (height: number, width: number) => {events.push(`array:${height}:${width}`);}}};
+    };
+    const root = codec.capturePrepared(compiler.compile(expression));
+    const expectedEvents: string[] = [], actualEvents: string[] = [];
+    const expected = evaluate(parse(tokenize(expression), {functionRegistry: registry}), read(expectedEvents));
+    const actual = evaluateStoredScalarProgram(root, read(actualEvents), registry);
+    expect(actual, expression).toBeDefined();
+    expect(actual, expression).toEqual(expected);
+    expect(actualEvents, expression).toEqual(expectedEvents);
+    if (expression === "IF(A1,IF(B1,C1,D1),E1)" && values["0:0"] === false)
+      expect(actualEvents.filter(event => event === "function:if")).toHaveLength(1);
+  }
+  compiler.close(); codec.close();
+});
+
+it("matches nested IF fallback at each node limit without replaying reads", () => {
+  const expression = "IF(A1,IF(B1,C1+1,D1),E1)";
+  const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
+  const root = codec.capturePrepared(compiler.compile(expression));
+  const ast = parse(tokenize(expression), {functionRegistry: registry});
+  try {
+    for (let limit = 1; limit <= 9; limit++) {
+      const run = (events: string[]) => {
+        let steps = 0;
+        return {currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+          getCellValue: (_sheet: string, row: number, col: number) => {
+            events.push(`read:${row}:${col}`); return numberBackend.fromNumber(col < 2 ? 1 : 3);
+          }, getRangeValues: () => [], resources: {step: () => {
+            events.push("step"); if (++steps === limit) throw Error("node limit");
+          }}};
+      };
+      const expectedEvents: string[] = [], actualEvents: string[] = [];
+      const expected = evaluate(ast, run(expectedEvents));
+      const actual = evaluateStoredScalarProgram(root, run(actualEvents), registry);
+      expect(actual, `limit ${limit}`).toEqual(expected);
+      expect(actualEvents, `limit ${limit}`).toEqual(expectedEvents);
+    }
+  } finally {compiler.close(); codec.close();}
+});
+
+it("preflights every IF before a read, keeps unsupported descendants on fallback, and binds each cell's channels", () => {
+  const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec(), parsed = vi.spyOn(language, "parse");
+  try {
+    const firstCaptured = compiler.compile("IF(A1>0,B1+2,C1)");
+    const secondCaptured = compiler.compile("IF(D4>0,E4+9,F4)");
+    expect(firstCaptured.kind).toBe("compiled");
+    expect(secondCaptured.capture.template).toBe(firstCaptured.capture.template);
+    const first = codec.capturePrepared(firstCaptured), second = codec.capturePrepared(secondCaptured);
+    expect(parsed).toHaveBeenCalledTimes(1);
+    const reads: string[] = [];
+    const ctx = {currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+      getCellValue: (_sheet: string, row: number, col: number) => {reads.push(`${row}:${col}`); return numberBackend.fromNumber(col === 0 || col === 3 ? 1 : 4);},
+      getRangeValues: () => []};
+    expect(evaluateStoredScalarProgram(first, ctx, registry)).toEqual(numberBackend.fromNumber(6));
+    expect(reads).toEqual(["0:0", "0:1"]);
+    reads.length = 0;
+    expect(evaluateStoredScalarProgram(second, ctx, registry)).toEqual(numberBackend.fromNumber(13));
+    expect(reads).toEqual(["3:3", "3:4"]);
+    reads.length = 0;
+    const unsupported = codec.capturePrepared(compiler.compile("IF(A1,SUM(B1:B2),C1)"));
+    expect(evaluateStoredScalarProgram(unsupported, ctx, registry)).toBeUndefined();
+    expect(reads).toEqual([]);
+    const nested = codec.capturePrepared(compiler.compile("IF(A1,IF(B1,C1,D1),E1)"));
+    const definition = registry.getFunctionDefinition("if");
+    if (!definition) throw Error("Missing IF");
+    const customRegistry = Object.assign(Object.create(null), registry, {
+      getFunctionDefinition: (id: string) => id === "if"
+        ? {...definition, compiledIf: undefined} : registry.getFunctionDefinition(id),
+    }) as FormulaFunctionRegistryReadView;
+    expect(evaluateStoredScalarProgram(nested, ctx, customRegistry)).toBeUndefined();
+    expect(reads).toEqual([]);
+  } finally {parsed.mockRestore(); compiler.close(); codec.close();}
 });
 
 it("shares only layouts with the same reference equality groups, qualification and literal widths", () => {

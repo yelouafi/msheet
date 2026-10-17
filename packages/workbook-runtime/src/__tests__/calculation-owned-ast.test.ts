@@ -4,12 +4,54 @@ import {tokenize} from "@msheet/formula/tokenizer";
 import {collectFormulaDependencies} from "../features/formula-order";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "../index";
 import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
+import {FORMULA_FUNCTION_PACK as logical} from "@msheet/formula-pack-logical";
 
 it("permits owned arithmetic ASTs only when every descendant stays inside the evaluator", () => {
   for (const formula of ['1', '"text"', 'TRUE', '#REF!', 'A1', 'Sheet1!A1', '-A1+20%', 'A1&B1', 'A1<>B1'])
     expect(collectFormulaDependencies(parse(tokenize(formula))).canEvaluateOwnedAst, formula).toBe(true);
-  for (const formula of ['SUM(A1)', '1+SUM(A1)', 'NamedValue', 'A1:A2', '{1,2}', 'Sales[Amount]'])
+  for (const formula of ['SUM(A1)', '1+SUM(A1)', 'IF(A1,B1,C1)', 'NamedValue', 'A1:A2', '{1,2}', 'Sales[Amount]'])
     expect(collectFormulaDependencies(parse(tokenize(formula))).canEvaluateOwnedAst, formula).toBe(false);
+});
+
+it("uses a custom IF's captured implementation and detaches its arguments on every fallback", async () => {
+  const sourceIf = logical.functions?.find(definition => definition.id === "if");
+  if (!sourceIf) throw Error("Missing built-in IF");
+  const seen: string[] = [];
+  const packs: FormulaFunctionPack[] = [{functions: [{...sourceIf,
+    impl(args, ctx, evaluate) {
+      const condition = args[0];
+      if (condition?.type !== "binaryOp" || condition.right.type !== "number") throw Error("Expected expression");
+      seen.push(condition.right.literal);
+      condition.right.literal = "999";
+      evaluate(condition, ctx);
+      return ctx.numeric.fromNumber(42);
+    },
+  }]}];
+  const runtime = createWorkbookRuntime({formulaFunctionPacks: packs}, error => {throw error;});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "1"}, {row: 0, col: 1, input: "5"}, {row: 0, col: 2, input: "7"},
+      {row: 0, col: 3, input: "=IF(A1+2,B1,C1)"},
+    ]})).status).toBe("committed");
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual({kind: "number", value: 42});
+    const edited = await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "2"}]});
+    expect(edited.status).toBe("committed");
+    if (edited.status !== "committed") throw Error("Expected source edit");
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual({kind: "number", value: 42});
+    const document = runtime.snapshot().document();
+    expect((await runtime.restore(edited.commit.history, "undo")).status).toBe("committed");
+    expect((await runtime.restore(edited.commit.history, "redo")).status).toBe("committed");
+    const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(document)), {formulaFunctionPacks: packs}, () => {});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status === "loaded") {
+      try {
+        expect((await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "3"}]})).status).toBe("committed");
+        expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual({kind: "number", value: 42});
+      } finally {loaded.runtime.dispose();}
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(seen.every(literal => literal === "2")).toBe(true);
+  } finally {runtime.dispose();}
 });
 
 it("keeps mutable extension arguments detached on every recalculation and native replay", async () => {

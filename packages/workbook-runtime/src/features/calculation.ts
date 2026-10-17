@@ -895,12 +895,12 @@ export function* planCalculation(input: {
         const run = () => {
           const context = makeContext(location);
           if (documentCoordinates) {
-            const scalar = evaluateStoredScalarAt(programs[location.sheetId] ?? null, location.row, location.col, context);
+            const scalar = evaluateStoredScalarAt(programs[location.sheetId] ?? null, location.row, location.col, context, input.registry);
             if (scalar !== undefined) return scalar;
           }
           const program = readProgram(programs[location.sheetId] ?? null, location.row, location.col);
           if (!program.present) throw Error("Prepared formula program is missing.");
-          const scalar = documentCoordinates ? undefined : evaluateStoredScalarProgram(program.value, context);
+          const scalar = documentCoordinates ? undefined : evaluateStoredScalarProgram(program.value, context, input.registry);
           if (scalar !== undefined) return scalar;
           const logical = materializer.read(program.value);
           return logical.kind === "invalid"

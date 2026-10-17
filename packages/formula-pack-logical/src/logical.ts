@@ -186,6 +186,26 @@ function liftIfBranches(
   );
 }
 
+/** One IF decision path for the AST interpreter and prepared executions. */
+function executeIf(args: readonly (() => FormulaResult)[], ctx: EvalContext): FormulaResult {
+  if (args.length < 2 || args.length > 3) {
+    return new SpreadsheetError(ErrorType.VALUE, "IF requires 2 or 3 arguments");
+  }
+  const condition = args[0]();
+  if (isError(condition)) return condition;
+  if (isArrayLikeValue(condition)) {
+    const trueValue = args[1]();
+    const falseValue = args.length === 3 ? args[2]() : false;
+    return liftIfBranches(condition, trueValue, falseValue, ctx);
+  }
+  if (isTruthyValue(condition, ctx.numeric)) return args[1]();
+  return args.length === 3 ? args[2]() : false;
+}
+
+const ifImplementation: FormulaFunctionDefinition["impl"] = (args, ctx, evaluate) => (
+  executeIf(args.map(arg => () => evaluate(arg, ctx)), ctx)
+);
+
 function liftFallbackBranches(
   value: FormulaResult,
   fallback: FormulaResult,
@@ -240,22 +260,8 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "if",
     canonicalName: "IF",
     category: "logical",
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) {
-        return new SpreadsheetError(ErrorType.VALUE, "IF requires 2 or 3 arguments");
-      }
-      const condition = evaluate(args[0], ctx);
-      if (isError(condition)) return condition;
-      if (isArrayLikeValue(condition)) {
-        const trueValue = evaluate(args[1], ctx);
-        const falseValue = args.length === 3 ? evaluate(args[2], ctx) : false;
-        return liftIfBranches(condition, trueValue, falseValue, ctx);
-      }
-      if (isTruthyValue(condition, ctx.numeric)) {
-        return evaluate(args[1], ctx);
-      }
-      return args.length === 3 ? evaluate(args[2], ctx) : false;
-    },
+    impl: ifImplementation,
+    compiledIf: {implementation: ifImplementation, execute: executeIf},
   },
   {
     id: "iferror",

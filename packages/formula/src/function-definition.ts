@@ -66,4 +66,10 @@ export interface FormulaFunctionDefinition {
   readonly parameters?: readonly FormulaFunctionParameter[];
   readonly signature?: FormulaFunctionSignature;
   readonly impl: FormulaFunctionImplementation;
+  /** Captured IF specialization. The registry keeps this only when it belongs
+   * to the implementation being registered. Arguments remain lazy. */
+  readonly compiledIf?: Readonly<{
+    implementation: FormulaFunctionImplementation;
+    execute: (args: readonly (() => FormulaResult)[], ctx: EvalContext) => FormulaResult;
+  }>;
 }
