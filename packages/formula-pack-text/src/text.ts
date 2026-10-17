@@ -346,7 +346,7 @@ function getLiftedCountArg(
   return Math.trunc(ctx.numeric.toApproxNumber(numeric));
 }
 
-type TextFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+type TextFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters" | "compiledCall">;
 
 function defineVectorizedTextFunction(
   definition: TextFunctionBase & {
@@ -357,13 +357,15 @@ function defineVectorizedTextFunction(
     args: readonly VectorizedFormulaFunctionArgument[],
     ctx: EvalContext,
   ) => CellValue,
+  compiledCall = false,
 ): FormulaFunctionDefinition {
-  return defineVectorizedFormulaFunction<EvalContext>(definition, implementation);
+  return defineVectorizedFormulaFunction<EvalContext>(definition, implementation, {compiledCall});
 }
 
 function defineUnaryTextFunction(
   definition: TextFunctionBase,
   implementation: (text: string, ctx: EvalContext) => CellValue,
+  compiledCall = false,
 ): FormulaFunctionDefinition {
   return defineVectorizedTextFunction(
     {
@@ -371,6 +373,7 @@ function defineUnaryTextFunction(
       parameters: [{ kind: "scalar", signatureId: "text" }],
     },
     ([value], ctx) => implementation(coerceScalarToText(value as CellValue, ctx.numeric), ctx),
+    compiledCall,
   );
 }
 
@@ -1166,6 +1169,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "text",
     },
     (text, ctx) => ctx.numeric.fromNumber(splitExcelChars(text).length),
+    true,
   ),
   defineUnaryTextFunction(
     {

@@ -1,5 +1,6 @@
 import {expect, it} from "vitest";
 import {numberBackend} from "@msheet/core/numeric";
+import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
 import {createArrayValue} from "@msheet/formula/reference-value";
 import type {EvalContext} from "@msheet/formula/eval-context";
 import {MATH_FUNCTIONS} from "../math";
@@ -22,4 +23,24 @@ it("exposes the captured ABS and ROUND vectorized semantics to executable calls"
   expect(abs.compiledCall.execute([{omitted: false, evaluate: () => array}], ctx)).toEqual(
     createArrayValue({height: 2, width: 1, values: [[value(2)], [value(4)]]}),
   );
+});
+
+it("shares SQRT coercion and MOD divisor semantics with the vectorized runner", () => {
+  const sqrt = MATH_FUNCTIONS.find(definition => definition.id === "sqrt");
+  const mod = MATH_FUNCTIONS.find(definition => definition.id === "mod");
+  if (!sqrt?.compiledCall || !mod?.compiledCall) throw Error("Missing executable math calls");
+  expect(sqrt.compiledCall.implementation).toBe(sqrt.impl);
+  expect(mod.compiledCall.implementation).toBe(mod.impl);
+  expect(sqrt.compiledCall.execute([{omitted: false, evaluate: () => "9"}], ctx)).toEqual(value(3));
+  expect(sqrt.compiledCall.execute([arg(-1)], ctx)).toMatchObject({type: ErrorType.NUM});
+  expect(mod.compiledCall.execute([arg(-3), arg(2)], ctx)).toEqual(value(1));
+  expect(mod.compiledCall.execute([arg(3), arg(-2)], ctx)).toEqual(value(-1));
+  expect(mod.compiledCall.execute([arg(3), arg(0)], ctx)).toMatchObject({type: ErrorType.DIV0});
+  const reads: number[] = [];
+  const leftError = new SpreadsheetError(ErrorType.REF);
+  expect(mod.compiledCall.execute([
+    {omitted: false, evaluate: () => {reads.push(0); return leftError;}},
+    {omitted: false, evaluate: () => {reads.push(1); return value(2);}},
+  ], ctx)).toBe(leftError);
+  expect(reads).toEqual([0, 1]);
 });

@@ -55,9 +55,11 @@ it("uses a custom IF's captured implementation and detaches its arguments on eve
   } finally {runtime.dispose();}
 });
 
-it("does not inherit eager compiled capabilities when ABS or ROUND implementations are overridden", async () => {
-  const seen: Record<string, string[]> = {abs: [], round: []};
-  const definitions = ["abs", "round"].map(id => {
+it("does not inherit eager compiled capabilities when vectorized implementations are overridden", async () => {
+  const formulas = ["=ABS(A1+2)", "=ROUND(A1+2,1)", "=SQRT(A1+2)", "=MOD(A1+2,2)", "=LEN(A1+2)", "=ISNUMBER(A1+2)"];
+  const ids = ["abs", "round", "sqrt", "mod", "len", "isnumber"];
+  const seen: Record<string, string[]> = Object.fromEntries(ids.map(id => [id, []]));
+  const definitions = ids.map((id, index) => {
     const source = FORMULA_FUNCTION_PACKS.flatMap(pack => pack.functions ?? []).find(definition => definition.id === id);
     if (!source?.compiledCall) throw Error(`Missing built-in ${id} capability`);
     return {...source, impl: ((args, ctx, evaluate) => {
@@ -66,30 +68,30 @@ it("does not inherit eager compiled capabilities when ABS or ROUND implementatio
       seen[id].push(first.right.literal);
       first.right.literal = "999";
       evaluate(first, ctx);
-      return ctx.numeric.fromNumber(id === "abs" ? 42 : 43);
+      return ctx.numeric.fromNumber(42 + index);
     }) satisfies typeof source.impl};
   });
   const packs: FormulaFunctionPack[] = [{functions: definitions}];
   const runtime = createWorkbookRuntime({formulaFunctionPacks: packs}, error => {throw error;});
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
-      {row: 0, col: 0, input: "1"}, {row: 0, col: 3, input: "=ABS(A1+2)"}, {row: 0, col: 4, input: "=ROUND(A1+2,1)"},
+      {row: 0, col: 0, input: "1"}, ...formulas.map((input, index) => ({row: 0, col: 3 + index, input})),
     ]})).status).toBe("committed");
     for (let value = 2; value <= 3; value++)
       expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: String(value)}]})).status).toBe("committed");
-    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual({kind: "number", value: 42});
-    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 4})?.value).toEqual({kind: "number", value: 43});
+    for (let index = 0; index < ids.length; index++)
+      expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3 + index})?.value).toEqual({kind: "number", value: 42 + index});
     const document = runtime.snapshot().document();
     const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(document)), {formulaFunctionPacks: packs}, () => {});
     expect(loaded.status).toBe("loaded");
     if (loaded.status === "loaded") {
       try {
         expect((await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "4"}]})).status).toBe("committed");
-        expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual({kind: "number", value: 42});
-        expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 4})?.value).toEqual({kind: "number", value: 43});
+        for (let index = 0; index < ids.length; index++)
+          expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 3 + index})?.value).toEqual({kind: "number", value: 42 + index});
       } finally {loaded.runtime.dispose();}
     }
-    for (const id of ["abs", "round"]) {
+    for (const id of ids) {
       expect(seen[id].length).toBeGreaterThanOrEqual(4);
       expect(seen[id].every(literal => literal === "2")).toBe(true);
     }

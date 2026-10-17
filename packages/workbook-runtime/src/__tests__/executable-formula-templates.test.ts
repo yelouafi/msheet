@@ -76,7 +76,7 @@ it("keeps unsupported programs and exact invalid diagnostics on the existing par
   compiler.close(); codec.close();
 });
 
-it("compiles nested IF shapes with interpreter-identical results and ordered observations", () => {
+it("compiles mixed vectorized calls with interpreter-identical results and ordered observations", () => {
   const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
   const n = (value: number) => numberBackend.fromNumber(value);
   const array = createArrayValue({height: 2, width: 1, values: [[true], [false]]});
@@ -100,6 +100,16 @@ it("compiles nested IF shapes with interpreter-identical results and ordered obs
     ["1+ABS(IF(A1,B1,C1))", {"0:0": true, "0:1": n(-2), "0:2": n(-3)}],
     ["IF(A1,ROUND(B1),ABS(C1))", {"0:0": false, "0:1": n(2.4), "0:2": n(-7)}],
     ["ROUND(ABS(A1),1)", {"0:0": n(-2.49)}],
+    ["SQRT(A1)", {"0:0": "9"}],
+    ["SQRT(A1)", {"0:0": n(-1)}],
+    ["MOD(A1,B1)", {"0:0": n(-3), "0:1": n(2)}],
+    ["MOD(A1,B1)", {"0:0": n(3), "0:1": n(0)}],
+    ["MOD(A1,B1)", {"0:0": new SpreadsheetError(ErrorType.REF), "0:1": n(2)}],
+    ["LEN(A1)", {"0:0": "😀"}],
+    ["LEN(A1)", {"0:0": n(123)}],
+    ["ISNUMBER(1/0)", {}],
+    ["ISNUMBER(A1)", {"0:0": new SpreadsheetError(ErrorType.REF)}],
+    ["IF(A1,MOD(B1,C1),LEN(D1))", {"0:0": false, "0:1": n(-3), "0:2": n(2), "0:3": "😀"}],
   ];
   for (const [expression, values] of cases) {
     const read = (events: string[]) => {
@@ -127,6 +137,12 @@ it("compiles nested IF shapes with interpreter-identical results and ordered obs
     if (expression === "ABS(A1,B1)") expect(actualEvents.filter(event => event.startsWith("read:"))).toEqual([]);
     if (expression === "ROUND(A1,B1)" && values["0:0"] instanceof SpreadsheetError)
       expect(actualEvents.filter(event => event.startsWith("read:"))).toEqual(["read:0:0", "read:0:1"]);
+    if (expression === "MOD(A1,B1)") expect(actualEvents.filter(event => event.startsWith("read:"))).toEqual(["read:0:0", "read:0:1"]);
+    if (expression === "ISNUMBER(1/0)" || expression === "ISNUMBER(A1)") expect(actual).toBe(false);
+    if (expression === "SQRT(A1)" && values["0:0"] === "9") expect(actual).toEqual(n(3));
+    if (expression === "SQRT(A1)" && values["0:0"] !== "9") expect(actual).toMatchObject({type: ErrorType.NUM});
+    if (expression === "LEN(A1)" && values["0:0"] === "😀") expect(actual).toEqual(n(1));
+    if (expression === "LEN(A1)" && values["0:0"] !== "😀") expect(actual).toEqual(n(3));
   }
   compiler.close(); codec.close();
 });
@@ -136,7 +152,8 @@ it("matches mixed calls at node and array limits without replaying reads", () =>
   const array = createArrayValue({height: 2, width: 1,
     values: [[numberBackend.fromNumber(-2)], [numberBackend.fromNumber(4)]]});
   try {
-    for (const expression of ["IF(A1,IF(B1,C1+1,D1),E1)", "ROUND(ABS(A1),B1)", "IF(A1,ROUND(ABS(B1),1),ABS(C1))", "ABS(A1)"])
+    for (const expression of ["IF(A1,IF(B1,C1+1,D1),E1)", "ROUND(ABS(A1),B1)", "IF(A1,ROUND(ABS(B1),1),ABS(C1))", "ABS(A1)",
+      "IF(A1,MOD(B1,C1),LEN(D1))", "SQRT(A1)", "ISNUMBER(A1)"])
       for (let limit = 1; limit <= 10; limit++) {
       const root = codec.capturePrepared(compiler.compile(expression));
       const ast = parse(tokenize(expression), {functionRegistry: registry});
@@ -170,10 +187,10 @@ it("preflights every IF before a read, keeps unsupported descendants on fallback
     expect(secondCaptured.capture.template).toBe(firstCaptured.capture.template);
     const first = codec.capturePrepared(firstCaptured), second = codec.capturePrepared(secondCaptured);
     expect(parsed).toHaveBeenCalledTimes(1);
-    const reads: string[] = [];
+    const reads: string[] = [], charges: string[] = [];
     const ctx = {currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
       getCellValue: (_sheet: string, row: number, col: number) => {reads.push(`${row}:${col}`); return numberBackend.fromNumber(col === 0 || col === 3 ? 1 : 4);},
-      getRangeValues: () => []};
+      getRangeValues: () => [], resources: {step: () => {charges.push("step");}}};
     expect(evaluateStoredScalarProgram(first, ctx, registry)).toEqual(numberBackend.fromNumber(6));
     expect(reads).toEqual(["0:0", "0:1"]);
     reads.length = 0;
@@ -183,6 +200,13 @@ it("preflights every IF before a read, keeps unsupported descendants on fallback
     const unsupported = codec.capturePrepared(compiler.compile("IF(A1,SUM(B1:B2),C1)"));
     expect(evaluateStoredScalarProgram(unsupported, ctx, registry)).toBeUndefined();
     expect(reads).toEqual([]);
+    charges.length = 0;
+    for (const expression of ["LEN(A1:A3)", "IF(A1,SUM(B1),LEN(C1))"]) {
+      const unsupportedMixed = codec.capturePrepared(compiler.compile(expression));
+      expect(evaluateStoredScalarProgram(unsupportedMixed, ctx, registry), expression).toBeUndefined();
+      expect(reads, expression).toEqual([]);
+      expect(charges, expression).toEqual([]);
+    }
     const nested = codec.capturePrepared(compiler.compile("IF(A1,IF(B1,C1,D1),E1)"));
     const definition = registry.getFunctionDefinition("if");
     if (!definition) throw Error("Missing IF");

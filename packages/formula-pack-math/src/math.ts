@@ -425,6 +425,7 @@ function defineUnaryNumericMathFunction(
 function defineUnaryApproxMathFunction(
   definition: MathFunctionBase,
   implementation: (value: number, ctx: MathEvalContext) => CellValue,
+  compiledCall = false,
 ): FormulaFunctionDefinition {
   return defineVectorizedMathFunction(
     {
@@ -432,6 +433,7 @@ function defineUnaryApproxMathFunction(
       parameters: [{ kind: "approx-number", signatureId: "number" }],
     },
     ([value], ctx) => implementation(value as number, ctx),
+    compiledCall,
   );
 }
 
@@ -451,6 +453,7 @@ function defineUnaryNonNegativeTruncatedMathFunction(
 function defineBinaryNumericMathFunction(
   definition: MathFunctionBase,
   implementation: (left: NumericValue, right: NumericValue, ctx: MathEvalContext) => CellValue,
+  compiledCall = false,
 ): FormulaFunctionDefinition {
   return defineVectorizedMathFunction(
     {
@@ -458,6 +461,7 @@ function defineBinaryNumericMathFunction(
       parameters: [{ kind: "numeric" }, { kind: "numeric" }],
     },
     ([left, right], ctx) => implementation(left as NumericValue, right as NumericValue, ctx),
+    compiledCall,
   );
 }
 
@@ -1119,6 +1123,7 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (ctx.numeric.isZero(divisorValue)) return new SpreadsheetError(ErrorType.DIV0);
       return ctx.numeric.mod(dividendValue, divisorValue);
     },
+    true,
   ),
   defineVectorizedMathFunction(
     {
@@ -1234,6 +1239,7 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (approxValue < 0) return new SpreadsheetError(ErrorType.NUM);
       return toFiniteResult(Math.sqrt(approxValue), ctx);
     },
+    true,
   ),
   defineUnaryApproxMathFunction(
     {

@@ -9,7 +9,7 @@ import {readStoredCell} from "../internal/cell-store";
 const sheetId = "sheet-1";
 const fallbackPacks: readonly FormulaFunctionPack[] = FORMULA_FUNCTION_PACKS.map(pack => ({
   ...pack,
-  functions: pack.functions?.map(definition => ["if", "abs", "round"].includes(definition.id)
+  functions: pack.functions?.map(definition => ["if", "abs", "round", "sqrt", "mod", "len", "isnumber"].includes(definition.id)
     ? {...definition, compiledCall: undefined} : definition),
 }));
 
@@ -25,8 +25,8 @@ it("matches forced interpreter fallback for mixed eager and lazy calls through s
   vi.useFakeTimers({toFake: ["Date"]});
   vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
   vi.spyOn(Math, "random").mockReturnValue(0.5);
-  const compiled = new WorkbookRuntime({rows: 20, cols: 12, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
-  const fallback = new WorkbookRuntime({rows: 20, cols: 12, formulaFunctionPacks: fallbackPacks}, () => {});
+  const compiled = new WorkbookRuntime({rows: 20, cols: 20, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
+  const fallback = new WorkbookRuntime({rows: 20, cols: 20, formulaFunctionPacks: fallbackPacks}, () => {});
   const both = [compiled, fallback];
   const execute = async (command: Parameters<WorkbookRuntime["execute"]>[0]) => {
     const results = await Promise.all(both.map(runtime => runtime.execute(command)));
@@ -45,6 +45,13 @@ it("matches forced interpreter fallback for mixed eager and lazy calls through s
       {row: 0, col: 8, input: "=ROUND(ABS(B1)+0.49)"},
       {row: 0, col: 9, input: "=IF(A1,ROUND(B1),ABS(C1))"},
       {row: 0, col: 10, input: "=ROUND(B1)"},
+      {row: 0, col: 11, input: "=SQRT(ABS(B1))"},
+      {row: 0, col: 12, input: "=MOD(-B1,C1)"},
+      {row: 0, col: 13, input: '=LEN("😀"&B1)'},
+      {row: 0, col: 14, input: "=ISNUMBER(IF(A1,1/0,B1))"},
+      {row: 0, col: 15, input: "=ISNUMBER(1/0)"},
+      {row: 0, col: 16, input: "=IF(A1,SUM(B1:C1),LEN(B1))"},
+      {row: 0, col: 17, input: "=LEN(B1:B2)"},
       {row: 1, col: 3, input: "=IF(A1,B1,C1)"},
     ]});
     const retained = compiled.read().state;
@@ -59,6 +66,8 @@ it("matches forced interpreter fallback for mixed eager and lazy calls through s
     }
     expect(compiled.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 7});
     expect(compiled.snapshot().cell(sheetId, {row: 0, col: 7})?.value).toEqual({kind: "number", value: 7});
+    expect(compiled.snapshot().cell(sheetId, {row: 0, col: 14})?.value).toBe(true);
+    expect(compiled.snapshot().cell(sheetId, {row: 0, col: 15})?.value).toBe(false);
     const mixedTrace = readStoredCell(compiled.read().state.calculation.dependencies[sheetId], 0, 7);
     expect(mixedTrace.present).toBe(true);
     if (mixedTrace.present) expect(mixedTrace.value.functions).toEqual([{id: "abs", volatile: false}, {id: "if", volatile: false}]);
@@ -75,7 +84,7 @@ it("matches forced interpreter fallback for mixed eager and lazy calls through s
     }
     compare(compiled, fallback);
     await execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId,
-      sourceRange: {start: {row: 0, col: 3}, end: {row: 0, col: 10}}, targetStart: {row: 2, col: 3}});
+      sourceRange: {start: {row: 0, col: 3}, end: {row: 0, col: 16}}, targetStart: {row: 2, col: 3}});
     await execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: 0, count: 1});
     expect(compiled.snapshot().cell(sheetId, {row: 1, col: 3})?.value).toEqual({kind: "number", value: 7});
     await execute({kind: "cells.write", sheetId, writes: [
