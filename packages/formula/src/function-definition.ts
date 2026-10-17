@@ -1,6 +1,8 @@
 import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
 import type { FormulaResult } from "./reference-value";
+import type { CellValue } from "@msheet/core/types";
+import type { SpreadsheetError } from "@msheet/core/errors";
 
 export type FormulaFunctionParameterKind =
   | "scalar"
@@ -62,6 +64,9 @@ export type FormulaFunctionImplementation = (
 export interface FormulaCallArgument {
   readonly omitted: boolean;
   readonly evaluate: () => FormulaResult;
+  /** Direct range arguments only. The host completes every cell read before
+   * returning, even when the visitor observes an error. */
+  readonly visitRange?: (visit: (value: CellValue) => void) => SpreadsheetError | void;
 }
 
 export type FormulaCompiledCallImplementation = (
@@ -82,5 +87,7 @@ export interface FormulaFunctionDefinition {
   readonly compiledCall?: Readonly<{
     implementation: FormulaFunctionImplementation;
     execute: FormulaCompiledCallImplementation;
+    acceptsRangeArguments?: boolean;
+    rangeOnly?: boolean;
   }>;
 }

@@ -21,7 +21,7 @@ export function programField(template: ProgramTemplate, path: readonly string[])
 export interface ScalarProgramPlan {
   readonly instruction: ScalarInstruction;
   readonly execute: ScalarExecutable;
-  readonly calls: readonly {readonly functionId: string; readonly sourceName: string}[];
+  readonly calls: readonly {readonly functionId: string; readonly sourceName: string; readonly rangeArguments: boolean; readonly allRanges: boolean}[];
 }
 const plans = new WeakMap<ProgramTemplate, ScalarProgramPlan | null>();
 
@@ -31,7 +31,9 @@ export function canExecuteScalarPlan(plan: ScalarProgramPlan, registry: FormulaF
   return plan.calls.every(call => {
     const definition = registry?.getFunctionDefinition(call.functionId)
       ?? registry?.resolveFunctionDefinition(call.sourceName);
-    return definition?.id === call.functionId && !!definition.compiledCall;
+    return definition?.id === call.functionId && !!definition.compiledCall
+      && (!call.rangeArguments || definition.compiledCall.acceptsRangeArguments === true)
+      && (!definition.compiledCall.rangeOnly || call.allRanges);
   });
 }
 
@@ -40,10 +42,10 @@ export function canExecuteScalarPlan(plan: ScalarProgramPlan, registry: FormulaF
 export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramPlan | undefined {
   if (plans.has(template)) return plans.get(template) ?? undefined;
   const active = new Set<number>(), memo = new Map<number, ScalarInstruction>();
-  function build(field: Field | undefined): ScalarInstruction | undefined {
+  function build(field: Field | undefined, allowRange = false): ScalarInstruction | undefined {
     if (field?.[0] !== 4 || active.has(field[1])) return undefined;
     const index = field[1], previous = memo.get(index);
-    if (previous) return previous;
+    if (previous) return previous.type === "range" && !allowRange ? undefined : previous;
     active.add(index);
     const fields = template.nodes[index].fields;
     const at = (key: string) => fields.find(entry => entry[0] === key)?.[1];
@@ -65,6 +67,21 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
           result = {type: "cellRef", row: row[1], col: col[1], sheet: sheet?.[0] === 1 ? sheet[1] as string : undefined};
         break;
       }
+      case "range": {
+        if (!allowRange) break;
+        const start = at("start"), end = at("end");
+        if (start?.[0] !== 4 || end?.[0] !== 4) break;
+        const coordinate = (ref: Extract<Field, readonly [4, number]>, key: "row" | "col") =>
+          template.nodes[ref[1]].fields.find(entry => entry[0] === key)?.[1];
+        const startRow = coordinate(start, "row"), startCol = coordinate(start, "col");
+        const endRow = coordinate(end, "row"), endCol = coordinate(end, "col");
+        const sheet = template.nodes[start[1]].fields.find(entry => entry[0] === "sheet")?.[1];
+        if (startRow?.[0] === 2 && startCol?.[0] === 2 && endRow?.[0] === 2 && endCol?.[0] === 2
+          && (!sheet || sheet[0] === 0 || (sheet[0] === 1 && typeof sheet[1] === "string")))
+          result = {type: "range", startRow: startRow[1], startCol: startCol[1],
+            endRow: endRow[1], endCol: endCol[1], sheet: sheet?.[0] === 1 ? sheet[1] as string : undefined};
+        break;
+      }
       case "unaryOp": case "postfixOp": {
         const operand = build(at("operand")), op = constant("op");
         if (operand && constant("type") === "postfixOp" && op === "%") result = {type: "postfixOp", operand};
@@ -84,7 +101,7 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
         const children: ScalarInstruction[] = [];
         for (let i = 0; i < shape.length; i++) {
           const entry = shape.fields.find(field => field[0] === String(i));
-          const child = build(entry?.[1]);
+          const child = build(entry?.[1], true);
           if (!child) break;
           children.push(child);
         }
@@ -98,9 +115,11 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
   }
   const result = build(programField(template, ["ast"]));
   if (!result) {plans.set(template, null); return undefined;}
-  const instruction = ownData(result), calls: {functionId: string; sourceName: string}[] = [];
+  const instruction = ownData(result), calls: {functionId: string; sourceName: string; rangeArguments: boolean; allRanges: boolean}[] = [];
   function collect(node: ScalarInstruction): void {
-    if (node.type === "functionCall") {calls.push({functionId: node.functionId, sourceName: node.sourceName}); node.args.forEach(collect);}
+    if (node.type === "functionCall") {calls.push({functionId: node.functionId, sourceName: node.sourceName,
+      rangeArguments: node.args.some(arg => arg.type === "range"),
+      allRanges: node.args.every(arg => arg.type === "range")}); node.args.forEach(collect);}
     else if (node.type === "unaryOp" || node.type === "postfixOp") collect(node.operand);
     else if (node.type === "binaryOp") {collect(node.left); collect(node.right);}
   }

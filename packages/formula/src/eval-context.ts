@@ -37,6 +37,16 @@ export interface EvalContext {
     endRow: number,
     endCol: number,
   ): CellValue[][];
+  /** Traverse a rectangle with the same read accounting and row-major order
+   * as getRangeValues, without allocating a two-dimensional result. */
+  visitRangeValues?(
+    sheet: string,
+    startRow: number,
+    startCol: number,
+    endRow: number,
+    endCol: number,
+    visit: (value: CellValue) => void,
+  ): void;
   getCellInput?(sheet: string, row: number, col: number): string | null;
   resolvePivotData?(request: FormulaPivotDataRequest): CellValue;
   isRowFiltered?(sheet: string, row: number): boolean;

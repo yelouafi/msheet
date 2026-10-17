@@ -27,6 +27,10 @@ function tokenLayout(tokens: readonly Token[]): Layout | undefined {
   const references = new Map<number, CellRef>(), equalities = new Map<string, number>(), key: unknown[] = [];
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index], width = token.sourceLength ?? token.value.length;
+    // The current layout binder maps each dependency rectangle to one cell
+    // token. Range endpoints can normalize across two tokens, so always parse
+    // those formulas before capturing their shared packed graph template.
+    if (token.type === TokenType.Colon) return undefined;
     if (token.type === TokenType.CellRef) {
       const sheet = tokens[index - 1]?.type === TokenType.Exclamation && tokens[index - 2]?.type === TokenType.Identifier
         ? tokens[index - 2].value : undefined;

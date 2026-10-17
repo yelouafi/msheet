@@ -65,7 +65,7 @@ it("parses a matching scalar layout once and evicts the least recently used layo
 
 it("keeps unsupported programs and exact invalid diagnostics on the existing parser path", () => {
   const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
-  const expressions = ["SUM(A1:A3)", "IF(A1,SUM(B1:B2),C1)", "IF(A1:A2,B1,C1)", "ROUND(A1,)", "Rate+A1", "Sales[Amount]", "{1,2;3,4}", "LAMBDA(x,x+1)(2)",
+  const expressions = ["SUM(A1)", "IF(A1,SUM(B1),C1)", "IF(A1:A2,B1,C1)", "ROUND(A1,)", "Rate+A1", "Sales[Amount]", "{1,2;3,4}", "LAMBDA(x,x+1)(2)",
     "A1+", "A1 B1", '"unterminated', "A1!+", "()", "A1,A2"];
   expect(expressions).toHaveLength(14);
   for (const expression of expressions) {
@@ -178,6 +178,64 @@ it("matches mixed calls at node and array limits without replaying reads", () =>
   } finally {compiler.close(); codec.close();}
 });
 
+it("compiles direct SUM ranges with exact endpoints, full reads, and interpreter event order", () => {
+  const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec(), parsed = vi.spyOn(language, "parse");
+  const n = (value: number) => numberBackend.fromNumber(value);
+  const values: Record<string, CellValue> = {"0:0": n(1e308), "1:0": n(1e308), "2:0": new SpreadsheetError(ErrorType.DIV0),
+    "0:1": "skip", "1:1": true, "0:2": true};
+  try {
+    for (const expression of ["SUM(A1:A3)", "SUM(B2:B4)", "SUM(B1:A2)", "SUM(D4:C5)"]) {
+      const captured = compiler.compile(expression), root = codec.capturePrepared(captured);
+      codec.pack([root]);
+      expect(materializeStoredProgram(root), expression).toEqual(logical(expression));
+      expect(readStoredProgramReferences(root), expression).toEqual({kind: "compiled",
+        references: (logical(expression) as Extract<FormulaProgram, {kind: "compiled"}>).references,
+        names: [], structuredReferences: []});
+    }
+    expect(parsed).toHaveBeenCalledTimes(4); // Range layouts always parse before packed capture.
+    const expressions = ["SUM(A1:A3)", "SUM(B1:A2)", "SUM(A1:A2,B1:B2)",
+      "IF(C1,SUM(B1:A2),SUM(A1:A3))", "SUM(A1:A3)+1"];
+    for (const expression of expressions) {
+      const root = codec.capturePrepared(compiler.compile(expression));
+      const run = (events: string[], visited: {count: number}) => {
+        const tracked = Object.assign(Object.create(null), registry, {
+          getFunctionDefinition: (id: string) => {events.push(`function:${id}`); return registry.getFunctionDefinition(id);},
+        }) as FormulaFunctionRegistryReadView;
+        const read = (sheet: string, row: number, col: number) => {
+          events.push(`read:${sheet}:${row}:${col}`);
+          return values[`${row}:${col}`] ?? null;
+        };
+        return {currentSheet: "S", numeric: numberBackend, functionRegistry: tracked,
+          getCellValue: read,
+          getRangeValues: (sheet: string, top: number, left: number, bottom: number, right: number) => {
+            events.push(`range:${sheet}:${top}:${left}:${bottom}:${right}`);
+            return Array.from({length: bottom - top + 1}, (_, row) =>
+              Array.from({length: right - left + 1}, (_, col) => read(sheet, top + row, left + col)));
+          },
+          visitRangeValues: (sheet: string, top: number, left: number, bottom: number, right: number,
+            visit: (value: CellValue) => void) => {
+            visited.count++;
+            events.push(`range:${sheet}:${top}:${left}:${bottom}:${right}`);
+            const pending: CellValue[] = [];
+            for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) pending.push(read(sheet, row, col));
+            pending.forEach(visit);
+          }, resources: {step: () => {events.push("step");}}};
+      };
+      const expectedEvents: string[] = [], actualEvents: string[] = [];
+      const expected = evaluate(parse(tokenize(expression), {functionRegistry: registry}), run(expectedEvents, {count: 0}));
+      const visited = {count: 0};
+      const actual = evaluateStoredScalarProgram(root, run(actualEvents, visited), registry);
+      expect(actual, expression).toBeDefined();
+      expect(actual, expression).toEqual(expected);
+      expect(actualEvents, expression).toEqual(expectedEvents);
+      expect(visited.count, expression).toBeGreaterThan(0);
+    }
+    expect(evaluateStoredScalarProgram(codec.capturePrepared(compiler.compile("SUM(A1)")),
+      {currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+        getCellValue: () => n(1), getRangeValues: () => []}, registry)).toBeUndefined();
+  } finally {parsed.mockRestore(); compiler.close(); codec.close();}
+});
+
 it("preflights every IF before a read, keeps unsupported descendants on fallback, and binds each cell's channels", () => {
   const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec(), parsed = vi.spyOn(language, "parse");
   try {
@@ -197,7 +255,7 @@ it("preflights every IF before a read, keeps unsupported descendants on fallback
     expect(evaluateStoredScalarProgram(second, ctx, registry)).toEqual(numberBackend.fromNumber(13));
     expect(reads).toEqual(["3:3", "3:4"]);
     reads.length = 0;
-    const unsupported = codec.capturePrepared(compiler.compile("IF(A1,SUM(B1:B2),C1)"));
+    const unsupported = codec.capturePrepared(compiler.compile("IF(A1,SUM(B1),C1)"));
     expect(evaluateStoredScalarProgram(unsupported, ctx, registry)).toBeUndefined();
     expect(reads).toEqual([]);
     charges.length = 0;

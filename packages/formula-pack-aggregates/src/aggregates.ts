@@ -1,7 +1,7 @@
 import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
-import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
+import type { FormulaCallArgument, FormulaFunctionDefinition, FormulaFunctionImplementation } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError, type ErrorType as SpreadsheetErrorType } from "@msheet/core/errors";
 import {
   type CollectedVectorizedFormulaFunctionState,
@@ -307,15 +307,7 @@ function collectNumbersForAggregate(
     if (value === null || value === "") return;
 
     if (meta.fromReference) {
-      // Excel: skip text and boolean values from referenced ranges.
-      if (typeof value === "string" || typeof value === "boolean") return;
-      if (isError(value)) {
-        if (options.ignoreErrors) return;
-        return value;
-      }
-      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
-      if (isError(numeric)) return numeric;
-      numbers.push(numeric);
+      return appendReferencedNumber(value, ctx, numbers, options.ignoreErrors);
     } else {
       // Direct scalar argument.
       if (isError(value)) {
@@ -340,6 +332,32 @@ function collectNumbersForAggregate(
   if (error) return error;
   return numbers;
 }
+
+function appendReferencedNumber(value: FormulaResult, ctx: AggregateEvalContext, numbers: NumericValue[], ignoreErrors = false): SpreadsheetError | undefined {
+  if (value === null || value === "" || typeof value === "string" || typeof value === "boolean") return;
+  if (isError(value)) return ignoreErrors ? undefined : value;
+  const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+  if (isError(numeric)) return numeric;
+  numbers.push(numeric);
+}
+
+/** Direct range SUM preserves the aggregate's full-read, error, then sum order.
+ * The host visits a complete range after reading it, without a 2D result. */
+function sumRangeArguments(args: readonly FormulaCallArgument[], ctx: AggregateEvalContext): CellValue {
+  const numbers: NumericValue[] = [];
+  for (const arg of args) {
+    if (!arg.visitRange) return new SpreadsheetError(ErrorType.VALUE);
+    let error: SpreadsheetError | undefined;
+    const referenceError = arg.visitRange(value => {
+      if (!error) error = appendReferencedNumber(value, ctx, numbers);
+    });
+    if (referenceError) return referenceError;
+    if (error) return error;
+  }
+  return sumNumbers(numbers, ctx);
+}
+
+const sumImplementation: FormulaFunctionImplementation = (args, ctx, evaluate) => sumAggregate(args, ctx, evaluate);
 
 function getRangeRef(
   arg: ASTNode,
@@ -1842,7 +1860,9 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
     id: "sum",
     canonicalName: "SUM",
     category: "math",
-    impl: (args, ctx, evaluate) => sumAggregate(args, ctx, evaluate),
+    impl: sumImplementation,
+    compiledCall: {implementation: sumImplementation, execute: sumRangeArguments,
+      acceptsRangeArguments: true, rangeOnly: true},
   },
   {
     id: "sumif",

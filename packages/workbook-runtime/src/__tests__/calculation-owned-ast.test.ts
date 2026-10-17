@@ -98,6 +98,41 @@ it("does not inherit eager compiled capabilities when vectorized implementations
   } finally {runtime.dispose();}
 });
 
+it("keeps custom SUM range arguments detached and ignores a copied compiled capability", async () => {
+  const source = FORMULA_FUNCTION_PACKS.flatMap(pack => pack.functions ?? []).find(definition => definition.id === "sum");
+  if (!source?.compiledCall) throw Error("Missing built-in SUM capability");
+  const seen: number[] = [];
+  const packs: FormulaFunctionPack[] = [{functions: [{...source,
+    impl(args, ctx) {
+      const range = args[0];
+      if (range?.type !== "range") throw Error("Expected range argument");
+      seen.push(range.start.row);
+      range.start.row = 999;
+      return ctx.numeric.fromNumber(42);
+    },
+  }]}];
+  const runtime = createWorkbookRuntime({formulaFunctionPacks: packs}, error => {throw error;});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "1"}, {row: 2, col: 0, input: "3"},
+      {row: 0, col: 1, input: "=SUM(A1:A3)"},
+    ]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 2, col: 0, input: "4"},
+    ]})).status).toBe("committed");
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 42});
+    const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(runtime.snapshot().document())),
+      {formulaFunctionPacks: packs}, () => {});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status === "loaded") {
+      try {expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 42});}
+      finally {loaded.runtime.dispose();}
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen.every(row => row === 0)).toBe(true);
+  } finally {runtime.dispose();}
+});
+
 it("keeps mutable extension arguments detached on every recalculation and native replay", async () => {
   const seen: string[] = [];
   const packs: FormulaFunctionPack[] = [{functions: [{id: "rewrite", canonicalName: "REWRITE", category: "test",

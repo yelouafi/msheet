@@ -616,29 +616,39 @@ export function* planCalculation(input: {
         values: Array.from({ length: array.height }, () => Array.from({ length: array.width }, cycle)) } as FormulaResult;
     }
 
-    function getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
+    function getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number,
+      visit?: (value: CellValue) => void): CellValue[][] {
       collector()?.rangeFields("values", sheet, startRow, startCol, endRow, endCol);
       const height = endRow - startRow + 1, width = endCol - startCol + 1;
       if (![startRow, startCol, endRow, endCol].every(n => Number.isSafeInteger(n) && n >= 0)
         || height < 1 || width < 1 || height > input.limits.maxArrayCells / width) exceed("maxArrayCells");
       if (height > input.budget.remaining("maxCellReads") / width) exceed("maxCellReads");
       charge("maxMaterializedCells", height * width);
-      const values: CellValue[][] = [];
+      const values: CellValue[][] = [], flat: CellValue[] | undefined = visit ? [] : undefined;
       const sheetId = sheetIdsByName.get(sheet.toUpperCase());
       const active = sheetId === undefined ? undefined : { sheetId, top: startRow, left: startCol, bottom: endRow, right: endCol, cursor: 0, reader: activePath[activePath.length - 1] };
       if (active) activeRangeReads.push(active);
       try {
         for (let row = startRow; row <= endRow; row++) {
-          const line: CellValue[] = [];
+          const line: CellValue[] | undefined = flat ? undefined : [];
           for (let col = startCol; col <= endCol; col++) {
             if (active) active.cursor = (row - startRow) * width + col - startCol;
-            line.push(read(sheet, row, col, false));
+            const value = read(sheet, row, col, false);
+            if (flat) flat.push(value); else line!.push(value);
           }
-          values.push(line);
+          if (line) values.push(line);
         }
       } finally { if (active) activeRangeReads.pop(); }
       if (active) finishedRangeReads.push(active);
+      if (flat) for (const value of flat) visit!(value);
       return values;
+    }
+
+    function visitRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number,
+      visit: (value: CellValue) => void): void {
+      // Read the complete rectangle before inspecting values, as direct range
+      // evaluation does. Errors and numeric overflow are resolved afterward.
+      getRangeValues(sheet, startRow, startCol, endRow, endCol, visit);
     }
 
     function nameExpression(defined: Immutable<NamedRange>, caller: EvalContext) {
@@ -699,6 +709,7 @@ export function* planCalculation(input: {
             return cell.present ? cell.value.content.kind === "formula" ? cell.value.content.formula : cell.value.content.input : null;
           },
         getRangeValues,
+        visitRangeValues,
           isRowFiltered(sheet, row) {
             charge("maxCellReads"); charge("maxDependencyEdges");
             collector()?.visibility(sheet, row, "filtered");

@@ -35,6 +35,16 @@ function createReferenceFromCellRef(ref: CellRef, ctx: EvalContext) {
   });
 }
 
+function createReferenceFromRange(start: CellRef, end: CellRef, ctx: EvalContext) {
+  if (!isCellCoordinate(start.row, start.col) || !isCellCoordinate(end.row, end.col)) return new SpreadsheetError(ErrorType.REF);
+  const sheet = start.sheet ?? end.sheet ?? ctx.currentSheet;
+  const startRow = Math.min(start.row, end.row), endRow = Math.max(start.row, end.row);
+  const startCol = Math.min(start.col, end.col), endCol = Math.max(start.col, end.col);
+  return createReferenceValue({sheet, startRow, startCol,
+    height: endRow - startRow + 1, width: endCol - startCol + 1,
+    values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol)});
+}
+
 function resolveReferenceEndpoint(
   node: ASTNode,
   ctx: EvalContext,
@@ -44,20 +54,7 @@ function resolveReferenceEndpoint(
   }
 
   if (node.type === "range") {
-    if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
-    const sheet = node.start.sheet ?? node.end.sheet ?? ctx.currentSheet;
-    const startRow = Math.min(node.start.row, node.end.row);
-    const endRow = Math.max(node.start.row, node.end.row);
-    const startCol = Math.min(node.start.col, node.end.col);
-    const endCol = Math.max(node.start.col, node.end.col);
-    return createReferenceValue({
-      sheet,
-      startRow,
-      startCol,
-      height: (endRow - startRow) + 1,
-      width: (endCol - startCol) + 1,
-      values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
-    });
+    return createReferenceFromRange(node.start, node.end, ctx);
   }
 
   const value = evaluate(node, ctx);
@@ -108,22 +105,7 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       }
 
       case "range":
-      {
-        if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
-        const sheet = node.start.sheet ?? node.end.sheet ?? ctx.currentSheet;
-        const startRow = Math.min(node.start.row, node.end.row);
-        const endRow = Math.max(node.start.row, node.end.row);
-        const startCol = Math.min(node.start.col, node.end.col);
-        const endCol = Math.max(node.start.col, node.end.col);
-        return createReferenceValue({
-          sheet,
-          startRow,
-          startCol,
-          height: (endRow - startRow) + 1,
-          width: (endCol - startCol) + 1,
-          values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
-        });
-      }
+        return createReferenceFromRange(node.start, node.end, ctx);
 
       case "referenceRange": {
         const start = createReferenceFromCellRef(node.start, ctx);
@@ -276,6 +258,7 @@ export type ScalarInstruction =
   | {readonly type: "boolean"; readonly value: boolean}
   | {readonly type: "error"; readonly errorType: ErrorType}
   | {readonly type: "cellRef"; readonly row: number; readonly col: number; readonly sheet: string | undefined}
+  | {readonly type: "range"; readonly startRow: number; readonly startCol: number; readonly endRow: number; readonly endCol: number; readonly sheet: string | undefined}
   | {readonly type: "unaryOp"; readonly op: "+" | "-"; readonly operand: ScalarInstruction}
   | {readonly type: "postfixOp"; readonly operand: ScalarInstruction}
   | {readonly type: "binaryOp"; readonly op: string; readonly left: ScalarInstruction; readonly right: ScalarInstruction}
@@ -299,6 +282,39 @@ function chargedScalarNode(execute: ScalarExecutable): ScalarExecutable {
   };
 }
 
+function scalarRange(node: Extract<ScalarInstruction, {type: "range"}>, parameters: ScalarParameters, ctx: EvalContext) {
+  const startRow = parameters.numbers[parameters.numberStart + node.startRow];
+  const startCol = parameters.numbers[parameters.numberStart + node.startCol];
+  const endRow = parameters.numbers[parameters.numberStart + node.endRow];
+  const endCol = parameters.numbers[parameters.numberStart + node.endCol];
+  if (!isCellCoordinate(startRow, startCol) || !isCellCoordinate(endRow, endCol)) return new SpreadsheetError(ErrorType.REF);
+  return {sheet: node.sheet ?? ctx.currentSheet,
+    startRow: Math.min(startRow, endRow), startCol: Math.min(startCol, endCol),
+    endRow: Math.max(startRow, endRow), endCol: Math.max(startCol, endCol)};
+}
+
+function scalarRangeValue(node: Extract<ScalarInstruction, {type: "range"}>, parameters: ScalarParameters, ctx: EvalContext): FormulaResult {
+  const range = scalarRange(node, parameters, ctx);
+  if (isError(range)) return range;
+  return createReferenceValue({sheet: range.sheet, startRow: range.startRow, startCol: range.startCol,
+    height: range.endRow - range.startRow + 1, width: range.endCol - range.startCol + 1,
+    values: ctx.getRangeValues(range.sheet, range.startRow, range.startCol, range.endRow, range.endCol)});
+}
+
+function scalarRangeArgument(node: Extract<ScalarInstruction, {type: "range"}>, parameters: ScalarParameters, ctx: EvalContext) {
+  return {
+    omitted: false,
+    evaluate: () => chargedScalarNode((params, context) => scalarRangeValue(node, params, context))(parameters, ctx),
+    visitRange: (visit: (value: CellValue) => void) => {
+      const range = scalarRange(node, parameters, ctx);
+      if (isError(range)) return range;
+      if (ctx.visitRangeValues) ctx.visitRangeValues(range.sheet, range.startRow, range.startCol, range.endRow, range.endCol, visit);
+      else for (const row of ctx.getRangeValues(range.sheet, range.startRow, range.startCol, range.endRow, range.endCol))
+        for (const value of row) visit(value);
+    },
+  };
+}
+
 /** Select the node operation once per shared template. Each executable keeps
  * the interpreter's per-node charge and exception boundary. */
 export function compileScalarInstructions(node: ScalarInstruction): ScalarExecutable {
@@ -312,6 +328,7 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
       const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
       return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
     });
+    case "range": return chargedScalarNode((parameters, ctx) => scalarRangeValue(node, parameters, ctx));
     case "unaryOp": {
       const child = compileScalarInstructions(node.operand);
       return chargedScalarNode((parameters, ctx) => evaluateUnaryResult(node.op, child(parameters, ctx), ctx));
@@ -330,13 +347,15 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
       });
     }
     case "functionCall": {
-      const args = node.args.map(compileScalarInstructions);
+      const args = node.args.map(arg => arg.type === "range" ? arg : compileScalarInstructions(arg));
       return chargedScalarNode((parameters, ctx) => {
         const registry = ctx.functionRegistry;
         const definition = registry?.getFunctionDefinition(node.functionId)
           ?? registry?.resolveFunctionDefinition(node.sourceName);
-        if (!definition?.compiledCall) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
-        return definition.compiledCall.execute(args.map(arg => ({omitted: false, evaluate: () => arg(parameters, ctx)})), ctx);
+        if (!definition?.compiledCall || (node.args.some(arg => arg.type === "range") && !definition.compiledCall.acceptsRangeArguments))
+          return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
+        return definition.compiledCall.execute(args.map(arg => typeof arg === "function"
+          ? {omitted: false, evaluate: () => arg(parameters, ctx)} : scalarRangeArgument(arg, parameters, ctx)), ctx);
       });
     }
   }
@@ -357,6 +376,7 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
         const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
         return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
       }
+      case "range": return scalarRangeValue(node, parameters, ctx);
       case "unaryOp": return evaluateUnaryResult(node.op, evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
       case "postfixOp": return evaluatePostfixResult(evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
       case "binaryOp": {
@@ -370,9 +390,11 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
         const registry = ctx.functionRegistry;
         const definition = registry?.getFunctionDefinition(node.functionId)
           ?? registry?.resolveFunctionDefinition(node.sourceName);
-        if (!definition?.compiledCall) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
-        return definition.compiledCall.execute(node.args.map(arg => ({omitted: false,
-          evaluate: () => evaluateScalarInstructions(arg, parameters, ctx)})), ctx);
+        if (!definition?.compiledCall || (node.args.some(arg => arg.type === "range") && !definition.compiledCall.acceptsRangeArguments))
+          return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
+        return definition.compiledCall.execute(node.args.map(arg => arg.type === "range"
+          ? scalarRangeArgument(arg, parameters, ctx)
+          : {omitted: false, evaluate: () => evaluateScalarInstructions(arg, parameters, ctx)}), ctx);
       }
     }
   } catch {return new SpreadsheetError(ErrorType.VALUE);}
