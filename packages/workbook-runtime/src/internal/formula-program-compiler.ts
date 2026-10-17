@@ -90,7 +90,7 @@ function templateBinding(program: Extract<FormulaProgram, {kind: "compiled"}>, c
         const token = leafToken(node, TokenType.CellRef);
         return token !== undefined && bindCoordinates(token, [[...path, "ref", "row"]], [[...path, "ref", "col"]]);
       }
-      case "boolean": case "error": return true;
+      case "boolean": case "error": case "omitted": return true;
       case "unaryOp": case "postfixOp": return visit(node.operand, [...path, "operand"]);
       case "binaryOp": return visit(node.left, [...path, "left"]) && visit(node.right, [...path, "right"]);
       case "functionCall": return typeof node.functionId === "string"

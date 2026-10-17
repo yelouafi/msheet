@@ -11,7 +11,8 @@ it("executes ISNUMBER on error values without propagating them", () => {
   const isnumber = INFORMATION_FUNCTIONS.find(definition => definition.id === "isnumber");
   if (!isnumber?.compiledCall) throw Error("Missing executable ISNUMBER");
   expect(isnumber.compiledCall.implementation).toBe(isnumber.impl);
-  expect(INFORMATION_FUNCTIONS.find(definition => definition.id === "iserror")?.compiledCall).toBeUndefined();
+  expect(INFORMATION_FUNCTIONS.find(definition => definition.id === "iserror")?.compiledCall?.implementation)
+    .toBe(INFORMATION_FUNCTIONS.find(definition => definition.id === "iserror")?.impl);
   const error = new SpreadsheetError(ErrorType.DIV0);
   expect(isnumber.compiledCall.execute([{omitted: false, evaluate: () => error}], ctx)).toBe(false);
   const array = createArrayValue({height: 2, width: 1, values: [[error], [numberBackend.fromNumber(2)]]});

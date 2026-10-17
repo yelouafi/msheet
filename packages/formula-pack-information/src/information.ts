@@ -34,7 +34,6 @@ function defineVectorizedInformationFunction(
   ) => CellValue,
   options: {
     propagateErrors?: boolean;
-    compiledCall?: boolean;
   } = {},
 ): FormulaFunctionDefinition {
   return defineVectorizedFormulaFunction<InformationEvalContext>(
@@ -43,14 +42,12 @@ function defineVectorizedInformationFunction(
       propagateErrors: options.propagateErrors,
     },
     implementation,
-    {compiledCall: options.compiledCall},
   );
 }
 
 function defineUnaryInformationPredicate(
   definition: InformationFunctionBase,
   predicate: (value: CellValue) => boolean,
-  compiledCall = false,
 ): FormulaFunctionDefinition {
   return defineVectorizedInformationFunction(
     {
@@ -58,7 +55,7 @@ function defineUnaryInformationPredicate(
       parameters: [{}],
     },
     ([value]) => predicate(value as CellValue),
-    { propagateErrors: false, compiledCall },
+    { propagateErrors: false },
   );
 }
 
@@ -247,7 +244,6 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "information",
     },
     (cell) => typeof cell === "number" || isNumericValue(cell),
-    true,
   ),
   defineUnaryInformationPredicate(
     {

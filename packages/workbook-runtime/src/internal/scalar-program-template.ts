@@ -55,6 +55,7 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
       case "string": {const value = parameter("value", 3); if (value !== undefined) result = {type: "string", value}; break;}
       case "boolean": {const value = constant("value"); if (typeof value === "boolean") result = {type: "boolean", value}; break;}
       case "error": {const errorType = constant("errorType"); if (typeof errorType === "string") result = {type: "error", errorType: errorType as ErrorType}; break;}
+      case "omitted": {result = {type: "omitted"}; break;}
       case "cellRef": {
         const ref = at("ref");
         if (ref?.[0] !== 4) break;

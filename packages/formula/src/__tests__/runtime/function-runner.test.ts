@@ -44,7 +44,7 @@ describe("shared function runner", () => {
   it("shares eager argument order, defaults, errors and array charges with executable calls", () => {
     const definition = defineVectorizedFormulaFunction({id: "testadd", canonicalName: "TESTADD", category: "test",
       parameters: [{kind: "approx-number"}, {kind: "approx-number", optional: true, defaultValue: 10}]},
-    ([left, right], ctx) => ctx.numeric.fromNumber((left as number) + (right as number)), {compiledCall: true});
+    ([left, right], ctx) => ctx.numeric.fromNumber((left as number) + (right as number)));
     if (!definition.compiledCall) throw Error("Missing compiled call");
     const first = parseNode("A1"), second = parseNode("B1");
     const omittedCall = parseNode("UNIQUE(A1,)");

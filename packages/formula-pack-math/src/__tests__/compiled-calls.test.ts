@@ -15,7 +15,8 @@ it("exposes the captured ABS and ROUND vectorized semantics to executable calls"
   if (!abs?.compiledCall || !round?.compiledCall) throw Error("Missing executable math calls");
   expect(abs.compiledCall.implementation).toBe(abs.impl);
   expect(round.compiledCall.implementation).toBe(round.impl);
-  expect(MATH_FUNCTIONS.find(definition => definition.id === "acos")?.compiledCall).toBeUndefined();
+  expect(MATH_FUNCTIONS.find(definition => definition.id === "acos")?.compiledCall?.implementation)
+    .toBe(MATH_FUNCTIONS.find(definition => definition.id === "acos")?.impl);
   expect(abs.compiledCall.execute([arg(-2)], ctx)).toEqual(value(2));
   expect(round.compiledCall.execute([arg(2.49)], ctx)).toEqual(value(2));
   expect(round.compiledCall.execute([arg(2.49), arg(1)], ctx)).toEqual(value(2.5));

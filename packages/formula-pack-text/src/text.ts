@@ -357,15 +357,13 @@ function defineVectorizedTextFunction(
     args: readonly VectorizedFormulaFunctionArgument[],
     ctx: EvalContext,
   ) => CellValue,
-  compiledCall = false,
 ): FormulaFunctionDefinition {
-  return defineVectorizedFormulaFunction<EvalContext>(definition, implementation, {compiledCall});
+  return defineVectorizedFormulaFunction<EvalContext>(definition, implementation);
 }
 
 function defineUnaryTextFunction(
   definition: TextFunctionBase,
   implementation: (text: string, ctx: EvalContext) => CellValue,
-  compiledCall = false,
 ): FormulaFunctionDefinition {
   return defineVectorizedTextFunction(
     {
@@ -373,7 +371,6 @@ function defineUnaryTextFunction(
       parameters: [{ kind: "scalar", signatureId: "text" }],
     },
     ([value], ctx) => implementation(coerceScalarToText(value as CellValue, ctx.numeric), ctx),
-    compiledCall,
   );
 }
 
@@ -1169,7 +1166,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "text",
     },
     (text, ctx) => ctx.numeric.fromNumber(splitExcelChars(text).length),
-    true,
   ),
   defineUnaryTextFunction(
     {

@@ -9,8 +9,7 @@ import {readStoredCell} from "../internal/cell-store";
 const sheetId = "sheet-1";
 const fallbackPacks: readonly FormulaFunctionPack[] = FORMULA_FUNCTION_PACKS.map(pack => ({
   ...pack,
-  functions: pack.functions?.map(definition => ["if", "abs", "round", "sqrt", "mod", "len", "isnumber"].includes(definition.id)
-    ? {...definition, compiledCall: undefined} : definition),
+  functions: pack.functions?.map(definition => ({...definition, compiledCall: undefined})),
 }));
 
 function compare(compiled: WorkbookRuntime, fallback: WorkbookRuntime) {
@@ -52,7 +51,14 @@ it("matches forced interpreter fallback for mixed eager and lazy calls through s
       {row: 0, col: 15, input: "=ISNUMBER(1/0)"},
       {row: 0, col: 16, input: "=IF(A1,SUM(B1:C1),LEN(B1))"},
       {row: 0, col: 17, input: "=LEN(B1:B2)"},
+      {row: 0, col: 18, input: '=LEFT("abcd",2)&UPPER("ef")'},
+      {row: 0, col: 19, input: "=PI()+POWER(B1,2)"},
       {row: 1, col: 3, input: "=IF(A1,B1,C1)"},
+      {row: 3, col: 0, input: "=ISERROR(1/0)"},
+      {row: 3, col: 1, input: "=DATE(2024,1,2)"},
+      {row: 3, col: 2, input: "=PMT(0.1,1,110,,1)"},
+      {row: 3, col: 3, input: "=NORM.S.DIST(1.333333,TRUE)"},
+      {row: 3, col: 4, input: "=TODAY()+5"},
     ]});
     const retained = compiled.read().state;
     const switched = await execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "FALSE"}]});

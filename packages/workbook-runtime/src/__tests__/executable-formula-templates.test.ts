@@ -14,6 +14,7 @@ import {createFormulaEnvironment} from "../formula-environment";
 import {CellEditor, readStoredCell} from "../internal/cell-store";
 import {PackedGraphCodec} from "../internal/packed-graph";
 import {createArrayValue} from "@msheet/formula/reference-value";
+import {defineVectorizedFormulaFunction} from "@msheet/formula/function-runner";
 import type {CellValue} from "@msheet/core/types";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula/function-registry";
 
@@ -110,6 +111,16 @@ it("compiles mixed vectorized calls with interpreter-identical results and order
     ["ISNUMBER(1/0)", {}],
     ["ISNUMBER(A1)", {"0:0": new SpreadsheetError(ErrorType.REF)}],
     ["IF(A1,MOD(B1,C1),LEN(D1))", {"0:0": false, "0:1": n(-3), "0:2": n(2), "0:3": "😀"}],
+    ["ACOS(A1)", {"0:0": n(0.5)}],
+    ["PI()+POWER(A1,2)", {"0:0": n(3)}],
+    ["LEFT(A1,2)&UPPER(B1)", {"0:0": "abcd", "0:1": "ef"}],
+    ["ISERROR(A1)", {"0:0": new SpreadsheetError(ErrorType.DIV0)}],
+    ["DATE(2024,1,2)+WEEKDAY(A1,2)", {"0:0": n(45000)}],
+    ["PV(0,10,-100)", {}],
+    ["PMT(0.1,1,110,,1)", {}],
+    ["RATE(10,-100,1000,,,0.1)", {}],
+    ["NORM.S.DIST(1.333333,TRUE)", {}],
+    ["IF(A1,LEFT(B1,2),PMT(0.1,1,110,,1))", {"0:0": true, "0:1": "hello"}],
   ];
   for (const [expression, values] of cases) {
     const read = (events: string[]) => {
@@ -145,6 +156,70 @@ it("compiles mixed vectorized calls with interpreter-identical results and order
     if (expression === "LEN(A1)" && values["0:0"] !== "😀") expect(actual).toEqual(n(3));
   }
   compiler.close(); codec.close();
+});
+
+it("compiles a newly defined vectorized function and charges only evaluated omitted arguments", () => {
+  const definition = defineVectorizedFormulaFunction({id: "newvec", canonicalName: "NEWVEC", category: "test",
+    signature: {allowOmittedArguments: true, parameters: [{id: "first"}, {id: "middle", optional: true}, {id: "last"}]},
+    parameters: [{kind: "approx-number"}, {kind: "approx-number", optional: true, defaultValue: 10}, {kind: "approx-number"}]},
+  ([first, middle, last], ctx) => ctx.numeric.fromNumber((first as number) + (middle as number) + (last as number)));
+  const local = createFormulaEnvironment([{functions: [definition]}]);
+  const compiler = new FormulaProgramCompiler(local), codec = new StoredProgramCodec();
+  try {
+    const firstCapture = compiler.compile("NEWVEC(A1,,B1)");
+    const shiftedCapture = compiler.compile("NEWVEC(C3,,D3)");
+    expect(shiftedCapture.capture.template).toBe(firstCapture.capture.template);
+    for (const expression of ["NEWVEC(A1,,B1)", "NEWVEC(C3,,D3)", "NEWVEC(A1,2,B1)"]) {
+      const root = codec.capturePrepared(expression === "NEWVEC(A1,,B1)" ? firstCapture
+        : expression === "NEWVEC(C3,,D3)" ? shiftedCapture : compiler.compile(expression));
+      const run = (events: string[]) => ({currentSheet: "S", numeric: numberBackend, functionRegistry: local,
+        getCellValue: (_sheet: string, row: number, col: number) => {events.push(`read:${row}:${col}`); return numberBackend.fromNumber(col + 2);},
+        getRangeValues: () => [], resources: {step: () => {events.push("step");}}});
+      const expectedEvents: string[] = [], actualEvents: string[] = [];
+      const expected = evaluate(parse(tokenize(expression), {functionRegistry: local}), run(expectedEvents));
+      const actual = evaluateStoredScalarProgram(root, run(actualEvents), local);
+      expect(actual, expression).toBeDefined();
+      expect(actual, expression).toEqual(expected);
+      expect(actualEvents, expression).toEqual(expectedEvents);
+      if (expression === "NEWVEC(A1,,B1)") {
+        expect(actual).toEqual(numberBackend.fromNumber(15));
+        expect(actualEvents.filter(event => event.startsWith("read:"))).toEqual(["read:0:0", "read:0:1"]);
+      }
+      if (expression === "NEWVEC(C3,,D3)") {
+        expect(actual).toEqual(numberBackend.fromNumber(19));
+        expect(actualEvents.filter(event => event.startsWith("read:"))).toEqual(["read:2:2", "read:2:3"]);
+      }
+    }
+    const required = defineVectorizedFormulaFunction({id: "newreq", canonicalName: "NEWREQ", category: "test",
+      signature: {allowOmittedArguments: true, parameters: [{id: "first"}, {id: "middle"}, {id: "last"}]},
+      parameters: [{kind: "approx-number"}, {kind: "approx-number"}, {kind: "approx-number"}]},
+    ([first, middle, last], ctx) => ctx.numeric.fromNumber((first as number) + (middle as number) + (last as number)));
+    const requiredRegistry = createFormulaEnvironment([{functions: [required]}]);
+    const requiredCompiler = new FormulaProgramCompiler(requiredRegistry);
+    try {
+      const expression = "NEWREQ(A1,,B1)", root = codec.capturePrepared(requiredCompiler.compile(expression));
+      const run = (events: string[]) => ({currentSheet: "S", numeric: numberBackend, functionRegistry: requiredRegistry,
+        getCellValue: (_sheet: string, row: number, col: number) => {events.push(`read:${row}:${col}`); return numberBackend.fromNumber(col + 2);},
+        getRangeValues: () => [], resources: {step: () => {events.push("step");}}});
+      const expectedEvents: string[] = [], actualEvents: string[] = [];
+      const expected = evaluate(parse(tokenize(expression), {functionRegistry: requiredRegistry}), run(expectedEvents));
+      const actual = evaluateStoredScalarProgram(root, run(actualEvents), requiredRegistry);
+      expect(actual).toBeDefined();
+      expect(actual).toEqual(expected);
+      expect(actual).toMatchObject({type: ErrorType.VALUE});
+      expect(actualEvents).toEqual(expectedEvents);
+      expect(actualEvents.filter(event => event.startsWith("read:"))).toEqual(["read:0:0", "read:0:1"]);
+    } finally {requiredCompiler.close();}
+    const overridden = createFormulaEnvironment([{functions: [{...definition, impl: () => numberBackend.fromNumber(99)}]}]);
+    const overriddenCompiler = new FormulaProgramCompiler(overridden);
+    const stale = codec.capturePrepared(overriddenCompiler.compile("NEWVEC(A1,,B1)"));
+    const events: string[] = [];
+    expect(evaluateStoredScalarProgram(stale, {currentSheet: "S", numeric: numberBackend, functionRegistry: overridden,
+      getCellValue: () => {events.push("read"); return numberBackend.fromNumber(2);}, getRangeValues: () => [],
+      resources: {step: () => {events.push("step");}}}, overridden)).toBeUndefined();
+    expect(events).toEqual([]);
+    overriddenCompiler.close();
+  } finally {compiler.close(); codec.close();}
 });
 
 it("matches mixed calls at node and array limits without replaying reads", () => {

@@ -143,7 +143,6 @@ export function defineVectorizedFormulaFunction<Context extends EvalContext = Ev
     args: readonly VectorizedFormulaFunctionArgument[],
     ctx: Context,
   ) => CellValue,
-  options: {readonly compiledCall?: boolean} = {},
 ): FormulaFunctionDefinition {
   const { parameters = [], propagateErrors, ...baseDefinition } = definition;
   const vectorized = {
@@ -156,8 +155,8 @@ export function defineVectorizedFormulaFunction<Context extends EvalContext = Ev
     ...baseDefinition,
     parameters,
     impl,
-    ...(options.compiledCall ? {compiledCall: {implementation: impl,
-      execute: (args: readonly FormulaCallArgument[], ctx: EvalContext) => executeVectorizedFunction(vectorized, args, ctx)}} : {}),
+    compiledCall: {implementation: impl,
+      execute: (args: readonly FormulaCallArgument[], ctx: EvalContext) => executeVectorizedFunction(vectorized, args, ctx)},
   };
 }
 

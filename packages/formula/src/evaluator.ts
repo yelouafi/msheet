@@ -275,6 +275,7 @@ export type ScalarInstruction =
   | {readonly type: "string"; readonly value: number}
   | {readonly type: "boolean"; readonly value: boolean}
   | {readonly type: "error"; readonly errorType: ErrorType}
+  | {readonly type: "omitted"}
   | {readonly type: "cellRef"; readonly row: number; readonly col: number; readonly sheet: string | undefined}
   | {readonly type: "unaryOp"; readonly op: "+" | "-"; readonly operand: ScalarInstruction}
   | {readonly type: "postfixOp"; readonly operand: ScalarInstruction}
@@ -308,6 +309,7 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
     case "string": return chargedScalarNode(parameters => parameters.texts[parameters.textStart + node.value]);
     case "boolean": return chargedScalarNode(() => node.value);
     case "error": return chargedScalarNode(() => new SpreadsheetError(node.errorType));
+    case "omitted": return chargedScalarNode(() => new SpreadsheetError(ErrorType.VALUE));
     case "cellRef": return chargedScalarNode((parameters, ctx) => {
       const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
       return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
@@ -336,7 +338,8 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
         const definition = registry?.getFunctionDefinition(node.functionId)
           ?? registry?.resolveFunctionDefinition(node.sourceName);
         if (!definition?.compiledCall) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
-        return definition.compiledCall.execute(args.map(arg => ({omitted: false, evaluate: () => arg(parameters, ctx)})), ctx);
+        return definition.compiledCall.execute(args.map((arg, index) => ({omitted: node.args[index].type === "omitted",
+          evaluate: () => arg(parameters, ctx)})), ctx);
       });
     }
   }
@@ -353,6 +356,7 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
       case "string": return parameters.texts[parameters.textStart + node.value];
       case "boolean": return node.value;
       case "error": return new SpreadsheetError(node.errorType);
+      case "omitted": return new SpreadsheetError(ErrorType.VALUE);
       case "cellRef": {
         const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
         return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
@@ -371,7 +375,7 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
         const definition = registry?.getFunctionDefinition(node.functionId)
           ?? registry?.resolveFunctionDefinition(node.sourceName);
         if (!definition?.compiledCall) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
-        return definition.compiledCall.execute(node.args.map(arg => ({omitted: false,
+        return definition.compiledCall.execute(node.args.map(arg => ({omitted: arg.type === "omitted",
           evaluate: () => evaluateScalarInstructions(arg, parameters, ctx)})), ctx);
       }
     }
