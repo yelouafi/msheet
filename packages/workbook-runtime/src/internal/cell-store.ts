@@ -332,6 +332,30 @@ export class CellEditor<Value> {
       {hasOnly: (path: readonly string[], allowed: readonly string[], exact?: boolean) => dataHasOnlyFields(value, path, allowed, exact)});
   }
 
+  /** Reuse scalar classification of immutable base slots during one calculation
+   * pass. Pending writes always take precedence, including deletion and revert.
+   * `null` means absent; `undefined` means present but not selected. */
+  prepareFieldSelector<Result extends object>(select: (read: CellFieldReader) => Result | undefined):
+    (row: number, col: number) => Result | null | undefined {
+    const base = new Map<CellKey, Result | null | undefined>();
+    return (row, col) => {
+      assertIndex(row); assertIndex(col);
+      const key = packCellKey(row, col), pending = this.#changes.get(key);
+      if (pending) {
+        if (!pending.after.present) return null;
+        const value = pending.after.value;
+        const read = Object.assign((path: readonly string[]) => readDataField(value, path),
+          {hasOnly: (path: readonly string[], allowed: readonly string[], exact?: boolean) => dataHasOnlyFields(value, path, allowed, exact)});
+        return select(read);
+      }
+      if (base.has(key)) return base.get(key);
+      const read = readStoredCellFields(this.#base, row, col);
+      const selected = read ? select(read) : null;
+      if (base.size < 4096) base.set(key, selected);
+      return selected;
+    };
+  }
+
   /** Discard only this coordinate's unpublished change, restoring the exact
    * immutable base. This cannot replace a store or publish workbook state. */
   revert(row: number, col: number): void {

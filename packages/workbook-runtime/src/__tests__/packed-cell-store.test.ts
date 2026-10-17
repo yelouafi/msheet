@@ -8,8 +8,39 @@ import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {CellEditor, readStoredCell, storedCells, storedCellsMatching} from "../internal/cell-store";
 import {CellStoreBuilder} from "../internal/cell-store-builder";
 import {ownData} from "../internal/owned-data";
+import {calculatedScalarFields, scalarDomainValue} from "../internal/calculated-scalar-fields";
+import {ErrorType} from "@msheet/core/errors";
+import type {CalculatedCell} from "../model/workbook";
 
 function finish<T>(plan: Generator<void, T>) {let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}
+
+it("keeps prepared scalar reads current through packed base, pending writes, deletion and revert", () => {
+  const builder = new CellStoreBuilder<CalculatedCell>(new PackedCellCodec());
+  for (let row = 0; row < 70; row++) if (row !== 4) builder.add(row, 0,
+    row === 1 ? {value: null} : row === 2 ? {value: {kind: "error", type: ErrorType.DIV0, message: "bad"}}
+      : row === 3 ? {value: {kind: "number", value: 3}, spill: {kind: "child", anchor: {row: 0, col: 0}}}
+      : {value: {kind: "number", value: row}});
+  const editor = new CellEditor(finish(builder.planFinish()));
+  const selected = editor.prepareFieldSelector(calculatedScalarFields);
+  expect(selected(0, 0)).toEqual(["number", 0]);
+  expect(selected(0, 0)).toEqual(["number", 0]);
+  expect(selected(1, 0)).toEqual(["scalar", null]);
+  expect(selected(2, 0)).toEqual(["error", ErrorType.DIV0, "bad"]);
+  expect(selected(3, 0)).toBeUndefined();
+  expect(selected(4, 0)).toBeNull();
+  const first = scalarDomainValue(selected(2, 0)!);
+  expect(scalarDomainValue(selected(2, 0)!)).not.toBe(first);
+  editor.set(0, 0, {value: {kind: "number", value: 99}});
+  editor.set(4, 0, {value: "new"});
+  expect(selected(0, 0)).toEqual(["number", 99]);
+  expect(selected(4, 0)).toEqual(["scalar", "new"]);
+  editor.delete(0, 0); editor.delete(1, 0);
+  expect(selected(0, 0)).toBeNull(); expect(selected(1, 0)).toBeNull();
+  editor.revert(0, 0); editor.revert(1, 0); editor.revert(4, 0);
+  expect(selected(0, 0)).toEqual(["number", 0]);
+  expect(selected(1, 0)).toEqual(["scalar", null]);
+  expect(selected(4, 0)).toBeNull();
+});
 
 it("packs numeric channels exactly and preserves field presence, array holes and aliases", () => {
   const codec = new PackedGraphCodec<unknown>();

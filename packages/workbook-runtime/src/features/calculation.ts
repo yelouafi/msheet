@@ -368,6 +368,10 @@ export function* planCalculation(input: {
     const passDirty = new Set(selected.dirty);
     const passDirtyCount = passDirty.size;
     const editors = yield* cleanProjection();
+    const preparedScalars = new Map<string, (row: number, col: number) => ReturnType<typeof calculatedScalarFields> | null>();
+    editors.forEach((editor, sheetId) => {
+      if (editor instanceof CellEditor) preparedScalars.set(sheetId, editor.prepareFieldSelector(calculatedScalarFields));
+    });
     const states = new Map<LocationKey, "evaluating" | "done">();
     const activePath: LocationKey[] = [];
     const observed = new Map<LocationKey, CalculationReads>();
@@ -419,7 +423,8 @@ export function* planCalculation(input: {
       const editor = editors.get(location.sheetId)!;
       if (editor instanceof InitialCalculatedProjection) return editor.readScalar(location.row, location.col);
       if (editor instanceof CellEditor) {
-        const read = editor.readFields(location.row, location.col), scalar = read && calculatedScalarFields(read);
+        const scalar = preparedScalars.get(location.sheetId)!(location.row, location.col);
+        if (scalar === null) return null;
         if (scalar) return scalarDomainValue(scalar);
       }
       const value = editor.read(location.row, location.col);
@@ -1086,6 +1091,7 @@ export function* planCalculation(input: {
       // before allocating the dependency projection; none of it is published.
       states.clear(); components.clear(); selfReads.clear(); singleReads.clear(); moreReaders.clear();
       componentStack.length = 0; finishedRangeReads.length = 0; activeRangeReads.length = 0; order.length = 0;
+      preparedScalars.clear();
       firstRun = undefined;
       discardOtherInitialProjections(editors.values());
       // Finalize once against the original projection. Equal recalculated values
