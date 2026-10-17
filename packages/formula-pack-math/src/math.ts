@@ -382,7 +382,7 @@ function bitwiseShift(
   return ctx.numeric.fromNumber(Number(result));
 }
 
-type MathFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+type MathFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters" | "compiledCall">;
 
 function defineVectorizedMathFunction(
   definition: MathFunctionBase & {
@@ -392,8 +392,9 @@ function defineVectorizedMathFunction(
     args: readonly (CellValue | NumericValue | number)[],
     ctx: MathEvalContext,
   ) => CellValue,
+  compiledCall = false,
 ): FormulaFunctionDefinition {
-  return defineVectorizedFormulaFunction<MathEvalContext>(definition, implementation);
+  return defineVectorizedFormulaFunction<MathEvalContext>(definition, implementation, {compiledCall});
 }
 
 function mergeSignatureIds(
@@ -409,6 +410,7 @@ function mergeSignatureIds(
 function defineUnaryNumericMathFunction(
   definition: MathFunctionBase,
   implementation: (value: NumericValue, ctx: MathEvalContext) => CellValue,
+  compiledCall = false,
 ): FormulaFunctionDefinition {
   return defineVectorizedMathFunction(
     {
@@ -416,6 +418,7 @@ function defineUnaryNumericMathFunction(
       parameters: [{ kind: "numeric", signatureId: "number" }],
     },
     ([value], ctx) => implementation(value as NumericValue, ctx),
+    compiledCall,
   );
 }
 
@@ -530,6 +533,7 @@ function defineBinaryNumericDigitsMathFunction(
     parameters?: readonly FormulaFunctionParameter[];
   },
   implementation: (value: NumericValue, digits: number, ctx: MathEvalContext) => CellValue,
+  compiledCall = false,
 ): FormulaFunctionDefinition {
   return defineVectorizedMathFunction(
     {
@@ -542,6 +546,7 @@ function defineBinaryNumericDigitsMathFunction(
           ],
     },
     ([value, digits], ctx) => implementation(value as NumericValue, digits as number, ctx),
+    compiledCall,
   );
 }
 
@@ -553,6 +558,7 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "math",
     },
     (numeric, ctx) => ctx.numeric.abs(numeric),
+    true,
   ),
   defineUnaryApproxMathFunction(
     {
@@ -1039,6 +1045,7 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
       ],
     },
     (numeric, digitCount, ctx) => ctx.numeric.round(numeric, digitCount),
+    true,
   ),
   defineBinaryApproxDigitsMathFunction(
     {

@@ -9,8 +9,9 @@ import {tokenize} from "../../tokenizer";
 import {createArrayValue, isArrayLikeValue, type FormulaResult} from "../../reference-value";
 import {isTruthyCellValue, isTruthyValue} from "../../coercion";
 import {liftFormulaResults} from "../../function-runner";
+import {bindAstFormulaArguments} from "../../function-runner";
 import {createFormulaFunctionRegistry} from "../../function-registry";
-import type {FormulaFunctionDefinition} from "../../function-definition";
+import type {FormulaCallArgument, FormulaFunctionDefinition} from "../../function-definition";
 
 const parameters = {numbers: [0, 0, 0, 1], texts: ["01.00"], numberStart: 0, textStart: 0};
 const left: ScalarInstruction = {type: "cellRef", sheet: undefined, row: 0, col: 1};
@@ -111,22 +112,22 @@ it("validates fetched reference coordinates rather than scalar parameter indices
 });
 
 it("compiles nested IF closures with AST-identical lazy reads, array charges and node limits", () => {
-  const executeIf = (args: readonly (() => FormulaResult)[], ctx: EvalContext): FormulaResult => {
+  const executeIf = (args: readonly FormulaCallArgument[], ctx: EvalContext): FormulaResult => {
     if (args.length !== 3) return new SpreadsheetError(ErrorType.VALUE);
-    const condition = args[0]();
+    const condition = args[0].evaluate();
     if (isError(condition)) return condition;
     if (isArrayLikeValue(condition)) {
-      const truthy = args[1](), falsy = args[2]();
+      const truthy = args[1].evaluate(), falsy = args[2].evaluate();
       return liftFormulaResults([condition, truthy, falsy], ([cell, yes, no]) =>
         isTruthyCellValue(cell, ctx.numeric) ? yes : no, {propagateErrors: false, resources: ctx.resources});
     }
-    return isTruthyValue(condition, ctx.numeric) ? args[1]() : args[2]();
+    return isTruthyValue(condition, ctx.numeric) ? args[1].evaluate() : args[2].evaluate();
   };
-  const impl: FormulaFunctionDefinition["impl"] = (args, ctx, visit) => executeIf(args.map(arg => () => visit(arg, ctx)), ctx);
+  const impl: FormulaFunctionDefinition["impl"] = (args, ctx, visit) => executeIf(bindAstFormulaArguments(args, ctx, visit), ctx);
   const registry = createFormulaFunctionRegistry([{functions: [{id: "if", canonicalName: "IF", category: "test", impl,
-    compiledIf: {implementation: impl, execute: executeIf}}]}]);
+    compiledCall: {implementation: impl, execute: executeIf}}]}]);
   const ref = (col: number): ScalarInstruction => ({type: "cellRef", row: col * 2, col: col * 2 + 1, sheet: undefined});
-  const call = (...args: ScalarInstruction[]): ScalarInstruction => ({type: "if", functionId: "if", sourceName: "IF", args});
+  const call = (...args: ScalarInstruction[]): ScalarInstruction => ({type: "functionCall", functionId: "if", sourceName: "IF", args});
   const nested = call(ref(0), call(ref(1), ref(2), ref(3)), ref(4));
   const outer = {type: "binaryOp", op: "+", left: {type: "number", literal: 0},
     right: call(ref(0), ref(1), ref(2))} as const satisfies ScalarInstruction;

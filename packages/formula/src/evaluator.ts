@@ -279,7 +279,7 @@ export type ScalarInstruction =
   | {readonly type: "unaryOp"; readonly op: "+" | "-"; readonly operand: ScalarInstruction}
   | {readonly type: "postfixOp"; readonly operand: ScalarInstruction}
   | {readonly type: "binaryOp"; readonly op: string; readonly left: ScalarInstruction; readonly right: ScalarInstruction}
-  | {readonly type: "if"; readonly functionId: string; readonly sourceName: string; readonly args: readonly ScalarInstruction[]};
+  | {readonly type: "functionCall"; readonly functionId: string; readonly sourceName: string; readonly args: readonly ScalarInstruction[]};
 
 export interface ScalarParameters {
   readonly numbers: ArrayLike<number>;
@@ -296,7 +296,7 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
   const child = node.type === "unaryOp" || node.type === "postfixOp" ? compileScalarInstructions(node.operand) : undefined;
   const left = node.type === "binaryOp" ? compileScalarInstructions(node.left) : undefined;
   const right = node.type === "binaryOp" ? compileScalarInstructions(node.right) : undefined;
-  const args = node.type === "if" ? node.args.map(compileScalarInstructions) : undefined;
+  const args = node.type === "functionCall" ? node.args.map(compileScalarInstructions) : undefined;
   return (parameters, ctx) => {
     try {
       ctx.resources?.step?.();
@@ -318,12 +318,12 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
           const r = right!(parameters, ctx);
           return isError(r) ? r : evaluateBinaryResult(node.op, l, r, ctx);
         }
-        case "if": {
+        case "functionCall": {
           const registry = ctx.functionRegistry;
           const definition = registry?.getFunctionDefinition(node.functionId)
             ?? registry?.resolveFunctionDefinition(node.sourceName);
-          if (!definition?.compiledIf) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
-          return definition.compiledIf.execute(args!.map(arg => () => arg(parameters, ctx)), ctx);
+          if (!definition?.compiledCall) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
+          return definition.compiledCall.execute(args!.map(arg => ({omitted: false, evaluate: () => arg(parameters, ctx)})), ctx);
         }
       }
     } catch {return new SpreadsheetError(ErrorType.VALUE);}
@@ -354,12 +354,13 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
         if (isError(right)) return right;
         return evaluateBinaryResult(node.op, left, right, ctx);
       }
-      case "if": {
+      case "functionCall": {
         const registry = ctx.functionRegistry;
         const definition = registry?.getFunctionDefinition(node.functionId)
           ?? registry?.resolveFunctionDefinition(node.sourceName);
-        if (!definition?.compiledIf) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
-        return definition.compiledIf.execute(node.args.map(arg => () => evaluateScalarInstructions(arg, parameters, ctx)), ctx);
+        if (!definition?.compiledCall) return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
+        return definition.compiledCall.execute(node.args.map(arg => ({omitted: false,
+          evaluate: () => evaluateScalarInstructions(arg, parameters, ctx)})), ctx);
       }
     }
   } catch {return new SpreadsheetError(ErrorType.VALUE);}

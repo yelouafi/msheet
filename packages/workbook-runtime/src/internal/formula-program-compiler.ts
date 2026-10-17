@@ -38,7 +38,7 @@ function tokenLayout(tokens: readonly Token[]): Layout | undefined {
       key.push([token.type, token.position, width]);
     else if (token.type === TokenType.Identifier) {
       if (!((tokens[index + 1]?.type === TokenType.Exclamation && tokens[index + 2]?.type === TokenType.CellRef)
-        || (token.value.toUpperCase() === "IF" && tokens[index + 1]?.type === TokenType.LParen))) return undefined;
+        || tokens[index + 1]?.type === TokenType.LParen)) return undefined;
       key.push([token.type, token.position, width, token.value]);
     } else if (token.type === TokenType.Boolean || token.type === TokenType.Error
       || (token.type >= TokenType.Plus && token.type <= TokenType.NEQ)
@@ -93,7 +93,7 @@ function templateBinding(program: Extract<FormulaProgram, {kind: "compiled"}>, c
       case "boolean": case "error": return true;
       case "unaryOp": case "postfixOp": return visit(node.operand, [...path, "operand"]);
       case "binaryOp": return visit(node.left, [...path, "left"]) && visit(node.right, [...path, "right"]);
-      case "functionCall": return node.functionId === "if"
+      case "functionCall": return typeof node.functionId === "string"
         && node.args.every((arg, index) => visit(arg, [...path, "args", String(index)]));
       default: return false;
     }

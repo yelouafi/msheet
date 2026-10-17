@@ -9,8 +9,8 @@ import {readStoredCell} from "../internal/cell-store";
 const sheetId = "sheet-1";
 const fallbackPacks: readonly FormulaFunctionPack[] = FORMULA_FUNCTION_PACKS.map(pack => ({
   ...pack,
-  functions: pack.functions?.map(definition => definition.id === "if"
-    ? {...definition, compiledIf: undefined} : definition),
+  functions: pack.functions?.map(definition => ["if", "abs", "round"].includes(definition.id)
+    ? {...definition, compiledCall: undefined} : definition),
 }));
 
 function compare(compiled: WorkbookRuntime, fallback: WorkbookRuntime) {
@@ -21,7 +21,7 @@ function compare(compiled: WorkbookRuntime, fallback: WorkbookRuntime) {
   expect(left.evaluation).toEqual(right.evaluation);
 }
 
-it("matches forced interpreter fallback through equal-output switches, copy, snapshots, history and reload", async () => {
+it("matches forced interpreter fallback for mixed eager and lazy calls through switches, copy, history and reload", async () => {
   vi.useFakeTimers({toFake: ["Date"]});
   vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
   vi.spyOn(Math, "random").mockReturnValue(0.5);
@@ -41,6 +41,10 @@ it("matches forced interpreter fallback through equal-output switches, copy, sna
       {row: 0, col: 4, input: "=1+IF(A1,B1,C1)"},
       {row: 0, col: 5, input: "=IF(A1,IF(B1>0,B1,C1),C1)"},
       {row: 0, col: 6, input: "=IF(A1,SUM(B1:C1),C1)"},
+      {row: 0, col: 7, input: "=ABS(IF(A1,-B1,C1))"},
+      {row: 0, col: 8, input: "=ROUND(ABS(B1)+0.49)"},
+      {row: 0, col: 9, input: "=IF(A1,ROUND(B1),ABS(C1))"},
+      {row: 0, col: 10, input: "=ROUND(B1)"},
       {row: 1, col: 3, input: "=IF(A1,B1,C1)"},
     ]});
     const retained = compiled.read().state;
@@ -54,6 +58,10 @@ it("matches forced interpreter fallback through equal-output switches, copy, sna
       expect(current.value.functions).toEqual([{id: "if", volatile: false}]);
     }
     expect(compiled.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 7});
+    expect(compiled.snapshot().cell(sheetId, {row: 0, col: 7})?.value).toEqual({kind: "number", value: 7});
+    const mixedTrace = readStoredCell(compiled.read().state.calculation.dependencies[sheetId], 0, 7);
+    expect(mixedTrace.present).toBe(true);
+    if (mixedTrace.present) expect(mixedTrace.value.functions).toEqual([{id: "abs", volatile: false}, {id: "if", volatile: false}]);
     for (let index = 0; index < both.length; index++) {
       const result = switched[index];
       if (result.status !== "committed") throw Error("Expected branch edit");
@@ -67,7 +75,7 @@ it("matches forced interpreter fallback through equal-output switches, copy, sna
     }
     compare(compiled, fallback);
     await execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId,
-      sourceRange: {start: {row: 0, col: 3}, end: {row: 0, col: 5}}, targetStart: {row: 2, col: 3}});
+      sourceRange: {start: {row: 0, col: 3}, end: {row: 0, col: 10}}, targetStart: {row: 2, col: 3}});
     await execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: 0, count: 1});
     expect(compiled.snapshot().cell(sheetId, {row: 1, col: 3})?.value).toEqual({kind: "number", value: 7});
     await execute({kind: "cells.write", sheetId, writes: [

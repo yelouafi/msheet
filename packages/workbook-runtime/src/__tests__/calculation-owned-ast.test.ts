@@ -5,6 +5,7 @@ import {collectFormulaDependencies} from "../features/formula-order";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "../index";
 import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
 import {FORMULA_FUNCTION_PACK as logical} from "@msheet/formula-pack-logical";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 
 it("permits owned arithmetic ASTs only when every descendant stays inside the evaluator", () => {
   for (const formula of ['1', '"text"', 'TRUE', '#REF!', 'A1', 'Sheet1!A1', '-A1+20%', 'A1&B1', 'A1<>B1'])
@@ -51,6 +52,47 @@ it("uses a custom IF's captured implementation and detaches its arguments on eve
     }
     expect(seen.length).toBeGreaterThanOrEqual(3);
     expect(seen.every(literal => literal === "2")).toBe(true);
+  } finally {runtime.dispose();}
+});
+
+it("does not inherit eager compiled capabilities when ABS or ROUND implementations are overridden", async () => {
+  const seen: Record<string, string[]> = {abs: [], round: []};
+  const definitions = ["abs", "round"].map(id => {
+    const source = FORMULA_FUNCTION_PACKS.flatMap(pack => pack.functions ?? []).find(definition => definition.id === id);
+    if (!source?.compiledCall) throw Error(`Missing built-in ${id} capability`);
+    return {...source, impl: ((args, ctx, evaluate) => {
+      const first = args[0];
+      if (first?.type !== "binaryOp" || first.right.type !== "number") throw Error("Expected expression");
+      seen[id].push(first.right.literal);
+      first.right.literal = "999";
+      evaluate(first, ctx);
+      return ctx.numeric.fromNumber(id === "abs" ? 42 : 43);
+    }) satisfies typeof source.impl};
+  });
+  const packs: FormulaFunctionPack[] = [{functions: definitions}];
+  const runtime = createWorkbookRuntime({formulaFunctionPacks: packs}, error => {throw error;});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "1"}, {row: 0, col: 3, input: "=ABS(A1+2)"}, {row: 0, col: 4, input: "=ROUND(A1+2,1)"},
+    ]})).status).toBe("committed");
+    for (let value = 2; value <= 3; value++)
+      expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: String(value)}]})).status).toBe("committed");
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual({kind: "number", value: 42});
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 4})?.value).toEqual({kind: "number", value: 43});
+    const document = runtime.snapshot().document();
+    const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(document)), {formulaFunctionPacks: packs}, () => {});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status === "loaded") {
+      try {
+        expect((await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "4"}]})).status).toBe("committed");
+        expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual({kind: "number", value: 42});
+        expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 4})?.value).toEqual({kind: "number", value: 43});
+      } finally {loaded.runtime.dispose();}
+    }
+    for (const id of ["abs", "round"]) {
+      expect(seen[id].length).toBeGreaterThanOrEqual(4);
+      expect(seen[id].every(literal => literal === "2")).toBe(true);
+    }
   } finally {runtime.dispose();}
 });
 

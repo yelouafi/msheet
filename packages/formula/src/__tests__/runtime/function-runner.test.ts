@@ -6,6 +6,7 @@ import type { EvalContext } from "../../eval-context";
 import {
   createVectorizedFunctionImplementation,
   defineCollectedVectorizedFormulaFunction,
+  defineVectorizedFormulaFunction,
   liftFormulaResults,
 } from "../../function-runner";
 import { createArrayValue, isArrayValue, type FormulaResult } from "../../reference-value";
@@ -40,6 +41,39 @@ function unwrapMatrix(values: CellValue[][]) {
 }
 
 describe("shared function runner", () => {
+  it("shares eager argument order, defaults, errors and array charges with executable calls", () => {
+    const definition = defineVectorizedFormulaFunction({id: "testadd", canonicalName: "TESTADD", category: "test",
+      parameters: [{kind: "approx-number"}, {kind: "approx-number", optional: true, defaultValue: 10}]},
+    ([left, right], ctx) => ctx.numeric.fromNumber((left as number) + (right as number)), {compiledCall: true});
+    if (!definition.compiledCall) throw Error("Missing compiled call");
+    const first = parseNode("A1"), second = parseNode("B1");
+    const omittedCall = parseNode("UNIQUE(A1,)");
+    if (omittedCall.type !== "functionCall") throw Error("Missing omitted argument");
+    const cases: readonly {nodes: ASTNode[]; values: FormulaResult[]; reads: number[]}[] = [
+      {nodes: [first], values: [numeric(2)], reads: [0]},
+      {nodes: [first, second], values: [new SpreadsheetError(ErrorType.REF), numeric(3)], reads: [0, 1]},
+      {nodes: [first, second], values: [createArrayValue({height: 2, width: 1, values: [[numeric(2)], [numeric(4)]]}), numeric(3)], reads: [0, 1]},
+      {nodes: [first, omittedCall.args[1]], values: [numeric(2), numeric(99)], reads: [0]},
+      {nodes: [first, second, parseNode("C1")], values: [numeric(2), numeric(3), numeric(4)], reads: []},
+    ];
+    for (const {nodes, values, reads} of cases) {
+      const run = (compiled: boolean) => {
+        const events: string[] = [];
+        const ctx = {...makeContext(), resources: {reserveArray: (height: number, width: number) => {
+          events.push(`array:${height}:${width}`);
+        }}};
+        const read = (index: number) => {events.push(`read:${index}`); return values[index];};
+        const result = compiled
+          ? definition.compiledCall!.execute(nodes.map((node, index) => ({omitted: node.type === "omitted", evaluate: () => read(index)})), ctx)
+          : definition.impl(nodes, ctx, node => read(nodes.indexOf(node)));
+        return {result, events};
+      };
+      const expected = run(false), actual = run(true);
+      expect(actual).toEqual(expected);
+      expect(actual.events.filter(event => event.startsWith("read:"))).toEqual(reads.map(index => `read:${index}`));
+    }
+  });
+
   it("broadcasts optional defaults across array inputs", () => {
     const arrayNode = parseNode("A1:A2");
     const arrayValue = createArrayValue({

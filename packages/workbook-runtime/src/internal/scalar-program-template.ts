@@ -31,7 +31,7 @@ export function canExecuteScalarPlan(plan: ScalarProgramPlan, registry: FormulaF
   return plan.calls.every(call => {
     const definition = registry?.getFunctionDefinition(call.functionId)
       ?? registry?.resolveFunctionDefinition(call.sourceName);
-    return definition?.id === "if" && !!definition.compiledIf;
+    return definition?.id === call.functionId && !!definition.compiledCall;
   });
 }
 
@@ -78,7 +78,7 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
       }
       case "functionCall": {
         const functionId = constant("functionId"), sourceName = constant("sourceName"), args = at("args");
-        if (functionId !== "if" || typeof sourceName !== "string" || args?.[0] !== 4) break;
+        if (typeof functionId !== "string" || typeof sourceName !== "string" || args?.[0] !== 4) break;
         const shape = template.nodes[args[1]];
         if (shape.length < 0 || shape.fields.length !== shape.length) break;
         const children: ScalarInstruction[] = [];
@@ -88,7 +88,7 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
           if (!child) break;
           children.push(child);
         }
-        if (children.length === shape.length) result = {type: "if", functionId, sourceName, args: children};
+        if (children.length === shape.length) result = {type: "functionCall", functionId, sourceName, args: children};
         break;
       }
     }
@@ -100,7 +100,7 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
   if (!result) {plans.set(template, null); return undefined;}
   const instruction = ownData(result), calls: {functionId: string; sourceName: string}[] = [];
   function collect(node: ScalarInstruction): void {
-    if (node.type === "if") {calls.push({functionId: node.functionId, sourceName: node.sourceName}); node.args.forEach(collect);}
+    if (node.type === "functionCall") {calls.push({functionId: node.functionId, sourceName: node.sourceName}); node.args.forEach(collect);}
     else if (node.type === "unaryOp" || node.type === "postfixOp") collect(node.operand);
     else if (node.type === "binaryOp") {collect(node.left); collect(node.right);}
   }

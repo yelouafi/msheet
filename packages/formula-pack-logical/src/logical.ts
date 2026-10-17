@@ -1,9 +1,9 @@
 import type { ASTNode } from "@msheet/formula/ast";
 import type { EvalContext } from "@msheet/formula/eval-context";
-import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
+import type { FormulaCallArgument, FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "@msheet/formula/coercion";
-import { liftFormulaResults } from "@msheet/formula/function-runner";
+import { bindAstFormulaArguments, liftFormulaResults } from "@msheet/formula/function-runner";
 import { isArrayLikeValue, type FormulaResult } from "@msheet/formula/reference-value";
 import type { CellValue } from "@msheet/core/types";
 import type { NumericBackend } from "@msheet/core/numeric";
@@ -187,23 +187,23 @@ function liftIfBranches(
 }
 
 /** One IF decision path for the AST interpreter and prepared executions. */
-function executeIf(args: readonly (() => FormulaResult)[], ctx: EvalContext): FormulaResult {
+function executeIf(args: readonly FormulaCallArgument[], ctx: EvalContext): FormulaResult {
   if (args.length < 2 || args.length > 3) {
     return new SpreadsheetError(ErrorType.VALUE, "IF requires 2 or 3 arguments");
   }
-  const condition = args[0]();
+  const condition = args[0].evaluate();
   if (isError(condition)) return condition;
   if (isArrayLikeValue(condition)) {
-    const trueValue = args[1]();
-    const falseValue = args.length === 3 ? args[2]() : false;
+    const trueValue = args[1].evaluate();
+    const falseValue = args.length === 3 ? args[2].evaluate() : false;
     return liftIfBranches(condition, trueValue, falseValue, ctx);
   }
-  if (isTruthyValue(condition, ctx.numeric)) return args[1]();
-  return args.length === 3 ? args[2]() : false;
+  if (isTruthyValue(condition, ctx.numeric)) return args[1].evaluate();
+  return args.length === 3 ? args[2].evaluate() : false;
 }
 
 const ifImplementation: FormulaFunctionDefinition["impl"] = (args, ctx, evaluate) => (
-  executeIf(args.map(arg => () => evaluate(arg, ctx)), ctx)
+  executeIf(bindAstFormulaArguments(args, ctx, evaluate), ctx)
 );
 
 function liftFallbackBranches(
@@ -261,7 +261,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     canonicalName: "IF",
     category: "logical",
     impl: ifImplementation,
-    compiledIf: {implementation: ifImplementation, execute: executeIf},
+    compiledCall: {implementation: ifImplementation, execute: executeIf},
   },
   {
     id: "iferror",
