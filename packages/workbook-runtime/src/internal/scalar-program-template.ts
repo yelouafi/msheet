@@ -1,4 +1,4 @@
-import {compileScalarInstructions, type ScalarExecutable, type ScalarInstruction} from "@msheet/formula/evaluator";
+import {compileScalarInstructions, type ScalarCoordinate, type ScalarExecutable, type ScalarInstruction} from "@msheet/formula/evaluator";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula/function-registry";
 import type {ErrorType} from "@msheet/core/errors";
 import type {FormulaProgram} from "../model/formula-program";
@@ -49,6 +49,14 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
     const at = (key: string) => fields.find(entry => entry[0] === key)?.[1];
     const constant = (key: string) => {const entry = at(key); return entry?.[0] === 1 ? entry[1] : undefined;};
     const parameter = (key: string, kind: 2 | 3) => {const entry = at(key); return entry?.[0] === kind ? entry[1] as number : undefined;};
+    const coordinate = (field: Field | undefined): ScalarCoordinate | undefined => {
+      if (field?.[0] !== 4) return undefined;
+      const entries = template.nodes[field[1]].fields;
+      const row = entries.find(entry => entry[0] === "row")?.[1], col = entries.find(entry => entry[0] === "col")?.[1];
+      const sheet = entries.find(entry => entry[0] === "sheet")?.[1];
+      return row?.[0] === 2 && col?.[0] === 2 && (!sheet || sheet[0] === 0 || (sheet[0] === 1 && typeof sheet[1] === "string"))
+        ? {row: row[1], col: col[1], sheet: sheet?.[0] === 1 ? sheet[1] as string : undefined} : undefined;
+    };
     let result: ScalarInstruction | undefined;
     switch (constant("type")) {
       case "number": {const literal = parameter("literal", 3); if (literal !== undefined) result = {type: "number", literal}; break;}
@@ -57,13 +65,13 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
       case "error": {const errorType = constant("errorType"); if (typeof errorType === "string") result = {type: "error", errorType: errorType as ErrorType}; break;}
       case "omitted": {result = {type: "omitted"}; break;}
       case "cellRef": {
-        const ref = at("ref");
-        if (ref?.[0] !== 4) break;
-        const entries = template.nodes[ref[1]].fields;
-        const row = entries.find(entry => entry[0] === "row")?.[1], col = entries.find(entry => entry[0] === "col")?.[1];
-        const sheet = entries.find(entry => entry[0] === "sheet")?.[1];
-        if (row?.[0] === 2 && col?.[0] === 2 && (!sheet || sheet[0] === 0 || (sheet[0] === 1 && typeof sheet[1] === "string")))
-          result = {type: "cellRef", row: row[1], col: col[1], sheet: sheet?.[0] === 1 ? sheet[1] as string : undefined};
+        const ref = coordinate(at("ref"));
+        if (ref) result = {type: "cellRef", ...ref};
+        break;
+      }
+      case "range": {
+        const start = coordinate(at("start")), end = coordinate(at("end"));
+        if (start && end) result = {type: "range", start, end};
         break;
       }
       case "unaryOp": case "postfixOp": {

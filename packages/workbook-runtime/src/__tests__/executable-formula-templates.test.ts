@@ -66,7 +66,7 @@ it("parses a matching scalar layout once and evicts the least recently used layo
 
 it("keeps unsupported programs and exact invalid diagnostics on the existing parser path", () => {
   const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
-  const expressions = ["SUM(A1:A3)", "IF(A1,SUM(B1:B2),C1)", "IF(A1:A2,B1,C1)", "ROUND(A1,)", "Rate+A1", "Sales[Amount]", "{1,2;3,4}", "LAMBDA(x,x+1)(2)",
+  const expressions = ["SUM(A1:A3)", "IF(A1,SUM(B1:B2),C1)", "A1:INDEX(B1:B2,1)", "ROUND(A1,)", "Rate+A1", "Sales[Amount]", "{1,2;3,4}", "LAMBDA(x,x+1)(2)",
     "A1+", "A1 B1", '"unterminated', "A1!+", "()", "A1,A2"];
   expect(expressions).toHaveLength(14);
   for (const expression of expressions) {
@@ -276,7 +276,7 @@ it("preflights every IF before a read, keeps unsupported descendants on fallback
     expect(evaluateStoredScalarProgram(unsupported, ctx, registry)).toBeUndefined();
     expect(reads).toEqual([]);
     charges.length = 0;
-    for (const expression of ["LEN(A1:A3)", "IF(A1,SUM(B1),LEN(C1))"]) {
+    for (const expression of ["IF(A1,SUM(B1),LEN(C1))", "A1:INDEX(B1:B2,1)"]) {
       const unsupportedMixed = codec.capturePrepared(compiler.compile(expression));
       expect(evaluateStoredScalarProgram(unsupportedMixed, ctx, registry), expression).toBeUndefined();
       expect(reads, expression).toEqual([]);
@@ -334,6 +334,94 @@ it("shares only layouts with the same reference equality groups, qualification a
     expect(evaluateStoredScalarProgram(root, {currentSheet: "S", numeric: numberBackend, getRangeValues: () => [],
       getCellValue: (sheet, row, col) => {expect([sheet, row, col]).toEqual(["S", 8, 25]); return numberBackend.fromNumber(10);}})).toEqual({kind: "number", value: 18});
   } finally {parsed.mockRestore(); compiler.close(); codec.close();}
+});
+
+it("executes direct ranges through captured and packed plans with interpreter-identical references, reads and charges", () => {
+  const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec(), parsed = vi.spyOn(language, "parse");
+  const expressions = ["A1:B2", "C3:A1", "A3:C1", "'Other Sheet'!$C$3:$A$1", "LEN(A1:B2)", "LEN(C3:D4)",
+    "A1:B2+C1",
+    "IF(D1,LEN(A1:B2),ABS(C1))", "IF(D1,A1:B2,A1:B2)", "LEN(A0:B2)"];
+  try {
+    for (const expression of expressions) {
+      const before = parsed.mock.calls.length;
+      const captured = compiler.compile(expression), shifted = compiler.compile(expression);
+      expect(parsed.mock.calls.length - before, expression).toBe(2);
+      for (const packed of [false, true]) {
+        const root = packed ? (() => {
+          const builder = codec.createInitialBuilder(); builder.setCaptured(0, 0, shifted);
+          const cell = readStoredCell(finish(builder.planFinish()), 0, 0);
+          if (!cell.present) throw Error("Missing packed range program");
+          return cell.value;
+        })() : codec.capturePrepared(captured);
+        const expected = logical(expression);
+        expect(materializeStoredProgram(root), expression).toEqual(expected);
+        if (expected.kind !== "compiled") throw Error(`Invalid test formula: ${expression}`);
+        expect(readStoredProgramReferences(root), expression).toEqual({kind: "compiled", references: expected.references,
+          names: expected.names, structuredReferences: expected.structuredReferences});
+        const events = (active: boolean) => {
+          const observed: string[] = [];
+          const context = {currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+            getCellValue: (sheet: string, row: number, col: number) => {
+              observed.push(`cell:${sheet}:${row}:${col}`);
+              return col === 3 ? active : numberBackend.fromNumber(row + col + 1);
+            },
+            getRangeValues: (sheet: string, top: number, left: number, bottom: number, right: number) => {
+              observed.push(`range:${sheet}:${top}:${left}:${bottom}:${right}`);
+              return Array.from({length: bottom - top + 1}, (_, row) => Array.from({length: right - left + 1}, (_, col) =>
+                numberBackend.fromNumber(top + row + left + col + 1)));
+            }, resources: {step: () => {observed.push("step");},
+              reserveArray: (height: number, width: number) => {observed.push(`array:${height}:${width}`);}}};
+          return {observed, context};
+        };
+        for (const active of [false, true]) {
+          const expectedRun = events(active), actualRun = events(active);
+          const result = evaluate(expected.ast, expectedRun.context);
+          const decode = vi.spyOn(PackedGraphCodec.prototype, "read").mockImplementation(() => {throw Error("Expanded AST");});
+          let actual;
+          try {actual = evaluateStoredScalarProgram(root, actualRun.context, registry);} finally {decode.mockRestore();}
+          expect(actual, `${expression}/${packed}/${active}`).toBeDefined();
+          expect(actual, `${expression}/${packed}/${active}`).toEqual(result);
+          expect(actualRun.observed, `${expression}/${packed}/${active}`).toEqual(expectedRun.observed);
+          if (expression === "A1:B2") expect(actual).toEqual({kind: "reference", sheet: "S", startRow: 0, startCol: 0,
+            height: 2, width: 2, values: [[numberBackend.fromNumber(1), numberBackend.fromNumber(2)],
+              [numberBackend.fromNumber(2), numberBackend.fromNumber(3)]]});
+          if (expression === "LEN(A0:B2)") expect(actual).toMatchObject({type: ErrorType.REF});
+          if (expression === "IF(D1,LEN(A1:B2),ABS(C1))" && !active)
+            expect(actualRun.observed.some(event => event.startsWith("range:"))).toBe(false);
+        }
+      }
+    }
+  } finally {parsed.mockRestore(); compiler.close(); codec.close();}
+});
+
+it("preserves range node and array limit outcomes without replaying reads", () => {
+  const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
+  try {
+    for (const expression of ["LEN(A1:B2)", "IF(D1,LEN(A1:B2),ABS(C1))"])
+      for (const active of [false, true])
+        for (let limit = 1; limit <= 8; limit++) {
+          const root = codec.capturePrepared(compiler.compile(expression)); codec.pack([root]);
+          const run = (events: string[]) => {
+            let steps = 0;
+            return {currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+              getCellValue: (_sheet: string, _row: number, col: number) => {
+                events.push(`cell:${col}`); return col === 3 ? active : numberBackend.fromNumber(2);
+              }, getRangeValues: (_sheet: string, top: number, left: number, bottom: number, right: number) => {
+                events.push(`range:${top}:${left}:${bottom}:${right}`);
+                return [[numberBackend.fromNumber(1), numberBackend.fromNumber(2)],
+                  [numberBackend.fromNumber(3), numberBackend.fromNumber(4)]];
+              }, resources: {step: () => {events.push("step"); if (++steps === limit) throw Error("node limit");},
+                reserveArray: (height: number, width: number) => {
+                  events.push(`array:${height}:${width}`); if (limit === 8) throw Error("array limit");
+                }}};
+          };
+          const expectedEvents: string[] = [], actualEvents: string[] = [];
+          const expected = evaluate(parse(tokenize(expression), {functionRegistry: registry}), run(expectedEvents));
+          const actual = evaluateStoredScalarProgram(root, run(actualEvents), registry);
+          expect(actual, `${expression}/${active}/${limit}`).toEqual(expected);
+          expect(actualEvents, `${expression}/${active}/${limit}`).toEqual(expectedEvents);
+        }
+  } finally {compiler.close(); codec.close();}
 });
 
 it("executes captured and mixed-block programs without decoding ASTs and preserves held roots through edits", () => {

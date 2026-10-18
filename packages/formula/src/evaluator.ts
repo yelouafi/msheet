@@ -35,6 +35,17 @@ function createReferenceFromCellRef(ref: CellRef, ctx: EvalContext) {
   });
 }
 
+function createContiguousRange(startRow: number, startCol: number, startSheet: string | undefined,
+  endRow: number, endCol: number, endSheet: string | undefined, ctx: EvalContext) {
+  if (!isCellCoordinate(startRow, startCol) || !isCellCoordinate(endRow, endCol)) return new SpreadsheetError(ErrorType.REF);
+  const sheet = startSheet ?? endSheet ?? ctx.currentSheet;
+  const top = Math.min(startRow, endRow), bottom = Math.max(startRow, endRow);
+  const left = Math.min(startCol, endCol), right = Math.max(startCol, endCol);
+  return createReferenceValue({sheet, startRow: top, startCol: left,
+    height: bottom - top + 1, width: right - left + 1,
+    values: ctx.getRangeValues(sheet, top, left, bottom, right)});
+}
+
 function resolveReferenceEndpoint(
   node: ASTNode,
   ctx: EvalContext,
@@ -44,20 +55,8 @@ function resolveReferenceEndpoint(
   }
 
   if (node.type === "range") {
-    if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
-    const sheet = node.start.sheet ?? node.end.sheet ?? ctx.currentSheet;
-    const startRow = Math.min(node.start.row, node.end.row);
-    const endRow = Math.max(node.start.row, node.end.row);
-    const startCol = Math.min(node.start.col, node.end.col);
-    const endCol = Math.max(node.start.col, node.end.col);
-    return createReferenceValue({
-      sheet,
-      startRow,
-      startCol,
-      height: (endRow - startRow) + 1,
-      width: (endCol - startCol) + 1,
-      values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
-    });
+    return createContiguousRange(node.start.row, node.start.col, node.start.sheet,
+      node.end.row, node.end.col, node.end.sheet, ctx);
   }
 
   const value = evaluate(node, ctx);
@@ -109,20 +108,8 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
 
       case "range":
       {
-        if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
-        const sheet = node.start.sheet ?? node.end.sheet ?? ctx.currentSheet;
-        const startRow = Math.min(node.start.row, node.end.row);
-        const endRow = Math.max(node.start.row, node.end.row);
-        const startCol = Math.min(node.start.col, node.end.col);
-        const endCol = Math.max(node.start.col, node.end.col);
-        return createReferenceValue({
-          sheet,
-          startRow,
-          startCol,
-          height: (endRow - startRow) + 1,
-          width: (endCol - startCol) + 1,
-          values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
-        });
+        return createContiguousRange(node.start.row, node.start.col, node.start.sheet,
+          node.end.row, node.end.col, node.end.sheet, ctx);
       }
 
       case "referenceRange": {
@@ -277,10 +264,13 @@ export type ScalarInstruction =
   | {readonly type: "error"; readonly errorType: ErrorType}
   | {readonly type: "omitted"}
   | {readonly type: "cellRef"; readonly row: number; readonly col: number; readonly sheet: string | undefined}
+  | {readonly type: "range"; readonly start: ScalarCoordinate; readonly end: ScalarCoordinate}
   | {readonly type: "unaryOp"; readonly op: "+" | "-"; readonly operand: ScalarInstruction}
   | {readonly type: "postfixOp"; readonly operand: ScalarInstruction}
   | {readonly type: "binaryOp"; readonly op: string; readonly left: ScalarInstruction; readonly right: ScalarInstruction}
   | {readonly type: "functionCall"; readonly functionId: string; readonly sourceName: string; readonly args: readonly ScalarInstruction[]};
+
+export interface ScalarCoordinate {readonly row: number; readonly col: number; readonly sheet: string | undefined}
 
 export interface ScalarParameters {
   readonly numbers: ArrayLike<number>;
@@ -314,6 +304,9 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
       const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
       return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
     });
+    case "range": return chargedScalarNode((parameters, ctx) => createContiguousRange(
+      parameters.numbers[parameters.numberStart + node.start.row], parameters.numbers[parameters.numberStart + node.start.col], node.start.sheet,
+      parameters.numbers[parameters.numberStart + node.end.row], parameters.numbers[parameters.numberStart + node.end.col], node.end.sheet, ctx));
     case "unaryOp": {
       const child = compileScalarInstructions(node.operand);
       return chargedScalarNode((parameters, ctx) => evaluateUnaryResult(node.op, child(parameters, ctx), ctx));
@@ -361,6 +354,9 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
         const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
         return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
       }
+      case "range": return createContiguousRange(
+        parameters.numbers[parameters.numberStart + node.start.row], parameters.numbers[parameters.numberStart + node.start.col], node.start.sheet,
+        parameters.numbers[parameters.numberStart + node.end.row], parameters.numbers[parameters.numberStart + node.end.col], node.end.sheet, ctx);
       case "unaryOp": return evaluateUnaryResult(node.op, evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
       case "postfixOp": return evaluatePostfixResult(evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
       case "binaryOp": {

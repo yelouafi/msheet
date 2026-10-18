@@ -99,8 +99,22 @@ it("matches forced interpreter fallback for mixed eager and lazy calls through s
     ]});
     expect(compiled.snapshot().cell(sheetId, {row: 1, col: 7})?.value).toEqual({kind: "number", value: 7});
     expect(compiled.snapshot().cell(sheetId, {row: 2, col: 7})?.value).toEqual({kind: "number", value: 13});
-    await execute({kind: "cells.write", sheetId, writes: [{row: 2, col: 0, input: "-1"}]});
+    const rangeEdit = await execute({kind: "cells.write", sheetId, writes: [{row: 2, col: 0, input: "-1"}]});
     expect(compiled.snapshot().cell(sheetId, {row: 2, col: 7})?.value).toEqual({kind: "number", value: 21});
+    for (let index = 0; index < both.length; index++) {
+      const result = rangeEdit[index]; if (result.status !== "committed") throw Error("Expected range edit");
+      expect((await both[index].restore(result.commit.history, "undo")).status).toBe("committed");
+    }
+    compare(compiled, fallback);
+    expect(compiled.snapshot().cell(sheetId, {row: 2, col: 7})?.value).toEqual({kind: "number", value: 13});
+    for (let index = 0; index < both.length; index++) {
+      const result = rangeEdit[index]; if (result.status !== "committed") throw Error("Expected range edit");
+      expect((await both[index].restore(result.commit.history, "redo")).status).toBe("committed");
+    }
+    compare(compiled, fallback);
+    expect(compiled.snapshot().cell(sheetId, {row: 2, col: 7})?.value).toEqual({kind: "number", value: 21});
+    await execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId,
+      sourceRange: {start: {row: 1, col: 7}, end: {row: 1, col: 7}}, targetStart: {row: 6, col: 7}});
     await execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 0, input: "TRUE"}]});
     expect(compiled.snapshot().cell(sheetId, {row: 1, col: 3})?.value).toEqual({kind: "number", value: 7});
     const document = compiled.snapshot().document();
