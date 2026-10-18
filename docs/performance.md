@@ -2168,6 +2168,35 @@ at 1,986 gzip bytes over, predate the October work and are superseded.) Rerun
 `npm run check:bundle-size` after production changes; further ceiling changes
 require an explicit owner decision with measured before/after sizes.
 
+## Archived aggregate range cache (2026-10-18)
+
+`bef25469` adds a pass-local `stableRangeValues` cache to repeated static scalar
+range reads. It remains on the experiment branch, unmerged. The accepted
+duplicate-argument evaluation fix is separate. The control for the final browser
+pair starts with the cache candidate's calculation source, removes only that
+cache's declaration, reads, writes and invalidation calls, and asserts that the
+result is byte-for-byte the fix-only `2b8177c9` calculation source, also used
+at accepted `rust` baseline `8a584d52`. Both variants retain the existing
+`prepareFieldSelector` scalar-field cache. Each pair uses fresh
+ephemeral Bun.WebView sessions in ABBA order and times full edit commands;
+values, dependency traces, spill state and undo/redo outputs agree.
+
+Median edit times in milliseconds are shown without pooling the three pairs:
+
+| Workload | First fix-only → cache | Second fix-only → cache | Isolated control → cache |
+| --- | ---: | ---: | ---: |
+| Direct ranges | 24.5 → 22 | 25 → 23.5 | 23.5 → 22.5 |
+| Nested expressions | 43.5 → 38.5 | 44.5 → 40.5 | 42.5 → 37.5 |
+| Shifted overlapping ranges | 25.5 → 22.5 | 25.5 → 21.5 | 26 → 21 |
+| Nonreused ranges | 52.5 → 52.5 | 53 → 56.5 | 53 → 55 |
+
+The overlap gain is repeatable, about 3–5 ms per command here. Direct gains are
+smaller, and nonreused ranges are flat or slower, including the 3.5 ms slower
+second pair. The cache adds another invalidation path through formula, spill and
+resource-limit changes while leaving only 43 B of raw JavaScript bundle margin.
+This benefit does not justify shipping another calculation cache now; keep the
+candidate archived rather than layering another optimization on it.
+
 ## Retained optimizations (2026-10-07/08)
 
 - **Clear / merge availability:** clear carries validated rectangles and visits
