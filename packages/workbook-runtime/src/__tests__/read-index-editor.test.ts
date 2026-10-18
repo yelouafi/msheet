@@ -120,6 +120,48 @@ it("splits leaf and branch roots, rebalances underflow and collapses back to a l
   const empty = new ReadIndexEditor(collapsed); empty.update(owner, shortened, undefined); empty.update(addedOwner, added, undefined); expect(finish(empty)).toEqual({});
 });
 
+it("seals exact bounds after repeated first-locator replacement, splits and merges", () => {
+  const baseOwner = {sheetId: "base", row: 0, col: 0}, switchedOwner = {sheetId: "switch", row: 0, col: 0};
+  const dependency = (values: {sheet: string; top: number; bottom: number; left: number; right: number}[]) =>
+    ownData({values, inputs: [], occupancy: [], functions: [], tables: [], names: [], visibility: []} satisfies CalculationDependencies);
+  const baseRanges = Array.from({length: 255}, (_, offset) => ({sheet: "S", top: 100 + offset, bottom: 100 + offset, left: 3, right: 3}));
+  const baseTrace = dependency(baseRanges), builder = new InitialReadIndexBuilder({});
+  builder.update(baseOwner, undefined, baseTrace);
+  const initial = finishPlan(builder.planFinish()), retained = [{index: initial, rows: baseRanges.map(range => range.top)}];
+  expect([...readIndexPages(initial.S)]).toHaveLength(1);
+
+  let index = initial, previous: ReturnType<typeof dependency> | undefined;
+  for (const distant of [9000, 10000, 9000, 10000]) {
+    // The row-zero locator keeps its comparator key but moves to a new trace segment.
+    const next = dependency([
+      {sheet: "S", top: 0, bottom: 0, left: 0, right: 0},
+      {sheet: "S", top: distant, bottom: distant, left: 9, right: 9},
+    ]);
+    const obsolete = previous && new Set(dependencyTraceSegments(previous).map(value => value.segment));
+    const editor = new ReadIndexEditor(index); editor.update(switchedOwner, previous, next); index = finish(editor);
+    verify(index.S);
+    expect([...readIndexPages(index.S)][0].bounds).toEqual({top: 0, bottom: distant, left: 0, right: 9});
+    expect([...readIndexPages(index.S)].filter(page => page.leaf)).toHaveLength(2);
+    expect([...intersectingReads(index.S, {sheet: "S", top: 0, bottom: distant, left: 0, right: 9})].map(entry => entry.top))
+      .toEqual([0, ...baseRanges.map(range => range.top), distant]);
+    expect([...intersectingReads(index.S, {sheet: "S", top: 0, bottom: 0, left: 0, right: 0})].map(entry => entry.owner.sheetId))
+      .toEqual(["switch"]);
+    if (obsolete) for (const page of readIndexPages(index.S)) for (const segment of page.segmentTokens) expect(obsolete.has(segment)).toBe(false);
+    retained.push({index, rows: [0, ...baseRanges.map(range => range.top), distant]});
+    previous = next;
+  }
+
+  const trimmed = dependency(baseRanges.slice(0, 126)), remove = new ReadIndexEditor(index);
+  remove.update(baseOwner, baseTrace, trimmed); index = finish(remove); verify(index.S);
+  expect([...readIndexPages(index.S)]).toHaveLength(1);
+  const final = new ReadIndexEditor(index); final.update(switchedOwner, previous, undefined); index = finish(final); verify(index.S);
+  expect([...readIndexPages(index.S)][0].bounds).toEqual({top: 100, bottom: 225, left: 3, right: 3});
+  expect([...intersectingReads(index.S, {sheet: "S", top: 0, bottom: 10000, left: 0, right: 9})].map(entry => entry.top))
+    .toEqual(baseRanges.slice(0, 126).map(range => range.top));
+  for (const snapshot of retained) expect([...intersectingReads(snapshot.index.S, {sheet: "S", top: 0, bottom: 10000, left: 0, right: 9})].map(entry => entry.top))
+    .toEqual(snapshot.rows);
+});
+
 it("prunes row tails and disjoint columns while returning inclusive intersections of every kind", () => {
   const builder = new InitialReadIndexBuilder({}), owner = {sheetId: "other-sheet", row: Number.MAX_SAFE_INTEGER, col: 2 ** 35};
   const values = Array.from({length: 4096}, (_, row) => ({sheet: "UNRESOLVED", top: row, bottom: row + 2, left: row % 2 ? 100 : 0, right: row % 2 ? 101 : 1}));

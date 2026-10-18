@@ -153,7 +153,7 @@ function planInitial(base: ReadIndex, groups: Map<string, ReadLocator[]>, close:
 type Edit = "insert" | "remove" | "replace";
 const sameLocator = (a: ReadLocator, b: ReadLocator) => a.segment === b.segment && a.slot === b.slot;
 type Working = ReadIndexNode | Draft;
-interface Draft {leaf: boolean; entries: ReadLocator[]; children: Working[]; top: number; bottom: number; left: number; right: number; first: ReadLocator}
+interface Draft {leaf: boolean; entries: ReadLocator[]; children: Working[]; first: ReadLocator}
 /** Private page drafts share touched paths within a batch. Every published page
  * is copied at most when its path or bounded sibling is edited. */
 export class ReadIndexEditor {
@@ -173,12 +173,11 @@ export class ReadIndexEditor {
     return this.#draft(page.leaf, page.leaf ? Array.from({length: page.slots.length}, (_, i) => locatorAt(page, i)) : [], page.leaf ? [] : [...page.children]);
   }
   #draft(leaf: boolean, entries: ReadLocator[], children: Working[]): Draft {
-    const draft: Draft = {leaf, entries, children, top: 0, bottom: 0, left: 0, right: 0, first: undefined!}; this.#drafts.add(draft); return this.#refresh(draft);
+    const draft: Draft = {leaf, entries, children, first: undefined!}; this.#drafts.add(draft); return this.#refreshFirst(draft);
   }
-  #refresh(root: Draft): Draft {
+  #refreshFirst(root: Draft): Draft {
     root.first = root.leaf ? root.entries[0] : root.children.length ? this.#first(root.children[0]) : undefined!;
-    Object.assign(root, bounds(root.leaf ? root.entries.map(locator => ({top: locatorCoordinate(locator, 0), left: locatorCoordinate(locator, 1), bottom: locatorCoordinate(locator, 2), right: locatorCoordinate(locator, 3)}))
-      : root.children.map(child => this.#isDraft(child) ? child : data(child)))); return root;
+    return root;
   }
   #edit(root: Working, locator: ReadLocator, edit: Edit): {roots: Working[]; changed: boolean} {
     if (this.#leaf(root)) {
@@ -193,9 +192,9 @@ export class ReadIndexEditor {
       // Replacement must refresh every ancestor, including its first locator.
       if (edit === "replace") draft.entries[low] = locator;
       else if (edit === "insert") draft.entries.splice(low, 0, locator); else draft.entries.splice(low, 1);
-      this.#refresh(draft);
+      this.#refreshFirst(draft);
       if (draft.entries.length <= 256) return {roots: [draft], changed: true};
-      const right = this.#draft(true, draft.entries.splice(128), []); this.#refresh(draft); return {roots: [draft, right], changed: true};
+      const right = this.#draft(true, draft.entries.splice(128), []); this.#refreshFirst(draft); return {roots: [draft, right], changed: true};
     }
     const children = this.#isDraft(root) ? root.children : (data(root) as Branch).children;
     let low = 1, high = children.length;
@@ -208,17 +207,17 @@ export class ReadIndexEditor {
       const maximum = a.leaf ? 256 : 64, joined = a.leaf ? [...a.entries, ...b.entries] : [...a.children, ...b.children];
       if (joined.length <= maximum) {
         if (a.leaf) a.entries = joined as ReadLocator[]; else a.children = joined as Working[];
-        this.#refresh(a); draft.children.splice(start, 2, a);
+        this.#refreshFirst(a); draft.children.splice(start, 2, a);
       } else {
         const middle = Math.floor(joined.length / 2);
         if (a.leaf) {a.entries = joined.slice(0, middle) as ReadLocator[]; b.entries = joined.slice(middle) as ReadLocator[];}
         else {a.children = joined.slice(0, middle) as Working[]; b.children = joined.slice(middle) as Working[];}
-        this.#refresh(a); this.#refresh(b); draft.children.splice(start, 2, a, b);
+        this.#refreshFirst(a); this.#refreshFirst(b); draft.children.splice(start, 2, a, b);
       }
     }
-    this.#refresh(draft);
+    this.#refreshFirst(draft);
     if (draft.children.length <= 64) return {roots: [draft], changed: true};
-    const right = this.#draft(false, [], draft.children.splice(32)); this.#refresh(draft); return {roots: [draft, right], changed: true};
+    const right = this.#draft(false, [], draft.children.splice(32)); this.#refreshFirst(draft); return {roots: [draft, right], changed: true};
   }
   #change(sheet: string, locator: ReadLocator, edit: Edit): void {
     const root = this.#roots.has(sheet) ? this.#roots.get(sheet)! : this.#base![sheet] ?? null;
