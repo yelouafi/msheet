@@ -23,6 +23,79 @@ async function withoutDirectCursor<Result>(run: () => Promise<Result>): Promise<
   try {return await run();} finally {spy.mockRestore();}
 }
 
+async function withoutCombinedPaths<Result>(run: () => Promise<Result>): Promise<Result> {
+  const direct = vi.spyOn(programStorage, "readStoredDirectReferencesAt").mockReturnValue(undefined);
+  const scalar = vi.spyOn(programStorage, "evaluateStoredScalarProgram").mockReturnValue(undefined);
+  try {return await run();} finally {scalar.mockRestore(); direct.mockRestore();}
+}
+
+it("matches interpreter and expanded order after edits through a compiled range", async () => {
+  vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
+  const options = {rows: 12, cols: 8, formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
+  const fast = new WorkbookRuntime(options, () => {}), fallback = new WorkbookRuntime(options, () => {});
+  const execute = async (command: Command) => {
+    const first = await fast.execute(command), second = await withoutCombinedPaths(() => fallback.execute(command));
+    expect([first.status, second.status]).toEqual(["committed", "committed"]);
+    compare(fast, fallback);
+    return [first, second] as const;
+  };
+  try {
+    await execute({kind: "cells.write", sheetId, writes: [
+      {row: 0, col: 0, input: "1"}, {row: 1, col: 1, input: "abc"}, {row: 1, col: 2, input: "xy"},
+      {row: 1, col: 3, input: "-7"}, {row: 1, col: 4, input: "=IF(A1,LEN(B2:C2),ABS(D2))"},
+      {row: 1, col: 6, input: "=E2+1"},
+    ]});
+    const originalDirect = programStorage.readStoredDirectReferencesAt;
+    const originalScalar = programStorage.evaluateStoredScalarProgram;
+    let rangeCursorLength: number | undefined, compiledRangeResult: unknown;
+    const direct = vi.spyOn(programStorage, "readStoredDirectReferencesAt").mockImplementation((...args) => {
+      const result = originalDirect(...args);
+      if (args[1] === 1 && args[2] === 4) rangeCursorLength = result?.length;
+      return result;
+    });
+    const scalar = vi.spyOn(programStorage, "evaluateStoredScalarProgram").mockImplementation((...args) => {
+      const result = originalScalar(...args);
+      if (args[1].currentCell?.row === 1 && args[1].currentCell.col === 4) compiledRangeResult = result;
+      return result;
+    });
+    try {
+      expect((await fast.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "2"}]})).status).toBe("committed");
+      expect(rangeCursorLength).toBeGreaterThan(0);
+      expect(compiledRangeResult).toBeDefined();
+    } finally {scalar.mockRestore(); direct.mockRestore();}
+    expect((await withoutCombinedPaths(() => fallback.execute({kind: "cells.write", sheetId,
+      writes: [{row: 0, col: 0, input: "2"}]}))).status).toBe("committed");
+    compare(fast, fallback);
+    expect(fast.snapshot().cell(sheetId, {row: 1, col: 4})?.value).toEqual({kind: "number", value: 3});
+    const [first, second] = await execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "0"}]});
+    expect(fast.snapshot().cell(sheetId, {row: 1, col: 4})?.value).toEqual({kind: "number", value: 7});
+    for (const [runtime, result, old] of [[fast, first, false], [fallback, second, true]] as const) {
+      if (result.status !== "committed") throw Error("Missing edit history");
+      const undo = () => runtime.restore(result.commit.history, "undo");
+      expect((old ? await withoutCombinedPaths(undo) : await undo()).status).toBe("committed");
+    }
+    compare(fast, fallback);
+    for (const [runtime, result, old] of [[fast, first, false], [fallback, second, true]] as const) {
+      if (result.status !== "committed") throw Error("Missing edit history");
+      const redo = () => runtime.restore(result.commit.history, "redo");
+      expect((old ? await withoutCombinedPaths(redo) : await redo()).status).toBe("committed");
+    }
+    compare(fast, fallback);
+    const reloaded: WorkbookRuntime[] = [];
+    try {
+      for (const runtime of [fast, fallback]) {
+        const loaded = WorkbookRuntime.fromDocument(JSON.parse(JSON.stringify(runtime.snapshot().document())),
+          {...options, resultAgreement: "strict"}, () => {});
+        expect(loaded.status).toBe("loaded");
+        if (loaded.status === "loaded") reloaded.push(loaded.runtime);
+      }
+      expect(reloaded).toHaveLength(2);
+      compare(reloaded[0], reloaded[1]);
+    } finally {for (const runtime of reloaded) runtime.dispose();}
+  } finally {fast.dispose(); fallback.dispose(); vi.restoreAllMocks(); vi.useRealTimers();}
+});
+
 it("uses the packed direct cursor on incremental edits, independently of scalar compilation, and falls back for names", async () => {
   const runtime = new WorkbookRuntime({rows: 12, cols: 6, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
   try {
