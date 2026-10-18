@@ -2371,6 +2371,63 @@ miss the existing browser paste limit. Keep packed calculated payloads and the
 current bundle ceiling; no adaptive representation, cache or scheduler change
 is justified by this comparison.
 
+## Archived packed-block unchanged-slot reuse (2026-10-18)
+
+The bounded candidate at `c066a1c0` on `codex/packed-block-unchanged-reuse`
+starts from accepted `efe4d56e` and remains unmerged. For a touched packed
+calculated-cell block with at least eight final cells, it copies encoded data
+for unchanged slots into the replacement block. Changed slots still take the
+validated write path; smaller and reference-backed blocks use the existing
+generic path. It does not change the storage format, 64-cell blocks, batching,
+compiler or scheduler. The benchmark and owning tests live in
+`packages/workbook-runtime/benchmarks/profiling/packed-block-reuse/` and
+`packages/workbook-runtime/src/__tests__/packed-block-reuse.test.ts` on that
+candidate branch. Temporary bundles and raw samples stay under
+`.tmp/packed-block-reuse/`.
+
+Separate diagnostic builds confirm the target work was removed. Across 32
+dispersed edits, unchanged slots decoded and recaptured fall from **2,016 /
+2,016** to **0 / 0**, with 2,016 encoded extractions instead. During the 20k
+numeric bulk edit, those counts fall from **32 / 32** to **0 / 0**, with 32
+extractions. These instrumented counts are not command timing samples.
+
+Uninstrumented Node 24.13.1 runs used three fresh processes per variant in
+alternating order with 20-second idle intervals and ordinary GC. The mixed
+control has 100k literals and 100k formulas; the numeric capacity case has
+100k varied inputs and 900k dependent formulas. Complete-command medians in
+milliseconds were:
+
+| Command | Mixed baseline / candidate | Numeric baseline / candidate |
+| --- | ---: | ---: |
+| Construction | 2,223 / 2,276 | 16,007 / 15,841 |
+| Single edit | 2.44 / 2.13 | 5.08 / 3.99 |
+| Clustered edit | 2.00 / 1.87 | 7.66 / 9.28 |
+| Dispersed edit | 26.04 / 18.00 | 80.08 / 61.93 |
+| Bulk value change | 344.91 / 340.43 | 3,635.76 / 3,356.49 |
+| Full recalculation | 917.84 / 866.37 | 9,271.11 / 8,942.50 |
+
+The dispersed improvement repeats across all three samples for each workload.
+The numeric bulk result is directionally better; the clustered numeric control
+regresses. Paired runs agree on calculated values and dependencies. The owning
+tests also cover offset shifts after delete/insert, retained nested aliases,
+no-op identity, generic fallback, cancellation, snapshot, undo/redo and reload.
+In a separate controlled-GC numeric capacity pair, retained heap after
+construction / with history / after releasing history is **595.12 / 698.24 /
+630.42 MB baseline** versus **595.20 / 699.87 / 630.44 MB candidate**.
+Operating peak RSS is 3.241 versus 3.235 GB, including the measured workload;
+these one-pair peaks establish no memory gain.
+
+The compiled VLRP browser paste gate passed on the baseline at **987 ms**.
+The candidate missed the complete gate twice: paste took **1,030 ms** in one
+run; in the other it took **991 ms**, but paint reached **106 ms** over the
+unchanged 100 ms limit. This does not establish a repeatable paste slowdown,
+but it does not meet the required browser gate. The candidate production build
+is **3,742,560 B** raw JavaScript versus **3,741,810 B** baseline, exceeding
+the unchanged **3,742,000 B** ceiling by **560 B**. Staff review found no
+additional correctness blocker and recommended archiving. **Decision: reject
+the candidate despite the dispersed-edit gain.** Keep the accepted packed
+storage path and bundle budget; do not tune this candidate into a codec rewrite.
+
 ## Retained optimizations (2026-10-07/08)
 
 - **Clear / merge availability:** clear carries validated rectangles and visits
