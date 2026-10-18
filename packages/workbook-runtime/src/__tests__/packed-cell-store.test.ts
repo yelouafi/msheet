@@ -9,6 +9,7 @@ import {CellEditor, readStoredCell, storedCells, storedCellsMatching} from "../i
 import {CellStoreBuilder} from "../internal/cell-store-builder";
 import {ownData} from "../internal/owned-data";
 import {calculatedScalarFields, scalarDomainValue} from "../internal/calculated-scalar-fields";
+import {packedScalarFields} from "../internal/packed-scalar-reader";
 import {ErrorType} from "@msheet/core/errors";
 import type {CalculatedCell} from "../model/workbook";
 
@@ -21,7 +22,8 @@ it("keeps prepared scalar reads current through packed base, pending writes, del
       : row === 3 ? {value: {kind: "number", value: 3}, spill: {kind: "child", anchor: {row: 0, col: 0}}}
       : {value: {kind: "number", value: row}});
   const editor = new CellEditor(finish(builder.planFinish()));
-  const selected = editor.prepareFieldSelector(calculatedScalarFields);
+  const selected = editor.prepareFieldSelector(calculatedScalarFields,
+    (payload, slot) => payload.packedGraph && packedScalarFields(payload.packedGraph, slot));
   expect(selected(0, 0)).toEqual(["number", 0]);
   expect(selected(0, 0)).toEqual(["number", 0]);
   expect(selected(1, 0)).toEqual(["scalar", null]);
@@ -40,6 +42,75 @@ it("keeps prepared scalar reads current through packed base, pending writes, del
   expect(selected(0, 0)).toEqual(["number", 0]);
   expect(selected(1, 0)).toEqual(["scalar", null]);
   expect(selected(4, 0)).toBeNull();
+});
+
+it("selects exact packed scalar shapes and preserves per-slot channel offsets", () => {
+  const codec = new PackedGraphCodec<unknown>();
+  const values = [
+    {value: {kind: "number", value: -0}},
+    {value: "text"},
+    {value: {kind: "error", type: ErrorType.REF}},
+    {value: {kind: "error", type: ErrorType.DIV0, message: "detail"}},
+    {value: false},
+    {value: null},
+    {value: {kind: "number", value: NaN}},
+    {value: {kind: "number", value: Infinity}},
+    {value: {kind: "error", type: "not-an-error"}},
+    {value: {kind: "error", type: ErrorType.REF, message: undefined}},
+    {value: {kind: "error", type: ErrorType.REF, message: 1}},
+    {value: {kind: "number", value: 12}, spill: {kind: "child"}},
+    {value: {kind: "number", value: 13, extra: true}},
+    {value: {kind: "error", type: ErrorType.REF, extra: true}},
+    {value: {kind: "number", value: 14}},
+  ];
+  const pack = codec.pack(values.map(value => ownData(value)));
+  expect(pack.starts).toBeInstanceOf(Uint32Array);
+  const expected = [
+    ["number", -0], ["scalar", "text"], ["error", ErrorType.REF, undefined],
+    ["error", ErrorType.DIV0, "detail"], ["scalar", false], ["scalar", null],
+    undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    ["number", 14],
+  ];
+  for (let slot = 0; slot < values.length; slot++) {
+    const read = Object.assign((path: readonly string[]) => codec.field(pack, slot, path),
+      {hasOnly: (path: readonly string[], allowed: readonly string[], exact?: boolean) =>
+        codec.hasOnlyFields(pack, slot, path, allowed, exact)});
+    const actual = packedScalarFields(pack, slot);
+    expect(actual).toEqual(expected[slot]);
+    expect(actual).toEqual(calculatedScalarFields(read));
+  }
+  expect(Object.is(packedScalarFields(pack, 0)?.[1], -0)).toBe(true);
+  const first = packedScalarFields(pack, 3)!;
+  expect(packedScalarFields(pack, 3)).not.toBe(first);
+});
+
+it("uses the packed base selector beyond the coordinate cache while falling back for unsupported cells", () => {
+  const builder = new CellStoreBuilder<CalculatedCell>(new PackedCellCodec());
+  for (let row = 0; row < 5000; row++) builder.add(row, 0, row === 17
+    ? {value: {kind: "number", value: 17}, spill: {kind: "child", anchor: {row: 0, col: 0}}}
+    : {value: {kind: "number", value: row}});
+  const editor = new CellEditor(finish(builder.planFinish()));
+  let generic = 0, direct = 0;
+  const selected = editor.prepareFieldSelector(read => {generic++; return calculatedScalarFields(read);},
+    (payload, slot) => {
+      if (!payload.packedGraph) return undefined;
+      direct++;
+      return packedScalarFields(payload.packedGraph, slot);
+    });
+  for (let row = 0; row < 5000; row++)
+    expect(selected(row, 0)).toEqual(row === 17 ? undefined : ["number", row]);
+  expect(direct).toBe(5000);
+  expect(generic).toBe(1);
+  for (let row = 4096; row < 5000; row++)
+    expect(selected(row, 0)).toEqual(["number", row]);
+  expect(direct).toBe(5904);
+  expect(generic).toBe(1);
+  editor.set(4200, 0, {value: {kind: "number", value: 7}});
+  expect(selected(4200, 0)).toEqual(["number", 7]);
+  editor.delete(4200, 0);
+  expect(selected(4200, 0)).toBeNull();
+  editor.revert(4200, 0);
+  expect(selected(4200, 0)).toEqual(["number", 4200]);
 });
 
 it("bounds prepared scalar reuse by first encountered base cells across large and overlapping ranges", () => {

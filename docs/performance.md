@@ -2168,6 +2168,37 @@ at 1,986 gzip bytes over, predate the October work and are superseded.) Rerun
 `npm run check:bundle-size` after production changes; further ceiling changes
 require an explicit owner decision with measured before/after sizes.
 
+## Archived packed-scalar reader experiment (2026-10-18)
+
+The candidate on `codex/packed-scalar-reader` starts from accepted engine
+`8a584d52` and remains unmerged. It prepares exact scalar/error shape and
+channel indexes in a `WeakMap` keyed by immutable packed template. A private
+optional selector reads packed base slots on an editor cache miss; pending edits,
+deletions, reference-backed blocks and unsupported values retain the ordinary
+field-reader path. The accepted 4,096-coordinate cache and storage format are
+unchanged. Owning-layer tests cover mixed template starts, extras, invalid
+numbers/errors, explicit undefined messages, detached tuples, `-0`, pending
+edits and reads beyond cache capacity. `verify:change` passed on retry; the
+first run's spill-order test timed out under the full suite and passed alone.
+
+Fresh ephemeral Bun.WebView processes compared complete browser commands in
+alternating baseline/candidate order. The primary case has 5,120 distinct
+nonreused scalar reads across 20 formulas, exceeding cache capacity. Three
+processes per variant gave first-formula times of **38/28/34 ms baseline**
+versus **35/40/37 ms candidate**: no repeatable first-use gain. The first
+subsequent edit improved from 43/48/38 to 31/30/34 ms. Repeated-range,
+overlapping-range and 200-formula scalar-recalc controls matched formula
+values, dependencies, undo/redo and reload; overlap first-formula commands
+were 25/23 versus 30/31 ms. Process RSS after the first formula command was
+roughly 34.5-34.6 MB in both variants. These RSS endpoints are not a browser
+JavaScript-heap measurement.
+
+The production bundle is **3,741,810 B baseline versus 3,743,579 B candidate**
+(+1,769 B raw JavaScript). The candidate exceeds the unchanged 3,742,000 B
+ceiling by 1,579 B. Staff review found no concrete correctness defect but
+recommended rejection: the ceiling fails and first-use commands do not
+improve repeatably. No additional cache or ceiling change was made.
+
 ## Retained optimizations (2026-10-07/08)
 
 - **Clear / merge availability:** clear carries validated rectangles and visits

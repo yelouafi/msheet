@@ -335,7 +335,8 @@ export class CellEditor<Value> {
   /** Reuse scalar classification of immutable base slots during one calculation
    * pass. Pending writes always take precedence, including deletion and revert.
    * `null` means absent; `undefined` means present but not selected. */
-  prepareFieldSelector<Result extends object>(select: (read: CellFieldReader) => Result | undefined):
+  prepareFieldSelector<Result extends object>(select: (read: CellFieldReader) => Result | undefined,
+    packedBaseSelect?: (payload: CellBlockPayload<Value>, slot: number) => Result | undefined):
     (row: number, col: number) => Result | null | undefined {
     const base = new Map<CellKey, Result | null | undefined>();
     return (row, col) => {
@@ -349,8 +350,10 @@ export class CellEditor<Value> {
         return select(read);
       }
       if (base.has(key)) return base.get(key);
-      const read = readStoredCellFields(this.#base, row, col);
-      const selected = read ? select(read) : null;
+      const block = storedBlock(this.#base, row, col), offset = row % 64;
+      const selected = block && hasBlockOffset(block, offset)
+        ? (packedBaseSelect && consumeBlockPayload(block, offset, packedBaseSelect)) ?? select(blockFieldReader(block, offset))
+        : null;
       if (base.size < 4096) base.set(key, selected);
       return selected;
     };

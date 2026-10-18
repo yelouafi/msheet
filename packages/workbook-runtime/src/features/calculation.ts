@@ -10,6 +10,7 @@ import {UniformCellCodec} from "../internal/uniform-cell-codec";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {InitialCalculatedProjection, type CalculatedProjection} from "../internal/initial-calculated-projection";
 import {calculatedScalarFields, equalScalarFields, scalarDomainValue} from "../internal/calculated-scalar-fields";
+import {packedScalarFields} from "../internal/packed-scalar-reader";
 import { createNameFormulaReader } from "./name-formula-reader";
 import { createPivotDataResolver } from "./pivot-data-resolver";
 import type { AuthoredPivot, CalculatedPivot } from "../model/workbook";
@@ -370,7 +371,8 @@ export function* planCalculation(input: {
     const editors = yield* cleanProjection();
     const preparedScalars = new Map<string, (row: number, col: number) => ReturnType<typeof calculatedScalarFields> | null>();
     editors.forEach((editor, sheetId) => {
-      if (editor instanceof CellEditor) preparedScalars.set(sheetId, editor.prepareFieldSelector(calculatedScalarFields));
+      if (editor instanceof CellEditor) preparedScalars.set(sheetId, editor.prepareFieldSelector(calculatedScalarFields,
+        (payload, slot) => payload.packedGraph && packedScalarFields(payload.packedGraph, slot)));
     });
     const states = new Map<LocationKey, "evaluating" | "done">();
     const activePath: LocationKey[] = [];
