@@ -555,16 +555,74 @@ still take the interpreter fallback. Its evaluation/run stage remains 159.40 ms 
 or slower at 3,000 formulas and exceeded the fixed bundle ceiling, so this large
 stage is not evidence that the same compiler approach will help.
 
-**Next target:** isolate and reduce reverse-index retargeting inside
-`ReadIndexEditor.updateTrace` for equal-valued branch switches, while preserving
-actual-read kinds, owner order, limits, cancellation and unchanged-trace reuse.
-The stage profile identifies the expensive method, not whether entry diffing or
-persistent page edits dominate within it. No compiler or scheduler change is
-approved by this measurement. Raw pre-combination and refreshed 1,000/3,000
-rows remain separately under `.tmp/scheduler-review/results-{1000,3000}.jsonl`
+The stage profile identified `updateTrace`, but did not distinguish entry
+diffing from persistent page edits. The bounded follow-up below resolved the
+draft-maintenance cost without changing compiler or scheduler behavior. Raw
+pre-combination and refreshed 1,000/3,000 rows remain separately under
+`.tmp/scheduler-review/results-{1000,3000}.jsonl`
 and `.tmp/scheduler-review/results-ca93a70b-{1000,3000}.jsonl`. All 28 rows per
 size matched their prior final value and formula count; each accepted shape had
 the same state digest in both plain and instrumented rounds.
+
+#### Reverse-index draft bounds (2026-10-18, promoted)
+
+The bounded candidate `5d12010b`, based on accepted code `ca93a70b`, is promoted
+to `rust` as `24879585` after its existing documentation commit. Private index
+drafts now maintain only their first locator during editing. The existing
+`sealLeaf` and `sealBranch` paths compute spatial bounds and leaf prefix maxima
+from the final contents. Comparator routing, edit order, split/merge thresholds,
+obsolete-locator replacement and the published index representation are
+unchanged. Owning-layer tests cover expanded/shrunken bounds, first-locator
+replacement across trace segments, split/merge, exact ordered intersections and
+retained snapshots; existing tests cover branch underflow, limits, cancellation,
+undo/redo and history.
+
+A separate temporary diagnostic split `updateTrace` entry-map construction,
+diffing and tree edits. Across three 3,000-formula branch-switch samples, each
+version made 3,000 index updates and 18,077 first-locator refreshes per command.
+The baseline refreshes rescanned **1,900,439–1,911,226** draft entries or children
+for spatial bounds; the candidate rescanned **zero**. Baseline instrumented
+map/diff/tree times were 7.1–8.5 / 2.7–3.3 / 141.9–177.1 ms; candidate tree-edit
+time was 7.2–8.3 ms. These probes include timing and counting overhead and are
+not the browser latency samples or additive savings claims.
+
+One completed paired Bun.WebView comparison ran two alternating A/B, B/A rounds
+against pinned `ca93a70b`. Each scenario used two warmups and six timed complete
+commands per variant and round. Values and dependencies of every formula were
+checked outside the timers, along with formula-evaluation presence and a final
+cells/dependencies/reverse-index fingerprint. Fresh evaluation timestamps and
+random seeds were excluded from cross-process fingerprints; the first pair
+stopped when the harness included those nondeterministic fields, then the
+corrected comparison completed without changing runtime source or timing
+boundaries.
+
+| Browser command, pooled median | Baseline | Candidate |
+| --- | ---: | ---: |
+| 3,000-formula branch switch | 111 ms | **67 ms** |
+| 3,000-formula unchanged trace | 38 ms | 38 ms |
+| 3,000-formula sparse edit | 1 ms | 1 ms |
+| 1,000-formula, 100-cell range edit | 63 ms | 63 ms |
+| 3,000-formula full recalculation | 30 ms | 29 ms |
+
+Branch-switch round medians were 113/111 ms baseline and 67/67 ms candidate.
+The other controls show no material regression at this resolution. Browser
+JavaScript heap readings were unavailable (`performance.memory` returned null).
+A separate fresh Bun process per variant and scenario sampled heap/RSS outside
+the browser commands and forced GC before setup and after the final command.
+For branch switching, post-GC retained heap was 56.8/47.3 MiB baseline and
+52.5/61.6 MiB candidate across the two rounds: no consistent retained-heap
+direction. Sampled peak process RSS was 351.5/370.4 MiB baseline and
+345.3/340.1 MiB candidate. These are two process samples, not continuous
+browser peaks or evidence of a general memory reduction.
+
+Staff diff review, `npm run verify:change`, `npm run check`, the production app
+build and every unchanged bundle check passed. Total raw JavaScript is
+**3,741,733 / 3,742,000 B**, leaving 267 B of headroom. The raw separate
+diagnostics remain in `.tmp/reverse-index/diagnostic-3000.json` and
+`diagnostic-candidate-3000.json`; all completed browser and Bun memory rows,
+including both rounds and controls, remain in `.tmp/reverse-index/results.jsonl`
+with the harness and pinned bundles. **This experiment is closed.** No further
+index optimization is part of this slice.
 
 #### Packed coordinate identities (2026-10-16, isolated branch)
 
