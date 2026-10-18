@@ -2228,6 +2228,87 @@ ceiling by 1,579 B. Staff review found no concrete correctness defect but
 recommended rejection: the ceiling fails and first-use commands do not
 improve repeatably. No additional cache or ceiling change was made.
 
+## Calculated-cell payload comparison (2026-10-18)
+
+The benchmark-only branch `codex/calculated-cell-representation` starts at
+`85c0fabd`. It selects packed calculated payloads or owned immutable references
+inside the same 64-cell blocks for both initial construction and incremental
+updates. Block organization, copy-on-write, compiler, scheduler, dependencies
+and the 4,096-coordinate scalar-field cache are the same. Other workbook data
+retain their existing storage. Reference construction is inside the measured
+commands. The harness in
+`packages/workbook-runtime/benchmarks/profiling/calculated-representation/`
+reproduces the comparison with `bun compare.mjs`; raw samples and temporary
+bundles stay under `.tmp/calculated-representation/`.
+
+Three fresh Bun.WebView processes per variant and scenario, in alternating
+order, measured complete commands. The distinct case has 20 SUM formulas over
+separate 256-cell ranges (5,120 nonreused reads, beyond cache capacity); the
+controls use shifted overlapping and shared repeated ranges. Five additional
+formulas cover boolean, text, error and numeric results. Browser medians below
+are milliseconds, with about 1 ms timer resolution.
+
+| Browser command | Packed | References |
+| --- | ---: | ---: |
+| Distinct: source literals including projection | 65 | 91 |
+| Distinct: first formula calculation | 20 | 19 |
+| Distinct: single / clustered / dispersed edit | 3 / 2 / 26 | 2 / 2 / 19 |
+| Distinct: full recalculation | 10 | 8 |
+| Overlap: first calculation / dispersed edit | 20 / 8 | 19 / 7 |
+| Repeated: first calculation / dispersed edit | 41 / 22 | 38 / 17 |
+
+Node 24.13.1 builds 100k literal cells and 100k mixed calculated cells in five
+20k-command batches, including construction and conversion. Three fresh
+processes per variant use ordinary GC for timing, with 20 seconds idle between
+processes; separate memory runs force GC only at retention checkpoints. Two
+attempted series immediately after the long repository gate slowed broadly
+across both variants and are not pooled. These are complete-command medians
+in ms:
+
+| 100k-row command | Packed | References |
+| --- | ---: | ---: |
+| Five literal batches, including initial projection | 347 | 396 |
+| First 20k-formula batch | 417 | 429 |
+| All five formula batches | 1,828 | 1,748 |
+| Single / clustered / dispersed edit | 2.13 / 1.66 / 23.55 | 1.56 / 1.50 / 19.65 |
+| Full recalculation | 859 | 829 |
+| Document materialization / reload | 1,339 / 3,393 | 1,034 / 3,502 |
+
+Separate diagnostic runs confirm the representation paths: the completed
+100k-row store has 3,126 packed blocks or 3,126 reference blocks (200k slots),
+and the reference variant inherits no packed calculated block. During the
+100k-row dispersed edit, calculated full reads take 4.47 ms packed versus
+0.25 ms with references, and calculated block sealing takes 7.64 versus
+2.31 ms. Both rebuild 2,560 slots in 40 blocks. These spans include probe
+overhead and are not additive to plain command timings. Initial literal
+projection directly projects 313 packed blocks per 20k batch; the reference
+variant instead constructs 313 reference drafts.
+
+| Post-GC heap, decimal MB | Packed | References |
+| --- | ---: | ---: |
+| 100k formulas, after construction (three-run median) | 81.12 | 86.96 |
+| 100k, with 50 additional retained edit histories | 115.54 | 116.13 |
+| 100k, after releasing histories | 100.88 | 103.96 |
+| 250k formulas, after construction (one fresh pair) | 181.33 | 194.61 |
+| 250k, with histories / after release | 240.52 / 219.60 | 243.05 / 226.98 |
+
+The 250k case also has 250k literals and completes document reload and history
+checks. Its process peak RSS is 2.378 GB packed versus 2.410 GB reference in
+one pair; 100k peak readings vary enough that they do not establish a peak
+advantage for either variant. Peak RSS includes document materialization and
+reload. All paired runs agree on calculated values, dependency fingerprints,
+resource-limit behavior and document digests; retained snapshots, undo/redo
+and reload checks pass.
+
+**Recommendation:** reference-backed calculated cells are promising for
+edit-heavy workloads: they improve dispersed edits and the 100k full recalculation.
+Packing saves 5.84 MB after 100k construction and 13.28 MB after 250k
+construction, but does not demonstrate lower process peak RSS; retained history
+narrows the heap advantage. This comparison does not establish 1M-formula
+capacity or replace the bundle and capacity gates. Keep packed production
+storage until the owner decides after those gates; this experiment changes no
+production code.
+
 ## Retained optimizations (2026-10-07/08)
 
 - **Clear / merge availability:** clear carries validated rectangles and visits
