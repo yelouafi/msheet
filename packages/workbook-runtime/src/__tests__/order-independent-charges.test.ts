@@ -29,7 +29,7 @@ const open = (document: unknown, calculationLimits: object) => {
 };
 
 describe("a Pivot lookup shared by the formulas of one calculation", () => {
-  const calculationLimits = {maxMaterializedCells: 10};
+  const calculationLimits = {maxMaterializedCells: 8};
   const e = (runtime: ReturnType<typeof open>, row: number) => runtime.snapshot().cell(sheetId, {row, col: 8})?.value;
 
   it("charges its construction to every formula that uses it: entered one after the other or together, E2 is #CALC! and a strict reload agrees", async () => {
@@ -64,7 +64,7 @@ describe("a Pivot lookup shared by the formulas of one calculation", () => {
 
 describe("the calculation semantics stamp", () => {
   it("tells a document saved by the earlier cost accounting that a result changed under the same limits", async () => {
-    const calculationLimits = {maxMaterializedCells: 10};
+    const calculationLimits = {maxMaterializedCells: 8};
     // Saved under default limits (E2 = 16), stamped 1: the lookup used to be charged only to the first formula that built it.
     const document = await pivotDocument();
     const loaded = open(document, {});
