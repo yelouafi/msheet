@@ -8,6 +8,7 @@ export class PackedCellCodec<Value> implements CellBlockCodec<Value> {
   readonly #graphs = new PackedGraphCodec<Value>();
   equals(left: Immutable<Value>, right: Immutable<Value>): boolean {return this.#graphs.equals(left, right);}
   observe(value: Immutable<Value>): void {this.#graphs.observe(value);}
+  extractPackedSlot(pack: PackedGraph<Value>, index: number): GraphCapture<Value> {return this.#graphs.extract(pack, index);}
   adopt(pack: PackedGraph<Value>): CellBlockPayload<Value> {return this.#payload(pack);}
   #payload(pack: PackedGraph<Value>): CellBlockPayload<Value> {
     const graphs = this.#graphs;

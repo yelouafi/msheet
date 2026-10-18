@@ -26,4 +26,6 @@ export interface CellBlockCodec<Value> {
   equals(left: Immutable<Value>, right: Immutable<Value>): boolean;
   observe?(value: Immutable<Value>): void;
   createDraft?(): CellPayloadDraft<Value>;
+  /** Copy one packed slot's encoded parameters into a private replacement. */
+  extractPackedSlot?(pack: import("./packed-graph").PackedGraph<Value>, index: number): GraphCapture<Value>;
 }

@@ -76,7 +76,8 @@ export function deleteBlockOffset<Value>(draft: CellBlockDraft<Value>, offset: n
   delete draft.slots[offset];
   draft.payload?.delete(offset);
 }
-export function sealCellBlock<Value>(draft: CellBlockDraft<Value>, base?: Immutable<CellBlock<Value>>, codec?: CellBlockCodec<Value>): Immutable<CellBlock<Value>> | null {
+export function sealCellBlock<Value>(draft: CellBlockDraft<Value>, base?: Immutable<CellBlock<Value>>,
+  codec?: CellBlockCodec<Value>, reusePackedUnchanged = false): Immutable<CellBlock<Value>> | null {
   if (!draft.low && !draft.high) return null;
   if (draft.payload) {
     const offsets: number[] = [];
@@ -86,6 +87,39 @@ export function sealCellBlock<Value>(draft: CellBlockDraft<Value>, base?: Immuta
     const block = ownData({low: draft.low, high: draft.high});
     payloads.set(block, payload as CellBlockPayload<unknown>);
     return block;
+  }
+  const source = base && payloads.get(base) as CellBlockPayload<Value> | undefined;
+  if (reusePackedUnchanged && base && source?.packedGraph && codec?.extractPackedSlot && codec.createDraft
+    && population(draft.low) + population(draft.high) >= 8) {
+    const offsets: number[] = [];
+    let reusable = true;
+    for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(draft, offset)) {
+      offsets.push(offset);
+      if (!Object.hasOwn(draft.slots, offset) && !hasBlockOffset(base, offset)) reusable = false;
+    }
+    if (reusable) {
+      // An equal replacement retains the exact published root and identities.
+      if (base.low === draft.low && base.high === draft.high) {
+        let unchanged = true;
+        for (const key of Object.keys(draft.slots)) {
+          const offset = Number(key);
+          if (!codec.equals(draft.slots[offset], blockValue(base, offset))) {unchanged = false; break;}
+        }
+        if (unchanged) return base;
+      }
+      const replacement = codec.createDraft();
+      if (replacement.writeCaptured) {
+        for (const offset of offsets) {
+          if (Object.hasOwn(draft.slots, offset)) replacement.write(offset, draft.slots[offset]);
+          else replacement.writeCaptured(offset, codec.extractPackedSlot(source.packedGraph, blockSlot(base, offset)));
+        }
+        const payload = replacement.finish(offsets);
+        if (payload.references) return referenceBlock(draft.low, draft.high, payload.references);
+        const block = ownData({low: draft.low, high: draft.high});
+        payloads.set(block, payload as CellBlockPayload<unknown>);
+        return block;
+      }
+    }
   }
   const values: Immutable<Value>[] = [];
   for (let offset = 0; offset < 64; offset++) if (hasBlockOffset(draft, offset)) {

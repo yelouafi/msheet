@@ -273,7 +273,8 @@ export function* planCalculation(input: {
       if (initialFormulaProjection) {
         const projection = new InitialCalculatedProjection(input.previousCells[sheetId] ?? null);
         initialProjections.add(projection); clean.set(sheetId, projection);
-      } else clean.set(sheetId, new CellEditor<CalculatedCell>(input.previousCells[sheetId] ?? null, new PackedCellCodec<CalculatedCell>()));
+      } else clean.set(sheetId, new CellEditor<CalculatedCell>(input.previousCells[sheetId] ?? null,
+        new PackedCellCodec<CalculatedCell>(), true));
     }
     // Clear only the previous formula projection, including removed formulas.
     for (const key of selected.dirty) {

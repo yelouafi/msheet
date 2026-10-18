@@ -273,7 +273,8 @@ function* planProjectStoredCells<Value, Next>(cells: CellStore<Value>, map: (val
 
 /** Finalize only touched blocks and paths. Drafts are transferred from closed
  * builders/editors, and discarded even if a suspended plan is abandoned. */
-export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: CellBlockDrafts<Value>, codec = cellCodec(base)): Generator<void, CellStore<Value>> {
+export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: CellBlockDrafts<Value>,
+  codec = cellCodec(base), reusePackedUnchanged = false): Generator<void, CellStore<Value>> {
   const directory = cellDirectory(base), columns: NumericChange<NumericTree<CellBlock<Value>>>[] = [];
   let work = 0;
   try {
@@ -282,7 +283,7 @@ export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: Cel
       const changes: NumericChange<CellBlock<Value>>[] = [];
       for (const [band, draft] of bands) {
         if (++work % 128 === 0) yield;
-        const block = sealCellBlock(draft, findNumeric<CellBlock<Value>>(previous, band)?.value, codec);
+        const block = sealCellBlock(draft, findNumeric<CellBlock<Value>>(previous, band)?.value, codec, reusePackedUnchanged);
         changes.push(block ? {key: band, present: true, value: block} : {key: band, present: false});
       }
       const next = yield* planChangeNumeric<CellBlock<Value>>(previous, changes);
@@ -302,10 +303,13 @@ export function* planFinishCellBlocks<Value>(base: CellStore<Value>, drafts: Cel
 export class CellEditor<Value> {
   readonly #base: CellStore<Value>;
   readonly #codec?: CellBlockCodec<Value>;
+  readonly #reusePackedUnchanged: boolean;
   #finished = false;
   readonly #changes = new Map<CellKey, PendingCellChange<Value>>();
 
-  constructor(base: CellStore<Value>, codec = cellCodec(base)) { this.#base = base; this.#codec = cellCodec(base) ?? codec; }
+  constructor(base: CellStore<Value>, codec = cellCodec(base), reusePackedUnchanged = false) {
+    this.#base = base; this.#codec = cellCodec(base) ?? codec; this.#reusePackedUnchanged = reusePackedUnchanged;
+  }
 
   read(row: number, col: number): CellPresence<Value> {
     assertIndex(row);
@@ -419,6 +423,7 @@ export class CellEditor<Value> {
     if (this.#finished) throw new Error("Cell editor is closed.");
     this.#finished = true;
     const base = this.#base, changes = this.#changes, codec = this.#codec, editor = this;
+    const reusePackedUnchanged = this.#reusePackedUnchanged;
     return (function* () {
       let work = 0;
       const drafts: CellBlockDrafts<Value> = new Map();
@@ -443,7 +448,7 @@ export class CellEditor<Value> {
           if (change.after.present) writeBlockOffset(draft, change.row % 64, change.after.value);
           else deleteBlockOffset(draft, change.row % 64);
         }
-        return ownData({cells: yield* planFinishCellBlocks(base, drafts, codec), changes: captured.finish()}) as {
+        return ownData({cells: yield* planFinishCellBlocks(base, drafts, codec, reusePackedUnchanged), changes: captured.finish()}) as {
           readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[];
         };
       } finally {drafts.clear();}
