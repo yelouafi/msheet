@@ -510,6 +510,62 @@ do not prove unchanged dependencies. Local ordering is already too small to
 offer a material local-edit gain in this probe. Retain the index and optimize
 its consumption, with the equal-valued branch switch as a required control.
 
+#### Accepted range execution and direct ordering (2026-10-18)
+
+`ca93a70b` is the accepted code baseline. The direct contiguous-range and
+incremental direct-reference experiments are closed. The original direct-cursor
+fanout result was 55.5 → 48 ms (**13.5%**), below its predeclared 15% target;
+the owner accepted that miss as a one-off exception. It remains recorded in the
+experiment and integration commits. The single combined Bun.WebView comparison
+measured fanout 56 → 49 ms, active `IF`/`LEN` range edits 70 → 35 ms, inactive
+range edits 52 → 17 ms, active full recalculation 117 → 55 ms and inactive full
+recalculation 43 → 14 ms. State fingerprints matched; the scalar full control
+was 14 → 14 ms. These are separate paired observations, not additive gains.
+The fixed production bundle check passed at 3,741,900 / 3,742,000 raw JavaScript
+bytes. The individual range rows remain in `.tmp/range-compile/results-final.jsonl`;
+the combined browser rows remain in `.tmp/combined-pair/results.jsonl`.
+
+The existing seven-shape stage harness was refreshed on `ca93a70b` at both
+1,000 and 3,000 formulas. The fixture, edit/full timing boundaries, three timed
+samples per phase, two alternating plain/instrumented rounds and forced GC before
+each command stayed unchanged. The current harness also runs an unrelated edit
+after those phases; the earlier result files contain only edit/full samples.
+Only the obsolete experimental cursor bundle was omitted from the build
+wrapper. The table compares 3,000-formula edit medians from the pre-combination
+profile and the accepted revision. Stage values come from the instrumented runs and nest
+within command time; do not sum them.
+
+| Workload | Plain edit, before → accepted | Ordering stage, before → accepted | Dominant accepted work |
+| --- | ---: | ---: | ---: |
+| Fanout | 73.47 → 60.07 ms | 20.83 → 5.82 ms | Calculation loop 25.88 ms |
+| Chain | 78.00 → 63.61 ms | 22.14 → 6.59 ms | Calculation loop 26.22 ms |
+| Diamond | 81.48 → 68.19 ms | 23.89 → 7.11 ms | Calculation loop 28.68 ms |
+| Unchanged result | 58.34 → 43.86 ms | 22.20 → 6.87 ms | Calculation loop 20.24 ms |
+| Dynamic branch switch | 190.04 → 171.34 ms | 26.96 → 7.96 ms | Metadata 104.31 ms (index update 90.27 ms) |
+| SUM ranges | 232.68 → 213.83 ms | 27.26 → 9.79 ms | Calculation loop 174.12 ms (run 159.40 ms) |
+| Mixed scalar/SUM | 165.83 → 149.12 ms | 25.47 → 8.24 ms | Calculation loop 110.99 ms (run 96.05 ms) |
+
+On dynamic branch switches, all 3,000 actual-read traces change, and
+`ReadIndexEditor.updateTrace` accounts for 90.27 ms of the 104.31 ms metadata
+stage; full recalculation changes no traces and records zero index-update time.
+The accepted range compiler helps the active `IF`/`LEN` case above, but the
+seven-shape range fixture uses formulas shaped like `=SUM(B2:B101)+A1`, which
+still take the interpreter fallback. Its evaluation/run stage remains 159.40 ms for edits and
+211.35 ms for full recalculation. The earlier SUM compiler prototype was flat
+or slower at 3,000 formulas and exceeded the fixed bundle ceiling, so this large
+stage is not evidence that the same compiler approach will help.
+
+**Next target:** isolate and reduce reverse-index retargeting inside
+`ReadIndexEditor.updateTrace` for equal-valued branch switches, while preserving
+actual-read kinds, owner order, limits, cancellation and unchanged-trace reuse.
+The stage profile identifies the expensive method, not whether entry diffing or
+persistent page edits dominate within it. No compiler or scheduler change is
+approved by this measurement. Raw pre-combination and refreshed 1,000/3,000
+rows remain separately under `.tmp/scheduler-review/results-{1000,3000}.jsonl`
+and `.tmp/scheduler-review/results-ca93a70b-{1000,3000}.jsonl`. All 28 rows per
+size matched their prior final value and formula count; each accepted shape had
+the same state digest in both plain and instrumented rounds.
+
 #### Packed coordinate identities (2026-10-16, isolated branch)
 
 The runtime now computes cell identities from bounded coordinates instead of
