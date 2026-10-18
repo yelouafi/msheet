@@ -44,8 +44,6 @@ it.each([
   "=SUM(BYROW(B1:C1,LAMBDA(x,1)))",
   "=SUM(BYCOL(B1:C1,LAMBDA(x,1)))",
   "=SUM(TAKE(B1:C1,1))",
-  "=SUM(DROP(B1:C1,,1))",
-  "=SUM(CHOOSECOLS(B1:C1,1))",
   "=SUM(CHOOSEROWS(B1:C1,1))",
   "=SUM(SORT(B1:C1))",
   "=SUM(UNIQUE(B1:C1))",
@@ -68,6 +66,29 @@ it.each([
     .toMatchObject({status: "committed"});
   expect(a1(runtime)).toEqual({kind: "number", value: 0});
 });
+
+it.each(["=SUM(DROP(B1:C1,,1))", "=SUM(CHOOSECOLS(B1:C1,1))"])(
+  "charges one computed-array evaluation for %s",
+  async input => {
+    const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS, calculationLimits: {maxMaterializedCells: 3}};
+    const runtime = new WorkbookRuntime(options, () => {});
+    try {
+      expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input}]})).status)
+        .toBe("committed");
+      expect(a1(runtime)).toEqual({kind: "number", value: 0});
+      expect(strictReload(runtime, options).report).toMatchObject({resourceErrors: 0, changedCells: 0});
+    } finally {runtime.dispose();}
+
+    const tightOptions = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS, calculationLimits: {maxMaterializedCells: 2}};
+    const tight = new WorkbookRuntime(tightOptions, () => {});
+    try {
+      expect((await tight.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input}]})).status)
+        .toBe("committed");
+      expect(a1(tight)).toMatchObject(CALC);
+      expectStrictResourceError(tight, tightOptions);
+    } finally {tight.dispose();}
+  },
+);
 
 it.each([
   "=SEQUENCE(3,3)", "=RANDARRAY(3,3)", "={1,2;3,4}",

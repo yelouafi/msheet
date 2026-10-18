@@ -197,6 +197,19 @@ function resolveReferenceValue(
   return isReferenceValue(value) || isMultiAreaReferenceValue(value) ? value : null;
 }
 
+function evaluateAggregateArgument(
+  arg: ASTNode,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): FormulaResult {
+  // Bare references carry range semantics, while every computed argument must
+  // be evaluated only once before classifying its result.
+  if (arg.type === "range" || arg.type === "cellRef") {
+    return resolveReferenceValue(arg, ctx) ?? new SpreadsheetError(ErrorType.VALUE);
+  }
+  return evaluate(arg, ctx);
+}
+
 function visitArgumentValues(
   args: ASTNode[],
   ctx: AggregateEvalContext,
@@ -213,18 +226,18 @@ function visitArgumentValues(
       continue;
     }
 
-    const reference = resolveReferenceValue(arg, ctx, evaluate);
-    if (isError(reference)) {
+    const resolved = evaluateAggregateArgument(arg, ctx, evaluate);
+    if (isError(resolved)) {
       if (options.ignoreErrors) continue;
-      const error = visit(arg, reference, { fromReference: false });
+      const error = visit(arg, resolved, { fromReference: false });
       if (error) return error;
       continue;
     }
 
-    if (reference) {
-      const areas = isMultiAreaReferenceValue(reference)
-        ? reference.areas
-        : [reference];
+    if (isReferenceValue(resolved) || isMultiAreaReferenceValue(resolved)) {
+      const areas = isMultiAreaReferenceValue(resolved)
+        ? resolved.areas
+        : [resolved];
       for (const referenceArea of areas) {
       for (let rowIndex = 0; rowIndex < referenceArea.height; rowIndex += 1) {
         for (let colIndex = 0; colIndex < referenceArea.width; colIndex += 1) {
@@ -264,7 +277,7 @@ function visitArgumentValues(
       continue;
     }
 
-    const value = evaluate(arg, ctx);
+    const value = resolved;
     if (isArrayValue(value)) {
       // Expand computed arrays elementwise, mirroring reference traversal.
       for (let rowIndex = 0; rowIndex < value.height; rowIndex += 1) {
@@ -1724,18 +1737,18 @@ function sumProductAggregate(
   type NumArray = { rows: number; cols: number; data: number[][] };
 
   function resolveToNumArray(arg: ASTNode): NumArray | SpreadsheetError {
-    const reference = resolveReferenceValue(arg, ctx, evaluate);
-    if (isError(reference)) return reference;
+    const value = evaluateAggregateArgument(arg, ctx, evaluate);
+    if (isError(value)) return value;
 
-    if (reference) {
-      if (isMultiAreaReferenceValue(reference)) {
+    if (isReferenceValue(value) || isMultiAreaReferenceValue(value)) {
+      if (isMultiAreaReferenceValue(value)) {
         return new SpreadsheetError(ErrorType.VALUE);
       }
       const data: number[][] = [];
-      for (let r = 0; r < reference.height; r++) {
+      for (let r = 0; r < value.height; r++) {
         const row: number[] = [];
-        for (let c = 0; c < reference.width; c++) {
-          const cell = reference.values[r]?.[c] ?? null;
+        for (let c = 0; c < value.width; c++) {
+          const cell = value.values[r]?.[c] ?? null;
           if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") {
             row.push(0);
           } else if (isError(cell)) {
@@ -1748,12 +1761,10 @@ function sumProductAggregate(
         }
         data.push(row);
       }
-      return { rows: reference.height, cols: reference.width, data };
+      return { rows: value.height, cols: value.width, data };
     }
 
     // Non-reference scalar
-    const value = evaluate(arg, ctx);
-    if (isError(value)) return value;
     if (isArrayValue(value)) {
       const data: number[][] = [];
       for (let r = 0; r < value.height; r++) {
