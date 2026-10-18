@@ -2228,6 +2228,149 @@ ceiling by 1,579 B. Staff review found no concrete correctness defect but
 recommended rejection: the ceiling fails and first-use commands do not
 improve repeatably. No additional cache or ceiling change was made.
 
+## Archived calculated-cell payload comparison (2026-10-18)
+
+The rejected benchmark-only candidate remains at `98891c23` on
+`codex/calculated-cell-representation`, branched from accepted `85c0fabd` and
+unmerged here. It selects packed calculated payloads or owned immutable
+references inside the same 64-cell blocks for both initial construction and
+incremental updates. Block organization, copy-on-write, compiler, scheduler, dependencies
+and the 4,096-coordinate scalar-field cache are the same. Other workbook data
+retain their existing storage. Reference construction is inside the measured
+commands. The candidate harness in
+`packages/workbook-runtime/benchmarks/profiling/calculated-representation/`
+reproduces the comparison with `bun compare.mjs`; raw samples and temporary
+bundles stay under `.tmp/calculated-representation/`.
+
+Three fresh Bun.WebView processes per variant and scenario, in alternating
+order, measured complete commands. The distinct case has 20 SUM formulas over
+separate 256-cell ranges (5,120 nonreused reads, beyond cache capacity); the
+controls use shifted overlapping and shared repeated ranges. Five additional
+formulas cover boolean, text, error and numeric results. Browser medians below
+are milliseconds, with about 1 ms timer resolution.
+
+| Browser command | Packed | References |
+| --- | ---: | ---: |
+| Distinct: source literals including projection | 65 | 91 |
+| Distinct: first formula calculation | 20 | 19 |
+| Distinct: single / clustered / dispersed edit | 3 / 2 / 26 | 2 / 2 / 19 |
+| Distinct: full recalculation | 10 | 8 |
+| Overlap: first calculation / dispersed edit | 20 / 8 | 19 / 7 |
+| Repeated: first calculation / dispersed edit | 41 / 22 | 38 / 17 |
+
+Node 24.13.1 builds 100k literal cells and 100k mixed calculated cells in five
+20k-command batches, including construction and conversion. Three fresh
+processes per variant use ordinary GC for timing, with 20 seconds idle between
+processes; separate memory runs force GC only at retention checkpoints. Two
+attempted series immediately after the long repository gate slowed broadly
+across both variants and are not pooled. These are complete-command medians
+in ms:
+
+| 100k-row command | Packed | References |
+| --- | ---: | ---: |
+| Five literal batches, including initial projection | 347 | 396 |
+| First 20k-formula batch | 417 | 429 |
+| All five formula batches | 1,828 | 1,748 |
+| Single / clustered / dispersed edit | 2.13 / 1.66 / 23.55 | 1.56 / 1.50 / 19.65 |
+| Full recalculation | 859 | 829 |
+| Document materialization / reload | 1,339 / 3,393 | 1,034 / 3,502 |
+
+Separate diagnostic runs confirm the representation paths: the completed
+100k-row store has 3,126 packed blocks or 3,126 reference blocks (200k slots),
+and the reference variant inherits no packed calculated block. During the
+100k-row dispersed edit, calculated full reads take 4.47 ms packed versus
+0.25 ms with references, and calculated block sealing takes 7.64 versus
+2.31 ms. Both rebuild 2,560 slots in 40 blocks. These spans include probe
+overhead and are not additive to plain command timings. Initial literal
+projection directly projects 313 packed blocks per 20k batch; the reference
+variant instead constructs 313 reference drafts.
+
+| Post-GC heap, decimal MB | Packed | References |
+| --- | ---: | ---: |
+| 100k formulas, after construction (three-run median) | 81.12 | 86.96 |
+| 100k, with 50 additional retained edit histories | 115.54 | 116.13 |
+| 100k, after releasing histories | 100.88 | 103.96 |
+| 250k formulas, after construction (one fresh pair) | 181.33 | 194.61 |
+| 250k, with histories / after release | 240.52 / 219.60 | 243.05 / 226.98 |
+
+The 250k case also has 250k literals and completes document reload and history
+checks. Its process peak RSS is 2.378 GB packed versus 2.410 GB reference in
+one pair; 100k peak readings vary enough that they do not establish a peak
+advantage for either variant. Peak RSS includes document materialization and
+reload. All paired runs agree on calculated values, dependency fingerprints,
+resource-limit behavior and document digests; retained snapshots, undo/redo
+and reload checks pass.
+
+The initial small-workload result suggested an edit advantage. The completed
+capacity and browser check below decides whether that advantage warrants a
+production switch. Production storage remains packed.
+
+### Capacity and release-workflow decision
+
+The follow-up uses the existing 100k-row, 10-column **1M all-formula** capacity
+inputs and a separate **1M calculated-cell, 900k-formula** numeric profile.
+The numeric profile has varied A-column literals and nine dependent formulas
+per row; edits change their numeric results. The preceding 100k-row mixed
+profile remains the control. Six fresh timing processes per capacity profile,
+ordered packed/reference/reference/packed/packed/reference with 20-second idle
+intervals, use ordinary GC. Each full-size run verifies calculated values and
+dependency fingerprints, exact undo/redo restoration and retained snapshots.
+The table shows complete-command medians in milliseconds:
+
+| Profile and command | Packed | References |
+| --- | ---: | ---: |
+| 1M all-formula construction, 50 × 20k-cell writes | 16,424 | 16,677 |
+| All-formula 1 / 32 clustered / 32 dispersed A-formula edits (10 / 320 / 320 affected formulas) | 4.13 / 10.47 / 52.41 | 2.99 / 7.75 / 38.37 |
+| All-formula 20k A-formula edits (200k affected formulas) | 3,075 | 2,929 |
+| All-formula full 1M-formula recalculation | 9,447 | 9,626 |
+| Numeric construction, 50 × 20k-cell writes | 15,792 | 15,199 |
+| Numeric 1 / 32 clustered / 32 dispersed A-value edits (9 / 288 / 288 affected formulas) | 4.97 / 10.08 / 81.09 | 2.89 / 7.28 / 44.89 |
+| Numeric 20k A-value edits (180k affected formulas) | 3,233 | 2,544 |
+| Numeric full 900k-formula recalculation | 8,953 | 8,131 |
+
+Controlled-GC memory runs use fresh processes and retain 50 additional edit
+histories before releasing all histories and snapshots. Decimal MB of retained
+heap are **577.5 / 680.7 / 606.9 packed** versus **664.5 / 765.3 / 707.9
+references** for all-formula after construction / with history / without
+history. The corresponding numeric values are **594.6 / 698.7 / 632.4**
+versus **626.8 / 715.8 / 666.0**. Normal-GC operating peak RSS medians were
+3.227 versus 3.383 GB all-formula and 3.467 versus 3.168 GB numeric; their
+direction varies by fixture, so they do not establish a general peak advantage.
+
+Fresh export and fresh reload processes keep their high-water RSS separate
+from operating peaks. Strict native export/import/reopen, full canonical
+document digests and the unchanged 64 MiB compressed / 256 MiB JSON caps pass
+for both variants. All-formula export peaks at **2.718 / 2.593 GB** and reload
+at **3.026 / 3.045 GB** (packed / references); numeric peaks are **2.674 /
+2.472 GB** for export and **3.069 / 2.988 GB** for reload. These single-pair
+peaks include document hashing and are not retained-memory readings.
+
+The compiled VLRP paste gate is decisive. With the same 9,936,616-character
+paste and verified 107,384 stored cells, packed completed in **930 and 884 ms**;
+references took **1,632 and 1,712 ms**, both above the unchanged 1,000 ms
+limit. Packed passed the complete gate on the second run; its first run narrowly
+missed the 100 ms paint limit at 107 ms. Both variants passed the autosave and
+IndexedDB restore gate (1,073 ms / 51 ms gap packed; 1,049 ms / 42 ms gap
+references). Instrumented native import and startup reopen passed through 1M
+formulas in both variants: all-formula native open took 21.877 / 20.045 s and
+reopen 18.865 / 18.016 s (packed / references). The open probe has no time
+budget. Its larger XLSX fixtures hit the same XML token-count export limit in
+both variants before browser timing.
+
+The unmodified production build is **3,741,810 B** raw JavaScript, within the
+unchanged **3,742,000 B** ceiling. The benchmark-only Vite builds are
+3,742,645 B packed and 3,742,648 B reference; both exceed the ceiling because
+they include the comparison switch and marker. Their 3 B difference is not a
+production-integration measurement. The failed paste gate makes the requested
+condition for preparing that integration false, so production source and its
+bundle remain unchanged.
+
+**Decision: no-go for reference-backed calculated payloads.** They improve
+edits, especially dispersed numeric edits, but cost retained heap and repeatedly
+miss the existing browser paste limit. Keep packed calculated payloads and the
+current bundle ceiling; no adaptive representation, cache or scheduler change
+is justified by this comparison.
+
 ## Retained optimizations (2026-10-07/08)
 
 - **Clear / merge availability:** clear carries validated rectangles and visits
