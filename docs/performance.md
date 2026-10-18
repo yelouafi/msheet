@@ -2428,6 +2428,36 @@ additional correctness blocker and recommended archiving. **Decision: reject
 the candidate despite the dispersed-edit gain.** Keep the accepted packed
 storage path and bundle budget; do not tune this candidate into a codec rewrite.
 
+## Accepted `rust` browser paste and paint attribution (2026-10-18)
+
+Five fresh compiled-browser VLRP runs on accepted `rust` at `3e4cdb93`, with
+20-second idle intervals, put paste at **846–874 ms** and the sampled paste
+main-thread gap at **116–121 ms**. Clear, undo-clear, redo-clear, handler,
+interaction-latency and cell checks passed. Every run missed only the strict
+`<100 ms` input-to-observed-frame gate: **105, 101, 103, 100 and 103 ms**.
+The gate observes a name-box change on an animation frame; it is not a direct
+pixel-paint measurement.
+
+Two separate instrumented compiled-browser runs located **7–8 ms** in TSV
+parsing, **54–57 ms** in paste write construction and about **48 ms** in the
+first runtime planning resume. Their initial frame-sampler gaps were
+**142–144 ms**; a sampler gap bounds the interval between callbacks and does
+not prove continuous JavaScript execution. The later interaction frame that
+missed the gate had a **91–93 ms** callback interval after measured grid and
+canvas JavaScript of about **1 ms** each. Runtime planning accounted for only
+about **2 ms** there. Following publication, a grid frame took **7–8 ms**
+and its canvas call **4–5 ms**. This WebView exposed neither Long Tasks nor
+browser heap timing, so the remaining interval cannot be assigned to native
+painting, garbage collection or scheduling from these traces.
+
+**Decision:** retain the accepted implementation and unchanged gates. The
+measured write-construction cost is in the initial paste, which already meets
+its limits; staff review found no causal evidence that reducing it would fix
+the later paint-proxy failure and no bounded rendering change justified by
+these traces. No production candidate or acceptance reruns were made. A new
+slice should first distinguish frame scheduling, compositor work and GC, or
+check whether the name-box proxy tracks visible paint, before choosing code.
+
 ## Retained optimizations (2026-10-07/08)
 
 - **Clear / merge availability:** clear carries validated rectangles and visits
