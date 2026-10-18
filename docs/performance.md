@@ -2458,6 +2458,57 @@ these traces. No production candidate or acceptance reruns were made. A new
 slice should first distinguish frame scheduling, compositor work and GC, or
 check whether the name-box proxy tracks visible paint, before choosing code.
 
+An interaction-identified follow-up on the same accepted `rust` build recorded
+dispatch, handler completion, exact session selection publication, name-box
+value, grid frame, canvas draw completion and the proxy's animation-frame
+callback on the browser clock. It required the expected `C3`/`C4` target,
+rather than any changed label. In two compiled WebKit runs, the **21 / 25**
+interactions dispatched while paste was pending each published and drew the
+expected selection; the slowest proxy callbacks were **119 / 119 ms**, with
+**1 / 2** interactions at or above 100 ms. Eight idle interactions per run
+reached at most **22 / 23 ms**, and twelve after-paste interactions per run
+at most **40 / 40 ms**. The first paste took 872 ms; a simultaneous macOS
+system-trace attempt perturbed the second run, whose 1,226 ms paste time is
+not an acceptance comparison.
+
+For the first run's 119 ms keyboard interaction, selection publication and
+handler completion were immediate, the grid frame ended at 3 ms, canvas
+JavaScript at 4 ms and the name-box value became `C4` at 12 ms. The proxy
+callback arrived at 119 ms. In the second run's 119 ms keyboard interaction,
+publication was at 1 ms and canvas JavaScript finished at 5 ms, but the
+name-box value itself did not become `C4` until the 119 ms callback. Both
+results are valid navigation; they place the delay after selection publication
+and the first canvas call, but at different points relative to the DOM update.
+Canvas JavaScript completion does not establish that pixels were presented.
+
+A minimal WebKit page using the same synthetic pointer/key dispatch and
+first-changed-label animation-frame observation had no comparable tail:
+the maxima were **38 ms** across eight idle interactions, **17 ms** across
+52 interactions during a cooperative 850 ms timer workload, and **16 ms**
+across twelve after-workload interactions. This control isolates basic
+WebView/event/proxy overhead, not the full app's work or rendering cost.
+[Bun.WebView's WebKit backend](https://bun.com/docs/runtime/webview) has no
+DevTools trace bridge; the bounded macOS Animation
+Hitches attempt produced no exportable trace. Thus these runs cannot assign
+the 119 ms to React, browser paint, compositing, GC or scheduling.
+
+A separate Chrome trace of the same compiled app did not miss the limit
+(maximum **55.9 ms** during paste), so it cannot explain the WebKit failure.
+It does show why the proxy is not a visible-paint timestamp: for its slowest
+interaction, the expected selection published at 0.2 ms, the final canvas
+call returned at 55.1 ms, the proxy callback ran at 55.9 ms, browser `Paint`
+began at 56.2 ms and the compositor reported presentation at 59.5 ms. A
+51.6 ms React-vendor function call overlapped that Chrome interaction; the
+trace does not establish the corresponding WebKit work.
+
+**Measurement proposal for separate review:** keep the strict `<100 ms`
+threshold and the historical values, but name the metric as time until the
+expected selection is observed in an animation-frame callback. Require the
+exact expected session selection and name-box target before resolution, with
+focused wrong-intermediate-label and repeated-target tests. A visible-paint
+gate or rendering optimization needs a usable same-engine presentation trace
+first. This diagnostic makes no production, storage or engine change.
+
 ## Retained optimizations (2026-10-07/08)
 
 - **Clear / merge availability:** clear carries validated rectangles and visits
