@@ -124,6 +124,9 @@ test("benchmarks compiled VLRP-scale paste, clear, undo, and redo", async () => 
   try {
     await view.navigate(origin);
     await wait(view, `!!document.querySelector('${grid}')`);
+    if (process.env.MSHEET_EXPECT_CALCULATED_REPRESENTATION)
+      expect(await view.evaluate("window.__calculatedRepresentationBuild"))
+        .toBe(process.env.MSHEET_EXPECT_CALCULATED_REPRESENTATION);
     await view.evaluate(`(() => {
       const rows = Array.from({length: ${VLRP_ROW_COUNT}}, (_, row) => Array.from({length: ${VLRP_FIELD_COUNT}}, (_, col) => {
         if (row === 0) return 'Field ' + col;

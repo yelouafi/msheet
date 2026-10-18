@@ -61,6 +61,9 @@ async function measure(name: string, cells: number, profile: OpenProfile, path: 
   await using view = new Bun.WebView({width: 1_000, height: 700, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, ready);
+  if (process.env.MSHEET_EXPECT_CALCULATED_REPRESENTATION &&
+      await view.evaluate("window.__calculatedRepresentationBuild") !== process.env.MSHEET_EXPECT_CALCULATED_REPRESENTATION)
+    throw Error("Open benchmark did not load the requested calculated representation build.");
   if (path === "reopen") {
     await seedReopen(view, name);
     // New document installs the probe before any module; total starts at the

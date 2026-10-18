@@ -63,6 +63,9 @@ test("keeps VLRP-scale autosave responsive and restores it from IndexedDB", asyn
   try {
     await view.navigate(origin);
     await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
+    if (process.env.MSHEET_EXPECT_CALCULATED_REPRESENTATION)
+      expect(await view.evaluate("window.__calculatedRepresentationBuild"))
+        .toBe(process.env.MSHEET_EXPECT_CALCULATED_REPRESENTATION);
     // Overlap one row so each anchor exists before paste extends the sheet.
     for (let firstRow = 0; firstRow < VLRP_ROW_COUNT; firstRow += 999) {
       await view.evaluate(`(() => {
