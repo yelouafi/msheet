@@ -2,6 +2,7 @@ import {readActiveLibraryBytes} from "./workbook-library-storage";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { RuntimeMsheetFormatAdapter } from "@msheet/msheet-format/runtime";
+import {cellAddress, interactionTarget, observeSelectionOnFrame} from "./selection-frame-probe";
 
 const VLRP_ROW_COUNT = 9_989;
 const VLRP_FIELD_COUNT = 13;
@@ -11,7 +12,7 @@ const UNDO_BUDGET_MS = 500;
 const MAIN_THREAD_GAP_BUDGET_MS = 200;
 const INTERACTION_LATENCY_BUDGET_MS = 200;
 const INTERACTION_HANDLER_BUDGET_MS = 16;
-const INTERACTION_PAINT_BUDGET_MS = 100;
+const SELECTION_OBSERVED_ON_FRAME_BUDGET_MS = 100;
 const dist = resolve(import.meta.dir, "../../dist");
 const grid = '[data-testid="workbook-grid"]';
 const nameBox = '[data-testid="active-cell-label"]';
@@ -61,10 +62,12 @@ async function storedCells(view: Bun.WebView) {
 interface InteractionSample {
   kind: "keyboard" | "pointer";
   pendingAtDispatch: boolean;
-  changed: boolean;
+  selectionMatched: boolean;
+  expectedNameBox: string;
+  observedNameBox: string;
   handled: boolean;
   handlerMs: number;
-  paintMs: number;
+  selectionObservedOnFrameMs: number;
   latencyMs: number;
 }
 async function probe(view: Bun.WebView, kind: InteractionSample["kind"], index: number): Promise<InteractionSample> {
@@ -72,6 +75,7 @@ async function probe(view: Bun.WebView, kind: InteractionSample["kind"], index: 
   const sample = JSON.parse(String(await view.evaluate(`(async () => {
     const root = document.querySelector('${grid}'); root.focus();
     const before = document.querySelector('${nameBox}').value;
+    const expectedSelection = window.__selectionFrameProbe.interactionTarget(before, ${JSON.stringify(kind)}, ${index});
     const pendingAtDispatch = window.__bulk.pending, started = performance.now();
     let event;
     if (${JSON.stringify(kind)} === 'keyboard') {
@@ -85,18 +89,14 @@ async function probe(view: Bun.WebView, kind: InteractionSample["kind"], index: 
       root.dispatchEvent(new PointerEvent('pointerup', {...options, buttons: 0}));
     }
     const handlerMs = performance.now() - started;
-    // Navigation can prepare asynchronously. Measure the frame displaying its
-    // result, not merely the first frame after dispatch. A stalled intent stays
-    // observable as changed=false and exceeds the original latency budgets.
-    await new Promise(resolve => {
-      const frame = () => {
-        if (before !== document.querySelector('${nameBox}').value || performance.now() - started >= 1000) resolve();
-        else requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
-    });
+    // Keep the original dispatch-to-animation-frame observation interval.
+    // Require the intended cell address; this callback does not prove paint.
+    const observation = await window.__selectionFrameProbe.observeSelectionOnFrame({beforeNameBox: before,
+      expectedSelection, dispatchAt: started, now: () => performance.now(),
+      readNameBox: () => document.querySelector('${nameBox}').value,
+      requestFrame: callback => requestAnimationFrame(callback)});
     return JSON.stringify({kind: ${JSON.stringify(kind)}, pendingAtDispatch, handled: event.defaultPrevented,
-      changed: before !== document.querySelector('${nameBox}').value, handlerMs, paintMs: performance.now() - started});
+      ...observation, handlerMs});
   })()`)));
   return { ...sample, latencyMs: performance.now() - start };
 }
@@ -124,6 +124,11 @@ test("benchmarks compiled VLRP-scale paste, clear, undo, and redo", async () => 
   try {
     await view.navigate(origin);
     await wait(view, `!!document.querySelector('${grid}')`);
+    await view.evaluate(`(() => {
+      const cellAddress = ${cellAddress.toString()};
+      window.__selectionFrameProbe = {interactionTarget: ${interactionTarget.toString()},
+        observeSelectionOnFrame: ${observeSelectionOnFrame.toString()}};
+    })()`);
     await view.evaluate(`(() => {
       const rows = Array.from({length: ${VLRP_ROW_COUNT}}, (_, row) => Array.from({length: ${VLRP_FIELD_COUNT}}, (_, col) => {
         if (row === 0) return 'Field ' + col;
@@ -198,23 +203,24 @@ test("benchmarks compiled VLRP-scale paste, clear, undo, and redo", async () => 
     const baselineLatencies = baseline.map(sample => sample.latencyMs).sort((a, b) => a - b);
     const result = { ...paste, clearMs, undoClearMs, redoClearMs, storedCellsAfterPaste: afterPaste.length, storedCellsAfterClear: afterClear.length,
       baselineInteractionP95Ms: baselineLatencies[Math.ceil(baselineLatencies.length * 0.95) - 1], interactionProbeCount: active.length,
-      keyboardInteractionChanges: active.filter(sample => sample.kind === "keyboard" && sample.changed).length,
-      pointerInteractionsHandled: active.filter(sample => sample.kind === "pointer" && sample.handled).length,
+      keyboardSelectionsObserved: active.filter(sample => sample.kind === "keyboard" && sample.selectionMatched).length,
+      pointerSelectionsObserved: active.filter(sample => sample.kind === "pointer" && sample.handled && sample.selectionMatched).length,
       maxInteractionLatencyMs: Math.max(0, ...active.map(sample => sample.latencyMs)),
       maxInteractionHandlerMs: Math.max(0, ...active.map(sample => sample.handlerMs)),
-      maxInteractionPaintMs: Math.max(0, ...active.map(sample => sample.paintMs)) };
-    console.log("Compiled VLRP-scale bulk edit benchmark", result);
-    expect(baseline.some(sample => sample.kind === "keyboard" && sample.changed)).toBe(true);
-    expect(baseline.some(sample => sample.kind === "pointer" && sample.handled && sample.changed)).toBe(true);
+      maxSelectionObservedOnFrameMs: Math.max(0, ...active.map(sample => sample.selectionObservedOnFrameMs)) };
+    console.log("Compiled VLRP-scale bulk edit benchmark (expected selection observed on frame)", result);
+    expect(baseline.some(sample => sample.kind === "keyboard" && sample.selectionMatched)).toBe(true);
+    expect(baseline.some(sample => sample.kind === "pointer" && sample.handled && sample.selectionMatched)).toBe(true);
     expect(result.pasteMs).toBeLessThan(PASTE_BUDGET_MS);
     expect(result.pasteResponsivenessSamples).toBeGreaterThan(2);
     expect(result.maxPasteMainThreadGapMs).toBeLessThan(MAIN_THREAD_GAP_BUDGET_MS);
     expect(result.interactionProbeCount).toBeGreaterThan(2);
-    expect(result.keyboardInteractionChanges).toBeGreaterThan(0);
-    expect(result.pointerInteractionsHandled).toBeGreaterThan(0);
+    expect(result.keyboardSelectionsObserved).toBeGreaterThan(0);
+    expect(result.pointerSelectionsObserved).toBeGreaterThan(0);
+    expect(active.every(sample => sample.selectionMatched && sample.observedNameBox === sample.expectedNameBox)).toBe(true);
     expect(result.maxInteractionLatencyMs).toBeLessThan(INTERACTION_LATENCY_BUDGET_MS);
     expect(result.maxInteractionHandlerMs).toBeLessThan(INTERACTION_HANDLER_BUDGET_MS);
-    expect(result.maxInteractionPaintMs).toBeLessThan(INTERACTION_PAINT_BUDGET_MS);
+    expect(result.maxSelectionObservedOnFrameMs).toBeLessThan(SELECTION_OBSERVED_ON_FRAME_BUDGET_MS);
     expect(result.clearMs).toBeLessThan(CLEAR_BUDGET_MS);
     expect(result.undoClearMs).toBeLessThan(UNDO_BUDGET_MS);
     expect(result.redoClearMs).toBeLessThan(CLEAR_BUDGET_MS);

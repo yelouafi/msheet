@@ -14,7 +14,8 @@ Gates are enforced by tests/scripts, not by this document; read the numbers ther
   (`npm run bench:bulk-edit`), VLRP fixture: 9,989 rows × 13 fields, 107,384
   stored cells, 129,857 selected positions. Targets: paste < 1,000 ms; clear,
   undo-clear and redo-clear < 500 ms; paste main-thread gap < 200 ms;
-  interaction latency < 200 ms; handler < 16 ms; input-to-observed-frame < 100 ms.
+  interaction latency < 200 ms; handler < 16 ms;
+  `selectionObservedOnFrameMs` < 100 ms (exact target observed in an animation-frame callback).
 - **Autosave** — `apps/msheet/tests/webview/persistence-performance.test.ts`
   (`npm run bench:persistence`): edit-to-complete-save **< 1,500 ms** and
   main-thread gap **< 75 ms**, plus native input validation and IndexedDB restore.
@@ -2501,13 +2502,24 @@ began at 56.2 ms and the compositor reported presentation at 59.5 ms. A
 51.6 ms React-vendor function call overlapped that Chrome interaction; the
 trace does not establish the corresponding WebKit work.
 
-**Measurement proposal for separate review:** keep the strict `<100 ms`
-threshold and the historical values, but name the metric as time until the
-expected selection is observed in an animation-frame callback. Require the
-exact expected session selection and name-box target before resolution, with
-focused wrong-intermediate-label and repeated-target tests. A visible-paint
-gate or rendering optimization needs a usable same-engine presentation trace
-first. This diagnostic makes no production, storage or engine change.
+**Current measurement after separate review:** the compiled bulk-edit test now
+reports `selectionObservedOnFrameMs`: elapsed time from interaction dispatch
+until an animation-frame callback observes the exact expected cell address in
+the name box. It rejects a target already selected before dispatch and does
+not accept an intermediate wrong label. The strict `<100 ms` limit is
+unchanged. The historical **105 / 101 / 103 / 100 / 103 ms** values above
+retain their original first-changed-label definition; they are not relabeled
+as results of this corrected assertion.
+
+One compiled-browser run with the corrected test observed all expected
+keyboard and pointer targets, preserved the full paste/clear/undo/redo and
+cell assertions, and failed the unchanged frame limit at **118 ms**. Paste
+was **871 ms** and the sampled paste main-thread gap **121 ms**. This is a
+single diagnostic validation, not a repeat-until-pass series. The WebKit
+delay remains unresolved; early canvas JavaScript completion does not replace
+the failed observation metric. A visible-paint gate or rendering optimization
+needs a usable same-engine presentation trace. No production, storage or
+engine code changed in this slice.
 
 ## Retained optimizations (2026-10-07/08)
 
