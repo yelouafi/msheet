@@ -1,5 +1,6 @@
 import {expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
 import {WorkbookRuntime} from "../WorkbookRuntime";
 import {CellEditor} from "../internal/cell-store";
 import type {CellFieldReader} from "../internal/cell-field";
@@ -33,7 +34,7 @@ async function withSlowReader<Result>(run: () => Promise<Result>): Promise<Resul
   try {return await run();} finally {slow.mockRestore();}
 }
 
-it("matches the uncached reader through range edits, spill, cycle, copy, structure, history and reload", async () => {
+it("matches the alternate scalar reader through range edits, spill, cycle, copy, structure, history and reload", async () => {
   vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
   vi.spyOn(Math, "random").mockReturnValue(0.5);
   const fast = new WorkbookRuntime(options, () => {}), slow = new WorkbookRuntime(options, () => {});
@@ -77,7 +78,7 @@ it("matches the uncached reader through range edits, spill, cycle, copy, structu
   } finally {fast.dispose(); slow.dispose(); vi.restoreAllMocks(); vi.useRealTimers();}
 });
 
-it("matches uncached calculation for repeated, distinct and overlapping ranges beyond cache capacity", async () => {
+it("matches the alternate scalar reader for repeated, distinct and overlapping ranges beyond cache capacity", async () => {
   vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
   vi.spyOn(Math, "random").mockReturnValue(0.5);
   const wideOptions = {...options, rows: 5300};
@@ -104,6 +105,84 @@ it("matches uncached calculation for repeated, distinct and overlapping ranges b
     expect(fast.snapshot().cell(sheetId, {row: 0, col: 2})?.value).toEqual({kind: "number", value: 5402});
     expect(fast.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 5121});
   } finally {fast.dispose(); slow.dispose(); vi.restoreAllMocks(); vi.useRealTimers();}
+});
+
+it("keeps shifted overlapping SUM windows exact through an edit, history and strict reload", async () => {
+  const shifted = {...options, rows: 1020};
+  const runtime = new WorkbookRuntime(shifted, () => {});
+  try {
+    const writes = [
+      ...Array.from({length: 1009}, (_, row) => ({row, col: 0, input: "1"})),
+      ...Array.from({length: 10}, (_, row) => ({row, col: 1, input: `=SUM(A${row + 1}:A${row + 1000})`})),
+    ];
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes})).status).toBe("committed");
+    const initial = runtime.snapshot().document();
+    const changed = await runtime.execute({kind: "cells.write", sheetId,
+      writes: [{row: 500, col: 0, input: "5"}]});
+    if (changed.status !== "committed") throw Error("Expected edit history");
+    const addresses = Array.from({length: 10}, (_, row) => ({sheetId, row, col: 1}));
+    for (const {row} of addresses) {
+      expect(runtime.snapshot().cell(sheetId, {row, col: 1})?.value).toEqual({kind: "number", value: 1004});
+      const trace = readStoredCell(runtime.read().state.calculation.dependencies[sheetId], row, 1);
+      expect(trace.present && trace.value.values).toEqual([{sheet: "SHEET1", top: row, bottom: row + 999, left: 0, right: 0}]);
+    }
+    const after = runtime.snapshot().document();
+    expect(strictReload(runtime, shifted, addresses)).toMatchObject({report: {changedCells: 0},
+      values: Array.from({length: 10}, () => ({kind: "number", value: 1004}))});
+    expect((await runtime.restore(changed.commit.history, "undo")).status).toBe("committed");
+    expect(runtime.snapshot().document()).toEqual(initial);
+    expect((await runtime.restore(changed.commit.history, "redo")).status).toBe("committed");
+    expect(runtime.snapshot().document()).toEqual(after);
+  } finally {runtime.dispose();}
+});
+
+it("reads a spill alias through its anchor on every repeated range visit", async () => {
+  const runtime = new WorkbookRuntime(options, () => {});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [
+      {row: 0, col: 0, input: "={5;6}"}, {row: 2, col: 0, input: "3"},
+      {row: 0, col: 1, input: "=SUM(A1:A3)+SUM(A1:A3)"},
+    ]})).status).toBe("committed");
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 28});
+    const edit = await runtime.execute({kind: "cells.write", sheetId,
+      writes: [{row: 0, col: 0, input: "={7;8}"}]});
+    if (edit.status !== "committed") throw Error("Expected edit history");
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 36});
+    expect((await runtime.restore(edit.commit.history, "undo")).status).toBe("committed");
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 28});
+    expect((await runtime.restore(edit.commit.history, "redo")).status).toBe("committed");
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 36});
+  } finally {runtime.dispose();}
+});
+
+it("charges overlapping cache hits and returns fresh numeric objects to custom functions", async () => {
+  const probe: FormulaFunctionPack = {functions: [{id: "freshread", canonicalName: "FRESHREAD", category: "test",
+    impl: (_args, ctx) => {
+      const first = ctx.getRangeValues("Sheet1", 0, 0, 0, 0)[0][0];
+      const second = ctx.getRangeValues("Sheet1", 0, 0, 0, 0)[0][0];
+      return {kind: "number" as const, value: first !== second ? 1 : 0};
+    }}]};
+  const runtime = new WorkbookRuntime({...options, formulaFunctionPacks: [...FORMULA_FUNCTION_PACKS, probe]}, () => {});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [
+      ...Array.from({length: 5}, (_, row) => ({row, col: 0, input: "1"})),
+      {row: 0, col: 1, input: "=FRESHREAD()"},
+      {row: 1, col: 1, input: "=SUM(A1:A4)+SUM(A2:A5)"},
+    ]})).status).toBe("committed");
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 1});
+    expect(runtime.snapshot().cell(sheetId, {row: 1, col: 1})?.value).toEqual({kind: "number", value: 8});
+  } finally {runtime.dispose();}
+
+  const limited = new WorkbookRuntime({...options, calculationLimits: {maxCellReads: 7}}, () => {});
+  try {
+    expect((await limited.execute({kind: "cells.write", sheetId, writes: [
+      ...Array.from({length: 5}, (_, row) => ({row, col: 0, input: "1"})),
+      {row: 0, col: 1, input: "=SUM(A1:A4)+SUM(A2:A5)"},
+    ]})).status).toBe("committed");
+    expect(limited.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toMatchObject({kind: "error", type: "#CALC!"});
+    expect(strictReload(limited, {...options, calculationLimits: {maxCellReads: 7}}).report)
+      .toMatchObject({resourceErrors: 1, changedCells: 0});
+  } finally {limited.dispose();}
 });
 
 it("charges cache hits after a prior calculated version until the read limit is exhausted", async () => {

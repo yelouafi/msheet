@@ -43,9 +43,9 @@ import { equalData } from "../internal/equal-data";
 import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationInput } from "../model/workbook";
 import { planFormulaOrder } from "./formula-order";
 import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit, isolateFormula, beginFormulaComputation, formulaLimitLedger, isScopedBudget } from "../model/calculation-limits";
-import { restoreValue, storeValue } from "../model/value";
+import { restoreValue, storeValue, storeValueFields } from "../model/value";
 import { storeFormulaScalarFields } from "../model/formula-value";
-import {documentValueFromFields} from "../model/document-value";
+import {documentValueFromFields, type DocumentValueFields} from "../model/document-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import type { GeneratedCell, GeneratedSheet } from "../model/generated-sheet";
 import { collapseSpillMembers, createSpillClaims, scanSpillRivals, spillCells, spillHasAuthoredObstruction, spillWithinArrayLimit, type Location } from "./spill-claims";
@@ -372,6 +372,9 @@ export function* planCalculation(input: {
     editors.forEach((editor, sheetId) => {
       if (editor instanceof CellEditor) preparedScalars.set(sheetId, editor.prepareFieldSelector(calculatedScalarFields));
     });
+    // A range can read the same stable cell through many overlapping windows.
+    // Cache only scalar fields, so each read still receives its own number/error object.
+    const stableRangeValues = new Map<LocationKey, DocumentValueFields>();
     const states = new Map<LocationKey, "evaluating" | "done">();
     const activePath: LocationKey[] = [];
     const observed = new Map<LocationKey, CalculationReads>();
@@ -408,6 +411,7 @@ export function* planCalculation(input: {
     const requiredGrid: Record<string, { rows: number; cols: number }> = {};
 
     function write(location: Location, cell: CalculatedCell): void {
+      stableRangeValues.delete(locations.key(location));
       const original = readStoredCell(input.previousCells[location.sheetId] ?? null, location.row, location.col);
       editors.get(location.sheetId)!.set(location.row, location.col,
         original.present && equalData(original.value, cell) ? original.value : cell);
@@ -466,11 +470,17 @@ export function* planCalculation(input: {
           if (others) others.add(reader); else moreReaders.set(key, new Set([reader]));
         }
       }
-      return currentValue(location);
+      if (record || anchor) return currentValue(location);
+      const cached = stableRangeValues.get(key);
+      if (cached) return scalarDomainValue(cached);
+      const value = currentValue(location);
+      if (stableRangeValues.size < 4096) stableRangeValues.set(key, storeValueFields(value));
+      return value;
     }
 
     function project(location: Location, result: FormulaResult): void {
       if (!isArrayLikeValue(result)) {
+        stableRangeValues.delete(locations.key(location));
         const editor = editors.get(location.sheetId)!, fields = storeFormulaScalarFields(result);
         if (editor instanceof InitialCalculatedProjection) editor.setScalar(location.row, location.col, fields);
         else {
@@ -569,6 +579,7 @@ export function* planCalculation(input: {
     // spill kept from the previous version holds every cell it covers, so no rival outranks it. A pass limit
     // bounds a command whose rankings do not settle.
     function evict(key: LocationKey): void {
+      stableRangeValues.clear();
       const at = locations.location(key), extent = collapseSpillMembers(locations, editors.get(at.sheetId)!, projectedAliases, at);
       if (!extent) return;
       const { height, width } = extent;
@@ -853,6 +864,7 @@ export function* planCalculation(input: {
     // A cell whose tolerated limit was hit after it was projected: #CALC! without any spill, recorded in the ledger.
     // The anchors no longer match the previous pass, so the pass repeats and its readers recalculate.
     function collapseToResourceError(location: Location): void {
+      stableRangeValues.clear();
       const extent = collapseSpillMembers(locations, editors.get(location.sheetId)!, projectedAliases, location);
       if (extent) selected.invalidate({ sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
         bottom: location.row + extent.height - 1, right: location.col + extent.width - 1 }, false);
