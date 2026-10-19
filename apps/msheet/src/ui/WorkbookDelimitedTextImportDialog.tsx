@@ -22,18 +22,20 @@ export function WorkbookDelimitedTextImportDialog({name, rows, busy, error, onIm
   useEffect(() => {if (busy) root.current?.focus();}, [busy]);
   return <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/25 p-4">
     <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("delimitedImport.title")} data-testid="delimited-import-dialog"
-      aria-busy={busy} className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-xl">
-      <h2 className="text-lg font-semibold">{t("delimitedImport.title")}</h2>
-      <p className="truncate text-sm text-gray-600" title={name}>{name}</p>
-      <p className="my-3 text-sm text-gray-600">{t("delimitedImport.explanation")}</p>
-      <fieldset disabled={busy} className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      aria-busy={busy} className="grid max-h-[90vh] min-w-0 w-full max-w-5xl grid-rows-[auto_auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-xl border border-gray-200 bg-white p-5 shadow-xl">
+      <h2 className="shrink-0 text-lg font-semibold">{t("delimitedImport.title")}</h2>
+      <p className="shrink-0 truncate text-sm text-gray-600" title={name}>{name}</p>
+      <p className="my-3 shrink-0 text-sm text-gray-600">{t("delimitedImport.explanation")}</p>
+      <fieldset disabled={busy} className="min-h-0 min-w-0 flex-1">
+        <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <span className="text-sm">{t("delimitedImport.preview", {rows: preview.rowCount, columns: preview.columnCount})}</span>
           <button type="button" data-testid="delimited-import-all-text" disabled={!preview.columnCount}
             className="rounded border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-40"
             onClick={() => setColumnTypes(Array(preview.columnCount).fill("text"))}>{t("delimitedImport.allText")}</button>
         </div>
-        {preview.columnCount ? <div className="min-h-0 overflow-auto rounded border border-gray-200">
+        {preview.columnCount ? <div tabIndex={0} role="region" aria-label={t("delimitedImport.rawPreview")}
+          className="min-h-0 min-w-0 flex-1 overflow-auto rounded border border-gray-200">
           <table className="w-full border-collapse text-sm" aria-label={t("delimitedImport.rawPreview")}>
             <thead className="sticky top-0 bg-gray-50"><tr>{preview.columns.map(col => <th key={col} className="min-w-40 border-b p-2 text-left font-medium">
               <label className="flex flex-col gap-1">{t("delimitedImport.column", {number: col + 1})}
@@ -51,18 +53,19 @@ export function WorkbookDelimitedTextImportDialog({name, rows, busy, error, onIm
               <td key={col} className="max-w-64 whitespace-pre-wrap break-words border-b border-gray-100 p-2 align-top">{field}</td>)}</tr>)}</tbody>
           </table>
         </div> : <p className="text-sm text-gray-600">{t("delimitedImport.empty")}</p>}
-        {preview.columnCount > preview.pageSize ? <div className="flex items-center gap-3 text-sm">
+        {preview.columnCount > preview.pageSize ? <div className="flex shrink-0 items-center gap-3 text-sm">
           <button type="button" data-testid="delimited-import-previous" disabled={preview.start === 0} className="rounded border px-2 py-1 disabled:opacity-40"
             onClick={() => setOffset(preview.start - preview.pageSize)}>{t("delimitedImport.previous")}</button>
           <span>{t("delimitedImport.columns", {start: preview.start + 1, end: preview.end, total: preview.columnCount})}</span>
           <button type="button" data-testid="delimited-import-next" disabled={preview.end === preview.columnCount} className="rounded border px-2 py-1 disabled:opacity-40"
             onClick={() => setOffset(preview.end)}>{t("delimitedImport.next")}</button>
         </div> : null}
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid="delimited-import-formulas"
+        <label className="flex shrink-0 items-center gap-2 text-sm"><input type="checkbox" data-testid="delimited-import-formulas"
           checked={importFormulas} onChange={event => setImportFormulas(event.target.checked)} />{t("delimitedImport.formulas")}</label>
+        </div>
       </fieldset>
-      {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
-      <div className="mt-4 flex justify-end gap-2">
+      {error ? <p role="alert" className="mt-3 shrink-0 text-sm text-red-700">{error}</p> : null}
+      <div className="mt-4 flex shrink-0 justify-end gap-2">
         <button ref={cancel} type="button" disabled={busy} className="rounded px-3 py-2 text-sm disabled:opacity-40"
           onClick={closeAndRestoreFocus}>{t("delimitedImport.cancel")}</button>
         <button type="button" disabled={busy} data-testid="delimited-import-apply" className="rounded bg-green-700 px-4 py-2 text-sm text-white disabled:opacity-40"

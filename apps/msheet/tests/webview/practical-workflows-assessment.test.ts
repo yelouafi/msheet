@@ -206,6 +206,7 @@ scenario('05-contacts','','',async({act,view,ui,fileInput,select,button,document
   await act('Preview 60-row CSV contacts',()=>fileInput('contacts.csv','delimited-text-file-input'));
   await ui.wait(`!!document.querySelector('[data-testid="delimited-import-dialog"]')`);
   const bounds=await view.evaluate(`(()=>{const n=document.querySelector('[data-testid="delimited-import-all-text"]'),r=n.getBoundingClientRect();return {left:r.left,right:r.right,viewport:innerWidth,bodyScrollWidth:document.body.scrollWidth};})()`);
+  expect(bounds.left).toBeGreaterThanOrEqual(0);expect(bounds.right).toBeLessThanOrEqual(bounds.viewport);
   findings.push({kind:'usability',name:'wide CSV preview',bounds});
   await Bun.write(resolve(output,'contacts-preview.png'),await view.screenshot({format:'png'}));
   expect(await view.evaluate(`document.querySelector('[data-testid="delimited-import-dialog"]').textContent.includes('00001')`)).toBe(true);
@@ -221,7 +222,7 @@ scenario('05-contacts','','',async({act,view,ui,fileInput,select,button,document
   await check('contacts','D2','=HYPERLINK("http://127.0.0.1:9/literal","Invoice")');await check('contacts','F2','one\ntwo');await check('contacts','H2',12.5);await check('contacts','I2',true);await check('contacts','G2','03/04/2026');
   expect((await cell('contacts','D2')).authored.content.kind).toBe('literal');
   await act('Undo contacts import',()=>history());await act('Redo contacts import',()=>history(true));
-  await act('Import TSV with all columns as text using keyboard workaround',async()=>{await fileInput('contacts.tsv','delimited-text-file-input');await ui.wait(`!!document.querySelector('[data-testid="delimited-import-dialog"]')`);await view.evaluate(`document.querySelector('[data-testid="delimited-import-all-text"]').focus()`);await view.press('Enter');await view.click('[data-testid="delimited-import-apply"]');await ui.saved();});
+  await act('Import TSV with all columns as text',async()=>{await fileInput('contacts.tsv','delimited-text-file-input');await ui.wait(`!!document.querySelector('[data-testid="delimited-import-dialog"]')`);await view.click('[data-testid="delimited-import-all-text"]');await view.click('[data-testid="delimited-import-apply"]');await ui.saved();});
   const d=await document(),last=d.sheets[d.sheetOrder.at(-1)].name;await check(last,'H2','12.5');await check(last,'I2','TRUE');
   await act('Reload all-text contact list',()=>reload(last));
   await act('Edit literal contact after reopen',()=>edit('E2','Chloé 東京 updated'));await check(last,'E2','Chloé 東京 updated');

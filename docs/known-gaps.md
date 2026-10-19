@@ -21,11 +21,12 @@ with enough empty tail space and intentional deletion retain their semantics.
 This bounded fix keeps the fixed axis size. Separate metadata owners retain
 their existing projection policies.
 
-The same assessment also records two practical limitations: partial range moves
-inside worksheet filters or partially intersecting aggregate references are
-refused (clear the filter and move the complete referenced calculation block),
-and the ten-column CSV preview can place its all-text control outside the modal
-viewport. Both have explicit reproductions and workarounds in that report.
+Partial range moves inside worksheet filters or partially intersecting aggregate
+references remain refused (remove the filter and move the complete referenced
+calculation block). The ten-column CSV preview overflow is resolved: scrolling
+stays inside the preview and controls remain reachable at 1440px and 900px widths,
+with native pointer/keyboard coverage. The report preserves both historical
+reproductions and their current status.
 
 The three blockers from the small-workbook assessment — CSV import interpretation,
 LET and HYPERLINK — are resolved at `0a139633`. The phase-close integration pass

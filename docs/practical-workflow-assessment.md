@@ -3,12 +3,23 @@
 Assessed on 2026-10-19, branch `rust`, production revision
 `e8279768924e085d1a85e5e83f290d2f6c328460`.
 
+## Current status
+
 The findings and action counts below describe that baseline. F1 is resolved by
 the subsequent bounded insertion fix `3d1b2ff2` on `rust`: overflowing row/column and table
 insertions reject atomically instead of discarding authored cells. Headless
 regressions cover batch rollback, derived results, history and native bytes; the
 production browser regression checks visible rejection and unchanged saved data
 after reload. The fixed grid size and separate metadata projection policies remain.
+
+F3 is resolved: CSV scrolling stays inside a labeled, keyboard-focusable preview,
+with All Text, pagination, formula choices, Cancel and Import outside it. Native
+pointer/keyboard tests pass at 1440×900 and 900×900, covering both scroll axes,
+choices across pages, all 610 raw fields, cancellation, focus, exact undo/redo
+and reload. The insertion-safety control also passes. Focused DOM tests retain
+interpretation and pending-import behavior. Historical F3 and its workaround
+below describe the assessed baseline.
+Rejected-move feedback (F2) remains pending in its separate slice.
 
 ## Readiness conclusion
 

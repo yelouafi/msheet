@@ -2,12 +2,37 @@
 import {contactsCsv as contacts, typesXlsx} from "../../../../../docs/fixtures/spreadsheet-readiness/read.mjs";
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it} from "vitest";
+import userEvent from "@testing-library/user-event";
 import {createWorkbookSession, loadWorkbookSession, getWorkbookDelimitedTextExportReadModel} from "@msheet/session/runtime";
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
 import {WorkbookDelimitedTextControls} from "../WorkbookDelimitedTextControls";
 
 afterEach(cleanup);
 const file = (name: string, text: string) => ({name, size: text.length, type: "", text: async () => text}) as File;
+
+it("reaches the labeled raw preview by Tab and Shift-Tab without changing workbook state", async () => {
+  const session = createWorkbookSession({}, () => {}), user = userEvent.setup();
+  const view = render(<WorkbookDelimitedTextControls session={session} displayLanguage="en" />);
+  try {
+    const before = session.snapshot();
+    fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file("wide.csv", "00001,+441234560000,12345678901234500")]}});
+    await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", {name: "Cancel"})));
+    await user.click(view.getByTestId("delimited-import-all-text"));
+    await user.tab();
+    const table = view.getByRole("table", {name: "Raw file preview"});
+    expect(document.activeElement).toBe(table.parentElement);
+    expect(view.getAllByRole("region", {name: "Raw file preview"})).toHaveLength(1);
+    expect(view.getByRole("region", {name: "Raw file preview"}).contains(table)).toBe(true);
+    expect(view.getAllByRole("combobox")).toHaveLength(3);
+    await user.tab();
+    expect(document.activeElement).toBe(view.getByTestId("delimited-import-column-0"));
+    await user.tab({shift: true});
+    expect(document.activeElement).toBe(table.parentElement);
+    await user.tab({shift: true});
+    expect(document.activeElement).toBe(view.getByTestId("delimited-import-all-text"));
+    expect(session.snapshot()).toBe(before);
+  } finally {view.unmount(); session.dispose();}
+});
 
 it("reimports the retained Types workbook CSV with selected Text columns and Automatic numeric/date columns", async () => {
   const imported = await new RuntimeWorkbookXlsxAdapter().import(new Uint8Array(typesXlsx));
