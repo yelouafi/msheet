@@ -25,10 +25,13 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-10-16: merge direct numeric dependency construction.
 // Measured raw JS: 3,738,903 -> 3,741,057 B (+2,154 B). Raise only total raw
 // JS to the explicitly approved 3,742,000 B; other ceilings stay unchanged.
+// Owner decision, 2026-10-19: ship the CSV/TSV import-control slice. Recorded
+// baseline -> reviewed build: 3,741,810 -> 3,750,328 B (+8,518 B). Raise only
+// total raw JS to the approved 3,751,000 B; other ceilings stay unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_742_000,
+  totalJavaScriptBytes: 3_751_000,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

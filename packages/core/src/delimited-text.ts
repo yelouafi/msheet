@@ -2,6 +2,8 @@ export type DelimitedTextDelimiter = "," | "\t";
 
 export interface DelimitedTextParseOptions {
   delimiter: DelimitedTextDelimiter;
+  /** File imports can retain embedded CRLF/CR; clipboard callers keep LF normalization. */
+  preserveFieldLineEndings?: boolean;
   /** Optional transport bounds, checked before retaining oversized output. */
   maxFields?: number;
   maxLength?: number;
@@ -9,6 +11,7 @@ export interface DelimitedTextParseOptions {
 
 export interface DelimitedTextSerializeOptions {
   delimiter: DelimitedTextDelimiter;
+  preserveFieldLineEndings?: boolean;
   lineEnding?: "\n" | "\r\n";
 }
 
@@ -79,7 +82,7 @@ export function parseDelimitedText(
     const lineBreak = readLineBreak(text, index);
     if (lineBreak) {
       if (quoteState === "open") {
-        field += "\n";
+        field += options.preserveFieldLineEndings ? text.slice(index, lineBreak.nextIndex) : "\n";
       } else {
         pushRow();
         lastTokenWasRecordBreak = true;
@@ -144,6 +147,7 @@ function shouldQuoteField(
     || value.includes("\"")
     || value.includes(delimiter)
     || value.includes("\n")
+    || value.includes("\r")
     || value.startsWith(" ")
     || value.endsWith(" ")
     || value.startsWith("\t")
@@ -155,8 +159,9 @@ function serializeDelimitedField(
   value: string,
   delimiter: DelimitedTextDelimiter,
   quoteEmptySingleField: boolean,
+  preserveFieldLineEndings: boolean,
 ): string {
-  const normalized = normalizeSerializedField(value);
+  const normalized = preserveFieldLineEndings ? value : normalizeSerializedField(value);
   if (!shouldQuoteField(normalized, delimiter, quoteEmptySingleField)) {
     return normalized;
   }
@@ -178,6 +183,7 @@ export function serializeDelimitedText(
             value,
             options.delimiter,
             quoteEmptySingleField,
+            options.preserveFieldLineEndings === true,
           ))
         .join(options.delimiter);
     })

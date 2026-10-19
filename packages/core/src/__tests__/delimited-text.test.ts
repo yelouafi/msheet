@@ -6,6 +6,15 @@ import {
 } from "../delimited-text";
 
 describe("delimited text import/export helpers", () => {
+  it.each(["," as const, "\t" as const])("preserves quoted file field line endings without changing clipboard normalization (%s)", delimiter => {
+    const source = 'ID' + delimiter + 'Note\r\n00123' + delimiter + '"one\r\ntwo\rthree\nfour"';
+    const rows = parseDelimitedText(source, {delimiter, preserveFieldLineEndings: true});
+    expect(rows).toEqual([["ID", "Note"], ["00123", "one\r\ntwo\rthree\nfour"]]);
+    const exported = serializeDelimitedText(rows, {delimiter, preserveFieldLineEndings: true});
+    expect(exported).toBe('ID' + delimiter + 'Note\n00123' + delimiter + '"one\r\ntwo\rthree\nfour"');
+    expect(parseDelimitedText(source, {delimiter})).toEqual([["ID", "Note"], ["00123", "one\ntwo\nthree\nfour"]]);
+    expect(serializeDelimitedText([["one\rtwo"]], {delimiter, preserveFieldLineEndings: true})).toBe('"one\rtwo"');
+  });
   it("parses CSV quoted fields, escaped quotes, delimiters, and embedded newlines", () => {
     expect(parseDelimitedText(
       "\"Name\",\"Note\"\r\n\"Ada\",\"hello, \"\"world\"\"\"\r\n\"Linus\",\"line 1\r\nline 2\"",

@@ -7,6 +7,7 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {nativeWorkbookBrowser} from "./native-browser";
+import {exerciseDelimitedTextImport} from "./workbook-delimited-import-behavior";
 
 let server: Awaited<ReturnType<typeof startCompiledWorkbookServer>>;
 beforeAll(async () => {
@@ -15,6 +16,11 @@ beforeAll(async () => {
 });
 afterAll(() => server?.server.stop(true));
 const chrome = {type: "chrome" as const, url: false as const};
+
+test("compiled native CSV preview, text choices, history and file round trips", async () => {
+  await using view = new Bun.WebView({width: 1280, height: 900, backend: chrome, dataStore: "ephemeral"});
+  await exerciseDelimitedTextImport(view, server.origin);
+}, 30_000);
 
 test("compiled native keyboard editing, formula calculation, cancel, undo/redo and reload", async () => {
   await using view = new Bun.WebView({width: 1280, height: 800, backend: chrome, dataStore: "ephemeral"});

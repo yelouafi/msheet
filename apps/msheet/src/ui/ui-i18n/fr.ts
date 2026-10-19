@@ -1,6 +1,22 @@
 import type { UiMessageKey } from "./contract";
 
 export const FR_UI_MESSAGES = {
+    "delimitedImport.title": "Importer un fichier CSV/TSV",
+    "delimitedImport.explanation": "Automatique convertit les nombres, les dates et les booléens. Texte conserve exactement les valeurs. Les textes ressemblant à des formules restent littéraux, sauf si vous activez leur importation.",
+    "delimitedImport.preview": "Aperçu brut · {{rows}} lignes · {{columns}} colonnes · jusqu’à 10 lignes affichées",
+    "delimitedImport.rawPreview": "Aperçu brut du fichier",
+    "delimitedImport.column": "Colonne {{number}}",
+    "delimitedImport.automatic": "Automatique",
+    "delimitedImport.text": "Texte",
+    "delimitedImport.allText": "Importer toutes les colonnes en texte",
+    "delimitedImport.formulas": "Importer les formules des colonnes Automatique",
+    "delimitedImport.empty": "Ce fichier est vide. L’importation crée une feuille vide.",
+    "delimitedImport.previous": "Colonnes précédentes",
+    "delimitedImport.next": "Colonnes suivantes",
+    "delimitedImport.columns": "Colonnes {{start}}–{{end}} sur {{total}}",
+    "delimitedImport.cancel": "Annuler",
+    "delimitedImport.import": "Importer",
+    "delimitedImport.importing": "Importation…",
     "startup.storageUnavailableTitle": "Stockage du navigateur indisponible",
     "startup.libraryUnavailableTitle": "Classeurs enregistrés indisponibles",
     "startup.libraryUnavailable": "Les classeurs enregistrés n’ont pas pu être lus depuis le stockage du navigateur. Rechargez la page pour réessayer.",

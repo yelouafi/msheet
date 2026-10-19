@@ -216,6 +216,8 @@ export {getWorkbookPivotDetailsReadModel, type WorkbookPivotDetailsCommand} from
 export {getWorkbookObjectDuplicationReadModel} from "./workbook-object-duplication";
 
 export {getWorkbookDelimitedTextExportReadModel, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, WORKBOOK_DELIMITED_TEXT_MAX_FIELDS} from "./workbook-delimited-text";
+export {getWorkbookDelimitedTextImportPreview} from "./workbook-delimited-text-import";
+export type {WorkbookRowImportOptions} from "@msheet/workbook-runtime";
 
 export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError} from "./workbook-text-to-columns";
 

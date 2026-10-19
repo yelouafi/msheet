@@ -8,7 +8,7 @@ it("imports into a new active sheet with one undo restoring both document and se
     await session.pasteText("source");
     session.copySelection();
     const before = session.snapshot();
-    expect((await session.importRows("Sales", [["10", "=A1*2", ""], [""], [""]])).status).toBe("committed");
+    expect((await session.importRows("Sales", [["10", "=A1*2", ""], [""], [""]], {importFormulas: true})).status).toBe("committed");
     const after = session.snapshot();
     expect(after.activeSheetId).toBe("sheet-2");
     expect(after.selection.activeCell).toEqual({row: 0, col: 0});

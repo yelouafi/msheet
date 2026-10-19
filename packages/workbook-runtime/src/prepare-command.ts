@@ -1,4 +1,5 @@
 import { isCellCoordinate, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
+import {planImportedRows} from "./features/row-import";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {prepareTableConversion} from "./prepare-table-conversion";
 import {mapAutomaticRows} from "./automatic-row-heights";
@@ -913,33 +914,15 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         : { status: "prepared", state: { ...base.state, document: { ...document, sheetOrder: result.order } } };
     }
     case "sheet.createFromRows": {
-      if (!Array.isArray(command.rows))
-        return {status: "rejected", code: "invalidSheetRows", message: "Expected rows of cell input text."};
-      const writes: {row: number; col: number; input: string}[] = [];
-      let cols = 1, work = 0;
-      for (let row = 0; row < command.rows.length; row++) {
-        const fields = command.rows[row];
-        if (!Array.isArray(fields))
-          return {status: "rejected", code: "invalidSheetRows", message: "Expected rows of cell input text."};
-        // Count empty rows and fields too: sparse imports still consume work.
-        budget.charge("maxMaterializedCells", Math.max(1, fields.length));
-        cols = Math.max(cols, fields.length);
-        if (++work >= 128) {work = 0; yield;}
-        for (let col = 0; col < fields.length; col++) {
-          const input = fields[col];
-          if (typeof input !== "string")
-            return {status: "rejected", code: "invalidSheetRows", message: "Expected rows of cell input text."};
-          if (input !== "") writes.push({row, col, input});
-          if (++work >= 128) {work = 0; yield;}
-        }
-      }
+      const imported = yield* planImportedRows(command.rows, command.options, budget);
+      if (imported.status === "rejected") return imported;
       // The allocator and all three operations stay inside one private plan.
       // Rejection, cancellation, and undo therefore include grid growth too.
       const sheetId = `sheet-${base.state.identities.nextSheet}`;
       return yield* planCommand(base, {kind: "workbook.batch", commands: [
-        {kind: "workbook.ensureGrid", rows: Math.max(1, command.rows.length), cols},
+        {kind: "workbook.ensureGrid", rows: Math.max(1, command.rows.length), cols: imported.cols},
         {kind: "sheet.create", name: command.name},
-        {kind: "cells.write", sheetId, writes},
+        {kind: "cells.write", sheetId, writes: imported.writes},
       ]}, registry, limits, now, budget, commandBase, copyOrigins);
     }
     case "sheet.create": {

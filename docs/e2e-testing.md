@@ -80,7 +80,7 @@ their existing benchmark commands and consult
 Assessed `rust@9f2683d4` on 2026-10-19 with 19 actual Chromium browser steps and
 the full formula preset. Scope was rapid practical feedback: no large workbooks,
 capacity suites, production build, or compiler/storage/scheduler experiments.
-The ranked blockers live in [known-gaps.md](known-gaps.md#practical-workflow-blockers).
+The remaining blocker and the CSV import contract live in [known-gaps.md](known-gaps.md#practical-workflow-blockers).
 
 Retained inputs are in [fixtures/spreadsheet-readiness/](fixtures/spreadsheet-readiness/):
 
@@ -141,23 +141,58 @@ formula `=SUBTOTAL(109,E2:E5)` with cached value `57.5`, E5 bold and `#,##0.00`
 format, filter `A1:H5` with North criteria, and hidden Excel rows 4 and 5. This
 is an independent file read, not an Excel/LibreOffice UI resave acceptance test.
 
-### Reproduce the blockers
+### CSV/TSV import-control acceptance
 
-**CSV:** File > Import CSV/TSV, select `contacts.csv`, and inspect A2:C3. IDs
-lose leading zeroes; phone numbers lose their leading `+` or `0`; literal
-`=1+1` displays `2`; `TRUE` becomes a boolean. File > Download > CSV emits
-`123,441234567890,2` for the first record's first three fields. Multiline text,
-comma escaping and Unicode survive. Quoting CSV fields does not encode types.
+File > Import CSV/TSV opens a raw preview before changing the workbook. Choose
+Automatic or Text for each column, or **Import all columns as text**. Automatic
+converts numeric, date and boolean fields; **Import formulas in Automatic
+columns** is a separate unchecked option. Text always remains literal, including
+when formula import is enabled. All rows are data; import does not remove a
+header row. Empty fields remain blank cells.
 
-For the app's own exchange path, open `types.xlsx`: A2 is text `00123` and B2
-is literal text `=1+1`. Download CSV and reimport `Types.csv`. A2 becomes
-numeric `123`, and B2 becomes a formula. XLSX imports the original authored
-types correctly; the blocker is CSV re-interpretation without type controls.
+1. Select `contacts.csv`. Verify that the raw preview still contains `00123`,
+   `+441234567890`, `=1+1`, the quoted multiline note and Unicode. Cancel must
+   leave both document and history unchanged.
+2. Select the file again and set columns 1–3 to Text. Import. A2, B2 and C2 must
+   be literal strings `00123`, `+441234567890` and `=1+1`; C3 must be literal
+   `TRUE`. Confirm the stored literal value and source kind, not only the grid
+   display. The session/runtime tests inspect these fields directly.
+3. Undo removes the imported sheet in one step; redo restores it exactly.
+   Save a native copy, create a new workbook, reopen the download and activate
+   the contacts sheet. Its authored cells must remain unchanged.
+4. Download CSV and reimport it with columns 1–3 selected as Text again. The
+   exported field strings and reimported authored cells must remain exact.
+5. Open `types.xlsx`, download CSV and import it with columns 1, 2, 5 and 6 as
+   Text; leave columns 3 and 4 Automatic. Verify literal `00123`,
+   `12345678901234567`, `=1+1`, `TRUE`, `2026-10-19`, `1E10`, multiline text
+   and Unicode. The percent column must retain numeric `0.125`; the date column
+   must retain a temporal source, rather than become text.
+6. For an explicit formula control, import `=1+1,=1+1,12.5`, set column 2 to
+   Text and enable formula import. Column 1 calculates `2`, column 2 stores
+   literal `=1+1`, and column 3 is numeric `12.5`. With the checkbox off, both
+   formula-like fields stay literal.
 
-**Formulas:** Open `functions.xlsx`. B5 is `=LET(x,2,x*3)` and B6 is
+The preview shows at most ten rows, eight columns per page and 160 characters
+per sample field. Paging retains every column choice; all-text applies to the
+whole file. Samples never interpret or replace the retained raw strings. File
+import/export preserves quoted LF, CRLF and CR within fields. Existing clipboard
+newline normalization, manual formula entry and internal spreadsheet copy/paste
+keep their prior semantics. Pending imports disable choices and cancellation;
+Escape keeps focus inside the busy dialog. Session/file replacement discards
+obsolete file reads and previews.
+
+The source smoke and compiled native-input suites share
+`workbook-delimited-import-behavior.ts`, using actual file inputs, keyboard
+history and filesystem downloads. Focused owning-layer and DOM tests also cover
+option ownership, invalid-option atomicity, locale-sensitive Automatic parsing,
+preview bounds, cancellation, file replacement, pagination and busy focus.
+
+### Formula compatibility control
+
+Open `functions.xlsx`. B5 is `=LET(x,2,x*3)` and B6 is
 `=HYPERLINK("https://example.com","Invoice")`; both display `#NAME?` with
 unknown-function errors. Controls B2:B4 return `6`, `40` and `20` for SUM,
-SUMIFS and XLOOKUP. This is missing calculation functionality, not an XLSX
+SUMIFS and XLOOKUP. This remains missing calculation functionality, not an XLSX
 formula parsing or serialization failure.
 
 ### Validation limits

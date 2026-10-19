@@ -1,6 +1,22 @@
 import type { UiMessageKey } from "./contract";
 
 export const EN_UI_MESSAGES = {
+    "delimitedImport.title": "Import CSV/TSV",
+    "delimitedImport.explanation": "Automatic converts numbers, dates and booleans. Text preserves field values exactly. Formula-like text stays literal unless you enable formula import.",
+    "delimitedImport.preview": "Raw preview · {{rows}} rows · {{columns}} columns · showing up to 10 rows",
+    "delimitedImport.rawPreview": "Raw file preview",
+    "delimitedImport.column": "Column {{number}}",
+    "delimitedImport.automatic": "Automatic",
+    "delimitedImport.text": "Text",
+    "delimitedImport.allText": "Import all columns as text",
+    "delimitedImport.formulas": "Import formulas in Automatic columns",
+    "delimitedImport.empty": "This file is empty. Import creates an empty sheet.",
+    "delimitedImport.previous": "Previous columns",
+    "delimitedImport.next": "Next columns",
+    "delimitedImport.columns": "Columns {{start}}–{{end}} of {{total}}",
+    "delimitedImport.cancel": "Cancel",
+    "delimitedImport.import": "Import",
+    "delimitedImport.importing": "Importing…",
     "startup.storageUnavailableTitle": "Browser storage unavailable",
     "startup.libraryUnavailableTitle": "Saved workbooks unavailable",
     "startup.libraryUnavailable": "Saved workbooks could not be read from browser storage. Reload to try again.",

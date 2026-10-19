@@ -13,6 +13,7 @@ export {validateWorkbookDocument, validateWorkbookDocumentReader} from "./valida
 export type { WorkbookRuntime, WorkbookLoadOutcome } from "./create-workbook-runtime";
 export type { WorkbookLoadReport, WorkbookLoadReportSample, WorkbookResultAgreement } from "./load-report";
 export type { WorkbookRuntimeOptions, WorkbookLoadOptions, WorkbookCommit, WorkbookCommandOutcome, WorkbookCommandSubmission } from "./WorkbookRuntime";
+export type {WorkbookRowImportOptions} from "./features/row-import";
 export type { WorkbookPasteSpecialOptions, WorkbookFillOptions, WorkbookCommand, SingleWorkbookCommand, WorkbookFilterTarget, PivotCreationSource, PivotSourceDefinition, DataValidationDefinition, ImageDefinition, ChartDefinition, SlicerCreationDefinition, SlicerPresentationDefinition } from "./commands";
 export type {WorkbookPivotReport} from "./read-pivot-reports";
 export type {WorkbookPivotEditorData} from "./read-pivot-editor";

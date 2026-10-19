@@ -204,6 +204,11 @@ describe("current workspace files and hyperlinks", () => {
     expect(within(container).queryByTestId("delimited-text-menu")).toBeNull();
 
     fireEvent.change(input, { target: { files: [csvFile] } });
+    await waitFor(() => expect(within(container).getByRole("dialog", {name: "Import CSV/TSV"})).toBeTruthy());
+    const preview = within(container).getByTestId("delimited-import-dialog");
+    expect(preview.closest("[hidden]")).toBeNull();
+    expect(snapshot().workbook.sheets).toHaveLength(1);
+    await user.click(within(preview).getByRole("button", {name: "Import"}));
 
     await waitFor(() => {
       const state = snapshot();

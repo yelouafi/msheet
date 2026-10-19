@@ -1,4 +1,5 @@
 import type { DimensionWrite } from "./features/sheet-dimensions";
+import type {WorkbookRowImportOptions} from "./features/row-import";
 import type {WorkbookRangeCopySource} from "./range-copy-source";
 import type { CellAnnotationWrite } from "./features/cell-annotations";
 import type { WorksheetProtectionDefinition } from "./features/sheet-protection";
@@ -138,7 +139,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "sheet.delete"; readonly sheetId: string }
   | { readonly kind: "sheet.rename"; readonly sheetId: string; readonly name: string }
   | { readonly kind: "sheet.create"; readonly name: string; readonly index?: number }
-  | { readonly kind: "sheet.createFromRows"; readonly name: string; readonly rows: readonly (readonly string[])[] }
+  | { readonly kind: "sheet.createFromRows"; readonly name: string; readonly rows: readonly (readonly string[])[]; readonly options?: WorkbookRowImportOptions }
   | { readonly kind: "sheet.moveBefore"; readonly sheetId: string; readonly beforeSheetId: string | null }
   | { readonly kind: "sheet.duplicate"; readonly sheetId: string; readonly beforeSheetId: string | null }
   | { readonly kind: "sheet.reorder"; readonly sheetIds: readonly string[] }

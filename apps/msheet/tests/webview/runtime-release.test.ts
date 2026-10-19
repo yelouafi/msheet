@@ -477,6 +477,9 @@ test("compiled default app imports and exports CSV/TSV and cancels a file read o
     await wait(view, `window.__textDownloads.length === ${count}`);
   };
   await importText("Sales.csv", '10,=A1*2\n"hello, ""world""","line 1\nline 2"');
+  await wait(view, `!!document.querySelector('[data-testid="delimited-import-dialog"]')`);
+  await view.click('[data-testid="delimited-import-formulas"]');
+  await view.click('[data-testid="delimited-import-apply"]');
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '10'`);
   await exportText("csv", 1); await exportText("tsv", 2);
   expect(await view.evaluate(`Promise.all(window.__textDownloads.map(async entry => ({name: entry.name, text: await entry.blob.text()})))`)).toEqual([

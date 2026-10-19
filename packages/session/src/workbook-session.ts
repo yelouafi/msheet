@@ -9,6 +9,7 @@ import {getWorkbookSheetCommandFeedback, type WorkbookSheetCommandFeedbackReadMo
 import {getWorkbookFormulaSuggestionsReadModel, WORKBOOK_FORMULA_SUGGESTION_FUNCTIONS, type WorkbookFormulaSuggestionFunction} from "./workbook-formula-suggestions";
 import {prepareWorkbookTextToColumns, type WorkbookTextToColumnsCommand} from "./workbook-text-to-columns";
 import {getWorkbookImportedSheetName} from "./workbook-import-rows";
+import type {WorkbookRowImportOptions} from "@msheet/workbook-runtime";
 import type {WorkbookPivotDetailsCommand} from "./workbook-pivot-details";
 import {completeWorkbookTableStructureEdit, type WorkbookTableColumnCommand, type WorkbookTableRowCommand} from "./workbook-toolbar-table";
 import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
@@ -280,7 +281,7 @@ export interface WorkbookSession {
   applyBorderPreset(preset: BorderPreset): Promise<WorkbookCommandOutcome>;
   createTableFromReference(reference: string, hasHeaders: boolean): Promise<WorkbookCreateTableResult>;
   createSheet(name: string, index?: number): Promise<WorkbookCommandOutcome>;
-  importRows(name: string, rows: readonly (readonly string[])[]): Promise<WorkbookCommandOutcome>;
+  importRows(name: string, rows: readonly (readonly string[])[], options?: WorkbookRowImportOptions): Promise<WorkbookCommandOutcome>;
   activateSheet(sheetId: string): void;
   prepareContextMenu(sheetId: string, target: WorkbookContextMenuTarget): Promise<{readonly status: "ready"; readonly snapshot: WorkbookSessionSnapshot; readonly readModel: WorkbookContextMenuReadModel} | {readonly status: "rejected"; readonly code: string; readonly message: string}>;
   /** Add starts a new range on the same sheet; extend updates only the last range. The corner replaces all ranges. */
@@ -1527,9 +1528,9 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       return owner.execute({command: {kind: "sheet.create", name, ...(index === undefined ? {} : {index})},
         activateCreatedSheetAtEpoch: ++navigationEpoch, editAtSheetCreation: editing, clipboardDismissalEpoch: clipboardEpoch});
     },
-    importRows: (name: string, rows: readonly (readonly string[])[]) => {
+    importRows: (name: string, rows: readonly (readonly string[])[], options?: WorkbookRowImportOptions) => {
       if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
-      return owner.execute({command: {kind: "sheet.createFromRows", name, rows},
+      return owner.execute({command: {kind: "sheet.createFromRows", name, rows, ...(options === undefined ? {} : {options})},
         activateCreatedSheetAtEpoch: navigationEpoch, editAtSheetCreation: null, importedRowsClipboardEpoch: clipboardEpoch});
     },
     activateSheet: (sheetId: string) => select(sheetId, memory[sheetId] ?? createSelection({row: 0, col: 0})),

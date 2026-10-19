@@ -208,6 +208,7 @@ export {getWorkbookRemoveDuplicatesReadModel, type WorkbookRemoveDuplicatesComma
 export {getWorkbookObjectDuplicationReadModel} from "@msheet/session/runtime";
 
 export {getWorkbookDelimitedTextExportReadModel, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, WORKBOOK_DELIMITED_TEXT_MAX_FIELDS} from "@msheet/session/runtime";
+export {getWorkbookDelimitedTextImportPreview, type WorkbookRowImportOptions} from "@msheet/session/runtime";
 
 export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsError} from "@msheet/session/runtime";
 
