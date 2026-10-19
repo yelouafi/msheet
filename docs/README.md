@@ -10,7 +10,7 @@ history, not here. Design intent that code cannot explain lives in `/AGENTS.md`.
 | [roadmap.md](roadmap.md) | Product intent, standing rules, what is done and what remains |
 | [performance.md](performance.md) | Accepted performance baseline, reproducible guards, archived decisions and unresolved WebKit observation |
 | [excel-probing.md](excel-probing.md) | Asking real Excel for expected behavior (AppleScript probe tool, safety, limits) |
-| [known-gaps.md](known-gaps.md) | Missing/divergent formula functions; conditional-format gaps |
+| [known-gaps.md](known-gaps.md) | Ranked small-workbook workflow blockers; missing/divergent formulas and conditional-format gaps |
 | [e2e-testing.md](e2e-testing.md) | Browser E2E / release gate |
 | [release-hardening-gate.md](release-hardening-gate.md) | What the release gate protects |
 | [xlsx-compatibility.md](xlsx-compatibility.md) | XLSX mapping policy and intentional losses |

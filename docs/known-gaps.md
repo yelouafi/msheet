@@ -1,4 +1,4 @@
-# Known gaps: formulas and conditional formatting
+# Known gaps: spreadsheet workflows, formulas and conditional formatting
 
 Originally consolidated from `FORMULA_GAP_REPORT.md` (April 2026), its
 conformity-audit batches and `COND_FORMAT_GAP_REPORT.md`; removed from the tree
@@ -8,6 +8,39 @@ dropped here. The formula function registry (456 names in the full preset) is th
 source of truth for what exists — this file records only what is *missing or
 deliberately different*. Re-verify an item against the registry/tests before
 scheduling work on it.
+
+## Practical workflow blockers
+
+Verified on `rust` at `9f2683d4` (2026-10-19) using small workbooks in the actual
+Chromium app. Ranked by their impact on the tested workflows:
+
+1. **CSV text preservation — interoperability and missing import controls.**
+   Importing `00123` produces numeric `123`; `+441234567890` becomes a formula;
+   literal `=1+1` becomes a formula displaying `2`. Exporting and reimporting the
+   app's own CSV has the same effect on text cells that XLSX imported correctly.
+   Automatic interpretation is the current policy, not a delimiter/quoting bug;
+   users cannot choose text columns or disable formula interpretation before
+   import. Formatting afterwards cannot recover the original text. Use native
+   or XLSX exchange when these types matter. An import-as-text or column-type
+   choice would address the demonstrated problem.
+2. **Unsupported formulas — missing functionality affecting XLSX workflows.**
+   `=LET(x,2,x*3)` returns `#NAME?` rather than `6`;
+   `=HYPERLINK("https://example.com","Invoice")` returns `#NAME?` rather than a
+   linked label. These formulas block dependent models or linked-record lists.
+   The full preset was loaded; controls `SUM`, `SUMIFS` and `XLOOKUP` worked.
+   Import warnings did not identify the unsupported functions. LET and HYPERLINK
+   are also listed in the formula coverage inventory below. Insert-link
+   authoring is a manual alternative for individual links, not formula support.
+
+No additional editing, copy/fill, sorting/filtering, formatting or native
+persistence correctness defect was reproduced in these bounded scenarios.
+No genuinely disruptive latency was observed; that does not override the
+separate unresolved WebKit observation in [performance.md](performance.md).
+These findings support targeted import controls and formula compatibility work,
+not another compiler, storage or scheduler experiment.
+
+See [the small-workbook browser assessment](e2e-testing.md#small-workbook-workflow-assessment)
+for retained fixtures, exact reproduction steps, successful controls and limits.
 
 ## Loading and calculation limits (M1 S4)
 
