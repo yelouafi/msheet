@@ -33,7 +33,7 @@ move with exact undo/redo and reload, and the insertion-safety control. Preview 
 also pass at both 1440px and 900px widths; build budgets are unchanged.
 Historical F2/F3 findings and counts below remain unchanged.
 
-## Readiness conclusion
+## Historical conclusion at the assessed baseline
 
 **The app can complete a broad set of ordinary spreadsheet tasks, but this
 revision is not a dependable general replacement while insertion can silently
