@@ -22,7 +22,11 @@ coordinates. Creation, loading and commands reject dimensions or cell writes
 beyond those limits; rejected commands publish nothing. Formula references
 beyond the limits return `#REF!` when evaluated, while an array crossing the
 global row/column maximum returns `#SPILL!`. Smaller materialized grids may still grow up to
-these limits. Existing fixed-axis insertion/deletion policies remain unchanged.
+these limits. Whole-row and whole-column insertion keeps the materialized axis
+size and rejects atomically if any authored cell would be discarded at its end,
+including a blank cell with formatting, a note or a hyperlink. Table row/column
+insertion uses the same rule. Deletion intentionally removes selected cells;
+insertion with sufficient empty tail space preserves normal undo/redo behavior.
 
 Internal point maps use the arithmetic keys from `@msheet/core/cell-address`:
 row/column positions occupy 34 bits; adding a worksheet ordinal fits in an exact

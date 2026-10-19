@@ -1,10 +1,49 @@
 import {expect, it} from "vitest";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {createWorkbookSession} from "../workbook-session";
 import {getWorkbookStructuralReadModel, type WorkbookSpliceSelectionCommand} from "../workbook-splice-selection";
 const id = "sheet-1";
 const command = (axis: WorkbookSpliceSelectionCommand["axis"], operation: WorkbookSpliceSelectionCommand["operation"]): WorkbookSpliceSelectionCommand =>
   ({kind: "session.spliceSelection", axis, operation});
+
+it.each(["row", "column"] as const)("rejects selected %s insertion without changing history, redo, selection or native persistence", async axis => {
+  const session = createWorkbookSession({rows: 5, cols: 5}, () => {}), adapter = new RuntimeMsheetFormatAdapter({});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId: id, writes: [
+      {row: 0, col: 0, input: "first-sale"}, {row: 4, col: 4, input: "last-sale"},
+    ]})).status).toBe("committed");
+    session.clearHistory();
+    expect((await session.execute({kind: "cells.write", sheetId: id, writes: [{row: 0, col: 0, input: "committed"}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.write", sheetId: id, writes: [{row: 0, col: 0, input: "redo-value"}]})).status).toBe("committed");
+    const redoDocument = session.snapshot().workbook.document();
+    await session.undo(); session.goTo("B2:C3");
+    const before = session.snapshot(), document = before.workbook.document(), saved = await adapter.export(document);
+    expect(before.history).toMatchObject({undoDepth: 1, redoDepth: 1});
+    expect(before.selection.ranges).toEqual([{start: {row: 1, col: 1}, end: {row: 2, col: 2}}]);
+    expect(saved.diagnostics).toEqual([]);
+    expect(await session.execute(command(axis, "insertBefore"))).toMatchObject({status: "rejected", code: "invalidStructuralEdit",
+      message: "Inserting rows/columns would discard existing cells at the end of the sheet."});
+    expect(session.snapshot()).toBe(before);
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect(session.snapshot().workbook.revision).toBe(before.workbook.revision);
+    expect(session.snapshot().history).toEqual(before.history);
+    expect(session.snapshot().selection).toBe(before.selection);
+    expect(session.snapshot().workbook.document()).toStrictEqual(document);
+    const retained = await adapter.export(session.snapshot().workbook.document());
+    expect(retained.bytes).toEqual(saved.bytes); expect(retained.diagnostics).toEqual([]);
+    const reloaded = await adapter.import(retained.bytes);
+    expect(reloaded.diagnostics).toEqual([]); expect(reloaded.document).toEqual(document);
+    await session.redo();
+    expect(session.snapshot().workbook.document()).toEqual(redoDocument);
+    expect(session.snapshot().history).toMatchObject({undoDepth: 2, redoDepth: 0});
+    expect(session.snapshot().workbook.cell(id, {row: 0, col: 0})?.input).toBe("redo-value");
+    await session.undo(); await session.undo();
+    expect(session.snapshot().history).toMatchObject({undoDepth: 0, redoDepth: 2});
+    expect(session.snapshot().workbook.cell(id, {row: 0, col: 0})?.input).toBe("first-sale");
+    expect(session.snapshot().workbook.cell(id, {row: 4, col: 4})?.input).toBe("last-sale");
+  } finally {session.dispose();}
+});
 
 it.each((["row", "column"] as const).flatMap(axis => (["insertBefore", "insertAfter", "delete"] as const).map(operation => ({axis, operation}))))(
   "$operation selected $axis bands atomically with exact undo and redo", async ({axis, operation}) => {

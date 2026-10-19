@@ -17,8 +17,10 @@ export function* planStructuralCellPositions(cells: CellStore<AuthoredCell>, axi
   for (const [row, col] of storedCells(cells)) {
     if (++work % 128 === 0) yield;
     budget.charge("maxCellReads", 1);
-    const source = axis === "row" ? row : col;
-    if (splice.mapIndex(source) === source) continue;
+    const source = axis === "row" ? row : col, destination = splice.mapIndex(source);
+    if (destination === source) continue;
+    if (destination === null && splice.kind === "insert")
+      throw new TypeError("Inserting rows/columns would discard existing cells at the end of the sheet.");
     budget.charge("maxMaterializedCells", 1);
     editor.delete(row, col);
   }

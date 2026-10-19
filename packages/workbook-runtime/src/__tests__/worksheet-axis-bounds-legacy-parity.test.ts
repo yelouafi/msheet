@@ -35,7 +35,13 @@ it("bounds local and whole-axis edits to each worksheet even when another sheet 
         expect(listener).not.toHaveBeenCalled(); expect(before.cell(sheetId, edge)?.input).toBe(`${label} edge`);
       } finally {stop();}
       await commit(runtime, {kind: "cells.write", sheetId, writes: [{...edge, input: `whole-${label} edge`}]});
-      await commit(runtime, {kind: "sheet.spliceAxis", sheetId, axis, operation: "insert", index: 0, count: 1});
+      const occupied = runtime.snapshot();
+      expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis, operation: "insert", index: 0, count: 1}))
+        .toMatchObject({status: "rejected", code: "invalidStructuralEdit",
+          message: "Inserting rows/columns would discard existing cells at the end of the sheet."});
+      expect(runtime.snapshot()).toBe(occupied);
+      expect(runtime.snapshot().cell(sheetId, edge)?.input).toBe(`whole-${label} edge`);
+      await commit(runtime, {kind: "sheet.spliceAxis", sheetId, axis, operation: "delete", index: 0, count: 2});
       const after = runtime.snapshot();
       expect(after.sheet(sheetId)).toMatchObject({rows: 2, columns: 2});
       expect(after.document().sheets[sheetId].cells).toEqual([]);
@@ -75,7 +81,7 @@ it.each(["row", "column"] as const)("preserves historical named values after rep
   }
 });
 
-it("settles table column overflow and rejects targeted growth beyond fixed worksheet bounds", async () => {
+it("rejects table column insertion overflow and intentionally deletes columns within fixed worksheet bounds", async () => {
   const runtime = createWorkbookRuntime({rows: 4, cols: 4}, () => {});
   try {
     await commit(runtime, {kind: "sheet.create", name: "Other"});
@@ -94,14 +100,19 @@ it("settles table column overflow and rejects targeted growth beyond fixed works
       expect(await runtime.execute(command)).toMatchObject({status: "rejected", code: "invalidStructuralEdit"});
       expect(runtime.snapshot()).toBe(before);
     }
-    await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 6});
+    expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 6}))
+      .toMatchObject({status: "rejected", code: "invalidStructuralEdit",
+        message: "Inserting rows/columns would discard existing cells at the end of the sheet."});
+    expect(runtime.snapshot()).toBe(before);
+    expect(runtime.snapshot().cell("sheet-2", {row: 0, col: 0})?.value).toBe("C");
+    await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "delete", index: 1, count: 6});
     expect(runtime.snapshot().document().tables["table-1"]).toMatchObject({range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, columns: [columns[0]]});
     expect(runtime.snapshot().cell("sheet-2", {row: 0, col: 0})?.value).toMatchObject({kind: "error", type: "#REF!"});
     expect(runtime.snapshot().sheet("sheet-1")).toMatchObject({rows: 4, columns: 4});
   } finally {runtime.dispose();}
 });
 
-it("settles overflowing unused Pivot source fields while retaining the report", async () => {
+it("rejects authored Pivot source overflow and intentionally deletes unused fields while retaining the report", async () => {
   const runtime = createWorkbookRuntime({rows: 8, cols: 4}, () => {});
   try {
     await commit(runtime, {kind: "sheet.create", name: "Report"});
@@ -112,8 +123,13 @@ it("settles overflowing unused Pivot source fields while retaining the report", 
     await commit(runtime, {kind: "pivot.create", name: "P", sheetId: "sheet-2", anchor: {row: 0, col: 0},
       source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 2, col: 3}}, fieldIds: ["a", "b", "c", "d"], refreshPolicy: "manual"},
       definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "a", caption: "Sum", summarizeBy: "sum"}]}});
-    const before = runtime.snapshot().document(), sourceId = before.pivotTables["pivot-1"].sourceId;
-    await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 6});
+    const retained = runtime.snapshot(), before = retained.document(), sourceId = before.pivotTables["pivot-1"].sourceId;
+    expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 6}))
+      .toMatchObject({status: "rejected", code: "invalidStructuralEdit",
+        message: "Inserting rows/columns would discard existing cells at the end of the sheet."});
+    expect(runtime.snapshot()).toBe(retained);
+    expect(runtime.snapshot().document()).toStrictEqual(before);
+    await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "delete", index: 1, count: 6});
     expect(runtime.snapshot().document().pivotSources[sourceId]).toMatchObject({fieldIds: ["a"], range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}});
     expect(runtime.snapshot().document().pivotTables["pivot-1"]).toEqual(before.pivotTables["pivot-1"]);
     expect(runtime.snapshot().sheet("sheet-1")).toMatchObject({rows: 8, columns: 4});

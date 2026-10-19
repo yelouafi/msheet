@@ -189,11 +189,18 @@ it("retains fixed-axis obstruction policy at the last legal cell and one-past bo
         range: axis === "row" ? point(0, edge.col) : point(edge.row, 0)})).status).toBe("rejected");
       expect(runtime.snapshot()).toBe(before);
     }
-    const inserted = await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: 0, count: 1});
-    expect(inserted.status).toBe("committed"); if (inserted.status !== "committed") throw Error("Expected fixed-size insertion");
+    for (const axis of ["row", "column"] as const) {
+      expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis, operation: "insert", index: 0, count: 1}))
+        .toMatchObject({status: "rejected", code: "invalidStructuralEdit",
+          message: "Inserting rows/columns would discard existing cells at the end of the sheet."});
+      expect(runtime.snapshot()).toBe(before);
+      expect(runtime.snapshot().cell(sheetId, edge)?.value).toEqual({kind: "number", value: 8});
+    }
+    const deleted = await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 1048575, count: 1});
+    expect(deleted.status).toBe("committed"); if (deleted.status !== "committed") throw Error("Expected intentional deletion");
     expect(runtime.snapshot().cell(sheetId, edge)).toBeUndefined();
     expect(runtime.snapshot().sheets[0]).toMatchObject({rows: 1048576, columns: 16384});
-    expect((await runtime.restore(inserted.commit.history, "undo")).status).toBe("committed");
+    expect((await runtime.restore(deleted.commit.history, "undo")).status).toBe("committed");
     expect(runtime.snapshot().document()).toEqual(before.document());
     strictReload(runtime, options);
   } finally {runtime.dispose();}
