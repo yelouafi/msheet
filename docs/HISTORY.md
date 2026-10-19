@@ -24,6 +24,7 @@ short: what happened, why, the lesson, how to apply it.
 | 2026-08-23→09-30 | Runtime rewrite: immutable `workbook-runtime` replaces `workbook`; ~1,090 goal-loop increments. |
 | 2026-10-07/08 | Performance passes on the new runtime. |
 | 2026-10-09 | Browser workbook library, E2E release gate, docs cleanup. |
+| 2026-10-19 | Exploratory performance phase closed at the accepted `rust` baseline; the remaining WebKit selection-observation failure stays visible. |
 
 ## 1. Why the big rewrite (mutable kernel → immutable runtime)
 
@@ -123,7 +124,10 @@ See [performance.md](performance.md). Key lessons: measure with fresh-process
 medians and keep outliers; a change that wins fanout can regress range tails
 after churn, so always include the mixed/churn control; unexplained multi-
 hundred-ms pauses traced to ownership-registry maintenance and GC, not steady
-costs; do not relax budgets to get a pass.
+costs; do not relax budgets to get a pass. The October 2026 exploration closed
+without promoting the later cache and storage candidates. The compact baseline
+and reproduction commands live in performance.md; its earlier detailed record
+is recoverable at `e46088ce` in git history.
 
 ## 5. Modularization and ownership rules (2026-04/05)
 

@@ -8,7 +8,7 @@ history, not here. Design intent that code cannot explain lives in `/AGENTS.md`.
 | [WORKFLOW.md](WORKFLOW.md) | Agent workflow: risk tiers, roles, gates, test policy, escalation |
 | [HISTORY.md](HISTORY.md) | Milestones, why the big rewrite happened, lessons and guardrails — read before large refactors |
 | [roadmap.md](roadmap.md) | Product intent, standing rules, what is done and what remains |
-| [performance.md](performance.md) | Budgets, retained work, open tail-latency problem |
+| [performance.md](performance.md) | Accepted performance baseline, reproducible guards, archived decisions and unresolved WebKit observation |
 | [excel-probing.md](excel-probing.md) | Asking real Excel for expected behavior (AppleScript probe tool, safety, limits) |
 | [known-gaps.md](known-gaps.md) | Missing/divergent formula functions; conditional-format gaps |
 | [e2e-testing.md](e2e-testing.md) | Browser E2E / release gate |

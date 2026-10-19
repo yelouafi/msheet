@@ -1,4 +1,5 @@
-import {resolve} from 'node:path';
+import {mkdir} from 'node:fs/promises';
+import {dirname, resolve} from 'node:path';
 import {instrumentOwnershipSource} from './instrument-ownership.mjs';
 import {instrumentMatrixSequence} from './instrument-matrix.mjs';
 
@@ -17,6 +18,7 @@ if (!shapes.length || shapes.some(shape => !allowed.includes(shape))) throw Erro
 const options = {count: Number(process.env.FORMULA_COUNT ?? 10_000), warmups: Number(process.env.FORMULA_WARMUPS ?? 5), iterations: Number(process.env.FORMULA_ITERATIONS ?? 20), branchSteps: process.env.PROBE_BRANCH_STEPS === undefined ? null : Number(process.env.PROBE_BRANCH_STEPS)};
 if (options.branchSteps !== null && (!sequence || !Number.isSafeInteger(options.branchSteps) || options.branchSteps < 0)) throw Error('PROBE_BRANCH_STEPS requires sequence mode and a nonnegative integer');
 const entry = resolve(root, '.tmp/formula-matrix-browser-entry.mjs');
+await mkdir(dirname(entry), {recursive: true});
 await Bun.write(entry, `globalThis.__matrixOptions=${JSON.stringify(options)};
 globalThis.startMatrix=()=>{globalThis.__matrixPromise=import(${JSON.stringify(matrixPath)}).catch(error => globalThis.__matrixError=String(error.stack));};`);
 const build = await Bun.build({entrypoints: [entry], target: 'browser', format: 'esm', minify: false,
