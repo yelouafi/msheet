@@ -15,7 +15,8 @@ it("serializes retained content with document bounds while interactive discovery
     try {
       const snapshot = loaded.runtime.snapshot(), document = snapshot.document(), view = snapshot.serializationReadModel();
       const range = {start: {row: 0, col: 0}, end: {row: 9, col: 3}};
-      expect(Object.keys(view)).toHaveLength(8);
+      expect(Object.keys(view)).toHaveLength(9);
+      expect(view.isFormulaFunction("UNREGISTERED_FUNCTION")).toBe(false);
       expect(view.sheets).toHaveLength(1);
       expect(view.document()).toEqual(document);
       expect(view.nonBlankCells("sheet-1", [range, range]).map(({row, col, cell}) => [row, col, cell.value]))

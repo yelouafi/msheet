@@ -77,10 +77,19 @@ their existing benchmark commands and consult
 
 ## Small-workbook workflow assessment
 
-Assessed `rust@9f2683d4` on 2026-10-19 with 19 actual Chromium browser steps and
-the full formula preset. Scope was rapid practical feedback: no large workbooks,
-capacity suites, production build, or compiler/storage/scheduler experiments.
-The remaining blocker and the CSV import contract live in [known-gaps.md](known-gaps.md#practical-workflow-blockers).
+The CSV/TSV import controls, LET and HYPERLINK implementation phase closes at
+`rust@0a139633`. The integration assessment on 2026-10-19 resolves all three
+original small-workbook blockers together. CSV-imported formula-like literals
+remain text; entered and XLSX-imported formulas calculate and navigate; LET-bound
+links retain their destinations through target edits, copy/fill, history and
+native/XLSX reopening. No production correctness fix was required by this pass.
+See [known-gaps.md](known-gaps.md#practical-workflow-blockers) for the supported
+contract and remaining workflow limits.
+
+The earlier sales assessment at `9f2683d4` used 19 actual Chromium browser steps
+and the full formula preset. Its sales-specific observations below are historical;
+the phase-close pass exercises the combined import/formula workflows and existing
+editing/file/persistence regressions described under Validation limits.
 
 Retained inputs are in [fixtures/spreadsheet-readiness/](fixtures/spreadsheet-readiness/):
 
@@ -122,12 +131,12 @@ use a disposable browser profile with IndexedDB available.
    File > Open workbook. Formulas, values, bold and the North filter must remain.
 8. File > Download > XLSX, then open the downloaded `sales.xlsx`. Verify the
    same values, formulas, formatting and filter. Import `contacts.csv` into a
-   new sheet using File > Import CSV/TSV to exercise the blocker below.
+   new sheet using File > Import CSV/TSV to exercise the import controls below.
 9. Reload the browser and verify the active saved workbook and its sheets.
    File > Workbooks: open the saved sales workbook. Change C2 from `4` to `5`;
    G2 must become `75`. Ctrl+Z restores `60`; Ctrl+Shift+Z restores `75`.
 
-The browser run passed these controls. Native v5 save/reopen and browser reload
+The earlier sales browser run passed these controls. Native v5 save/reopen and browser reload
 produced equal reconstructed canonical documents; the library reopened the
 saved workbook with its filter, subtotal and added sheet. Autosave bytes were
 read through the native adapter as an additional oracle. Authored changes used
@@ -209,19 +218,64 @@ checks dependent values, copy/fill and history, then reopens native/XLSX files
 from empty workbooks and reloads the browser. The reopened XLSX is also changed
 to ordinary text to detect stale authored destination metadata.
 
+### Combined-feature integration control
+
+`runtime-release-csv-formula-integration.test.ts` uses the production build and
+actual Chromium input. It imports CSV with literal HYPERLINK and LET expressions
+in Text columns, enters real formulas alongside them, follows controlled local
+HTTP destinations, and checks dependent values. It edits a target without changing
+the label, copies/fills LET-bound hyperlinks, copies and re-enters literal text,
+undoes/redoes, downloads/reopens native and XLSX files, and reloads the browser.
+The reconstructed saved document is exact across reload. Neither calculation nor
+clicking the imported literal opens a destination. After XLSX reopening, both the
+plain HYPERLINK and LET-bound formula still calculate and navigate, and a further
+target edit updates both destinations.
+
+The session integration tests additionally enable formula import explicitly:
+Text columns remain inert while Automatic columns evaluate HYPERLINK. The app's
+adapter integration test checks literal/formula separation and literal editor
+re-entry through both native and XLSX bytes. These augment owning-layer tests;
+the browser is not the only semantic oracle.
+
 ### Validation limits
 
-Bun WebView was unavailable, so this bounded experiment used installed headless
-Chromium through CDP against Vite source. Screenshots verified the grid results.
-The existing headless text-paste, autofill, filter/sort and formatting suites
-also passed: 31 tests in four files. Existing regression tests were unchanged;
-the full release gate was not run.
+The phase-close pass ran all 36 workspaces' normal test suites and typechecks,
+covering the phase's transitive dependents. Two runtime API enumeration assertions
+were stale after LET added `isFormulaFunction`; correcting those expectations made
+the complete normal runtime rerun pass. Repository checks, changed-test lint,
+corpus-base checks and the phase-wide untested-source selection check passed.
+The latter retains the existing justified allowance for declarative
+`field-ownership.ts`; Stryker remains owner-disabled.
 
-Single-run scripted step observations were: Sales open 421 ms; quantity edit
-714 ms; copy/fill/bold 84–198 ms; sort/filter 127–180 ms; native save/reopen
-59/225 ms; XLSX export/reopen 229/186 ms; browser reload 1,243 ms; library open
-399 ms. These include automation, polling, native-adapter readback and settling
-time in an already-running development browser. They establish neither a
-production performance budget nor a cold-start regression. No disruptive pause
-was observed in this small workload. The separate WebKit selection-observation
-failure remains open in [performance.md](performance.md).
+Seventeen production-browser cases passed: the combined integration control;
+existing CSV/native keyboard, IME, touch and download/reopen checks; LET and
+HYPERLINK workflows (including 900px and 1280px navigation); and the existing
+file/persistence group. The last group uses Bun WebView's WebKit backend and
+covers 150-edit autosave/reload, portable native files, manual safe links, scoped
+names, XLSX semantics/hidden rows and deleted-library handling. The other groups
+use Chromium. CDP file inputs and real filesystem downloads were exercised;
+native OS picker dialogs were not. The shared CSV test driver uses select
+type-ahead because CDP arrow events did not operate native select popup menus
+on this Mac.
+
+The production analyze build and bundle check passed at **3,759,992 raw JavaScript
+bytes**, unchanged from `0a139633`, below the existing **3,761,000-byte** ceiling.
+All other bundle and performance thresholds remain unchanged. This pass does not
+establish a performance claim.
+
+The complete `test:release` / `test:milestone` aggregates and full browser matrix
+were **not** run. In particular, runtime/native `test:large` capacity suites,
+the full 200-seed differential harness, system clipboard with external apps,
+external Excel/LibreOffice resave acceptance, and performance experiments remain
+outside this pass. Normal suites include their bounded harness/corpus coverage.
+`verify:change` / `test:changed` were not claimed as passing aggregates because
+they also launch capacity steps; their applicable checks were run separately.
+The separate WebKit selection-observation failure remains open in
+[performance.md](performance.md).
+
+One additional workflow limitation was observed: browser reload restores the
+saved workbook but starts on its first visible sheet. Active-sheet selection is
+transient session state, so an imported sheet must be reactivated. The combined
+control checks the saved document before doing so; no data or link destination
+was lost. This assessment does not start another formula-coverage or optimization
+campaign.

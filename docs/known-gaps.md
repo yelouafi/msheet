@@ -11,6 +11,11 @@ scheduling work on it.
 
 ## Practical workflow blockers
 
+The three blockers from the small-workbook assessment — CSV import interpretation,
+LET and HYPERLINK — are resolved at `0a139633`. The phase-close integration pass
+checks them together across editing, recalc, history, native/XLSX files and browser
+persistence. It found no further production correctness defect in these paths.
+
 CSV/TSV imports now offer per-column Automatic/Text choices and an all-text
 option. Text stores exact field strings, including identifiers, phone prefixes,
 long numbers and formula-like text. Automatic converts numbers, dates and
@@ -43,7 +48,11 @@ link; navigation requires the existing modified click or Open Link command.
 See [the small-workbook browser assessment](e2e-testing.md#small-workbook-workflow-assessment)
 for retained fixtures, reproducible workflows and validation limits. The separate
 unresolved WebKit observation remains in [performance.md](performance.md).
-Neither issue justifies another compiler, storage or scheduler experiment.
+Reload also starts on the first visible sheet: active-sheet selection is transient,
+so users must reactivate an imported sheet even though its saved cells and link
+destinations are intact. Capacity, full release/external-application acceptance and
+performance gates remain outside this integration assessment; no compiler,
+storage or scheduler experiment is implied.
 
 ## Loading and calculation limits (M1 S4)
 

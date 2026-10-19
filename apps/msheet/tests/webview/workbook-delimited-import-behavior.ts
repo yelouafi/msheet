@@ -19,11 +19,7 @@ export async function exerciseDelimitedTextImport(view: Bun.WebView, origin: str
     const selectTextColumns = async () => {
       await ui.wait(`!!document.querySelector('[data-testid="delimited-import-dialog"]')`);
       expect(await view.evaluate(`document.querySelector('[data-testid="delimited-import-formulas"]').checked`)).toBe(false);
-      for (const col of [0, 1, 2]) {
-        await view.click(`[data-testid="delimited-import-column-${col}"]`);
-        await view.press("ArrowDown"); await view.press("Enter");
-        await ui.wait(`document.querySelector('[data-testid="delimited-import-column-${col}"]').value`, "text");
-      }
+      for (const col of [0, 1, 2]) await selectDelimitedColumnText(view, ui, col);
       await view.click('[data-testid="delimited-import-apply"]');
       await ui.wait(`!document.querySelector('[data-testid="delimited-import-dialog"]')`); await ui.saved();
     };
@@ -70,4 +66,17 @@ export async function exerciseDelimitedTextImport(view: Bun.WebView, origin: str
     await view.reload(); await ui.saved();
     expect(await ui.document()).toEqual(reimported);
   } finally {await rm(directory, {recursive: true, force: true});}
+}
+
+/** Native select type-ahead avoids popup menus that CDP arrow events did not
+ * operate on this Mac. It changes the control through browser input, not DOM writes. */
+export async function selectDelimitedColumnText(
+  view: Bun.WebView, ui: Awaited<ReturnType<typeof nativeWorkbookBrowser>>, col: number,
+) {
+  const id = `delimited-import-column-${col}`;
+  for (let attempt = 0; attempt < 20 && await view.evaluate(`document.activeElement?.dataset.testid`) !== id; attempt++)
+    await view.press("Tab");
+  await ui.wait(`document.activeElement?.dataset.testid`, id);
+  await view.cdp("Input.dispatchKeyEvent", {type: "char", key: "t", code: "KeyT", text: "t", unmodifiedText: "t", windowsVirtualKeyCode: 84});
+  await ui.wait(`document.querySelector('[data-testid="${id}"]').value`, "text");
 }
