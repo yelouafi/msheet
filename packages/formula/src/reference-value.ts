@@ -178,3 +178,17 @@ export function toArrayLikeResult(
     values: value.values,
   };
 }
+
+/** Presentation travels with an evaluation outcome, never with its scalar value.
+ * Each target corresponds to the same output position (scalar is [0][0]). */
+export interface FormulaEvaluationResult {
+  kind: "evaluation";
+  value: FormulaResult;
+  hyperlinkTargets?: (string | null)[][];
+}
+export function formulaValue(result: FormulaResult | FormulaEvaluationResult): FormulaResult {
+  return result !== null && typeof result === "object" && "kind" in result && result.kind === "evaluation" ? result.value : result as FormulaResult;
+}
+export function formulaResult(result: FormulaResult | FormulaEvaluationResult): FormulaEvaluationResult {
+  return result !== null && typeof result === "object" && "kind" in result && result.kind === "evaluation" ? result : {kind:"evaluation", value:result as FormulaResult};
+}

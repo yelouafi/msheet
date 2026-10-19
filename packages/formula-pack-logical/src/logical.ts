@@ -9,7 +9,9 @@ import type { CellValue } from "@msheet/core/types";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue } from "@msheet/core/numeric";
 import { extractLambdaDefinition } from "@msheet/formula/lambda";
-import {evaluateLet} from "./let";
+import {evaluateLet,evaluateLetResult} from "./let";
+import {formulaValue,formulaResult,type FormulaEvaluationResult} from "@msheet/formula/reference-value";
+import {getLiftedElement} from "@msheet/formula/array-lifting";
 
 /**
  * AND/OR/XOR treat reference arguments per-cell (blanks/text ignored), but
@@ -188,19 +190,23 @@ function liftIfBranches(
 }
 
 /** One IF decision path for the AST interpreter and prepared executions. */
-function executeIf(args: readonly FormulaCallArgument[], ctx: EvalContext): FormulaResult {
-  if (args.length < 2 || args.length > 3) {
-    return new SpreadsheetError(ErrorType.VALUE, "IF requires 2 or 3 arguments");
-  }
-  const condition = args[0].evaluate();
-  if (isError(condition)) return condition;
-  if (isArrayLikeValue(condition)) {
-    const trueValue = args[1].evaluate();
-    const falseValue = args.length === 3 ? args[2].evaluate() : false;
-    return liftIfBranches(condition, trueValue, falseValue, ctx);
-  }
-  if (isTruthyValue(condition, ctx.numeric)) return args[1].evaluate();
-  return args.length === 3 ? args[2].evaluate() : false;
+function executeIfResult(args: readonly {evaluate:()=>FormulaEvaluationResult}[],ctx:EvalContext):FormulaEvaluationResult {
+  if(args.length<2||args.length>3)return formulaResult(new SpreadsheetError(ErrorType.VALUE,"IF requires 2 or 3 arguments"));
+  const condition=args[0].evaluate().value;
+  if(isError(condition))return formulaResult(condition);
+  if(!isArrayLikeValue(condition))return isTruthyValue(condition,ctx.numeric)?args[1].evaluate():args.length===3?args[2].evaluate():formulaResult(false);
+  const yes=args[1].evaluate(),no=args.length===3?args[2].evaluate():formulaResult(false);
+  const value=liftIfBranches(condition,yes.value,no.value,ctx);
+  if(!yes.hyperlinkTargets&&!no.hyperlinkTargets)return formulaResult(value);
+  const height=isArrayLikeValue(value)?value.height:1,width=isArrayLikeValue(value)?value.width:1;
+  const hyperlinkTargets=Array.from({length:height},(_,row)=>Array.from({length:width},(_,col)=>{
+    const chosen=isTruthyCellValue(getLiftedElement(condition,row,col),ctx.numeric)?yes:no;
+    return chosen.hyperlinkTargets?.[isArrayLikeValue(chosen.value)&&chosen.value.height>1?row:0]?.[isArrayLikeValue(chosen.value)&&chosen.value.width>1?col:0]??null;
+  }));
+  return {kind:"evaluation",value,hyperlinkTargets};
+}
+function executeIf(args: readonly FormulaCallArgument[],ctx:EvalContext):FormulaResult {
+  return formulaValue(executeIfResult(args.map(arg=>({evaluate:()=>formulaResult(arg.evaluate())})),ctx));
 }
 
 const ifImplementation: FormulaFunctionDefinition["impl"] = (args, ctx, evaluate) => (
@@ -223,7 +229,7 @@ function liftFallbackBranches(
 }
 
 export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {id: "let", canonicalName: "LET", category: "logical", impl: evaluateLet},
+  {id: "let", canonicalName: "LET", category: "logical", impl: evaluateLet, resultCall:{implementation:evaluateLet,execute:evaluateLetResult}},
   {
     id: "true",
     canonicalName: "TRUE",
@@ -259,6 +265,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    resultCall:{implementation:ifImplementation,execute:(args,ctx,evaluate)=>executeIfResult(args.map(arg=>({evaluate:()=>evaluate(arg,ctx)})),ctx)},
     id: "if",
     canonicalName: "IF",
     category: "logical",

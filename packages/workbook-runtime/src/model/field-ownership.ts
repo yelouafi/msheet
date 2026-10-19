@@ -7,6 +7,7 @@ export const CELL_FIELD_OWNERSHIP = {
   source: "content",
   value: "literal-or-calculated",
   spill: "calculated",
+  formulaHyperlinkTarget: "calculated",
   format: "authored",
   hyperlink: "authored",
   note: "authored",

@@ -1,3 +1,4 @@
+import {HYPERLINK_FUNCTION} from "./hyperlink";
 import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellValue } from "@msheet/core/types";
 import type { ASTNode } from "@msheet/formula/ast";
@@ -155,6 +156,7 @@ function chooseWithArrayIndex(
 }
 
 export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
+  HYPERLINK_FUNCTION,
   {
     id: "choose",
     canonicalName: "CHOOSE",

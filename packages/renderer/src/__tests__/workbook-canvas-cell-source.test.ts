@@ -150,3 +150,17 @@ it("keeps high and low row cache entries distinct for text overflow and retained
     expect(next.createSource(nextModels[0], highRect)?.textClipRect).toEqual({left: 0, width: layout.columnBoundaries[4]});
   } finally {session.dispose();}
 });
+
+it("styles calculated links and clears styling when the same label becomes plain",async()=>{
+  const {FORMULA_FUNCTION_PACKS}=await import("@msheet/formula-packs-full-preset");
+  const session=createWorkbookSession({rows:4,cols:4,formulaFunctionPacks:FORMULA_FUNCTION_PACKS},error=>{throw error;});
+  try{
+    expect((await session.execute({kind:'cells.write',sheetId,writes:[{row:0,col:0,input:'=HYPERLINK("https://example.test","Same")'}]})).status).toBe('committed');
+    const snapshot=session.snapshot(),{layout}=createWorkbookGridWindowInput(snapshot),window={rowStart:0,rowEnd:0,colStart:0,colEnd:0};
+    expect(buildWorkbookCanvasCells(snapshot,layout,window)[0]).toMatchObject({displayValue:'Same',textColor:DEFAULT_HYPERLINK_TEXT_COLOR,underline:true});
+    expect((await session.execute({kind:'cells.write',sheetId,writes:[{row:0,col:0,input:'Same'}]})).status).toBe('committed');
+    expect(buildWorkbookCanvasCells(session.snapshot(),layout,window)[0]).toMatchObject({displayValue:'Same',underline:false});
+    expect(buildWorkbookCanvasCells(session.snapshot(),layout,window)[0].textColor).not.toBe(DEFAULT_HYPERLINK_TEXT_COLOR);
+    expect(buildWorkbookCanvasCells(snapshot,layout,window)[0].underline).toBe(true);
+  }finally{session.dispose();}
+});

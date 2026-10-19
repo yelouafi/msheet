@@ -63,7 +63,7 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
     },
     resolveDisplayText: displayText,
     resolveTextAlign: model => model.textAlign,
-    resolveTextColorOverride: model => model.textColor || (model.cell?.hyperlink ? DEFAULT_HYPERLINK_TEXT_COLOR : null),
+    resolveTextColorOverride: model => model.textColor || ((model.cell?.hyperlink || model.cell?.formulaHyperlinkTarget!==undefined) ? DEFAULT_HYPERLINK_TEXT_COLOR : null),
     resolveTextClipRect: ({model, rect, resolveCellReadModel}) => getCanvasOverflowTextClipRectForReader({
       bounds: model.bounds, layout, rect, resolveCellReadModel, textAlign: model.textAlign, wrapStyle: getCanvasCellWrapStyle(model.cell),
       resolveCellBackgroundColor: cell => cell.cell?.format?.bgColor ?? getCanvasPivotTableCellStyle(cell.pivotTableStyle)?.backgroundColor ?? null,

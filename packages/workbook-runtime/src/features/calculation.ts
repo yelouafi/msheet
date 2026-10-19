@@ -28,13 +28,13 @@ import type { EvalContext } from "@msheet/formula/eval-context";
 import { getNamedRangeStorageKey, getNamedRangeScope } from "@msheet/core/named-ranges";
 import { resolveStoredName } from "./names";
 import type { CellValue, MergeRegion, SpreadsheetTable } from "@msheet/core/types";
-import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import {readEnvironmentNumeric} from "../formula-environment";
-import { evaluate } from "@msheet/formula/evaluator";
+import { evaluate, evaluateResult } from "@msheet/formula/evaluator";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { createReferenceValue, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
-import type { FormulaResult } from "@msheet/formula/reference-value";
+import { formulaValue, formulaResult, createReferenceValue, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
+import type { FormulaResult, FormulaEvaluationResult } from "@msheet/formula/reference-value";
 import { resolveStructuredReferenceBounds, getFormulaExpression, parse, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { CellEditor, readStoredCell, readUnobservedStoredCell, readStoredCellFields, hasStoredCell, storedCells, storedCellCoordinatesInRange, type CellChange, type CellStore } from "../internal/cell-store";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -469,8 +469,16 @@ export function* planCalculation(input: {
       return currentValue(location);
     }
 
-    function project(location: Location, result: FormulaResult): void {
+    function project(location: Location, outcome: FormulaResult | FormulaEvaluationResult): void {
+      const evaluated=formulaResult(outcome),result=evaluated.value;
+      const presentation=(row:number,col:number)=>{
+        const target=evaluated.hyperlinkTargets?.[row]?.[col];
+        const value=isArrayLikeValue(result)?result.values[row]?.[col]:result;
+        return target!=null&&!isError(value)?{hyperlinkTarget:target}:{};
+      };
       if (!isArrayLikeValue(result)) {
+        const link=presentation(0,0);
+        if(link.hyperlinkTarget!==undefined){write(location,{value:storeValue(result),...link});return;}
         const editor = editors.get(location.sheetId)!, fields = storeFormulaScalarFields(result);
         if (editor instanceof InitialCalculatedProjection) editor.setScalar(location.row, location.col, fields);
         else {
@@ -502,7 +510,7 @@ export function* planCalculation(input: {
         if (!(error instanceof TypeError)) throw error;
         write(location, {value: storeValue(new SpreadsheetError(ErrorType.VALUE))}); return;
       }
-      if (array.height === 1 && array.width === 1) { write(location, { value: values[0][0] }); return; }
+      if (array.height === 1 && array.width === 1) { write(location, { value: values[0][0],...presentation(0,0) }); return; }
       const occupancy = { sheet: sheet.name, top: location.row, left: location.col,
         bottom: location.row + array.height - 1, right: location.col + array.width - 1 };
       collector()?.range("occupancy", occupancy);
@@ -555,7 +563,7 @@ export function* planCalculation(input: {
       const anchor = locations.location(self);
       for (let row = 0; row < array.height; row++) for (let col = 0; col < array.width; col++) {
         const target = { ...location, row: location.row + row, col: location.col + col };
-        write(target, { value: values[row][col], spill: !row && !col
+        write(target, { value: values[row][col],...presentation(row,col), spill: !row && !col
           ? { kind: "anchor", height: array.height, width: array.width }
           : { kind: "child", anchor: { row: location.row, col: location.col } } });
         if (row || col) projectedAliases.set(locations.key(target), anchor);
@@ -777,6 +785,7 @@ export function* planCalculation(input: {
             const expression = nameExpression(defined, this);
             const context = Object.create(this) as EvalContext;
             context.names = undefined;
+            context.resultNames = undefined;
             context.resolveDefinedNameExpression = resolveDefinedNameExpression;
             return expression ? { node: expression.node, currentSheet: input.sheets[expression.location.sheetId].name,
               currentCell: { row: expression.location.row, col: expression.location.col }, context } : undefined;
@@ -916,7 +925,7 @@ export function* planCalculation(input: {
           return logical.kind === "invalid"
           ? new SpreadsheetError(ErrorType.NAME, logical.message)
           // Eligibility excludes all paths that expose AST nodes to extensions.
-          : evaluate(logical.canEvaluateOwnedAst ? logical.ast as ASTNode
+          : evaluateResult(logical.canEvaluateOwnedAst ? logical.ast as ASTNode
             : detachData<ASTNode>(logical.ast), context);
         };
         let value = run();
@@ -927,15 +936,15 @@ export function* planCalculation(input: {
           exceeded = tolerated = true; value = new SpreadsheetError(ErrorType.CALC);
         }
         const member = cycleKeys.has(key);
-        if (member && isArrayLikeValue(value)) contested.add(key);
-        try { project(location, member && !exceeded ? cycleShaped(value) : value); }
+        if (member && isArrayLikeValue(formulaValue(value))) contested.add(key);
+        try { project(location, member && !exceeded ? cycleShaped(formulaValue(value)) : value); }
         catch (error) {
           if (exceeded || error !== fatal || !takeFormulaLimit(before)) throw error;
           exceeded = tolerated = true;
           project(location, new SpreadsheetError(ErrorType.CALC));
         }
         limitLedger?.settle(location.sheetId, location.row, location.col, exceeded);
-        if (member && !exceeded && !frozenCycles.has(key)) brokenCycleShapes.push({ location, key, evaluateAgain: run });
+        if (member && !exceeded && !frozenCycles.has(key)) brokenCycleShapes.push({ location, key, evaluateAgain: ()=>formulaValue(run()) });
         activePath.pop();
         depth--;
         states.set(key, "done");

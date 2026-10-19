@@ -43,15 +43,16 @@ export function readCandidateCell(input: {
   return {...metadata, input: content?.kind === "formula" ? content.formula : content?.input ?? "",
     value: restoreValue(calculated.present && (formula || !content) ? calculated.value.value : content?.kind === "literal" ? content.value : null),
     ...(formula ? {source: {kind: "formula" as const}} : content?.kind === "literal" && content.source ? {source: detachData(content.source)} : {}),
+    ...(calculated.present && calculated.value.hyperlinkTarget !== undefined ? {formulaHyperlinkTarget:calculated.value.hyperlinkTarget} : {}),
     ...(calculated.present && calculated.value.spill ? {spill: detachData(calculated.value.spill)} : {})};
 }
 
 /** Calculation-domain consumers need values and formatting, not navigation or
  * discussion metadata. Keep runtime annotation contracts out of shared libraries. */
 export function readCandidateDomainCell(input: Parameters<typeof readCandidateCell>[0], row: number, col: number,
-  budget: CalculationBudget): Omit<CellData, "hyperlink" | "note" | "commentThread"> | undefined {
+  budget: CalculationBudget): Omit<CellData, "hyperlink" | "formulaHyperlinkTarget" | "note" | "commentThread"> | undefined {
   const cell = readCandidateCell(input, row, col, budget);
   if (!cell) return undefined;
-  const {hyperlink: _link, note: _note, commentThread: _thread, ...domain} = cell;
+  const {hyperlink: _link, formulaHyperlinkTarget:_formulaLink, note: _note, commentThread: _thread, ...domain} = cell;
   return domain;
 }

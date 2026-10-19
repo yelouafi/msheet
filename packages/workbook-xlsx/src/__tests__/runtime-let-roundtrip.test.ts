@@ -13,7 +13,11 @@ it("reopens the readiness LET fixture and preserves LET scopes/spills in XLSX",a
     const snapshot=loaded.runtime.snapshot(),id=snapshot.sheets[0].id;
     for(const [row,col,value] of [[4,1,6],[6,1,10],[7,1,5],[8,1,2],[8,2,4]])
       expect(snapshot.cell(id,{row,col})?.value).toEqual({kind:"number",value});
-    expect(snapshot.cell(id,{row:5,col:1})?.value).toMatchObject({kind:"error",type:"#NAME?"});
+    expect(snapshot.cell(id,{row:5,col:1})).toMatchObject({value:"Invoice",formulaHyperlinkTarget:"https://example.com"});
+    expect(snapshot.cell(id,{row:9,col:1})).toMatchObject({value:"https://example.com",formulaHyperlinkTarget:"https://example.com"});
+    expect(snapshot.cell(id,{row:10,col:1})?.value).toEqual({kind:"number",value:12});
+    expect(snapshot.cell(id,{row:11,col:1})).toMatchObject({value:"Same",formulaHyperlinkTarget:"https://example.com"});
+    expect(snapshot.cell(id,{row:12,col:1})).toMatchObject({value:"LET control",formulaHyperlinkTarget:"#B5"});
   }finally{loaded.runtime.dispose();}
   const runtime=createWorkbookRuntime({...options,rows:20,cols:10},error=>{throw error;});
   try{

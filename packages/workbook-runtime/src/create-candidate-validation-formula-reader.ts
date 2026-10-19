@@ -159,6 +159,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
             const expression = expressionFor(defined, this);
             const context = Object.create(this) as EvalContext;
             context.names = undefined;
+            context.resultNames = undefined;
             context.resolveDefinedNameExpression = resolveDefinedNameExpression;
             return expression ? {node: expression.node, currentSheet: sheets[expression.id].name, currentCell: {...expression.current}, context} : undefined;
           },

@@ -11,6 +11,7 @@ export interface CanvasCellPaintData {
   readonly value: unknown;
   readonly format?: Immutable<CellFormat>;
   readonly hyperlink?: unknown;
+  readonly formulaHyperlinkTarget?: string;
 }
 
 export const CANVAS_CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
@@ -74,7 +75,7 @@ export function getCanvasCellTextDecorations(
   cell: CanvasCellPaintData | undefined,
 ): CanvasCellTextDecorations {
   return {
-    underline: cell?.format?.underline ?? !!cell?.hyperlink,
+    underline: cell?.format?.underline ?? (!!cell?.hyperlink || cell?.formulaHyperlinkTarget!==undefined),
     strikethrough: !!cell?.format?.strikethrough,
   };
 }

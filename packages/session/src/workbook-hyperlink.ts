@@ -91,11 +91,11 @@ export function getWorkbookHyperlinkReadModel(snapshot: WorkbookSessionSnapshot,
     targetText: !link ? "" : link.kind === "range" ? rangeLabel(link) : link.kind === "namedRange" ? link.name
       : link.target.toLowerCase().startsWith("mailto:") ? link.target.slice(7) : externalUrl(link), tooltip: link?.tooltip ?? "",
   };
-  const enabled = !snapshot.editing && (!sheet.protection || sheet.protection.permissions.insertHyperlinks && workbook.format(sheetId, cell).format?.locked === false);
+  const enabled = stored?.formulaHyperlinkTarget === undefined && !snapshot.editing && (!sheet.protection || sheet.protection.permissions.insertHyperlinks && workbook.format(sheetId, cell).format?.locked === false);
   const resolved = resolveDraft(snapshot, draft);
   const errorCode = snapshot.editing ? "editing" as const : !enabled ? "writeRejected" as const : resolved.ok ? null : resolved.code;
   const base = {kind: "session.editHyperlink" as const, sheetId, ...cell, expectedRevision: workbook.revision};
-  return ownData({activeCell: {sheetId, ...cell}, existing: !!link, enabled, draft, errorCode,
+  return ownData({activeCell: {sheetId, ...cell}, existing: !!link || stored?.formulaHyperlinkTarget !== undefined, enabled, draft, errorCode,
     command: !errorCode ? {...base, draft} : null,
     removeCommand: enabled && link ? {...base, draft: null} : undefined,
     sheets: workbook.sheets.filter(sheet => sheet.visibility === "visible").map(sheet => ({id: sheet.id, name: sheet.name})),
@@ -135,7 +135,18 @@ export function getWorkbookHyperlinkDestination(snapshot: WorkbookSessionSnapsho
   if (!Number.isSafeInteger(requested.row) || !Number.isSafeInteger(requested.col)
     || requested.row < 0 || requested.col < 0 || requested.row >= sheetInfo.rows || requested.col >= sheetInfo.columns) return fail("invalidReference");
   const cell = resolveMergeAnchor(workbook.sheet(sheetId), requested);
-  const link = workbook.cell(sheetId, cell)?.hyperlink;
+  const stored = workbook.cell(sheetId,cell),formulaTarget=stored?.formulaHyperlinkTarget;
+  if(formulaTarget!==undefined){
+    if(formulaTarget.startsWith("#")){
+      const target=resolveWorkbookReferenceInput(workbook,sheetId,formulaTarget.slice(1));
+      if(!target.ok)return fail("invalidReference");
+      if(!workbook.sheets.some(sheet=>sheet.id===target.sheetId&&sheet.visibility==="visible"))return fail("unknownSheet");
+      return ownData({ok:true as const,kind:"internal" as const,sheetId:target.sheetId,selection:{activeCell:target.range.start,ranges:[target.range]}});
+    }
+    return /^https?:/i.test(formulaTarget)&&isSupportedExternalHyperlinkUrl(formulaTarget)
+      ?ownData({ok:true as const,kind:"external" as const,url:formulaTarget}):fail("unsafeProtocol");
+  }
+  const link = stored?.hyperlink;
   if (!link) return fail("noHyperlink");
   if (link.kind === "external") {
     const url = externalUrl(link);

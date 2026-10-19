@@ -32,10 +32,14 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // and Excel-compatible XLSX local parameters. Measured raw JS: 3,750,328 ->
 // 3,755,294 B (+4,966 B). Raise only total raw JS to the explicitly approved
 // 3,756,000 B; other ceilings and performance thresholds stay unchanged.
+// Owner decision, 2026-10-19: ship calculated HYPERLINK navigation through the
+// existing link UI/boundary. Measured raw JS: 3,755,294 -> 3,759,992 B (+4,698 B).
+// Raise only total raw JS to the explicitly approved 3,761,000 B; other ceilings
+// and performance thresholds stay unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_756_000,
+  totalJavaScriptBytes: 3_761_000,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

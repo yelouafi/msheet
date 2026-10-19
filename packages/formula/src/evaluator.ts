@@ -12,6 +12,7 @@ import {
   coerceToNumeric,
 } from "./coercion";
 import {
+  formulaValue, formulaResult, type FormulaEvaluationResult,
   createArrayValue,
   createMultiAreaReferenceValue,
   createReferenceValue,
@@ -66,6 +67,15 @@ function resolveReferenceEndpoint(
 }
 
 export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
+  return formulaValue(evaluateInternal(node, ctx));
+}
+
+/** One evaluator; ordinary callers project values, cell results retain presentation. */
+export function evaluateResult(node: ASTNode, ctx: EvalContext): FormulaEvaluationResult {
+  return formulaResult(evaluateInternal(node, ctx));
+}
+
+function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | FormulaEvaluationResult {
   try {
     ctx.resources?.step?.();
     switch (node.type) {
@@ -88,6 +98,8 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       case "name":
       {
         const normalized = node.name.trim().toUpperCase();
+        const presented = node.qualifier ? undefined : ctx.resultNames?.[normalized];
+        if (presented !== undefined) return presented;
         const value = node.qualifier ? undefined : ctx.names?.[normalized];
         if (value !== undefined) return value;
         const resolved = ctx.resolveDefinedName?.(normalized, node.qualifier);
@@ -143,8 +155,26 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         return evaluatePostfixResult(evaluate(node.operand, ctx), ctx);
       }
 
-      case "binaryOp":
-        return evaluateBinaryOp(node.op, node.left, node.right, ctx);
+      case "binaryOp": {
+        if (node.op !== "&") return evaluateBinaryOp(node.op, node.left, node.right, ctx);
+        const left = evaluateResult(node.left, ctx);
+        if (isError(left.value)) return left.value;
+        const right = evaluateResult(node.right, ctx);
+        if (isError(right.value)) return right.value;
+        const value = evaluateBinaryResult(node.op, left.value, right.value, ctx);
+        if (!left.hyperlinkTargets && !right.hyperlinkTargets) return value;
+        const height = isArrayLikeValue(value) ? value.height : 1, width = isArrayLikeValue(value) ? value.width : 1;
+        const at = (result: FormulaEvaluationResult, row:number,col:number) => {
+          const source=result.value, r=isArrayLikeValue(source)&&source.height>1?row:0,c=isArrayLikeValue(source)&&source.width>1?col:0;
+          return result.hyperlinkTargets?.[r]?.[c] ?? (isArrayLikeValue(source)?source.values[r]?.[c]??null:source);
+        };
+        // Excel applies concatenation to destinations too, using the same operands.
+        const hyperlinkTargets=Array.from({length:height},(_,row)=>Array.from({length:width},(_,col)=>{
+          const linked=(r:FormulaEvaluationResult)=>r.hyperlinkTargets?.[isArrayLikeValue(r.value)&&r.value.height>1?row:0]?.[isArrayLikeValue(r.value)&&r.value.width>1?col:0]!=null;
+          return linked(left)||linked(right) ? coerceScalarToText(at(left,row,col),ctx.numeric)+coerceScalarToText(at(right,row,col),ctx.numeric):null;
+        }));
+        return {kind:"evaluation",value,hyperlinkTargets};
+      }
 
       case "functionCall": {
         const registry = ctx.functionRegistry;
@@ -153,7 +183,8 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         if (!definition) {
           return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
         }
-        return executeFormulaFunction(definition, node.args, ctx, evaluate);
+        return definition.resultCall ? definition.resultCall.execute(node.args, ctx, evaluateResult)
+          : executeFormulaFunction(definition, node.args, ctx, evaluate);
       }
 
       case "call": {
@@ -176,7 +207,7 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         const invocationContext = resolved ? Object.create(resolved.context ?? ctx) as EvalContext : ctx;
         if (resolved?.currentSheet) invocationContext.currentSheet = resolved.currentSheet;
         if (resolved?.currentCell) invocationContext.currentCell = resolved.currentCell;
-        return invokeLambda(lambda, args, invocationContext, evaluate);
+        return invokeLambda(lambda, args, invocationContext, evaluateResult);
       }
 
       case "arrayConstant": {

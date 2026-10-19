@@ -12,6 +12,7 @@ import { REFERENCE_EXTRAS_FUNCTIONS } from "./reference-extras";
 import { REFERENCE_FUNCTIONS } from "./reference";
 
 const EXPLICIT_REFERENCE_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, FormulaFunctionSignature>> = {
+  hyperlink: allowOmittedArguments(sig([req("link_location"),opt("friendly_name")])),
   address: allowOmittedArguments(sig([
     req("row_num"),
     req("col_num"),

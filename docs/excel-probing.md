@@ -108,6 +108,23 @@ Step kinds: `set`, `clear`, `move` (native cut + paste), `copy`, `bold`,
 `clearFormats`, `rebuild`. Structural edits (insert/delete rows) and sorts are
 not in the tool yet; add a step kind when a probe needs one.
 
+## HYPERLINK observations (Excel 16.114, 2026-10-19)
+
+Isolated `formula2` probes confirmed: an absent friendly-name argument returns
+the target value; an explicit empty argument slot or blank cell returns numeric
+zero; `""` stays empty; numeric and Boolean labels keep their types. Target
+errors precede label errors. `SUM(HYPERLINK(url,"12"))` returns `12`, whereas
+`SUM({"12"})` returns zero: presentation must not turn scalar labels into arrays.
+Cell-supplied targets and IF/LET composition preserve ordinary dependencies.
+
+UI Open Hyperlink checks against a controlled local HTTP server reached the
+expected direct, IF and LET destinations. Concatenation also transforms the
+address (`HYPERLINK(url,label)&"!"` reached `url!`); LEN of the link produced an
+invalid address. Formula links are absent from Excel's range `hyperlinks`
+collection, so collection counts alone do not prove navigation availability.
+No destination was followed by a calculation probe; UI navigation used local
+probe endpoints only. The probe-created workbook was closed without saving.
+
 ## Recorded results
 
 Excel 16.113.3 (2026-10-12), typed error constants, entered through `formula2`

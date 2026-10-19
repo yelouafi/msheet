@@ -26,7 +26,7 @@ export type CellContent =
       readonly source?: Exclude<CellSource, { kind: "formula" }>;
     };
 
-export interface AuthoredCell extends Omit<CellData, "input" | "value" | "source" | "spill"> {
+export interface AuthoredCell extends Omit<CellData, "input" | "value" | "source" | "spill" | "formulaHyperlinkTarget"> {
   content: CellContent;
 }
 
@@ -108,6 +108,7 @@ export interface FormulaEvaluationInput {time: number; randomSeed: number}
 
 export interface CalculatedCell {
   value: StoredValue;
+  hyperlinkTarget?: string;
   spill?: CellData["spill"];
 }
 

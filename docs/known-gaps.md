@@ -27,10 +27,18 @@ The readiness LET control now returns `6`, with additional sequential, nested
 and array examples. Native saves preserve it losslessly; XLSX uses Excel's
 `_xlfn.LET` / `_xlpm.` parameter spelling.
 
-The remaining reproduced formula blocker is
-`=HYPERLINK("https://example.com","Invoice")`, which returns `#NAME?` rather
-than a linked label. Import warnings do not identify this unsupported function.
-Insert-link authoring is a manual alternative for individual links.
+HYPERLINK now returns ordinary scalar or array labels and supports HTTP/HTTPS
+and `#` workbook references through the existing link navigation UI. IF selects
+one result; LET caches the label and destination together. Changing a referenced
+target updates navigation even when the label stays identical. Manual link
+editing/removal is disabled for formula-owned destinations; edit the formula
+instead. Native saves retain calculated destinations; XLSX saves the formula
+without freezing its destination into a manual hyperlink annotation.
+
+Desktop file paths, network shares, external-workbook/file openers and email
+formula destinations are unsupported. Unsafe or unsupported targets retain their
+ordinary label value but cannot navigate. Calculation never opens or fetches a
+link; navigation requires the existing modified click or Open Link command.
 
 See [the small-workbook browser assessment](e2e-testing.md#small-workbook-workflow-assessment)
 for retained fixtures, reproducible workflows and validation limits. The separate
@@ -91,7 +99,7 @@ Verified absent from the full-preset registry (2026-10-09):
 - **Array:** `ARRAYFORMULA`, `SORTN`
 - **Conversion (Sheets-only):** `PERCENT`, `TO_DATE`, `TO_DOLLARS`, `TO_PERCENT`, `TO_PURE_NUMBER`, `TO_TEXT`
 - **Text (Sheets-only):** `JOIN`, `SPLIT`, `TRANSLATE`
-- **Web/external (none implemented):** `AI`, `DETECTLANGUAGE`, `ENCODEURL`, `FILTERXML`, `GOOGLEFINANCE`, `GOOGLETRANSLATE`, `HYPERLINK`, `IMAGE`, `IMPORTDATA`, `IMPORTFEED`, `IMPORTHTML`, `IMPORTRANGE`, `IMPORTXML`, `ISURL`, `QUERY`, `SPARKLINE`, `WEBSERVICE`
+- **Web/external (none implemented):** `AI`, `DETECTLANGUAGE`, `ENCODEURL`, `FILTERXML`, `GOOGLEFINANCE`, `GOOGLETRANSLATE`, `IMAGE`, `IMPORTDATA`, `IMPORTFEED`, `IMPORTHTML`, `IMPORTRANGE`, `IMPORTXML`, `ISURL`, `QUERY`, `SPARKLINE`, `WEBSERVICE`
 
 `AREAS`, `AGGREGATE` (function_num 1-19, with hidden/filtered-row handling via
 `isRowManuallyHidden`/`isRowFiltered`) and `SUBTOTAL` are implemented. Whether

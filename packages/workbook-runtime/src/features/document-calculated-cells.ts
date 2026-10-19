@@ -9,15 +9,21 @@ import type { CalculatedCell } from "../model/workbook";
 import { prepareDocumentCellRecords } from "./document-cell-records";
 
 function decodeResult(input: unknown, builder: CellStoreBuilder<CalculatedCell>, row: number, col: number): void {
-  const record = readDocumentRecord(input, ["value", "spill"]), fields = decodeDocumentValueFields(record.value);
-  if (record.spill === undefined) {builder.addCaptured(row, col, captureDocumentScalar(fields)); return;}
+  const record = readDocumentRecord(input, ["value", "spill", "hyperlinkTarget"]), fields = decodeDocumentValueFields(record.value);
+  if(record.hyperlinkTarget!==undefined&&typeof record.hyperlinkTarget!=="string")throw new TypeError("Invalid calculated hyperlink target.");
+  const presentation=record.hyperlinkTarget===undefined?{}:{hyperlinkTarget:record.hyperlinkTarget as string};
+  if (record.spill === undefined) {
+    if(record.hyperlinkTarget===undefined)builder.addCaptured(row,col,captureDocumentScalar(fields));
+    else builder.add(row,col,{value:documentValueFromFields(fields),...presentation});
+    return;
+  }
   const value = documentValueFromFields(fields);
   const spill = readDocumentRecord(record.spill, ["kind", "height", "width", "anchor"]);
   if (spill.kind === "anchor") {
     if (Object.hasOwn(spill, "anchor") || ![spill.height, spill.width].every(item => typeof item === "number" && Number.isSafeInteger(item) && item > 0)) {
       throw new TypeError("Invalid document spill dimensions.");
     }
-    builder.add(row, col, {value, spill: {kind: "anchor", height: spill.height as number, width: spill.width as number}});
+    builder.add(row, col, {value, ...presentation, spill: {kind: "anchor", height: spill.height as number, width: spill.width as number}});
     return;
   }
   if (spill.kind === "child") {
@@ -26,7 +32,7 @@ function decodeResult(input: unknown, builder: CellStoreBuilder<CalculatedCell>,
     if (![anchor.row, anchor.col].every(item => typeof item === "number" && Number.isSafeInteger(item) && item >= 0)) {
       throw new TypeError("Invalid document spill anchor coordinate.");
     }
-    builder.add(row, col, {value, spill: {kind: "child", anchor: {row: anchor.row as number, col: anchor.col as number}}});
+    builder.add(row, col, {value, ...presentation, spill: {kind: "child", anchor: {row: anchor.row as number, col: anchor.col as number}}});
     return;
   }
   throw new TypeError("Unknown document spill state.");

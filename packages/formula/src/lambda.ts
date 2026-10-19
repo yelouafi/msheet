@@ -48,12 +48,12 @@ export function extractLambdaDefinition(
   };
 }
 
-export function invokeLambda(
+export function invokeLambda<Result = FormulaResult>(
   definition: FormulaLambdaDefinition,
   args: FormulaResult[],
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): FormulaResult {
+  evaluate: (node: ASTNode, ctx: EvalContext) => Result,
+): Result | SpreadsheetError {
   return createLambdaInvoker(definition, ctx, evaluate)(args);
 }
 
@@ -76,14 +76,16 @@ function assignLambdaArgs(
   return null;
 }
 
-export function createLambdaInvoker(
+export function createLambdaInvoker<Result = FormulaResult>(
   definition: FormulaLambdaDefinition,
   ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
-): FormulaLambdaInvoker {
+  evaluate: (node: ASTNode, ctx: EvalContext) => Result,
+): (args: readonly FormulaResult[]) => Result | SpreadsheetError {
   const lambdaCtx = Object.create(ctx) as EvalContext;
   const names = Object.create(ctx.names ?? null) as Record<string, FormulaResult>;
   lambdaCtx.names = names;
+  lambdaCtx.resultNames = Object.create(ctx.resultNames ?? null);
+  for (const param of definition.params) Object.defineProperty(lambdaCtx.resultNames, param, {value:undefined});
   const parameters = new Set(definition.params.map(normalizeLambdaParamName));
   lambdaCtx.resolveDefinedNameExpression = (name, qualifier) => {
     // Scalar parameters also shadow outer callable names, including aliases.

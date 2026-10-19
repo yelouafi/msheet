@@ -97,7 +97,7 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
     return {kind: "namedRange", name, ...(source.tooltip === undefined ? {} : {tooltip: source.tooltip}), ...(source.display === undefined ? {} : {display: source.display})};
   }
   function cell(source: WorkbookCellSnapshot, sheetId: string): CellData {
-    const {hyperlink: link, ...data} = source;
+    const {hyperlink: link, formulaHyperlinkTarget: _formulaTarget, ...data} = source;
     const converted = link ? hyperlink(link, sheetId) : undefined;
     // Runtime formula snapshots always carry an explicit formula source. A
     // source-less literal may still have formula-looking input; the legacy

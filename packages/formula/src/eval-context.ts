@@ -4,7 +4,7 @@ import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { StructuredReferenceNode } from "./ast";
 import type { ASTNode } from "./ast";
 import type { FormulaFunctionRegistryReadView } from "./function-registry";
-import type { FormulaResult } from "./reference-value";
+import type { FormulaEvaluationResult, FormulaResult } from "./reference-value";
 
 export interface FormulaPivotDataItem {
   field: string;
@@ -56,6 +56,7 @@ export interface EvalContext {
    * supply a captured/replayable stream. Omission uses Math.random. */
   random?: () => number;
   names?: Record<string, FormulaResult>;
+  resultNames?: Record<string, FormulaEvaluationResult>;
   resolveDefinedName?: (name: string, qualifier?: string) => FormulaResult | undefined;
   resolveDefinedNameExpression?: (
     name: string,

@@ -1,10 +1,16 @@
 import type {FormulaFunctionImplementation} from "@msheet/formula/function-definition";
 import type {EvalContext} from "@msheet/formula/eval-context";
-import type {FormulaResult} from "@msheet/formula/reference-value";
+import {formulaValue, formulaResult, type FormulaEvaluationResult, type FormulaResult} from "@msheet/formula/reference-value";
 import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
 import {resolveReferenceData} from "@msheet/formula/grid-runtime";
 
-export const evaluateLet: FormulaFunctionImplementation = (args, ctx, evaluate) => {
+export const evaluateLet: FormulaFunctionImplementation = (args,ctx,evaluate) => formulaValue(
+  evaluateLetResult(args,ctx,(node,local)=>formulaResult(evaluate(node,local))));
+
+export const evaluateLetResult: import("@msheet/formula/function-definition").FormulaResultImplementation = (args,ctx,evaluate) => formulaResult(evaluateBindings(args,ctx,evaluate));
+
+function evaluateBindings(args: Parameters<FormulaFunctionImplementation>[0],ctx: EvalContext,
+  evaluate: (node: typeof args[number],context:EvalContext)=>FormulaEvaluationResult): FormulaResult | FormulaEvaluationResult {
   if (args.length < 3 || args.length > 253 || args.length % 2 !== 1) {
     return new SpreadsheetError(ErrorType.VALUE, "LET requires name/value pairs and a result");
   }
@@ -33,15 +39,19 @@ export const evaluateLet: FormulaFunctionImplementation = (args, ctx, evaluate) 
     if (label.type !== "name") throw new Error("Invalid LET declaration");
     const preceding = local, expression = args[index + 1]!;
     const names = Object.create(preceding.names ?? null) as Record<string, FormulaResult>;
-    let evaluated = false, result: FormulaResult;
+    let evaluated = false, result: FormulaEvaluationResult;
     // Excel's unused self-reference returns 42: LET(x,A1,42) in A1. Defer
     // evaluation until use, cache even errors/blanks, and capture only prior names.
-    Object.defineProperty(names, label.name.toUpperCase(), {get: () => {
-      if (!evaluated) {result = value(expression, preceding); evaluated = true;}
+    const read = () => {
+      if (!evaluated) {result = formulaResult(value(expression, preceding)); evaluated = true;}
       return result;
-    }});
+    };
+    Object.defineProperty(names, label.name.toUpperCase(), {get: () => formulaValue(read())});
+    const resultNames=Object.create(preceding.resultNames ?? null) as Record<string,FormulaEvaluationResult>;
+    Object.defineProperty(resultNames,label.name.toUpperCase(),{get:read});
     local = Object.create(preceding) as EvalContext;
     local.names = names;
+    local.resultNames = resultNames;
     let expressionResolved = false;
     let callable: ReturnType<NonNullable<EvalContext["resolveDefinedNameExpression"]>>;
     local.resolveDefinedNameExpression = (name, qualifier) => {
@@ -59,4 +69,4 @@ export const evaluateLet: FormulaFunctionImplementation = (args, ctx, evaluate) 
     };
   }
   return value(args[args.length - 1]!, local);
-};
+}
