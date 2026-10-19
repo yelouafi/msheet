@@ -11,6 +11,22 @@ scheduling work on it.
 
 ## Practical workflow blockers
 
+The [broader practical assessment](practical-workflow-assessment.md) at
+`e8279768924e` exposed silent insertion overflow in a full imported sheet. The
+runtime now rejects whole-row, whole-column and table insertions that would
+discard an authored cell at the materialized grid boundary. Values, formulas
+and blank cells with formatting, notes or hyperlinks are protected. The rejection
+leaves the workbook, existing history and saved document intact; safe insertion
+with enough empty tail space and intentional deletion retain their semantics.
+This bounded fix keeps the fixed axis size. Separate metadata owners retain
+their existing projection policies.
+
+The same assessment also records two practical limitations: partial range moves
+inside worksheet filters or partially intersecting aggregate references are
+refused (clear the filter and move the complete referenced calculation block),
+and the ten-column CSV preview can place its all-text control outside the modal
+viewport. Both have explicit reproductions and workarounds in that report.
+
 The three blockers from the small-workbook assessment — CSV import interpretation,
 LET and HYPERLINK — are resolved at `0a139633`. The phase-close integration pass
 checks them together across editing, recalc, history, native/XLSX files and browser

@@ -1,0 +1,108 @@
+{
+  "budget": {
+    "total": 1922.02,
+    "foodJan": 150.1
+  },
+  "orders": {
+    "total": 3850.53,
+    "first": 10.2
+  },
+  "operations.xlsx": {
+    "populated": 1958,
+    "formulas": 582,
+    "sheets": {
+      "Budget": [
+        61,
+        15
+      ],
+      "Rates": [
+        2,
+        5
+      ],
+      "Orders": [
+        61,
+        12
+      ],
+      "Catalogue": [
+        61,
+        5
+      ],
+      "Movements": [
+        81,
+        7
+      ]
+    }
+  },
+  "timesheets": {
+    "hours": 451.0
+  },
+  "reconciliation": {
+    "bank": 1780.8,
+    "ledger": 1783.3,
+    "duplicateDifference": 73.26
+  },
+  "people.xlsx": {
+    "populated": 2212,
+    "formulas": 548,
+    "sheets": {
+      "Projects": [
+        61,
+        10
+      ],
+      "Timesheets": [
+        61,
+        11
+      ],
+      "Cleanup": [
+        61,
+        8
+      ],
+      "Bank": [
+        61,
+        5
+      ],
+      "Ledger": [
+        61,
+        13
+      ]
+    }
+  },
+  "sales": {
+    "total": 4355.2,
+    "quantity": 591,
+    "regions": {
+      "North": 1110.0,
+      "South": 1065.6,
+      "East": 1054.0,
+      "West": 1125.6
+    }
+  },
+  "analysis.xlsx": {
+    "populated": 993,
+    "formulas": 130,
+    "sheets": {
+      "Sales": [
+        121,
+        10
+      ],
+      "Report": [
+        16,
+        8
+      ]
+    }
+  },
+  "analysis-padded.xlsx": {
+    "populated": 994,
+    "formulas": 130,
+    "sheets": {
+      "Sales": [
+        161,
+        10
+      ],
+      "Report": [
+        16,
+        8
+      ]
+    }
+  }
+}
