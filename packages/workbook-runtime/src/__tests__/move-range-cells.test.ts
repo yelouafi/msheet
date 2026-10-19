@@ -65,7 +65,7 @@ it("moves across sheets, preserves authored metadata and rewrites dependent shee
 
 it("rejects partial surviving references without changing any input, but ignores overwritten owners", () => {
   const source = sheet("a", "Sheet1", store([0, 0, literal("source")], [4, 0, formula("=SUM(A1:D1)")]));
-  expect(() => moveRangeCells([source], "a", "a", bounds, {row: 2, col: 2}, budget())).toThrow(/partially intersects/);
+  expect(() => moveRangeCells([source], "a", "a", bounds, {row: 2, col: 2}, budget())).toThrow(new TypeError("Cannot move cells because a formula range reference partially intersects the moved range or cannot be safely updated. Where possible, move the complete referenced range together. Other move restrictions may still apply."));
   expect([...storedCells(source.cells)]).toEqual([[0, 0, literal("source")], [4, 0, formula("=SUM(A1:D1)")]]);
   const overwritten = sheet("a", "Sheet1", store([0, 0, literal("source")], [2, 2, formula("=SUM(A1:D1)")]));
   const result = moveRangeCells([overwritten], "a", "a", bounds, {row: 2, col: 2}, budget());

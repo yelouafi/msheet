@@ -12,14 +12,26 @@ regressions cover batch rollback, derived results, history and native bytes; the
 production browser regression checks visible rejection and unchanged saved data
 after reload. The fixed grid size and separate metadata projection policies remain.
 
-F3 is resolved: CSV scrolling stays inside a labeled, keyboard-focusable preview,
+F3 is resolved by `5adc8951`: CSV scrolling stays inside a labeled, keyboard-focusable preview,
 with All Text, pagination, formula choices, Cancel and Import outside it. Native
 pointer/keyboard tests pass at 1440×900 and 900×900, covering both scroll axes,
 choices across pages, all 610 raw fields, cancellation, focus, exact undo/redo
 and reload. The insertion-safety control also passes. Focused DOM tests retain
 interpretation and pending-import behavior. Historical F3 and its workaround
 below describe the assessed baseline.
-Rejected-move feedback (F2) remains pending in its separate slice.
+
+F2 explanations and recovery instructions are improved at the existing runtime
+guards. Filter-region rejection now says to remove the worksheet filter region
+and cut again; formula-reference rejection suggests moving the complete referenced
+range where possible. Other restrictions may still apply, and unsupported partial
+moves remain unsupported. Native diagnosis on `3840a852` already showed specific
+semantic errors: the historical generic retry message was not reproduced. Headless
+and DOM regressions cover the two explanations and atomic rejection. Production
+browser checks on the original contacts and Orders reproductions pass, including
+both rejection paths, unchanged saved bytes and usable redo, the supported full-block
+move with exact undo/redo and reload, and the insertion-safety control. Preview checks
+also pass at both 1440px and 900px widths; build budgets are unchanged.
+Historical F2/F3 findings and counts below remain unchanged.
 
 ## Readiness conclusion
 

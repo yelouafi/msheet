@@ -22,8 +22,10 @@ This bounded fix keeps the fixed axis size. Separate metadata owners retain
 their existing projection policies.
 
 Partial range moves inside worksheet filters or partially intersecting aggregate
-references remain refused (remove the filter and move the complete referenced
-calculation block). The ten-column CSV preview overflow is resolved: scrolling
+references remain refused. Their messages explain filter-region removal and recutting,
+or moving the complete referenced range where possible; other restrictions may still
+apply. The original Orders full-block workaround remains verified. The ten-column
+CSV preview overflow is resolved: scrolling
 stays inside the preview and controls remain reachable at 1440px and 900px widths,
 with native pointer/keyboard coverage. The report preserves both historical
 reproductions and their current status.

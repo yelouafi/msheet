@@ -30,7 +30,7 @@ export function validateMoveRangeOwners(source: Sheet, destination: Sheet, bound
   if (filters) for (const id in filters) if (Object.hasOwn(filters, id)) {
     budget.charge("maxCellReads", 1);
     if (doBoundsIntersect(bounds, normalizeBounds(filters[id].range)))
-      throw new TypeError("Range move source intersects a worksheet range filter.");
+      throw new TypeError("Cannot move cells from a worksheet filter region. Remove the worksheet filter region, then cut the range again. Other move restrictions may still apply.");
   }
   for (const region of source.generated?.regions ?? []) {
     budget.charge("maxCellReads", 1);

@@ -22,7 +22,7 @@ it("rejects source table containers while allowing destination table writes to s
 it("guards every source range filter without depending on visible cells or filter results", () => {
   const range = {start: {row: 999_999, col: 10}, end: {row: 1, col: 1}};
   const source = {...empty, filters: {first: {range: {start: {row: 0, col: 80}, end: {row: 2, col: 90}}}, second: {range}}};
-  expect(() => validateOwners(source, empty, {topLeft: {row: 500_000, col: 5}, bottomRight: {row: 500_000, col: 5}}, start, budget(), {})).toThrow(/range filter/);
+  expect(() => validateOwners(source, empty, {topLeft: {row: 500_000, col: 5}, bottomRight: {row: 500_000, col: 5}}, start, budget(), {})).toThrow(new TypeError("Cannot move cells from a worksheet filter region. Remove the worksheet filter region, then cut the range again. Other move restrictions may still apply."));
   expect(() => validateOwners(source, empty, {topLeft: {row: 0, col: 20}, bottomRight: {row: 0, col: 20}}, start, budget(), {})).not.toThrow();
   expect(() => validateOwners(empty, source, bounds, {row: 100, col: 5}, budget(), {})).not.toThrow();
   expect(() => validateOwners(source, empty, bounds, start,
