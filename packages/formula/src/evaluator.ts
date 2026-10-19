@@ -173,7 +173,7 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
           if (isError(value)) return value;
           args.push(value);
         }
-        const invocationContext = resolved ? Object.create(ctx) as EvalContext : ctx;
+        const invocationContext = resolved ? Object.create(resolved.context ?? ctx) as EvalContext : ctx;
         if (resolved?.currentSheet) invocationContext.currentSheet = resolved.currentSheet;
         if (resolved?.currentCell) invocationContext.currentCell = resolved.currentCell;
         return invokeLambda(lambda, args, invocationContext, evaluate);

@@ -4,7 +4,7 @@ Originally consolidated from `FORMULA_GAP_REPORT.md` (April 2026), its
 conformity-audit batches and `COND_FORMAT_GAP_REPORT.md`; removed from the tree
 but present at commit `06018fb6`. **Reconciled against the code on 2026-10-09 (registry presence plus evaluating each semantic claim)**:
 the April report listed items that have since been implemented, and those are
-dropped here. The formula function registry (456 names in the full preset) is the
+dropped here. The formula function registry in the full preset is the
 source of truth for what exists — this file records only what is *missing or
 deliberately different*. Re-verify an item against the registry/tests before
 scheduling work on it.
@@ -20,13 +20,17 @@ undo/redo, native save/reopen and CSV reimport with the selected text columns.
 CSV itself carries no column types, so users must select those Text columns
 again when importing a new CSV file.
 
-The remaining reproduced blocker is **unsupported formulas — missing
-functionality affecting XLSX workflows**. `=LET(x,2,x*3)` returns `#NAME?` rather
-than `6`; `=HYPERLINK("https://example.com","Invoice")` returns `#NAME?` rather
-than a linked label. The full preset was loaded; controls `SUM`, `SUMIFS` and
-`XLOOKUP` worked. Import warnings did not identify the unsupported functions.
-Insert-link authoring is a manual alternative for individual links, not formula
-support. LET and HYPERLINK are also listed in the coverage inventory below.
+LET is supported by the existing interpreter, including sequential lexical
+bindings, nested scopes, arrays and error-valued bindings. Unused bindings are
+not forced; a binding is evaluated once on first use in its preceding scope.
+The readiness LET control now returns `6`, with additional sequential, nested
+and array examples. Native saves preserve it losslessly; XLSX uses Excel's
+`_xlfn.LET` / `_xlpm.` parameter spelling.
+
+The remaining reproduced formula blocker is
+`=HYPERLINK("https://example.com","Invoice")`, which returns `#NAME?` rather
+than a linked label. Import warnings do not identify this unsupported function.
+Insert-link authoring is a manual alternative for individual links.
 
 See [the small-workbook browser assessment](e2e-testing.md#small-workbook-workflow-assessment)
 for retained fixtures, reproducible workflows and validation limits. The separate
@@ -77,8 +81,7 @@ one million all-formula cells remain M3-deferred.
 Verified absent from the full-preset registry (2026-10-09):
 
 - **Lookup/reference:** `GROUPBY`, `PIVOTBY`, `RTD`
-- **Formula language (verified 2026-10-12, found by the golden corpus):** `LET`
-  (`#NAME?` unknown function); the spill-range operator `A1#` and implicit
+- **Formula language:** the spill-range operator `A1#` and implicit
   intersection `@` are parse errors. French error names such as `#VALEUR!`
   remain unsupported both as typed literals and in formulas. Typed
   `#GETTING_DATA` remains text, where Excel stores an error value.

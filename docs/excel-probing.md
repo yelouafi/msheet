@@ -64,29 +64,49 @@ runner requires a Mac handoff: `osascript` is unavailable.
 
 ## Safety
 
-- Excel is a trial: it cannot save, and that is fine. The tool never saves;
-  each probe workbook is closed with `saving no`, also on errors.
+- The runner never saves; each probe workbook is closed with `saving no`, also
+  on errors. Serialization probes may save only their own scratch workbook
+  under `.tmp/`, never an owner workbook.
 - Workbooks already open belong to the owner. The tool compares the open
   workbook list before and after and warns on any difference. Close only a
   workbook the probe created, after checking it is empty, and never issue a
   blanket close.
 - Excel runs one probe at a time; do not run probes in parallel.
 
-## Limits of the installed Excel (16.113.3, 2026-10-10)
+## Entry-path limits (Excel 16.114, 2026-10-19)
 
-- Functions newer than about Excel 2016 (`IFS`, `XLOOKUP`, `SEQUENCE`, `LET`,
-  `SORT`, and the `#` spill operator) evaluate to `#NAME?` through the object
-  model, with or without `_xlfn.` prefixes or `local` variants. Dynamic arrays
-  themselves work: array constants (`={1,2;3,4}`) and classic array-returning
-  functions (`ROW(1:3)`, `OFFSET`, `INDEX`, `TRANSPOSE`, `IF` over arrays) spill.
-  Translate probe cases into those.
-- Keystroke (UI) entry would need macOS Accessibility permission for the
-  terminal, which is not granted; ask the owner before relying on it.
-- Step kinds: `set`, `clear`, `move` (native cut + paste), `copy`, `bold`,
-  `clearFormats`, `rebuild`. Structural edits (insert/delete rows) and sorts are
-  not in the tool yet; add a step kind when a probe needs one (Excel's
-  `insert into range`, `delete range`). Sheet duplication was probed with a
-  one-off script (`copy worksheet ws after ws`).
+After Microsoft 365 activation, restart Excel before rerunning capability
+controls. LET returned `#NAME?` until restart, then both LET controls returned
+`6`. Historical unsupported-function results from the unactivated installation
+are not current capability evidence.
+
+The AppleScript `formula2` setter silently rejects some entries: the cell stays
+blank with no retained formula, without a case exception. This includes a long
+classic `LEN` control as well as long LET inputs; do not infer LET name/argument
+limits from those blank results. It also accepted reference-shaped labels that
+real UI entry rejected (`A1`), so verify suspicious naming results through UI.
+UI entry on this Mac uses semicolons for argument separators.
+
+UI controls confirmed: `A1` rejected; `c`, `R1C1` accepted in A1 mode;
+126 bindings accepted; 249-character labels accepted, 250 rejected. The saved
+scratch XLSX spells the baseline `_xlfn.LET(_xlpm.x,2,_xlpm.x*3)` and a nested
+lambda `_xlfn.LAMBDA(_xlpm.y,_xlpm.x+_xlpm.y)(3)`.
+Headless LET tests cite these observations. Invalid entries are represented by
+`#VALUE!` in msheet rather than an Excel entry dialog. RAND/NOW repeated-value
+probes do not establish exact execution counts or unused-binding volatility;
+context/resource tests separately protect msheet's once-on-use binding contract.
+
+Follow-up `formula2` probes confirmed reference-valued bindings preserve `ROW`,
+`ISREF` and `OFFSET` behavior, and a returned blank reference displays zero.
+Local LAMBDA bindings and aliases are callable and capture preceding bindings;
+a nearer scalar LAMBDA parameter masks an outer callable, including through
+an alias (`LET(f,LAMBDA(x,x+1),LAMBDA(f,LET(g,f,g(3)))(2))` → `#VALUE!`).
+Saved Excel XML prefixes local callees (`_xlpm.f(3)`); built-in calls such as
+`SUM(3)` retain precedence and remain unprefixed.
+
+Step kinds: `set`, `clear`, `move` (native cut + paste), `copy`, `bold`,
+`clearFormats`, `rebuild`. Structural edits (insert/delete rows) and sorts are
+not in the tool yet; add a step kind when a probe needs one.
 
 ## Recorded results
 

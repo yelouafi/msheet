@@ -33,7 +33,7 @@ import {readEnvironmentNumeric} from "../formula-environment";
 import { evaluate } from "@msheet/formula/evaluator";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { createReferenceValue, isArrayLikeValue, toArrayLikeResult } from "@msheet/formula/reference-value";
+import { createReferenceValue, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
 import type { FormulaResult } from "@msheet/formula/reference-value";
 import { resolveStructuredReferenceBounds, getFormulaExpression, parse, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { CellEditor, readStoredCell, readUnobservedStoredCell, readStoredCellFields, hasStoredCell, storedCells, storedCellCoordinatesInRange, type CellChange, type CellStore } from "../internal/cell-store";
@@ -494,7 +494,9 @@ export function* planCalculation(input: {
         values = Array.from({ length: array.height }, (_, row) => {
           const source = array.values[row];
           if (source !== undefined && !Array.isArray(source)) throw new TypeError("Invalid formula array row.");
-          return Array.from({ length: array.width }, (_, col) => storeValue(source?.[col] ?? null));
+          return Array.from({ length: array.width }, (_, col) => storeValue(
+            source?.[col] ?? (isReferenceValue(result) ? readEnvironmentNumeric(input.registry).fromNumber(0) : null),
+          ));
         });
       } catch (error) {
         if (!(error instanceof TypeError)) throw error;
@@ -760,7 +762,7 @@ export function* planCalculation(input: {
               height: defined.end.row - defined.start.row + 1, width: defined.end.col - defined.start.col + 1,
               values: getRangeValues(sheet, defined.start.row, defined.start.col, defined.end.row, defined.end.col) });
           },
-          resolveDefinedNameExpression(this: EvalContext, name: string, qualifier?: string) {
+          resolveDefinedNameExpression: function resolveDefinedNameExpression(this: EvalContext, name: string, qualifier?: string) {
             const callerSheetId = sheetIdsByName.get(this.currentSheet.toUpperCase())!;
             collector()?.name(name, qualifier, callerSheetId);
             const defined = resolveStoredName(input.names, name, callerSheetId, qualifier,
@@ -773,8 +775,11 @@ export function* planCalculation(input: {
             expressionDepth.set(this, currentDepth);
             charge("maxFormulaEvaluations");
             const expression = nameExpression(defined, this);
+            const context = Object.create(this) as EvalContext;
+            context.names = undefined;
+            context.resolveDefinedNameExpression = resolveDefinedNameExpression;
             return expression ? { node: expression.node, currentSheet: input.sheets[expression.location.sheetId].name,
-              currentCell: { row: expression.location.row, col: expression.location.col } } : undefined;
+              currentCell: { row: expression.location.row, col: expression.location.col }, context } : undefined;
           },
         };
     }

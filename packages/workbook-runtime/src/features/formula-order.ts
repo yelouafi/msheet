@@ -42,6 +42,14 @@ export function collectFormulaDependencies(ast: Immutable<ASTNode>) {
           const local = new Set(bound);
           for (const parameter of node.args.slice(0, -1)) if (parameter.type === "name" && !parameter.qualifier) local.add(parameter.name.toUpperCase());
           push(node.args[node.args.length - 1], local);
+        } else if (node.functionId === "let" && node.args.length >= 3 && node.args.length % 2 === 1) {
+          let local = new Set(bound);
+          for (let index = 0; index < node.args.length - 1; index += 2) {
+            push(node.args[index + 1], local);
+            const label = node.args[index];
+            if (label.type === "name" && !label.qualifier) local = new Set([...local, label.name.toUpperCase()]);
+          }
+          push(node.args[node.args.length - 1], local);
         } else for (const arg of node.args) push(arg);
         break;
       }

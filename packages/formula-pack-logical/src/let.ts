@@ -1,0 +1,62 @@
+import type {FormulaFunctionImplementation} from "@msheet/formula/function-definition";
+import type {EvalContext} from "@msheet/formula/eval-context";
+import type {FormulaResult} from "@msheet/formula/reference-value";
+import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
+import {resolveReferenceData} from "@msheet/formula/grid-runtime";
+
+export const evaluateLet: FormulaFunctionImplementation = (args, ctx, evaluate) => {
+  if (args.length < 3 || args.length > 253 || args.length % 2 !== 1) {
+    return new SpreadsheetError(ErrorType.VALUE, "LET requires name/value pairs and a result");
+  }
+  const declared = new Set<string>();
+  for (let index = 0; index < args.length - 1; index += 2) {
+    const label = args[index]!;
+    // Excel 16.114 UI (2026-10-19): 249 characters accepted, 250 rejected.
+    if (label.type !== "name" || label.qualifier || label.name.length > 249
+      || !/^[\p{L}_\\][\p{L}\p{N}_]*$/u.test(label.name)
+      || declared.has(label.name.toUpperCase())) {
+      return new SpreadsheetError(ErrorType.VALUE, "Invalid LET name");
+    }
+    declared.add(label.name.toUpperCase());
+  }
+  let local = ctx;
+  const value = (node: typeof args[number], context: EvalContext) => {
+    if (node.type === "omitted") return context.numeric.fromNumber(0);
+    if (node.type === "cellRef") {
+      context.resources?.step?.();
+      return resolveReferenceData(node, context);
+    }
+    return evaluate(node, context);
+  };
+  for (let index = 0; index < args.length - 1; index += 2) {
+    const label = args[index]!;
+    if (label.type !== "name") throw new Error("Invalid LET declaration");
+    const preceding = local, expression = args[index + 1]!;
+    const names = Object.create(preceding.names ?? null) as Record<string, FormulaResult>;
+    let evaluated = false, result: FormulaResult;
+    // Excel's unused self-reference returns 42: LET(x,A1,42) in A1. Defer
+    // evaluation until use, cache even errors/blanks, and capture only prior names.
+    Object.defineProperty(names, label.name.toUpperCase(), {get: () => {
+      if (!evaluated) {result = value(expression, preceding); evaluated = true;}
+      return result;
+    }});
+    local = Object.create(preceding) as EvalContext;
+    local.names = names;
+    let expressionResolved = false;
+    let callable: ReturnType<NonNullable<EvalContext["resolveDefinedNameExpression"]>>;
+    local.resolveDefinedNameExpression = (name, qualifier) => {
+      if (qualifier || name.trim().toUpperCase() !== label.name.toUpperCase()) {
+        return preceding.resolveDefinedNameExpression?.(name, qualifier);
+      }
+      if (!expressionResolved) {
+        preceding.resources?.step?.();
+        callable = expression.type === "name"
+          ? preceding.resolveDefinedNameExpression?.(expression.name, expression.qualifier) : undefined;
+        callable ??= {node: expression, context: preceding};
+        expressionResolved = true;
+      }
+      return callable;
+    };
+  }
+  return value(args[args.length - 1]!, local);
+};

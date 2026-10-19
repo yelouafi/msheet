@@ -9,6 +9,7 @@ import type { CellValue } from "@msheet/core/types";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue } from "@msheet/core/numeric";
 import { extractLambdaDefinition } from "@msheet/formula/lambda";
+import {evaluateLet} from "./let";
 
 /**
  * AND/OR/XOR treat reference arguments per-cell (blanks/text ignored), but
@@ -222,6 +223,7 @@ function liftFallbackBranches(
 }
 
 export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
+  {id: "let", canonicalName: "LET", category: "logical", impl: evaluateLet},
   {
     id: "true",
     canonicalName: "TRUE",

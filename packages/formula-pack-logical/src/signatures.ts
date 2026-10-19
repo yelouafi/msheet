@@ -24,6 +24,7 @@ const EXPLICIT_LOGICAL_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Form
   iferror: sig([req("value"), req("value_if_error")]),
   ifna: sig([req("value"), req("value_if_na")]),
   lambda: sig([opt("parameter1"), req("calculation")]),
+  let: allowOmittedArguments(sig([req("name1"), req("value1"), req("calculation")], 0)),
   not: sig([req("logical")]),
   or: sig([req("logical1"), opt("logical2")], 1),
   switch: allowOmittedArguments(sig([

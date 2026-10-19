@@ -3,6 +3,7 @@ import type { FormulaFunctionLocaleBundle } from "@msheet/formula/function-local
 export const EN_LOGICAL_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleBundle = {
   locale: "en",
   functions: {
+    let: {parameters: {name1: "name1", value1: "value1", calculation: "calculation"}},
     "and": {
       parameters: {
         logical1: "logical1",

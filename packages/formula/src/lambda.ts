@@ -67,7 +67,10 @@ function assignLambdaArgs(
   }
 
   for (let index = 0; index < definition.params.length; index += 1) {
-    names[definition.params[index]!] = args[index]!;
+    // Own the parameter even when a parent LET exposes a read-only lazy name.
+    Object.defineProperty(names, definition.params[index]!, {
+      value: args[index]!, writable: true, enumerable: true, configurable: true,
+    });
   }
 
   return null;
@@ -81,6 +84,14 @@ export function createLambdaInvoker(
   const lambdaCtx = Object.create(ctx) as EvalContext;
   const names = Object.create(ctx.names ?? null) as Record<string, FormulaResult>;
   lambdaCtx.names = names;
+  const parameters = new Set(definition.params.map(normalizeLambdaParamName));
+  lambdaCtx.resolveDefinedNameExpression = (name, qualifier) => {
+    // Scalar parameters also shadow outer callable names, including aliases.
+    if (!qualifier && parameters.has(normalizeLambdaParamName(name))) {
+      return {node: {type: "name", name, span: definition.body.span}, context: lambdaCtx};
+    }
+    return ctx.resolveDefinedNameExpression?.(name, qualifier);
+  };
 
   return (args) => {
     const assignmentError = assignLambdaArgs(definition, args, names);

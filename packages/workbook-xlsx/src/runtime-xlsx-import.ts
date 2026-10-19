@@ -1,3 +1,5 @@
+import {mapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
+import {normalizeSpreadsheetFormula} from "@msheet/xlsx";
 import {compareFormulaResults} from "./runtime-xlsx-formula-results";
 import {isError} from "@msheet/core/errors";
 import {ownData} from "@msheet/core/owned-data";
@@ -41,6 +43,7 @@ export async function parseRuntimeXlsxWorkbook(
   const raw = await readXlsx(bytes);
   const decoded = mapDecodedXlsxWorkbook(raw);
   const mapped = decoded.document;
+  mapRuntimeXlsxFormulas(mapped,input=>mapFormulaExpression(input,expression=>normalizeSpreadsheetFormula(expression,{canonicalLocalCalls:true})));
   const defaultRuntime = createWorkbookRuntime(options, () => {});
   const defaults = defaultRuntime.snapshot().document();
   defaultRuntime.dispose();

@@ -1,3 +1,4 @@
+import {mapRuntimeXlsxFormulas} from "./runtime-xlsx-formulas";
 import {collectRuntimeXlsxAuxiliaryNames} from "./runtime-xlsx-auxiliary-names";
 import {tokenize} from "@msheet/formula/tokenizer";
 import {TokenType} from "@msheet/formula/tokens";
@@ -49,31 +50,6 @@ export function rewriteWorkbookQualifiedNames(document: ParsedXlsxWorkbook["docu
     }
     return cursor ? input.slice(0, parts.prefixIndex + 1) + result + parts.expression.slice(cursor) : input;
   }
-  // Rule formulas occur in several nested operands/thresholds. Restrict this
-  // traversal to rule collections and the canonical formula property: user
-  // messages, string literals and unrelated cell input are never rewritten.
-  function ruleFormulas(value: unknown): void {
-    if (!value || typeof value !== "object") return;
-    for (const [key, child] of Object.entries(value)) {
-      if (key === "formula" && typeof child === "string") (value as Record<string, unknown>)[key] = rewrite(child);
-      else ruleFormulas(child);
-    }
-  }
-  for (const sheet of Object.values(document.sheets)) {
-    for (const cell of Object.values(sheet.cells)) if (cell.source?.kind === "formula") cell.input = rewrite(cell.input);
-    ruleFormulas(sheet.conditionalFormats); ruleFormulas(sheet.dataValidationRules);
-  }
-  for (const table of Object.values(document.tables ?? {})) for (const column of table.columns) {
-    if (column.calculatedFormula) column.calculatedFormula = rewrite(column.calculatedFormula);
-    if (column.total?.customFormula) column.total.customFormula = rewrite(column.total.customFormula);
-  }
-  // Rewriting a defined name can allocate another alias. Process those too,
-  // without revisiting earlier names or looping on circular definitions.
-  const visited = new Set<string>();
-  while (Object.keys(names).some(id => !visited.has(id))) for (const [id, name] of Object.entries(names)) {
-    if (visited.has(id)) continue;
-    visited.add(id);
-    if (name.refersTo) name.refersTo = rewrite(name.refersTo);
-  }
+  mapRuntimeXlsxFormulas(document,rewrite);
   if (aliases.size) warnings.add("named-ranges", "Explicit workbook-qualified names were exported using auxiliary global defined names to preserve their binding.");
 }

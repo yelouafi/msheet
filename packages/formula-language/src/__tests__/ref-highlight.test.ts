@@ -177,3 +177,17 @@ it("represents worksheet-sized ranges by corners in complete and incomplete form
   expect(extractFormulaRefs("A1:A1", {compactRanges: true})[0].cells).toEqual([{row: 0, col: 0}]);
   expect(extractFormulaRefs("A1:B2")[0].cells).toHaveLength(4);
 });
+
+it("highlights only external references within sequential and nested LET scopes", () => {
+  const functionRegistry = createFormulaFunctionRegistry();
+  const refs = extractFormulaRefs("LET(x,x,y,x+A1,LET(x,x+1,x)+y+Other!x)", {
+    functionRegistry,
+    resolveDefinedName: () => ({sheet:"Names",cells:[{row:4,col:4}]}),
+  });
+  expect(refs.map(ref => ref.label)).toEqual(["x","A1","Other!x"]);
+});
+
+it.each(["LET(x,A1,x+", "LET(x,A1,x", "LET(x,A1,LET(y,x,y+"])("keeps lexical highlighting during incomplete LET editing: %s",formula=>{
+  const refs=extractFormulaRefs(formula,{functionRegistry:createFormulaFunctionRegistry(),resolveDefinedName:()=>({sheet:"Names",cells:[{row:4,col:4}]})});
+  expect(refs.map(ref=>ref.label)).toEqual(["A1"]);
+});

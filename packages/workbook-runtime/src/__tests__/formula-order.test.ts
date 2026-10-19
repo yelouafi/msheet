@@ -55,3 +55,15 @@ it("distinguishes nested lexical LAMBDA bindings from workbook-name dependencies
   ]));
   expect(dependencies.names).toHaveLength(2);
 });
+
+it("collects LET values under sequential lexical scopes without local-name dependencies", () => {
+  const functionRegistry = createFormulaEnvironment([FORMULA_FUNCTION_PACK]);
+  const dependencies = collectFormulaDependencies(parse(tokenize(
+    "LET(x,Outer,y,x+A1,z,Later,Later,2,LET(x,x+1,x)+y+z+Other!x)",
+  ), {functionRegistry}));
+  expect(dependencies.names).toEqual(expect.arrayContaining([
+    {name:"Outer"}, {name:"Later"}, {name:"x",qualifier:"Other"},
+  ]));
+  expect(dependencies.names).toHaveLength(3);
+  expect(dependencies.references).toEqual([{sheet:null,top:0,bottom:0,left:0,right:0}]);
+});

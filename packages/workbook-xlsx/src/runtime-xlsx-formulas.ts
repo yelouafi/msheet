@@ -1,0 +1,32 @@
+import {getFormulaInputParts} from "@msheet/formula-language";
+import type {ParsedXlsxWorkbook} from "./xlsx-codec";
+
+/** Visit only formula-bearing fields on the detached format bridge. */
+export function mapRuntimeXlsxFormulas(document:ParsedXlsxWorkbook["document"],rewrite:(input:string)=>string):void {
+  function rules(value:unknown):void {
+    if(!value || typeof value!=="object")return;
+    for(const [key,child] of Object.entries(value)) {
+      if(key==="formula" && typeof child==="string")(value as Record<string,unknown>)[key]=rewrite(child);
+      else rules(child);
+    }
+  }
+  for(const sheet of Object.values(document.sheets)) {
+    for(const cell of Object.values(sheet.cells))if(cell.source?.kind==="formula")cell.input=rewrite(cell.input);
+    rules(sheet.conditionalFormats);rules(sheet.dataValidationRules);
+  }
+  for(const table of Object.values(document.tables??{}))for(const column of table.columns) {
+    if(column.calculatedFormula)column.calculatedFormula=rewrite(column.calculatedFormula);
+    if(column.total?.customFormula)column.total.customFormula=rewrite(column.total.customFormula);
+  }
+  // A rewrite may allocate auxiliary defined names; visit each once.
+  const names=document.namedRanges??{},visited=new Set<string>();
+  while(Object.keys(names).some(id=>!visited.has(id)))for(const [id,name] of Object.entries(names)) {
+    if(visited.has(id))continue;visited.add(id);
+    if(name.refersTo)name.refersTo=rewrite(name.refersTo);
+  }
+}
+
+export function mapFormulaExpression(input:string,convert:(expression:string)=>string):string {
+  const parts=getFormulaInputParts(input);
+  return parts ? input.slice(0,parts.prefixIndex+1)+convert(parts.expression) : input;
+}

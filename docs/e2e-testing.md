@@ -88,10 +88,10 @@ Retained inputs are in [fixtures/spreadsheet-readiness/](fixtures/spreadsheet-re
 | --- | --- |
 | [sales.xlsx](fixtures/spreadsheet-readiness/sales.xlsx) | Four orders, text IDs, dates, row formulas, cross-sheet tax rate, lookup, conditional sum and filtered subtotal |
 | [types.xlsx](fixtures/spreadsheet-readiness/types.xlsx) | Explicit strings, leading zeroes, formula-like text, long identifiers, percentages, dates, multiline text and Unicode |
-| [functions.xlsx](fixtures/spreadsheet-readiness/functions.xlsx) | Supported formula controls and unsupported LET/HYPERLINK examples |
+| [functions.xlsx](fixtures/spreadsheet-readiness/functions.xlsx) | Supported formula controls, LET compositions and unsupported HYPERLINK example |
 | [contacts.csv](fixtures/spreadsheet-readiness/contacts.csv) | Identifier, phone and label interpretation, quoted multiline text and Unicode |
 
-No sheet exceeds six populated rows or twelve populated columns. Fixtures were
+No sheet exceeds nine populated rows or twelve populated columns. Fixtures were
 authored independently using openpyxl 3.1.5; they have no dependency on an ignored
 capture or generated app build. Optional regeneration, from the repository root
 with Python and openpyxl installed:
@@ -189,11 +189,17 @@ preview bounds, cancellation, file replacement, pagination and busy focus.
 
 ### Formula compatibility control
 
-Open `functions.xlsx`. B5 is `=LET(x,2,x*3)` and B6 is
-`=HYPERLINK("https://example.com","Invoice")`; both display `#NAME?` with
-unknown-function errors. Controls B2:B4 return `6`, `40` and `20` for SUM,
-SUMIFS and XLOOKUP. This remains missing calculation functionality, not an XLSX
-formula parsing or serialization failure.
+Open `functions.xlsx`. B5 is `=LET(x,2,x*3)` and returns `6`.
+B7:B8 exercise sequential and nested bindings (`10`, `5`); B9:C9 spill the
+array result (`2`, `4`). Controls B2:B4 return `6`, `40` and `20` for SUM,
+SUMIFS and XLOOKUP. B6 remains the unsupported HYPERLINK example (`#NAME?`).
+
+`workbook-let-behavior.ts` is shared by the source smoke and production
+Bun.WebView tests. It enters LET through native formula-bar input, edits a
+precedent and observes the dependent, copies/fills relative references,
+undoes/redoes, and downloads/reopens native and XLSX files through file inputs.
+Owning-layer tests cover calculation, lexical dependencies, reference highlighting,
+name rewriting, resource limits, history, native bytes and XLSX formula XML.
 
 ### Validation limits
 

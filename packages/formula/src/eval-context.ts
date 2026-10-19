@@ -60,7 +60,7 @@ export interface EvalContext {
   resolveDefinedNameExpression?: (
     name: string,
     qualifier?: string,
-  ) => { node: ASTNode; currentSheet?: string; currentCell?: { row: number; col: number } } | undefined;
+  ) => { node: ASTNode; currentSheet?: string; currentCell?: { row: number; col: number }; context?: EvalContext } | undefined;
   resolveStructuredReference?: (reference: StructuredReferenceNode) => FormulaResult | undefined;
   functionRegistry?: FormulaFunctionRegistryReadView;
 }

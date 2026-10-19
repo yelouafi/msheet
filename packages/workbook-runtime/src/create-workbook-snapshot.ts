@@ -99,6 +99,8 @@ export type WorkbookSheetDetails = WorkbookSheetSnapshot & Immutable<Pick<Worksh
   readonly filters: Immutable<Record<string, AuthoredRangeFilter>>;
 };
 export interface WorkbookSnapshot {
+  /** Whether this captured environment resolves a registered formula function. */
+  isFormulaFunction(name: string): boolean;
   /** Cell formulas in the committed volatile dependency closure, in sheet/row/column order. */
   volatileDependentFormulas(): readonly {readonly sheetId: string; readonly row: number; readonly col: number}[];
   /** Localize canonical formula text with this version's settings and registry. */
@@ -197,7 +199,7 @@ export interface WorkbookSnapshot {
 
 export type WorkbookSerializationReadModel = Pick<WorkbookSnapshot,
   "document" | "sheets" | "cell" | "nonBlankCells" | "ruleFormulaInstances" |
-  "definedNameFormula" | "staticNamedReference" | "chartSeriesDefinitions">;
+  "definedNameFormula" | "staticNamedReference" | "chartSeriesDefinitions" | "isFormulaFunction">;
 
 /** Read authority over one published version. No stores, editors, calculation
  * caches, identity allocators or command preparation capabilities escape. */
@@ -239,6 +241,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     return {id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols, visibility: sheet.visibility ?? "visible"};
   }));
   return Object.freeze({revision, sheets,
+    isFormulaFunction: (name: string) => registry.resolveFunctionId(name) !== null,
     volatileDependentFormulas() {
       const locations = new LocationCodec(Object.keys(state.document.sheets));
       const selection = createDirtyFormulaSelection({...state.calculation, locations, sheetName: id => state.document.sheets[id].name});
@@ -402,7 +405,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       return Object.freeze({document: view.document, sheets: view.sheets, cell: view.cell,
         nonBlankCells: view.nonBlankCells, ruleFormulaInstances: view.ruleFormulaInstances,
         definedNameFormula: view.definedNameFormula, staticNamedReference: view.staticNamedReference,
-        chartSeriesDefinitions: view.chartSeriesDefinitions});
+        chartSeriesDefinitions: view.chartSeriesDefinitions, isFormulaFunction: view.isFormulaFunction});
     },
     document: () => {
       const document = exportWorkbookDocument(state, createUnmeteredBudget());

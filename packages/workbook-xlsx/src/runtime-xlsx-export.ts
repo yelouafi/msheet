@@ -1,3 +1,5 @@
+import {mapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
+import {serializeSpreadsheetFormula} from "@msheet/xlsx";
 import {exportBoundConditionalFormat, exportBoundValidation, hasIndependentFormulaCondition} from "./runtime-xlsx-rule-instances";
 import {hasUniformBoundNameFormula} from "./runtime-xlsx-bound-names";
 import {isNumericValue, numberBackend} from "@msheet/core/numeric";
@@ -260,6 +262,7 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
     // Captured sources drive Pivot export. Disjoint sources are materialized.
     pivotSources: Object.fromEntries(Object.entries(document.pivotSources).filter(([, source]) => source.kind !== "region").map(([id, source]) => [id, domainData(source)])) as ParsedXlsxWorkbook["document"]["pivotSources"]};
   rewriteWorkbookQualifiedNames(mapped, document.settings.workbookName, warnings);
+  mapRuntimeXlsxFormulas(mapped,input=>mapFormulaExpression(input,expression=>serializeSpreadsheetFormula(expression,{isFunctionName:snapshot.isFormulaFunction})));
   const exported = await serializeXlsxWorkbook(mapped, captures);
   warnings.addAll(exported.warnings);
   return {bytes: exported.bytes, warnings: warnings.values()};

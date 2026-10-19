@@ -146,7 +146,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
             if (!defined) return undefined;
             return evaluateDefinition(defined, this);
           },
-          resolveDefinedNameExpression(this: EvalContext, name, qualifier) {
+          resolveDefinedNameExpression: function resolveDefinedNameExpression(this: EvalContext, name, qualifier) {
             charge("maxDependencyEdges");
             const defined = resolveStoredName(namedRanges, name, ids.get(this.currentSheet.toUpperCase())!, qualifier,
               name => ids.get(name.toUpperCase()), settings.workbookName);
@@ -157,7 +157,10 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
             guarded(() => {if (currentDepth > limits.maxDynamicDepth) throw new CalculationLimitError("maxDynamicDepth");});
             expressionDepth.set(this, currentDepth); charge("maxFormulaEvaluations");
             const expression = expressionFor(defined, this);
-            return expression ? {node: expression.node, currentSheet: sheets[expression.id].name, currentCell: {...expression.current}} : undefined;
+            const context = Object.create(this) as EvalContext;
+            context.names = undefined;
+            context.resolveDefinedNameExpression = resolveDefinedNameExpression;
+            return expression ? {node: expression.node, currentSheet: sheets[expression.id].name, currentCell: {...expression.current}, context} : undefined;
           },
         };
       }
