@@ -11,6 +11,23 @@ scheduling work on it.
 
 ## Practical workflow blockers
 
+The [public real-workbook rehearsal](practical-workflow-assessment.md#public-real-workbook-rehearsal-at-current-rust)
+on `89a13d3e` adds two concrete blockers, without production fixes:
+
+- The published Stanton-under-Bardon Q1 monitoring workbook imports some black
+  theme-font amounts as white on white. Excel 16.114 reads black in the original
+  and white in the app export. This blocks reading the report and survives file
+  exchange; the import warnings do not explain it.
+- Excel 16.114 requires repair of that workbook's edited XLSX export, despite
+  successful msheet reopening and independent ZIP/XML/openpyxl data checks.
+  The precise repaired/removed content is unresolved. Recovery on a separate
+  disposable copy is diagnostic evidence, not a compatibility pass. Foxton budget
+  and Reigate asset-register exports open normally in the same Excel installation.
+
+The same rehearsal confirms that safe overflow rejection still blocks inserting
+an ordinary asset record above an imported catalogue whose footer reaches the
+materialized boundary. Human discoverability and usability evaluation is pending.
+
 The [broader practical assessment](practical-workflow-assessment.md) at
 `e8279768924e` exposed silent insertion overflow in a full imported sheet. The
 runtime now rejects whole-row, whole-column and table insertions that would

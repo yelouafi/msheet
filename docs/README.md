@@ -11,7 +11,7 @@ history, not here. Design intent that code cannot explain lives in `/AGENTS.md`.
 | [performance.md](performance.md) | Accepted performance baseline, reproducible guards, archived decisions and unresolved WebKit observation |
 | [excel-probing.md](excel-probing.md) | Asking real Excel for expected behavior (AppleScript probe tool, safety, limits) |
 | [known-gaps.md](known-gaps.md) | Ranked small-workbook workflow blockers; missing/divergent formulas and conditional-format gaps |
-| [practical-workflow-assessment.md](practical-workflow-assessment.md) | Production assessment of 14 ordinary workflows, retained fixtures and ranked practical blockers |
+| [practical-workflow-assessment.md](practical-workflow-assessment.md) | Historical 14-workflow assessment plus public real-workbook rehearsal, task cards and ranked blockers; human evaluation pending |
 | [e2e-testing.md](e2e-testing.md) | Browser E2E / release gate |
 | [release-hardening-gate.md](release-hardening-gate.md) | What the release gate protects |
 | [xlsx-compatibility.md](xlsx-compatibility.md) | XLSX mapping policy and intentional losses |

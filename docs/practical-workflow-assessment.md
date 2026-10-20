@@ -1,11 +1,13 @@
 # Practical spreadsheet workflow assessment
 
-Assessed on 2026-10-19, branch `rust`, production revision
+Original assessment (historical), 2026-10-19, branch `rust`, production revision
 `e8279768924e085d1a85e5e83f290d2f6c328460`.
 
 ## Current status
 
-The findings and action counts below describe that baseline. F1 is resolved by
+The historical findings and action counts describe that original baseline.
+The public real-workbook rehearsal below records the newer revision separately.
+F1 is resolved by
 the subsequent bounded insertion fix `3d1b2ff2` on `rust`: overflowing row/column and table
 insertions reject atomically instead of discarding authored cells. Headless
 regressions cover batch rollback, derived results, history and native bytes; the
@@ -32,6 +34,192 @@ both rejection paths, unchanged saved bytes and usable redo, the supported full-
 move with exact undo/redo and reload, and the insertion-safety control. Preview checks
 also pass at both 1440px and 900px widths; build budgets are unchanged.
 Historical F2/F3 findings and counts below remain unchanged.
+
+## Public real-workbook rehearsal at current rust
+
+**Compatibility rehearsal, human evaluation pending.** On 2026-10-19, the clean
+`rust` baseline was `89a13d3ea341cd9c82583a5e9510b2f05d87bdd8`.
+The owner requested representative online inputs. Three published operational
+workbooks were downloaded without modification, then imported into disposable
+browser libraries. Their authors did not participate. Tasks below are hypothetical
+agent-authored scenarios inferred from the files' documented purpose, not accounts
+of their authors' actual working habits. No personal folders/accounts were searched,
+no testers contacted, no workbook uploaded, and no workbook binary is added to git.
+The unused 21-row Amber Hill register was screened out in favour of the larger
+catalogue. There are no generated substitutes or capacity tests in this rehearsal.
+
+### Inputs and provenance
+
+| Local input | Published purpose and source | Shape and bounds |
+| --- | --- | --- |
+| `foxton-budget.xlsx` | [Foxton Parish Council finance](https://www.foxton-pc.gov.uk/finance), published 2024/25 budget. The file's Read Me explicitly instructs changing the reserve to fine-tune the required precept. [Direct XLSX](https://www.foxton-pc.gov.uk/uploads/foxton-budget-2024-to-2025-8.xlsx?v=1753901823). | Read Me plus 55-row Budget Calc; 242 populated cells, 23 formulas. |
+| `stanton-monitoring.xlsx` | [Stanton-under-Bardon budget monitoring](https://www.stantonunderbardonparishcouncil.gov.uk/budget-monitoring), published 2025/26 Q1 workbook. The publisher describes quarterly review of income/expenditure and corrective action. [Direct XLSX](https://web-cdn.org/s/1242/file/Finance/Budget-Monitoring/25-26/Budget-Monitoring-End-of-Q1.xlsx?r=24830). | 134 rows, 26 columns with populated content; 638 populated cells, 178 formulas. Source column metadata extends to XFD; this was retained, not manufactured. |
+| `reigate-assets.xlsx` | [Reigate & Banstead asset register dataset](https://www.reigate-banstead.gov.uk/downloads/file/7119/asset_register_dataset_october_2024). [Direct XLSX](https://www.reigate-banstead.gov.uk/download/downloads/id/7119/asset_register_dataset.xlsx). Page URL says October 2024; the actual tab is **Asset Register Dataset November**. It is a published land/property catalogue, not an order fixture. | 474 asset records, header, blank row and report footer through row 483; 21 populated columns, 8,562 populated cells, zero original formulas. |
+
+All are below 20,000 populated cells and 5,000 formulas. Exact source SHA-256s
+and download URLs are pinned in
+[`real-workbook-reference.py`](../apps/msheet/tests/webview/real-workbook-reference.py).
+The downloader rejects a changed public source instead of silently accepting it.
+Copies remain under `.tmp/real-workbook-pilot/originals/`; source workbooks are
+never rewritten. This sample has three distinct jobs but only UK local-government
+publishers. Private expense trackers, orders and actual recurring user habits
+remain unrepresented.
+
+### Task cards and observed outcomes
+
+Use the **goal** column as the participant card. Hide the outcome, findings and
+automation scripts during the person's first attempt. All results below are
+**automation/agent inspection**, including the agent-controlled Excel probes.
+There are no owner-use or other-user observations and no assistance-rate claim.
+
+| Workbook | Goal card | Rehearsal outcome and independent control |
+| --- | --- | --- |
+| Foxton | Budget grass cutting at £2,350 and find the revised total payments. | **Completed independently (automation).** E11 changes from 2,100 to 2,350; E33 becomes 20,775. |
+| Foxton | Set the emergency reserve to £5,000 and find the precept required. | **Completed independently (automation).** E55 is 11,785.75: original 11,035.75 + 250 expenditure + 500 reserve. |
+| Foxton | Save the revised budget, reopen it and assess a further £100 reserve increase. | **Completed independently (automation).** Exact native document reopens; XLSX opens in msheet and Excel 16.114 without repair. Excel reads E11=2,350, E52=5,000, E55=11,785.75. Subsequent msheet edit to E52=5,100 gives E55=11,885.75 and survives browser reload. |
+| Stanton | Record June bank interest of £225.68 and assess the annual variance. | **Completed with a workaround (agent).** Formula-bar entry and saved-data inspection establish O6=225.68 and Q6=-296.49. Grid amounts cannot be relied on visually because of R2 below; no recolouring was applied. |
+| Stanton | Reduce July PSDF forecast income to £1,600 and assess its effect. | **Completed with a workaround (agent).** P7=15,200 and Q7=-4,111.07, independently derived from source Q1 actual 5,312.93 and budget 24,624. The same formula-bar/saved-data inspection workaround applies. |
+| Stanton | Review the quarterly report's actuals and forecast directly in the grid. | **Blocked.** Source black amounts become white on white; this obstructs ordinary report review even though stored numbers calculate correctly. |
+| Stanton | Save the report, reopen it in msheet and exchange it with Excel for continued work. | **Blocked for Excel exchange.** Native reopens exactly, msheet XLSX reopens and a further July edit to 1,500 yields P7=15,100, Q7=-4,211.07. Actual Excel requires repair of the exported XLSX (R1). Recovery is diagnostic evidence, not an independent pass. |
+| Reigate | Mark asset A00001 as no longer occupied by the local authority, preserving its identifiers. | **Completed independently (automation).** M2 becomes `N`; UPRN A2 remains numeric 68,170,412 and B2 remains text `A00001`. |
+| Reigate | Prepare a count of assets in Banstead. | **Completed independently (automation).** New W1 label and W2 `=COUNTIF(H2:H482,"Banstead")` give 74, independently counted in the original file. The range includes footer rows with empty H cells, not extra assets. |
+| Reigate | Make space for another asset above the second record. | **Blocked by a known limitation.** Inserting at A3 would displace the populated row-483 footer beyond the fixed grid and is refused. The entire saved document stays identical. No spare rows were added and the footer was not removed. |
+| Reigate | Save the catalogue and summary, reopen them, then move A00001's town from Banstead to Redhill. | **Completed independently (automation).** Exact native reopen; msheet and Excel open the exported XLSX normally. Excel reads numeric UPRN, text asset ID, `N` and count 74. Editing H2 after msheet XLSX reopening changes the count to 73; reload retains it. |
+
+### Ranked findings and reproductions
+
+**R1 — P1, new persistence/interoperability failure: Excel repairs the exported
+quarterly report.** Import untouched Stanton Q1, change E6 to 225.68 and F7 to
+1600, download XLSX and open a disposable copy in Excel 16.114. Expected: normal
+open retaining the supported content, with compatibility warnings describing
+intentional losses. Actual: “We found a problem with some content” followed,
+after recovery on a separate disposable copy, by “repairing or removing the
+unreadable content”. The source opens normally; Foxton and Reigate exports also
+open normally. The export notice only mentions approximate column/row dimensions.
+It does not explain the repair requirement.
+
+The recovered Stanton copy still reports O6=225.68, Q6=-296.49, P7=15,200 and
+Q7=-4,111.07. This is **not proof that everything survived repair**. No recovered
+file was saved or substituted for the download. The removed/repaired XML part
+was not established; do not guess the cause or classify this as arithmetic
+corruption. The untouched source and unrepaired browser download are retained.
+The complete failing path and Excel prompt are sufficient to block this exchange
+route. Native/msheet reopening remains separately successful.
+
+**R2 — P1, new presentation/interoperability defect: black source amounts import
+as white.** Open untouched Stanton Q1; navigate to A5 to reveal row labels, then
+inspect C5 (precept actual 9,978.27) and E6 (bank interest 205.68). Excel reports
+black font RGB (0,0,0) for both in the source. Source styles use theme index 1;
+msheet's saved imported cells have `textColor: '#ffffff'`, with white background.
+The browser screenshot confirms invisible amounts. The app-exported copy, after
+Excel recovery, reports white RGB (255,255,255) for the same cells, so this is
+also persisted presentation loss. The three import warnings cover rotation/
+shrink-to-fit, printer settings and dimensions; none explains invisible numbers.
+
+The relevant mapping is `packages/xlsx/src/spreadsheetml-theme.ts`; its current
+theme array begins `dk1, lt1` and the cell-color resolver indexes it directly.
+This is investigation evidence, not a complete repair design. Do not globally
+swap chart and spreadsheet theme indexing without separate reference evidence.
+Navigating to A5 reveals the initially horizontally cropped labels; that cropping
+is not counted as a separate lost-label defect. The stored labels are intact.
+
+**R3 — P2, known missing functionality: ordinary catalogue insertion is still
+unavailable at the imported extent.** The row-483 footer triggers the existing
+atomic overflow rejection at A3. That prevents data loss but does not let the
+user add the requested record there. Exact before/after native documents agree,
+and reload plus subsequent catalogue edits work. No workaround was performed.
+There was no new silent data loss in the executed routes.
+
+### Human sessions still to run
+
+No participant sessions occurred. Discoverability, satisfaction, confidence,
+hint use, abandonment and perceived latency are **unobserved**, not successful.
+An owner pilot is also pending. For each workbook, give a person its untouched
+copy and the goal cards above. Let them attempt each goal before revealing a
+constraint or workaround. Record first attempt, independent completion, exact
+hint if any, workaround, uncertainty, return to Excel/Sheets, and whether the
+saved result survives reopening. Label owner use separately from another user.
+Stop a route on suspected loss and return to the untouched original. The owner
+can supply different goals or a reference version if these inferred scenarios
+do not reflect the intended users' real work.
+
+### Current recommendation: at most three product tasks
+
+1. **First: make the quarterly-report XLSX open in Excel without repair.** This
+   unblocks returning an edited report to colleagues. Preserve the exact failing
+   download and identify what Excel repairs before selecting a bounded fix.
+2. **Preserve readable spreadsheet theme colors on import/export.** This lets
+   people read actual and forecast amounts without inspecting individual cells.
+3. **Enable safe record insertion at imported sheet extents.** This lets catalogue
+   maintainers add a row without pre-editing the workbook in another application.
+   Keep atomic rejection as the safety fallback while product semantics are decided.
+
+These are recommendations, not authorization to implement fixes. No features,
+production fixes, performance changes or budget changes were made. Historical
+F2 partial-move restrictions remain known; they did not arise in these tasks.
+
+### Reproduction and validation
+
+Retained scripts:
+[`real-workbook-pilot.test.ts`](../apps/msheet/tests/webview/real-workbook-pilot.test.ts),
+[`real-workbook-reference.py`](../apps/msheet/tests/webview/real-workbook-reference.py),
+[`real-workbook-excel.applescript`](../apps/msheet/tests/webview/real-workbook-excel.applescript).
+Use bundled Python with openpyxl for the independent reader:
+
+```sh
+python3 apps/msheet/tests/webview/real-workbook-reference.py --download
+npm run build
+MSHEET_REAL_WORKBOOK_PILOT=1 bun test apps/msheet/tests/webview/real-workbook-pilot.test.ts
+python3 apps/msheet/tests/webview/real-workbook-reference.py --exports
+# On macOS with Excel, pass a separate disposable copy, never an owner workbook:
+osascript apps/msheet/tests/webview/real-workbook-excel.applescript /absolute/disposable/copy.xlsx
+```
+
+The production app was built **once**, successfully. `index.html` SHA-256:
+`753d672d505ba4ebad26c52737ae1904ecf001fb99083892f20b666fbfc6a91a`;
+`msheet-runtime-BLrG7Bi8.js` SHA-256:
+`d9df70a3c22efa5e3a5e4e661d83f446d520dcb04aa5b7ad01562877d5be11dc`.
+Browser: ephemeral Bun.WebView Chrome 155.0.8059.84, CDP 1.3,
+Bun 1.3.12 (`700fc117`), macOS arm64, 1440×900. Normal production entry/assets
+were served on loopback; file inputs, name box, formula bar, command finder and
+native keys/pointers performed operations. Saved-library bytes were read only
+for assertions; no session/runtime/IndexedDB mutation bypassed the UI.
+
+The three browser journeys pass their **data/persistence assertions**, while
+recording the blocked insertion and report contrast task. They do not assert an
+Excel acceptance pass. The independent reader compares all **9,442 original
+populated cells**, all 201 formula texts and original cached results on import;
+on export it checks preserved literals/types/formula texts across all original
+cells plus the task-specific caches, including Stanton's total actual income
+31,442.33 and remaining forecast 44,824.85. Native reopening and browser reload compare
+the complete document. XLSX reopening compares authored content and scalar values
+across every sheet. The edited outputs use no added padding or removed content.
+Screenshots, downloads, reader results and task evidence are disposable artifacts
+under `.tmp/real-workbook-pilot/`. Reusing a runner is not a new input campaign.
+
+Excel 16.114 independently read Foxton and Reigate output controls; it confirmed
+Stanton's source/export color difference and the repair failure. Its recovery
+did not include a saved resave or exhaustive loss audit. Source cached values
+are useful references, not proof of every Excel-specific calculation rule.
+No unclear Excel-specific expectation was promoted to a pass. No latency claim
+is inferred from automation duration. The
+[WebKit selection observation](performance.md#unresolved-webkit-selection-observation)
+remains unresolved and separate. Full release, capacity and performance gates
+were not run.
+
+Repository validation: `npm run check` passed. The initial `verify:change`
+passed the corpus control, changed-test lint and app typecheck, but failed the
+existing CSV dialog test at
+`WorkbookDelimitedTextImportDialog.dom.test.tsx:147`: after file replacement,
+Escape had not removed the dialog within `waitFor`'s deadline. The other app
+checks passed. Running that entire test file alone then passed all seven cases.
+No test or production source was changed to obtain that result. This gate
+observation is separate from the workbook findings and does not establish a
+CSV bug in one of the rehearsed XLSX journeys.
+One full `npm run verify:change` rerun with the browser rehearsal finished then
+passed: corpus control, changed-test lint, affected app typecheck/tests and
+untested-source check. The initial failure remains recorded above; no budgets,
+timeouts or assertions were relaxed.
 
 ## Historical conclusion at the assessed baseline
 
@@ -232,7 +420,11 @@ input `contacts.csv`. No CSS or browser styles were modified during the check.
   The existing [unresolved WebKit frame observation](performance.md#unresolved-webkit-selection-observation)
   remains unresolved and separate. No performance optimization was attempted.
 
-## Recommended next three product tasks
+## Historical recommendations at the assessed baseline
+
+This original list is preserved as evidence. Items 1 and 3 are now resolved;
+item 2's explanations improved while partial moves remain restricted. The
+current rehearsal recommendations appear above.
 
 1. **Resolved: make insertion safe at the materialized grid boundary.** The
    owner approved atomic rejection, with owning-layer coverage for imported
