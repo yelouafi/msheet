@@ -48,8 +48,9 @@ function setFormatValue<K extends keyof CellFormat>(
 }
 
 function normalizeDisplayFormat(format: Partial<CellFormat>): string | undefined {
-  const trimmed = format.displayFormat?.trim();
-  return trimmed ? trimmed : undefined;
+  // Number-format source whitespace is semantic: trimming an escaped or padding
+  // space can leave a dangling operator in XLSX. Only blank drafts are cleared.
+  return format.displayFormat?.trim() ? format.displayFormat : undefined;
 }
 
 function normalizeDisplayFormatSource(

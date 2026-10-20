@@ -44,7 +44,9 @@ workbooks were downloaded without modification, then imported into disposable
 browser libraries. Their authors did not participate. Tasks below are hypothetical
 agent-authored scenarios inferred from the files' documented purpose, not accounts
 of their authors' actual working habits. No personal folders/accounts were searched,
-no testers contacted, no workbook uploaded, and no workbook binary is added to git.
+no testers contacted and no workbook uploaded. The initial rehearsal added no
+workbook binaries; the subsequent owner-approved R1 repair retains the public
+Stanton original and exact failing export as regression fixtures.
 The unused 21-row Amber Hill register was screened out in favour of the larger
 catalogue. There are no generated substitutes or capacity tests in this rehearsal.
 
@@ -80,7 +82,7 @@ There are no owner-use or other-user observations and no assistance-rate claim.
 | Stanton | Record June bank interest of £225.68 and assess the annual variance. | **Completed with a workaround (agent).** Formula-bar entry and saved-data inspection establish O6=225.68 and Q6=-296.49. Grid amounts cannot be relied on visually because of R2 below; no recolouring was applied. |
 | Stanton | Reduce July PSDF forecast income to £1,600 and assess its effect. | **Completed with a workaround (agent).** P7=15,200 and Q7=-4,111.07, independently derived from source Q1 actual 5,312.93 and budget 24,624. The same formula-bar/saved-data inspection workaround applies. |
 | Stanton | Review the quarterly report's actuals and forecast directly in the grid. | **Blocked.** Source black amounts become white on white; this obstructs ordinary report review even though stored numbers calculate correctly. |
-| Stanton | Save the report, reopen it in msheet and exchange it with Excel for continued work. | **Blocked for Excel exchange.** Native reopens exactly, msheet XLSX reopens and a further July edit to 1,500 yields P7=15,100, Q7=-4,211.07. Actual Excel requires repair of the exported XLSX (R1). Recovery is diagnostic evidence, not an independent pass. |
+| Stanton | Save the report, reopen it in msheet and exchange it with Excel for continued work. | **Initially blocked; R1 resolved on 2026-10-20 (automation).** Native reopens exactly. The corrected production XLSX opens directly in Excel 16.114 with Q7=-4,111.07; a further July edit to 1,500 in Excel yields P7=15,100, Q7=-4,211.07. The separate report readability defect R2 remains blocked. |
 | Reigate | Mark asset A00001 as no longer occupied by the local authority, preserving its identifiers. | **Completed independently (automation).** M2 becomes `N`; UPRN A2 remains numeric 68,170,412 and B2 remains text `A00001`. |
 | Reigate | Prepare a count of assets in Banstead. | **Completed independently (automation).** New W1 label and W2 `=COUNTIF(H2:H482,"Banstead")` give 74, independently counted in the original file. The range includes footer rows with empty H cells, not extra assets. |
 | Reigate | Make space for another asset above the second record. | **Blocked by a known limitation.** Inserting at A3 would displace the populated row-483 footer beyond the fixed grid and is refused. The entire saved document stays identical. No spare rows were added and the footer was not removed. |
@@ -89,7 +91,7 @@ There are no owner-use or other-user observations and no assistance-rate claim.
 ### Ranked findings and reproductions
 
 **R1 — P1, new persistence/interoperability failure: Excel repairs the exported
-quarterly report.** Import untouched Stanton Q1, change E6 to 225.68 and F7 to
+quarterly report (historical finding; resolved 2026-10-20).** Import untouched Stanton Q1, change E6 to 225.68 and F7 to
 1600, download XLSX and open a disposable copy in Excel 16.114. Expected: normal
 open retaining the supported content, with compatibility warnings describing
 intentional losses. Actual: “We found a problem with some content” followed,
@@ -101,10 +103,30 @@ It does not explain the repair requirement.
 The recovered Stanton copy still reports O6=225.68, Q6=-296.49, P7=15,200 and
 Q7=-4,111.07. This is **not proof that everything survived repair**. No recovered
 file was saved or substituted for the download. The removed/repaired XML part
-was not established; do not guess the cause or classify this as arithmetic
+was not established during the initial rehearsal; this did not establish arithmetic
 corruption. The untouched source and unrepaired browser download are retained.
 The complete failing path and Excel prompt are sufficient to block this exchange
 route. Native/msheet reopening remains separately successful.
+
+The subsequent investigation isolated core cell-format normalization: `trim()`
+removed the final escaped space from source custom number format 165, leaving a
+dangling backslash in the exported styles. Restoring only the original format
+code makes a diagnostic copy open normally in Excel. The repair preserves
+nonempty number-format source verbatim; blank drafts still clear the format.
+The [owning regression notes](../packages/workbook-xlsx/README.md#quarterly-report-regression-input)
+pin the untouched original and exact failing browser download, their hashes and
+source-format bytes. Already-damaged files are not heuristically repaired.
+
+Core, runtime/history, strict native and XLSX regressions cover preservation,
+including all 33 affected cell formats, all 178 report formula texts and literal
+total controls. A fresh production browser import/edit/native-save/reopen/XLSX
+journey passed. Independent XML/openpyxl checks confirmed the exact format,
+formulas, cell types and totals. That fresh export opened directly in Excel
+16.114 without recovery; editing F7 from 1600 to 1500 recalculated Q7 to -4211.07
+and P18 to 44724.85. The disposable Excel copy was closed without saving.
+`npm run build`, `npm run check`, `npm run verify:change` and the unchanged
+bundle-budget gate passed for this repair. These checks resolve R1 only; R2,
+R3 and human usability evaluation remain open.
 
 **R2 — P1, new presentation/interoperability defect: black source amounts import
 as white.** Open untouched Stanton Q1; navigate to A5 to reveal row labels, then
@@ -145,18 +167,17 @@ do not reflect the intended users' real work.
 
 ### Current recommendation: at most three product tasks
 
-1. **First: make the quarterly-report XLSX open in Excel without repair.** This
-   unblocks returning an edited report to colleagues. Preserve the exact failing
-   download and identify what Excel repairs before selecting a bounded fix.
-2. **Preserve readable spreadsheet theme colors on import/export.** This lets
+1. **Preserve readable spreadsheet theme colors on import/export.** This lets
    people read actual and forecast amounts without inspecting individual cells.
-3. **Enable safe record insertion at imported sheet extents.** This lets catalogue
+2. **Enable safe record insertion at imported sheet extents.** This lets catalogue
    maintainers add a row without pre-editing the workbook in another application.
    Keep atomic rejection as the safety fallback while product semantics are decided.
 
-These are recommendations, not authorization to implement fixes. No features,
-production fixes, performance changes or budget changes were made. Historical
-F2 partial-move restrictions remain known; they did not arise in these tasks.
+These remaining recommendations are not authorization to implement fixes. The
+initial rehearsal made no production changes. The subsequent owner-approved
+single slice resolves R1 and preserves its failing download. No performance or
+budget changes were made. Historical F2 partial-move restrictions remain known;
+they did not arise in these tasks.
 
 ### Reproduction and validation
 
@@ -175,7 +196,8 @@ python3 apps/msheet/tests/webview/real-workbook-reference.py --exports
 osascript apps/msheet/tests/webview/real-workbook-excel.applescript /absolute/disposable/copy.xlsx
 ```
 
-The production app was built **once**, successfully. `index.html` SHA-256:
+For the initial rehearsal, the production app was built **once**, successfully.
+`index.html` SHA-256:
 `753d672d505ba4ebad26c52737ae1904ecf001fb99083892f20b666fbfc6a91a`;
 `msheet-runtime-BLrG7Bi8.js` SHA-256:
 `d9df70a3c22efa5e3a5e4e661d83f446d520dcb04aa5b7ad01562877d5be11dc`.
@@ -185,7 +207,7 @@ were served on loopback; file inputs, name box, formula bar, command finder and
 native keys/pointers performed operations. Saved-library bytes were read only
 for assertions; no session/runtime/IndexedDB mutation bypassed the UI.
 
-The three browser journeys pass their **data/persistence assertions**, while
+The initial three browser journeys passed their **data/persistence assertions**, while
 recording the blocked insertion and report contrast task. They do not assert an
 Excel acceptance pass. The independent reader compares all **9,442 original
 populated cells**, all 201 formula texts and original cached results on import;
@@ -197,7 +219,7 @@ across every sheet. The edited outputs use no added padding or removed content.
 Screenshots, downloads, reader results and task evidence are disposable artifacts
 under `.tmp/real-workbook-pilot/`. Reusing a runner is not a new input campaign.
 
-Excel 16.114 independently read Foxton and Reigate output controls; it confirmed
+During the initial rehearsal, Excel 16.114 independently read Foxton and Reigate output controls; it confirmed
 Stanton's source/export color difference and the repair failure. Its recovery
 did not include a saved resave or exhaustive loss audit. Source cached values
 are useful references, not proof of every Excel-specific calculation rule.

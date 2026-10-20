@@ -12,3 +12,74 @@ Its tests focus on mapping supported records, intentional approximation/loss,
 diagnostic translation, and a small set of externally-authored end-to-end
 fixtures. XLSX package validity and broad vendor-corpus coverage belong to
 `@msheet/xlsx`.
+
+## Quarterly-report regression input
+
+`test-data/quarterly-report/stanton-q1-original.xlsx` is the unchanged
+Stanton-under-Bardon Parish Council 2025/26 Q1 budget monitoring workbook,
+downloaded on 2026-10-19 from the council's
+[budget-monitoring page](https://www.stantonunderbardonparishcouncil.gov.uk/budget-monitoring)
+([direct XLSX](https://web-cdn.org/s/1242/file/Finance/Budget-Monitoring/25-26/Budget-Monitoring-End-of-Q1.xlsx?r=24830)).
+SHA-256: `e9fda8ea7eee1afbb11295492a4c332cafe75fea12c0091416750d6dde2bcad9`.
+This is published operational data, not a generated test workbook.
+
+`stanton-q1-repair-required.xlsx` preserves the exact failing browser export
+from production revision `89a13d3ea341cd9c82583a5e9510b2f05d87bdd8` after changing
+E6 to 225.68 and F7 to 1600. SHA-256:
+`3f81ef2d76ae198498346c6642fe55fb62f0c2200dbe9912061505d9dae8b1b0`.
+The owner explicitly requested retaining this regression reproduction on
+2026-10-20. **It is intentionally invalid for Excel: never replace it with a
+recovered or regenerated workbook.** Open disposable copies for probes.
+
+Excel 16.114 requires repair of the failing export. Source custom number format
+165, used by Q21:Q53, ends with an escape character (U+005C) followed by a space
+(U+0020). The failing export drops only the final space, leaving an incomplete
+escape. Restoring the exact original format code in `xl/styles.xml`, with every
+other archive part unchanged, makes a diagnostic copy open normally in Excel.
+The Open XML SDK accepts the failing archive, so schema validation alone cannot
+establish this Excel expectation. The source remains untouched; Excel recovery
+is not a successful export regression result.
+
+The original format's UTF-8 bytes are
+`232c2323302e30305f203b5b5265645d5c2d232c2323302e30305c20`;
+the known-bad export's are
+`232c2323302e30305f203b5b5265645d5c2d232c2323302e30305c`.
+The significant suffix is `5c20` (escaped space), versus `305c` (zero, dangling
+escape). Keep both fixtures byte-for-byte; their hashes and affected cell styles
+are asserted by `quarterly-number-format-source.test.ts`.
+
+To reproduce the original failure, import the untouched source into production
+revision `89a13d3ea341cd9c82583a5e9510b2f05d87bdd8`, edit E6 to 225.68 and F7 to
+1600, then export XLSX. Open a disposable copy of the preserved failing export
+in Excel 16.114 to observe recovery. For the corrected path, repeat those two
+edits and export with the fixed build: the custom format must retain its final
+escaped space and Excel must open directly. Expected controls include Q6 =
+-296.49, Q7 = -4111.07, O18 = 31442.33 and P18 = 44824.85.
+
+The corrected production export was verified directly in Excel 16.114 without
+recovery. A further Excel edit of F7 to 1500 recalculated Q7 to -4211.07 and P18
+to 44724.85. Repeat this optional macOS acceptance check on a disposable export
+with the two original edits already applied:
+
+```sh
+osascript packages/workbook-xlsx/external-tests/quarterly-report-excel.applescript /absolute/disposable/export.xlsx
+```
+
+The probe checks the controls, edits F7, checks recalculation and closes its copy
+without saving. Run it without accepting any Excel recovery prompt: workbook
+existence alone cannot certify direct opening if someone intervenes. A recovery
+prompt is a failure; never substitute a recovered file.
+
+The headless regression imports the original, applies these runtime commands,
+saves/loads native bytes strictly, exports/reimports XLSX, and checks the exact
+format at all 33 Q21:Q53 cells, all 178 formula texts, and numeric total controls.
+Number-format source whitespace is semantic (including escaped, padding and
+fill spaces); nonempty source is preserved verbatim. Empty and whitespace-only
+format drafts retain their existing clearing behavior. Already-corrupted formats
+are not heuristically repaired.
+
+This cell-format persistence repair leaves chart/pivot format paths and display
+compiler trimming unchanged. It does not establish new defect findings or new
+verification of those paths. Theme-color handling and other XLSX compatibility
+policies are outside this regression's scope; schema validation does not replace
+the production browser export and actual Excel open check.

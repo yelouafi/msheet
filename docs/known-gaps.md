@@ -12,17 +12,19 @@ scheduling work on it.
 ## Practical workflow blockers
 
 The [public real-workbook rehearsal](practical-workflow-assessment.md#public-real-workbook-rehearsal-at-current-rust)
-on `89a13d3e` adds two concrete blockers, without production fixes:
+on `89a13d3e` found two concrete blockers:
 
 - The published Stanton-under-Bardon Q1 monitoring workbook imports some black
   theme-font amounts as white on white. Excel 16.114 reads black in the original
   and white in the app export. This blocks reading the report and survives file
   exchange; the import warnings do not explain it.
-- Excel 16.114 requires repair of that workbook's edited XLSX export, despite
-  successful msheet reopening and independent ZIP/XML/openpyxl data checks.
-  The precise repaired/removed content is unresolved. Recovery on a separate
-  disposable copy is diagnostic evidence, not a compatibility pass. Foxton budget
-  and Reigate asset-register exports open normally in the same Excel installation.
+- **Resolved on 2026-10-20:** Excel required repair of that workbook's edited XLSX
+  export because core normalization removed an escaped trailing space from a
+  custom number format. Nonempty format source now survives verbatim through
+  native/XLSX exchange. A fresh production export opens directly in Excel 16.114
+  and recalculates a further edit correctly. The exact original and failing
+  download remain [regression fixtures](../packages/workbook-xlsx/README.md#quarterly-report-regression-input).
+  The separate theme-font defect above remains open.
 
 The same rehearsal confirms that safe overflow rejection still blocks inserting
 an ordinary asset record above an imported catalogue whose footer reaches the
@@ -128,6 +130,12 @@ one million all-formula cells remain M3-deferred.
 ## XLSX limits
 
 - A worksheet XML part over 1,000,000 XML tokens (roughly 150k formula cells with cached values) is rejected on import.
+- Number-format source now survives native/XLSX persistence, but the display
+  compiler still trims it for interpretation. The quarterly-report regression
+  pins its existing negative-value output with a literal trailing backslash
+  where the source ends in an escaped space. Those formatter assertions record
+  current behavior, not Excel display parity, and should change with a separate
+  display fix. The persistence repair leaves that compiler unchanged.
 
 ## Formula coverage
 

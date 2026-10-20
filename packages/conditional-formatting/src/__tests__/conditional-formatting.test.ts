@@ -23,6 +23,18 @@ import {
 } from "../index";
 
 describe("conditional format clone policy", () => {
+  it("preserves escaped trailing-space number-format source in normalized rules and clones", () => {
+    const displayFormat = "#,##0.00_ ;[Red]\\-#,##0.00\\ ";
+    const rule = normalizeConditionalFormatRule({id: "format-source",
+      ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}],
+      condition: {type: "formula", formula: "=A1<0"}, format: {displayFormat}});
+    expect(rule?.format).toEqual({displayFormat});
+    expect(rule?.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]);
+    expect(rule).not.toBeNull();
+    if (!rule) throw Error("Expected normalized rule");
+    expect(cloneConditionalFormatRule(rule).format).toEqual({displayFormat});
+  });
+
   it("deeply clones every formula-bearing condition shape through the field registries", () => {
     const conditions: ConditionalFormatCondition[] = [
       {

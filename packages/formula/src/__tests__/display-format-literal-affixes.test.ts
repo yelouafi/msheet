@@ -12,6 +12,11 @@ it.each([
   ['# ?/?" item 0"', 1.5, '1 1/2 item 0'],
   ['"id0 "0.0', -12.5, '-id0 12.5'],
   ['0.0;[Red]"loss0 "0.0', -12.5, 'loss0 12.5'],
+  // Baseline only, not Excel parity: the display compiler still trims this source
+  // and renders its dangling escape as a backslash for negative values. Update
+  // these expectations when that separate display behavior is corrected.
+  ['#,##0.00_ ;[Red]\\-#,##0.00\\ ', -296.49, '-296.49\\'],
+  ['#,##0.00_ ;[Red]\\-#,##0.00\\ ', 1347.56, '1,347.56'],
 ] as const)("preserves numeric-format literal affixes in %s", (displayFormat, value, expected) => {
   expect(formatCellScalarValue({kind: "number", value}, {displayFormat}, "en-US")).toBe(expected);
 });

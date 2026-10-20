@@ -29,7 +29,7 @@ describe("cell format", () => {
     expect(normalizeCellFormat({ indent: 2.6 })).toEqual({ indent: 3 });
   });
 
-  it("normalizes scalar format fields and trims text fields", () => {
+  it("normalizes scalar fields and trims font labels while preserving format source", () => {
     expect(normalizeCellFormat({
       bold: true,
       fontFamily: "  Inter  ",
@@ -40,10 +40,26 @@ describe("cell format", () => {
       bold: true,
       fontFamily: "Inter",
       fontSize: 14,
-      displayFormat: "0.00",
+      displayFormat: "  0.00  ",
       displayFormatSource: "auto",
     });
     expect(normalizeCellFormat({ fontFamily: " ", displayFormat: " " })).toBeUndefined();
+  });
+
+  it.each([" 0.00 ", "\t0.00\t", "0.00\\ ", "0.00_ ", "0.00* ",
+    "#,##0.00_ ;[Red]\\-#,##0.00\\ "])("preserves nonempty number-format source %j through normalization, cloning and patches", displayFormat => {
+    const format = {displayFormat, displayFormatSource: "auto" as const};
+    expect(normalizeCellFormat(format)).toEqual(format);
+    expect(cloneCellFormat(format)).toEqual(format);
+    expect(mergeCellFormats(format, {bold: true})).toEqual({...format, bold: true});
+    expect(mergeCellFormats({bold: true, displayFormat: "0%", displayFormatSource: "auto"}, {displayFormat}))
+      .toEqual({bold: true, displayFormat});
+  });
+
+  it.each([undefined, "", " \t\r\n"])("clears blank number-format drafts %j and their source marker", displayFormat => {
+    expect(normalizeCellFormat({displayFormat, displayFormatSource: "auto"})).toBeUndefined();
+    expect(mergeCellFormats({bold: true, displayFormat: "0%", displayFormatSource: "auto"},
+      {displayFormat, displayFormatSource: "auto"})).toEqual({bold: true});
   });
 
   it("normalizes data bars", () => {
