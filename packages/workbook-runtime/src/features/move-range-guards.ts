@@ -9,12 +9,12 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import {validateCopyRangeOwners} from "./copy-range-guards";
 
 type Sheet = {readonly id: string; readonly rows: number; readonly cols: number; readonly merges: Readonly<Record<string, Immutable<CellRange>>>;
-  readonly filters?: Readonly<Record<string, {readonly range: Immutable<CellRange>}>>;
+  readonly filters?: Readonly<Record<string, {readonly range: Immutable<CellRange>; readonly hasHeaders?: boolean; readonly hasTotals?: boolean}>>;
   readonly calculated: CellStore<CalculatedCell>; readonly generated?: Immutable<GeneratedSheet>};
 
 /** Move-specific source ownership in addition to normal overwrite guards. A
  * source spill must move as a complete reference footprint; Pivot output cannot
- * be removed through authored-cell movement. Table/filter source containers cannot
+ * be removed through authored-cell movement. Table source containers cannot
  * be detached by a range cut. Destination table writes and protection settle separately. */
 export function validateMoveRangeOwners(source: Sheet, destination: Sheet, bounds: Immutable<RectBounds>,
   start: Readonly<CellCoord>, budget: CalculationBudget,
@@ -26,11 +26,19 @@ export function validateMoveRangeOwners(source: Sheet, destination: Sheet, bound
     if (table.sheetId === source.id && doBoundsIntersect(bounds, normalizeBounds(table.range)))
       throw new TypeError("Range move source intersects a table.");
   }
-  const filters = source.filters;
-  if (filters) for (const id in filters) if (Object.hasOwn(filters, id)) {
-    budget.charge("maxCellReads", 1);
-    if (doBoundsIntersect(bounds, normalizeBounds(filters[id].range)))
-      throw new TypeError("Cannot move cells from a worksheet filter region. Remove the worksheet filter region, then cut the range again. Other move restrictions may still apply.");
+  const target = {topLeft: start, bottomRight: {row: start.row + bounds.bottomRight.row - bounds.topLeft.row,
+    col: start.col + bounds.bottomRight.col - bounds.topLeft.col}};
+  for (const sheet of source.id === destination.id ? [source] : [source, destination]) {
+    for (const filter of Object.values(sheet.filters ?? {})) {
+      budget.charge("maxCellReads", 1);
+      const region = normalizeBounds(filter.range);
+      if (!(sheet.id === source.id && doBoundsIntersect(bounds, region))
+        && !(sheet.id === destination.id && doBoundsIntersect(target, region))) continue;
+      const body = {topLeft: {...region.topLeft, row: region.topLeft.row + (filter.hasHeaders ? 1 : 0)},
+        bottomRight: {...region.bottomRight, row: region.bottomRight.row - (filter.hasTotals ? 1 : 0)}};
+      if (source.id !== destination.id || !isBoundsContained(body, bounds) || !isBoundsContained(body, target))
+        throw new TypeError("Worksheet filter moves require source and destination wholly inside the same filter body; headers, totals, boundary crossings and cross-sheet moves are unsupported.");
+    }
   }
   for (const region of source.generated?.regions ?? []) {
     budget.charge("maxCellReads", 1);

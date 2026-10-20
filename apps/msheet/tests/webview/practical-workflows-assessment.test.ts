@@ -342,18 +342,11 @@ scenario('12-structure','operations.xlsx','Orders',async({act,ui,view,edit,copy,
   await act('Redo row insertion',()=>history(true));await act('Redo column insertion',()=>history(true));await check('Orders','I3',10.2);
   await act('Delete inserted column',async()=>{await ui.goTo('C3');await command('delete-columns','Delete columns');await ui.saved();});
   await act('Delete inserted row',async()=>{await ui.goTo('A2');await command('delete-rows','Delete rows');await ui.saved();});await check('Orders','H2',10.2);
-  const rejectPartialMove=async(message:string)=>{
-    const before=await document();
-    const chord=async(key:string,command:string)=>{const event={key,code:'Key'+key.toUpperCase(),modifiers:4,windowsVirtualKeyCode:key.toUpperCase().charCodeAt(0)};await view.cdp('Input.dispatchKeyEvent',{type:'keyDown',...event,commands:[command]});await view.cdp('Input.dispatchKeyEvent',{type:'keyUp',...event});};
-    await ui.goTo('F2:H2');await chord('x','Cut');await ui.goTo('F4');await chord('v','Paste');
-    await ui.wait(`Array.from(document.querySelectorAll('[role="alert"]')).map(n=>n.textContent)`,[message]);
-    expect(await document()).toEqual(before);
-  };
-  await act('Reject partial move with filter-region recovery',()=>rejectPartialMove('Cannot move cells from a worksheet filter region. Remove the worksheet filter region, then cut the range again. Other move restrictions may still apply.'));
-  await act('Remove worksheet filter region before cutting again',()=>command('clear-filter','Clear filter'));
-  await act('Reject recut partial move with formula-reference recovery',()=>rejectPartialMove('Cannot move cells because a formula range reference partially intersects the moved range or cannot be safely updated. Where possible, move the complete referenced range together. Other move restrictions may still apply.'));
-  findings.push({kind:'unsupported combination',name:'partial range move inside filter or aggregate reference',expected:'Move three invoice calculation cells',actual:'Native Cut/Paste explains filter-region removal and recutting, then complete-reference recovery where possible; both partial moves leave the document unchanged. Historical generic retry was not reproduced at 3840a852.',workaround:'Remove the worksheet filter region, cut again, and where possible move the complete referenced calculation block; other restrictions may still apply'});
-  await act('Cut and move full referenced calculation block',()=>copy('F2:H62','N2',true));await check('Orders','P2',10.2);await check('Orders','L2',3850.53);
+  const beforeMove=await document();
+  await act('Cut and move the partial calculation row with filter retained',()=>copy('F2:H2','F4',true));await check('Orders','H4',10.2);await check('Orders','L2',3814.89);
+  const moved=await document(),ordersId=moved.sheetOrder.find((id:string)=>moved.sheets[id].name==='Orders');
+  expect(moved.sheets[ordersId].filters).toEqual(beforeMove.sheets[ordersId].filters);
+  findings.push({kind:'bounded supported capability',name:'partial range move inside filter and edge aggregate reference',expected:'Move three invoice calculation cells',actual:'Native Cut/Paste moves F2:H2 to F4 without removing the worksheet filter. H4=10.2; L2=SUM(H3:H62)=3814.89. General interior/overlapping partial references remain rejected.'});
   await act('Undo range move',()=>history());await check('Orders','H2',10.2);
   await act('Rename referenced Rates sheet',async()=>{await sheet('Rates');await view.click('[role="tab"][aria-selected="true"]',{clickCount:2});await input('input[aria-label="Rename sheet"]','Tax Rates');await view.press('Enter');await ui.saved();await sheet('Orders');});await check('Orders','H2',10.2);
   await act('Reload structurally edited invoices',()=>reload('Orders'));

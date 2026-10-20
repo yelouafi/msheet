@@ -41,7 +41,7 @@ Independent inspection of actual downloaded files:
 python3 docs/fixtures/practical-workflows/inspect_exports.py
 ```
 
-Two desired-behavior regressions intentionally fail on the assessed revision:
+Two desired-behavior regressions failed on the assessed revision and now pass:
 
 ```sh
 bun docs/fixtures/practical-workflows/structural-overflow.regression.ts
@@ -50,19 +50,11 @@ bun docs/fixtures/practical-workflows/range-move.regression.ts
 
 The first exposed silent loss of the last record during insertion; on the fixed
 branch it passes because insertion rejects atomically and retains every record.
-The second
-exposes the current refusal to move a partial range inside a worksheet filter.
-After clearing that filter, a partial aggregate-reference intersection is another
-refusal. The supported full-block workaround passes:
-
-```sh
-bun docs/fixtures/practical-workflows/range-move.regression.ts --workaround
-```
-
-These explicit reproducers are outside the normal passing test gate. The fixed
-insertion contract also has owning runtime/session/XLSX tests and the production
-`smoke-imported-insertion.test.ts` browser regression. A nonzero exit of the
-remaining range-move reproducer records its unresolved limitation.
+The second now completes the original Orders `F2:H2 → F4` move with its worksheet
+filter intact: H4 is 10.20 and L2 becomes `SUM(H3:H62)` = 3814.89. It no longer
+uses a full-block workaround. The original reproduction and the
+production `smoke-partial-orders-move.test.ts` cover the actual input; focused
+runtime tests cover supported edge strips and explicit rejection boundaries.
 
 The existing, actual Google Sheets export is reused from
 `packages/xlsx/test-data/xlsx-corpus/google-sheets/class-data.xlsx`; its adjacent

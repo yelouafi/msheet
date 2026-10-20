@@ -13,7 +13,6 @@ import {moveDirectRangeReference, type DirectRangeMove} from "./move-direct-refe
 export function moveChartReferences(current: Readonly<Record<string, Immutable<SheetObject>>>, move: DirectRangeMove,
   budget: CalculationBudget) {
   const projectRange = <T extends Immutable<ChartRangeReference>>(reference: T): T => {
-    if (reference.sheetId !== move.sourceSheetId) return reference;
     if (reference.range !== undefined) {
       const next = moveDirectRangeReference(reference, move, budget);
       return next === reference ? reference : ownData({...reference, ...next}) as T;

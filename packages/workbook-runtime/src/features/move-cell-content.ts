@@ -33,7 +33,7 @@ export function moveCellContent(content: Immutable<CellContent>, options: MoveFo
   const expansion = 64 + Math.max(...names.map(name => name.length)) * 2;
   for (const token of tokens) if (token.type === TokenType.CellRef) budget.charge("maxExpressionSteps", expansion);
   if (hasPartialFormulaRangeReferenceForMove(content.formula, options))
-    throw new TypeError("Cannot move cells because a formula range reference partially intersects the moved range or cannot be safely updated. Where possible, move the complete referenced range together. Other move restrictions may still apply.");
+    throw new TypeError("Cannot safely update a formula range that partially intersects this move or has unproven geometry. Partial references support only non-overlapping same-sheet edge strips whose destination stays inside the remaining reference; other partial, overlapping or unproven ranges are unsupported.");
   const formula = rewriteFormulaReferencesForMove(content.formula, options);
   return formula === content.formula ? ownData(content) : ownData({kind: "formula", formula});
 }

@@ -14,7 +14,7 @@ export function moveNameTargets(names: Readonly<Record<string, Immutable<Authore
     if (!Object.hasOwn(names, key)) continue;
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
     const name = names[key]; result[key] = name;
-    if (name.refersTo !== undefined || name.source || name.referenceError || name.sheetId !== move.sourceSheetId) continue;
+    if (name.refersTo !== undefined || name.source || name.referenceError) continue;
     const reference = {sheetId: name.sheetId, range: {start: name.start, end: name.end}};
     const next = moveDirectRangeReference(reference, move, budget);
     if (next === reference) continue;

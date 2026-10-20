@@ -19,13 +19,19 @@ it("rejects source table containers while allowing destination table writes to s
     {table: {...tables.table, sheetId: "t"}})).not.toThrow();
 });
 
-it("guards every source range filter without depending on visible cells or filter results", () => {
-  const range = {start: {row: 999_999, col: 10}, end: {row: 1, col: 1}};
-  const source = {...empty, filters: {first: {range: {start: {row: 0, col: 80}, end: {row: 2, col: 90}}}, second: {range}}};
-  expect(() => validateOwners(source, empty, {topLeft: {row: 500_000, col: 5}, bottomRight: {row: 500_000, col: 5}}, start, budget(), {})).toThrow(new TypeError("Cannot move cells from a worksheet filter region. Remove the worksheet filter region, then cut the range again. Other move restrictions may still apply."));
-  expect(() => validateOwners(source, empty, {topLeft: {row: 0, col: 20}, bottomRight: {row: 0, col: 20}}, start, budget(), {})).not.toThrow();
-  expect(() => validateOwners(empty, source, bounds, {row: 100, col: 5}, budget(), {})).not.toThrow();
-  expect(() => validateOwners(source, empty, bounds, start,
+it("permits moves only wholly within one filter body, independent of criteria or visibility", () => {
+  const source = {...empty, filters: {first: {range: {start: {row: 0, col: 80}, end: {row: 2, col: 90}}, hasHeaders: true},
+    second: {range: {start: {row: 999_999, col: 10}, end: {row: 1, col: 1}}, hasHeaders: true, hasTotals: true}}};
+  const body = {topLeft: {row: 500_000, col: 5}, bottomRight: {row: 500_000, col: 5}};
+  expect(() => validateOwners(source, source, body, start, budget(), {})).not.toThrow();
+  for (const point of [{row: 1, col: 5}, {row: 999_999, col: 5}, {row: 500_000, col: 11}]) {
+    expect(() => validateOwners(source, source, body, point, budget(), {})).toThrow(/same filter body/);
+    expect(() => validateOwners(source, source, {topLeft: point, bottomRight: point}, body.topLeft, budget(), {})).toThrow(/same filter body/);
+  }
+  expect(() => validateOwners(source, {...empty, id: "t"}, body, start, budget(), {})).toThrow(/cross-sheet/);
+  expect(() => validateOwners({...empty, id: "t"}, source, body, start, budget(), {})).toThrow(/cross-sheet/);
+  expect(() => validateOwners(source, source, {topLeft: {row: 0, col: 20}, bottomRight: {row: 0, col: 20}}, {row: 0, col: 21}, budget(), {})).not.toThrow();
+  expect(() => validateOwners(source, source, body, start,
     createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})), {})).toThrow(/maxCellReads/);
 });
 

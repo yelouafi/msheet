@@ -127,7 +127,7 @@ it("retains removed and changed program owners for cleanup during a public move 
   try {
     await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [
       {row: 0, col: 0, input: "=7"}, {row: 0, col: 3, input: "={9;8;7}"},
-      {row: 4, col: 4, input: "=A1+D1+D2+D3"},
+      {row: 4, col: 4, input: "=A1*2+D2+D3"},
     ]});
     const before = runtime.snapshot(), document = before.document();
     const moved = await commit(runtime, {kind: "range.move", sourceSheetId: "sheet-1", targetSheetId: "sheet-1",
@@ -135,6 +135,9 @@ it("retains removed and changed program owners for cleanup during a public move 
     expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})).toBeUndefined();
     expect(value(runtime, 0, 3)).toEqual({kind: "number", value: 7});
     for (const row of [1, 2]) expect(runtime.snapshot().cell("sheet-1", {row, col: 3})).toBeUndefined();
+    // Track the moved source twice, retaining numeric cleanup coverage without
+    // expecting an overwritten destination reference to bind its replacement.
+    expect(runtime.snapshot().cell("sheet-1", {row: 4, col: 4})?.input).toBe("=D1*2+D2+D3");
     expect(value(runtime, 4, 4)).toEqual({kind: "number", value: 14});
     expect(runtime.snapshot().document().results.formulaEvaluations["sheet-1"].map(({row, col}) => [row, col])).toEqual([[0, 3], [4, 4]]);
     strictReload(runtime, options);

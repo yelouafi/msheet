@@ -16,10 +16,15 @@ export interface DirectRangeMove {
 export function moveDirectRangeReference(reference: {readonly sheetId: string; readonly range: Immutable<CellRange>},
   move: DirectRangeMove, budget: CalculationBudget) {
   budget.charge("maxDependencyEdges", 1);
-  if (reference.sheetId !== move.sourceSheetId) return reference;
   const bounds = normalizeBounds(reference.range);
-  if (!doBoundsIntersect(move.bounds, bounds)) return reference;
-  if (!isBoundsContained(move.bounds, bounds)) throw new TypeError("A direct reference partially intersects the moved range.");
+  const sourceHit = reference.sheetId === move.sourceSheetId && doBoundsIntersect(move.bounds, bounds);
+  const contained = sourceHit && isBoundsContained(move.bounds, bounds);
+  const target = {topLeft: move.start, bottomRight: {row: move.start.row + move.bounds.bottomRight.row - move.bounds.topLeft.row,
+    col: move.start.col + move.bounds.bottomRight.col - move.bounds.topLeft.col}};
+  if (!contained && reference.sheetId === move.targetSheetId && doBoundsIntersect(target, bounds))
+    throw new TypeError("A direct reference overlaps overwritten destination cells; updating this owner for that case is unsupported.");
+  if (!sourceHit) return reference;
+  if (!contained) throw new TypeError("A direct reference partially intersects the moved range.");
   const offset = (cell: Readonly<CellCoord>) => ({row: move.start.row + cell.row - move.bounds.topLeft.row,
     col: move.start.col + cell.col - move.bounds.topLeft.col});
   budget.charge("maxMaterializedCells", 1);

@@ -40,10 +40,14 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // worksheet-bound reference projection. Measured raw JS: 3,760,856 -> 3,761,411 B
 // (+555 B). Raise only total raw JS by the approved minimum 411 B to 3,761,411 B;
 // all other ceilings and performance thresholds stay unchanged.
+// Owner decision, 2026-10-20: ship bounded partial cuts inside worksheet filters.
+// Measured raw JS: 3,761,373 -> 3,763,240 B (+1,867 B). Raise only total raw JS
+// by the approved minimum 1,829 B, from 3,761,411 to 3,763,240 B; all other
+// ceilings and performance thresholds stay unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_761_411,
+  totalJavaScriptBytes: 3_763_240,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

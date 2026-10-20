@@ -59,20 +59,19 @@ it.each(["filter", "formula"] as const)("shows the exact %s recovery through the
     expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 5})?.input).toBe("=LET(g,C2*D2,g*(1-E2))");
     expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 7})?.value).toEqual({kind: "number", value: 10.2});
     session.activateSheet(sheetId);
-    if (restriction === "formula") expect(await session.execute({kind: "filter.remove", target: {kind: "range", sheetId}})).toMatchObject({status: "committed"});
-    session.goTo("F2:H2");
+    session.goTo(restriction === "filter" ? "F2:H2" : "F3:H3");
     const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={error => {throw error;}}
       viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
     fireEvent.cut(view.getByTestId("workbook-grid"), {clipboardData});
     expect(clipboard.size).toBe(3);
     expect(session.snapshot().clipboard?.mode).toBe("cut");
     // Navigation is setup; the actual mutation attempt enters through the browser event.
-    session.goTo("F4");
+    session.goTo(restriction === "filter" ? "F1" : "F5");
     const before = session.snapshot();
     fireEvent.paste(view.getByTestId("workbook-grid"), {clipboardData});
     const message = restriction === "filter"
-      ? "Cannot move cells from a worksheet filter region. Remove the worksheet filter region, then cut the range again. Other move restrictions may still apply."
-      : "Cannot move cells because a formula range reference partially intersects the moved range or cannot be safely updated. Where possible, move the complete referenced range together. Other move restrictions may still apply.";
+      ? "Worksheet filter moves require source and destination wholly inside the same filter body; headers, totals, boundary crossings and cross-sheet moves are unsupported."
+      : "Cannot safely update a formula range that partially intersects this move or has unproven geometry. Partial references support only non-overlapping same-sheet edge strips whose destination stays inside the remaining reference; other partial, overlapping or unproven ranges are unsupported.";
     await waitFor(() => expect(view.getAllByRole("alert").map(node => node.textContent)).toEqual([message]));
     expect(session.snapshot()).toBe(before);
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());

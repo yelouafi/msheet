@@ -1,6 +1,7 @@
 import { decodeStructuredReferenceColumn, encodeStructuredReferenceColumn, isStructuredReferenceEscape } from "@msheet/formula/structured-reference-syntax";
 import { colToLetter, letterToCol, isCellCoordinate } from "@msheet/core/cell-address";
 import { ErrorType } from "@msheet/core/errors";
+import {doBoundsIntersect, isBoundsContained, normalizeBounds} from "@msheet/core/bounds";
 import type { CellCoord } from "@msheet/core/types";
 import type {
   StructuredReferenceArea,
@@ -869,6 +870,48 @@ function formatQualifiedRange(
     : `${serializeSheetName(sheetName)}!${startLabel}:${endLabel}`;
 }
 
+/** Source membership wins over overwritten destination membership, including overlaps. */
+function moveReferenceBounds(options: MoveFormulaReferenceOptions) {
+  const source = normalizeBounds({start: options.sourceStart, end: options.sourceEnd});
+  const target = {topLeft: options.targetStart, bottomRight: {
+    row: options.targetStart.row + source.bottomRight.row - source.topLeft.row,
+    col: options.targetStart.col + source.bottomRight.col - source.topLeft.col}};
+  return {source, target};
+}
+
+// Excel 16.114 (2026-10-20): nonoverlapping edge cuts shrink the original
+// rectangle when the translated strip fits in its remainder. This is not a
+// union of moved and fixed cells. Other partial geometry remains unproven.
+function projectMovedRange(start: ParsedCellRefToken, end: ParsedCellRefToken, sheet: string,
+  options: MoveFormulaReferenceOptions): "unsafe" | "invalid" | {start: ParsedCellRefToken; end: ParsedCellRefToken; sheet: string} | null {
+  const {source, target} = moveReferenceBounds(options);
+  const reference = normalizeBounds({start, end});
+  const fromSource = areSameSheetNames(sheet, options.sourceSheetName);
+  const toTarget = areSameSheetNames(sheet, options.targetSheetName);
+  const sourceHit = fromSource && doBoundsIntersect(source, reference);
+  const targetHit = toTarget && doBoundsIntersect(target, reference);
+  if (sourceHit && isBoundsContained(source, reference))
+    return {start: moveRefIntoTarget(start, options), end: moveRefIntoTarget(end, options), sheet: options.targetSheetName};
+  const sameSheet = areSameSheetNames(options.sourceSheetName, options.targetSheetName);
+  if (sameSheet && doBoundsIntersect(source, target)
+    && (sourceHit || targetHit && !isBoundsContained(target, reference))) return "unsafe";
+  if (targetHit && isBoundsContained(target, reference)) return "invalid";
+  if (!sourceHit) return null;
+  if (!sameSheet || start.row > end.row || start.col > end.col) return "unsafe";
+  const a = {...start}, b = {...end};
+  const strip = {topLeft: {row: Math.max(start.row, source.topLeft.row), col: Math.max(start.col, source.topLeft.col)},
+    bottomRight: {row: Math.min(end.row, source.bottomRight.row), col: Math.min(end.col, source.bottomRight.col)}};
+  if (strip.topLeft.col === start.col && strip.bottomRight.col === end.col && strip.topLeft.row === start.row) a.row = strip.bottomRight.row + 1;
+  else if (strip.topLeft.col === start.col && strip.bottomRight.col === end.col && strip.bottomRight.row === end.row) b.row = strip.topLeft.row - 1;
+  else if (strip.topLeft.row === start.row && strip.bottomRight.row === end.row && strip.topLeft.col === start.col) a.col = strip.bottomRight.col + 1;
+  else if (strip.topLeft.row === start.row && strip.bottomRight.row === end.row && strip.bottomRight.col === end.col) b.col = strip.topLeft.col - 1;
+  else return "unsafe";
+  const translated = {topLeft: moveRefIntoTarget({...start, ...strip.topLeft}, options),
+    bottomRight: moveRefIntoTarget({...end, ...strip.bottomRight}, options)};
+  if (!isBoundsContained({topLeft: a, bottomRight: b}, translated)) return "unsafe";
+  return {start: a, end: b, sheet};
+}
+
 function rewriteMovedSingleRef(
   ref: ParsedCellRefToken,
   effectiveSheetName: string,
@@ -885,6 +928,10 @@ function rewriteMovedSingleRef(
       options.outputHostSheetName,
     );
   }
+
+  const {target} = moveReferenceBounds(options);
+  if (areSameSheetNames(effectiveSheetName, options.targetSheetName)
+    && isBoundsContained(target, {topLeft: ref, bottomRight: ref})) return ErrorType.REF;
 
   if (
     !wasQualified
@@ -903,23 +950,10 @@ function rewriteMovedRangeRef(
   wasQualified: boolean,
   options: MoveFormulaReferenceOptions,
 ): string | null {
-  const referencesSourceSheet = areSameSheetNames(
-    effectiveSheetName,
-    options.sourceSheetName,
-  );
-  const startInside = referencesSourceSheet
-    && isRefInsideMoveSource(startRef, options);
-  const endInside = referencesSourceSheet
-    && isRefInsideMoveSource(endRef, options);
-
-  if (startInside && endInside) {
-    return formatQualifiedRange(
-      moveRefIntoTarget(startRef, options),
-      moveRefIntoTarget(endRef, options),
-      options.targetSheetName,
-      options.outputHostSheetName,
-    );
-  }
+  const projected = projectMovedRange(startRef, endRef, effectiveSheetName, options);
+  if (projected === "invalid") return ErrorType.REF;
+  if (projected === "unsafe") return null;
+  if (projected) return formatQualifiedRange(projected.start, projected.end, projected.sheet, options.outputHostSheetName);
 
   if (
     !wasQualified
@@ -929,33 +963,6 @@ function rewriteMovedRangeRef(
   }
 
   return null;
-}
-
-function doesRangeRefPartiallyIntersectMoveSource(
-  startRef: ParsedCellRefToken,
-  endRef: ParsedCellRefToken,
-  effectiveSheetName: string,
-  options: MoveFormulaReferenceOptions,
-): boolean {
-  if (!areSameSheetNames(effectiveSheetName, options.sourceSheetName)) return false;
-
-  const sourceTop = Math.min(options.sourceStart.row, options.sourceEnd.row);
-  const sourceBottom = Math.max(options.sourceStart.row, options.sourceEnd.row);
-  const sourceLeft = Math.min(options.sourceStart.col, options.sourceEnd.col);
-  const sourceRight = Math.max(options.sourceStart.col, options.sourceEnd.col);
-  const referenceTop = Math.min(startRef.row, endRef.row);
-  const referenceBottom = Math.max(startRef.row, endRef.row);
-  const referenceLeft = Math.min(startRef.col, endRef.col);
-  const referenceRight = Math.max(startRef.col, endRef.col);
-  const intersects = referenceTop <= sourceBottom
-    && referenceBottom >= sourceTop
-    && referenceLeft <= sourceRight
-    && referenceRight >= sourceLeft;
-  const contained = referenceTop >= sourceTop
-    && referenceBottom <= sourceBottom
-    && referenceLeft >= sourceLeft
-    && referenceRight <= sourceRight;
-  return intersects && !contained;
 }
 
 function areSameSheetNames(left: string, right: string): boolean {
@@ -979,23 +986,13 @@ function classifyFormulaReferenceRangeForMove(
       && isRefInsideMoveSource(startRef, options);
     const endMoves = areSameSheetNames(endSheetName, options.sourceSheetName)
       && isRefInsideMoveSource(endRef, options);
-    return startMoves || endMoves ? "unsafe" : "disjoint";
+    const {target} = moveReferenceBounds(options);
+    const overwritten = (ref: ParsedCellRefToken, sheet: string) => areSameSheetNames(sheet, options.targetSheetName)
+      && isBoundsContained(target, {topLeft: ref, bottomRight: ref});
+    return startMoves || endMoves || overwritten(startRef, startSheetName) || overwritten(endRef, endSheetName) ? "unsafe" : "disjoint";
   }
-  if (!areSameSheetNames(startSheetName, options.sourceSheetName)) {
-    return "disjoint";
-  }
-  if (doesRangeRefPartiallyIntersectMoveSource(
-    startRef,
-    endRef,
-    startSheetName,
-    options,
-  )) {
-    return "unsafe";
-  }
-  return isRefInsideMoveSource(startRef, options)
-    && isRefInsideMoveSource(endRef, options)
-    ? "contained"
-    : "disjoint";
+  const projected = projectMovedRange(startRef, endRef, startSheetName, options);
+  return projected === "unsafe" ? "unsafe" : projected ? "contained" : "disjoint";
 }
 
 type FormulaToken = ReturnType<typeof tokenize>[number];
@@ -1097,10 +1094,8 @@ function getUnprovenReferenceRangeStartSheet(
 }
 
 /**
- * Reports a range token that intersects, but is not wholly contained by, the
- * cells being moved. A contiguous move cannot rewrite such a token as one
- * rectangular reference without silently dropping either its moved or fixed
- * portion, so Workbook uses this as a fail-closed preflight guard.
+ * Reports unsupported partial or unproven move geometry. Only the Excel-probed
+ * nonoverlapping edge-strip shrink is admitted; other cases stay fail-closed.
  */
 export function hasPartialFormulaRangeReferenceForMove(
   input: string,
@@ -1146,7 +1141,8 @@ export function hasPartialFormulaRangeReferenceForMove(
     );
     if (
       unprovenStartSheet
-      && areSameSheetNames(unprovenStartSheet, options.sourceSheetName)
+      && (areSameSheetNames(unprovenStartSheet, options.sourceSheetName)
+        || areSameSheetNames(unprovenStartSheet, options.targetSheetName))
     ) {
       return true;
     }
@@ -1165,12 +1161,7 @@ export function hasPartialFormulaRangeReferenceForMove(
       if (
         firstRef
         && secondRef
-        && doesRangeRefPartiallyIntersectMoveSource(
-          firstRef,
-          secondRef,
-          token.value,
-          options,
-        )
+        && projectMovedRange(firstRef, secondRef, token.value, options) === "unsafe"
       ) {
         return true;
       }
@@ -1197,12 +1188,7 @@ export function hasPartialFormulaRangeReferenceForMove(
     if (
       firstRef
       && secondRef
-      && doesRangeRefPartiallyIntersectMoveSource(
-        firstRef,
-        secondRef,
-        options.referenceHostSheetName,
-        options,
-      )
+      && projectMovedRange(firstRef, secondRef, options.referenceHostSheetName, options) === "unsafe"
     ) {
       return true;
     }
@@ -1255,14 +1241,10 @@ export function rewriteFormulaReferencesForMove(
         repeatedRange.endSheetName,
         options,
       );
-      if (disposition === "contained") {
-        result += body.slice(cursor, repeatedRange.startToken.position);
-        result += formatQualifiedRange(
-          moveRefIntoTarget(repeatedRange.startRef, options),
-          moveRefIntoTarget(repeatedRange.endRef, options),
-          options.targetSheetName,
-          options.outputHostSheetName,
-        );
+      const replacement = disposition !== "unsafe" && areSameSheetNames(repeatedRange.startSheetName, repeatedRange.endSheetName)
+        ? rewriteMovedRangeRef(repeatedRange.startRef, repeatedRange.endRef, repeatedRange.startSheetName, true, options) : null;
+      if (replacement) {
+        result += body.slice(cursor, repeatedRange.startToken.position) + replacement;
         cursor = repeatedRange.endToken.position + repeatedRange.endToken.value.length;
         changed = true;
       }

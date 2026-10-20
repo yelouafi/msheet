@@ -5,13 +5,13 @@ import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {exerciseMoveRecovery} from "./workbook-move-recovery-behavior";
 
 // Run this file serially: native Cut/Paste uses the shared system clipboard.
-test("native Orders cut/paste explains both restrictions and retains full-block move history and reload", async () => {
+test("native Orders cut/paste explains both restrictions and retains partial move history and reload", async () => {
   const output = resolve(import.meta.dir, "../../../../.tmp/usability");
   await mkdir(output, {recursive: true});
   const helper = resolve(output, "move-clipboard-helper"), backup = resolve(output, "move-pasteboard.plist");
   const compile = Bun.spawn(["swiftc", resolve(import.meta.dir, "fixtures/system-clipboard.swift"), "-o", helper], {stdout: "ignore", stderr: "inherit"});
   expect(await compile.exited).toBe(0);
-  // Every cut starts with these formatted Orders values. Restore only our
+  // The final supported cut starts with these formatted Orders values. Restore only our
   // clipboard content; leave a newer unrelated user/application copy alone.
   const clipboard = async (operation: string) => {
     const child = Bun.spawn([helper, operation, backup, "8.50\t1.70\t10.20"], {stdout: "pipe", stderr: "inherit"});

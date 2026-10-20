@@ -4,8 +4,8 @@ import {resolve} from "node:path";
 import {nativeWorkbookBrowser} from "./native-browser";
 import {readActiveLibraryBytes} from "./workbook-library-storage";
 
-const filterMessage = "Cannot move cells from a worksheet filter region. Remove the worksheet filter region, then cut the range again. Other move restrictions may still apply.";
-const formulaMessage = "Cannot move cells because a formula range reference partially intersects the moved range or cannot be safely updated. Where possible, move the complete referenced range together. Other move restrictions may still apply.";
+const filterMessage = "Worksheet filter moves require source and destination wholly inside the same filter body; headers, totals, boundary crossings and cross-sheet moves are unsupported.";
+const formulaMessage = "Cannot safely update a formula range that partially intersects this move or has unproven geometry. Partial references support only non-overlapping same-sheet edge strips whose destination stays inside the remaining reference; other partial, overlapping or unproven ranges are unsupported.";
 
 /** Only native pointer/keyboard input authors state; evaluate observes DOM and saved bytes. */
 export async function exerciseMoveRecovery(view: Bun.WebView, origin: string) {
@@ -56,8 +56,8 @@ export async function exerciseMoveRecovery(view: Bun.WebView, origin: string) {
     await restore();
     expect(await history()).toEqual([false, false]);
     const before = await ui.document(), bytes = await view.evaluate(readActiveLibraryBytes);
-    expect(Object.keys(before.sheets[sheetId].filters ?? {})).toHaveLength(phase === "filter" ? 1 : 0);
-    await ui.goTo("F2:H2"); await chord("x", "Cut"); await ui.goTo("F4"); await chord("v", "Paste");
+    expect(Object.keys(before.sheets[sheetId].filters ?? {})).toHaveLength(1);
+    await ui.goTo(phase === "filter" ? "F2:H2" : "F3:H3"); await chord("x", "Cut"); await ui.goTo(phase === "filter" ? "F1" : "F5"); await chord("v", "Paste");
     await ui.wait(`Array.from(document.querySelectorAll('[role="alert"]')).filter(node =>
       node.getBoundingClientRect().width > 0).map(node => node.textContent)`, [message]);
     expect(await ui.document()).toEqual(before);
@@ -67,30 +67,24 @@ export async function exerciseMoveRecovery(view: Bun.WebView, origin: string) {
     await restore(true); expect(await ui.document()).toEqual(redoDocument);
     await restore(); expect(await ui.document()).toEqual(before);
     await restore(true); expect(await ui.document()).toEqual(redoDocument);
-    if (phase === "filter") {
-      await view.click('[data-testid="workbook-command-toolbar"] button[aria-label^="Search commands"]');
-      await view.click('[data-testid="command-finder-input"]'); await view.type("Clear filter");
-      await ui.wait(`!!document.querySelector('[data-command-id="clear-filter"]:not(:disabled)')`);
-      await view.click('[data-command-id="clear-filter"]'); await ui.saved();
-      expect(Object.keys((await ui.document()).sheets[sheetId].filters ?? {})).toHaveLength(0);
-      // The next iteration cuts again after filter removal changed the revision.
-    }
+
   }
   const before = await ui.document();
-  await ui.goTo("F2:H62"); await chord("x", "Cut"); await ui.goTo("N2"); await chord("v", "Paste");
+  await ui.goTo("F2:H2"); await chord("x", "Cut"); await ui.goTo("F4"); await chord("v", "Paste");
   await ui.value("=LET(g,C2*D2,g*(1-E2))"); await ui.saved();
   const moved = await ui.document();
-  expect(moved.sheets[sheetId].cells.filter(cell => cell.row >= 1 && cell.row <= 61 && cell.col >= 5 && cell.col <= 7)).toHaveLength(0);
-  expect(moved.sheets[sheetId].cells.filter(cell => cell.row >= 1 && cell.row <= 61 && cell.col >= 13 && cell.col <= 15)).toHaveLength(180);
-  expect(result(moved, 1, 15)).toEqual({kind: "number", value: 10.2});
+  expect(moved.sheets[sheetId].cells.filter(cell => cell.row === 1 && cell.col >= 5 && cell.col <= 7)).toHaveLength(0);
+  expect(moved.sheets[sheetId].cells.filter(cell => cell.row === 3 && cell.col >= 5 && cell.col <= 7)).toHaveLength(3);
+  expect(result(moved, 3, 7)).toEqual({kind: "number", value: 10.2});
   expect(result(moved, 1, 11)).toMatchObject({kind: "number"});
-  expect((result(moved, 1, 11) as {value: number}).value).toBeCloseTo(3850.53, 8);
+  expect((result(moved, 1, 11) as {value: number}).value).toBeCloseTo(3814.89, 8);
+  expect(moved.sheets[sheetId].filters).toEqual(before.sheets[sheetId].filters);
   expect(await history()).toEqual([false, true]);
-  await screenshot("supported-full-block");
+  await screenshot("supported-partial");
   await restore(); expect(await ui.document()).toEqual(before);
   expect(await history()).toEqual([false, false]);
   await restore(true); expect(await ui.document()).toEqual(moved);
   await view.reload(); await ui.saved(); await activate();
   expect(await ui.document()).toEqual(moved);
-  await ui.goTo("P2"); await ui.value("=N2+O2");
+  await ui.goTo("H4"); await ui.value("=F4+G4");
 }

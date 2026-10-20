@@ -140,6 +140,26 @@ The core read and mutation methods are:
   function. Observer-submitted commands run after publication. Subscribing the same
   function twice retains one subscription; either unsubscribe removes it.
 
+Range cuts use the existing detached `range.move` preparation and one history
+entry. Source-contained formula references follow the move before destination
+references are invalidated. Overwritten destination-only single/whole-range
+formula references become `#REF!`. A partial aggregate reference supports the
+Excel-verified nonoverlapping same-sheet edge strip only when that strip's
+translated coordinates fit wholly inside the remaining rectangle; the original
+rectangle shrinks, without widening or introducing unions. Interior, outside,
+reversed-partial, cross-sheet-partial, overlapping-partial and unproven dynamic
+reference ranges are rejected. Direct named/chart/Pivot/hyperlink references
+retain stricter source-partial and overwritten-destination rejection until their
+specific reference rewrites are supported.
+
+Worksheet-filter moves require both rectangles wholly inside the same filter
+body. Coverage and criteria remain fixed; headers, totals, boundary crossings
+and cross-sheet filter moves are rejected. The normal workbook settlement
+re-evaluates filter visibility and dependent summaries. This existing automatic
+refresh corresponds to Excel after Reapply, rather than Excel's sometimes stale
+visibility immediately after cut/paste. Tables, spills, merges, generated output
+and protection retain their existing owner checks.
+
 Snapshot `cell`/`cells` read authored and calculated/generated content. `format`/
 `formats` compose authored, table and conditional presentation. Region content
 reads omit absent cells; region format reads include every requested coordinate.
