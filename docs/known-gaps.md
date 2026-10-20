@@ -145,8 +145,8 @@ one million all-formula cells remain M3-deferred.
 Verified absent from the full-preset registry (2026-10-09):
 
 - **Lookup/reference:** `GROUPBY`, `PIVOTBY`, `RTD`
-- **Formula language:** implicit intersection `@` remains a parse error.
-  Dynamic spill references are supported as described below. French error names such as `#VALEUR!`
+- **Formula language:** dynamic spill references and bounded implicit intersection
+  `@` are supported as described below. French error names such as `#VALEUR!`
   remain unsupported both as typed literals and in formulas. Typed
   `#GETTING_DATA` remains text, where Excel stores an error value.
 - **Statistical:** `AVERAGE.WEIGHTED`, `MARGINOFERROR`
@@ -184,11 +184,50 @@ rows 3 → 5 and the chained report total 60 → 150.
 
 Composition is **partial** at the wider reference-language level: whitespace
 intersection and external-workbook spill links remain unsupported; implicit
-intersection `@` is separate and absent. Non-reference operands produce formula
+intersection `@` is supported within the bounded scope below. Non-reference operands produce formula
 errors rather than Excel's entry dialog. Closed external workbooks, Google Sheets
 and other spreadsheet applications are **unverified**. The evaluator uses its
 existing compiler fallback for `#`; compiled execution and performance changes
 are outside this capability.
+
+### Implicit intersection: bounded authoring and exchange
+
+Explicit prefix `@` is **partial** overall. Formula entry supports the common
+contiguous-reference and value-array cases: references select the formula's row
+and/or column (including cross-sheet two-dimensional references), while array
+values select top-left. A singleton reference works at any position. No matching
+position and unions produce `#VALUE!`. Selected blanks display as zero while
+retaining blank-reference identity for consumers such as `COUNTBLANK`; selected
+errors propagate without selecting errors elsewhere in the range. `ROW`, `ISREF`
+and colon compositions retain the selected singleton reference.
+
+Scalar-condition IF branches, LET bindings, LAMBDA calls and formula-defined
+names retain reference intent. `@A1#` follows live spill size, including singleton,
+blocked and recovered spills. Relative/absolute references, copy/fill, row/column
+edits, sheet rename, undo/redo and native persistence use existing paths. Owning
+headless tests cover these cases and validation/conditional-format coordinates;
+`smoke-implicit-intersection.test.ts` covers production formula entry, resize,
+obstruction/recovery, history, native/XLSX reopen and continued editing.
+
+XLSX explicitly encodes `@` as `_xlfn.SINGLE` and imports that reserved spelling
+without rewriting structured `[@Column]`, quoted data or a user callable named
+`SINGLE`. A fresh browser export is checked in Excel, including recalculation
+after editing. Native saves retain the authored syntax losslessly.
+
+Two owner-accepted boundaries remain. The existing eager reference reader visits
+unselected cells, so it can report a false cycle: Source A1=10, A2=Report!D1 and
+Report D1=`@Source!A1:A3` should yield 10 in Excel. That workflow remains unresolved
+until selected reads are designed; full-range read/resource accounting is retained.
+Excel can omit a leading `@` on external resave, relying on legacy implicit
+semantics. Import does not infer `@` for all legacy formulas; existing cached-value
+difference warnings remain, with no claim that they detect every semantic loss.
+
+Existing function limits also apply: IF's unequal array-shape broadcasting is
+unsupported (`@IF({TRUE},A1:A3,0)` should select 11 for 11;22;33 but currently
+inherits `#VALUE!`; a same-sized array condition works). Full row/column and
+whitespace-intersection syntax remain unsupported. Other spreadsheet applications
+and legacy Excel versions are **unverified**. Compiled `@` execution uses the
+existing interpreter fallback; themes and performance work remain separate.
 
 ### Deliberate exclusions (not debt)
 

@@ -250,7 +250,7 @@ describe("tokenizer", () => {
   });
 
   it("throws on unexpected characters", () => {
-    expect(() => tokenizeFormula("@")).toThrow("Unexpected character");
+    expect(() => tokenizeFormula("~")).toThrow("Unexpected character");
   });
 
   it("throws on unterminated strings", () => {

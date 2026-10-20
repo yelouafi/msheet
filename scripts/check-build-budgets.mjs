@@ -48,10 +48,13 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // JS: 3,763,240 -> 3,767,413 B (+4,173 B). Raise only total raw JS by the
 // explicitly approved 4,173 B; all other ceilings and performance thresholds
 // stay unchanged.
+// Owner decision, 2026-10-20: ship bounded explicit implicit intersection (@).
+// Measured raw JS: 3,767,413 -> 3,768,506 B (+1,093 B). Raise only total raw
+// JS by the explicitly approved 1,093 B; all other ceilings stay unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_767_413,
+  totalJavaScriptBytes: 3_768_506,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

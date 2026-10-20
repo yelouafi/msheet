@@ -192,6 +192,7 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
       }
 
       case "unaryOp": {
+        if (node.op === "@") return intersectResult(evaluateReferenceResult(node.operand, ctx), ctx);
         return evaluateUnaryResult(node.op, evaluate(node.operand, ctx), ctx);
       }
 
@@ -275,6 +276,24 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
   } catch {
     return new SpreadsheetError(ErrorType.VALUE);
   }
+}
+
+/** Excel's @ keeps reference identity; value arrays instead select top-left.
+ * Range reads retain the host's existing eager dependencies and resource limits. */
+function intersectResult(result: FormulaEvaluationResult, ctx: EvalContext): FormulaEvaluationResult {
+  const source = result.value;
+  if (isMultiAreaReferenceValue(source)) return formulaResult(new SpreadsheetError(ErrorType.VALUE));
+  if (!isArrayLikeValue(source)) return result;
+  const row = isReferenceValue(source) && source.height > 1 ? (ctx.currentCell?.row ?? -1) - source.startRow : 0;
+  const col = isReferenceValue(source) && source.width > 1 ? (ctx.currentCell?.col ?? -1) - source.startCol : 0;
+  if (row < 0 || row >= source.height || col < 0 || col >= source.width) return formulaResult(new SpreadsheetError(ErrorType.VALUE));
+  const value = source.values[row]?.[col] ?? null;
+  return {
+    kind: "evaluation",
+    value: isReferenceValue(source) ? createReferenceValue({sheet: source.sheet,
+      startRow: source.startRow + row, startCol: source.startCol + col, height: 1, width: 1, values: [[value]]}) : value,
+    ...(result.hyperlinkTargets ? {hyperlinkTargets: [[result.hyperlinkTargets[row]?.[col] ?? null]]} : {}),
+  };
 }
 
 function evaluateBinaryOp(

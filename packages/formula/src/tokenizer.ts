@@ -251,6 +251,7 @@ export function tokenize(
         }
         throw new Error(`Unexpected character '${ch}' at position ${pos}`);
       case ":": tokens.push({ type: TokenType.Colon, value: ":", position: start }); pos++; break;
+      case "@": tokens.push({type: TokenType.At, value: "@", position: start}); pos++; break;
       case "!": tokens.push({ type: TokenType.Exclamation, value: "!", position: start }); pos++; break;
       case ">":
         if (pos + 1 < input.length && input[pos + 1] === "=") {

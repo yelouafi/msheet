@@ -84,7 +84,7 @@ export interface BinaryOpNode {
 
 export interface UnaryOpNode {
   type: "unaryOp";
-  op: "+" | "-";
+  op: "+" | "-" | "@";
   operand: ASTNode;
   span: Span;
 }

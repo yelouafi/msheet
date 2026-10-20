@@ -377,3 +377,18 @@ and formula-defined names through implementation-owned evaluator callbacks.
 Ordinary scalar evaluation keeps its existing path; `#` uses AST fallback when
 scalar compilation cannot represent it. Native reconstruction recomputes these
 references, and XLSX converts the operator to/from `_xlfn.ANCHORARRAY`.
+
+### Explicit implicit intersection
+
+Prefix `@` evaluates its operand with reference intent. Contiguous references
+select the caller's matching row/column and return a singleton reference; arrays
+select top-left and return a value. Keep null in selected blank references so
+reference consumers retain blank identity; calculation publication displays zero.
+Selected presentation metadata follows the selected element. IF/LET/LAMBDA/name
+reference hooks and the interpreter fallback are shared with `#`.
+
+This bounded feature retains eager reference reads and their resource/dependency
+accounting. Unselected cells can therefore introduce false cycles; selected reads
+require a separate design. XLSX uses explicit `_xlfn.SINGLE`, protecting the entire
+imported prefix expression when it is a colon or spill-reference operand. Legacy
+Excel resaves that elide `@` remain subject to the documented import limits.

@@ -98,7 +98,7 @@ formula breadth: a typed error literal such as `#N/A` must be stored as an
 error, not text; implicit intersection on XLSX import (probe Excel first); the
 remaining live-versus-reload spill case (harness seed 687). Make bundle room
 (code-splitting) before breadth, since the bundle sits at ~99% of its ceilings.
-Remaining formula breadth (`@` and unsupported reference compositions) stays separate from M3.
+Remaining reference-language breadth stays separate from M3. Bounded explicit `@` now supports authoring and exchange, with eager-read cycle and legacy-import limits documented in [known gaps](known-gaps.md#implicit-intersection-bounded-authoring-and-exchange).
 `LET` and dynamic spill references `A1#` now use the interpreter and existing
 compiler fallback; see the current capability limits in [known gaps](known-gaps.md#dynamic-spill-references-authoring-and-exchange).
 
@@ -108,7 +108,7 @@ Owner decisions, 2026-10-12:
   compares recomputed results with the file's cached values and reports how many
   formulas compute differently than the results saved in the file (neutral
   wording, owner). Export marks every formula as a dynamic-array formula (Excel
-  2019 and older show braces; revisit with `@`). Full `@` support comes later.
+  2019 and older show braces; revisit with `@`). Explicit `@` now exchanges through `_xlfn.SINGLE`; inference for legacy formulas that omit it remains separate.
 - Bundle budget (revised 2026-10-12 after measurement): replace the 960k total-gzip
   ceiling with a before-grid-usable gzip ceiling of 820k (entry plus the workspace
   and its static dependencies; measured 778k) and an all-chunks ceiling of 1,050k

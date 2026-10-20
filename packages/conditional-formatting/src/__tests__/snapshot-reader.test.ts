@@ -331,3 +331,15 @@ it("rejects imported formula-looking text and spill children as # anchors", asyn
   source.cells["0,1"] = {input: "=7", value: {kind: "number", value: 7}, source: {kind: "formula"}};
   expect(getConditionalFormatPatch(source, {row: 0, col: 0}, options)).toMatchObject({bold: true});
 });
+
+it('intersects @ references at the formatted cell using its formula anchor', async () => {
+  const {FORMULA_FUNCTION_PACKS} = await import('@msheet/formula-packs-full-preset');
+  const {createFormulaFunctionRegistry} = await import('@msheet/formula/function-registry');
+  const source = sheet({type: 'formula', formula: '=@$B$1:$B$3=20'});
+  source.cells['0,1'] = {input: '10', value: {kind: 'number', value: 10}};
+  source.cells['1,1'] = {input: '20', value: {kind: 'number', value: 20}};
+  source.cells['2,1'] = {input: '30', value: {kind: 'number', value: 30}};
+  const options = {functionRegistry: createFormulaFunctionRegistry(FORMULA_FUNCTION_PACKS)};
+  expect(getConditionalFormatPatch(source, {row: 0, col: 0}, options)).toBeUndefined();
+  expect(getConditionalFormatPatch(source, {row: 1, col: 0}, options)).toMatchObject({bold: true});
+});

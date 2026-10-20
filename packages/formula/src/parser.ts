@@ -180,9 +180,9 @@ export function parse(
   }
 
   function parseUnary(): ASTNode {
-    if (peek().type === TokenType.Plus || peek().type === TokenType.Minus) {
+    if (peek().type === TokenType.Plus || peek().type === TokenType.Minus || peek().type === TokenType.At) {
       const opTok = advance();
-      const op = opTok.value as "+" | "-";
+      const op = opTok.value as "+" | "-" | "@";
       const operand = parseUnary();
       return { type: "unaryOp", op, operand, span: { start: opTok.position, end: operand.span.end } };
     }
