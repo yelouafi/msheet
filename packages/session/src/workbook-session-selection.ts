@@ -44,6 +44,39 @@ export function sameWorkbookSessionSelection(a: WorkbookSessionSelection, b: Wor
 }
 
 export type WorkbookSelectionMemory = Immutable<Record<string, SelectionState>>;
+export interface WorkbookSessionNavigation {readonly activeSheetId: string; readonly selections: WorkbookSelectionMemory}
+
+/** Browser preferences are untrusted and never determine whether content opens.
+ * Validate once at initialization; ordinary navigation continues through select. */
+export function initializeWorkbookNavigation(sheets: readonly SessionSelectionSheet[], input: unknown) {
+  const record = input && typeof input === "object" ? input as Partial<WorkbookSessionNavigation> : {};
+  const saved = record.selections && typeof record.selections === "object" ? record.selections : {};
+  const memory: Record<string, SelectionState> = Object.create(null);
+  for (const sheet of sheets) {
+    const value = saved[sheet.id];
+    if (!value || typeof value !== "object") continue;
+    const point = (input: unknown) => {
+      const value = input as {row?: unknown; col?: unknown} | null;
+      return value && Number.isSafeInteger(value.row) && Number.isSafeInteger(value.col)
+        && (value.row as number) >= 0 && (value.col as number) >= 0
+        ? {row: Math.min(value.row as number, sheet.rows - 1), col: Math.min(value.col as number, sheet.columns - 1)} : null;
+    };
+    const active = point(value.activeCell);
+    if (!active) continue;
+    const ranges = Array.isArray(value.ranges) ? value.ranges.flatMap(range => {
+      if (!range || typeof range !== "object") return [];
+      const start = point(range.start), end = point(range.end);
+      return start && end ? [{start, end}] : [];
+    }) : [];
+    const member = ranges.some(({start, end}) => active.row >= Math.min(start.row, end.row) && active.row <= Math.max(start.row, end.row)
+      && active.col >= Math.min(start.col, end.col) && active.col <= Math.max(start.col, end.col));
+    memory[sheet.id] = member ? {activeCell: active, ranges} : createSelection(active);
+  }
+  const preferred = typeof record.activeSheetId === "string" ? record.activeSheetId : "";
+  let selection = reconcileWorkbookSessionSelection(sheets, {activeSheetId: preferred, selection: memory[preferred] ?? createSelection({row: 0, col: 0})});
+  if (memory[selection.activeSheetId]) selection = reconcileWorkbookSessionSelection(sheets, {activeSheetId: selection.activeSheetId, selection: memory[selection.activeSheetId]});
+  return {selection, memory: ownData({...memory, [selection.activeSheetId]: selection.selection})};
+}
 export function reconcileWorkbookSelectionMemory(sheets: readonly SessionSelectionSheet[], memory: WorkbookSelectionMemory): WorkbookSelectionMemory {
   const result: Record<string, Immutable<SelectionState>> = Object.create(null);
   for (const sheet of sheets) {

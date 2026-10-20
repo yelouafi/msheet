@@ -136,6 +136,8 @@ import { stepDisplayFormatFractionDigits } from "@msheet/formula/display-format"
 import { ownData, type Immutable } from "@msheet/core/owned-data";
 import type { SelectionState, CellRange } from "@msheet/core/types";
 import {
+  initializeWorkbookNavigation,
+  type WorkbookSessionNavigation,
   rebaseWorkbookSelectionMemory,
   reconcileWorkbookSelectionMemory,
   type WorkbookSelectionMemory,
@@ -254,6 +256,8 @@ export interface WorkbookSession {
   dismissClipboardOverlay(): void;
   pasteText(text: string): Promise<WorkbookCommandOutcome>;
   snapshot(): WorkbookSessionSnapshot;
+  /** Local navigation only; contains no document content or edit/clipboard state. */
+  captureNavigation(): WorkbookSessionNavigation;
   startFormulaSuggestion(functionKind: WorkbookFormulaSuggestionFunction): boolean;
   beginEdit(initialInput?: string): void;
   setEditInput(input: string, selectionStart?: number, selectionEnd?: number): void;
@@ -322,28 +326,28 @@ export interface WorkbookSession {
 
 /** Replacement session root. Runtime mutation authority never escapes this root;
  * all commands and history requests pass through one submission order. */
-export function createWorkbookSession(options: WorkbookRuntimeOptions, onListenerError: (error: unknown) => void): WorkbookSession {
-  return sessionRoot(createWorkbookRuntime(options, onListenerError), onListenerError);
+export function createWorkbookSession(options: WorkbookRuntimeOptions, onListenerError: (error: unknown) => void, initialNavigation?: unknown): WorkbookSession {
+  return sessionRoot(createWorkbookRuntime(options, onListenerError), onListenerError, initialNavigation);
 }
 
 export type WorkbookSessionLoadOutcome = {readonly status: "loaded"; readonly session: WorkbookSession} | CommandRejection;
 export function loadWorkbookSession(document: unknown, options: WorkbookLoadOptions,
-  onListenerError: (error: unknown) => void): WorkbookSessionLoadOutcome {
+  onListenerError: (error: unknown) => void, initialNavigation?: unknown): WorkbookSessionLoadOutcome {
   const loaded = loadWorkbookRuntime(document, options, onListenerError);
-  return loaded.status === "rejected" ? loaded : Object.freeze({status: "loaded", session: sessionRoot(loaded.runtime, onListenerError)});
+  return loaded.status === "rejected" ? loaded : Object.freeze({status: "loaded", session: sessionRoot(loaded.runtime, onListenerError, initialNavigation)});
 }
 
 /** Transfer a complete load into a fresh session and local history. Semantic
  * options remain those captured by the runtime's one-use preparation. */
 export function loadPreparedWorkbookSession(prepared: PreparedWorkbookLoad, mechanics: WorkbookLoadMechanics,
-  onListenerError: (error: unknown) => void): WorkbookSessionLoadOutcome {
+  onListenerError: (error: unknown) => void, initialNavigation?: unknown): WorkbookSessionLoadOutcome {
   const loaded = loadPreparedWorkbookRuntime(prepared, mechanics, onListenerError);
   if (loaded.status === "rejected") return loaded;
-  try {return Object.freeze({status: "loaded", session: sessionRoot(loaded.runtime, onListenerError)});}
+  try {return Object.freeze({status: "loaded", session: sessionRoot(loaded.runtime, onListenerError, initialNavigation)});}
   catch (error) {loaded.runtime.dispose(); throw error;}
 }
 
-function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown) => void): WorkbookSession {
+function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown) => void, initialNavigation?: unknown): WorkbookSession {
   // Runtime-issued identities associate each publication with its captured intent,
   // including background commands that finish after a later foreground command.
   type EditDraft = {readonly baseRevision: number; readonly view: WorkbookEditReadModel};
@@ -715,8 +719,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       finally {if (identity) inFlight.delete(identity);}
     },
   }, onListenerError);
-  let selection = reconcileWorkbookSessionSelection(runtime.snapshot().sheets);
-  let memory: WorkbookSelectionMemory = ownData({[selection.activeSheetId]: selection.selection});
+  let {selection, memory} = initializeWorkbookNavigation(runtime.snapshot().sheets, initialNavigation);
   let editing: Immutable<EditDraft> | null = null;
   let clipboard: {source: WorkbookClipboardSource; readModel: WorkbookClipboardReadModel} | null = null;
   // undefined follows the local capture; null suppresses a stale local source after plain-text paste.
@@ -1271,6 +1274,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       chartReference = next; publish();
     },
     snapshot: () => snapshot,
+    captureNavigation: () => ownData({activeSheetId: selection.activeSheetId, selections: memory}),
     clearValidationFeedback: (id?: number) => {
       if (disposed) throw new Error("Workbook session is disposed.");
       if (!validationFeedback || id !== undefined && id !== validationFeedback.id) return;

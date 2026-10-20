@@ -4,13 +4,14 @@ import {createWorkbookSessionPersistence, type openPersistedWorkbookSession, typ
 import {createLibraryPersistenceBackend, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
 import {readWorkbookFile, readWorkbookFileBytes, WorkbookFileOpenError} from "../workbook-file-open";
 import {workbookFileFormat} from "../workbook-file-formats";
+import {createWorkbookPosition, readWorkbookPosition, removeWorkbookPosition, type WorkbookPositionBinding, type WorkbookPositionStorage} from "./workbook-position";
 
 export class WorkbookLibrarySaveError extends Error {
   constructor() {super("Save failed. Retry saving or download a copy before switching workbooks.");}
 }
 type Persistence = Awaited<ReturnType<typeof openPersistedWorkbookSession>>;
-type Options = Omit<Parameters<typeof openPersistedWorkbookSession>[0], "backend" | "onState">;
-interface OpenWorkbook {entry: WorkbookLibraryEntry; persistence: Persistence; state: WorkbookPersistenceState}
+type Options = Omit<Parameters<typeof openPersistedWorkbookSession>[0], "backend" | "onState"> & {positionStorage?: WorkbookPositionStorage};
+interface OpenWorkbook {entry: WorkbookLibraryEntry; persistence: Persistence; state: WorkbookPersistenceState; position: WorkbookPositionBinding}
 
 /** App-owned library lifecycle. Spreadsheet renames go through session commands. */
 export async function openWorkbookLibraryHost(repository: WorkbookLibraryRepository, options: Options) {
@@ -28,9 +29,11 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   };
   const prepare = async (record: StoredWorkbook, open: typeof persistence.open = persistence.open): Promise<OpenWorkbook> => {
     const opened = {entry: record.entry, state: "saved" as WorkbookPersistenceState} as OpenWorkbook;
+    const saved = readWorkbookPosition(record.entry.id, options.positionStorage);
     opened.persistence = await open(
       createLibraryPersistenceBackend(repository, record, entry => {opened.entry = entry; if (current === opened) publish();}),
-      state => {opened.state = state; if (current === opened) publish();});
+      state => {opened.state = state; if (current === opened) publish();}, saved?.navigation);
+    opened.position = createWorkbookPosition(record.entry.id, opened.persistence.session, saved, options.positionStorage);
     return opened;
   };
   const entries = await repository.list(), activeId = await repository.active();
@@ -49,6 +52,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     current = await prepare(await blank());
   }
   try {if (activeId !== current.entry.id) await repository.setActive(current.entry.id);} catch (error) {current.persistence.dispose(); throw error;}
+  current.position.activate();
   const ensureSaved = async () => {
     if (current.persistence.session.snapshot().editing || current.persistence.session.snapshot().pendingCommandCount)
       throw new Error("Finish the current edit before managing workbooks.");
@@ -59,6 +63,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     if (disposed || busy) throw new Error("The workbook library is busy.");
     busy = true; publish();
     try {
+      current.position.flush();
       if (discard) await current.persistence.flush(); else await ensureSaved();
       if (disposed) throw new Error("The workbook library is closed.");
       return await handler();
@@ -75,14 +80,14 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       if (disposed) throw new Error("The workbook library is closed.");
       validate();
     } catch (error) {
-      next.persistence.dispose();
+      next.position.dispose(); next.persistence.dispose();
       if (activeChanged) {
         try {await repository.setActive(current.entry.id);}
         catch (restoreError) {options.onError(restoreError);}
       }
       throw error;
     }
-    const previous = current; current = next; importRequest++; previous.persistence.dispose(); publish();
+    const previous = current; previous.position.dispose(); current = next; importRequest++; previous.persistence.dispose(); next.position.activate(); publish();
   };
   const adopt = async (record: StoredWorkbook) => adoptPrepared(await prepare(record));
   const renameSession = async (opened: OpenWorkbook, name: string) => {
@@ -94,6 +99,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   };
   return {
     get session() {return current.persistence.session;},
+    get position() {return current.position;},
     get entry() {return current.entry;},
     get state() {return current.state;},
     get busy() {return busy;},
@@ -124,7 +130,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
           validate();
           const record = staged = await repository.create(bytes, native ? native.name : imported!.document.settings.workbookName ?? null, file.name);
           validate();
-          const next = await prepare(record, native ? async (backend, onState) => native.open(backend, onState) : persistence.open);
+          const next = await prepare(record, native ? async (backend, onState, navigation) => native.open(backend, onState, navigation) : persistence.open);
           await adoptPrepared(next, validate);
           return native?.diagnostics ?? imported!.diagnostics;
         });
@@ -142,7 +148,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       return operate(async () => {
         if (id === current.entry.id) {await renameSession(current, name); return;}
         const opened = await prepare(await repository.get(id));
-        try {await renameSession(opened, name);} finally {opened.persistence.dispose();}
+        try {await renameSession(opened, name);} finally {opened.position.dispose(); opened.persistence.dispose();}
       });
     },
     async duplicate(id: string, name: string) {
@@ -177,6 +183,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
           await adoptPrepared(next);
         }
         await repository.remove(id, entry.version);
+        removeWorkbookPosition(id, options.positionStorage);
         try {localStorage.removeItem(`msheet-split-pane-preferences:${id}`);} catch { /* Preferences are best effort. */ }
       });
     },
@@ -207,7 +214,8 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     /** The UI must explicitly confirm discarding the current unsaved version. */
     async reloadSaved() {return operate(async () => {await adopt(await repository.get(current.entry.id));}, true);},
     async flush() {await current.persistence.flush();},
-    dispose() {if (disposed) return; disposed = true; importRequest++; listeners.clear(); current.persistence.dispose();},
+    flushPosition() {current.position.flush();},
+    dispose() {if (disposed) return; current.position.dispose(); disposed = true; importRequest++; listeners.clear(); current.persistence.dispose();},
   };
 }
 export type WorkbookLibraryHost = Awaited<ReturnType<typeof openWorkbookLibraryHost>>;

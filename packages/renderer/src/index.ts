@@ -166,6 +166,7 @@ export { createWorkbookGridFrame, hitTestWorkbookGridCell, hitTestWorkbookGridHe
 export { createGridViewportCanvasModel, createGridViewportCanvasSurfaceController } from "./grid-viewport-canvas";
 export { createMeasuredGridCellEditorViewModel } from "./measured-cell-editor-view-model";
 export { createWorkbookGridViewport } from "./workbook-grid-viewport";
+export type {WorkbookGridPositions} from "./workbook-grid-position";
 export { createWorkbookHeaderResize, getWorkbookHeaderResizeCursor } from "./workbook-header-resize";
 export type { WorkbookTableTotalOverlayViewModel } from "./workbook-table-total-overlay";
 export type { WorkbookTableFilterOverlayViewModel } from "./workbook-table-filter-overlay";

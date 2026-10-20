@@ -54,10 +54,12 @@ import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
 import type {WorkbookPersistenceState} from "../browser-persistence/workbook-session-persistence";
+import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
 
 const directionLabels = {down: "fill.down", up: "fill.up", left: "fill.left", right: "fill.right"} as const satisfies Record<string, UiMessageKey>;
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onNewWorkbook, workbookName, workbookId, library}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onNewWorkbook, workbookName, workbookId, library, position}: {
+  position?: WorkbookPositionBinding;
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
   library?: WorkbookLibraryControls;
@@ -351,7 +353,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {message ? <div role="alert" className="px-3 py-1 text-sm text-red-700">{message}</div> : null}
     <div className="flex min-h-0 flex-1">
     <div ref={gridHost} className="min-h-0 flex-1 overflow-hidden" data-testid="workbook-grid-host">
-      <WorkbookGrid editorFocus={!showFormulaBar || !formulaBarFocused} session={session} controller={controller} viewport={gridViewport} options={viewModel.options} view={view} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
+      <WorkbookGrid position={position} editorFocus={!showFormulaBar || !formulaBarFocused} session={session} controller={controller} viewport={gridViewport} options={viewModel.options} view={view} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
     </div>
     {inspectorKind ? <InspectorRailView kind={inspectorKind} collapsed={inspectorCollapsed} onCollapsedChange={setInspectorCollapsed} displayLanguage={displayLanguage}>
       <div className="relative h-full w-full" data-testid={conditionalFormatOpen ? "workbook-conditional-format-panel" : chartEditorObjectId ? "workbook-chart-editor-panel" : undefined}>

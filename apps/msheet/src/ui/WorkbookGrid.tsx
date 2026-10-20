@@ -30,8 +30,10 @@ import { WorkbookCellEditor } from "./WorkbookCellEditor";
 import { handleWorkbookTextPasteEvent } from "./workbook-text-paste-event";
 import { handleWorkbookTextCopyEvent, handleWorkbookTextCutEvent } from "./workbook-text-copy-event";
 import { useDocumentFontVersion } from "./use-document-font-version";
+import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
 
 interface WorkbookGridProps {
+  position?: WorkbookPositionBinding;
   view?: WorkbookGridView;
   editorFocus?: boolean;
   session: WorkbookSession;
@@ -44,7 +46,7 @@ interface WorkbookGridProps {
 }
 
 /** DOM host for replacement frames. Session/controller ownership stays with the caller. */
-export function WorkbookGrid({view, session, controller, viewport, options, displayLanguage, onOutcome, onError, editorFocus = true}: WorkbookGridProps) {
+export function WorkbookGrid({view, session, controller, viewport, options, displayLanguage, onOutcome, onError, editorFocus = true, position}: WorkbookGridProps) {
   const {t} = getUiStrings(displayLanguage);
   useEffect(() => {const cancel = () => {view?.cancelSplitDrag();}; window.addEventListener("blur", cancel); return () => {window.removeEventListener("blur", cancel); cancel();};}, [view]);
   useLayoutEffect(() => session.attachRowHeightResolver(createWorkbookBrowserRowHeightResolver(document)), [session]);
@@ -61,7 +63,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     }, error => {if (active) errorHandler.current(error);});
     return () => {active = false; refresh.cancel();};
   }, [session, fontVersion]);
-  const scroll = useMemo(() => createWorkbookGridViewport(viewport, error => errorHandler.current(error)), [session]);
+  const scroll = useMemo(() => createWorkbookGridViewport(viewport, error => errorHandler.current(error), position?.initialPositions), [session, position]);
   const currentViewport = useSyncExternalStore(scroll.subscribe, scroll.snapshot);
   const resize = useMemo(() => createWorkbookHeaderResize(error => errorHandler.current(error)), [session]);
   const tableResize = useMemo(() => createWorkbookTableResize(error => errorHandler.current(error)), [session]);
@@ -74,6 +76,13 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
   useLayoutEffect(() => {scroll.syncViewport(viewport);}, [scroll, viewport.width, viewport.height, viewport.scrollLeft, viewport.scrollTop]);
   const model = useMemo(() => scroll.createFrame(snapshot, options, tablePreview, fillPreview), [scroll, snapshot, currentViewport, options, fontVersion, tablePreview, fillPreview]);
   useLayoutEffect(() => {scroll.reconcile(model);}, [scroll, model]);
+  useLayoutEffect(() => {
+    if (!position) return;
+    const detach = position.attachViewport(scroll.capturePositions);
+    const stop = scroll.subscribe(position.viewportChanged);
+    if (scroll.capturePositions()) position.viewportChanged();
+    return () => {stop(); detach();};
+  }, [scroll, position]);
   useLayoutEffect(() => {resize.reconcile(model);}, [resize, model]);
   useLayoutEffect(() => {tableResize.reconcile(model);}, [tableResize, model]);
   useEffect(() => {const cancel = () => tableResize.cancel(); window.addEventListener("blur", cancel); return () => {window.removeEventListener("blur", cancel); tableResize.cancel();};}, [tableResize]);

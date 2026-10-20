@@ -453,9 +453,10 @@ input `contacts.csv`. No CSS or browser styles were modified during the check.
 
 ## Known limitations and untested routes
 
-- Reload starts on the first visible sheet. This is documented transient
-  navigation state, not cell loss. Reopening helpers explicitly reactivate the
-  sheet and then verify/edit it.
+- At the time of this assessment, reload started on the first visible sheet and
+  helpers reactivated it. The later [local working-position slice](known-gaps.md#local-working-position)
+  restores sheet/selection/scroll in the same browser library; exchanged files
+  do not carry that local view state.
 - Manual pivots retain their captured result until Refresh. The tested source
   changes and explicit refresh produce the expected new totals. The existing
   source-changed status is available; this is not counted as a stale-calculation

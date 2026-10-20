@@ -84,7 +84,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
       generation++; fileNotice = undefined;
     }
     root.render(<StrictMode><div className="h-screen overflow-hidden print:h-auto print:overflow-visible" inert={host.busy} aria-busy={host.busy}>
-      <WorkbookWorkspace workbookName={name()} workbookId={host.entry.id} onNewWorkbook={() => host.create()}
+      <WorkbookWorkspace position={host.position} workbookName={name()} workbookId={host.entry.id} onNewWorkbook={() => host.create()}
         library={{activeId: host.entry.id, list: host.list, open: id => host.open(id), rename: host.rename,
           duplicate: host.duplicate, remove: host.remove, download: id => download("msheet", id), reloadSaved: host.reloadSaved, saveAsNew: host.saveAsNew}}
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
@@ -101,14 +101,20 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   // Save publications can arrive during React events or preparation tasks.
   const stop = host.subscribe(() => queueMicrotask(render));
   const beforeUnload = (event: BeforeUnloadEvent) => {
+    host.flushPosition();
     if (host.busy || host.state === "saving" || host.state === "error" || session.snapshot().pendingCommandCount > 0) {event.preventDefault(); event.returnValue = "";}
   };
   window.addEventListener("beforeunload", beforeUnload);
+  const flushPosition = () => host.flushPosition();
+  const visibility = () => {if (document.visibilityState === "hidden") flushPosition();};
+  window.addEventListener("pagehide", flushPosition);
+  document.addEventListener("visibilitychange", visibility);
   if (import.meta.env.DEV) performance.mark("msheet:initial-render-requested");
   render();
   return () => {
     if (disposed) return;
     disposed = true; window.removeEventListener("beforeunload", beforeUnload);
+    window.removeEventListener("pagehide", flushPosition); document.removeEventListener("visibilitychange", visibility);
     stop(); root.unmount(); controller.dispose(); host.dispose();
     void host.flush().finally(() => exporter?.dispose()).catch(report);
   };

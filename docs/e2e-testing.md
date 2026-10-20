@@ -273,9 +273,14 @@ they also launch capacity steps; their applicable checks were run separately.
 The separate WebKit selection-observation failure remains open in
 [performance.md](performance.md).
 
-One additional workflow limitation was observed: browser reload restores the
-saved workbook but starts on its first visible sheet. Active-sheet selection is
-transient session state, so an imported sheet must be reactivated. The combined
-control checks the saved document before doing so; no data or link destination
-was lost. This assessment does not start another formula-coverage or optimization
-campaign.
+That assessment observed reload starting on the first visible sheet. The later
+working-position slice closes that local-library gap; its production probe is
+`apps/msheet/tests/webview/smoke-working-position.test.ts`. It authors Sheet2 near
+M80, switches to another workbook and back, reloads, checks both sheet memories,
+renames/hides/deletes sheets, changes column width, narrows the window, discards an
+unfinished draft and continues editing. It compares stored native bytes and
+library metadata across navigation. Owning session/renderer tests cover corrupt
+state, smaller grid dimensions, frozen/hidden axes, split panes and navigation
+while geometry is unavailable; app tests cover coalescing, lifecycle identity
+races, storage failures and no content save. Local view state is excluded from
+native/XLSX downloads; see [the contract](known-gaps.md#local-working-position).

@@ -40,7 +40,7 @@ export function createWorkbookSessionPersistence(options: Omit<WorkbookPersisten
     numericBackend: options.runtime.numericBackend === undefined ? undefined : captureWorkbookNumericBackend(options.runtime.numericBackend),
     calculationLimits: options.runtime.calculationLimits === undefined ? undefined : Object.freeze({...options.runtime.calculationLimits})});
   const adapter = new RuntimeMsheetFormatAdapter({...runtime, resultAgreement: "recompute"});
-  const openSession = (input?: {document: RuntimeWorkbookDocument} | {prepared: PreparedWorkbookLoad}) => {
+  const openSession = (input?: {document: RuntimeWorkbookDocument} | {prepared: PreparedWorkbookLoad}, navigation?: unknown) => {
     const executor = options.createPivotExecutor?.();
     const disposeExecutor = () => {
       try {executor?.dispose();}
@@ -51,29 +51,29 @@ export function createWorkbookSessionPersistence(options: Omit<WorkbookPersisten
       // from the current engine's, and opening neither saves nor marks modified.
       const settings = {...runtime, pivotComputationExecutor: executor,
         preparationScheduler: options.createPreparationScheduler?.()};
-      const loaded = input === undefined ? {status: "loaded" as const, session: createWorkbookSession(settings, onError)}
-        : "prepared" in input ? loadPreparedWorkbookSession(input.prepared, settings, onError)
-        : loadWorkbookSession(input.document, {...settings, resultAgreement: "recompute"}, onError);
+      const loaded = input === undefined ? {status: "loaded" as const, session: createWorkbookSession(settings, onError, navigation)}
+        : "prepared" in input ? loadPreparedWorkbookSession(input.prepared, settings, onError, navigation)
+        : loadWorkbookSession(input.document, {...settings, resultAgreement: "recompute"}, onError, navigation);
       if (loaded.status !== "loaded") throw Object.assign(new Error(loaded.message), {code: loaded.code});
       return {session: loaded.session, dispose() {try {loaded.session.dispose();} finally {disposeExecutor();}}};
     } catch (error) {disposeExecutor(); throw error;}
   };
   return Object.freeze({
     runtime,
-    async open(backend: BrowserPersistenceBackend, onState: WorkbookPersistenceOptions["onState"]) {
+    async open(backend: BrowserPersistenceBackend, onState: WorkbookPersistenceOptions["onState"], navigation?: unknown) {
       const raw = await backend.load();
       const input = raw === null ? undefined : {prepared: (await adapter.prepareImport(raw)).prepared};
-      return connect(backend, onState, openSession(input), raw !== null);
+      return connect(backend, onState, openSession(input, navigation), raw !== null);
     },
     async prepareNativeImport(bytes: Uint8Array) {
       const load = await adapter.prepareImport(bytes);
       const canonical = await adapter.exportPrepared(load.prepared);
       let consumed = false;
       return Object.freeze({bytes: canonical.bytes, name: load.settings.workbookName ?? null, diagnostics: load.diagnostics,
-        open(backend: BrowserPersistenceBackend, onState: WorkbookPersistenceOptions["onState"]) {
+        open(backend: BrowserPersistenceBackend, onState: WorkbookPersistenceOptions["onState"], navigation?: unknown) {
           if (consumed) throw new TypeError("Prepared native import has already been opened.");
           consumed = true;
-          return connect(backend, onState, openSession({prepared: load.prepared}), true);
+          return connect(backend, onState, openSession({prepared: load.prepared}, navigation), true);
         },
       });
     },

@@ -91,11 +91,35 @@ link; navigation requires the existing modified click or Open Link command.
 See [the small-workbook browser assessment](e2e-testing.md#small-workbook-workflow-assessment)
 for retained fixtures, reproducible workflows and validation limits. The separate
 unresolved WebKit observation remains in [performance.md](performance.md).
-Reload also starts on the first visible sheet: active-sheet selection is transient,
-so users must reactivate an imported sheet even though its saved cells and link
-destinations are intact. Capacity, full release/external-application acceptance and
-performance gates remain outside this integration assessment; no compiler,
-storage or scheduler experiment is implied.
+Library workbooks restore their active sheet and each sheet's selection and
+scroll position on switching and browser startup. This is best-effort local view
+state keyed by workbook/sheet IDs, separate from native/XLSX content. See the
+[working-position contract](#local-working-position) below. Capacity, full
+release/external-application acceptance and performance gates remain outside
+this integration assessment; no compiler, storage or scheduler experiment is implied.
+
+## Local working position
+
+**Fully usable in the same browser library:** active sheet, per-sheet active cell
+and selection, scroll offsets and split-pane scroll/activation. Restoration uses
+stable IDs, survives renaming, drops deleted sheets, falls back from hidden sheets,
+and clamps selections and scroll offsets against current dimensions/viewport.
+Initial restoration waits for measurable grid geometry; subsequent navigation and
+editing reveal their target normally, including after a temporarily hidden grid.
+
+The app stores a separate versioned localStorage record per library workbook,
+coalescing changes into fixed 500 ms windows and flushing at switches, disposal,
+page hiding and unload. Records exceeding 262,144 characters are skipped; missing,
+corrupt or unavailable storage falls back safely. A browser crash can lose the
+latest unflushed position. New/imported/duplicated/save-as-new workbooks start
+fresh; downloads and exchange with other browsers/apps do not carry local view
+state. Unfinished edits, clipboard contents and dialogs are not restored.
+
+Navigation does not mutate workbook content, append undo entries, recalculate or
+rewrite its saved bytes. Library switching retains the existing policy of loading
+a new session (including normal load calculation and fresh history); position
+restoration adds no content operation. Session owns validated navigation memory;
+renderer owns scroll/pane geometry; the app owns storage and lifecycle timing.
 
 ## Loading and calculation limits (M1 S4)
 

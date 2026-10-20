@@ -13,7 +13,7 @@ import type {NativeExportRequest} from "../workers/native-export-transfer";
 beforeEach(() => {const encoder = new TextEncoder(); vi.stubGlobal("TextEncoder", class {encode(value?: string) {return new Uint8Array(encoder.encode(value));}});});
 
 let unmount: (() => void) | undefined;
-afterEach(() => {unmount?.(); unmount = undefined; localStorage.clear(); vi.unstubAllGlobals();});
+afterEach(() => {unmount?.(); unmount = undefined; localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks();});
 it("drains captured saves before disposing the workspace's reused export worker", async () => {
   const workers: FakeWorker[] = [];
   class FakeWorker {
@@ -74,4 +74,26 @@ it("starts with no current save even when obsolete recovery records are corrupt"
   const reopened = render.mock.calls[0][0] as typeof tree;
   expect(reopened.props.children.props.children.props.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 3});
   expect(localStorage.getItem("msheet-data")).toBe("{obsolete");
+});
+
+it("flushes local navigation on page lifecycle events without content saves or unload warnings", async () => {
+  installIndexedDb(); vi.stubGlobal("Worker", undefined);
+  const render = vi.fn(), root = {render, unmount: vi.fn()} as unknown as Root;
+  unmount = await mountWorkbookWorkspace(root);
+  const tree = render.mock.calls[0][0] as ReactElement<{children: ReactElement<{children: ReactElement<{session: WorkbookSession; workbookId: string}>}>}>;
+  const {session,workbookId} = tree.props.children.props.children.props;
+  const key = `msheet-working-position:${workbookId}`, before = await activeStoredWorkbook(), snapshot = session.snapshot();
+  session.goTo("M80"); window.dispatchEvent(new Event("pagehide"));
+  expect(JSON.parse(localStorage.getItem(key)!).navigation.selections['sheet-1'].activeCell).toEqual({row:79,col:12});
+  session.goTo("D5"); vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(JSON.parse(localStorage.getItem(key)!).navigation.selections['sheet-1'].activeCell).toEqual({row:4,col:3});
+  session.goTo("B3"); const unload = new Event("beforeunload",{cancelable:true}); window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(false);
+  expect(JSON.parse(localStorage.getItem(key)!).navigation.selections['sheet-1'].activeCell).toEqual({row:2,col:1});
+  expect(session.snapshot().workbook).toBe(snapshot.workbook); expect(session.snapshot().history).toEqual(snapshot.history);
+  expect(await activeStoredWorkbook()).toEqual(before);
+  unmount(); unmount = undefined; const saved = localStorage.getItem(key);
+  expect(()=>window.dispatchEvent(new Event("pagehide"))).not.toThrow();
+  expect(localStorage.getItem(key)).toBe(saved);
 });
