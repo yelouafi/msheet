@@ -1,14 +1,54 @@
 import type { CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+import {isCellCoordinate} from "@msheet/core/cell-address";
 
-export interface FormulaReferenceValue {
-  kind: "reference";
+export interface FormulaReferenceBounds {
   sheet: string;
   startRow: number;
   startCol: number;
   height: number;
   width: number;
+}
+
+export interface FormulaReferenceValue extends FormulaReferenceBounds {
+  kind: "reference";
   values: CellValue[][];
+}
+
+type ReferenceReader = (bounds: FormulaReferenceBounds) => CellValue[][];
+// These capabilities live only in an evaluation, never in workbook documents.
+const referenceReaders = new WeakMap<object, ReferenceReader>();
+const deferredMultiAreas = new WeakSet<object>();
+
+/** Identify geometry without reading it. Ordinary .values access materializes
+ * the full reference; selected consumers can retain a smaller reference. */
+export function createDeferredReferenceValue(bounds: FormulaReferenceBounds, read: ReferenceReader): FormulaReferenceValue {
+  const target = {sheet: bounds.sheet, startRow: bounds.startRow, startCol: bounds.startCol,
+    height: bounds.height, width: bounds.width};
+  if (!isCellCoordinate(target.startRow, target.startCol)
+    || !Number.isSafeInteger(target.height) || target.height < 1
+    || !Number.isSafeInteger(target.width) || target.width < 1
+    || !isCellCoordinate(target.startRow + target.height - 1, target.startCol + target.width - 1))
+    throw new RangeError("Invalid reference bounds");
+  let values: CellValue[][] | undefined;
+  const reader: ReferenceReader = selected => values === undefined ? read(selected)
+    : values.slice(selected.startRow - target.startRow, selected.startRow - target.startRow + selected.height)
+      .map(row => row.slice(selected.startCol - target.startCol, selected.startCol - target.startCol + selected.width));
+  const reference: FormulaReferenceValue = {kind: "reference", ...target,
+    get values() {return values ??= read(target);}};
+  referenceReaders.set(reference, reader);
+  return reference;
+}
+
+/** Selection keeps reference identity and does not populate a false full cache. */
+export function selectReferenceCell(reference: FormulaReferenceValue, row: number, col: number): FormulaReferenceValue {
+  if (!Number.isSafeInteger(row) || row < 0 || row >= reference.height
+    || !Number.isSafeInteger(col) || col < 0 || col >= reference.width) throw new RangeError("Invalid reference selection");
+  const bounds = {sheet: reference.sheet, startRow: reference.startRow + row,
+    startCol: reference.startCol + col, height: 1, width: 1};
+  const read = referenceReaders.get(reference);
+  return read ? createDeferredReferenceValue(bounds, read)
+    : createReferenceValue({...bounds, values: [[reference.values[row]?.[col] ?? null]]});
 }
 
 export interface FormulaArrayValue {
@@ -71,6 +111,16 @@ export function createMultiAreaReferenceValue(
   };
 }
 
+export function createDeferredMultiAreaReferenceValue(areas: readonly FormulaReferenceValue[]): FormulaMultiAreaReferenceValue {
+  const retained = [...areas];
+  let values: CellValue[][] | undefined;
+  const reference: FormulaMultiAreaReferenceValue = {kind: "multiAreaReference", areas: retained,
+    height: retained.reduce((height, area) => height + area.height * area.width, 0), width: 1,
+    get values() {return values ??= createMultiAreaReferenceValue(retained).values;}};
+  deferredMultiAreas.add(reference);
+  return reference;
+}
+
 export function isReferenceValue(value: unknown): value is FormulaReferenceValue {
   return (
     typeof value === "object"
@@ -82,7 +132,7 @@ export function isReferenceValue(value: unknown): value is FormulaReferenceValue
     && typeof (value as { startCol?: unknown }).startCol === "number"
     && typeof (value as { height?: unknown }).height === "number"
     && typeof (value as { width?: unknown }).width === "number"
-    && Array.isArray((value as { values?: unknown }).values)
+    && (referenceReaders.has(value) || Array.isArray((value as { values?: unknown }).values))
   );
 }
 
@@ -107,7 +157,7 @@ export function isMultiAreaReferenceValue(
     && "kind" in value
     && (value as { kind?: unknown }).kind === "multiAreaReference"
     && Array.isArray((value as { areas?: unknown }).areas)
-    && Array.isArray((value as { values?: unknown }).values)
+    && (deferredMultiAreas.has(value) || Array.isArray((value as { values?: unknown }).values))
   );
 }
 

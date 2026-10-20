@@ -7,7 +7,11 @@ import {resolveReferenceData} from "@msheet/formula/grid-runtime";
 export const evaluateLet: FormulaFunctionImplementation = (args,ctx,evaluate) => formulaValue(
   evaluateLetResult(args,ctx,(node,local)=>formulaResult(evaluate(node,local))));
 
-export const evaluateLetResult: import("@msheet/formula/function-definition").FormulaResultImplementation = (args,ctx,evaluate,reference=evaluate) => formulaResult(evaluateBindings(args,ctx,evaluate,reference));
+export const evaluateLetResult: import("@msheet/formula/function-definition").FormulaResultImplementation = (args,ctx,evaluate,reference) => formulaResult(evaluateBindings(args,ctx,evaluate,reference ?? ((node,context) => {
+  if (node.type !== "cellRef") return evaluate(node,context);
+  context.resources?.step?.();
+  return formulaResult(resolveReferenceData(node,context));
+})));
 
 function evaluateBindings(args: Parameters<FormulaFunctionImplementation>[0],ctx: EvalContext,
   evaluate: (node: typeof args[number],context:EvalContext)=>FormulaEvaluationResult,
@@ -30,8 +34,7 @@ function evaluateBindings(args: Parameters<FormulaFunctionImplementation>[0],ctx
   const value = (node: typeof args[number], context: EvalContext, evaluator = evaluate) => {
     if (node.type === "omitted") return context.numeric.fromNumber(0);
     if (node.type === "cellRef") {
-      context.resources?.step?.();
-      return resolveReferenceData(node, context);
+      return reference(node, context);
     }
     return evaluator(node, context);
   };

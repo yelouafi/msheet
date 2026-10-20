@@ -343,3 +343,23 @@ it('intersects @ references at the formatted cell using its formula anchor', asy
   expect(getConditionalFormatPatch(source, {row: 0, col: 0}, options)).toBeUndefined();
   expect(getConditionalFormatPatch(source, {row: 1, col: 0}, options)).toMatchObject({bold: true});
 });
+
+it('defers named reference values with a captured sheet and reserves only the selected cell', async () => {
+  const {FORMULA_FUNCTION_PACKS} = await import('@msheet/formula-packs-full-preset');
+  const {createFormulaFunctionRegistry} = await import('@msheet/formula/function-registry');
+  const source = sheet({type: 'formula', formula: '=@Other!Local=20'});
+  const other = {...sheet({type: 'formula', formula: '=FALSE'}), id: 'other', name: 'Other', cells: cells([10, 20, 30])};
+  const reservations: number[][] = [], reads: string[] = [];
+  const options = {
+    functionRegistry: createFormulaFunctionRegistry(FORMULA_FUNCTION_PACKS), sheets: {s: source, other},
+    namedRanges: {'worksheet:other:LOCAL': {name: 'Local', sheetId: 'other', scope: {kind: 'worksheet' as const, sheetId: 'other'},
+      start: {row: 0, col: 0}, end: {row: 0, col: 0}, baseCell: {row: 1, col: 0}, refersTo: '=$A$1:$A$3'}},
+    getCellData: (sheetId: string, row: number, col: number) => {
+      reads.push(`${sheetId}:${row},${col}`); return (sheetId === 'other' ? other : source).cells[cellKey(row, col)];
+    },
+    reserveFormulaRange: (height: number, width: number) => {reservations.push([height, width]);},
+  };
+  expect(getConditionalFormatPatch(source, {row: 1, col: 0}, options)).toMatchObject({bold: true});
+  expect(reservations).toEqual([[1, 1]]);
+  expect(reads).toEqual(['s:1,0', 'other:1,0']);
+});

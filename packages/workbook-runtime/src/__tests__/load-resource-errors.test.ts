@@ -181,9 +181,9 @@ describe("calculation semantics stamp", () => {
     return document;
   };
 
-  it("exports the current stamp, which is 3", async () => {
-    expect(CALCULATION_SEMANTICS_VERSION).toBe(3);
-    expect((await fixture()).results.evaluation.calculationSemantics).toBe(3);
+  it("exports the selected-read calculation stamp, which is 4", async () => {
+    expect(CALCULATION_SEMANTICS_VERSION).toBe(4);
+    expect((await fixture()).results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
   });
 
   it("an older stamp with changed results reports semanticsChanged and the saved stamp", async () => {
@@ -201,8 +201,8 @@ describe("calculation semantics stamp", () => {
   });
 
   it("the current stamp is not a change, and strict loading ignores the stamp", async () => {
-    const loaded = recompute(await stamped(3), packs);
-    expect(loaded.report).toMatchObject({semanticsChanged: false, savedSemantics: 3});
+    const loaded = recompute(await stamped(CALCULATION_SEMANTICS_VERSION), packs);
+    expect(loaded.report).toMatchObject({semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
     const old = await stamped(99);
     const strictLoad = loadWorkbookRuntime(json(old), packs, error => {throw error;});
     if (strictLoad.status !== "loaded") throw new Error("rejected");
@@ -211,9 +211,9 @@ describe("calculation semantics stamp", () => {
 
   it("load then export without edits writes the current stamp, not the loaded one; so does an edit", async () => {
     const loaded = recompute(await stamped(99), packs);
-    expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(3);
+    expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
     expect((await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 5, input: "5"}]})).status).toBe("committed");
-    expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(3);
+    expect(json(loaded.runtime.snapshot().document()).results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
   });
 
   it("rejects an invalid stamp", async () => {

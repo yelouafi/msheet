@@ -8,7 +8,7 @@ import { getCountArg } from "./function-groups/shared";
 import { parse } from "./parser";
 import {
   createArrayValue,
-  createReferenceValue,
+  createReferenceValue, createDeferredReferenceValue,
   isArrayValue,
   isArrayLikeValue,
   isReferenceValue,
@@ -80,6 +80,7 @@ export function resolveNamedRangeFormulaResult(
     endRow: number,
     endCol: number,
   ) => CellValue[][],
+  referenceIntent = false,
 ): FormulaResult | undefined {
   if (!namedRange) return undefined;
   if (namedRange.referenceError) return new SpreadsheetError(ErrorType.REF);
@@ -89,14 +90,11 @@ export function resolveNamedRangeFormulaResult(
 
   const { start, end } = namedRange;
   if (!isCellCoordinate(start.row, start.col) || !isCellCoordinate(end.row, end.col)) return new SpreadsheetError(ErrorType.REF);
-  return createReferenceValue({
-    sheet: sheet.name,
-    startRow: start.row,
-    startCol: start.col,
-    height: (end.row - start.row) + 1,
-    width: (end.col - start.col) + 1,
-    values: getRangeValues(sheet.name, start.row, start.col, end.row, end.col),
-  });
+  const bounds = {sheet: sheet.name, startRow: start.row, startCol: start.col,
+    height: end.row - start.row + 1, width: end.col - start.col + 1};
+  return referenceIntent ? createDeferredReferenceValue(bounds, target => getRangeValues(target.sheet, target.startRow, target.startCol,
+    target.startRow + target.height - 1, target.startCol + target.width - 1))
+    : createReferenceValue({...bounds, values: getRangeValues(sheet.name, start.row, start.col, end.row, end.col)});
 }
 
 export function resolveReferenceOperand(

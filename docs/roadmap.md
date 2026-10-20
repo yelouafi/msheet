@@ -98,7 +98,7 @@ formula breadth: a typed error literal such as `#N/A` must be stored as an
 error, not text; implicit intersection on XLSX import (probe Excel first); the
 remaining live-versus-reload spill case (harness seed 687). Make bundle room
 (code-splitting) before breadth, since the bundle sits at ~99% of its ceilings.
-Remaining reference-language breadth stays separate from M3. Bounded explicit `@` now supports authoring and exchange, with eager-read cycle and legacy-import limits documented in [known gaps](known-gaps.md#implicit-intersection-bounded-authoring-and-exchange).
+Remaining reference-language breadth stays separate from M3. Bounded explicit `@` supports selected reference reads across names/IF/LET/LAMBDA and live spills. Eager fallback reference functions and Excel-edited legacy-import limits remain documented in [known gaps](known-gaps.md#implicit-intersection-bounded-authoring-and-exchange).
 `LET` and dynamic spill references `A1#` now use the interpreter and existing
 compiler fallback; see the current capability limits in [known gaps](known-gaps.md#dynamic-spill-references-authoring-and-exchange).
 

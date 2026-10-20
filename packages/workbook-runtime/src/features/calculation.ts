@@ -33,7 +33,7 @@ import {readEnvironmentNumeric} from "../formula-environment";
 import { evaluateReferenceResult, evaluate, evaluateResult } from "@msheet/formula/evaluator";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { formulaValue, formulaResult, createReferenceValue, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
+import { formulaValue, formulaResult, createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
 import type { FormulaResult, FormulaEvaluationResult } from "@msheet/formula/reference-value";
 import { resolveStructuredReferenceBounds, getFormulaExpression, parse, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { CellEditor, readStoredCell, readUnobservedStoredCell, readStoredCellFields, hasStoredCell, storedCells, storedCellCoordinatesInRange, type CellChange, type CellStore } from "../internal/cell-store";
@@ -656,6 +656,12 @@ export function* planCalculation(input: {
       return values;
     }
 
+    function referenceFromBounds(bounds: FormulaReferenceBounds, deferred = false) {
+      const read = (target: FormulaReferenceBounds) => getRangeValues(target.sheet, target.startRow, target.startCol,
+        target.startRow + target.height - 1, target.startCol + target.width - 1);
+      return deferred ? createDeferredReferenceValue(bounds, read) : createReferenceValue({...bounds, values: read(bounds)});
+    }
+
     function nameExpression(defined: Immutable<NamedRange>, caller: EvalContext) {
       if (defined.refersTo === undefined) return undefined;
       const baseCell = defined.baseCell ?? defined.start;
@@ -696,7 +702,7 @@ export function* planCalculation(input: {
             },
           },
           getCellValue: read,
-          resolveSpillReference(sheet, row, col) {
+          resolveSpillReference(sheet, row, col, referenceIntent = false) {
             // Read even absent/invalid anchors: the dependency is needed when a
             // formula appears, changes shape, or recovers from an obstruction.
             read(sheet, row, col);
@@ -704,9 +710,8 @@ export function* planCalculation(input: {
             if (!sheetId || !hasProgram({sheetId, row, col})) return new SpreadsheetError(ErrorType.REF);
             const cell = editors.get(sheetId)!.read(row, col);
             const spill = cell.present && cell.value.spill?.kind === "anchor" ? cell.value.spill : {height: 1, width: 1};
-            return createReferenceValue({sheet: input.sheets[sheetId].name, startRow: row, startCol: col,
-              height: spill.height, width: spill.width,
-              values: getRangeValues(sheet, row, col, row + spill.height - 1, col + spill.width - 1)});
+            return referenceFromBounds({sheet: input.sheets[sheetId].name, startRow: row, startCol: col,
+              height: spill.height, width: spill.width}, referenceIntent);
           },
           resolvePivotData: request => {
             const {sheet, row, col} = request.pivotTable;
@@ -741,7 +746,7 @@ export function* planCalculation(input: {
             charge("maxDependencyEdges", targetSheet.rowGroups?.length ?? 0);
             return targetSheet.hiddenRows?.[row] === true || isWorksheetOutlineIndexHidden(targetSheet.rowGroups, row);
           },
-          resolveStructuredReference(this: EvalContext, reference) {
+          resolveStructuredReference(this: EvalContext, reference, referenceIntent = false) {
             const sheetId = sheetIdsByName.get(this.currentSheet.toUpperCase())!;
             collector()?.table(reference.tableName, sheetId);
             charge("maxDependencyEdges");
@@ -750,9 +755,8 @@ export function* planCalculation(input: {
             const sheet = input.sheets[resolved.sheetId]?.name;
             if (!sheet) return new SpreadsheetError(ErrorType.REF);
             const {topLeft, bottomRight} = resolved.bounds;
-            return createReferenceValue({sheet, startRow: topLeft.row, startCol: topLeft.col,
-              height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
-              values: getRangeValues(sheet, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
+            return referenceFromBounds({sheet, startRow: topLeft.row, startCol: topLeft.col,
+              height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1}, referenceIntent);
           },
           resolveDefinedName(this: EvalContext, name: string, qualifier?: string, referenceResult = false) {
             const callerSheetId = sheetIdsByName.get(this.currentSheet.toUpperCase())!;
@@ -779,9 +783,8 @@ export function* planCalculation(input: {
               finally { activeNames.delete(key); depth--; }
             }
             const sheet = input.sheets[defined.sheetId].name;
-            return createReferenceValue({ sheet, startRow: defined.start.row, startCol: defined.start.col,
-              height: defined.end.row - defined.start.row + 1, width: defined.end.col - defined.start.col + 1,
-              values: getRangeValues(sheet, defined.start.row, defined.start.col, defined.end.row, defined.end.col) });
+            return referenceFromBounds({sheet, startRow: defined.start.row, startCol: defined.start.col,
+              height: defined.end.row - defined.start.row + 1, width: defined.end.col - defined.start.col + 1}, referenceResult);
           },
           resolveDefinedNameExpression: function resolveDefinedNameExpression(this: EvalContext, name: string, qualifier?: string) {
             const callerSheetId = sheetIdsByName.get(this.currentSheet.toUpperCase())!;
@@ -935,11 +938,24 @@ export function* planCalculation(input: {
           const scalar = documentCoordinates ? undefined : evaluateStoredScalarProgram(program.value, context, input.registry);
           if (scalar !== undefined) return scalar;
           const logical = materializer.read(program.value);
-          return logical.kind === "invalid"
+          const result = logical.kind === "invalid"
           ? new SpreadsheetError(ErrorType.NAME, logical.message)
           // Eligibility excludes all paths that expose AST nodes to extensions.
           : evaluateResult(logical.canEvaluateOwnedAst ? logical.ast as ASTNode
             : detachData<ASTNode>(logical.ast), context);
+          // Final references become published values here, while this formula is
+          // still on the active path. Reading later in project() would discover
+          // selected-cell cycles after cycle membership had already been checked.
+          try {
+            const value = formulaValue(result);
+            if (isArrayLikeValue(value)) void value.values;
+            return result;
+          } catch (error) {
+            // Only recorded resource failures belong to formula settlement.
+            // A host result-access failure must still abort the whole command.
+            if (fatal === undefined || error !== fatal) throw error;
+            return new SpreadsheetError(ErrorType.VALUE);
+          }
         };
         let value = run();
         // The evaluator converts thrown errors to spreadsheet values.

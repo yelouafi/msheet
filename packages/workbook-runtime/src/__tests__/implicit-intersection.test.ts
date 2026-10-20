@@ -61,7 +61,7 @@ it.each([false, true])('updates shape and obstruction recovery with unchanged an
   } finally {runtime.dispose();}
 });
 
-it('keeps true selected cycles recoverable and retains the existing calculation limits', async () => {
+it('keeps true selected cycles recoverable and charges only consumed reference cells', async () => {
   const runtime = createWorkbookRuntime(options, () => {});
   try {
     expect((await runtime.execute(write({A1: '=@A1', D1: '=@SEQUENCE(2)'}))).status).toBe('committed');
@@ -71,17 +71,17 @@ it('keeps true selected cycles recoverable and retains the existing calculation 
   } finally {runtime.dispose();}
   const limited = createWorkbookRuntime({...options, calculationLimits: {maxCellReads: 5}}, () => {});
   try {
-    expect((await limited.execute(write({D1: '=IFERROR(@A1:A10,99)'}))).status).toBe('committed');
-    expect(limited.snapshot().cell('sheet-1', at('D1'))?.value).toEqual(error('#CALC!'));
+    expect((await limited.execute(write({A1: '7', D1: '=IFERROR(@A1:A10,99)'}))).status).toBe('committed');
+    expect(limited.snapshot().cell('sheet-1', at('D1'))?.value).toEqual(number(7));
+    // Actual value arrays and aggregates still consume the whole reference.
+    for (const input of ['=@(A1:A10+0)', '=SUM(A1:A10)']) {
+      expect((await limited.execute(write({D1: input}))).status).toBe('committed');
+      expect(limited.snapshot().cell('sheet-1', at('D1'))?.value).toEqual(error('#CALC!'));
+    }
     expect((await limited.execute(write({D1: '=@A1:A2'}))).status).toBe('committed');
-    expect(limited.snapshot().cell('sheet-1', at('D1'))?.value).toEqual(number(0));
+    expect(limited.snapshot().cell('sheet-1', at('D1'))?.value).toEqual(number(7));
   } finally {limited.dispose();}
 });
-
-// Desired Excel behavior, not a pinned defective expectation. The approved
-// partial slice retains eager range reads; this requires a selected-read design.
-// TODO selected reads: Source A1=10, A2=Report!D1; Report D1=@Source!A1:A3
-// must yield 10 in both sheets. Reproduction and acceptance boundary: docs/known-gaps.md.
 
 // Existing IF shape policy; @ does not broaden array broadcasting. Excel yields 11.
 // TODO existing IF lifting: @IF({TRUE},A1:A3,0), A1:A3 = 11;22;33,

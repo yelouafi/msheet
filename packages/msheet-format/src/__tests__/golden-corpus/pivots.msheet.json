@@ -486,7 +486,7 @@
     },
     "results": {
       "evaluation": {
-        "calculationSemantics": 3,
+        "calculationSemantics": 4,
         "randomSeed": 1073741824,
         "time": 1735690020000
       },

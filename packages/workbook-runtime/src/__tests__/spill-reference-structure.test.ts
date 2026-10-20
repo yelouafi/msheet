@@ -60,12 +60,15 @@ it("keeps spill-reference cycles recoverable and stable under strict reconstruct
   } finally {runtime.dispose();}
 });
 
-it("meters dynamic reference reads and recovers after reducing the footprint", async () => {
-  const runtime = createWorkbookRuntime({...options, calculationLimits: {maxCellReads: 11}}, () => {});
+it.each([10, 11])("meters the anchor plus consumed footprint with maxCellReads=%s", async maxCellReads => {
+  const runtime = createWorkbookRuntime({...options, calculationLimits: {maxCellReads}}, () => {});
   try {
     for (const command of [write(source, 0, 2, "10"), write(source, 0, 0, "=SEQUENCE(C1)"), write(source, 0, 3, "=IFERROR(SUM(A1#),99)")]) expect((await runtime.execute(command)).status).toBe("committed");
     expect(runtime.snapshot().cell(source, {row: 0, col: 0})?.value).toEqual({kind: "number", value: 1});
-    expect(runtime.snapshot().cell(source, {row: 0, col: 3})?.value).toMatchObject({kind: "error", type: "#CALC!"});
+    // Reference identification no longer reads the operand cell redundantly:
+    // one anchor read plus ten footprint reads requires eleven reads.
+    expect(runtime.snapshot().cell(source, {row: 0, col: 3})?.value).toEqual(maxCellReads === 11
+      ? {kind: "number", value: 55} : {kind: "error", type: "#CALC!"});
     expect((await runtime.execute(write(source, 0, 2, "2"))).status).toBe("committed");
     expect(runtime.snapshot().cell(source, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 3});
   } finally {runtime.dispose();}

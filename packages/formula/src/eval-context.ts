@@ -38,7 +38,7 @@ export interface EvalContext {
     endCol: number,
   ): CellValue[][];
   /** Resolve a formula anchor to its current spill (or singleton) reference. */
-  resolveSpillReference?(sheet: string, row: number, col: number): FormulaResult;
+  resolveSpillReference?(sheet: string, row: number, col: number, referenceIntent?: boolean): FormulaResult;
   getCellInput?(sheet: string, row: number, col: number): string | null;
   resolvePivotData?(request: FormulaPivotDataRequest): CellValue;
   isRowFiltered?(sheet: string, row: number): boolean;
@@ -64,6 +64,6 @@ export interface EvalContext {
     name: string,
     qualifier?: string,
   ) => { node: ASTNode; currentSheet?: string; currentCell?: { row: number; col: number }; context?: EvalContext } | undefined;
-  resolveStructuredReference?: (reference: StructuredReferenceNode) => FormulaResult | undefined;
+  resolveStructuredReference?: (reference: StructuredReferenceNode, referenceIntent?: boolean) => FormulaResult | undefined;
   functionRegistry?: FormulaFunctionRegistryReadView;
 }

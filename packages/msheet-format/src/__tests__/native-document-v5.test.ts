@@ -71,7 +71,7 @@ it("round-trips the rich S1 oracle exactly in original list order and strictly l
     if (loaded.status !== "loaded") throw new Error(loaded.message);
     try {
       expect(loaded.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
-        resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 3, col: 0, reason: "resourceLimit"}], semanticsChanged: false, savedSemantics: 3});
+        resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 3, col: 0, reason: "resourceLimit"}], semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
       expect(loaded.runtime.snapshot().document()).toEqual(document);
     } finally {loaded.runtime.dispose();}
     expect(runtime.snapshot().document()).toEqual(document);

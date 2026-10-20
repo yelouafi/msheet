@@ -1,5 +1,5 @@
 {
-  "calculationSemantics": 3,
+  "calculationSemantics": 4,
   "limits": {},
   "sheets": {
     "sheet-1": {
@@ -26,6 +26,15 @@
           "spill": null,
           "intent": "Table measure header."
         },
+        "H1": {
+          "input": "10",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "intent": "Selected reference value; Excel 16.114, 2026-10-20."
+        },
         "A2": {
           "input": "9",
           "value": {
@@ -49,6 +58,17 @@
           },
           "spill": null,
           "intent": "First table amount."
+        },
+        "H2": {
+          "input": "=Report!H1",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "time": 1735690140000,
+          "randomSeed": 1073741824,
+          "intent": "Unselected feedback must not create an implicit-intersection cycle."
         },
         "D3": {
           "input": "pear",
@@ -135,6 +155,17 @@
           "time": 1735690200000,
           "randomSeed": 1073741824,
           "intent": "Third sheet reads Inputs and workbook Rate."
+        },
+        "H1": {
+          "input": "=@Sheet1!H1:H3",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "time": 1735690140000,
+          "randomSeed": 1073741824,
+          "intent": "Select H1 before reading values; unselected H2 refers back here."
         },
         "A2": {
           "input": "=Inputs!Rate",

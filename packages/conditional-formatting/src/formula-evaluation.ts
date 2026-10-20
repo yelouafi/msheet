@@ -36,7 +36,7 @@ import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
 import { parse } from "@msheet/formula/parser";
 import {
   getArrayLikeTopLeftValue,
-  createReferenceValue,
+  createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds,
   isArrayLikeValue,
   materializeFormulaResult,
   type FormulaResult,
@@ -187,6 +187,12 @@ function buildConditionalFormulaEvalContext(
     return id === undefined ? undefined : sheets[id];
   };
 
+  function referenceFromBounds(bounds: FormulaReferenceBounds, deferred = false) {
+    const read = (target: FormulaReferenceBounds) => ctx.getRangeValues(target.sheet, target.startRow, target.startCol,
+      target.startRow + target.height - 1, target.startCol + target.width - 1);
+    return deferred ? createDeferredReferenceValue(bounds, read) : createReferenceValue({...bounds, values: read(bounds)});
+  }
+
   const ctx: EvalContext = {
     currentSheet: currentSheetName,
     currentCell: coord,
@@ -201,7 +207,7 @@ function buildConditionalFormulaEvalContext(
       step: () => runConditionalFormatRead(options, () => options.resources?.step?.()),
       reserveArray: (height, width) => runConditionalFormatRead(options, () => options.resources?.reserveArray?.(height, width)),
     },
-    resolveStructuredReference(reference) {
+    resolveStructuredReference(reference, referenceIntent = false) {
       if (!options.resolveTableReference) return undefined;
       const resolved = runConditionalFormatRead(options, () => options.resolveTableReference!(reference,
         {sheetId: sheetNameToId[ctx.currentSheet.toUpperCase()] ?? sheet.id, cell: ctx.currentCell ?? coord}));
@@ -209,9 +215,8 @@ function buildConditionalFormulaEvalContext(
       const target = sheets[resolved.sheetId];
       if (!target) return new SpreadsheetError(ErrorType.REF);
       const {topLeft, bottomRight} = normalizeBounds(resolved.range);
-      return createReferenceValue({sheet: target.name, startRow: topLeft.row, startCol: topLeft.col,
-        height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
-        values: ctx.getRangeValues(target.name, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
+      return referenceFromBounds({sheet: target.name, startRow: topLeft.row, startCol: topLeft.col,
+        height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1}, referenceIntent);
     },
     resolveDefinedName(name: string, qualifier?: string, referenceIntent = false) {
       const currentSheetId = sheetNameToId[ctx.currentSheet.toUpperCase()] ?? sheet.id;
@@ -268,17 +273,17 @@ function buildConditionalFormulaEvalContext(
         sheets,
         (sheetName, startRow, startCol, endRow, endCol) =>
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),
+        referenceIntent,
       );
     },
-    resolveSpillReference(sheetName, row, col) {
+    resolveSpillReference(sheetName, row, col, referenceIntent = false) {
       const target = findSheet(sheetName);
       if (!target) return new SpreadsheetError(ErrorType.REF);
       const cell = readConditionalFormatCell(target, row, col, options);
       if (!cell || (cell.source && cell.source.kind !== "formula") || cell.spill?.kind === "child" || getFormulaExpression(cell.input) === null)
         return new SpreadsheetError(ErrorType.REF);
       const spill = cell.spill?.kind === "anchor" ? cell.spill : {height: 1, width: 1};
-      return createReferenceValue({sheet: target.name, startRow: row, startCol: col, height: spill.height, width: spill.width,
-        values: ctx.getRangeValues(target.name, row, col, row + spill.height - 1, col + spill.width - 1)});
+      return referenceFromBounds({sheet: target.name, startRow: row, startCol: col, height: spill.height, width: spill.width}, referenceIntent);
     },
     getCellValue(sheetName: string, row: number, col: number) {
       const targetSheet = findSheet(sheetName);

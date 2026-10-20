@@ -1,5 +1,28 @@
 # Runtime import regression fixtures
 
+## Explicit intersection through Excel resave
+
+`explicit-at-excel-exchange.json` retains these three XLSX files byte-for-byte as
+base64, following the existing fixture-container convention.
+
+`explicit-at-app.xlsx` was authored through the production browser at `8279056c`
+on 2026-10-20: A1:A3=11;22;33, D2=`=@A1:A3` (22),
+E2=`=ROW(@A1:A3)` (2), then Download XLSX. `explicit-at-excel-resaved.xlsx`
+is that file opened in local Excel 16.114, Calculate Full Rebuild, Save As XLSX,
+without formula edits. It preserves `_xlfn.SINGLE` and both results.
+
+`explicit-at-excel-edited.xlsx` starts from the same app export. In Excel,
+clear D2, re-enter `=@A1:A2`, and enter `=@A1:A3` in G2 (formula2), then
+Calculate Full Rebuild and Save As XLSX. Excel displays 22 in D2/G2, but saves
+bare legacy `A1:A2` / `A1:A3` formulas with cached 22. E2 retains SINGLE and 2.
+App import does not infer the lost operator and warns about D2/G2. This retained
+app → Excel edit/save → app reproduction is an unresolved follow-up, not an
+expected-value oracle approving the recomputed wrong answers. Do not regenerate
+these real application files with the runtime. The test also retains the passing
+untouched-save control, so fresh exports do not imply arbitrary resave fidelity.
+
+## Earlier runtime fixtures
+
 These three workbooks preserve the inputs previously authored by the old workbook
 engine inside the runtime adapter tests. They were captured with the same full
 formula preset as the original Vitest setup. Do not regenerate them from the

@@ -208,19 +208,38 @@ edits, sheet rename, undo/redo and native persistence use existing paths. Owning
 headless tests cover these cases and validation/conditional-format coordinates;
 `smoke-implicit-intersection.test.ts` covers production formula entry, resize,
 obstruction/recovery, history, native/XLSX reopen and continued editing.
+`smoke-selected-reference-read.test.ts` additionally covers the Source/Report
+feedback regression, genuine-cycle recovery and both reopen routes in production.
 
 XLSX explicitly encodes `@` as `_xlfn.SINGLE` and imports that reserved spelling
 without rewriting structured `[@Column]`, quoted data or a user callable named
 `SINGLE`. A fresh browser export is checked in Excel, including recalculation
 after editing. Native saves retain the authored syntax losslessly.
 
-Two owner-accepted boundaries remain. The existing eager reference reader visits
-unselected cells, so it can report a false cycle: Source A1=10, A2=Report!D1 and
-Report D1=`@Source!A1:A3` should yield 10 in Excel. That workflow remains unresolved
-until selected reads are designed; full-range read/resource accounting is retained.
+Selected-reference reads now close the Source/Report false cycle: Source A1=10,
+A2=Report!D1 and Report D1=`@Source!A1:A3` produce 10, including name/IF/LET/LAMBDA
+compositions. Only the selected cell is consumed; bounds, branch/name resolution
+and live spill shape keep their dependencies. ROW/ISREF inspect selected bounds
+without materializing their values; branch/spill identification still reads its
+inputs. Actual array computations still evaluate their full inputs and
+genuine selected or spill-computation cycles still fail. Existing eager fallback
+reference functions such as INDEX/OFFSET remain outside this selected-read path.
+ROWS/COLUMNS also still materialize reference values; unlike ROW/ISREF, they can
+report a cycle when their selected singleton points back to the formula itself
+(`A1=ROWS(@A1:A3)` should yield 1 in Excel and still yields `#CYCLE!`).
+LAMBDA computational arguments also keep their existing eager error propagation:
+Excel can return 7 for `LAMBDA(x,7)(1/0)`, while msheet propagates the error.
+This slice defers reference values, not arbitrary computations.
+
 Excel can omit a leading `@` on external resave, relying on legacy implicit
 semantics. Import does not infer `@` for all legacy formulas; existing cached-value
 difference warnings remain, with no claim that they detect every semantic loss.
+Real Excel 16.114 fixtures retain app → Excel save → app controls: an untouched
+resave preserves SINGLE and the result 22. Re-entering `=@A1:A2` in D2 or adding
+`=@A1:A3` in G2 before saving emits bare legacy references with cached 22; app
+reopen warns about both differences. That edited-resave route is **partial and
+unresolved**, separately from successful fresh-export validation. The fixture
+provenance is in the adapter's existing import-fixtures document.
 
 Existing function limits also apply: IF's unequal array-shape broadcasting is
 unsupported (`@IF({TRUE},A1:A3,0)` should select 11 for 11;22;33 but currently

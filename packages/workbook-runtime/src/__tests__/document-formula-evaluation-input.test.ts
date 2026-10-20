@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {createWorkbookRuntime, importWorkbookRuntime, loadWorkbookRuntime} from "../index";
+import {CALCULATION_SEMANTICS_VERSION, createWorkbookRuntime, importWorkbookRuntime, loadWorkbookRuntime} from "../index";
 import {decodeDocumentEvaluation, decodeFormulaEvaluationInput} from "../model/document-evaluation";
 
 it("decodes only formula clock and seed while retaining the workbook semantics stamp", () => {
@@ -39,7 +39,7 @@ it.each([undefined, 2])("imports fresh workbook evaluation inputs with stamp %s 
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=1+1"}]})).status).toBe("committed");
     const source = runtime.snapshot().document(), {results, ...authored} = source;
-    expect(results.evaluation.calculationSemantics).toBe(3);
+    expect(results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
     const imported = importWorkbookRuntime({authored, retainedPivots: {}, evaluation: {time: 0, randomSeed: 1, ...(calculationSemantics === undefined ? {} : {calculationSemantics})}}, {}, error => {throw error;});
     expect(imported.status, JSON.stringify(imported)).toBe("loaded");
     if (imported.status !== "loaded") throw new Error(imported.message);
@@ -49,7 +49,7 @@ it.each([undefined, 2])("imports fresh workbook evaluation inputs with stamp %s 
         {row: 0, col: 0, data: {time: 0, randomSeed: 1}},
       ]);
       expect(document.results.cells["sheet-1"]).toEqual([{row: 0, col: 0, data: {value: {kind: "number", value: 2}}}]);
-      expect(document.results.evaluation).toEqual({time: 0, randomSeed: 1, calculationSemantics: 3});
+      expect(document.results.evaluation).toEqual({time: 0, randomSeed: 1, calculationSemantics: CALCULATION_SEMANTICS_VERSION});
       expect(document.sheets).toEqual(source.sheets);
       const loaded = loadWorkbookRuntime(document, {resultAgreement: "strict"}, error => {throw error;});
       expect(loaded.status).toBe("loaded");

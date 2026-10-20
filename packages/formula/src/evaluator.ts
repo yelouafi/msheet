@@ -13,6 +13,8 @@ import {
 import {
   formulaValue, formulaResult, type FormulaEvaluationResult,
   createArrayValue,
+  createDeferredReferenceValue, createDeferredMultiAreaReferenceValue, selectReferenceCell,
+  type FormulaReferenceBounds,
   createMultiAreaReferenceValue,
   createReferenceValue,
   isArrayLikeValue,
@@ -22,28 +24,26 @@ import {
   type FormulaResult,
 } from "./reference-value";
 
-function createReferenceFromCellRef(ref: CellRef, ctx: EvalContext) {
+function referenceFromBounds(bounds: FormulaReferenceBounds, ctx: EvalContext, deferred: boolean) {
+  const read = (target: FormulaReferenceBounds) => ctx.getRangeValues(target.sheet, target.startRow, target.startCol,
+    target.startRow + target.height - 1, target.startCol + target.width - 1);
+  return deferred ? createDeferredReferenceValue(bounds, read) : createReferenceValue({...bounds, values: read(bounds)});
+}
+
+function createReferenceFromCellRef(ref: CellRef, ctx: EvalContext, deferred = false) {
   if (!isCellCoordinate(ref.row, ref.col)) return new SpreadsheetError(ErrorType.REF);
   const sheet = ref.sheet ?? ctx.currentSheet;
-  return createReferenceValue({
-    sheet,
-    startRow: ref.row,
-    startCol: ref.col,
-    height: 1,
-    width: 1,
-    values: ctx.getRangeValues(sheet, ref.row, ref.col, ref.row, ref.col),
-  });
+  return referenceFromBounds({sheet, startRow: ref.row, startCol: ref.col, height: 1, width: 1}, ctx, deferred);
 }
 
 function createContiguousRange(startRow: number, startCol: number, startSheet: string | undefined,
-  endRow: number, endCol: number, endSheet: string | undefined, ctx: EvalContext) {
+  endRow: number, endCol: number, endSheet: string | undefined, ctx: EvalContext, deferred = false) {
   if (!isCellCoordinate(startRow, startCol) || !isCellCoordinate(endRow, endCol)) return new SpreadsheetError(ErrorType.REF);
   const sheet = startSheet ?? endSheet ?? ctx.currentSheet;
   const top = Math.min(startRow, endRow), bottom = Math.max(startRow, endRow);
   const left = Math.min(startCol, endCol), right = Math.max(startCol, endCol);
-  return createReferenceValue({sheet, startRow: top, startCol: left,
-    height: bottom - top + 1, width: right - left + 1,
-    values: ctx.getRangeValues(sheet, top, left, bottom, right)});
+  return referenceFromBounds({sheet, startRow: top, startCol: left,
+    height: bottom - top + 1, width: right - left + 1}, ctx, deferred);
 }
 
 function resolveReferenceEndpoint(
@@ -70,7 +70,17 @@ export function evaluateReferenceResult(node: ASTNode, ctx: EvalContext): Formul
   }
   if (node.type === "cellRef") {
     ctx.resources?.step?.();
-    return formulaResult(createReferenceFromCellRef(node.ref, ctx));
+    return formulaResult(createReferenceFromCellRef(node.ref, ctx, true));
+  }
+  if (node.type === "range" || node.type === "referenceRange" || node.type === "union"
+    || node.type === "structuredReference" || (node.type === "postfixOp" && node.op === "#")) {
+    ctx.resources?.step?.();
+    return formulaResult(node.type === "range"
+      ? createContiguousRange(node.start.row, node.start.col, node.start.sheet, node.end.row, node.end.col, node.end.sheet, ctx, true)
+      : node.type === "referenceRange" ? evaluateReferenceRange(node, ctx, true)
+      : node.type === "union" ? evaluateUnion(node, ctx, true)
+      : node.type === "structuredReference" ? ctx.resolveStructuredReference?.(node, true) ?? new SpreadsheetError(ErrorType.REF)
+      : evaluateSpillReference(node as Extract<ASTNode, {type: "postfixOp"}>, ctx, true));
   }
   if (node.type === "call") {
     ctx.resources?.step?.();
@@ -109,7 +119,7 @@ function evaluateLambdaCall(node: Extract<ASTNode, {type: "call"}>, ctx: EvalCon
 
   const args: FormulaResult[] = [];
   for (const arg of node.args) {
-    const value = reference ? formulaValue(evaluateReferenceResult(arg, ctx)) : evaluate(arg, ctx);
+    const value = formulaValue(evaluateReferenceResult(arg, ctx));
     if (isError(value)) return value;
     args.push(value);
   }
@@ -168,28 +178,7 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
           node.end.row, node.end.col, node.end.sheet, ctx);
       }
 
-      case "referenceRange": {
-        const start = resolveReferenceEndpoint(node.start, ctx);
-        if (isError(start)) return start;
-        const end = resolveReferenceEndpoint(node.end, ctx);
-        if (isError(end)) return end;
-        if (start.sheet !== end.sheet) return new SpreadsheetError(ErrorType.VALUE);
-
-        const endRow = Math.max(start.startRow + start.height - 1, end.startRow + end.height - 1);
-        const endCol = Math.max(start.startCol + start.width - 1, end.startCol + end.width - 1);
-        const startRow = Math.min(start.startRow, end.startRow);
-        const lastRow = Math.max(start.startRow, endRow);
-        const startCol = Math.min(start.startCol, end.startCol);
-        const lastCol = Math.max(start.startCol, endCol);
-        return createReferenceValue({
-          sheet: start.sheet,
-          startRow,
-          startCol,
-          height: (lastRow - startRow) + 1,
-          width: (lastCol - startCol) + 1,
-          values: ctx.getRangeValues(start.sheet, startRow, startCol, lastRow, lastCol),
-        });
-      }
+      case "referenceRange": return evaluateReferenceRange(node, ctx, false);
 
       case "unaryOp": {
         if (node.op === "@") return intersectResult(evaluateReferenceResult(node.operand, ctx), ctx);
@@ -197,15 +186,7 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
       }
 
       case "postfixOp": {
-        if (node.op === "#") {
-          const reference = formulaValue(evaluateReferenceResult(node.operand, ctx));
-          if (isError(reference)) return reference;
-          if (isMultiAreaReferenceValue(reference)) return new SpreadsheetError(ErrorType.REF);
-          if (!isReferenceValue(reference)) return new SpreadsheetError(ErrorType.VALUE);
-          if (reference.height !== 1 || reference.width !== 1) return new SpreadsheetError(ErrorType.REF);
-          return ctx.resolveSpillReference?.(reference.sheet, reference.startRow, reference.startCol)
-            ?? new SpreadsheetError(ErrorType.REF);
-        }
+        if (node.op === "#") return evaluateSpillReference(node, ctx, false);
         return evaluatePostfixResult(evaluate(node.operand, ctx), ctx);
       }
 
@@ -259,27 +240,60 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
         return createArrayValue({ height, width, values });
       }
 
-      case "union": {
-        const areas: FormulaReferenceValue[] = [];
-        for (const area of node.areas) {
-          const result = area.type === "cellRef"
-            ? createReferenceFromCellRef(area.ref, ctx)
-            : evaluate(area, ctx);
-          if (isError(result)) return result;
-          if (isReferenceValue(result)) areas.push(result);
-          else if (isMultiAreaReferenceValue(result)) areas.push(...result.areas);
-          else return new SpreadsheetError(ErrorType.VALUE);
-        }
-        return createMultiAreaReferenceValue(areas);
-      }
+      case "union": return evaluateUnion(node, ctx, false);
     }
   } catch {
     return new SpreadsheetError(ErrorType.VALUE);
   }
 }
 
+function evaluateReferenceRange(node: Extract<ASTNode, {type: "referenceRange"}>, ctx: EvalContext, deferred: boolean): FormulaResult {
+  const start = resolveReferenceEndpoint(node.start, ctx);
+  if (isError(start)) return start;
+  const end = resolveReferenceEndpoint(node.end, ctx);
+  if (isError(end)) return end;
+  if (start.sheet !== end.sheet) return new SpreadsheetError(ErrorType.VALUE);
+
+  const endRow = Math.max(start.startRow + start.height - 1, end.startRow + end.height - 1);
+  const endCol = Math.max(start.startCol + start.width - 1, end.startCol + end.width - 1);
+  const startRow = Math.min(start.startRow, end.startRow);
+  const lastRow = Math.max(start.startRow, endRow);
+  const startCol = Math.min(start.startCol, end.startCol);
+  const lastCol = Math.max(start.startCol, endCol);
+  return referenceFromBounds({
+    sheet: start.sheet,
+    startRow,
+    startCol,
+    height: (lastRow - startRow) + 1,
+    width: (lastCol - startCol) + 1,
+  }, ctx, deferred);
+}
+
+function evaluateSpillReference(node: Extract<ASTNode, {type: "postfixOp"}>, ctx: EvalContext, deferred: boolean): FormulaResult {
+  const reference = formulaValue(evaluateReferenceResult(node.operand, ctx));
+  if (isError(reference)) return reference;
+  if (isMultiAreaReferenceValue(reference)) return new SpreadsheetError(ErrorType.REF);
+  if (!isReferenceValue(reference)) return new SpreadsheetError(ErrorType.VALUE);
+  if (reference.height !== 1 || reference.width !== 1) return new SpreadsheetError(ErrorType.REF);
+  return ctx.resolveSpillReference?.(reference.sheet, reference.startRow, reference.startCol, deferred)
+    ?? new SpreadsheetError(ErrorType.REF);
+}
+
+function evaluateUnion(node: Extract<ASTNode, {type: "union"}>, ctx: EvalContext, deferred: boolean): FormulaResult {
+  const areas: FormulaReferenceValue[] = [];
+  for (const area of node.areas) {
+    const result = deferred ? formulaValue(evaluateReferenceResult(area, ctx))
+      : area.type === "cellRef" ? createReferenceFromCellRef(area.ref, ctx) : evaluate(area, ctx);
+    if (isError(result)) return result;
+    if (isReferenceValue(result)) areas.push(result);
+    else if (isMultiAreaReferenceValue(result)) areas.push(...result.areas);
+    else return new SpreadsheetError(ErrorType.VALUE);
+  }
+  return deferred ? createDeferredMultiAreaReferenceValue(areas) : createMultiAreaReferenceValue(areas);
+}
+
 /** Excel's @ keeps reference identity; value arrays instead select top-left.
- * Range reads retain the host's existing eager dependencies and resource limits. */
+ * Selection retains deferred geometry; value consumers use bounded host reads. */
 function intersectResult(result: FormulaEvaluationResult, ctx: EvalContext): FormulaEvaluationResult {
   const source = result.value;
   if (isMultiAreaReferenceValue(source)) return formulaResult(new SpreadsheetError(ErrorType.VALUE));
@@ -287,11 +301,10 @@ function intersectResult(result: FormulaEvaluationResult, ctx: EvalContext): For
   const row = isReferenceValue(source) && source.height > 1 ? (ctx.currentCell?.row ?? -1) - source.startRow : 0;
   const col = isReferenceValue(source) && source.width > 1 ? (ctx.currentCell?.col ?? -1) - source.startCol : 0;
   if (row < 0 || row >= source.height || col < 0 || col >= source.width) return formulaResult(new SpreadsheetError(ErrorType.VALUE));
-  const value = source.values[row]?.[col] ?? null;
+  const value = isReferenceValue(source) ? selectReferenceCell(source, row, col) : source.values[row]?.[col] ?? null;
   return {
     kind: "evaluation",
-    value: isReferenceValue(source) ? createReferenceValue({sheet: source.sheet,
-      startRow: source.startRow + row, startCol: source.startCol + col, height: 1, width: 1, values: [[value]]}) : value,
+    value,
     ...(result.hyperlinkTargets ? {hyperlinkTargets: [[result.hyperlinkTargets[row]?.[col] ?? null]]} : {}),
   };
 }

@@ -12,4 +12,4 @@
  * so it bumps this number. Host calculation limits themselves are not stamped: a #CALC! that appears
  * or disappears because the host's limits changed is reported by a load as a changed cell with
  * `semanticsChanged: false`. */
-export const CALCULATION_SEMANTICS_VERSION = 3;
+export const CALCULATION_SEMANTICS_VERSION = 4;

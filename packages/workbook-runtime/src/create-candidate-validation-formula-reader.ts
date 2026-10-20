@@ -10,7 +10,7 @@ import { getFormulaExpression, translateFormulaReferences, parse, resolveStructu
 import { tokenize } from "@msheet/formula/tokenizer";
 import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
 import { coerceScalarToNumeric, isTruthyValue } from "@msheet/formula/coercion";
-import { type FormulaResult, createReferenceValue, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, materializeFormulaResult } from "@msheet/formula/reference-value";
+import { type FormulaResult, createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { readStructuralFormulaBinding, type StructuralFormulaBinding } from "./features/structural-formula-bindings";
 import { readCandidateCell } from "./features/candidate-cell";
@@ -69,6 +69,12 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
     }
     return rows;
   }
+  function referenceFromBounds(bounds: FormulaReferenceBounds, deferred = false) {
+    const read = (target: FormulaReferenceBounds) => getRangeValues(target.sheet, target.startRow, target.startCol,
+      target.startRow + target.height - 1, target.startCol + target.width - 1);
+    return deferred ? createDeferredReferenceValue(bounds, read) : createReferenceValue({...bounds, values: read(bounds)});
+  }
+
   function compile(formula: string, rowOffset: number, colOffset: number) {
     charge("maxExpressionSteps", formula.length + 1);
     const translated = translateFormulaReferences(formula, rowOffset, colOffset), expression = getFormulaExpression(translated);
@@ -111,22 +117,20 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
           finally {depth--; activeNames.delete(key);}
         }
         const sheet = sheets[defined.sheetId].name, {topLeft, bottomRight} = normalizeBounds({start: defined.start, end: defined.end});
-        return createReferenceValue({sheet, startRow: topLeft.row, startCol: topLeft.col,
-          height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
-          values: getRangeValues(sheet, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
+        return referenceFromBounds({sheet, startRow: topLeft.row, startCol: topLeft.col,
+          height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1}, referenceIntent);
       }
       function context(id: string, cell: Immutable<CellCoord>): EvalContext {
         return {...settings, numeric: numericBackend, currentSheet: sheets[id].name, currentCell: {...cell},
           now: new Date(state.evaluation.time), random, functionRegistry: registry,
           resources: {step: () => charge("maxExpressionSteps"), reserveArray: reserve},
           getCellValue: (sheet, row, col) => read(sheet, row, col)?.value ?? null,
-          resolveSpillReference(sheet, row, col) {
+          resolveSpillReference(sheet, row, col, referenceIntent = false) {
             const cell = read(sheet, row, col);
             if (!cell || cell.source?.kind !== "formula" || cell.spill?.kind === "child" || getFormulaExpression(cell.input) === null)
               return new SpreadsheetError(ErrorType.REF);
             const spill = cell.spill?.kind === "anchor" ? cell.spill : {height: 1, width: 1};
-            return createReferenceValue({sheet, startRow: row, startCol: col, height: spill.height, width: spill.width,
-              values: getRangeValues(sheet, row, col, row + spill.height - 1, col + spill.width - 1)});
+            return referenceFromBounds({sheet, startRow: row, startCol: col, height: spill.height, width: spill.width}, referenceIntent);
           },
           getCellInput: (sheet, row, col) => read(sheet, row, col)?.input ?? null, getRangeValues,
           isRowFiltered(sheet, row) {charge("maxCellReads"); const id = ids.get(sheet.toUpperCase()); return id !== undefined && state.calculation.filteredRows[id]?.[row] === true;},
@@ -136,16 +140,15 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
             charge("maxDependencyEdges", sheets[id].rowGroups?.length ?? 0);
             return sheets[id].hiddenRows?.[row] === true || isWorksheetOutlineIndexHidden(sheets[id].rowGroups, row);
           },
-          resolveStructuredReference(this: EvalContext, reference) {
+          resolveStructuredReference(this: EvalContext, reference, referenceIntent = false) {
             return guarded(() => {
               charge("maxDependencyEdges", 1 + tableCount);
               const resolved = resolveStructuredReferenceBounds(reference, {tables, currentSheetId: ids.get(this.currentSheet.toUpperCase())!, currentCell: this.currentCell});
               if (resolved instanceof SpreadsheetError) return resolved;
               if (!Object.hasOwn(sheets, resolved.sheetId)) return new SpreadsheetError(ErrorType.REF);
               const {topLeft, bottomRight} = resolved.bounds, sheet = sheets[resolved.sheetId].name;
-              return createReferenceValue({sheet, startRow: topLeft.row, startCol: topLeft.col,
-                height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
-                values: getRangeValues(sheet, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
+              return referenceFromBounds({sheet, startRow: topLeft.row, startCol: topLeft.col,
+                height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1}, referenceIntent);
             });
           },
           resolveDefinedName(this: EvalContext, name, qualifier, referenceIntent) {

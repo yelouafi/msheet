@@ -1,8 +1,66 @@
 import {expect, it} from 'vitest';
+import exchange from './fixtures/explicit-at-excel-exchange.json';
+import {decodeBase64} from '../binary-base64';
 import {createWorkbookRuntime, loadWorkbookRuntime} from '@msheet/workbook-runtime';
 import {FORMULA_FUNCTION_PACKS} from '@msheet/formula-packs-full-preset';
 import {createOoxmlPackage, readOoxmlArchive, writeOoxmlArchive} from '@msheet/ooxml';
 import {RuntimeWorkbookXlsxAdapter} from '../runtime';
+
+it('reopens the selected-reference Source/Report regression natively and through XLSX, then edits', async () => {
+  const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, runtime = createWorkbookRuntime(options, () => {});
+  try {
+    expect((await runtime.execute({kind: 'sheet.rename', sheetId: 'sheet-1', name: 'Source'})).status).toBe('committed');
+    expect((await runtime.execute({kind: 'sheet.create', name: 'Report'})).status).toBe('committed');
+    expect((await runtime.execute({kind: 'cells.write', sheetId: 'sheet-1', writes: [
+      {row: 0, col: 0, input: '10'}, {row: 1, col: 0, input: '=Report!D1'}, {row: 2, col: 0, input: '30'},
+    ]})).status).toBe('committed');
+    expect((await runtime.execute({kind: 'cells.write', sheetId: 'sheet-2', writes: [
+      {row: 0, col: 3, input: '=@Source!A1:A3'}, {row: 0, col: 4, input: '=LET(x,Source!A1:A3,@x)'},
+      {row: 0, col: 5, input: '=LAMBDA(x,@x)(Source!A1:A3)'},
+    ]})).status).toBe('committed');
+    const original = runtime.snapshot().document(), adapter = new RuntimeWorkbookXlsxAdapter(options);
+    const exported = await adapter.export(original); expect(exported.diagnostics).toEqual([]);
+    const imported = await adapter.import(exported.bytes); expect(imported.diagnostics).toEqual([]);
+    for (const document of [original, imported.document]) {
+      const loaded = loadWorkbookRuntime(document, options, () => {});
+      expect(loaded.status).toBe('loaded'); if (loaded.status !== 'loaded') throw Error(loaded.message);
+      try {
+        const values = () => [3, 4, 5].map(col => loaded.runtime.snapshot().cell('sheet-2', {row: 0, col})?.value);
+        expect(values()).toEqual(Array(3).fill({kind: 'number', value: 10}));
+        expect((await loaded.runtime.execute({kind: 'cells.write', sheetId: 'sheet-1', writes: [{row: 0, col: 0, input: '40'}]})).status).toBe('committed');
+        expect(values()).toEqual(Array(3).fill({kind: 'number', value: 40}));
+        expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 0})?.value).toEqual({kind: 'number', value: 40});
+      } finally {loaded.runtime.dispose();}
+    }
+  } finally {runtime.dispose();}
+});
+
+it('retains app → Excel save → app controls and diagnoses the separate Excel-edited legacy-elision route', async () => {
+  const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, adapter = new RuntimeWorkbookXlsxAdapter(options);
+  for (const [file, base64] of Object.entries(exchange)) {
+    const bytes = decodeBase64(base64)!;
+    const archive = await readOoxmlArchive(bytes), xml = new TextDecoder().decode(archive.parts.get('xl/worksheets/sheet1.xml'));
+    const imported = await adapter.import(bytes);
+    const edited = file === 'explicit-at-excel-edited.xlsx';
+    if (edited) {
+      // Excel 16.114 displayed 22 before saving these legacy formulas. This is
+      // an unresolved import route, not an oracle blessing msheet's new result.
+      expect(xml).toContain('<c r="D2"><f>A1:A2</f><v>22</v></c>');
+      expect(xml).toContain('<c r="G2"><f>A1:A3</f><v>22</v></c>');
+      expect(imported.diagnostics).toContainEqual(expect.objectContaining({code: 'formula-result',
+        message: expect.stringContaining('2 formula(s) compute differently than the results saved in the file (for example D2, G2)')}));
+    } else {
+      expect(xml).toContain('_xlfn.SINGLE(A1:A3)');
+      expect(imported.diagnostics.filter(item => item.code === 'formula-result')).toEqual([]);
+    }
+    const loaded = loadWorkbookRuntime(imported.document, options, () => {});
+    expect(loaded.status).toBe('loaded'); if (loaded.status !== 'loaded') throw Error(loaded.message);
+    try {
+      expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 4})?.value).toEqual({kind: 'number', value: 2});
+      if (!edited) expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 3})?.value).toEqual({kind: 'number', value: 22});
+    } finally {loaded.runtime.dispose();}
+  }
+});
 
 it('reopens explicit @ references, arrays, local bindings and a user SINGLE callable, then edits', async () => {
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, runtime = createWorkbookRuntime(options, () => {});

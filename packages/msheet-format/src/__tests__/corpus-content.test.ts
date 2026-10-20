@@ -36,7 +36,10 @@ it("refs-names-tables publishes scoped names, totals, LAMBDA and edited dynamic 
     expect(Object.keys(snapshot.namedRanges)).toHaveLength(2);
     expect(Object.keys(snapshot.tables)).toEqual(["table-1"]);
     expect(snapshot.tables["table-1"].showTotals).toBe(true);
-    expect(document.sheetOrder.map(id => document.sheets[id].cells.length)).toEqual([10, 3, 7]);
+    expect(document.sheetOrder.map(id => document.sheets[id].cells.length)).toEqual([12, 3, 8]);
+    expect(snapshot.cell("sheet-1", corpusCoordinate("H1"))).toMatchObject({input: "10", value: number(10)});
+    expect(snapshot.cell("sheet-1", corpusCoordinate("H2"))).toMatchObject({input: "=Report!H1", value: number(10)});
+    expect(snapshot.cell("sheet-3", corpusCoordinate("H1"))).toMatchObject({input: "=@Sheet1!H1:H3", value: number(10)});
     expect(snapshot.cell("sheet-1", corpusCoordinate("E4"))?.value).toEqual(number(10));
     expect(snapshot.cell("sheet-2", corpusCoordinate("B1"))?.value).toEqual(number(22));
     expect(["A1", "A2", "A3", "A4", "A6", "C3", "C4"].map(address => snapshot.cell("sheet-3", corpusCoordinate(address))?.value)).toEqual([

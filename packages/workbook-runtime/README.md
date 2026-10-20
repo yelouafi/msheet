@@ -387,8 +387,34 @@ reference consumers retain blank identity; calculation publication displays zero
 Selected presentation metadata follows the selected element. IF/LET/LAMBDA/name
 reference hooks and the interpreter fallback are shared with `#`.
 
-This bounded feature retains eager reference reads and their resource/dependency
-accounting. Unselected cells can therefore introduce false cycles; selected reads
-require a separate design. XLSX uses explicit `_xlfn.SINGLE`, protecting the entire
-imported prefix expression when it is a colon or spill-reference operand. Legacy
-Excel resaves that elide `@` remain subject to the documented import limits.
+Reference intent separates bounds from evaluation-local deferred value readers.
+Direct/qualified references, ranges, names, structured references, scalar IF
+branches, LET and LAMBDA preserve that identity. `@` selects a singleton before
+reading; ROW/ISREF inspect its geometry without materializing selected values. Reusable
+LET bindings cache the reference, not an earlier selected projection. Ordinary
+consumers materialize the full reference; arithmetic and actual array expressions
+keep their full evaluation semantics. Existing fallback reference functions such
+as INDEX/OFFSET still use their eager implementations; ROWS/COLUMNS also
+materialize reference values despite using only their dimensions.
+LAMBDA arguments that are computations still evaluate normally, including the
+existing propagation of an unused argument's scalar error; this is not a general
+lazy-argument redesign (Excel can ignore such unused errors).
+
+Read dependencies and charges intentionally follow consumed values: a selected
+reference reserves/reads one cell, not the whole rectangle. Name/table resolution,
+branch conditions and spill-anchor eligibility/shape dependencies remain. A live
+spill always evaluates its anchor before deferring footprint values; a full `#`
+read charges the anchor plus the footprint, without a redundant operand read.
+Failed materializations are not cached. Readers capture resolved sheet/bounds
+and remain private to evaluation; projection publishes ordinary data. The final
+AST result is materialized inside the active formula scope before cycle and
+limit settlement, so selected self/mutual cycles still fail and resource failures
+still become `#CALC!`. ROW/ISREF do not materialize reference values; identifying
+a spill or computing a branch can still require cell reads.
+Calculation semantics stamp 4 identifies these result and charge corrections in
+native reconstruction reports; strict agreement still rejects stale results.
+
+XLSX uses explicit `_xlfn.SINGLE`, protecting the entire imported prefix expression
+when it is a colon or spill-reference operand. Excel resaves that elide `@` remain
+a separate partial-import boundary; retained real Excel fixtures distinguish an
+untouched resave from formulas edited in Excel.

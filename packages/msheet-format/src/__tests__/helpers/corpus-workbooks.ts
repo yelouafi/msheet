@@ -88,6 +88,8 @@ async function refsNamesTables() {
     await commit({kind: "sheet.create", name: "Inputs"});
     await commit({kind: "sheet.create", name: "Report"});
     await write("sheet-1", [["A1", "5", "Workbook name target."], ["A2", "7", "Second value for reference intersection."],
+      ["H1", "10", "Selected reference value; Excel 16.114, 2026-10-20."],
+      ["H2", "=Report!H1", "Unselected feedback must not create an implicit-intersection cycle."],
       ["D1", "Item", "Table header."], ["E1", "Amount", "Table measure header."],
       ["D2", "apple", "First table item."], ["E2", "3", "First table amount."],
       ["D3", "pear", "Second table item."], ["E3", "7", "Second table amount."]]);
@@ -109,8 +111,8 @@ async function refsNamesTables() {
       ["A6", "=LAMBDA(amount,amount*3)(Rate)", "LAMBDA application."],
       ["C3", '=INDIRECT("Inputs!A1")', "Volatile text reference with dynamic dependency."],
       ["C4", "=OFFSET(Sheet1!A1,1,0)", "Volatile offset with dynamic dependency."],
+      ["H1", "=@Sheet1!H1:H3", "Select H1 before reading values; unselected H2 refers back here."],
     ]);
-    // Unsupported: LET is not registered; the parser rejects @ implicit intersection.
     // Edit both referenced targets so INDIRECT/OFFSET must follow their dynamic reads.
     await write("sheet-2", [["A1", "17", "Edited local name and INDIRECT target."]]);
     await write("sheet-1", [["A2", "9", "Edited OFFSET and implicit-intersection target."]]);
