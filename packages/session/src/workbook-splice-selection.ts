@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {getWorkbookOutlineSelectionOptions} from "./workbook-outline";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
@@ -36,8 +37,9 @@ export function prepareWorkbookSpliceSelection(workbook: WorkbookSnapshot, sheet
   if (index >= size || !Number.isSafeInteger(index + count)) return reject("The insertion or deletion must start within the worksheet axis.");
   const wholeAxis = input.axis === "row" ? bounds.topLeft.col === 0 && bounds.bottomRight.col === sheet.columns - 1
     : bounds.topLeft.row === 0 && bounds.bottomRight.row === sheet.rows - 1;
-  const start = {...bounds.topLeft, [key]: Math.min(index, size - 1)};
-  const end = {...bounds.bottomRight, [key]: Math.min(index + count - 1, size - 1)};
+  const limit = input.operation === "delete" ? size : input.axis === "row" ? MAX_ROWS : MAX_COLS;
+  const start = {...bounds.topLeft, [key]: Math.min(index, limit - 1)};
+  const end = {...bounds.bottomRight, [key]: Math.min(index + count - 1, limit - 1)};
   const active = {...selection.activeCell, [key]: start[key]};
   const range = input.operation === "insertAfter" && !wholeAxis ? {start: active, end: active} : {start, end};
   return {status: "prepared" as const,

@@ -49,7 +49,7 @@ it.each((["row", "column"] as const).flatMap(axis => (["insertBefore", "insertAf
     fireEvent.change(select, {target: {value: operation}});
     await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(1));
     expect(onOutcome.mock.calls[0][0].status).toBe("committed");
-    expect(session.snapshot().workbook.sheet("sheet-1")[axis === "row" ? "rows" : "columns"]).toBe(6);
+    expect(session.snapshot().workbook.sheet("sheet-1")[axis === "row" ? "rows" : "columns"]).toBe(operation === "delete" ? 6 : 8);
     const workbook = session.snapshot().workbook;
     if (axis === "row") {
       expect(workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("1");

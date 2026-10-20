@@ -176,6 +176,10 @@ it("structural-history publishes filled sorted moved formulas, rewritten referen
   const {runtime} = await CORPUS_WORKBOOKS[7].create();
   try {
     const snapshot = runtime.snapshot(), document = snapshot.document();
+    // Insert/delete cycles retain grown dimensions; the sibling remains unchanged.
+    expect(document.defaultGrid).toEqual({rows: 41, cols: 17});
+    expect(document.sheets["sheet-1"]).toMatchObject({gridRows: 41, gridCols: 17});
+    expect(document.sheets["sheet-2"]).toMatchObject({gridRows: 40, gridCols: 16});
     expect(document.sheetOrder).toEqual(["sheet-2", "sheet-1"]);
     expect(snapshot.sheets.map(sheet => sheet.name)).toEqual(["Observer", "Ledger"]);
     expect(Object.keys(document.sheets)).toHaveLength(2);

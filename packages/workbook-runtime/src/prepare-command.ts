@@ -33,8 +33,8 @@ import type { WorkbookStructuralChange } from "./model/structural-change";
 import { planStructuralCandidate } from "./prepare-structural-candidate";
 import { planRangeCellShift } from "./prepare-range-cell-shift";
 import { prepareNameSheetCreation } from "./features/name-sheet-creation";
-import { prepareNameGridGrowth } from "./features/name-grid-growth";
-import {prepareGridGrowth} from "./features/grid-growth";
+import {prepareNameGridGrowth} from "./features/name-grid-growth";
+import {growSheetGridState} from "./grow-sheet-grid-state";
 import { prepareTrimWhitespace } from "./features/trim-whitespace";
 import { prepareClearRangeMetadata } from "./prepare-clear-range-metadata";
 import { prepareRangeTargets, prepareRangeBounds } from "./features/range-targets";
@@ -237,13 +237,8 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       if (command.kind === "sheet.ensureGrid" && (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId)))
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       try {
-        const growth = prepareGridGrowth(document.sheets, document.defaultGrid,
-          command.kind === "sheet.ensureGrid" ? command.sheetId : undefined, command, budget);
-        if (!growth) return {status: "unchanged"};
-        const sheets = {...document.sheets};
-        for (const [id, dimensions] of Object.entries(growth.grids)) sheets[id] = {...sheets[id], ...dimensions};
-        const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
-        return {status: "prepared", state: {...base.state, document: {...document, sheets, namedRanges, defaultGrid: growth.defaultGrid}}};
+        const state = growSheetGridState(base.state, command.kind === "sheet.ensureGrid" ? command.sheetId : undefined, command, budget);
+        return state === base.state ? {status: "unchanged"} : {status: "prepared", state};
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidGridSize", message: error.message};
         throw error;

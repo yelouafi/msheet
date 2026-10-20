@@ -30,7 +30,7 @@ it("projects historical anchors beyond the destination grid without treating the
   let program = createPivotFormulaProgram({formula: "=B101", formulaAnchor: {row: 100, col: 1}, reportAnchor: {row: 0, col: 0}, host}, budget());
   program = movePivotFormulaProgram(program, {host: destination, anchor: {row: 0, col: 0}}, budget());
   program = extendPivotFormulaProgram(program, destination, "row", new AxisSplice("insert", 5, 0, 2), budget());
-  expect(readPivotThresholdFormulaProgram(program, budget())).toEqual({cell: {row: 102, col: 1}, formula: "=#REF!"});
+  expect(readPivotThresholdFormulaProgram(program, budget())).toEqual({cell: {row: 102, col: 1}, formula: "=B103"});
   expect(getPivotThresholdFormulaPlacement(program, createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 1}))))
     .toEqual({cell: {row: 102, col: 1}, host: destination});
   expect(() => readPivotThresholdFormulaProgram(program,

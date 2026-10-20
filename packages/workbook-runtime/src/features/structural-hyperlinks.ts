@@ -3,7 +3,7 @@ import type { GeneratedReferenceRegion } from "../model/generated-reference-regi
 import { projectStructuralAreaReference } from "./structural-area-reference";
 import { equalData } from "../internal/equal-data";
 import { CellEditor, storedCells, type CellStore } from "../internal/cell-store";
-import type { AxisSplice } from "../internal/axis-splice";
+import { referenceAxisSplice, type AxisSplice } from "../internal/axis-splice";
 import { projectStructuralRange } from "../internal/structural-range";
 import type { AuthoredCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -12,6 +12,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
  * every worksheet after relocating cells; host position does not own the target. */
 export function* planStructuralHyperlinks(cells: CellStore<AuthoredCell>, targetSheetId: string,
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[]) {
+  const reference = referenceAxisSplice(splice, axis);
   let work = 0;
   const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   for (const [row, col, cell] of storedCells<AuthoredCell>(cells)) {
@@ -37,7 +38,7 @@ export function* planStructuralHyperlinks(cells: CellStore<AuthoredCell>, target
         } else hyperlink = {...rest, areas: projected.areas};
       }
     } else {
-      const range = projectStructuralRange(link.range!, axis, splice, "reference");
+      const range = projectStructuralRange(link.range!, axis, reference, "reference");
       if (range) hyperlink = {...link, range};
     }
     if (equalData(hyperlink, link)) continue;

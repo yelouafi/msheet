@@ -12,7 +12,12 @@ the subsequent bounded insertion fix `3d1b2ff2` on `rust`: overflowing row/colum
 insertions reject atomically instead of discarding authored cells. Headless
 regressions cover batch rollback, derived results, history and native bytes; the
 production browser regression checks visible rejection and unchanged saved data
-after reload. The fixed grid size and separate metadata projection policies remain.
+after reload. The subsequent safe-insertion slice grows whole-axis insertions
+sparsely up to worksheet hard limits. Headless regressions now cover unpadded
+Sales/Reigate success, exact history and continued edits after native/XLSX reopen;
+production browser regressions pass for Reigate, Sales, actual hard-limit
+rejection and the earlier Operations structural route. Hard-limit authored-cell
+loss still rejects atomically, and partial-shift/move restrictions remain.
 
 F3 is resolved by `5adc8951`: CSV scrolling stays inside a labeled, keyboard-focusable preview,
 with All Text, pagination, formula choices, Cancel and Import outside it. Native
@@ -170,13 +175,17 @@ separate.
 Navigating to A5 reveals the initially horizontally cropped labels; that cropping
 is not counted as a separate lost-label defect. The stored labels are intact.
 
-**R3 — P2, known missing functionality: ordinary catalogue insertion is still
-unavailable at the imported extent.** The row-483 footer triggers the existing
-atomic overflow rejection at A3. That prevents data loss but does not let the
-user add the requested record there. Exact before/after native documents agree,
-and reload plus subsequent catalogue edits work. No workaround was performed.
-There was no new silent data loss in the executed routes.
-
+**R3 — imported catalogue insertion: implemented and verified in the production
+browser.** Whole-axis insertion above A3 grows
+Reigate to 484 rows, preserves all 474 IDs and 8,562 original cells, moves the
+footer to A484, and extends the summary to `COUNTIF(H2:H483,"Banstead")` = 74.
+Adding the new Banstead asset gives 75; subsequent native/XLSX reopen and edits
+recalculate 74/75. Column insertion, exact undo/redo, native dimensions and XLSX
+extent normalization have headless coverage. The production UI journey and the
+existing real-workbook pilot both pass. Separate production checks cover the
+original Sales insertion, sparse actual-hard-limit rejection and the earlier
+Operations row/column, undo/redo and move-restriction cases. The historical blocked
+result in the task table describes the original rehearsal.
 ### Human sessions still to run
 
 No participant sessions occurred. Discoverability, satisfaction, confidence,
@@ -192,9 +201,9 @@ do not reflect the intended users' real work.
 
 ### Current recommendation: at most three product tasks
 
-1. **Enable safe record insertion at imported sheet extents.** This lets catalogue
-   maintainers add a row without pre-editing the workbook in another application.
-   Keep atomic rejection as the safety fallback while product semantics are decided.
+1. **Run the human pilot on the corrected imported workflows.** Runtime,
+   persistence and production-browser checks cover the approved capped-growth
+   policy; discoverability and independent human task completion remain unobserved.
 
 These remaining recommendations are not authorization to implement fixes. The
 initial rehearsal made no production changes. The subsequent owner-approved
@@ -389,9 +398,11 @@ At the assessed baseline it fails with `committed`, three grid rows, values
 **Recovery:** undo immediately or reopen the intact original. **Assessment
 workaround:** `analysis-padded.xlsx` supplies spare rows and repeats the pivot
 task without losing the final sale. This does not make the unpadded route safe.
-The approved T3 fix now refuses this insertion before mutation, retains all 120
-IDs and revenue `4355.20`, and preserves the exact native document through reload.
-The reproducer passes by asserting that rejection leaves every record intact.
+The initial bounded T3 fix refused insertion before mutation. The subsequent
+safe-insertion slice grows the unpadded sheet to 122 rows, retains all 120 IDs
+and revenue `4355.20`, and moves the summary to J3. Headless native/reload and
+continued-edit checks pass, as do the updated production smoke and assessment routes.
+Actual hard-limit authored-cell overflow remains an atomic rejection.
 
 ### F2 — P2: partial range moves are refused around filters and aggregate references
 

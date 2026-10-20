@@ -297,11 +297,11 @@ scenario('18-boundary-safety','analysis.xlsx','Sales',async({act,ui,command,docu
   const before=await document();await check('Sales','A121','S0120');await check('Sales','J2',4355.2);
   await act('Insert row above first sale in a full imported sheet',async()=>{await ui.goTo('A2');await command('insert-rows-above','Insert rows above');});
   const after=await document(),id=after.sheetOrder[0],ids=after.sheets[id].cells.filter((c:any)=>c.col===0&&c.row>0).map((c:any)=>c.data.content.value);
-  expect(ids).toHaveLength(120);expect(ids.includes('S0120')).toBe(true);expect(after).toEqual(before);
-  await ui.wait(`Array.from(document.querySelectorAll('[role="alert"]')).some(n=>n.textContent.includes('would discard existing cells at the end of the sheet'))`);
-  await check('Sales','J2',4355.2);
-  await act('Reload and retain every sale after rejected insertion',()=>reload('Sales'));expect(await document()).toEqual(before);
-  await check('Sales','A121','S0120');
+  expect(ids).toHaveLength(120);expect(new Set(ids).size).toBe(120);expect(ids.includes('S0120')).toBe(true);expect(after.sheets[id].gridRows).toBe(122);
+  expect(before.sheets[id].gridRows).toBe(121);
+  await check('Sales','J3',4355.2);
+  await act('Reload and retain every sale after growing insertion',()=>reload('Sales'));expect(await document()).toEqual(after);
+  await check('Sales','A122','S0120');
 });
 
 scenario('19-native-clipboard','','',async({act,view,ui,edit,check,document,findings}:any)=>{

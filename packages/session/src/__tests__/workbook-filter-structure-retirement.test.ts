@@ -39,8 +39,11 @@ it("expands and shrinks range filters and recomputes blank-row visibility throug
   expect(session.snapshot().workbook.sheet(sheetId).filters?.status.range).toEqual({start:{row:0,col:0},end:{row:3,col:0}});
   expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({2:true});
   const restored=session.snapshot().workbook.document();
-  // An inverse command captures a fresh evaluation; undo/redo above restores it exactly.
-  expect(restored).toEqual({...before,results:{...before.results,evaluation:restored.results.evaluation}});
+  // Deletion keeps the grown dimension. An inverse command captures a fresh
+  // evaluation; undo/redo above still restores each complete version exactly.
+  expect(restored).toEqual({...before,defaultGrid:{rows:21,cols:10},
+    sheets:{...before.sheets,[sheetId]:{...before.sheets[sheetId],gridRows:21}},
+    results:{...before.results,evaluation:restored.results.evaluation}});
   await verifyReload(session);
 });
 it("removes a filter and releases filtered rows when its last column is deleted",async()=>{

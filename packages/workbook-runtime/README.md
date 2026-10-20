@@ -22,11 +22,21 @@ coordinates. Creation, loading and commands reject dimensions or cell writes
 beyond those limits; rejected commands publish nothing. Formula references
 beyond the limits return `#REF!` when evaluated, while an array crossing the
 global row/column maximum returns `#SPILL!`. Smaller materialized grids may still grow up to
-these limits. Whole-row and whole-column insertion keeps the materialized axis
-size and rejects atomically if any authored cell would be discarded at its end,
-including a blank cell with formatting, a note or a hyperlink. Table row/column
-insertion uses the same rule. Deletion intentionally removes selected cells;
-insertion with sufficient empty tail space preserves normal undo/redo behavior.
+these limits. Whole-row and whole-column insertion grows the affected materialized
+axis by the inserted count, even with a blank tail, capped at the worksheet hard
+limit. Growth and structural projection prepare one candidate and one history
+entry; original index and protection checks precede growth. Table whole-axis
+insertion follows the same path. At the cap, authored-cell loss rejects atomically,
+including blank cells with formatting, notes or hyperlinks; safe blank tails permit
+insertion with the existing metadata clipping policy. Growth stays sparse and
+raises the default-grid high-water mark. Undo restores exact original dimensions,
+defaults and named caller bindings. Deletion keeps dimensions; insertion after the
+final coordinate remains unsupported, and partial-cell shifts retain fixed bounds.
+
+Whole-axis explicit A1 references use worksheet hard bounds independently of the
+materialized grid, including historical named/generated programs, chart references
+and internal hyperlink targets. Contained grid owners still use physical bounds.
+Bare whole-column/row formula syntax (`A:A`, `1:1`) remains unsupported.
 
 Internal point maps use the arithmetic keys from `@msheet/core/cell-address`:
 row/column positions occupy 34 bits; adding a worksheet ordinal fits in an exact

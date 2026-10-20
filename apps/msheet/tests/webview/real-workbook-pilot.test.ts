@@ -154,15 +154,26 @@ for (const name of names) (enabled ? test : test.skip)(name, async () => {
       });
       await task('Make space for a new catalogue record above the second asset',async()=>{
         const before=await ui.document(); await ui.goTo('A3'); await command('insert-rows-above','Insert rows above');
-        await ui.wait(`Array.from(document.querySelectorAll('[role="alert"]')).some(n=>n.textContent.includes('would discard existing cells at the end of the sheet'))`);
-        expect(await ui.document()).toEqual(before); evidence.observations.push({kind:'known fixed-grid insertion limitation',notice:await notice()});
-      },'blocked');
+        const after=await ui.document(), id=after.sheetOrder[0];
+        expect(after.sheets[id].gridRows).toBe(484);
+        await check(workingSheet,'A484','Returned 474 rows (from 1 to 474) of 556 rows.');
+        await check(workingSheet,'W2',74);
+        expect(readCell(after,workingSheet,'W2').authored.content.formula).toBe('=COUNTIF(H2:H483,"Banstead")');
+        const originals=before.sheets[id].cells.filter((c:any)=>c.col===1&&c.row>0).sort((a:any,b:any)=>a.row-b.row);
+        expect(originals).toHaveLength(474);
+        expect(after.sheets[id].cells.filter((c:any)=>c.col===1&&c.row>0).sort((a:any,b:any)=>a.row-b.row).map((c:any)=>c.data.content)).toEqual(originals.map((c:any)=>c.data.content));
+        await view.click('button[aria-label="Undo"]'); await ui.saved(); expect(await ui.document()).toEqual(before);
+        await view.click('button[aria-label="Redo"]'); await ui.saved(); expect(await ui.document()).toEqual(after);
+        for(const [ref,input] of [['A3','777000001'],['B3','MSHEET-PILOT'],['C3','Pilot test asset'],['H3','Banstead']]) await edit(ref,input);
+        await check(workingSheet,'W2',75);
+      });
     }
     await task('Save a native copy, reopen it, and retain all workbook state',async()=>{
       const before=await ui.document();
       const path=await download('.msheet','file-save-copy','Save copy');
       await open(path); expect(await ui.document()).toEqual(before); await sheet(workingSheet);
       await checkReport('native');
+      if(name==='reigate-assets') {await edit('H3','Redhill'); await check(workingSheet,'W2',74);}
     });
     await task('Export XLSX, reopen, and continue the ordinary task',async()=>{
       const before=await ui.document(), path=await download('.xlsx','file-download-xlsx','XLSX');
@@ -183,7 +194,7 @@ for (const name of names) (enabled ? test : test.skip)(name, async () => {
       }
       if(name==='foxton-budget') {await edit('E52','5100'); await check(workingSheet,'E55',11885.75);}
       else if(name==='stanton-monitoring') {await edit('F7','1500'); await check(workingSheet,'P7',15100); await check(workingSheet,'Q7',-4211.07);}
-      else {await edit('H2','Redhill'); await check(workingSheet,'W2',73);}
+      else {await edit('H3','Banstead'); await check(workingSheet,'W2',75);}
     });
     const final=await ui.document();
     await view.reload(); await ui.saved(); expect(await ui.document()).toEqual(final); await sheet(workingSheet);

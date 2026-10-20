@@ -1,3 +1,5 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
+import {growSheetGridState} from "./grow-sheet-grid-state";
 import {mapAutomaticRows} from "./automatic-row-heights";
 import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import type { ValidationStep } from "./model/validation-step";
@@ -40,6 +42,22 @@ export function* planStructuralCandidate(base: Immutable<WorkbookState>, sheetId
     const splice = new AxisSplice(kind, axis === "row" ? sheet.gridRows : sheet.gridCols, index, count);
     const denied = checkStructuralCommandProtection(sheet, axis, splice, budget);
     if (denied) return denied;
+    if (kind === "insert") base = growSheetGridState(base, sheetId, {
+      rows: axis === "row" ? Math.min(sheet.gridRows + count, MAX_ROWS) : sheet.gridRows,
+      cols: axis === "col" ? Math.min(sheet.gridCols + count, MAX_COLS) : sheet.gridCols,
+    }, budget);
+    return yield* planStructuralCandidateWithoutGrowth(base, sheetId, axis, kind, index, count, registry, limits, now, budget, expandTableId);
+  } catch (error) { return structuralRejection(error); }
+}
+
+/** Complete structural pipeline on an already sized detached base. Never grows;
+ * module-private integration seam also used by the independent composition test. */
+export function* planStructuralCandidateWithoutGrowth(base: Immutable<WorkbookState>, sheetId: string,
+  axis: "row" | "col", kind: "insert" | "delete", index: number, count: number,
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget, expandTableId?: string): PivotCalculationPlan<CandidatePreparation> {
+  try {
+    const sheet = base.document.sheets[sheetId];
+    const splice = new AxisSplice(kind, axis === "row" ? sheet.gridRows : sheet.gridCols, index, count);
     const reserved = restoreDocumentIdentities(base.document, base.calculation.pivots, base.identities.nextBorderOrder, budget);
     const nextPivotField = Math.max(base.identities.nextPivotField, reserved.nextPivotField);
     const generatedRegions = decodeDocumentGeneratedReferenceRegions(Object.values(base.document.pivotTables).flatMap(pivot => {
@@ -81,10 +99,12 @@ export function* planStructuralCandidate(base: Immutable<WorkbookState>, sheetId
     return {...settled, state, validationSteps: ownData([{structuralSplice: {
       sheetId, axis, kind, size: splice.size, index, count,
     }}])};
-  } catch (error) {
+  } catch (error) { return structuralRejection(error); }
+}
+
+function structuralRejection(error: unknown): CandidatePreparation {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof PivotSourceResolutionError) return {status: "rejected", code: error.code, message: error.message};
     if (error instanceof TypeError) return {status: "rejected", code: "invalidStructuralEdit", message: error.message};
     throw error;
-  }
 }

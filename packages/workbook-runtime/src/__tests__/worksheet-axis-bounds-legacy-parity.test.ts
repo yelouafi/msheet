@@ -35,25 +35,24 @@ it("bounds local and whole-axis edits to each worksheet even when another sheet 
         expect(listener).not.toHaveBeenCalled(); expect(before.cell(sheetId, edge)?.input).toBe(`${label} edge`);
       } finally {stop();}
       await commit(runtime, {kind: "cells.write", sheetId, writes: [{...edge, input: `whole-${label} edge`}]});
-      const occupied = runtime.snapshot();
-      expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis, operation: "insert", index: 0, count: 1}))
-        .toMatchObject({status: "rejected", code: "invalidStructuralEdit",
-          message: "Inserting rows/columns would discard existing cells at the end of the sheet."});
-      expect(runtime.snapshot()).toBe(occupied);
-      expect(runtime.snapshot().cell(sheetId, edge)?.input).toBe(`whole-${label} edge`);
-      await commit(runtime, {kind: "sheet.spliceAxis", sheetId, axis, operation: "delete", index: 0, count: 2});
+      // Whole-axis insertion now grows the owning sheet, retaining its tail.
+      await commit(runtime, {kind: "sheet.spliceAxis", sheetId, axis, operation: "insert", index: 0, count: 1});
+      const moved = axis === "row" ? {row: 2, col: 0} : {row: 0, col: 2};
+      expect(runtime.snapshot().cell(sheetId, moved)?.input).toBe(`whole-${label} edge`);
+      expect(runtime.snapshot().document().sheets[sheetId].cells).toHaveLength(1);
+      await commit(runtime, {kind: "sheet.spliceAxis", sheetId, axis, operation: "delete", index: 0, count: 3});
       const after = runtime.snapshot();
-      expect(after.sheet(sheetId)).toMatchObject({rows: 2, columns: 2});
+      expect(after.sheet(sheetId)).toMatchObject(axis === "row" ? {rows: 3, columns: 2} : {rows: 2, columns: 3});
       expect(after.document().sheets[sheetId].cells).toEqual([]);
       for (const operation of ["insert", "delete"] as const) {
-        expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis, operation, index: 2, count: 1})).status).toBe("rejected");
+        expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis, operation, index: 3, count: 1})).status).toBe("rejected");
         expect(runtime.snapshot()).toBe(after);
       }
     }
   } finally {runtime.dispose();}
 });
 
-it.each(["row", "column"] as const)("preserves historical named values after replacing the complete %s axis", async axis => {
+it.each(["row", "column"] as const)("preserves historical named callers through complete %s deletion and growing insertion", async axis => {
   for (const operation of ["insert", "delete"] as const) {
     const runtime = createWorkbookRuntime({rows: 4, cols: 4}, () => {});
     const point = (index: number) => axis === "row" ? {row: index, col: 0} : {row: 0, col: index};
@@ -67,21 +66,27 @@ it.each(["row", "column"] as const)("preserves historical named values after rep
       await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis, operation: "delete", index: 0, count: 1});
       await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis, operation, index: 0, count: 6});
       await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [0, 1, 2].map(index => ({...point(index), input: "=Data!Relative"}))});
-      for (const index of [0, 1, 2]) expect(runtime.snapshot().cell("sheet-1", point(index))?.value).toEqual({kind: "number", value: (index + 2) * 10});
+      if (operation === "insert") await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [6, 7, 8].map(index => ({...point(index), input: "=Data!Relative"}))});
+      for (const [index, value] of [20, 30, 40].entries()) {
+        expect(runtime.snapshot().cell("sheet-1", point(operation === "insert" ? index + 6 : index))?.value).toEqual({kind: "number", value});
+        // Growth leaves surviving callers below the inserted band. Copying their
+        // relative external reference back six places crosses the worksheet origin.
+        if (operation === "insert") expect(runtime.snapshot().cell("sheet-1", point(index))?.value).toMatchObject({kind: "error", type: "#REF!"});
+      }
       await commit(runtime, {kind: "sheet.rename", sheetId: "sheet-2", name: "Renamed"});
       await commit(runtime, {kind: "sheet.duplicate", sheetId: "sheet-1", beforeSheetId: null});
       // This is a new caller of Data's existing local name, so its definition
       // supplies the initial history; the original caller retains its own.
       for (const index of [0, 1, 2]) {
         expect(runtime.snapshot().cell("sheet-3", point(index))?.value).toEqual({kind: "number", value: (index + 1) * 10});
-        expect(runtime.snapshot().cell("sheet-1", point(index))?.value).toEqual({kind: "number", value: (index + 2) * 10});
+        expect(runtime.snapshot().cell("sheet-1", point(operation === "insert" ? index + 6 : index))?.value).toEqual({kind: "number", value: [20, 30, 40][index]});
       }
-      expect(runtime.snapshot().sheet("sheet-1")).toMatchObject({rows: 4, columns: 4});
+      expect(runtime.snapshot().sheet("sheet-1")).toMatchObject(operation === "delete" ? {rows: 4, columns: 4} : axis === "row" ? {rows: 10, columns: 4} : {rows: 4, columns: 10});
     } finally {runtime.dispose();}
   }
 });
 
-it("rejects table column insertion overflow and intentionally deletes columns within fixed worksheet bounds", async () => {
+it("grows table insertions and intentionally deletes columns without shrinking dimensions", async () => {
   const runtime = createWorkbookRuntime({rows: 4, cols: 4}, () => {});
   try {
     await commit(runtime, {kind: "sheet.create", name: "Other"});
@@ -97,13 +102,17 @@ it("rejects table column insertion overflow and intentionally deletes columns wi
       {kind: "table.spliceRows" as const, tableId: "table-1", operation: "insert" as const, index: 1, count: 4},
       {kind: "table.spliceColumns" as const, tableId: "table-1", operation: "insert" as const, index: 1, count: 4},
     ]) {
-      expect(await runtime.execute(command)).toMatchObject({status: "rejected", code: "invalidStructuralEdit"});
-      expect(runtime.snapshot()).toBe(before);
+      const inserted = await runtime.execute(command);
+      expect(inserted.status).toBe("committed"); if (inserted.status !== "committed") throw Error(JSON.stringify(inserted));
+      expect(runtime.snapshot().sheet("sheet-1")).toMatchObject(command.kind === "table.spliceRows" ? {rows: 8, columns: 4} : {rows: 4, columns: 8});
+      await runtime.restore(inserted.commit.history, "undo");
+      expect(runtime.snapshot().document()).toEqual(before.document());
     }
-    expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 6}))
-      .toMatchObject({status: "rejected", code: "invalidStructuralEdit",
-        message: "Inserting rows/columns would discard existing cells at the end of the sheet."});
-    expect(runtime.snapshot()).toBe(before);
+    const inserted = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 6});
+    expect(inserted.status).toBe("committed"); if (inserted.status !== "committed") throw Error(JSON.stringify(inserted));
+    expect(runtime.snapshot().sheet("sheet-1").columns).toBe(10);
+    expect(runtime.snapshot().cell("sheet-2", {row: 0, col: 0})?.value).toBe("C");
+    await runtime.restore(inserted.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before.document());
     expect(runtime.snapshot().cell("sheet-2", {row: 0, col: 0})?.value).toBe("C");
     await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "delete", index: 1, count: 6});
     expect(runtime.snapshot().document().tables["table-1"]).toMatchObject({range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, columns: [columns[0]]});
@@ -112,7 +121,7 @@ it("rejects table column insertion overflow and intentionally deletes columns wi
   } finally {runtime.dispose();}
 });
 
-it("rejects authored Pivot source overflow and intentionally deletes unused fields while retaining the report", async () => {
+it("grows an authored Pivot source and intentionally deletes unused fields while retaining the report", async () => {
   const runtime = createWorkbookRuntime({rows: 8, cols: 4}, () => {});
   try {
     await commit(runtime, {kind: "sheet.create", name: "Report"});
@@ -124,11 +133,11 @@ it("rejects authored Pivot source overflow and intentionally deletes unused fiel
       source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 2, col: 3}}, fieldIds: ["a", "b", "c", "d"], refreshPolicy: "manual"},
       definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "a", caption: "Sum", summarizeBy: "sum"}]}});
     const retained = runtime.snapshot(), before = retained.document(), sourceId = before.pivotTables["pivot-1"].sourceId;
-    expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 6}))
-      .toMatchObject({status: "rejected", code: "invalidStructuralEdit",
-        message: "Inserting rows/columns would discard existing cells at the end of the sheet."});
-    expect(runtime.snapshot()).toBe(retained);
-    expect(runtime.snapshot().document()).toStrictEqual(before);
+    const inserted = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 6});
+    expect(inserted.status).toBe("committed"); if (inserted.status !== "committed") throw Error(JSON.stringify(inserted));
+    expect(runtime.snapshot().sheet("sheet-1").columns).toBe(10);
+    expect(runtime.snapshot().document().pivotSources[sourceId]).toMatchObject({range: {start: {row: 0, col: 0}, end: {row: 2, col: 9}}});
+    await runtime.restore(inserted.commit.history, "undo"); expect(runtime.snapshot().document()).toStrictEqual(before);
     await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "delete", index: 1, count: 6});
     expect(runtime.snapshot().document().pivotSources[sourceId]).toMatchObject({fieldIds: ["a"], range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}});
     expect(runtime.snapshot().document().pivotTables["pivot-1"]).toEqual(before.pivotTables["pivot-1"]);

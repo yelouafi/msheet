@@ -52,3 +52,17 @@ it.each(seeds)("low-limit seed %i: strict export->load and undo/redo agree while
 it("the low-limit variant is not vacuous: committed steps produced resource errors", () => {
   expect(lowLimitStats.committedWithResourceError).toBeGreaterThan(0);
 });
+
+it.each([17, 29])("edge-growth seed %i survives native reload after every insertion and exact undo/redo", async seed => {
+  const {mulberry32, runSequence} = await import("./helpers/differential-sequence");
+  const random = mulberry32(seed);
+  const steps: import("./helpers/differential-sequence").HarnessStep[] = [
+    {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 3, col: 3, input: "7"}, {row: 0, col: 0, input: "=D4"}]},
+  ];
+  for (let n = 0; n < 6; n++) steps.push({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: n % 2 ? "column" : "row", operation: "insert", index: 2 + Math.floor(random() * 2), count: 1});
+  steps.push({kind: "@undo"}, {kind: "@redo"});
+  expect(steps).toHaveLength(9);
+  const rejections: string[] = [];
+  expect(await runSequence(steps, {rows: 4, cols: 4, sheets: 1, length: 9}, rejections)).toBeNull();
+  expect(rejections).toEqual([]);
+});

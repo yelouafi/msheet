@@ -29,19 +29,21 @@ on `89a13d3e` found two concrete blockers:
   and recalculates a further edit correctly. The exact original and failing
   download remain [regression fixtures](../packages/workbook-xlsx/README.md#quarterly-report-regression-input).
 
-The same rehearsal confirms that safe overflow rejection still blocks inserting
-an ordinary asset record above an imported catalogue whose footer reaches the
-materialized boundary. Human discoverability and usability evaluation is pending.
+The rehearsal's imported-extent insertion limitation is addressed by sparse
+whole-axis growth. Headless and production-browser regressions preserve every
+Reigate record and its footer through row/column insertion, exact history,
+native/XLSX reopening and continued edits. The original Sales insertion route,
+actual hard-limit rejection and earlier Operations structural cases also pass
+in the production browser. Human usability evaluation remains pending.
 
-The [broader practical assessment](practical-workflow-assessment.md) at
-`e8279768924e` exposed silent insertion overflow in a full imported sheet. The
-runtime now rejects whole-row, whole-column and table insertions that would
-discard an authored cell at the materialized grid boundary. Values, formulas
-and blank cells with formatting, notes or hyperlinks are protected. The rejection
-leaves the workbook, existing history and saved document intact; safe insertion
-with enough empty tail space and intentional deletion retain their semantics.
-This bounded fix keeps the fixed axis size. Separate metadata owners retain
-their existing projection policies.
+The [broader assessment](practical-workflow-assessment.md) originally exposed
+silent insertion overflow. Whole-row, whole-column and table insertion now grows
+the affected axis by N up to the worksheet hard limit, including with a blank tail.
+Authored cells, including blank formatting, notes and hyperlinks, cannot be pushed
+off the hard bound; rejection retains document, selection and history. At MAX,
+safe blank tails permit insertion while full-axis metadata clips. Deletion keeps
+dimensions. Partial shifts and insertion after the final coordinate retain their
+existing restrictions; no import padding is required.
 
 Partial range moves inside worksheet filters or partially intersecting aggregate
 references remain refused. Their messages explain filter-region removal and recutting,

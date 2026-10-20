@@ -85,7 +85,7 @@ it("enforces structural protection and transforms editable ranges through permit
     const current = authoredPolicy();
     await commit(runtime, {kind: "workbook.batch", commands: [
       {kind: "sheet.unprotect", sheetId},
-      {kind: "cells.format", sheetId, writes: Array.from({length: 20}, (_, row) =>
+      {kind: "cells.format", sheetId, writes: Array.from({length: 22}, (_, row) =>
         [1, 2, 3].map(col => ({row, col, format: {locked: false}}))).flat()},
       {kind: "sheet.protect", sheetId, definition: current},
     ]});

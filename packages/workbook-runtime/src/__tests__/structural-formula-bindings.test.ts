@@ -211,6 +211,8 @@ it("does not extend rule coverage when insertion discards the complete suffix", 
     const bindings = prepareStructuralFormulaBindings(basis, coverage, "row", new AxisSplice("insert", 4, index, count), budget());
     const retained = [{start: {row: 0, col: 0}, end: {row: index - 1, col: 1}}];
     expect(decodeDocumentFormulaBindings(JSON.parse(JSON.stringify(bindings)), host.id, retained, {rows: 4, cols: 2}, budget())).toEqual(bindings);
-    for (const binding of bindings) expect(readStructuralFormulaBinding(binding, binding.range.start, budget())).toBe("=#REF!");
+    // Caller coverage is physically clipped; its references still occupy worksheet space.
+    expect(bindings).toHaveLength(1);
+    for (const binding of bindings) expect(readStructuralFormulaBinding(binding, binding.range.start, budget())).toBe(count === 4 ? "=A10" : "=A12");
   }
 });

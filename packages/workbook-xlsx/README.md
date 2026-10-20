@@ -13,6 +13,25 @@ diagnostic translation, and a small set of externally-authored end-to-end
 fixtures. XLSX package validity and broad vendor-corpus coverage belong to
 `@msheet/xlsx`.
 
+## Imported insertion and dimensions
+
+Native saves preserve exact grown grid dimensions and default-grid high-water
+marks. XLSX reopening derives dimensions from owner extents with the import
+minimum of 100 rows and 26 columns: an otherwise blank grown tail normalizes away.
+Content, footer, owner and formula positions survive supported whole-axis insertion;
+this does not make XLSX a lossless native substitute.
+
+The untouched [Reigate asset register](test-data/imported-insertion/README.md) pins
+all 474 IDs and 8,562 original cells. Headless tests cover row/column insertion,
+exact history, native dimensions, XLSX positions and continued-edit recalculation.
+Production browser regressions use the real file input and UI commands, including
+native/XLSX reopening and continued editing, the original Sales insertion case
+and an authored-cell rejection at the actual worksheet hard limit.
+
+Historical relative conditional formats retain the existing per-cell XLSX export
+policy and resource limits. An unsupported export fails visibly before a download
+is created; the committed edit remains available in the native workbook.
+
 ## Quarterly-report regression input
 
 `test-data/quarterly-report/stanton-q1-original.xlsx` is the unchanged

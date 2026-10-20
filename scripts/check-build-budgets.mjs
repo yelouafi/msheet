@@ -36,10 +36,14 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // existing link UI/boundary. Measured raw JS: 3,755,294 -> 3,759,992 B (+4,698 B).
 // Raise only total raw JS to the explicitly approved 3,761,000 B; other ceilings
 // and performance thresholds stay unchanged.
+// Owner decision, 2026-10-20: ship atomic whole-axis insertion growth and
+// worksheet-bound reference projection. Measured raw JS: 3,760,856 -> 3,761,411 B
+// (+555 B). Raise only total raw JS by the approved minimum 411 B to 3,761,411 B;
+// all other ceilings and performance thresholds stay unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_761_000,
+  totalJavaScriptBytes: 3_761_411,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

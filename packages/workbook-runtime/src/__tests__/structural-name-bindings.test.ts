@@ -111,14 +111,15 @@ it("rejects forged retained-donor programs without bypassing structural displace
   expect(() => decodeDocumentNameBindings(shifted, name, sheets, budget())).toThrow("retained name donor coverage");
 });
 
-it("keeps deleted named references broken through replacement and later edits", () => {
+it("keeps deleted named references broken while beyond-grid caller references survive later edits", () => {
   const initial = prepareStructuralNameBindings(name, callers, sheets.data, "row", new AxisSplice("delete", 20, 0, 20), budget());
   const next = extendStructuralNameBindings(initial, sheets.data, "col", new AxisSplice("insert", 10, 1, 2), budget());
   const renamed = next.map(owner => ({...owner, bindings: renameStructuralFormulaBindings(owner.bindings, "data", "Data", "Renamed", budget())}));
   const restored = decodeDocumentNameBindings(JSON.parse(JSON.stringify(renamed)), name, {...sheets, data: {...sheets.data, name: "Renamed"}}, budget());
+  expect(restored).toHaveLength(2);
   for (const owner of restored) for (const point of [{row: 0, col: 0}, {row: 19, col: 9}]) {
     const binding = owner.bindings.find(binding => point.row >= binding.range.start.row && point.row <= binding.range.end.row
       && point.col >= binding.range.start.col && point.col <= binding.range.end.col)!;
-    expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=#REF!+Report!$B$7");
+    expect(readStructuralFormulaBinding(binding, point, budget())).toBe(owner.callerSheetId === "report" && point.row === 19 ? "=L5+Report!$B$7" : "=#REF!+Report!$B$7");
   }
 });

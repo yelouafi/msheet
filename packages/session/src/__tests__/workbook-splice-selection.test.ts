@@ -7,11 +7,11 @@ const id = "sheet-1";
 const command = (axis: WorkbookSpliceSelectionCommand["axis"], operation: WorkbookSpliceSelectionCommand["operation"]): WorkbookSpliceSelectionCommand =>
   ({kind: "session.spliceSelection", axis, operation});
 
-it.each(["row", "column"] as const)("rejects selected %s insertion without changing history, redo, selection or native persistence", async axis => {
-  const session = createWorkbookSession({rows: 5, cols: 5}, () => {}), adapter = new RuntimeMsheetFormatAdapter({});
+it.each(["row", "column"] as const)("rejects selected hard-limit %s insertion without changing history, redo, selection or native persistence", async axis => {
+  const session = createWorkbookSession({rows: axis === "row" ? 1048576 : 5, cols: axis === "column" ? 16384 : 5}, () => {}), adapter = new RuntimeMsheetFormatAdapter({});
   try {
     expect((await session.execute({kind: "cells.write", sheetId: id, writes: [
-      {row: 0, col: 0, input: "first-sale"}, {row: 4, col: 4, input: "last-sale"},
+      {row: 0, col: 0, input: "first-sale"}, {row: axis === "row" ? 1048575 : 4, col: axis === "column" ? 16383 : 4, input: "last-sale"},
     ]})).status).toBe("committed");
     session.clearHistory();
     expect((await session.execute({kind: "cells.write", sheetId: id, writes: [{row: 0, col: 0, input: "committed"}]})).status).toBe("committed");
@@ -41,7 +41,7 @@ it.each(["row", "column"] as const)("rejects selected %s insertion without chang
     await session.undo(); await session.undo();
     expect(session.snapshot().history).toMatchObject({undoDepth: 0, redoDepth: 2});
     expect(session.snapshot().workbook.cell(id, {row: 0, col: 0})?.input).toBe("first-sale");
-    expect(session.snapshot().workbook.cell(id, {row: 4, col: 4})?.input).toBe("last-sale");
+    expect(session.snapshot().workbook.cell(id, {row: axis === "row" ? 1048575 : 4, col: axis === "column" ? 16383 : 4})?.input).toBe("last-sale");
   } finally {session.dispose();}
 });
 
@@ -52,7 +52,7 @@ it.each((["row", "column"] as const).flatMap(axis => (["insertBefore", "insertAf
     session.goTo("A2:B3"); session.clearHistory();
     const before = session.snapshot();
     expect((await session.execute(command(axis, operation))).status).toBe("committed");
-    const after = session.snapshot(), size = 6;
+    const after = session.snapshot(), size = operation === "delete" ? 6 : 8;
     expect(after.workbook.sheet(id)[axis === "row" ? "rows" : "columns"]).toBe(size);
     expect(after.history.undoDepth).toBe(1);
     if (axis === "row" && operation === "insertBefore") {
@@ -149,7 +149,47 @@ it("keeps a queued target valid when earlier deletion leaves its fixed-axis slot
   const operation = session.execute(command("row", "insertBefore"));
   expect((await deletion).status).toBe("committed");
   expect((await operation).status).toBe("committed");
-  expect(session.snapshot().workbook.sheet(id)).toMatchObject({rows: 5, columns: 5});
+  expect(session.snapshot().workbook.sheet(id)).toMatchObject({rows: 6, columns: 5});
   expect(session.snapshot().selection.activeCell).toEqual({row: 4, col: 0});
   session.dispose();
+});
+
+it.each(["row", "column"] as const)("retains the entire Insert After %s band crossing the old extent with one exact history entry", async axis => {
+  const session = createWorkbookSession({rows: 483, cols: 483}, () => {});
+  try {
+    session.select(id, {activeCell: axis === "row" ? {row: 299, col: 0} : {row: 0, col: 299}, ranges: [axis === "row"
+      ? {start: {row: 299, col: 0}, end: {row: 399, col: 482}}
+      : {start: {row: 0, col: 299}, end: {row: 482, col: 399}}]});
+    session.clearHistory();
+    const before = session.snapshot();
+    expect(getWorkbookStructuralReadModel(before).axes.find(item => item.axis === axis)!.options[1].enabled).toBe(true);
+    expect((await session.execute(command(axis, "insertAfter"))).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.history).toMatchObject({undoDepth: 1, redoDepth: 0});
+    expect(after.workbook.sheet(id)).toMatchObject(axis === "row" ? {rows: 584, columns: 483} : {rows: 483, columns: 584});
+    expect(after.selection.ranges).toEqual([axis === "row"
+      ? {start: {row: 400, col: 0}, end: {row: 500, col: 482}}
+      : {start: {row: 0, col: 400}, end: {row: 482, col: 500}}]);
+    await session.undo();
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().selection).toEqual(before.selection);
+    expect(session.snapshot().history).toMatchObject({undoDepth: 0, redoDepth: 1});
+    await session.redo();
+    expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+    expect(session.snapshot().selection).toEqual(after.selection);
+  } finally {session.dispose();}
+});
+
+it("retains selection and empty history when the cumulative insertion budget fails after private growth", async () => {
+  const session = createWorkbookSession({rows: 4, cols: 4, calculationLimits: {maxMaterializedCells: 4}}, () => {});
+  try {
+    session.goTo("A2"); session.clearHistory(); const before = session.snapshot();
+    expect(await session.execute(command("row", "insertBefore"))).toMatchObject({status: "rejected", code: "calculationLimit", message: "Calculation limit exceeded: maxMaterializedCells"});
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect(session.snapshot().selection).toBe(before.selection);
+    expect(session.snapshot().history).toEqual(before.history);
+    expect(session.snapshot().history).toMatchObject({undoDepth: 0, redoDepth: 0});
+    expect(session.snapshot().selection).toEqual({activeCell: {row: 1, col: 0}, ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}]});
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  } finally {session.dispose();}
 });

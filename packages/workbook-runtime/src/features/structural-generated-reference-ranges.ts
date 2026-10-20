@@ -1,6 +1,6 @@
 import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { SelectionRange } from "@msheet/core/types";
-import type { AxisSplice } from "../internal/axis-splice";
+import { referenceAxisSplice, type AxisSplice } from "../internal/axis-splice";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { unionRuleRanges } from "../internal/row-range-permutation";
 import { projectStructuralRange } from "../internal/structural-range";
@@ -27,6 +27,7 @@ export function projectStructuralGeneratedReferenceRanges(range: Immutable<Selec
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget) {
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
   budget.charge("maxMaterializedCells", regions.length + 1);
+  splice = referenceAxisSplice(splice, axis);
   const ids = new Set<string>();
   const owners = regions.map(region => {
     if (!region.id || ids.has(region.id)) throw new TypeError("Invalid generated reference owner identity.");
