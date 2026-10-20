@@ -11,6 +11,7 @@ import {readXlsx, XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {mapDecodedXlsxWorkbook} from "./xlsx-codec";
 import {mapRuntimeXlsxPivotCaptures} from "./runtime-xlsx-pivot-captures";
 import {WarningBag} from "./xlsx-codec-shared";
+import {mapRuntimeXlsxLegacyCells} from "./runtime-xlsx-legacy-formulas";
 
 type AuthoredCell = WorkbookDocument["sheets"][string]["cells"][number]["data"];
 function authoredCell(cell: CellData): AuthoredCell {
@@ -49,6 +50,7 @@ export async function parseRuntimeXlsxWorkbook(
   defaultRuntime.dispose();
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
+  mapRuntimeXlsxLegacyCells(raw, mapped, warnings);
   const capturedPivotSources = mapRuntimeXlsxPivotCaptures(raw.workbook, mapped, warnings);
   const defaultGrid = {rows: mapped.config?.rows ?? defaults.defaultGrid.rows, cols: mapped.config?.cols ?? defaults.defaultGrid.cols};
   const sheets = Object.fromEntries(mapped.sheetOrder.map(id => {

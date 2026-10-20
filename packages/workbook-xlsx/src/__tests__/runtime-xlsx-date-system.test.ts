@@ -25,7 +25,7 @@ it.each(["1900", "1904"] as const)("normalizes dates but preserves time fraction
   const bytes = await writeOoxmlArchive(encodeXlsxCoreWorkbook(workbook)), original = bytes.slice();
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, adapter = new RuntimeWorkbookXlsxAdapter(options);
   const imported = await adapter.import(bytes);
-  expect(imported.diagnostics).toEqual([]);
+  expect(imported.diagnostics).toEqual([{severity: "warning", code: "unsupported-content", sheetName: "Dates", message: "1 legacy cell formula(s) use unverified implicit-intersection contexts (for example B1); formulas were retained unchanged and may calculate differently."}]);
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   if (loaded.status !== "loaded") throw Error(loaded.message);
   try {

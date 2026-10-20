@@ -54,10 +54,13 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-10-20: ship selected reference reads for explicit @.
 // Measured raw JS: 3,768,506 -> 3,770,515 B (+2,009 B). Raise only total raw
 // JS by the explicitly approved 2,009 B; all other ceilings stay unchanged.
+// Owner decision, 2026-10-20: ship bounded Excel-edited legacy cell semantics.
+// Measured raw JS: 3,770,515 -> 3,774,227 B (+3,712 B). Raise only total raw
+// JS by the explicitly approved 3,712 B; all other ceilings stay unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_770_515,
+  totalJavaScriptBytes: 3_774_227,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

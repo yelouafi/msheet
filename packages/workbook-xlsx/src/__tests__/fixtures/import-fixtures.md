@@ -15,11 +15,46 @@ without formula edits. It preserves `_xlfn.SINGLE` and both results.
 clear D2, re-enter `=@A1:A2`, and enter `=@A1:A3` in G2 (formula2), then
 Calculate Full Rebuild and Save As XLSX. Excel displays 22 in D2/G2, but saves
 bare legacy `A1:A2` / `A1:A3` formulas with cached 22. E2 retains SINGLE and 2.
-App import does not infer the lost operator and warns about D2/G2. This retained
-app → Excel edit/save → app reproduction is an unresolved follow-up, not an
-expected-value oracle approving the recomputed wrong answers. Do not regenerate
+The runtime adapter now restores explicit intersection for these ordinary cell
+formulas, giving 22 without an erroneous spill, then recalculating after edits.
+Untouched saves remain a separate control. Do not regenerate
 these real application files with the runtime. The test also retains the passing
 untouched-save control, so fresh exports do not imply arbitrary resave fidelity.
+
+`legacy-excel-contexts.json` retains additional actual Excel 16.114 edits/saves
+(2026-10-20), starting from that same app export. `contexts-excel-edited.xlsx`
+uses Formula2 entries to contrast `SQRT(@range)` (ordinary after save),
+`@SQRT(range)` (singleton dynamic array with SINGLE), SUM, ROW, INDEX,
+SEQUENCE, an actual CSE X2:X4 formula and an absolute shared G10:G20 group.
+`contexts-legacy-entry.xlsx` enters through Excel's Formula (IIE) setter and
+reads Formula2 translations; it pins arithmetic inside SUM versus SUMPRODUCT.
+`contexts-branch-index.xlsx` distinguishes IF condition contexts and scalar
+INDEX selectors. `contexts-array-arithmetic.xlsx` pins array constants and the
+separate unsupported IF-array boundary. `contexts-shared-fill.xlsx` uses Excel
+Fill Down from G10; G11:G20 saves as a relative shared group, selecting A11=110
+at G11 rather than reusing the anchor coordinate.
+
+`browser-excel-edited.xlsx` is a fresh production-browser export opened, edited,
+recalculated and saved in Excel. Excel changes A2 to 64 and spill size K1 to 2,
+and re-enters D2/G2/H2/R2 through Formula2. H2 is saved as ordinary
+`SQRT(A1:A3)` = 8. Q2 and R2 both save expression `SUM(A1:A3*2)`, with Q2 a
+singleton dynamic array = 216 and R2 ordinary = 128. This identical-expression
+control proves why formula kind matters independently of cached values. The
+browser reimports this saved file, edits A2 again, exercises spill recovery,
+undo/redo and both file reopen routes. No Excel recovery was accepted.
+`browser-second-excel-edited.xlsx` repeats that exchange from the app's next
+export, with a real Excel precedent edit to A2=100 (Q2=288, R2=200), followed by
+another production reimport/edit and native/XLSX reopen. The Source/Report
+companion, `source-report-excel-edited.xlsx`, starts from the selected-read
+production-browser export: Excel re-enters `=@Source!A1:A3` in Report D1 and
+changes Source A1 to 60. It saves D1 as ordinary `Source!A1:A3`, while Source
+A2 remains `Report!D1`. Import and a further edit to 70 keep all four
+direct/IF/LET/LAMBDA report results and the feedback cell correct.
+
+Unknown call contexts, complex IF conditions, unverified INDEX forms and mixed
+value-array/selected-reference arithmetic remain unsupported, with unchanged
+whole formulas and a bounded warning. These fixtures preserve Excel's answers
+even for those cases; a diagnostic is not a compatibility fix.
 
 ## Earlier runtime fixtures
 

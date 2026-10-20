@@ -67,11 +67,15 @@ describe("current workspace files and hyperlinks", () => {
       })]},
     });
     await waitFor(() => expect(within(container).getByTestId("workbook-file-warnings").textContent).toContain(
-      "S: 3 formula(s) compute differently than the results saved in the file (for example C4, C12, C13). msheet shows its own results.",
+      "S: 2 formula(s) compute differently than the results saved in the file (for example C4, C13). msheet shows its own results.",
     ));
-    expect(within(container).getByTestId("workbook-file-warnings").querySelectorAll("li")).toHaveLength(1);
+    expect(within(container).getByTestId("workbook-file-warnings").querySelectorAll("li")).toHaveLength(2);
+    expect(within(container).getByTestId("workbook-file-warnings").textContent).toContain(
+      "S: 2 legacy cell formula(s) use unverified implicit-intersection contexts (for example C4, C13); formulas were retained unchanged and may calculate differently.",
+    );
     expect(cell(3, 2)?.value).toEqual({kind: "number", value: 12});
-    expect(cell(11, 2)?.value).toEqual({kind: "number", value: 30});
+    expect(cell(11, 2)?.input).toBe("=SUM(@(B1:B5)*2)");
+    expect(cell(11, 2)?.value).toEqual({kind: "error", type: "#VALUE!"});
   });
 
   it("shows workbook identity and persists an edited document name across host reloads", async () => {

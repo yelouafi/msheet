@@ -231,15 +231,26 @@ LAMBDA computational arguments also keep their existing eager error propagation:
 Excel can return 7 for `LAMBDA(x,7)(1/0)`, while msheet propagates the error.
 This slice defers reference values, not arbitrary computations.
 
-Excel can omit a leading `@` on external resave, relying on legacy implicit
-semantics. Import does not infer `@` for all legacy formulas; existing cached-value
-difference warnings remain, with no claim that they detect every semantic loss.
-Real Excel 16.114 fixtures retain app → Excel save → app controls: an untouched
-resave preserves SINGLE and the result 22. Re-entering `=@A1:A2` in D2 or adding
-`=@A1:A3` in G2 before saving emits bare legacy references with cached 22; app
-reopen warns about both differences. That edited-resave route is **partial and
-unresolved**, separately from successful fresh-export validation. The fixture
-provenance is in the adapter's existing import-fixtures document.
+Excel-edited resaves have **partial** context-sensitive support. Ordinary and
+expanded shared cell formulas use a verified finite context table to restore
+explicit `@`; CSE/dynamic-array metadata, including singleton arrays, preserves
+array evaluation. The retained D2/G2 bare-reference failures now return 22 without
+spilling, and scalar-function arguments versus SUM ranges retain their distinct
+meaning. Actual Excel editing/saving, production reimport, subsequent precedent
+edits and native/XLSX reopening are covered separately from untouched resaves.
+The same saved `SUM(A1:A3*2)` expression computes 216 as a singleton dynamic array
+and 128 as an ordinary legacy formula when A1:A3=11;64;33.
+
+Unknown calls, complex IF conditions, IF value-array branches, names/structured
+references and unverified INDEX forms remain unchanged with a bounded warning;
+this does not fix those routes. Mixed value-array/selected-reference arithmetic
+also remains unsupported: Excel's legacy `SUM({1;2;3}*A1:A3)` = 132 for
+11;22;33 requires an existing eager-consumer fix outside this slice. Table
+generation templates are not translated; repaired current cells do not establish
+correct filling/expansion, and affected columns receive an explicit warning.
+Cached results never select evaluation meaning. Existing difference diagnostics
+remain independent and cannot establish compatibility. See the adapter README
+and import-fixtures provenance for the exact bounded context table.
 
 Existing function limits also apply: IF's unequal array-shape broadcasting is
 unsupported (`@IF({TRUE},A1:A3,0)` should select 11 for 11;22;33 but currently

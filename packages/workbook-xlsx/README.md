@@ -13,6 +13,49 @@ diagnostic translation, and a small set of externally-authored end-to-end
 fixtures. XLSX package validity and broad vendor-corpus coverage belong to
 `@msheet/xlsx`.
 
+## Excel legacy cell calculation meaning
+
+Excel can remove explicit `@` when saving an edited formula in its legacy
+implicit-intersection dialect ([Microsoft's Formula/Formula2 contract](https://learn.microsoft.com/en-us/office/vba/excel/concepts/cells-and-ranges/range-formula-vs-formula2)).
+The runtime adapter translates verified ordinary
+cell formulas to explicit `@` after canonical formula normalization. The standalone
+decoder preserves ordinary versus CSE array versus dynamic-array kinds; shared
+formulas are expanded to each cell's coordinates first. Cell-local dynamic-array
+metadata matters, not the presence of a workbook metadata part or a cached result.
+Both array kinds, including singleton arrays, keep array evaluation. Native saves
+retain the resulting authored syntax; runtime evaluation rules are unchanged.
+
+In XML, plain `<f>` is ordinary; shared `<f t="shared">` records expand before
+semantic mapping. `<f t="array" ref="…">` is an array record, upgraded to dynamic
+array only when that cell's `cm` index resolves to recognized `XLDAPR` metadata
+with `fDynamic="1"`. An unrelated dynamic cell's metadata cannot upgrade an
+ordinary formula. Array extent size or a cached numeric answer cannot classify it.
+
+The bounded translation covers direct/qualified cell ranges, scalar arithmetic,
+ABS/SQRT scalar arguments, SUM range arguments, SUMPRODUCT's array context,
+literal-scalar-condition IF reference branches, 2/3-argument INDEX over direct
+references with scalar selectors, ROW and SEQUENCE. Arithmetic inside SUM still
+intersects range operands; SUM's bare ranges remain ranges. Existing explicit
+`@` operands retain their array computations intact. Excel-edited fixtures and
+production browser/native/XLSX reopening check results and continued edits,
+separately from untouched-resave controls.
+
+This is **partial** legacy-formula compatibility. Complex IF conditions, IF
+value-array branches, names, structured references, other calls and unverified
+INDEX/reference compositions retain the entire formula unchanged with one bounded
+per-sheet warning. A call can return a range even with scalar-looking arguments;
+the absence of range tokens does not prove safety. Mixed value-array arithmetic
+requiring a selected reference also remains outside this import fix because the
+existing eager binary consumer cannot broadcast it correctly. Cache-difference
+warnings remain independent diagnostics, never a source of calculation intent.
+
+Only cells are translated. Table generation templates, defined names, validation,
+conditional formats and Pivot caches keep their existing contracts. If translated
+cells belong to a calculated/custom-total table column, import warns that its
+unchanged template makes filling/expansion unverified. Correct current cells do
+not establish future table-generation fidelity. Fixed legacy CSE extents still
+use the documented dynamic-spill approximation and retain that warning.
+
 ## Imported insertion and dimensions
 
 Native saves preserve exact grown grid dimensions and default-grid high-water

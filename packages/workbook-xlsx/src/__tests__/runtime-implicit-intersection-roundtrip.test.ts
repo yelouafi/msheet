@@ -35,7 +35,7 @@ it('reopens the selected-reference Source/Report regression natively and through
   } finally {runtime.dispose();}
 });
 
-it('retains app → Excel save → app controls and diagnoses the separate Excel-edited legacy-elision route', async () => {
+it('keeps untouched Excel resaves separate from repaired Excel-edited legacy formulas', async () => {
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, adapter = new RuntimeWorkbookXlsxAdapter(options);
   for (const [file, base64] of Object.entries(exchange)) {
     const bytes = decodeBase64(base64)!;
@@ -43,21 +43,26 @@ it('retains app → Excel save → app controls and diagnoses the separate Excel
     const imported = await adapter.import(bytes);
     const edited = file === 'explicit-at-excel-edited.xlsx';
     if (edited) {
-      // Excel 16.114 displayed 22 before saving these legacy formulas. This is
-      // an unresolved import route, not an oracle blessing msheet's new result.
+      // Actual Excel 16.114 edits removed SINGLE but retained IIE semantics.
       expect(xml).toContain('<c r="D2"><f>A1:A2</f><v>22</v></c>');
       expect(xml).toContain('<c r="G2"><f>A1:A3</f><v>22</v></c>');
-      expect(imported.diagnostics).toContainEqual(expect.objectContaining({code: 'formula-result',
-        message: expect.stringContaining('2 formula(s) compute differently than the results saved in the file (for example D2, G2)')}));
     } else {
       expect(xml).toContain('_xlfn.SINGLE(A1:A3)');
       expect(imported.diagnostics.filter(item => item.code === 'formula-result')).toEqual([]);
     }
+    expect(imported.diagnostics.filter(item => item.code === 'formula-result')).toEqual([]);
     const loaded = loadWorkbookRuntime(imported.document, options, () => {});
     expect(loaded.status).toBe('loaded'); if (loaded.status !== 'loaded') throw Error(loaded.message);
     try {
       expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 4})?.value).toEqual({kind: 'number', value: 2});
-      if (!edited) expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 3})?.value).toEqual({kind: 'number', value: 22});
+      expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 3})?.value).toEqual({kind: 'number', value: 22});
+      if (edited) {
+        expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 3})?.input).toBe('=@(A1:A2)');
+        expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 6})?.input).toBe('=@(A1:A3)');
+        expect(loaded.runtime.snapshot().cell('sheet-1', {row: 2, col: 3})).toBeUndefined();
+        expect((await loaded.runtime.execute({kind: 'cells.write', sheetId: 'sheet-1', writes: [{row: 1, col: 0, input: '40'}]})).status).toBe('committed');
+        expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 6})?.value).toEqual({kind: 'number', value: 40});
+      }
     } finally {loaded.runtime.dispose();}
   }
 });
