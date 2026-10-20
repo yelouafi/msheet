@@ -1,8 +1,31 @@
 import { expect, it } from "vitest";
 import { DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS } from "@msheet/core/protection";
 import { createWorkbookSession } from "../workbook-session";
-import { getWorkbookToolbarFormattingReadModel } from "../workbook-toolbar-formatting";
+import { getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel } from "../workbook-toolbar-formatting";
 import { buildCurrencyDisplayFormat } from "@msheet/formula/display-format";
+
+it("previews literal whitespace and restores exact format source through undo and redo", async () => {
+  const session = createWorkbookSession({settings: {locale: 'en-US'}}, () => {});
+  try {
+    await session.pasteText('=-296.49');
+    const before = session.snapshot(), pattern = '#,##0.00_ ;[Red]\\-#,##0.00\\ ';
+    expect(getWorkbookNumberFormatPreviewReadModel(before, pattern).display).toEqual({text: '-296.49 ', color: '#ff0000'});
+    expect(session.snapshot()).toBe(before);
+    expect((await session.formatSelection({displayFormat: pattern})).status).toBe('committed');
+    const formatted = session.snapshot().workbook.document();
+    expect(session.snapshot().workbook.cell('sheet-1', {row: 0, col: 0})?.format?.displayFormat).toBe(pattern);
+    await session.execute({kind: 'session.stepDecimalPlaces', delta: 1});
+    const increased = getWorkbookToolbarFormattingReadModel(session.snapshot()).currentDisplayFormat;
+    expect(getWorkbookNumberFormatPreviewReadModel(session.snapshot(), increased!).display).toEqual({text: '-296.490 ', color: '#ff0000'});
+    await session.undo();
+    expect(session.snapshot().workbook.document()).toEqual(formatted);
+    await session.undo();
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo();
+    expect(session.snapshot().workbook.document()).toEqual(formatted);
+    expect(getWorkbookNumberFormatPreviewReadModel(session.snapshot(), pattern).display).toEqual({text: '-296.49 ', color: '#ff0000'});
+  } finally {session.dispose();}
+});
 
 it("steps font sizes in queue order over merged selections and clamps at both limits", async () => {
   const session = createWorkbookSession({}, () => {});

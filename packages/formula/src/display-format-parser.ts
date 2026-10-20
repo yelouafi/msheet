@@ -114,7 +114,8 @@ function parseSectionDirectives(
   condition?: DisplayFormatCondition;
   color?: string;
 } {
-  let index = 0;
+  const spacing = raw.match(/^\s*/)![0];
+  let index = spacing.length;
   let directivesRaw = "";
   let condition: DisplayFormatCondition | undefined;
   let color: string | undefined;
@@ -138,7 +139,7 @@ function parseSectionDirectives(
 
   return {
     directivesRaw,
-    body: raw.slice(index),
+    body: spacing + raw.slice(index),
     condition,
     color,
   };

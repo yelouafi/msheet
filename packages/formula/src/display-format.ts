@@ -159,20 +159,20 @@ function pad2(value: number): string {
 function getCompiledDisplayFormat(
   displayFormat: string | undefined,
 ): CompiledDisplayFormat | null {
-  const trimmed = displayFormat?.trim();
-  if (!trimmed) return null;
+  // Only blank formats normalize; edge whitespace can be literal or escaped.
+  if (!displayFormat?.trim()) return null;
 
-  const cached = compiledDisplayFormatCache.get(trimmed);
+  const cached = compiledDisplayFormatCache.get(displayFormat);
   if (cached) return cached;
 
-  const compiled = compileDisplayFormat(trimmed);
+  const compiled = compileDisplayFormat(displayFormat);
   // Bound process-wide retention across opened workbooks. Oversized custom
   // formats remain supported, but are compiled on demand without caching.
-  if (trimmed.length <= 4096) {
+  if (displayFormat.length <= 4096) {
     if (compiledDisplayFormatCache.size >= 128) {
       compiledDisplayFormatCache.delete(compiledDisplayFormatCache.keys().next().value!);
     }
-    compiledDisplayFormatCache.set(trimmed, compiled);
+    compiledDisplayFormatCache.set(displayFormat, compiled);
   }
   return compiled;
 }

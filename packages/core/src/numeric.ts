@@ -662,16 +662,8 @@ export function formatNumericForDisplay(
   settings: NumericSeparatorSettings = {},
 ): string {
   const backend = getBackend(value);
-  const trimmedPattern = pattern?.trim();
+  const format = pattern?.trim() ? parseSimpleNumberFormat(pattern) : null;
   const { decimalSeparator, thousandsSeparator } = resolveNumericSeparators(settings);
-  if (!trimmedPattern) {
-    const canonical = numericToCanonicalString(value);
-    const [mantissa, exponent] = canonical.split(/e/i);
-    const localizedMantissa = mantissa.replace(".", decimalSeparator);
-    return exponent ? `${localizedMantissa}e${exponent}` : localizedMantissa;
-  }
-
-  const format = parseSimpleNumberFormat(trimmedPattern);
   if (!format) {
     const canonical = numericToCanonicalString(value);
     const [mantissa, exponent] = canonical.split(/e/i);

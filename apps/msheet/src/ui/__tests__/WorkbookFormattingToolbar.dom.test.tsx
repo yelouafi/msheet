@@ -114,6 +114,20 @@ it("applies custom number formats across a selection, cancels drafts and restore
   await act(async () => {await session.redo();}); expect(session.snapshot().workbook.document()).toEqual(formatted);
   view.unmount(); session.dispose();
 });
+it("preserves visible whitespace and color in the custom number-format preview", async () => {
+  const session = createWorkbookSession({settings: {locale: 'en-US'}}, () => {});
+  await session.pasteText('-296.49');
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  fireEvent.click(view.getByTestId('workbook-number-format'));
+  fireEvent.click(view.getByRole('menuitem', {name: /Custom/}));
+  fireEvent.change(view.getByTestId('workbook-number-format-pattern'), {target: {value: '#,##0.00_ ;[Red]\\-#,##0.00\\ '}});
+  const preview = view.getByTestId('workbook-number-format-preview');
+  expect(preview.textContent).toBe('-296.49 ');
+  expect(getComputedStyle(preview).whiteSpace).toBe('pre');
+  expect(getComputedStyle(preview).color).toBe('rgb(255, 0, 0)');
+  view.unmount(); session.dispose();
+});
+
 it("applies number-format presets and clears them with Automatic", async () => {
   const session = createWorkbookSession({}, () => {}); await session.pasteText("10");
   const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);

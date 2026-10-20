@@ -98,9 +98,10 @@ fill spaces); nonempty source is preserved verbatim. Empty and whitespace-only
 format drafts retain their existing clearing behavior. Already-corrupted formats
 are not heuristically repaired.
 
-This cell-format persistence repair leaves chart/pivot format paths and display
-compiler trimming unchanged. It does not establish new defect findings or new
-verification of those paths. The same headless regression also pins C5/E6 to
+Display interpretation preserves nonblank format source, including literal edge
+whitespace; the regression checks corrected positive and negative display after
+native/XLSX reopening. This does not establish general Excel display parity or
+new verification of chart/pivot format paths. The same regression also pins C5/E6 to
 concrete black text with no fill through import, strict native reopen and XLSX
 exchange. Numeric theme references resolve against the source palette in
 `@msheet/xlsx`; native state

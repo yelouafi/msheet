@@ -135,12 +135,10 @@ one million all-formula cells remain M3-deferred.
 ## XLSX limits
 
 - A worksheet XML part over 1,000,000 XML tokens (roughly 150k formula cells with cached values) is rejected on import.
-- Number-format source now survives native/XLSX persistence, but the display
-  compiler still trims it for interpretation. The quarterly-report regression
-  pins its existing negative-value output with a literal trailing backslash
-  where the source ends in an escaped space. Those formatter assertions record
-  current behavior, not Excel display parity, and should change with a separate
-  display fix. The persistence repair leaves that compiler unchanged.
+- Number-format source and literal whitespace survive native/XLSX persistence
+  and display interpretation. The quarterly-report escaped trailing space no
+  longer renders as a backslash. Width-dependent accounting spacing and general
+  Excel number-format display parity remain outside this bounded correction.
 
 ## Formula coverage
 

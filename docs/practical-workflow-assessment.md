@@ -169,8 +169,8 @@ font RGB (0,0,0), correct totals and successful further-edit recalculation; the
 disposable copy was closed without saving. Build, unchanged bundle ceilings,
 repository checks and the affected change gate passed; the Codex challenge found
 no verified issues and staff review approved the mapping. This resolves R2's
-color defect, with human evaluation and the display-compiler limitation still
-separate.
+color defect. Human evaluation remains pending; that rehearsal did not assess
+number-format whitespace display.
 
 Navigating to A5 reveals the initially horizontally cropped labels; that cropping
 is not counted as a separate lost-label defect. The stored labels are intact.

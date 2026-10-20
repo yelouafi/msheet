@@ -5,6 +5,7 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {loadWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {RuntimeWorkbookXlsxAdapter} from "../runtime";
+import {formatCellDisplay} from "@msheet/formula/display-format";
 
 const sourceFormat = "#,##0.00_ ;[Red]\\-#,##0.00\\ ";
 const damagedFormat = "#,##0.00_ ;[Red]\\-#,##0.00\\";
@@ -240,6 +241,12 @@ function assertSnapshot(snapshot: WorkbookSnapshot) {
   expect(actual).toHaveLength(178);
   expect(actual).toEqual(formulas);
   for (let row = 20; row <= 52; row++) expect(snapshot.cell(sheetId, {row, col: 16})?.format?.displayFormat).toBe(sourceFormat);
+  // Excel 16.114, 2026-10-20: numeric values retain literal trailing spaces.
+  for (const [row, expected] of [[20, {text: '1,347.56 '}], [52, {text: '-220.00 ', color: '#ff0000'}]] as const) {
+    const cell = snapshot.cell(sheetId, {row, col: 16});
+    if (!cell || typeof cell.value !== 'object' || cell.value?.kind !== 'number') throw Error('Expected numeric display control');
+    expect(formatCellDisplay({input: cell.input, value: cell.value, format: cell.format}, 'en-US')).toEqual(expected);
+  }
   for (const [row, col] of [[5, 4], [6, 5], [5, 16], [6, 16]]) {
     expect(snapshot.cell(sheetId, {row, col})?.format?.displayFormat).toBe(ordinaryFormat);
   }
