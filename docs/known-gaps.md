@@ -14,17 +14,20 @@ scheduling work on it.
 The [public real-workbook rehearsal](practical-workflow-assessment.md#public-real-workbook-rehearsal-at-current-rust)
 on `89a13d3e` found two concrete blockers:
 
-- The published Stanton-under-Bardon Q1 monitoring workbook imports some black
-  theme-font amounts as white on white. Excel 16.114 reads black in the original
-  and white in the app export. This blocks reading the report and survives file
-  exchange; the import warnings do not explain it.
+- **Resolved on 2026-10-20:** some black theme-font amounts in the published
+  Stanton-under-Bardon Q1 report imported as white on white. SpreadsheetML
+  numeric slots now resolve against the source palette with their correct
+  dark/light ordering; named chart colors retain their separate convention.
+  C5/E6 are readable in production and remain black through native/XLSX reopen
+  and an actual Excel 16.114 direct-open check. Concrete RGB import policy,
+  intentional white text and diagnostics remain; previously imported RGB is not
+  heuristically repaired. Reimport the untouched source to obtain corrected colors.
 - **Resolved on 2026-10-20:** Excel required repair of that workbook's edited XLSX
   export because core normalization removed an escaped trailing space from a
   custom number format. Nonempty format source now survives verbatim through
   native/XLSX exchange. A fresh production export opens directly in Excel 16.114
   and recalculates a further edit correctly. The exact original and failing
   download remain [regression fixtures](../packages/workbook-xlsx/README.md#quarterly-report-regression-input).
-  The separate theme-font defect above remains open.
 
 The same rehearsal confirms that safe overflow rejection still blocks inserting
 an ordinary asset record above an imported catalogue whose footer reaches the

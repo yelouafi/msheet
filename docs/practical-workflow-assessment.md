@@ -79,10 +79,10 @@ There are no owner-use or other-user observations and no assistance-rate claim.
 | Foxton | Budget grass cutting at £2,350 and find the revised total payments. | **Completed independently (automation).** E11 changes from 2,100 to 2,350; E33 becomes 20,775. |
 | Foxton | Set the emergency reserve to £5,000 and find the precept required. | **Completed independently (automation).** E55 is 11,785.75: original 11,035.75 + 250 expenditure + 500 reserve. |
 | Foxton | Save the revised budget, reopen it and assess a further £100 reserve increase. | **Completed independently (automation).** Exact native document reopens; XLSX opens in msheet and Excel 16.114 without repair. Excel reads E11=2,350, E52=5,000, E55=11,785.75. Subsequent msheet edit to E52=5,100 gives E55=11,885.75 and survives browser reload. |
-| Stanton | Record June bank interest of £225.68 and assess the annual variance. | **Completed with a workaround (agent).** Formula-bar entry and saved-data inspection establish O6=225.68 and Q6=-296.49. Grid amounts cannot be relied on visually because of R2 below; no recolouring was applied. |
-| Stanton | Reduce July PSDF forecast income to £1,600 and assess its effect. | **Completed with a workaround (agent).** P7=15,200 and Q7=-4,111.07, independently derived from source Q1 actual 5,312.93 and budget 24,624. The same formula-bar/saved-data inspection workaround applies. |
-| Stanton | Review the quarterly report's actuals and forecast directly in the grid. | **Blocked.** Source black amounts become white on white; this obstructs ordinary report review even though stored numbers calculate correctly. |
-| Stanton | Save the report, reopen it in msheet and exchange it with Excel for continued work. | **Initially blocked; R1 resolved on 2026-10-20 (automation).** Native reopens exactly. The corrected production XLSX opens directly in Excel 16.114 with Q7=-4,111.07; a further July edit to 1,500 in Excel yields P7=15,100, Q7=-4,211.07. The separate report readability defect R2 remains blocked. |
+| Stanton | Record June bank interest of £225.68 and assess the annual variance. | **Initially completed with a workaround (agent).** Formula-bar entry and saved-data inspection established O6=225.68 and Q6=-296.49. After the R2 mapping fix, the repeated production journey shows the amounts directly in the grid; no recolouring was applied. |
+| Stanton | Reduce July PSDF forecast income to £1,600 and assess its effect. | **Initially completed with a workaround (agent).** P7=15,200 and Q7=-4,111.07, independently derived from source Q1 actual 5,312.93 and budget 24,624. The repeated journey after the R2 fix retains these controls with visible amounts. |
+| Stanton | Review the quarterly report's actuals and forecast directly in the grid. | **Initially blocked; R2 resolved on 2026-10-20 (automation/visual inspection).** C5/E6 now display black on white after import, native reopen, XLSX reopen and reload. Fresh Excel output also reports black font RGB (0,0,0). Human evaluation remains pending. |
+| Stanton | Save the report, reopen it in msheet and exchange it with Excel for continued work. | **Initially blocked; R1 and R2 resolved on 2026-10-20 (automation).** Native reopens exactly. The corrected production XLSX opens directly in Excel 16.114 with black C5/E6 and Q7=-4,111.07; a further July edit to 1,500 in Excel yields P7=15,100, Q7=-4,211.07. |
 | Reigate | Mark asset A00001 as no longer occupied by the local authority, preserving its identifiers. | **Completed independently (automation).** M2 becomes `N`; UPRN A2 remains numeric 68,170,412 and B2 remains text `A00001`. |
 | Reigate | Prepare a count of assets in Banstead. | **Completed independently (automation).** New W1 label and W2 `=COUNTIF(H2:H482,"Banstead")` give 74, independently counted in the original file. The range includes footer rows with empty H cells, not extra assets. |
 | Reigate | Make space for another asset above the second record. | **Blocked by a known limitation.** Inserting at A3 would displace the populated row-483 footer beyond the fixed grid and is refused. The entire saved document stays identical. No spare rows were added and the footer was not removed. |
@@ -125,11 +125,13 @@ formulas, cell types and totals. That fresh export opened directly in Excel
 16.114 without recovery; editing F7 from 1600 to 1500 recalculated Q7 to -4211.07
 and P18 to 44724.85. The disposable Excel copy was closed without saving.
 `npm run build`, `npm run check`, `npm run verify:change` and the unchanged
-bundle-budget gate passed for this repair. These checks resolve R1 only; R2,
-R3 and human usability evaluation remain open.
+bundle-budget gate passed for this repair. Those checks resolved R1; the
+subsequent R2 repair and its separate verification are recorded below. R3 and
+human usability evaluation remain open.
 
-**R2 — P1, new presentation/interoperability defect: black source amounts import
-as white.** Open untouched Stanton Q1; navigate to A5 to reveal row labels, then
+**R2 — P1, presentation/interoperability defect: black source amounts import
+as white (historical finding; resolved 2026-10-20).** On baseline `89a13d3e`,
+open untouched Stanton Q1; navigate to A5 to reveal row labels, then
 inspect C5 (precept actual 9,978.27) and E6 (bank interest 205.68). Excel reports
 black font RGB (0,0,0) for both in the source. Source styles use theme index 1;
 msheet's saved imported cells have `textColor: '#ffffff'`, with white background.
@@ -138,10 +140,33 @@ Excel recovery, reports white RGB (255,255,255) for the same cells, so this is
 also persisted presentation loss. The three import warnings cover rotation/
 shrink-to-fit, printer settings and dimensions; none explains invisible numbers.
 
-The relevant mapping is `packages/xlsx/src/spreadsheetml-theme.ts`; its current
-theme array begins `dk1, lt1` and the cell-color resolver indexes it directly.
-This is investigation evidence, not a complete repair design. Do not globally
-swap chart and spreadsheet theme indexing without separate reference evidence.
+The cause was numeric SpreadsheetML indices being applied directly to a palette
+in DrawingML named order. The shared resolver now translates numeric slots
+`lt1, dk1, lt2, dk2` into the source palette's named order; accent and hyperlink
+slots retain their positions. The parser's palette order and named chart lookup
+remain unchanged. This retains concrete-RGB import and its diagnostics without
+changing the workbook color model. Explicit RGB and intentional white stay
+authored colors; no heuristic repairs previously imported RGB. Reimport the
+untouched source instead.
+
+Independent literal custom-palette tests cover all twelve numeric slots in
+fonts, fills and borders, plus inherited/differential styles, conditional-format
+colors, MRU colors and tabs. They include low-slot tints, system-color fallbacks,
+white/RGB controls and named chart colors. Five manual mapping mutants were
+caught; no existing oracle was regenerated. The real report regression retains
+both fixture hashes and the R1 number-format/formula/total assertions.
+
+The production quarterly journey shows C5=9,978.27 and E6=205.68, then 225.68 after
+editing, as readable black amounts through import, native/XLSX reopen and reload.
+Independent XML/openpyxl checks confirm concrete black RGB, preserved content
+and number formats. The fresh export opened directly in Excel 16.114 with C5/E6
+font RGB (0,0,0), correct totals and successful further-edit recalculation; the
+disposable copy was closed without saving. Build, unchanged bundle ceilings,
+repository checks and the affected change gate passed; the Codex challenge found
+no verified issues and staff review approved the mapping. This resolves R2's
+color defect, with human evaluation and the display-compiler limitation still
+separate.
+
 Navigating to A5 reveals the initially horizontally cropped labels; that cropping
 is not counted as a separate lost-label defect. The stored labels are intact.
 
@@ -167,16 +192,15 @@ do not reflect the intended users' real work.
 
 ### Current recommendation: at most three product tasks
 
-1. **Preserve readable spreadsheet theme colors on import/export.** This lets
-   people read actual and forecast amounts without inspecting individual cells.
-2. **Enable safe record insertion at imported sheet extents.** This lets catalogue
+1. **Enable safe record insertion at imported sheet extents.** This lets catalogue
    maintainers add a row without pre-editing the workbook in another application.
    Keep atomic rejection as the safety fallback while product semantics are decided.
 
 These remaining recommendations are not authorization to implement fixes. The
 initial rehearsal made no production changes. The subsequent owner-approved
-single slice resolves R1 and preserves its failing download. No performance or
-budget changes were made. Historical F2 partial-move restrictions remain known;
+R1 slice preserves its failing download, and the subsequent owner-approved R2
+slice corrects numeric theme-color mapping. No performance or budget changes
+were made. Historical F2 partial-move restrictions remain known;
 they did not arise in these tasks.
 
 ### Reproduction and validation

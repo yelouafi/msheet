@@ -25,6 +25,15 @@ const THEME_COLOR_NAMES = [
   "hlink",
   "folHlink",
 ] as const;
+// Numeric SpreadsheetML cell slots start lt1, dk1, lt2, dk2; the theme
+// parser and named DrawingML/chart references retain dk1, lt1, dk2, lt2.
+const SPREADSHEETML_THEME_COLOR_NAMES = [
+  "lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4",
+  "accent5", "accent6", "hlink", "folHlink",
+] as const satisfies readonly (typeof THEME_COLOR_NAMES[number])[];
+const SPREADSHEETML_THEME_COLOR_INDEX = SPREADSHEETML_THEME_COLOR_NAMES.map(
+  (name) => THEME_COLOR_NAMES.indexOf(name),
+);
 const THEME_COLOR_NAME_SET = new Set<string>(THEME_COLOR_NAMES);
 
 const DEFAULT_INDEXED_COLORS = [
@@ -227,7 +236,8 @@ export function resolveSpreadsheetMlColor(
   if (!color) return undefined;
   let resolved = color.rgb;
   if (color.theme !== undefined) {
-    resolved = theme?.colors[color.theme];
+    const namedIndex = SPREADSHEETML_THEME_COLOR_INDEX[color.theme];
+    resolved = namedIndex === undefined ? undefined : theme?.colors[namedIndex];
     if (warnOnLinkedColor && resolved) {
       warnings.add(
         "unsupported-cell-style",

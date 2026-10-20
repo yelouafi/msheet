@@ -65,8 +65,9 @@ with the two original edits already applied:
 osascript packages/workbook-xlsx/external-tests/quarterly-report-excel.applescript /absolute/disposable/export.xlsx
 ```
 
-The probe checks the controls, edits F7, checks recalculation and closes its copy
-without saving. Run it without accepting any Excel recovery prompt: workbook
+The probe checks C5/E6 black font colors and the numeric controls, edits F7,
+checks recalculation and closes its copy without saving. Run it without accepting
+any Excel recovery prompt: workbook
 existence alone cannot certify direct opening if someone intervenes. A recovery
 prompt is a failure; never substitute a recovered file.
 
@@ -80,6 +81,16 @@ are not heuristically repaired.
 
 This cell-format persistence repair leaves chart/pivot format paths and display
 compiler trimming unchanged. It does not establish new defect findings or new
-verification of those paths. Theme-color handling and other XLSX compatibility
-policies are outside this regression's scope; schema validation does not replace
-the production browser export and actual Excel open check.
+verification of those paths. The same headless regression also pins C5/E6 to
+concrete black text with no fill through import, strict native reopen and XLSX
+exchange. Numeric theme references resolve against the source palette in
+`@msheet/xlsx`; native state
+retains concrete RGB. Previously imported RGB is not heuristically repaired.
+Other XLSX compatibility policies remain unchanged; schema validation does not
+replace the production browser export and actual Excel open check.
+
+The subsequent theme-color mapping repair was also checked in production:
+C5/E6 remain visibly black through native/XLSX reopen and reload. The fresh
+export opens directly in Excel 16.114, where the probe confirms black C5/E6,
+the original numeric controls and further-edit recalculation. Both preserved
+fixture hashes remain unchanged.

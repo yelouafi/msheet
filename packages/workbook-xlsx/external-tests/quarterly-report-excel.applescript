@@ -13,6 +13,12 @@ on run argv
     try
       set ws to worksheet 1 of wb
       set resultText to "Excel " & version & " | opened directly: " & probeName & linefeed
+      repeat with colorAddress in {"C5", "E6"}
+        set probeAddress to contents of colorAddress
+        set probeColor to color of font object of range probeAddress of ws
+        if probeColor is not {0, 0, 0} then error "Expected black font at " & probeAddress
+        set resultText to resultText & probeAddress & " font RGB=0,0,0" & linefeed
+      end repeat
       repeat with probeCase in {{"E6", 225.68}, {"F7", 1600}, {"Q6", -296.49}, {"Q7", -4111.07}, {"O18", 31442.33}, {"P18", 44824.85}, {"Q21", 1347.56}}
         set probeAddress to (item 1 of (contents of probeCase)) as string
         set probeCell to range probeAddress of ws

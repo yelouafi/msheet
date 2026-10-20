@@ -220,6 +220,16 @@ function assertXlsxSource(book: XlsxWorkbook, format: string) {
   expect(actual).toEqual(formulas);
 }
 
+function assertXlsxColors(book: XlsxWorkbook, color: string) {
+  expect(book.sheets).toHaveLength(1);
+  for (const [row, col] of [[4, 2], [5, 4]]) {
+    const cells = book.sheets[0].cells.filter(cell => cell.row === row && cell.col === col);
+    expect(cells).toHaveLength(1);
+    expect(book.styles[cells[0].styleIndex!]?.font?.color).toBe(color);
+    expect(book.styles[cells[0].styleIndex!]?.fillColor).toBeUndefined();
+  }
+}
+
 function assertSnapshot(snapshot: WorkbookSnapshot) {
   expect(snapshot.sheets).toHaveLength(1);
   const sheetId = snapshot.sheets[0].id, document = snapshot.document();
@@ -232,6 +242,10 @@ function assertSnapshot(snapshot: WorkbookSnapshot) {
   for (let row = 20; row <= 52; row++) expect(snapshot.cell(sheetId, {row, col: 16})?.format?.displayFormat).toBe(sourceFormat);
   for (const [row, col] of [[5, 4], [6, 5], [5, 16], [6, 16]]) {
     expect(snapshot.cell(sheetId, {row, col})?.format?.displayFormat).toBe(ordinaryFormat);
+  }
+  for (const [row, col] of [[4, 2], [5, 4]]) {
+    expect(snapshot.cell(sheetId, {row, col})?.format?.textColor).toBe("#000000");
+    expect(snapshot.cell(sheetId, {row, col})?.format?.bgColor).toBeUndefined();
   }
   // Edited controls and both section totals, with independent literal oracles.
   for (const [row, col, expected] of editedControls) {
@@ -251,6 +265,9 @@ it("pins the untouched public source and immutable known-bad browser export, inc
   const source = (await readXlsx(original)).workbook, bad = (await readXlsx(failed)).workbook;
   assertXlsxSource(source, sourceFormat);
   assertXlsxSource(bad, damagedFormat);
+  assertXlsxColors(source, "#000000");
+  // The preserved failed export already authored white RGB; do not repair it.
+  assertXlsxColors(bad, "#ffffff");
   const sourceBytes = new TextEncoder().encode(source.styles[source.sheets[0].cells.find(cell => cell.row === 20 && cell.col === 16)!.styleIndex!].numberFormat!);
   const badBytes = new TextEncoder().encode(bad.styles[bad.sheets[0].cells.find(cell => cell.row === 20 && cell.col === 16)!.styleIndex!].numberFormat!);
   expect([...sourceBytes.subarray(-2)]).toEqual([0x5c, 0x20]);
@@ -265,6 +282,10 @@ it("preserves quarterly-report custom format source through runtime edits, stric
   if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
     const runtime = loaded.runtime, sheetId = runtime.snapshot().sheets[0].id;
+    expect(runtime.snapshot().cell(sheetId, {row: 4, col: 2})?.format?.textColor).toBe("#000000");
+    expect(runtime.snapshot().cell(sheetId, {row: 5, col: 4})?.format?.textColor).toBe("#000000");
+    expect(runtime.snapshot().cell(sheetId, {row: 4, col: 2})?.value).toEqual({kind: "number", value: 9978.27});
+    expect(runtime.snapshot().cell(sheetId, {row: 5, col: 4})?.value).toEqual({kind: "number", value: 205.68});
     expect(runtime.snapshot().cell(sheetId, {row: 20, col: 16})?.format?.displayFormat).toBe(sourceFormat);
     expect(await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 5, col: 4, input: "225.68"}]}))
       .toMatchObject({status: "committed"});
@@ -285,6 +306,7 @@ it("preserves quarterly-report custom format source through runtime edits, stric
       const exported = await adapter.export(nativeLoad.runtime.snapshot().document());
       const decoded = (await readXlsx(exported.bytes)).workbook;
       assertXlsxSource(decoded, sourceFormat);
+      assertXlsxColors(decoded, "#000000");
       for (const [row, col, expected] of editedControls) {
         const value = decoded.sheets[0].cells.find(cell => cell.row === row && cell.col === col)?.value;
         expect(value?.kind, `${row},${col}`).toBe("number");
@@ -295,6 +317,8 @@ it("preserves quarterly-report custom format source through runtime edits, stric
       expect(decoded.styles.filter(style => style.numberFormat === damagedFormat)).toEqual([]);
       const archive = await readOoxmlArchive(exported.bytes);
       const xml = new TextDecoder().decode(archive.parts.get("xl/styles.xml"));
+      expect(xml).not.toMatch(/\btheme=/);
+      expect(xml).toContain('rgb="FF000000"');
       expect(xml).toContain('formatCode="#,##0.00_ ;[Red]\\-#,##0.00\\ "');
       expect(xml).not.toContain('formatCode="#,##0.00_ ;[Red]\\-#,##0.00\\"');
       const reimported = await adapter.import(exported.bytes);

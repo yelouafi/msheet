@@ -8,7 +8,10 @@ import {nativeWorkbookBrowser} from './native-browser';
 const root = resolve(import.meta.dir, '../../../..');
 const output = resolve(root, '.tmp/real-workbook-pilot');
 const enabled = process.env.MSHEET_REAL_WORKBOOK_PILOT === '1';
-const names = ['foxton-budget', 'stanton-monitoring', 'reigate-assets'];
+const allNames = ['foxton-budget', 'stanton-monitoring', 'reigate-assets'];
+const selectedName = process.env.MSHEET_REAL_WORKBOOK_NAME;
+if (selectedName && !allNames.includes(selectedName)) throw Error('Unknown real workbook: '+selectedName);
+const names = selectedName ? [selectedName] : allNames;
 const revision = enabled ? Bun.spawnSync(['git','rev-parse','HEAD'], {cwd:root}).stdout.toString().trim() : '';
 
 for (const name of names) (enabled ? test : test.skip)(name, async () => {
@@ -91,7 +94,30 @@ for (const name of names) (enabled ? test : test.skip)(name, async () => {
       evidence.stages.push({stage:'export '+extension,notice:await notice()});
       return resolve(downloadDir,files[0]);
     };
-    await open(resolve(output,'originals',name+'.xlsx'));
+    const source = name==='stanton-monitoring'
+      ? resolve(root,'packages/workbook-xlsx/test-data/quarterly-report/stanton-q1-original.xlsx')
+      : resolve(output,'originals',name+'.xlsx');
+    if(name==='stanton-monitoring') expect(new Bun.CryptoHasher('sha256').update(await Bun.file(source).arrayBuffer()).digest('hex'))
+      .toBe('e9fda8ea7eee1afbb11295492a4c332cafe75fea12c0091416750d6dde2bcad9');
+    const checkReport = async (stage:string) => {
+      if(name!=='stanton-monitoring') return;
+      const doc=await ui.document(), cells=doc.sheets[doc.sheetOrder[0]].cells;
+      expect(doc.sheetOrder).toHaveLength(1);
+      expect(cells).toHaveLength(1399);
+      expect(cells.filter((cell:any)=>cell.data.content?.kind==='formula')).toHaveLength(178);
+      for(const ref of ['C5','E6']) {
+        const {authored}=readCell(doc,'Sheet1',ref);
+        expect(authored.format.textColor).toBe('#000000');
+        expect(authored.format.bgColor).toBeUndefined();
+      }
+      const formatted=cells.filter((cell:any)=>cell.col===16&&cell.row>=20&&cell.row<=52);
+      expect(formatted).toHaveLength(33);
+      for(const cell of formatted) expect(cell.data.format.displayFormat).toBe('#,##0.00_ ;[Red]\\-#,##0.00\\ ');
+      await ui.goTo('C5');
+      await Bun.write(resolve(output,name+'-'+stage+'-colors.png'),await view.screenshot({format:'png'}));
+    };
+    await open(source);
+    await checkReport('import');
     const mismatches=await compareOriginal('import');
     evidence.observations.push({kind:'source-cache comparison',count:mismatches.length});
     const workingSheet=name==='foxton-budget'?'Budget Calc':name==='stanton-monitoring'?'Sheet1':'Asset Register Dataset November';
@@ -102,7 +128,7 @@ for (const name of names) (enabled ? test : test.skip)(name, async () => {
       await Bun.write(resolve(output,name+'-labels.png'),await view.screenshot({format:'png'}));
       const {authored}=readCell(await ui.document(),workingSheet,'C5');
       evidence.observations.push({kind:'report contrast',cell:'C5',expectedFromExcel:'#000000',actual:authored.format?.textColor});
-      evidence.tasks.push({goal:'Read the quarterly report amounts directly in the grid',outcome:authored.format?.textColor==='#ffffff'?'blocked':'needs visual inspection',evidence:'agent screenshot inspection plus Excel source font probe'});
+      evidence.tasks.push({goal:'Read the quarterly report amounts directly in the grid',outcome:'needs visual inspection',evidence:'agent screenshot inspection plus Excel source font probe'});
     }
     // Stop a suspect route before making edits, leaving the original untouched.
     expect(mismatches).toHaveLength(0);
@@ -115,10 +141,10 @@ for (const name of names) (enabled ? test : test.skip)(name, async () => {
     } else if(name==='stanton-monitoring') {
       await task('Record June bank interest of 225.68 and verify actual and annual variance',async()=>{
         await edit('E6','225.68'); await check(workingSheet,'O6',225.68); await check(workingSheet,'Q6',-296.49);
-      },'completed with a workaround');
+      });
       await task('Reduce July PSDF forecast to 1600 and verify remaining forecast and variance',async()=>{
         await edit('F7','1600'); await check(workingSheet,'P7',15200); await check(workingSheet,'Q7',-4111.07);
-      },'completed with a workaround');
+      });
     } else {
       await task('Update asset A00001 occupancy flag to N while preserving its numeric UPRN and text asset ID',async()=>{
         await edit('M2','N'); await check(workingSheet,'A2',68170412); await check(workingSheet,'B2','A00001'); await check(workingSheet,'M2','N');
@@ -136,10 +162,12 @@ for (const name of names) (enabled ? test : test.skip)(name, async () => {
       const before=await ui.document();
       const path=await download('.msheet','file-save-copy','Save copy');
       await open(path); expect(await ui.document()).toEqual(before); await sheet(workingSheet);
+      await checkReport('native');
     });
     await task('Export XLSX, reopen, and continue the ordinary task',async()=>{
       const before=await ui.document(), path=await download('.xlsx','file-download-xlsx','XLSX');
       await open(path); await sheet(workingSheet);
+      await checkReport('xlsx');
       const after=await ui.document();
       // Every authored cell content and calculated scalar, across every sheet.
       for(const id of before.sheetOrder) {
@@ -159,6 +187,7 @@ for (const name of names) (enabled ? test : test.skip)(name, async () => {
     });
     const final=await ui.document();
     await view.reload(); await ui.saved(); expect(await ui.document()).toEqual(final); await sheet(workingSheet);
+    await checkReport('reload');
     evidence.stages.push({stage:'browser reload',outcome:'exact native document preserved'});
     await Bun.write(resolve(output,name+'-final.document.json'),JSON.stringify(final));
     await Bun.write(resolve(output,name+'-final.png'),await view.screenshot({format:'png'}));
