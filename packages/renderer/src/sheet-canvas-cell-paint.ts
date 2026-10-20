@@ -431,3 +431,12 @@ function getPaintTextAlign(
   const canOverflowLeft = cell.textClipRect.left < cell.rect.left;
   return canOverflowLeft ? cell.textAlign : "left";
 }
+
+/** A note is discoverable even when its owning cell has no displayed content. */
+export function drawCellNoteIndicator(ctx: GridCanvasContext2D, cell: CanvasCell, scrollLeft: number, scrollTop: number) {
+  if (!cell.hasNote) return;
+  const size = Math.min(7 * cell.fontSize / 11, cell.rect.width, cell.rect.height);
+  const right = cell.rect.left + cell.rect.width - scrollLeft, top = cell.rect.top - scrollTop;
+  ctx.save(); ctx.fillStyle = "#dc2626";
+  ctx.beginPath(); ctx.moveTo(right-size,top); ctx.lineTo(right,top); ctx.lineTo(right,top+size); ctx.closePath(); ctx.fill(); ctx.restore();
+}

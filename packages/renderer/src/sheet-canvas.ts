@@ -8,6 +8,7 @@ import {
   drawCellBackground,
   drawCellDataBar,
   drawCellCheckbox,
+  drawCellNoteIndicator,
   drawCellGrid,
   drawCellIconSet,
   drawCellLeadingGrid,
@@ -208,6 +209,7 @@ export function paintSheetCanvasForegroundContext(
 
   for (const cell of cells) {
     drawCellCheckbox(ctx, cell, scrollLeft, scrollTop);
+    drawCellNoteIndicator(ctx,cell,scrollLeft,scrollTop);
   }
 }
 

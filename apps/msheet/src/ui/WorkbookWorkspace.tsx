@@ -1,3 +1,5 @@
+import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
+import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {WorkbookMessageBanner} from "./WorkbookMessageBanner";
 import {InspectorRailView} from "./InspectorRailView";
 import {WorkbookIdentityHeader} from "./WorkbookIdentityHeader";
@@ -95,6 +97,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  const [noteMode,setNoteMode] = useState<"view"|"edit">();
+  useEffect(()=>{setNoteMode(undefined);},[session]);
   const [hyperlinkOpen, setHyperlinkOpen] = useState(false);
   const [namedRangesOpen, setNamedRangesOpen] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
@@ -222,6 +226,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       mode === "insert" ? "cellShift.insertCells" : "cellShift.deleteCells", getWorkbookCellShiftDialogReadModel(snapshot, mode).enabled, () => setCellShiftMode(mode));
     add("paste-special", "edit", "pasteSpecial.title", getWorkbookPasteSpecialReadModel(snapshot).enabled, () => setPasteSpecialOpen(true));
     add("create-table", "insert", "createTable.title", getWorkbookCreateTableReadModel(snapshot).enabled, () => setCreateTableOpen(true), "Ctrl+T");
+    const note = getWorkbookNoteReadModel(snapshot);
+    for (const item of note.options) if (item.effect) hostCommands.push({id:item.id,categoryLabel:t("menu.insert"),
+      label:t(item.id as UiMessageKey)+(note.reason === "threaded" ? ` — ${t("note.threaded")}` : ""),enabled:item.enabled,run:()=>setNoteMode(item.effect!.mode)});
     add("insert-hyperlink", "insert", "hyperlink.insert", getWorkbookHyperlinkReadModel(snapshot).enabled, () => setHyperlinkOpen(true), "Ctrl+K");
     add("insert-chart", "insert", "toolbar.insertChart", createWorkbookChartInsertionViewModel(snapshot).enabled, () => chartButton.current?.click());
     add("insert-pivot-table", "insert", "toolbar.insertPivotTable", canInsertWorkbookPivot(snapshot), () => setPivotCreationOpen(true));
@@ -246,7 +253,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }
   return <div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
-      if (printOpen || hyperlinkOpen || validationOpen || settingsOpen || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
+      if (noteMode || printOpen || hyperlinkOpen || validationOpen || settingsOpen || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
       const target = event.target;
       if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
       const key = event.key.toLowerCase(), modifier = event.ctrlKey || event.metaKey;
@@ -380,6 +387,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {libraryOpen && library && onNewWorkbook ? <WorkbookLibraryDialog library={library} displayLanguage={displayLanguage} onClose={() => setLibraryOpen(false)} onNewWorkbook={onNewWorkbook} onImport={() => openButton.current?.click()} onRetrySave={onRetrySave} /> : null}
     {settingsOpen && onDisplayLanguageChange ? <WorkbookSettingsDialog session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => setSettingsOpen(false)} returnFocusToGrid={focusSheet} onError={onError} /> : null}
     {printOpen ? <WorkbookPrintPreview returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => setPrintOpen(false)} /> : null}
+    {noteMode ? <WorkbookNoteDialog session={session} mode={noteMode} displayLanguage={displayLanguage} onClose={()=>setNoteMode(undefined)} returnFocusToGrid={focusGrid} /> : null}
     {hyperlinkOpen ? <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage} onClose={() => setHyperlinkOpen(false)} returnFocusToGrid={focusGrid} /> : null}
     {removeDuplicatesOpen ? <WorkbookRemoveDuplicatesDialog session={session} displayLanguage={displayLanguage} onClose={() => setRemoveDuplicatesOpen(false)} returnFocusToGrid={focusGrid} /> : null}
     {textToColumnsOpen ? <WorkbookTextToColumnsDialog session={session} displayLanguage={displayLanguage} onClose={() => setTextToColumnsOpen(false)} returnFocusToGrid={focusGrid} /> : null}

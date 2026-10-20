@@ -1,3 +1,4 @@
+import {getWorkbookNoteReadModel, type WorkbookNoteCommand} from "./workbook-note";
 import {getWorkbookToolbarTableReadModel} from "./workbook-toolbar-table";
 import {getWorkbookCellValueFilterCommand} from "./workbook-cell-value-filter";
 import {getWorkbookPivotSelectedGroupingReadModel} from "./workbook-pivot-manual-grouping";
@@ -21,14 +22,14 @@ import {getWorkbookPasteSpecialReadModel} from "./workbook-paste-special";
 export type WorkbookContextMenuTarget = {readonly kind: "cell"; readonly row: number; readonly col: number}
   | {readonly kind: "row" | "column"; readonly index: number} | {readonly kind: "all" | "selection"};
 export type WorkbookContextMenuKind = "cell" | "row" | "column" | "all";
-type ContextCommand = ReturnType<typeof getWorkbookToolbarTableReadModel>["rowEdits"][number]["command"] | ReturnType<typeof getWorkbookToolbarTableReadModel>["columnEdits"][number]["command"] | ReturnType<typeof getWorkbookCellValueFilterCommand> | WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
+type ContextCommand = WorkbookNoteCommand | ReturnType<typeof getWorkbookToolbarTableReadModel>["rowEdits"][number]["command"] | ReturnType<typeof getWorkbookToolbarTableReadModel>["columnEdits"][number]["command"] | ReturnType<typeof getWorkbookCellValueFilterCommand> | WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarClearReadModel>["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFillReadModel>["directions"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]
   | ReturnType<typeof getWorkbookPasteSpecialReadModel>["pasteTypeOptions"][number]["command"];
 export type WorkbookContextMenuItem = {readonly id: string; readonly enabled: boolean;
-  readonly command: ContextCommand; readonly clipboard?: "copy" | "cut" | "paste";
-  readonly effect?: {readonly kind: "openPasteSpecialDialog" | "openRemoveDuplicatesDialog"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
+  readonly command: ContextCommand; readonly unavailableReason?: "threaded" | "protected" | "editing" | null; readonly clipboard?: "copy" | "cut" | "paste";
+  readonly effect?: {readonly kind:"openNoteDialog"; readonly mode:"view" | "edit"} | {readonly kind: "openPasteSpecialDialog" | "openRemoveDuplicatesDialog"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
 
 /** The menu target changes selection only when it lies outside the corresponding
  * selected cell area or whole-axis band. Right-click never picks a formula reference. */
@@ -106,6 +107,7 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     const trim = getWorkbookTrimWhitespaceReadModel(snapshot);
     sections.push({id: "cleanup", items: [{id: "trimWhitespace", enabled: trim.enabled, command: trim.command},
       {id: "removeDuplicates", enabled, command: null, effect: {kind: "openRemoveDuplicatesDialog"}}]});
+    sections.push({id:"note",items:[...getWorkbookNoteReadModel(snapshot).options]});
     const hyperlink = getWorkbookHyperlinkReadModel(snapshot), destination = getWorkbookHyperlinkDestination(snapshot);
     sections.push({id: "hyperlink", items: [
       {id: hyperlink.existing ? "hyperlink.edit" : "hyperlink.insert", enabled: hyperlink.enabled, command: null, effect: {kind: "openHyperlinkDialog"}},

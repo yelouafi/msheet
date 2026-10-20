@@ -243,3 +243,5 @@ export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeri
 
 /** Host adapter shape for the existing conditional-format color picker. */
 export type SpreadsheetCustomColorCommand = {kind: "rememberCustomColor"; color: string};
+
+export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDraft} from "@msheet/session/runtime";

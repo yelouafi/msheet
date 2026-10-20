@@ -60,10 +60,13 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-10-20: ship local workbook working-position restoration.
 // Measured raw JS: 3,774,227 -> 3,779,104 B (+4,877 B). Raise only total raw
 // JS by the explicitly approved 4,877 B; all other ceilings stay unchanged.
+// Owner decision, 2026-10-20: ship ordinary cell-note authoring and viewing.
+// Measured raw JS: 3,779,104 -> 3,789,363 B (+10,259 B). Raise only total raw
+// JS by the explicitly approved 10,259 B; all other ceilings stay unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_779_104,
+  totalJavaScriptBytes: 3_789_363,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

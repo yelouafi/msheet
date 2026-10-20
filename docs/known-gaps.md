@@ -98,6 +98,32 @@ state keyed by workbook/sheet IDs, separate from native/XLSX content. See the
 release/external-application acceptance and performance gates remain outside
 this integration assessment; no compiler, storage or scheduler experiment is implied.
 
+## Ordinary cell notes
+
+**Fully usable for ordinary single-author notes:** discover red corner indicators,
+read imported notes (including notes on blank cells), and add/edit/delete through
+the cell context menu or command finder. Keyboard context-menu navigation and a
+focus-contained dialog expose note content without hovering; closing/cancelling
+returns to the grid. Text is multiline plain text, including HTML-looking strings
+and URLs; it is never interpreted or automatically opened.
+
+Edits affect only the active merged cell's note. Each change creates one undo step;
+cancelling a draft changes nothing. Existing author information is read-only and
+preserved exactly. New authors default to editable “msheet” and must be nonblank.
+Empty text remains a note with an indicator; Delete explicitly removes it. Stale
+dialog targets reject and retain the draft. Existing worksheet protection applies:
+notes remain readable, while changing them requires the existing edit-objects
+permission. Notes use the established copy/paste, cut/move, sort and row/column
+policies, including their rejection boundaries, native persistence and XLSX mapping.
+
+**Separate/absent:** threaded-comment authoring, replies, resolution, mentions and
+collaboration. A thread-only cell explicitly rejects Add Note in this slice;
+thread text is never converted into a note. A pre-existing ordinary note alongside
+a thread can be edited/deleted without changing the thread. This does not establish
+Excel acceptance of same-cell note/thread coexistence. XLSX rich-note formatting
+and VML presentation retain the existing normalization diagnostics; the editor
+exposes plain text. Note printing and hover popovers are outside this UI slice.
+
 ## Local working position
 
 **Fully usable in the same browser library:** active sheet, per-sheet active cell

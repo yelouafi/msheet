@@ -4,6 +4,7 @@ import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
 const labels: Record<string, UiMessageKey> = {
+  "delete-note":"note.delete",
   "format-painter": "toolbar.formatPainter",
   "formula-suggestion-sum": "formulaSuggestions.autoSum", "formula-suggestion-average": "formulaSuggestions.average",
   "formula-suggestion-count": "formulaSuggestions.count", "formula-suggestion-min": "formulaSuggestions.min", "formula-suggestion-max": "formulaSuggestions.max",

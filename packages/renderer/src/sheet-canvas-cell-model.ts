@@ -36,6 +36,7 @@ export interface CanvasCellModelSource {
   checkbox?: CanvasCheckboxReadModel;
   dataBar?: CanvasCell["dataBar"];
   iconSet?: CanvasCell["iconSet"];
+  hasNote?: boolean;
   displayText: string;
   explicitBackgroundColor: string | null;
   font: string;
@@ -168,6 +169,7 @@ export function createCanvasCellModelSource({
   return {
     bounds,
     ...(checkbox ? { checkbox } : {}),
+    ...(cell?.note ? {hasNote:true} : {}),
     dataBar: cell?.format?.dataBar,
     iconSet: cell?.format?.iconSet,
     displayText,
@@ -310,6 +312,7 @@ export function createCanvasCellModel(
       ? "over-grid"
       : "under-grid",
     bounds: source.bounds,
+    ...(source.hasNote ? {hasNote:true} : {}),
     ...(source.checkbox && !source.isEditing && !hiddenByTable ? { checkbox: source.checkbox } : {}),
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
     ...(source.iconSet && !hiddenByTable ? { iconSet: source.iconSet } : {}),

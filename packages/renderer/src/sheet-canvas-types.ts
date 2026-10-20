@@ -29,6 +29,7 @@ export interface CanvasCell {
   checkbox?: CanvasCheckboxReadModel;
   dataBar?: CellFormatDataBar;
   iconSet?: CellFormatIconSet;
+  hasNote?: boolean;
   displayValue: string;
   font: string;
   fontSize: number;

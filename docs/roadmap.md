@@ -139,10 +139,11 @@ worksheet views; everyday editing and data cleanup. A bounded release gate
 protects this foundation ([release-hardening-gate.md](release-hardening-gate.md)).
 
 **Deliberately deferred:**
-- Links/notes/protection/auditing: hyperlinks are productized; the durable
-  metadata for notes, threaded comments and protection exists and survives
-  edits/persistence/XLSX, but local note/comment UI, protection enforcement and
-  formula-auditing UI are not built.
+- Links/notes/protection/auditing: hyperlinks and ordinary cell-note UI are
+  productized; see the [bounded note contract](known-gaps.md#ordinary-cell-notes).
+  Threaded-comment collaboration and formula-auditing UI remain separate work.
+  Protection metadata and existing edit policies are retained; this note slice
+  does not add protection administration UI.
 - Broader hardening: living compatibility matrix, accessibility coverage for
   menus/dialogs/print preview, narrow-window and keyboard-only acceptance,
   large-workbook budgets for status/validation/pagination/grouping/import/export,

@@ -1,3 +1,4 @@
+import {getWorkbookNoteReadModel} from "./workbook-note";
 import {getWorkbookFormatPainterReadModel} from "./workbook-format-painter";
 import {getWorkbookFormulaSuggestionsReadModel, type WorkbookFormulaSuggestionFunction} from "./workbook-formula-suggestions";
 import {getWorkbookStructuralReadModel} from "./workbook-splice-selection";
@@ -21,7 +22,7 @@ export type WorkbookCatalogCommand = Extract<WorkbookSessionCommand, {kind:
   | "session.formatSelection" | "session.toggleTextStyle" | "session.stepDecimalPlaces"
   | "session.clearSelection" | "session.fillSelection" | "session.spliceSelection" | "session.shiftSelectionCells"
   | "cells.merge" | "cells.unmerge" | "session.confirmMerge" | "sheet.setFreeze" | "sheet.setGridlines"
-  | "session.trimWhitespace" | "session.editPrintSettings" | "session.pasteSpecial" | "session.editHyperlink"
+  | "session.editNote" | "session.trimWhitespace" | "session.editPrintSettings" | "session.pasteSpecial" | "session.editHyperlink"
 }> | NonNullable<ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]>;
 
 /** Host dispatch uses session history methods and existing clipboard/hyperlink bridges. */
@@ -81,6 +82,8 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
   for (const item of format.horizontalAligns) add(`align-${item.align}`, "format", item);
   for (const item of format.verticalAligns) add(`align-${item.verticalAlign}`, "format", item);
   for (const item of format.wrapStyles) add(`wrap-${item.wrapStyle}`, "format", item);
+  const note = getWorkbookNoteReadModel(snapshot);
+  if (note.note) add("delete-note","edit",{enabled:!!note.removeCommand,command:note.removeCommand});
   for (const option of getDisplayFormatMenuSections({currencySymbol: format.currencySymbol, locale: format.locale,
     dateOrderPreference: format.dateOrderPreference, includeCustom: false}).flat()) {
     add(`format-number-${option.id}`, "format", {enabled: format.enabled,

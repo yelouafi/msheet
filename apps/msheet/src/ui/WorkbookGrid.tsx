@@ -1,3 +1,5 @@
+import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
+import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {hitTestWorkbookTableSelection, getWorkbookHeaderResizeTarget} from "@msheet/renderer";
 import {createWorkbookBrowserRowHeightResolver, createWorkbookBrowserHeaderAutoFitResolver} from "./workbook-row-height-measurement";
 import {WorkbookPivotReportFilterOverlay} from "./WorkbookPivotReportFilterOverlay";
@@ -162,6 +164,8 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     host.addEventListener("wheel", wheel, {passive: false});
     return () => {host.removeEventListener("wheel", wheel);};
   }, [scroll]);
+  const [noteMode,setNoteMode] = useState<"view"|"edit">();
+  useEffect(()=>{setNoteMode(undefined);},[session]);
   const [dialog, setDialog] = useState<"openHyperlinkDialog" | "openPasteSpecialDialog" | "openRemoveDuplicatesDialog">();
   const Dialog = dialog === "openPasteSpecialDialog" ? WorkbookPasteSpecialDialog : dialog === "openHyperlinkDialog" ? WorkbookHyperlinkDialog : WorkbookRemoveDuplicatesDialog;
   const [contextMenu, setContextMenu] = useState<{id: number; prepared: Extract<Awaited<ReturnType<WorkbookSession["prepareContextMenu"]>>, {status: "ready"}>; anchor: {x: number; y: number}} | null>(null);
@@ -186,7 +190,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
   const sheet = model.frame.renderTransaction.sheetSurfaceRect;
   const focusGrid = () => root.current?.focus({preventScroll: true});
   const observe = (operation: Promise<WorkbookInteractionResult>) => {void operation.then(onOutcome).catch(onError);};
-  return <div ref={root} data-testid="workbook-grid" tabIndex={0} aria-label="Spreadsheet grid"
+  return <div ref={root} data-testid="workbook-grid" tabIndex={0} aria-label="Spreadsheet grid" aria-description={getWorkbookNoteReadModel(snapshot).note?t("note.indicator"):undefined}
     style={{position: "relative", width: currentViewport.width, height: currentViewport.height, outline: "none",
       cursor: tablePreview || hoverPoint && hitTestWorkbookTableResize(model, hoverPoint) ? "nwse-resize" : fillPreview || hoverPoint && hitTestWorkbookAutofill(model, hoverPoint) ? "crosshair" : resizePreview?.cursor ?? getWorkbookHeaderResizeCursor(model, hoverPoint) ?? hitTestWorkbookTableSelection(model, hoverPoint)?.cursor ?? model.selectionCursor}}
     onContextMenu={event => {
@@ -363,12 +367,14 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
         if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); view.cancelSplitDrag(); focusGrid();}
         if (event.key === "Delete" || event.key === "Backspace") {event.preventDefault(); event.stopPropagation(); view.setSplitRatio(model.sheetId, bar.axis, null); focusGrid();}
       }} />) : null}
+    {noteMode && <WorkbookNoteDialog session={session} mode={noteMode} displayLanguage={displayLanguage} onClose={()=>setNoteMode(undefined)} returnFocusToGrid={focusGrid} />}
     {dialog && <Dialog session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError}
       onClose={() => setDialog(undefined)} returnFocusToGrid={focusGrid} />}
     {contextMenu && <WorkbookContextMenu key={contextMenu.id} frame={model} model={contextMenu.prepared.readModel} anchor={contextMenu.anchor} displayLanguage={displayLanguage}
       close={closeContextMenu} run={async item => {
         const isCurrent = () => session.snapshot() === contextMenu.prepared.snapshot;
         if (!isCurrent()) throw new Error("The context menu selection changed.");
+        if (item.effect?.kind === "openNoteDialog") {setNoteMode(item.effect.mode);return false;}
         if (item.effect && item.effect.kind !== "openHyperlink") {setDialog(item.effect.kind); return false;}
         if (item.effect?.kind === "openHyperlink") {
           const destination = item.effect.destination;

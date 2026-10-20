@@ -254,3 +254,5 @@ export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel} fr
 export type { ConditionalFormatRuleCommand, ConditionalFormatPanelFormatSettings, ConditionalFormatPanelReadModel, ConditionalFormatPivotScopeReadModel, ConditionalFormatRulesMenuAvailability } from "./conditional-format-types";
 
 export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "./chart-editor-command-types";
+
+export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDraft} from "./workbook-note";

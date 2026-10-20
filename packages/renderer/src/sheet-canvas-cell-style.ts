@@ -11,6 +11,7 @@ export interface CanvasCellPaintData {
   readonly value: unknown;
   readonly format?: Immutable<CellFormat>;
   readonly hyperlink?: unknown;
+  readonly note?: unknown;
   readonly formulaHyperlinkTarget?: string;
 }
 

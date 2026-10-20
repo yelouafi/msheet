@@ -284,3 +284,21 @@ state, smaller grid dimensions, frozen/hidden axes, split panes and navigation
 while geometry is unavailable; app tests cover coalescing, lifecycle identity
 races, storage failures and no content save. Local view state is excluded from
 native/XLSX downloads; see [the contract](known-gaps.md#local-working-position).
+
+## Cell-note UI
+
+`apps/msheet/tests/webview/smoke-cell-notes.test.ts` runs against the production
+entry with native browser input. Its imported fixture was created by local Excel
+16.114 and includes multiline literal HTML-looking text and a note on an empty
+cell. The workflow reads notes by pointer/keyboard, authors formula/blank/empty
+notes, edits/cancels/deletes, exercises undo/redo, narrows the desktop viewport,
+reopens native/XLSX downloads and continues editing. Downloads and screenshots
+stay under `.tmp/cell-note/browser`; check the fresh XLSX in Excel as a separate
+external-consumer step. Local Excel 16.114 confirmed multiline text, original
+authors, a blank-cell note and an empty note in the production export, while the
+formula cell still calculated 5. `MSHEET_NOTE_INPUT` can select a scratch input with the
+same fixture cells. This is not threaded-comment or performance acceptance.
+
+The error-state visual is a separate isolated rendering of actual component
+markup from a stale-revision DOM test with the production stylesheet. It is not
+a production-browser reproduction of a concurrent workbook change.

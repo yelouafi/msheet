@@ -1173,3 +1173,19 @@ it("opens the clicked cell text after a complete double-click pointer sequence",
     expect(f.onError).not.toHaveBeenCalled();
   } finally {f.view.unmount(); f.dispose();}
 });
+
+it("keeps note text context clicks inside the modal without changing the sheet selection", async () => {
+  const f=fixture();
+  try {
+    await act(async()=>{await f.session.execute({kind:"cells.annotate",sheetId:"sheet-1",writes:[{row:0,col:0,note:{author:"Ada",text:"Read and copy this note"}}]});});
+    f.root.focus();fireEvent.keyDown(f.root,{key:"ContextMenu"});
+    fireEvent.click(await f.view.findByTestId("workbook-context-note.view"));
+    const text=await f.view.findByTestId("note-text");
+    await waitFor(()=>expect(f.view.queryByTestId("workbook-context-menu")).toBeNull());
+    const before=f.session.snapshot();
+    await act(async()=>{fireEvent.contextMenu(text,{clientX:560,clientY:240});});
+    expect(f.session.snapshot().selection).toEqual(before.selection);
+    expect(f.view.queryByTestId("workbook-context-menu")).toBeNull();
+    expect(f.view.getByTestId("note-dialog")).toBeTruthy();
+  }finally{f.dispose();}
+});

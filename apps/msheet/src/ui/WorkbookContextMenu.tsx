@@ -9,6 +9,7 @@ import {MenuSubmenu} from "./MenuSubmenu";
 import {ChevronRightIcon, PasteSpecialIcon, RangeSelectIcon} from "./icons";
 import {WorkbookContextMenuIcon} from "./workbook-context-menu-icons";
 const labels: Partial<Record<string, UiMessageKey>> = {
+  "note.view":"note.view", "note.edit":"note.edit", "note.add":"note.add", "note.delete":"note.delete",
   "pasteSpecial.dialog": "pasteSpecial.moreOptions",
   "cellShift.insert.row": "cellShift.insertDown", "cellShift.insert.column": "cellShift.insertRight",
   "cellShift.delete.row": "cellShift.deleteUp", "cellShift.delete.column": "cellShift.deleteLeft",
@@ -58,6 +59,7 @@ export function WorkbookContextMenu({frame, anchor, model, displayLanguage, run,
       }}>
       <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center ${disabled ? "text-gray-300" : "text-gray-500"}`}><WorkbookContextMenuIcon id={item.id} /></span>
       <span className="min-w-0 flex-1">{t(item.clipboard ? `toolbar.${item.clipboard}` : labels[item.id.startsWith("table.") ? item.id.slice(6) : item.id] ?? item.id as UiMessageKey)}</span>
+      {item.unavailableReason ? <span className="max-w-40 whitespace-normal text-xs">{t(item.unavailableReason === "threaded" ? "note.threaded" : item.unavailableReason === "protected" ? "note.protected" : "note.unavailable")}</span> : null}
       {shortcut ? <span aria-hidden="true"><MenuShortcut>{shortcut}</MenuShortcut></span> : null}
     </button>;
   };
