@@ -57,7 +57,7 @@ import { prepareCellMerges } from "./features/cell-merges";
 import { prepareSheetProtection } from "./features/sheet-protection";
 import { decodeDocumentPrintSettings } from "./features/document-print-settings";
 import { checkCellCommandProtection } from "./features/cell-command-protection";
-import { checkFilterProtection } from "./features/filter-protection";
+import { checkFilterProtection, tableHasAutoFilter } from "./features/filter-protection";
 import { checkDefinitionCommandProtection } from "./features/definition-command-protection";
 import { checkPivotCommandProtection } from "./features/pivot-command-protection";
 import { validateCommandWrites } from "./validate-command-writes";
@@ -572,7 +572,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const table = target.kind === "table" && typeof target.tableId === "string" && Object.hasOwn(document.tables, target.tableId) ? document.tables[target.tableId] : undefined;
       if (target.kind === "table" && (!table || table.sheetId !== target.sheetId)) return {status: "rejected", code: "invalidFilterTarget", message: "The table does not belong to the target worksheet."};
       if (command.kind === "filter.remove") {
-        const protectedFilter = checkFilterProtection(sheet.protection, "remove", table ? !!table.filter : !!current);
+        const protectedFilter = checkFilterProtection(sheet.protection, "remove", table ? tableHasAutoFilter(table) : !!current);
         if (protectedFilter) return protectedFilter;
         if (table) {
           if (!table.filter) return {status: "unchanged"};
@@ -590,7 +590,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       try {
         const filter = prepareFilterDefinition(table?.range ?? command.range ?? current?.range, {rows: sheet.gridRows, cols: sheet.gridCols}, command.criteria, budget);
         if (table) {
-          const protectedFilter = checkFilterProtection(sheet.protection, "criteria", !!table.filter);
+          const protectedFilter = checkFilterProtection(sheet.protection, "criteria", tableHasAutoFilter(table));
           if (protectedFilter) return protectedFilter;
           const next = {...table.filter, criteria: filter.criteria};
           return equalData(next, table.filter) ? {status: "unchanged"} : {status: "prepared", state: {...base.state,

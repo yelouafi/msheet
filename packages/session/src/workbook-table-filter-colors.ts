@@ -32,7 +32,7 @@ export function getWorkbookFilterColorsReadModel(snapshot: WorkbookSessionSnapsh
     if (active?.type === "color") add(active.target, normalizeWorksheetColor(active.color), 0);
     return ownData({status: "available" as const, options: [...colors.values()]
       .sort((a, b) => a.target === b.target ? (a.color ?? "").localeCompare(b.color ?? "") : a.target === "bgColor" ? -1 : 1)
-      .map(option => ({...option, enabled: header.enabled,
+      .map(option => ({...option, filterEnabled: header.filterEnabled, sortEnabled: header.sortEnabled,
         selected: active?.type === "color" && active.target === option.target && normalizeWorksheetColor(active.color) === option.color,
         filterCommand: {...header.clearCommand, criterion: {type: "color" as const, target: option.target, ...(option.color === null ? {} : {color: option.color})}},
         sortCommand: (header.clearCommand.kind === "session.setTableColumnFilter"

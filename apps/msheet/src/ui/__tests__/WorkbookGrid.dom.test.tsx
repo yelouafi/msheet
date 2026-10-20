@@ -1189,3 +1189,48 @@ it("keeps note text context clicks inside the modal without changing the sheet s
     expect(f.view.getByTestId("note-dialog")).toBeTruthy();
   }finally{f.dispose();}
 });
+
+it("separates protected header filtering from value/color sorting and prevents sort-only menu auto-apply", async () => {
+  const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS: defaults} = await import("@msheet/core/protection");
+  for (const autoFilter of [false,true]) {
+    const f = fixture();
+    await act(async () => {
+      await f.session.execute({kind:"cells.write",sheetId:"sheet-1",writes:[{row:1,col:0,input:"B"},{row:2,col:0,input:"A"}]});
+      await f.session.execute({kind:"cells.formatRanges",sheetId:"sheet-1",ranges:[{start:{row:1,col:0},end:{row:2,col:0}}],format:{locked:false,bgColor:"#ff0000"}});
+      await f.session.execute({kind:"table.create",sheetId:"sheet-1",start:{row:0,col:0},end:{row:2,col:0}});
+      await f.session.execute({kind:"sheet.protect",sheetId:"sheet-1",definition:{permissions:{...defaults,autoFilter,sort:!autoFilter}}});
+    });
+    const before=f.session.snapshot(),trigger=f.view.getByTestId("workbook-table-filter-0");
+    expect((trigger as HTMLButtonElement).disabled).toBe(false);fireEvent.click(trigger);
+    const disabled=(id:string)=>(f.view.getByTestId(id) as HTMLInputElement).disabled;
+    expect(disabled("workbook-table-sort-asc")).toBe(autoFilter);
+    expect(disabled("workbook-table-filter-all")).toBe(!autoFilter);
+    expect(disabled("workbook-table-filter-auto-apply")).toBe(!autoFilter);
+    expect(disabled("workbook-table-filter-clear")).toBe(!autoFilter);
+    fireEvent.change(f.view.getByTestId("workbook-table-filter-search"),{target:{value:"A"}});
+    fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-conditions"));
+    expect(disabled("workbook-table-filter-condition-0-operator")).toBe(!autoFilter);
+    if(!autoFilter){
+      f.view.getByTestId("workbook-table-filter-mode-color").focus();
+      fireEvent.keyDown(document.activeElement!,{key:"ArrowDown"});
+      expect(document.activeElement?.textContent).toBe("Cancel");
+    }
+    expect((f.view.getByTestId("workbook-table-filter-condition-0-operator") as HTMLSelectElement).closest("fieldset")?.disabled).toBe(!autoFilter);
+    fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-color"));
+    expect(disabled("workbook-table-sort-color-bgColor-0")).toBe(autoFilter);
+    expect(disabled("workbook-table-filter-color-bgColor-0")).toBe(!autoFilter);
+    if(!autoFilter){
+      expect(f.session.snapshot().workbook).toBe(before.workbook);
+      expect(f.session.snapshot().history).toEqual(before.history);
+      expect(disabled("workbook-table-filter-apply")).toBe(true);
+      fireEvent.click(f.view.getByTestId("workbook-table-sort-asc"));
+      await waitFor(()=>expect(f.session.snapshot().workbook.cell("sheet-1",{row:1,col:0})?.value).toBe("A"));
+    }else{
+      fireEvent.keyDown(f.view.getByTestId("workbook-table-filter-menu"),{key:"Escape"});
+      fireEvent.click(trigger);
+      fireEvent.click(f.view.getByTestId("workbook-table-filter-all"));
+      await waitFor(()=>expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({1:true,2:true}));
+    }
+    f.view.unmount();f.dispose();
+  }
+});

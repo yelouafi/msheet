@@ -341,3 +341,33 @@ sheet alert and retained the formula. Deliberate Unprotect Sheet then allowed
 fresh download unchanged and restoring the original open-workbook inventory.
 This verifies passwordless template editing, not password creation/verification
 or a complete external edited-resave compatibility route.
+
+
+### Protected AutoFilter
+
+`smoke-protected-autofilter.test.ts` uses the normal production entry and native
+browser input. Author a range filter, unlock its body, protect with AutoFilter
+only, select A, and check SUBTOTAL changes 60 → 10. Undo/redo restores visibility
+and summary; clearing criteria restores 60. Reprotect with Sort only: criteria,
+condition and color-filter controls are disabled, while body sorting works and
+opening/changing menu modes commits nothing. Save native/XLSX copies, reopen each,
+sort again, deliberately unprotect, edit and reprotect, then apply criteria again.
+Import the retained Excel empty table with locked headers/totals, apply its first
+criterion and clear it, check subtotal 10/60, and sort the body at narrow width.
+Screenshots/downloads stay under `.tmp/autofilter/browser`.
+
+Local Excel 16.114 probes (2026-10-20) used native filter/sort controls on a scratch
+workbook. With AutoFilter allowed and Sort denied, locked cells could be filtered
+and criteria cleared; ribbon sorting and filter removal were disabled. With Sort
+allowed and AutoFilter denied, criteria controls were unavailable; selecting the
+unlocked body explicitly allowed a range sort with a locked header. Quicksort from
+the locked header rejected. A locked blank outside the key column on a filtered-out
+row blocked sorting without moving data. A real table's first criterion worked
+with locked headers/totals, changing SUBTOTAL 60 → 10; clearing restored 60.
+Unlocking its header permitted native quicksort while locked totals remained.
+Removing its AutoFilter before protection left filter creation unavailable despite
+AutoFilter permission. Native UI is the enforcement oracle; object-model writes
+can bypass protected editing. The retained `excel-protected-empty-table.json`
+fixture contains the actual Excel XLSX (empty `<autoFilter>`, totals and protection)
+and exercises first criteria and another adapter exchange. These are bounded
+controls, not a claim of complete protected-sheet parity with Excel.

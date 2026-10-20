@@ -118,13 +118,28 @@ commands retain runtime enforcement. A paste crossing protected cells rejects
 atomically without changing content or history. Notes remain readable; changing
 them requires Edit objects and notes.
 
-Eleven permission controls configure cell/row/column formatting, row/column
-insertion and deletion, hyperlinks, sorting, PivotTables and objects/notes. Extra
-rules still apply: sorting needs editable body cells, deletion needs the full band
-editable, and hyperlinks need an editable destination. **Separate boundaries:**
-AutoFilter permission authoring awaits filter-versus-sort availability in the
-existing header UI; selection restrictions and scenario editing are not enforced
-and are not offered. Imported policy fields remain preserved.
+Twelve permission controls configure cell/row/column formatting, row/column
+insertion and deletion, hyperlinks, sorting, AutoFilter criteria, PivotTables and
+objects/notes. Filtering and sorting have independent header-menu availability:
+AutoFilter permits value, condition and color criteria on an existing table or
+range filter, including its first criterion and clearing criteria. Empty visible
+table filters count as existing even without retained criteria. It does not permit
+creating/removing a filter or changing its coverage. Protected Filter by Cell in
+the cell context menu and the toolbar's filter-removal control remain unavailable.
+
+Sorting requires Sort permission and every data-body cell to be editable, including
+blank cells, off-key columns and filtered-out rows. Open editable ranges qualify;
+password-gated ranges do not. Header sorts explicitly target the body, excluding
+headers and totals. This is the existing app runtime operation; Excel's quicksort
+from a locked header instead rejects its different selection route. A bounded
+snapshot query shares runtime lock enforcement; exceeding its read budget disables
+sorting with an explanation. Other sort guards are still checked at execution.
+Independent value/color sort and filter controls, including auto-apply, cannot
+bypass these policies; queued commands recheck current protection.
+
+Deletion still needs the full band editable, and hyperlinks need an editable
+destination. **Separate boundaries:** selection restrictions and scenario editing
+are not enforced and are not offered. Imported policy fields remain preserved.
 
 **Password verification/creation absent:** imported legacy/modern verifiers and
 editable-range policies survive native/XLSX persistence unchanged. The status

@@ -9,10 +9,10 @@ const sheetId="sheet-1",props={displayLanguage:"en"as const,onClose:vi.fn(),retu
 it("keeps permission drafts local on cancel and creates exactly one passwordless protection change",async()=>{
  const s=createWorkbookSession({},()=>{});try{
   const before=s.snapshot(),onClose=vi.fn(),focus=vi.fn();let v=render(<WorkbookProtectionDialog session={s} {...props} onClose={onClose} returnFocusToGrid={focus}/>);
-  expect(v.getByText(/anyone can deliberately unprotect/)).toBeTruthy();expect(v.queryByLabelText(/Password/)).toBeNull();expect(v.getAllByRole("checkbox")).toHaveLength(11);
+  expect(v.getByText(/anyone can deliberately unprotect/)).toBeTruthy();expect(v.queryByLabelText(/Password/)).toBeNull();expect(v.getAllByRole("checkbox")).toHaveLength(12);
   fireEvent.click(v.getByLabelText("Format cells"));fireEvent.click(v.getByRole("button",{name:"Cancel"}));expect(s.snapshot().workbook).toBe(before.workbook);expect(s.snapshot().history).toEqual(before.history);v.unmount();
-  v=render(<WorkbookProtectionDialog session={s} {...props}/>);fireEvent.click(v.getByLabelText("Format cells"));fireEvent.click(v.getByRole("button",{name:"Protect Sheet"}));
-  await waitFor(()=>expect(s.snapshot().workbook.sheet(sheetId).protection?.permissions.formatCells).toBe(true));expect(s.snapshot().history.undoDepth).toBe(before.history.undoDepth+1);expect(s.snapshot().workbook.sheet(sheetId).protection?.verifier).toBeUndefined();
+  v=render(<WorkbookProtectionDialog session={s} {...props}/>);fireEvent.click(v.getByLabelText("Format cells"));fireEvent.click(v.getByLabelText("Change existing AutoFilter criteria"));fireEvent.click(v.getByRole("button",{name:"Protect Sheet"}));
+  await waitFor(()=>expect(s.snapshot().workbook.sheet(sheetId).protection?.permissions.formatCells).toBe(true));expect(s.snapshot().workbook.sheet(sheetId).protection?.permissions.autoFilter).toBe(true);expect(s.snapshot().history.undoDepth).toBe(before.history.undoDepth+1);expect(s.snapshot().workbook.sheet(sheetId).protection?.verifier).toBeUndefined();
  }finally{s.dispose();}
 });
 it("shows a mixed selection without guessing a radio state, and only applies the selected lock patch",async()=>{
@@ -31,7 +31,7 @@ it("opens readable imported verifier status, preserves its complete policy, and 
   try{
    const before=loaded.session.snapshot(),v=render(<WorkbookProtectionDialog session={loaded.session} {...props}/>);
    expect(v.getByTestId("protection-status").textContent).toContain("Password verification is not supported");expect(v.getByTestId("protection-ranges").textContent).toContain("removes those grants");expect((v.getByTestId("protection-apply")as HTMLButtonElement).disabled).toBe(true);
-   expect(v.getAllByRole("checkbox").map(e=>(e as HTMLInputElement).disabled||e.matches(":disabled"))).toEqual(Array(11).fill(true));v.unmount();
+   expect(v.getAllByRole("checkbox").map(e=>(e as HTMLInputElement).disabled||e.matches(":disabled"))).toEqual(Array(12).fill(true));v.unmount();
    const cells=render(<WorkbookProtectionDialog session={loaded.session} mode="cells" {...props}/>);expect(cells.getByText(/Deliberately unprotect/)).toBeTruthy();expect((cells.getByTestId("protection-apply")as HTMLButtonElement).disabled).toBe(true);
    expect(loaded.session.snapshot().workbook).toBe(before.workbook);expect(loaded.session.snapshot().history).toEqual(before.history);
   }finally{loaded.session.dispose();}

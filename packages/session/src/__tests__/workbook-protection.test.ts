@@ -75,7 +75,7 @@ it("enforces draft commits, atomic text/rich paste, fill, clearing, formatting, 
 });
 it("publishes only approved permissions and guarded selection commands in the finder",async()=>{
  const s=create();try{
-  expect(WORKBOOK_PROTECTION_PERMISSIONS).toHaveLength(11);expect(WORKBOOK_PROTECTION_PERMISSIONS).not.toContain("autoFilter");expect(WORKBOOK_PROTECTION_PERMISSIONS).not.toContain("selectLockedCells");
+  expect(WORKBOOK_PROTECTION_PERMISSIONS).toHaveLength(12);expect(WORKBOOK_PROTECTION_PERMISSIONS).toContain("autoFilter");expect(WORKBOOK_PROTECTION_PERMISSIONS).not.toContain("selectLockedCells");
   const options=getWorkbookCommandCatalogReadModel(s.snapshot()).items.filter(i=>["lock-cells","unlock-cells"].includes(i.id));expect(options).toHaveLength(2);
   expect((await s.execute(options.find(i=>i.id==="unlock-cells")!.command!)).status).toBe("committed");expect(locks(s.snapshot())).toBe("unlocked");await protect(s);
   expect(getWorkbookCommandCatalogReadModel(s.snapshot()).items.filter(i=>["lock-cells","unlock-cells"].includes(i.id)).map(i=>i.enabled)).toEqual([false,false]);

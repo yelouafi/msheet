@@ -87,7 +87,7 @@ export function getWorkbookFilterMenuReadModel(snapshot: WorkbookSessionSnapshot
 
 /** User selections become a complete semantic command; unknown keys never clear a filter. */
 export function createWorkbookTableFilterSelectionCommand(model: ReturnType<typeof getWorkbookTableFilterMenuReadModel>, keys: readonly string[]): WorkbookFilterCommand | null {
-  if (model.status !== "available" || !model.header.enabled) return null;
+  if (model.status !== "available" || !model.header.filterEnabled) return null;
   const selected = new Set(keys);
   if ([...selected].some(key => !model.options.some(option => option.key === key))) return null;
   const options = model.options.filter(option => selected.has(option.key));
@@ -101,7 +101,7 @@ export function createWorkbookTableFilterSelectionCommand(model: ReturnType<type
 /** Parse condition drafts using the captured workbook's spreadsheet settings. */
 export function createWorkbookTableFilterConditionCommand(model: ReturnType<typeof getWorkbookTableFilterMenuReadModel>,
   draft: {firstCondition: FilterMenuConditionDraft; secondCondition: FilterMenuConditionDraft; relation: FilterMenuConditionRelation}): WorkbookFilterCommand | null {
-  if (model.status !== "available" || !model.header.enabled) return null;
+  if (model.status !== "available" || !model.header.filterEnabled) return null;
   const valid = (condition: FilterMenuConditionDraft) => condition.operator === "chooseOne"
     || model.conditions.operators.some(option => option.operator === condition.operator);
   if (!valid(draft.firstCondition) || !valid(draft.secondCondition)

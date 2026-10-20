@@ -79,7 +79,7 @@ function FilterMenu({open, anchor, language, close, dispatchCommand, autoApply}:
     anchor.readModel.target) : null, [mode, open, anchor.readModel.target]);
   const [colorKey, setColorKey] = useState<string | null>(null);
   const selectedColor = colors?.status === "available" ? colors.options.find(option => colorKey === null ? option.selected : option.key === colorKey) : undefined;
-  const applyCommand = mode === "color" ? selectedColor?.enabled ? selectedColor.filterCommand : null : mode === "conditions" ? createWorkbookTableFilterConditionCommand(model, conditions)
+  const applyCommand = mode === "color" ? selectedColor?.filterEnabled ? selectedColor.filterCommand : null : mode === "conditions" ? createWorkbookTableFilterConditionCommand(model, conditions)
     : createWorkbookTableFilterSelectionCommand(model, [...keys]);
   useEffect(() => {
     if (!automatic || busy || appliedVersion.current === draftVersion || !applyCommand) return;
@@ -119,10 +119,12 @@ function FilterMenu({open, anchor, language, close, dispatchCommand, autoApply}:
       if (event.key === "Tab") containTabFocus(event.nativeEvent, getFocusableMenuElements(event.currentTarget));
       handleFilterMenuNavigation(event);
     }}>
+    {!anchor.readModel.filterEnabled && <p role="status" className="mb-2 text-xs">{t("filterMenu.filterProtected")}</p>}
+    {!anchor.readModel.sortEnabled && <p role="status" className="mb-2 text-xs">{t(anchor.readModel.sortProtection === "calculationLimit" ? "filterMenu.sortLimit" : anchor.readModel.sortProtection === "empty" ? "filterMenu.sortEmpty" : "filterMenu.sortProtected")}</p>}
     <div className="mb-2 flex gap-2">{anchor.readModel.sortOptions.map(option => <button key={option.order} type="button"
-      disabled={busy} aria-pressed={anchor.readModel.sort?.kind === "value" && anchor.readModel.sort.order === option.order} className="rounded border px-2 py-1" data-testid={`workbook-table-sort-${option.order}`}
+      disabled={busy || !anchor.readModel.sortEnabled} aria-pressed={anchor.readModel.sort?.kind === "value" && anchor.readModel.sort.order === option.order} className="rounded border px-2 py-1 disabled:opacity-50" data-testid={`workbook-table-sort-${option.order}`}
       onClick={() => dispatch(option.command)}>{t(option.order === "asc" ? "filterMenu.sortAscending" : "filterMenu.sortDescending")}</button>)}</div>
-    <button type="button" className="mb-2 underline" data-testid="workbook-table-filter-clear" disabled={busy} onClick={() => dispatch(anchor.readModel.clearCommand)}>{t("filterMenu.clearFilter")}</button>
+    <button type="button" className="mb-2 underline disabled:opacity-50" data-testid="workbook-table-filter-clear" disabled={busy || !anchor.readModel.filterEnabled} onClick={() => dispatch(anchor.readModel.clearCommand)}>{t("filterMenu.clearFilter")}</button>
     <div className="mb-2 flex gap-2">{(["values", "conditions", "color"] as const).map(value =>
       <button key={value} type="button" disabled={value !== "color" && model.status !== "available"} aria-pressed={mode === value} data-testid={`workbook-table-filter-mode-${value}`}
         className={`rounded border px-2 py-1 ${mode === value ? "bg-green-100" : ""}`} onClick={() => {setMode(value); changed();}}>
@@ -133,37 +135,37 @@ function FilterMenu({open, anchor, language, close, dispatchCommand, autoApply}:
         {colors.options.filter(option => option.target === target).map((option, index) => <div key={option.key} className="flex items-center justify-between gap-2 py-1">
           <label className="flex min-w-0 items-center gap-2"><input type="radio" name="workbook-table-color"
             data-testid={`workbook-table-filter-color-${target}-${index}`} checked={selectedColor?.key === option.key}
-            disabled={!option.enabled} onChange={() => {setColorKey(option.key); changed();}} />
+            disabled={busy || !option.filterEnabled} onChange={() => {setColorKey(option.key); changed();}} />
             <span aria-hidden="true" className="h-4 w-4 shrink-0 rounded border" style={{backgroundColor: option.color ?? "transparent"}} />
             <span>{option.color ?? t("filterMenu.noColor")}</span>
           </label>
-          <button type="button" className="rounded border px-2 py-1" data-testid={`workbook-table-sort-color-${target}-${index}`}
-            disabled={busy || !option.enabled} aria-label={getUiMessage(language, "filterMenu.sortByColorOption", {kind: t(target === "bgColor" ? "filterMenu.cellColor" : "filterMenu.textColor"), color: option.color ?? t("filterMenu.noColor")})}
+          <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" data-testid={`workbook-table-sort-color-${target}-${index}`}
+            disabled={busy || !option.sortEnabled} aria-label={getUiMessage(language, "filterMenu.sortByColorOption", {kind: t(target === "bgColor" ? "filterMenu.cellColor" : "filterMenu.textColor"), color: option.color ?? t("filterMenu.noColor")})}
             onClick={() => dispatch(option.sortCommand)}>{t("filterMenu.sortSection")}</button>
         </div>)}
       </fieldset>)}
-    </div> : <p role="status">{t("filterMenu.colorsUnavailable")}</p> : model.status === "available" && mode === "conditions" ? <div className="space-y-2">
+    </div> : <p role="status">{t("filterMenu.colorsUnavailable")}</p> : model.status === "available" && mode === "conditions" ? <fieldset disabled={busy || !anchor.readModel.filterEnabled} className="space-y-2">
       {(["firstCondition", "secondCondition"] as const).map((key, index) => {
         const condition = conditions[key], needsValue = model.conditions.operators.find(option => option.operator === condition.operator)?.needsValue ?? false;
         const update = (draft: FilterMenuConditionDraft) => {setConditions(current => ({...current, [key]: draft})); changed();};
         return <div key={key}>
-          {index === 1 && <select className="mb-2 rounded border p-1" aria-label={t("filterMenu.conditionRelation")}
+          {index === 1 && <select disabled={busy || !anchor.readModel.filterEnabled} className="mb-2 rounded border p-1" aria-label={t("filterMenu.conditionRelation")}
             data-testid="workbook-table-filter-relation" value={conditions.relation}
             onChange={event => {setConditions(current => ({...current, relation: event.target.value as FilterMenuConditionRelation})); changed();}}>
             <option value="and">{t("filterMenu.and")}</option><option value="or">{t("filterMenu.or")}</option></select>}
-          <select className="w-full rounded border p-1" data-testid={`workbook-table-filter-condition-${index}-operator`}
+          <select disabled={busy || !anchor.readModel.filterEnabled} className="w-full rounded border p-1" data-testid={`workbook-table-filter-condition-${index}-operator`}
             aria-label={getUiMessage(language, "filterMenu.operatorLabel", {label: anchor.readModel.label})} value={condition.operator}
             onChange={event => update({operator: event.target.value as FilterMenuConditionDraft["operator"], value: condition.value})}>
             <option value="chooseOne">{t("filterMenu.chooseOne")}</option>
             {model.conditions.operators.map(option => <option key={option.operator} value={option.operator}>{getConditionOperatorLabel(t, option.operator)}</option>)}
           </select>
           <input className="mt-1 w-full rounded border p-1" data-testid={`workbook-table-filter-condition-${index}-value`}
-            aria-label={getUiMessage(language, "filterMenu.valueLabel", {label: anchor.readModel.label})} disabled={!needsValue}
+            aria-label={getUiMessage(language, "filterMenu.valueLabel", {label: anchor.readModel.label})} disabled={busy || !anchor.readModel.filterEnabled || !needsValue}
             placeholder={t(model.columnValueType === "date" ? "filterMenu.datePlaceholder" : "filterMenu.valuePlaceholder")}
             value={condition.value} onChange={event => update({...condition, value: event.target.value})} />
         </div>;
       })}
-    </div> : model.status === "available" ? <FilterValueChecklist ariaLabel={getUiMessage(language, "filterMenu.searchLabel", {label: anchor.readModel.label})}
+    </fieldset> : model.status === "available" ? <FilterValueChecklist disabled={busy || !anchor.readModel.filterEnabled} ariaLabel={getUiMessage(language, "filterMenu.searchLabel", {label: anchor.readModel.label})}
       filteredOptions={visible} maxListHeight={180} noMatchesLabel={t("filterMenu.noMatches")} search={search}
       searchPlaceholder={t("filterMenu.searchPlaceholder")} selectAllLabel={t("filterMenu.selectAllCheckbox")} selectedKeys={keys} tone="green"
       testIds={{search: "workbook-table-filter-search", selectAll: "workbook-table-filter-all", option: index => `workbook-table-filter-value-${index}`}}
@@ -171,9 +173,9 @@ function FilterMenu({open, anchor, language, close, dispatchCommand, autoApply}:
       onToggleOption={(key, checked) => {setKeys(current => {const next = new Set(current); if (checked) next.add(key); else next.delete(key); return next;}); changed();}} />
       : <p role="status">{t("filterMenu.valuesUnavailable")}</p>}
     <label className="mt-3 flex items-center gap-2"><input type="checkbox" data-testid="workbook-table-filter-auto-apply"
-      checked={automatic} onChange={event => setAutomatic(event.target.checked)} />{t("filterMenu.autoApply")}</label>
+      disabled={busy || !anchor.readModel.filterEnabled} checked={automatic} onChange={event => setAutomatic(event.target.checked)} />{t("filterMenu.autoApply")}</label>
     <div className="mt-3 flex justify-end gap-2"><button type="button" className="rounded border px-2 py-1" onClick={() => close(true)}>{t("filterMenu.cancel")}</button>
-      <button type="button" className="rounded bg-green-700 px-2 py-1 text-white" disabled={!applyCommand || busy}
+      <button type="button" className="rounded bg-green-700 px-2 py-1 text-white disabled:bg-gray-300" disabled={!applyCommand || busy}
         data-testid="workbook-table-filter-apply" onClick={() => dispatch(applyCommand)}>{t("filterMenu.apply")}</button></div>
   </div>, document.body);
 }

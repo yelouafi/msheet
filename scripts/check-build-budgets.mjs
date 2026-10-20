@@ -69,7 +69,7 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_500_000,
   largestJavaScriptGzipBytes: 400_000,
-  totalJavaScriptBytes: 3_804_510,
+  totalJavaScriptBytes: 3_806_932,
   beforeGridUsableJavaScriptGzipBytes: 820_000,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 59_500,

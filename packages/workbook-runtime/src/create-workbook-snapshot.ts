@@ -1,3 +1,5 @@
+import {normalizeBounds} from "@msheet/core/bounds";
+import {checkSortProtection} from "./features/sort-protection";
 import {LocationCodec} from "./internal/location-codec";
 import {createDirtyFormulaSelection} from "./features/dirty-formulas";
 import {readRuleFormulaInstances, type WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";
@@ -176,6 +178,9 @@ export interface WorkbookSnapshot {
   /** Durable report identity only when the range exactly covers its retained result. */
   pivotResultForRange(sheetId: string, range: Immutable<CellRange>): {readonly kind: "pivotTableResult"; readonly pivotTableId: string} | null;
   /** Merge eligibility and explicit covered-data disposition for a local range. */
+  /** Protection only: other sort guards are checked when executing the command.
+   * One bounded authored-cell scan, including blanks and filtered-out rows. */
+  sortProtection(sheetId: string, range: Immutable<CellRange>): "allowed" | "worksheetProtected" | "calculationLimit";
   mergeOptions(sheetId: string, range: Immutable<CellRange>): Immutable<WorkbookMergeOptions>;
   /** Authored/table/conditional styling evaluated against this version. */
   format(sheetId: string, coord: Readonly<CellCoord>): WorkbookCellFormatSnapshot;
@@ -386,6 +391,18 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       } catch (error) {
         if (error instanceof CurrentRegionCellLimitError)
           return Object.freeze({range: null, exceededCellLimit: true as const, partialRange: error.partialRange});
+        throw error;
+      }
+    },
+    sortProtection(sheetId: string, range: Immutable<CellRange>) {
+      const sheet = requireSheet(sheetId);
+      if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
+      validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
+      try {
+        return checkSortProtection(sheet.protection, sheet.cells, normalizeBounds(range), createCalculationBudget(limits))
+          ? "worksheetProtected" : "allowed";
+      } catch (error) {
+        if (error instanceof CalculationLimitError) return "calculationLimit";
         throw error;
       }
     },

@@ -17,6 +17,7 @@ interface FilterValueChecklistTestIds {
 }
 
 interface FilterValueChecklistProps {
+  disabled?: boolean;
   ariaLabel: string;
   filteredOptions: readonly FilterValueChecklistOption[];
   maxListHeight?: number;
@@ -36,6 +37,7 @@ interface FilterValueChecklistProps {
 }
 
 export function FilterValueChecklist({
+  disabled = false,
   ariaLabel,
   filteredOptions,
   maxListHeight = 208,
@@ -106,6 +108,7 @@ export function FilterValueChecklist({
           <label className="mb-1 flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 text-[12px] text-gray-800 hover:bg-gray-50">
             <input
               ref={selectAllRef}
+              disabled={disabled}
               type="checkbox"
               checked={allVisibleSelected}
               data-testid={testIds.selectAll}
@@ -134,6 +137,7 @@ export function FilterValueChecklist({
                 >
                   <input
                     id={inputId}
+                    disabled={disabled}
                     type="checkbox"
                     checked={selectedKeys.has(option.key)}
                     className={`h-3.5 w-3.5 rounded border-gray-300 ${checkboxTone}`}

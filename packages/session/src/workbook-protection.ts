@@ -7,9 +7,9 @@ import {CalculationLimitError} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
 /** Only permissions with enforced, available authoring routes in this slice.
- * Selection/scenario flags are metadata only; protected filter UI is separate. */
+ * Selection/scenario flags are metadata only. */
 export const WORKBOOK_PROTECTION_PERMISSIONS = ["formatCells","formatRows","formatColumns","insertRows","insertColumns",
-  "deleteRows","deleteColumns","insertHyperlinks","sort","pivotTables","editObjects"] as const;
+  "deleteRows","deleteColumns","insertHyperlinks","sort","autoFilter","pivotTables","editObjects"] as const;
 export type WorkbookProtectionPermissions = Pick<WorksheetProtectionPermissions,typeof WORKBOOK_PROTECTION_PERMISSIONS[number]>;
 export type WorkbookProtectionChange = {readonly kind:"protect";readonly permissions:Readonly<WorkbookProtectionPermissions>}
   | {readonly kind:"unprotect"} | {readonly kind:"lockCells";readonly locked:boolean};
