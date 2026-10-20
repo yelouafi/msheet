@@ -33,7 +33,7 @@ export function collectFormulaDependencies(ast: Immutable<ASTNode>) {
     switch (node.type) {
       case "cellRef": add(node.ref); break;
       case "range": canEvaluateOwnedAst = false; add(node.start, node.end); break;
-      case "referenceRange": canEvaluateOwnedAst = false; add(node.start); push(node.end); break;
+      case "referenceRange": canEvaluateOwnedAst = false; push(node.start); push(node.end); break;
       case "binaryOp": push(node.left); push(node.right); break;
       case "unaryOp": case "postfixOp": push(node.operand); break;
       case "functionCall": {

@@ -1,6 +1,6 @@
 /** OOXML local-parameter spelling. This is a syntax conversion, independent of
  * any workbook evaluator or name registry. Keep source layout and quoted data. */
-function tokenizeFormula(expression: string) {
+export function tokenizeFormula(expression: string) {
   const tokens: {text:string; start:number; end:number; name:boolean}[] = [];
   const identifier = /[$\p{L}_\\][$\p{L}\p{N}_.\\]*/uy;
   for (let index=0; index<expression.length;) {
@@ -24,7 +24,7 @@ function tokenizeFormula(expression: string) {
         index++;
       }
     } else {
-      const special=expression.slice(index).match(/^(?:#[A-Za-z0-9/]+[!?]?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?)/);
+      const special=expression.slice(index).match(/^(?:#[A-Za-z0-9/_]+[!?]?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?)/i);
       identifier.lastIndex=index;
       const match=special ? null : identifier.exec(expression);
       if (special) index+=special[0].length;

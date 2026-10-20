@@ -119,7 +119,8 @@ export function tokenize(
         pos += errorMatch[0].length;
         continue;
       }
-      throw new Error(`Unexpected character '#' at position ${pos}`);
+      tokens.push({type: TokenType.Hash, value: "#", position: pos++});
+      continue;
     }
 
     // Excel structured references, e.g. Table1[Amount], [@Amount], [[#Data],[Amount]].

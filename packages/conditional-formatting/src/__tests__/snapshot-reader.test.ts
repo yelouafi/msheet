@@ -303,3 +303,31 @@ it("propagates named-formula resolver failures without caching a failed threshol
   fail = false;
   expect(getConditionalFormatPatch(source, {row: 0, col: 0}, options)?.dataBar).toBeDefined();
 });
+
+it("resolves spill references and their relative colon endpoints through the snapshot reader", async () => {
+  const {FORMULA_FUNCTION_PACKS} = await import("@msheet/formula-packs-full-preset");
+  const {createFormulaFunctionRegistry} = await import("@msheet/formula/function-registry");
+  const source = sheet({type: "formula", formula: "=SUM(B1#:B3)=6"});
+  const entries: Record<string, CellData> = {
+    "0,1": {input: "={1;2;3}", value: {kind: "number", value: 1}, spill: {kind: "anchor", height: 3, width: 1}},
+    "1,1": {input: "", value: {kind: "number", value: 2}, spill: {kind: "child", anchor: {row: 0, col: 1}}},
+    "2,1": {input: "", value: {kind: "number", value: 3}, spill: {kind: "child", anchor: {row: 0, col: 1}}},
+  };
+  const options = {functionRegistry: createFormulaFunctionRegistry(FORMULA_FUNCTION_PACKS), getCellData: (_id: string, row: number, col: number) => entries[cellKey(row, col)]};
+  expect(getConditionalFormatPatch(source, {row: 0, col: 0}, options)).toMatchObject({bold: true});
+  expect(getConditionalFormatPatch(source, {row: 1, col: 0}, options)).toBeUndefined();
+  const limited = {...options, reserveFormulaRange: (height: number) => {if (height > 2) throw Error("spill read limit");}};
+  expect(() => getConditionalFormatPatch(source, {row: 0, col: 0}, limited)).toThrow("spill read limit");
+});
+
+it("rejects imported formula-looking text and spill children as # anchors", async () => {
+  const {FORMULA_FUNCTION_PACKS} = await import("@msheet/formula-packs-full-preset");
+  const {createFormulaFunctionRegistry} = await import("@msheet/formula/function-registry");
+  const source = sheet({type: "formula", formula: "=ISREF($B$1#)"}), options = {functionRegistry: createFormulaFunctionRegistry(FORMULA_FUNCTION_PACKS)};
+  source.cells["0,1"] = {input: "=7", value: "=7", source: {kind: "text"}};
+  expect(getConditionalFormatPatch(source, {row: 0, col: 0}, options)).toBeUndefined();
+  source.cells["0,1"] = {input: "", value: {kind: "number", value: 7}, source: {kind: "formula"}, spill: {kind: "child", anchor: {row: 0, col: 0}}};
+  expect(getConditionalFormatPatch(source, {row: 0, col: 0}, options)).toBeUndefined();
+  source.cells["0,1"] = {input: "=7", value: {kind: "number", value: 7}, source: {kind: "formula"}};
+  expect(getConditionalFormatPatch(source, {row: 0, col: 0}, options)).toMatchObject({bold: true});
+});

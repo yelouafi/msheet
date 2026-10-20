@@ -30,7 +30,7 @@ import { resolveStoredName } from "./names";
 import type { CellValue, MergeRegion, SpreadsheetTable } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import {readEnvironmentNumeric} from "../formula-environment";
-import { evaluate, evaluateResult } from "@msheet/formula/evaluator";
+import { evaluateReferenceResult, evaluate, evaluateResult } from "@msheet/formula/evaluator";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { formulaValue, formulaResult, createReferenceValue, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
@@ -696,6 +696,18 @@ export function* planCalculation(input: {
             },
           },
           getCellValue: read,
+          resolveSpillReference(sheet, row, col) {
+            // Read even absent/invalid anchors: the dependency is needed when a
+            // formula appears, changes shape, or recovers from an obstruction.
+            read(sheet, row, col);
+            const sheetId = sheetIdsByName.get(sheet.toUpperCase());
+            if (!sheetId || !hasProgram({sheetId, row, col})) return new SpreadsheetError(ErrorType.REF);
+            const cell = editors.get(sheetId)!.read(row, col);
+            const spill = cell.present && cell.value.spill?.kind === "anchor" ? cell.value.spill : {height: 1, width: 1};
+            return createReferenceValue({sheet: input.sheets[sheetId].name, startRow: row, startCol: col,
+              height: spill.height, width: spill.width,
+              values: getRangeValues(sheet, row, col, row + spill.height - 1, col + spill.width - 1)});
+          },
           resolvePivotData: request => {
             const {sheet, row, col} = request.pivotTable;
             collector()?.function("getpivotdata", input.registry.getFunctionDefinition("getpivotdata")?.volatile ?? false);
@@ -742,7 +754,7 @@ export function* planCalculation(input: {
               height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
               values: getRangeValues(sheet, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
           },
-          resolveDefinedName(this: EvalContext, name: string, qualifier?: string) {
+          resolveDefinedName(this: EvalContext, name: string, qualifier?: string, referenceResult = false) {
             const callerSheetId = sheetIdsByName.get(this.currentSheet.toUpperCase())!;
             collector()?.name(name, qualifier, callerSheetId);
             const defined = resolveStoredName(input.names, name, callerSheetId, qualifier,
@@ -758,7 +770,8 @@ export function* planCalculation(input: {
               charge("maxFormulaEvaluations");
               activeNames.add(key);
               try {
-                const result = evaluate(expression.node, makeContext(expression.location, evaluationLocation));
+                const context = makeContext(expression.location, evaluationLocation);
+                const result = referenceResult ? evaluateReferenceResult(expression.node, context).value : evaluate(expression.node, context);
                 // undefined means "name not found" to the domain evaluator;
                 // a resolved definition returning it is instead an invalid value.
                 return result === undefined ? new SpreadsheetError(ErrorType.VALUE) : result;

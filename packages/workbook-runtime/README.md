@@ -360,3 +360,20 @@ is accepted and `false` after settlement or publication. A canceled result has
 `status: "rejected"` and `code: "canceled"`; it creates no history entry. The ticket
 continues to cancel the same command after internal re-preparation. To cancel all
 currently pending commands, use `runtime.cancelPendingCommands()`.
+
+### Live spill references
+
+Postfix `#` resolves through a read-only formula host capability. Always read
+and depend on the anchor before checking whether it is an authored formula;
+then read its current projected extent through normal bounded range reads.
+Formula anchors without a live multi-cell spill yield singleton references,
+including errors and blocked spills. Blank/literal cells and spill children
+are not anchors. Existing anchor dependency propagation, occupancy dependencies
+and spill settlement retain recovery when the spill disappears or is obstructed.
+No fixed rectangle or extra persisted spill metadata is stored for `#`.
+
+Reference-result intent preserves IF branches, lazy LET bindings, LAMBDA calls
+and formula-defined names through implementation-owned evaluator callbacks.
+Ordinary scalar evaluation keeps its existing path; `#` uses AST fallback when
+scalar compilation cannot represent it. Native reconstruction recomputes these
+references, and XLSX converts the operator to/from `_xlfn.ANCHORARRAY`.

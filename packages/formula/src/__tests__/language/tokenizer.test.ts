@@ -266,3 +266,8 @@ describe("tokenizer", () => {
     expect(tokens.length).toBe(4); // Number, Plus, Number, EOF
   });
 });
+
+it("distinguishes spill postfix from errors and quoted/structured hashes", () => {
+  expect(tokenizeFormula(`A1#+#REF!+"A1#"+Table1[Cost'#]`).map(token => [TokenType[token.type], token.value]))
+    .toEqual([["CellRef", "A1"], ["Hash", "#"], ["Plus", "+"], ["Error", "#REF!"], ["Plus", "+"], ["String", "A1#"], ["Plus", "+"], ["Identifier", "Table1"], ["StructuredReference", "[Cost'#]"], ["EOF", ""]]);
+});

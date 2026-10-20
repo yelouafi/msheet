@@ -7,10 +7,11 @@ import {resolveReferenceData} from "@msheet/formula/grid-runtime";
 export const evaluateLet: FormulaFunctionImplementation = (args,ctx,evaluate) => formulaValue(
   evaluateLetResult(args,ctx,(node,local)=>formulaResult(evaluate(node,local))));
 
-export const evaluateLetResult: import("@msheet/formula/function-definition").FormulaResultImplementation = (args,ctx,evaluate) => formulaResult(evaluateBindings(args,ctx,evaluate));
+export const evaluateLetResult: import("@msheet/formula/function-definition").FormulaResultImplementation = (args,ctx,evaluate,reference=evaluate) => formulaResult(evaluateBindings(args,ctx,evaluate,reference));
 
 function evaluateBindings(args: Parameters<FormulaFunctionImplementation>[0],ctx: EvalContext,
-  evaluate: (node: typeof args[number],context:EvalContext)=>FormulaEvaluationResult): FormulaResult | FormulaEvaluationResult {
+  evaluate: (node: typeof args[number],context:EvalContext)=>FormulaEvaluationResult,
+  reference: typeof evaluate): FormulaResult | FormulaEvaluationResult {
   if (args.length < 3 || args.length > 253 || args.length % 2 !== 1) {
     return new SpreadsheetError(ErrorType.VALUE, "LET requires name/value pairs and a result");
   }
@@ -26,13 +27,13 @@ function evaluateBindings(args: Parameters<FormulaFunctionImplementation>[0],ctx
     declared.add(label.name.toUpperCase());
   }
   let local = ctx;
-  const value = (node: typeof args[number], context: EvalContext) => {
+  const value = (node: typeof args[number], context: EvalContext, evaluator = evaluate) => {
     if (node.type === "omitted") return context.numeric.fromNumber(0);
     if (node.type === "cellRef") {
       context.resources?.step?.();
       return resolveReferenceData(node, context);
     }
-    return evaluate(node, context);
+    return evaluator(node, context);
   };
   for (let index = 0; index < args.length - 1; index += 2) {
     const label = args[index]!;
@@ -43,7 +44,7 @@ function evaluateBindings(args: Parameters<FormulaFunctionImplementation>[0],ctx
     // Excel's unused self-reference returns 42: LET(x,A1,42) in A1. Defer
     // evaluation until use, cache even errors/blanks, and capture only prior names.
     const read = () => {
-      if (!evaluated) {result = formulaResult(value(expression, preceding)); evaluated = true;}
+      if (!evaluated) {result = formulaResult(value(expression, preceding, reference)); evaluated = true;}
       return result;
     };
     Object.defineProperty(names, label.name.toUpperCase(), {get: () => formulaValue(read())});

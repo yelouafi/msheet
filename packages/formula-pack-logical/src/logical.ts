@@ -4,7 +4,7 @@ import type { FormulaCallArgument, FormulaFunctionDefinition } from "@msheet/for
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "@msheet/formula/coercion";
 import { bindAstFormulaArguments, liftFormulaResults } from "@msheet/formula/function-runner";
-import { isArrayLikeValue, type FormulaResult } from "@msheet/formula/reference-value";
+import { isArrayLikeValue, isReferenceValue, getReferenceTopLeftValue, type FormulaResult } from "@msheet/formula/reference-value";
 import type { CellValue } from "@msheet/core/types";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue } from "@msheet/core/numeric";
@@ -192,7 +192,9 @@ function liftIfBranches(
 /** One IF decision path for the AST interpreter and prepared executions. */
 function executeIfResult(args: readonly {evaluate:()=>FormulaEvaluationResult}[],ctx:EvalContext):FormulaEvaluationResult {
   if(args.length<2||args.length>3)return formulaResult(new SpreadsheetError(ErrorType.VALUE,"IF requires 2 or 3 arguments"));
-  const condition=args[0].evaluate().value;
+  const evaluatedCondition=args[0].evaluate().value;
+  const condition=isReferenceValue(evaluatedCondition)&&evaluatedCondition.height===1&&evaluatedCondition.width===1
+    ? getReferenceTopLeftValue(evaluatedCondition):evaluatedCondition;
   if(isError(condition))return formulaResult(condition);
   if(!isArrayLikeValue(condition))return isTruthyValue(condition,ctx.numeric)?args[1].evaluate():args.length===3?args[2].evaluate():formulaResult(false);
   const yes=args[1].evaluate(),no=args.length===3?args[2].evaluate():formulaResult(false);
@@ -229,7 +231,7 @@ function liftFallbackBranches(
 }
 
 export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
-  {id: "let", canonicalName: "LET", category: "logical", impl: evaluateLet, resultCall:{implementation:evaluateLet,execute:evaluateLetResult}},
+  {id: "let", canonicalName: "LET", category: "logical", impl: evaluateLet, referenceCall: {implementation: evaluateLet, execute: (args, ctx, _evaluate, reference) => evaluateLetResult(args, ctx, reference, reference)}, resultCall:{implementation:evaluateLet,execute:evaluateLetResult}},
   {
     id: "true",
     canonicalName: "TRUE",
@@ -265,6 +267,8 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    referenceCall: {implementation: ifImplementation, execute: (args, ctx, evaluate, reference) =>
+      executeIfResult(args.map((arg, index) => ({evaluate: () => index === 0 ? evaluate(arg, ctx) : reference(arg, ctx)})), ctx)},
     resultCall:{implementation:ifImplementation,execute:(args,ctx,evaluate)=>executeIfResult(args.map(arg=>({evaluate:()=>evaluate(arg,ctx)})),ctx)},
     id: "if",
     canonicalName: "IF",

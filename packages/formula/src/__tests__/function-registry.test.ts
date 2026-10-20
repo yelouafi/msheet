@@ -108,3 +108,15 @@ describe("FormulaFunctionRegistry ownership", () => {
     expectTypeOf(registered).toEqualTypeOf<FormulaFunctionDefinition>();
   });
 });
+
+it("retains only an implementation-owned frozen reference hook", () => {
+  const impl: FormulaFunctionDefinition["impl"] = () => null;
+  const hook: NonNullable<FormulaFunctionDefinition["referenceCall"]> = {implementation: impl, execute: () => ({kind: "evaluation", value: "reference"})};
+  const definition = {id: "testref", canonicalName: "TESTREF", category: "test", impl, referenceCall: hook};
+  const original = createFormulaFunctionRegistry([{functions: [definition]}]).getFunctionDefinition("testref")!;
+  expect(original.referenceCall).toEqual(hook);
+  expect(original.referenceCall).not.toBe(hook);
+  expect(Object.isFrozen(original.referenceCall)).toBe(true);
+  const replaced = createFormulaFunctionRegistry([{functions: [{...definition, impl: () => "replacement"}]}]).getFunctionDefinition("testref")!;
+  expect(replaced.referenceCall).toBeUndefined();
+});

@@ -29,7 +29,7 @@ import {
   coerceScalarToText,
   isTruthyValue,
 } from "@msheet/formula/coercion";
-import { evaluate } from "@msheet/formula/evaluator";
+import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
@@ -89,7 +89,7 @@ function shiftFormulaAst(node: ASTNode, rowOffset: number, colOffset: number): A
     case "referenceRange":
       return {
         ...node,
-        start: shiftFormulaRef(node.start, rowOffset, colOffset),
+        start: shiftFormulaAst(node.start, rowOffset, colOffset),
         end: shiftFormulaAst(node.end, rowOffset, colOffset),
       };
     case "binaryOp":
@@ -213,7 +213,7 @@ function buildConditionalFormulaEvalContext(
         height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
         values: ctx.getRangeValues(target.name, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
     },
-    resolveDefinedName(name: string, qualifier?: string) {
+    resolveDefinedName(name: string, qualifier?: string, referenceIntent = false) {
       const currentSheetId = sheetNameToId[ctx.currentSheet.toUpperCase()] ?? sheet.id;
       const namedRange = qualifier
         ? resolveQualifiedNamedRange(
@@ -254,7 +254,7 @@ function buildConditionalFormulaEvalContext(
           ctx.currentSheet = sheetIdToName[evaluationSheetId] ?? evaluationSheetId;
           resolvingDefinedNames.add(storageKey);
           try {
-            return evaluate(definedNameAst, ctx);
+            return referenceIntent ? evaluateReferenceResult(definedNameAst, ctx).value : evaluate(definedNameAst, ctx);
           } finally {
             resolvingDefinedNames.delete(storageKey);
             ctx.currentSheet = previousSheet;
@@ -269,6 +269,16 @@ function buildConditionalFormulaEvalContext(
         (sheetName, startRow, startCol, endRow, endCol) =>
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),
       );
+    },
+    resolveSpillReference(sheetName, row, col) {
+      const target = findSheet(sheetName);
+      if (!target) return new SpreadsheetError(ErrorType.REF);
+      const cell = readConditionalFormatCell(target, row, col, options);
+      if (!cell || (cell.source && cell.source.kind !== "formula") || cell.spill?.kind === "child" || getFormulaExpression(cell.input) === null)
+        return new SpreadsheetError(ErrorType.REF);
+      const spill = cell.spill?.kind === "anchor" ? cell.spill : {height: 1, width: 1};
+      return createReferenceValue({sheet: target.name, startRow: row, startCol: col, height: spill.height, width: spill.width,
+        values: ctx.getRangeValues(target.name, row, col, row + spill.height - 1, col + spill.width - 1)});
     },
     getCellValue(sheetName: string, row: number, col: number) {
       const targetSheet = findSheet(sheetName);

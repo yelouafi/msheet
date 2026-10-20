@@ -58,8 +58,9 @@ export type FormulaFunctionImplementation = (
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ) => FormulaResult;
 
+export type FormulaResultEvaluator = (node: ASTNode, ctx: EvalContext) => FormulaEvaluationResult;
 export type FormulaResultImplementation = (args: ASTNode[], ctx: EvalContext,
-  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaEvaluationResult) => FormulaEvaluationResult;
+  evaluate: FormulaResultEvaluator, reference?: FormulaResultEvaluator) => FormulaEvaluationResult;
 
 /** An executable argument is evaluated only when its function asks for it. */
 export interface FormulaCallArgument {
@@ -80,6 +81,10 @@ export interface FormulaFunctionDefinition {
   readonly parameters?: readonly FormulaFunctionParameter[];
   readonly signature?: FormulaFunctionSignature;
   readonly impl: FormulaFunctionImplementation;
+  /** Reference-result intent is opt-in and owned by this implementation. */
+  readonly referenceCall?: Readonly<{implementation: FormulaFunctionImplementation;
+    execute: (args: ASTNode[], ctx: EvalContext, evaluate: FormulaResultEvaluator,
+      reference: FormulaResultEvaluator) => FormulaEvaluationResult}>;
   /** Result presentation is valid only for the implementation that owns it. */
   readonly resultCall?: Readonly<{implementation:FormulaFunctionImplementation;execute:FormulaResultImplementation}>;
   /** Executable call semantics for the captured implementation. The registry

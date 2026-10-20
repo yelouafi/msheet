@@ -4,12 +4,11 @@ import type { CellRef, CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import type { EvalContext } from "./eval-context";
 import { executeFormulaFunction } from "./function-runner";
-import { liftBinary } from "./array-lifting";
+import { liftBinary, liftUnary } from "./array-lifting";
 import { extractLambdaDefinition, invokeLambda } from "./lambda";
 import {
   coerceScalarToNumeric,
   coerceScalarToText,
-  coerceToNumeric,
 } from "./coercion";
 import {
   formulaValue, formulaResult, type FormulaEvaluationResult,
@@ -51,19 +50,41 @@ function resolveReferenceEndpoint(
   node: ASTNode,
   ctx: EvalContext,
 ): ReturnType<typeof createReferenceValue> | SpreadsheetError {
-  if (node.type === "cellRef") {
-    return createReferenceFromCellRef(node.ref, ctx);
-  }
-
-  if (node.type === "range") {
-    return createContiguousRange(node.start.row, node.start.col, node.start.sheet,
-      node.end.row, node.end.col, node.end.sheet, ctx);
-  }
-
-  const value = evaluate(node, ctx);
-  return isReferenceValue(value)
+  const value = formulaValue(evaluateReferenceResult(node, ctx));
+  return isError(value) || isReferenceValue(value)
     ? value
     : new SpreadsheetError(ErrorType.VALUE);
+}
+
+/** Preserve identity only when a reference consumer requests it. */
+export function evaluateReferenceResult(node: ASTNode, ctx: EvalContext): FormulaEvaluationResult {
+  if (node.type === "name") {
+    ctx.resources?.step?.();
+    const name = node.name.trim().toUpperCase();
+    const presented = node.qualifier ? undefined : ctx.resultNames?.[name];
+    if (presented !== undefined) return presented;
+    const value = node.qualifier ? undefined : ctx.names?.[name];
+    if (value !== undefined) return formulaResult(value);
+    const resolved = ctx.resolveDefinedName?.(name, node.qualifier, true);
+    return formulaResult(resolved === undefined ? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`) : resolved);
+  }
+  if (node.type === "cellRef") {
+    ctx.resources?.step?.();
+    return formulaResult(createReferenceFromCellRef(node.ref, ctx));
+  }
+  if (node.type === "call") {
+    ctx.resources?.step?.();
+    return formulaResult(evaluateLambdaCall(node, ctx, true));
+  }
+  if (node.type === "functionCall") {
+    const definition = ctx.functionRegistry?.getFunctionDefinition(node.functionId)
+      ?? ctx.functionRegistry?.resolveFunctionDefinition(node.sourceName);
+    if (definition?.referenceCall) {
+      ctx.resources?.step?.();
+      return definition.referenceCall.execute(node.args, ctx, evaluateResult, evaluateReferenceResult);
+    }
+  }
+  return evaluateResult(node, ctx);
 }
 
 export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
@@ -73,6 +94,29 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
 /** One evaluator; ordinary callers project values, cell results retain presentation. */
 export function evaluateResult(node: ASTNode, ctx: EvalContext): FormulaEvaluationResult {
   return formulaResult(evaluateInternal(node, ctx));
+}
+
+function evaluateLambdaCall(node: Extract<ASTNode, {type: "call"}>, ctx: EvalContext, reference: boolean): FormulaResult | FormulaEvaluationResult {
+  const resolved = node.callee.type === "name"
+    ? ctx.resolveDefinedNameExpression?.(node.callee.name, node.callee.qualifier)
+    : undefined;
+  if (node.callee.type === "name" && !resolved) {
+    return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.callee.name}`);
+  }
+  const lambda = extractLambdaDefinition(resolved?.node ?? node.callee);
+  if (lambda === null) return new SpreadsheetError(ErrorType.VALUE);
+  if (isError(lambda)) return lambda;
+
+  const args: FormulaResult[] = [];
+  for (const arg of node.args) {
+    const value = reference ? formulaValue(evaluateReferenceResult(arg, ctx)) : evaluate(arg, ctx);
+    if (isError(value)) return value;
+    args.push(value);
+  }
+  const invocationContext = resolved ? Object.create(resolved.context ?? ctx) as EvalContext : ctx;
+  if (resolved?.currentSheet) invocationContext.currentSheet = resolved.currentSheet;
+  if (resolved?.currentCell) invocationContext.currentCell = resolved.currentCell;
+  return invokeLambda(lambda, args, invocationContext, reference ? evaluateReferenceResult : evaluateResult);
 }
 
 function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | FormulaEvaluationResult {
@@ -125,17 +169,17 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
       }
 
       case "referenceRange": {
-        const start = createReferenceFromCellRef(node.start, ctx);
+        const start = resolveReferenceEndpoint(node.start, ctx);
         if (isError(start)) return start;
         const end = resolveReferenceEndpoint(node.end, ctx);
         if (isError(end)) return end;
         if (start.sheet !== end.sheet) return new SpreadsheetError(ErrorType.VALUE);
 
-        const endRow = end.startRow + end.height - 1;
-        const endCol = end.startCol + end.width - 1;
-        const startRow = Math.min(start.startRow, endRow);
+        const endRow = Math.max(start.startRow + start.height - 1, end.startRow + end.height - 1);
+        const endCol = Math.max(start.startCol + start.width - 1, end.startCol + end.width - 1);
+        const startRow = Math.min(start.startRow, end.startRow);
         const lastRow = Math.max(start.startRow, endRow);
-        const startCol = Math.min(start.startCol, endCol);
+        const startCol = Math.min(start.startCol, end.startCol);
         const lastCol = Math.max(start.startCol, endCol);
         return createReferenceValue({
           sheet: start.sheet,
@@ -152,6 +196,15 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
       }
 
       case "postfixOp": {
+        if (node.op === "#") {
+          const reference = formulaValue(evaluateReferenceResult(node.operand, ctx));
+          if (isError(reference)) return reference;
+          if (isMultiAreaReferenceValue(reference)) return new SpreadsheetError(ErrorType.REF);
+          if (!isReferenceValue(reference)) return new SpreadsheetError(ErrorType.VALUE);
+          if (reference.height !== 1 || reference.width !== 1) return new SpreadsheetError(ErrorType.REF);
+          return ctx.resolveSpillReference?.(reference.sheet, reference.startRow, reference.startCol)
+            ?? new SpreadsheetError(ErrorType.REF);
+        }
         return evaluatePostfixResult(evaluate(node.operand, ctx), ctx);
       }
 
@@ -183,32 +236,11 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
         if (!definition) {
           return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.sourceName}`);
         }
-        return definition.resultCall ? definition.resultCall.execute(node.args, ctx, evaluateResult)
+        return definition.resultCall ? definition.resultCall.execute(node.args, ctx, evaluateResult, evaluateReferenceResult)
           : executeFormulaFunction(definition, node.args, ctx, evaluate);
       }
 
-      case "call": {
-        const resolved = node.callee.type === "name"
-          ? ctx.resolveDefinedNameExpression?.(node.callee.name, node.callee.qualifier)
-          : undefined;
-        if (node.callee.type === "name" && !resolved) {
-          return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.callee.name}`);
-        }
-        const lambda = extractLambdaDefinition(resolved?.node ?? node.callee);
-        if (lambda === null) return new SpreadsheetError(ErrorType.VALUE);
-        if (isError(lambda)) return lambda;
-
-        const args: FormulaResult[] = [];
-        for (const arg of node.args) {
-          const value = evaluate(arg, ctx);
-          if (isError(value)) return value;
-          args.push(value);
-        }
-        const invocationContext = resolved ? Object.create(resolved.context ?? ctx) as EvalContext : ctx;
-        if (resolved?.currentSheet) invocationContext.currentSheet = resolved.currentSheet;
-        if (resolved?.currentCell) invocationContext.currentCell = resolved.currentCell;
-        return invokeLambda(lambda, args, invocationContext, evaluateResult);
-      }
+      case "call": return evaluateLambdaCall(node, ctx, false);
 
       case "arrayConstant": {
         ctx.resources?.reserveArray?.(node.rows.length, node.rows[0]?.length ?? 0);
@@ -260,17 +292,18 @@ function evaluateBinaryOp(
 }
 
 function evaluateUnaryResult(op: string, operand: FormulaResult, ctx: EvalContext): FormulaResult {
-  if (isError(operand)) return operand;
-  const num = coerceToNumeric(operand, ctx.numeric);
-  if (isError(num)) return num;
-  return op === "-" ? ctx.numeric.mul(ctx.numeric.fromNumber(-1), num) : num;
+  return liftUnary(operand, value => {
+    const num = coerceScalarToNumeric(value, ctx.numeric);
+    if (isError(num)) return num;
+    return op === "-" ? ctx.numeric.mul(ctx.numeric.fromNumber(-1), num) : num;
+  }, {resources: ctx.resources});
 }
 
 function evaluatePostfixResult(operand: FormulaResult, ctx: EvalContext): FormulaResult {
-  if (isError(operand)) return operand;
-  const num = coerceToNumeric(operand, ctx.numeric);
-  if (isError(num)) return num;
-  return ctx.numeric.div(num, ctx.numeric.fromNumber(100));
+  return liftUnary(operand, value => {
+    const num = coerceScalarToNumeric(value, ctx.numeric);
+    return isError(num) ? num : ctx.numeric.div(num, ctx.numeric.fromNumber(100));
+  }, {resources: ctx.resources});
 }
 
 function evaluateBinaryResult(op: string, left: FormulaResult, right: FormulaResult, ctx: EvalContext): FormulaResult {

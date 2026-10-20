@@ -147,12 +147,7 @@ function collectRefsFromAST(
       });
       break;
     case "referenceRange":
-      out.push({
-        start: node.span.start,
-        end: node.span.end,
-        cells: [{ row: node.start.row, col: node.start.col }],
-        sheet: node.start.sheet,
-      });
+      collectRefsFromAST(node.start, out, options, scopedNames);
       collectRefsFromAST(node.end, out, options, scopedNames);
       break;
     case "binaryOp":

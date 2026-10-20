@@ -8,7 +8,7 @@ import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type { CellCoord, SpreadsheetTable } from "@msheet/core/types";
 import { getFormulaExpression, translateFormulaReferences, parse, resolveStructuredReferenceBounds, serializeDefinedName, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { evaluate } from "@msheet/formula/evaluator";
+import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
 import { coerceScalarToNumeric, isTruthyValue } from "@msheet/formula/coercion";
 import { type FormulaResult, createReferenceValue, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { EvalContext } from "@msheet/formula/eval-context";
@@ -94,7 +94,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
         const scope = getNamedRangeScope(name), id = scope.kind === "worksheet" ? scope.sheetId : ids.get(caller.currentSheet.toUpperCase());
         return node && id ? {node, id, current} : undefined;
       }
-      function evaluateDefinition(defined: Immutable<NamedRange>, caller: EvalContext): FormulaResult {
+      function evaluateDefinition(defined: Immutable<NamedRange>, caller: EvalContext, referenceIntent = false): FormulaResult {
         if (defined.referenceError || !Object.hasOwn(sheets, defined.sheetId)) return new SpreadsheetError(ErrorType.REF);
         if (defined.refersTo !== undefined) {
           const key = getNamedRangeStorageKey(defined.name, getNamedRangeScope(defined));
@@ -104,7 +104,8 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
           guarded(() => {if (++depth > limits.maxDynamicDepth) throw new CalculationLimitError("maxDynamicDepth");});
           charge("maxFormulaEvaluations"); activeNames.add(key);
           try {
-            const result = evaluate(expression.node, context(expression.id, expression.current));
+            const ctx = context(expression.id, expression.current);
+            const result = referenceIntent ? evaluateReferenceResult(expression.node, ctx).value : evaluate(expression.node, ctx);
             return result === undefined ? new SpreadsheetError(ErrorType.VALUE) : result;
           }
           finally {depth--; activeNames.delete(key);}
@@ -119,6 +120,14 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
           now: new Date(state.evaluation.time), random, functionRegistry: registry,
           resources: {step: () => charge("maxExpressionSteps"), reserveArray: reserve},
           getCellValue: (sheet, row, col) => read(sheet, row, col)?.value ?? null,
+          resolveSpillReference(sheet, row, col) {
+            const cell = read(sheet, row, col);
+            if (!cell || cell.source?.kind !== "formula" || cell.spill?.kind === "child" || getFormulaExpression(cell.input) === null)
+              return new SpreadsheetError(ErrorType.REF);
+            const spill = cell.spill?.kind === "anchor" ? cell.spill : {height: 1, width: 1};
+            return createReferenceValue({sheet, startRow: row, startCol: col, height: spill.height, width: spill.width,
+              values: getRangeValues(sheet, row, col, row + spill.height - 1, col + spill.width - 1)});
+          },
           getCellInput: (sheet, row, col) => read(sheet, row, col)?.input ?? null, getRangeValues,
           isRowFiltered(sheet, row) {charge("maxCellReads"); const id = ids.get(sheet.toUpperCase()); return id !== undefined && state.calculation.filteredRows[id]?.[row] === true;},
           isRowManuallyHidden(sheet, row) {
@@ -139,12 +148,12 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
                 values: getRangeValues(sheet, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
             });
           },
-          resolveDefinedName(this: EvalContext, name, qualifier) {
+          resolveDefinedName(this: EvalContext, name, qualifier, referenceIntent) {
             charge("maxDependencyEdges");
             const defined = resolveStoredName(namedRanges, name, ids.get(this.currentSheet.toUpperCase())!, qualifier,
               name => ids.get(name.toUpperCase()), settings.workbookName);
             if (!defined) return undefined;
-            return evaluateDefinition(defined, this);
+            return evaluateDefinition(defined, this, referenceIntent);
           },
           resolveDefinedNameExpression: function resolveDefinedNameExpression(this: EvalContext, name, qualifier) {
             charge("maxDependencyEdges");

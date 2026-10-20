@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
+import {FORMULA_FUNCTION_PACK as reference} from "@msheet/formula-pack-reference";
+import {FORMULA_FUNCTION_PACK as logical} from "@msheet/formula-pack-logical";
 import { FORMULA_FUNCTION_PACK as math } from "@msheet/formula-pack-math";
 import { prepareStructuralFormulaBindings } from "../features/structural-formula-bindings";
 import { decodeDocumentFormulaBindings } from "../features/document-formula-binding";
@@ -10,7 +12,7 @@ import { createFormulaEnvironment } from "../formula-environment";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { prepareWorkbookCommand } from "../prepare-command";
 
-const registry = createFormulaEnvironment([aggregates, math]);
+const registry = createFormulaEnvironment([aggregates, math, logical, reference]);
 const origin = {row: 0, col: 0};
 function reader(runtime: WorkbookRuntime, options = {}) {
   const limits = resolveCalculationLimits(options);
@@ -118,4 +120,39 @@ it("propagates binding resolution limits and host mismatches without disabling v
   expect(() => limited.evaluateBinding(binding, host.id, origin, "rule")).toThrow("Calculation limit");
   expect(() => limited.evaluate("=1", host.id, origin, origin, "rule")).toThrow("Calculation limit");
   expect(() => reader(runtime).evaluateBinding(binding, "sheet-2", origin, "rule")).toThrow("host mismatch");
+});
+
+it("reads a live spill reference in validation formulas and preserves bounded failures", async () => {
+  const runtime = new WorkbookRuntime({rows: 15, cols: 10}, () => {});
+  try {
+    await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "={1;2;3}"}]});
+    expect(reader(runtime).evaluate("=SUM(A1#)", "sheet-1", origin, origin, "spill")).toEqual({custom: true, operand: 6});
+    expect(() => reader(runtime, {maxArrayCells: 2}).evaluate("=IFERROR(SUM(A1#),0)", "sheet-1", origin, origin, "spill")).toThrow("maxArrayCells");
+    await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "={1}"}]});
+    expect(reader(runtime).evaluate("=SUM(A1#)", "sheet-1", origin, origin, "spill").operand).toBe(1);
+    await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "1"}]});
+    expect(reader(runtime).evaluate("=SUM(A1#)", "sheet-1", origin, origin, "spill").custom).toBe("error");
+  } finally {runtime.dispose();}
+});
+
+it("rejects formula-looking imported literal text consistently with cell formulas", async () => {
+  const options = {formulaFunctionPacks: [reference]}, seed = new WorkbookRuntime({rows: 15, cols: 10, ...options}, () => {});
+  try {
+    expect((await seed.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "'=7"}, {row: 0, col: 1, input: "=ROWS(A1#)"},
+    ]})).status).toBe("committed");
+    const current = seed.snapshot().document(), sheet = current.sheets["sheet-1"];
+    const literal = sheet.cells.find(cell => cell.row === 0 && cell.col === 0)!;
+    // XLSX string import retains the unprefixed input and explicit text source.
+    if (literal.data.content.kind !== "literal") throw Error("Expected imported literal");
+    const replacement = {...literal, data: {...literal.data, content: {...literal.data.content, input: "=7"}}};
+    const document = {...current, sheets: {...current.sheets, "sheet-1": {...sheet,
+      cells: sheet.cells.map(cell => cell === literal ? replacement : cell)}}};
+    const loaded = WorkbookRuntime.fromDocument(document, options, () => {});
+    expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+    try {
+      expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toMatchObject({kind: "error", type: "#REF!"});
+      expect(reader(loaded.runtime).evaluate("=ROWS(A1#)", "sheet-1", origin, origin, "text")).toEqual({custom: "error", operand: null});
+    } finally {loaded.runtime.dispose();}
+  } finally {seed.dispose();}
 });

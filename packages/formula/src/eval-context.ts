@@ -37,6 +37,8 @@ export interface EvalContext {
     endRow: number,
     endCol: number,
   ): CellValue[][];
+  /** Resolve a formula anchor to its current spill (or singleton) reference. */
+  resolveSpillReference?(sheet: string, row: number, col: number): FormulaResult;
   getCellInput?(sheet: string, row: number, col: number): string | null;
   resolvePivotData?(request: FormulaPivotDataRequest): CellValue;
   isRowFiltered?(sheet: string, row: number): boolean;
@@ -57,7 +59,7 @@ export interface EvalContext {
   random?: () => number;
   names?: Record<string, FormulaResult>;
   resultNames?: Record<string, FormulaEvaluationResult>;
-  resolveDefinedName?: (name: string, qualifier?: string) => FormulaResult | undefined;
+  resolveDefinedName?: (name: string, qualifier?: string, referenceResult?: boolean) => FormulaResult | undefined;
   resolveDefinedNameExpression?: (
     name: string,
     qualifier?: string,

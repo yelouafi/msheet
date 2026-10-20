@@ -109,7 +109,7 @@ export function resolveReferenceOperand(
   if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
-  return isReferenceValue(value) ? value : new SpreadsheetError(ErrorType.VALUE);
+  return isError(value) || isReferenceValue(value) ? value : new SpreadsheetError(ErrorType.VALUE);
 }
 
 export function resolveArrayLikeOperand(
@@ -122,7 +122,7 @@ export function resolveArrayLikeOperand(
   if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
-  return isArrayLikeValue(value)
+  return isError(value) ? value : isArrayLikeValue(value)
     ? toArrayLikeResult(value)
     : new SpreadsheetError(ErrorType.VALUE);
 }
@@ -137,7 +137,7 @@ export function resolveArrayLikeResultOperand(
   if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
-  return isReferenceValue(value) || isArrayValue(value)
+  return isError(value) || isReferenceValue(value) || isArrayValue(value)
     ? value
     : new SpreadsheetError(ErrorType.VALUE);
 }

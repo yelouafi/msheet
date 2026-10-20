@@ -12,6 +12,7 @@ export enum TokenType {
   Slash,
   Caret,
   Percent,
+  Hash,
   Ampersand,
   GT,
   LT,

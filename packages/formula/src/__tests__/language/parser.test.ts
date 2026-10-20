@@ -323,7 +323,7 @@ describe("parser", () => {
     const ast = parseFormula("A2:CHOOSE(2,A3,A4,A5)");
     expect(ast.type).toBe("referenceRange");
     if (ast.type === "referenceRange") {
-      expect(ast.start).toMatchObject({ row: 1, col: 0 });
+      expect(ast.start).toMatchObject({type: "cellRef", ref: { row: 1, col: 0 }});
       expect(ast.end).toMatchObject({
         type: "functionCall",
         functionId: "choose",
@@ -643,4 +643,12 @@ describe("parser", () => {
     expect(() => parseFormula("SUM(1,,2)")).toThrow();
     expect(() => parseFormula("SUM(1,)")).toThrow();
   });
+});
+
+it("parses spill postfix inside unary/percent and both reference-range endpoints", () => {
+  const ast = parseFormula("-A1#%");
+  expect(ast).toMatchObject({type: "postfixOp", op: "%", operand: {type: "unaryOp", op: "-", operand: {type: "postfixOp", op: "#", operand: {type: "cellRef", ref: {row: 0, col: 0}}}}});
+  expect(parseFormula("A1#:A3")).toMatchObject({type: "referenceRange", start: {type: "postfixOp", op: "#"}, end: {type: "cellRef", ref: {row: 2, col: 0}}});
+  expect(parseFormula("A1:A2#")).toMatchObject({type: "postfixOp", op: "#", operand: {type: "range"}});
+  expect(parseFormula("'Spill Source'!$A$1#")).toMatchObject({type: "postfixOp", op: "#", operand: {ref: {sheet: "Spill Source", absRow: true, absCol: true}}});
 });

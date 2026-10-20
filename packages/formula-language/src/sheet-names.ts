@@ -378,6 +378,7 @@ function visitNamedRangeReferences(
       );
       return;
     case "referenceRange":
+      visitNamedRangeReferences(node.start, oldKey, boundNames, replacements, tokens, shouldRename, renameCallCallees);
       visitNamedRangeReferences(
         node.end,
         oldKey,
@@ -484,6 +485,7 @@ function visitQualifiedNamedRangeReferences(
       visitQualifiedNamedRangeReferences(node.operand, visit);
       return;
     case "referenceRange":
+      visitQualifiedNamedRangeReferences(node.start, visit);
       visitQualifiedNamedRangeReferences(node.end, visit);
       return;
     case "functionCall":

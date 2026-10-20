@@ -104,3 +104,8 @@ it("preserves registered LET locals when renaming workbook names", () => {
     functionRegistry:getDefaultFormulaFunctionRegistry(),
   })).toBe("=LET(x,Rate,y,x+1,LET(x,x+1,x)+y)+Rate");
 });
+
+it("visits both expression-range endpoints when rewriting names and qualifiers", () => {
+  expect(renameNamedRangeRefsInFormula("=SUM(Anchor#:Other)", "Anchor", "ReportAnchor")).toBe("=SUM(ReportAnchor#:Other)");
+  expect(renameNamedRangeQualifierRefsInFormula("=SUM('Old Book'!Anchor#:Other)", "Old Book", "New Book")).toBe("=SUM('New Book'!Anchor#:Other)");
+});

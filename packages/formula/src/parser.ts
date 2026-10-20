@@ -123,6 +123,16 @@ export function parse(
 
   function parsePostfix(): ASTNode {
     let operand = parseUnary();
+    while (peek().type === TokenType.Percent) {
+      const token = advance();
+      operand = {type: "postfixOp", op: "%", operand,
+        span: {start: operand.span.start, end: token.position + 1}};
+    }
+    return operand;
+  }
+
+  function parseReferencePostfix(): ASTNode {
+    let operand = parsePrimary();
     while (true) {
       if (peek().type === TokenType.LParen) {
         advance();
@@ -146,17 +156,24 @@ export function parse(
         continue;
       }
 
-      if (peek().type === TokenType.Percent) {
+      if (peek().type === TokenType.Hash) {
         const opTok = advance();
         operand = {
           type: "postfixOp",
-          op: "%",
+          op: "#",
           operand,
           span: { start: operand.span.start, end: opTok.position + opTok.value.length },
         };
         continue;
       }
 
+      if (peek().type === TokenType.Colon && operand.type !== "name") {
+        advance();
+        const end = parseReferencePostfix();
+        operand = {type: "referenceRange", start: operand, end,
+          span: {start: operand.span.start, end: end.span.end}};
+        continue;
+      }
       break;
     }
     return operand;
@@ -169,7 +186,7 @@ export function parse(
       const operand = parseUnary();
       return { type: "unaryOp", op, operand, span: { start: opTok.position, end: operand.span.end } };
     }
-    return parsePrimary();
+    return parseReferencePostfix();
   }
 
   /**
@@ -480,7 +497,7 @@ export function parse(
         const endExpr = parsePostfix();
         return {
           type: "referenceRange",
-          start: ref,
+          start: {type: "cellRef", ref, span: {start: startPos, end: startPos + token.value.length}},
           end: endExpr,
           span: { start: startPos, end: endExpr.span.end },
         };
@@ -530,7 +547,7 @@ export function parse(
           const endExpr = parsePostfix();
           return {
             type: "referenceRange",
-            start: ref,
+            start: {type: "cellRef", ref, span: {start: startPos, end: cellToken.position + cellToken.value.length}},
             end: endExpr,
             span: { start: startPos, end: endExpr.span.end },
           };

@@ -191,3 +191,10 @@ it.each(["LET(x,A1,x+", "LET(x,A1,x", "LET(x,A1,LET(y,x,y+"])("keeps lexical hig
   const refs=extractFormulaRefs(formula,{functionRegistry:createFormulaFunctionRegistry(),resolveDefinedName:()=>({sheet:"Names",cells:[{row:4,col:4}]})});
   expect(refs.map(ref=>ref.label)).toEqual(["A1"]);
 });
+
+it("highlights both expression-range endpoints without replacing a spill reference by a rectangle", () => {
+  expect(extractFormulaRefs("=SUM(A1#:C3)")).toEqual([
+    {start: 5, end: 7, color: "#4285f4", label: "A1", cells: [{row: 0, col: 0}], sheet: undefined},
+    {start: 9, end: 11, color: "#ea4335", label: "C3", cells: [{row: 2, col: 2}], sheet: undefined},
+  ]);
+});

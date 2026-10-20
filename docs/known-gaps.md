@@ -145,8 +145,8 @@ one million all-formula cells remain M3-deferred.
 Verified absent from the full-preset registry (2026-10-09):
 
 - **Lookup/reference:** `GROUPBY`, `PIVOTBY`, `RTD`
-- **Formula language:** the spill-range operator `A1#` and implicit
-  intersection `@` are parse errors. French error names such as `#VALEUR!`
+- **Formula language:** implicit intersection `@` remains a parse error.
+  Dynamic spill references are supported as described below. French error names such as `#VALEUR!`
   remain unsupported both as typed literals and in formulas. Typed
   `#GETTING_DATA` remains text, where Excel stores an error value.
 - **Statistical:** `AVERAGE.WEIGHTED`, `MARGINOFERROR`
@@ -161,6 +161,34 @@ Verified absent from the full-preset registry (2026-10-09):
 `isRowManuallyHidden`/`isRowFiltered`) and `SUBTOTAL` are implemented. Whether
 `SUBTOTAL`/`AGGREGATE` nested-aggregate exclusion matches Excel in every case has
 not been re-audited.
+
+### Dynamic spill references: authoring and exchange
+
+The common `SEQUENCE`/`FILTER` → `SUM(A1#)`, `ROWS(A1#)` and chained dynamic
+report workflow is **fully usable** through formula entry. `#` returns the
+current reference, including two-dimensional spills; it is not a fixed range
+or a value-only substitution. Growth/shrink with an unchanged first value,
+formula appearance/replacement, blocked spills and unblocking update dependents.
+Relative/absolute and cross-sheet references, IF/LET bindings, reference-returning
+LAMBDA calls, formula-defined names, copy/fill, axis edits, rename and history
+use the existing calculation and edit paths. Scalar, error and blocked formula
+anchors resolve to singleton references; literals, blanks, children and multi-area
+operands return `#REF!`, following local Excel 16.114 probes (2026-10-20).
+
+Native persistence is lossless. XLSX uses Excel's `_xlfn.ANCHORARRAY` encoding,
+retaining live semantics on reopen. Focused owning-layer tests and the production
+browser regression `smoke-spill-references.test.ts` cover editing, obstruction,
+history, both file formats and continued editing. A fresh browser export also
+opened and recalculated in Excel 16.114: source size 3 → 5 changed sum 6 → 15,
+rows 3 → 5 and the chained report total 60 → 150.
+
+Composition is **partial** at the wider reference-language level: whitespace
+intersection and external-workbook spill links remain unsupported; implicit
+intersection `@` is separate and absent. Non-reference operands produce formula
+errors rather than Excel's entry dialog. Closed external workbooks, Google Sheets
+and other spreadsheet applications are **unverified**. The evaluator uses its
+existing compiler fallback for `#`; compiled execution and performance changes
+are outside this capability.
 
 ### Deliberate exclusions (not debt)
 

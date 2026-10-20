@@ -507,10 +507,7 @@ function shiftCellRefsByRowOffset(node: ASTNode, rowOffset: number): ASTNode {
     case "referenceRange":
       return {
         ...node,
-        start: {
-          ...node.start,
-          row: node.start.absRow ? node.start.row : node.start.row + rowOffset,
-        },
+        start: shiftCellRefsByRowOffset(node.start, rowOffset),
         end: shiftCellRefsByRowOffset(node.end, rowOffset),
       };
     case "binaryOp":

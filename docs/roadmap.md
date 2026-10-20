@@ -98,7 +98,9 @@ formula breadth: a typed error literal such as `#N/A` must be stored as an
 error, not text; implicit intersection on XLSX import (probe Excel first); the
 remaining live-versus-reload spill case (harness seed 687). Make bundle room
 (code-splitting) before breadth, since the bundle sits at ~99% of its ceilings.
-Formula breadth (`@`, `A1#`, `LET`) comes after M3.
+Remaining formula breadth (`@` and unsupported reference compositions) stays separate from M3.
+`LET` and dynamic spill references `A1#` now use the interpreter and existing
+compiler fallback; see the current capability limits in [known gaps](known-gaps.md#dynamic-spill-references-authoring-and-exchange).
 
 Owner decisions, 2026-10-12:
 - XLSX implicit intersection: export marks formulas that need dynamic-array
