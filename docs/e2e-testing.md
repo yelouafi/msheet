@@ -302,3 +302,42 @@ same fixture cells. This is not threaded-comment or performance acceptance.
 The error-state visual is a separate isolated rendering of actual component
 markup from a stale-revision DOM test with the production stylesheet. It is not
 a production-browser reproduction of a concurrent workbook change.
+
+## Passwordless protection
+
+`apps/msheet/tests/webview/smoke-passwordless-protection.test.ts` uses the normal
+production entry with native browser input. It authors Input/Total cells, unlocks
+A2, protects B2's formula, and checks grid typing, formula-bar rejection, native
+clipboard spanning-paste rejection, fill and clear rejection, readable notes and
+configured note/format permissions. Cancellation, mixed locking, checked and
+unchecked radio-group reverse Tab, normal/narrow layouts, undo/redo, native/XLSX
+reopening and continued editing are covered. The native paste uses the app's
+finder/menu paste bridge with standard browser clipboard permission; a clipboard
+snapshot is restored only while the test still owns its change count. No
+spreadsheet/session test hook is used. Synthetic imported verifier/range metadata
+exercises status/preservation, not password verification. French startup uses the
+browser's preferred-language override.
+
+Run after `npm run build --workspace @msheet/app`:
+
+```sh
+bun test apps/msheet/tests/webview/smoke-passwordless-protection.test.ts
+```
+
+Downloads and screenshots stay under `.tmp/protection/browser`. Stale-rejection
+and read-limit fallback screenshots are explicitly isolated real component DOM
+renders with production CSS, rather than production concurrency/limit probes.
+Fresh-export Excel acceptance is separate: open the production download, type
+into unlocked A2, confirm B2 recalculates, attempt a locked B2 edit through the
+keyboard and verify Excel's protected-sheet alert, then deliberately unprotect
+and revise the formula. Excel's AppleScript/object-model writes can bypass this
+UI restriction, so their apparent success is not a protected-edit oracle.
+
+Local Excel 16.114 (2026-10-20) accepted the fresh production export directly:
+A2 was unlocked and B2 locked; native keyboard input changed A2 from 12 to 15,
+recalculating `=A2*3` from 36 to 45. Native typing into B2 produced the protected
+sheet alert and retained the formula. Deliberate Unprotect Sheet then allowed
+`=A2*4`, producing 60. The probe workbook was closed without saving, leaving the
+fresh download unchanged and restoring the original open-workbook inventory.
+This verifies passwordless template editing, not password creation/verification
+or a complete external edited-resave compatibility route.

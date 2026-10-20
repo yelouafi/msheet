@@ -245,3 +245,5 @@ export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeri
 export type SpreadsheetCustomColorCommand = {kind: "rememberCustomColor"; color: string};
 
 export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDraft} from "@msheet/session/runtime";
+
+export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWorkbookCellLockReadModel, createWorkbookProtectionCommand, type WorkbookProtectionPermissions, type WorkbookProtectionChange, type WorkbookProtectionCommand} from "@msheet/session/runtime";

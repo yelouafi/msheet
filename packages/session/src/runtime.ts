@@ -256,3 +256,5 @@ export type { ConditionalFormatRuleCommand, ConditionalFormatPanelFormatSettings
 export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "./chart-editor-command-types";
 
 export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDraft} from "./workbook-note";
+
+export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWorkbookCellLockReadModel, createWorkbookProtectionCommand, type WorkbookProtectionPermissions, type WorkbookProtectionChange, type WorkbookProtectionCommand} from "./workbook-protection";

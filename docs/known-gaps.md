@@ -98,6 +98,45 @@ state keyed by workbook/sheet IDs, separate from native/XLSX content. See the
 release/external-application acceptance and performance gates remain outside
 this integration assessment; no compiler, storage or scheduler experiment is implied.
 
+## Passwordless worksheet protection
+
+**Passwordless protection authoring supported:** Protect/Unprotect Sheet and Cell
+locking are available through the toolbar, menus and command finder. Unlock input
+cells before protecting the sheet; formula cells remain locked by default. The
+cell-locking dialog reports Locked, Unlocked or Mixed using unique merge anchors,
+including blank cells. A bounded read failure reports an unavailable summary.
+Locking takes effect when sheet protection is enabled. This prevents accidental
+edits: anyone can deliberately unprotect a passwordless sheet.
+
+Session guards the captured sheet, selection and revision. Protect, Unprotect and
+cell-lock changes use existing runtime commands, each with one undo step; Cancel
+changes nothing. A protected policy must be deliberately removed before changing
+permissions or locking, including when Format cells is allowed. Values, formulas,
+formatting outside the lock patch, notes, hyperlinks and threaded data are retained.
+Typing, formula-bar commits, text/rich paste, fill, clear, formatting and structural
+commands retain runtime enforcement. A paste crossing protected cells rejects
+atomically without changing content or history. Notes remain readable; changing
+them requires Edit objects and notes.
+
+Eleven permission controls configure cell/row/column formatting, row/column
+insertion and deletion, hyperlinks, sorting, PivotTables and objects/notes. Extra
+rules still apply: sorting needs editable body cells, deletion needs the full band
+editable, and hyperlinks need an editable destination. **Separate boundaries:**
+AutoFilter permission authoring awaits filter-versus-sort availability in the
+existing header UI; selection restrictions and scenario editing are not enforced
+and are not offered. Imported policy fields remain preserved.
+
+**Password verification/creation absent:** imported legacy/modern verifiers and
+editable-range policies survive native/XLSX persistence unchanged. The status
+dialog explains unsupported verification and disables Unprotect for such sheets;
+no password field or silent removal is offered. Imported open ranges can permit
+edits despite Locked status; password-gated ranges remain closed. Editable-range
+authoring/grants are not configured here. Explicitly unprotecting a passwordless
+sheet removes its protection policy, including range grants, with an explanation;
+cell locks remain. Workbook encryption and threaded-comment collaboration are
+separate features. Production-browser template and fresh-export Excel keyboard
+checks are described in [the browser guide](e2e-testing.md#passwordless-protection).
+
 ## Ordinary cell notes
 
 **Fully usable for ordinary single-author notes:** discover red corner indicators,

@@ -142,8 +142,11 @@ protects this foundation ([release-hardening-gate.md](release-hardening-gate.md)
 - Links/notes/protection/auditing: hyperlinks and ordinary cell-note UI are
   productized; see the [bounded note contract](known-gaps.md#ordinary-cell-notes).
   Threaded-comment collaboration and formula-auditing UI remain separate work.
-  Protection metadata and existing edit policies are retained; this note slice
-  does not add protection administration UI.
+  Passwordless protection authoring is supported through Protect/Unprotect Sheet,
+  selected-cell locking and eleven enforced permission controls; see the
+  [protection boundaries](known-gaps.md#passwordless-worksheet-protection).
+  Password creation/verification, editable-range administration, AutoFilter
+  permission UI, selection restrictions and scenarios remain separate.
 - Broader hardening: living compatibility matrix, accessibility coverage for
   menus/dialogs/print preview, narrow-window and keyboard-only acceptance,
   large-workbook budgets for status/validation/pagination/grouping/import/export,

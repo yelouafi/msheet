@@ -82,7 +82,7 @@ it("publishes unique plain command identities and dispatches formatting without 
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.fontSize).toBe(18);
   expect(getWorkbookCommandCatalogReadModel(captured)).toEqual(catalog);
   session.beginEdit("draft");
-  expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history")).toHaveLength(92);
+  expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history")).toHaveLength(94);
   expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history").every(item => !item.enabled)).toBe(true);
   session.dispose();
 });

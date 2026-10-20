@@ -1,3 +1,5 @@
+import {WorkbookProtectionDialog} from "./WorkbookProtectionDialog";
+import {getWorkbookProtectionReadModel} from "./spreadsheet-ui-session";
 import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
 import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {WorkbookMessageBanner} from "./WorkbookMessageBanner";
@@ -97,6 +99,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  const [protectionMode,setProtectionMode] = useState<"sheet"|"cells">();
+  useEffect(()=>{setProtectionMode(undefined);},[session]);
   const [noteMode,setNoteMode] = useState<"view"|"edit">();
   useEffect(()=>{setNoteMode(undefined);},[session]);
   const [hyperlinkOpen, setHyperlinkOpen] = useState(false);
@@ -226,6 +230,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       mode === "insert" ? "cellShift.insertCells" : "cellShift.deleteCells", getWorkbookCellShiftDialogReadModel(snapshot, mode).enabled, () => setCellShiftMode(mode));
     add("paste-special", "edit", "pasteSpecial.title", getWorkbookPasteSpecialReadModel(snapshot).enabled, () => setPasteSpecialOpen(true));
     add("create-table", "insert", "createTable.title", getWorkbookCreateTableReadModel(snapshot).enabled, () => setCreateTableOpen(true), "Ctrl+T");
+    const protection = getWorkbookProtectionReadModel(snapshot);
+    add(protection.protected?"unprotect-sheet":"protect-sheet","tools",protection.protected?"protection.unprotect":"protection.protect",protection.canOpen,()=>setProtectionMode("sheet"));
+    add("cell-locking","format","protection.cells",protection.canOpen,()=>setProtectionMode("cells"));
     const note = getWorkbookNoteReadModel(snapshot);
     for (const item of note.options) if (item.effect) hostCommands.push({id:item.id,categoryLabel:t("menu.insert"),
       label:t(item.id as UiMessageKey)+(note.reason === "threaded" ? ` — ${t("note.threaded")}` : ""),enabled:item.enabled,run:()=>setNoteMode(item.effect!.mode)});
@@ -253,7 +260,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }
   return <div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
-      if (noteMode || printOpen || hyperlinkOpen || validationOpen || settingsOpen || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
+      if (protectionMode || noteMode || printOpen || hyperlinkOpen || validationOpen || settingsOpen || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
       const target = event.target;
       if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
       const key = event.key.toLowerCase(), modifier = event.ctrlKey || event.metaKey;
@@ -309,6 +316,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       {onSaveCopy ? <WorkbookSaveCopyButton buttonRef={saveButton} disabled={!!snapshot.editing} saveCopy={onSaveCopy} displayLanguage={displayLanguage} /> : null}
       {onDownloadXlsx ? <WorkbookSaveCopyButton buttonRef={downloadButton} disabled={!!snapshot.editing} saveCopy={onDownloadXlsx} displayLanguage={displayLanguage} label={t("file.downloadXlsx")} /> : null}
       <WorkbookDelimitedTextControlsView controls={delimitedText} displayLanguage={displayLanguage} />
+      <button type="button" data-testid="workbook-sheet-protection" disabled={!getWorkbookProtectionReadModel(snapshot).canOpen} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={()=>setProtectionMode("sheet")}>{t(getWorkbookProtectionReadModel(snapshot).protected?"protection.unprotect":"protection.protect")}</button>
+      <button type="button" data-testid="workbook-cell-locking" disabled={!getWorkbookProtectionReadModel(snapshot).canOpen} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={()=>setProtectionMode("cells")}>{t("protection.cells")}</button>
       <WorkbookViewControls session={session} onOutcome={outcome} onError={onError} view={view} showFormulaBar={showFormulaBar} setShowFormulaBar={setShowFormulaBar}
         editing={!!snapshot.editing} displayLanguage={displayLanguage} returnFocusToSheet={focusSheet} />
       <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => {setGoToOpen(false); setFindMode("replace");}}>{t("find.tabReplace")}</button>
@@ -387,6 +396,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {libraryOpen && library && onNewWorkbook ? <WorkbookLibraryDialog library={library} displayLanguage={displayLanguage} onClose={() => setLibraryOpen(false)} onNewWorkbook={onNewWorkbook} onImport={() => openButton.current?.click()} onRetrySave={onRetrySave} /> : null}
     {settingsOpen && onDisplayLanguageChange ? <WorkbookSettingsDialog session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => setSettingsOpen(false)} returnFocusToGrid={focusSheet} onError={onError} /> : null}
     {printOpen ? <WorkbookPrintPreview returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => setPrintOpen(false)} /> : null}
+    {protectionMode ? <WorkbookProtectionDialog session={session} mode={protectionMode} displayLanguage={displayLanguage} onClose={()=>setProtectionMode(undefined)} returnFocusToGrid={focusGrid} /> : null}
     {noteMode ? <WorkbookNoteDialog session={session} mode={noteMode} displayLanguage={displayLanguage} onClose={()=>setNoteMode(undefined)} returnFocusToGrid={focusGrid} /> : null}
     {hyperlinkOpen ? <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage} onClose={() => setHyperlinkOpen(false)} returnFocusToGrid={focusGrid} /> : null}
     {removeDuplicatesOpen ? <WorkbookRemoveDuplicatesDialog session={session} displayLanguage={displayLanguage} onClose={() => setRemoveDuplicatesOpen(false)} returnFocusToGrid={focusGrid} /> : null}
