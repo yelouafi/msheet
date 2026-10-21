@@ -49,8 +49,9 @@
 
 /* Layer scale, used as z-(--layer-...). Order, lowest first:
    grid-overlay < rail < floating card < popover < modal < popover-modal
-   (a popover opened inside a modal) < command finder < toast < print preview. */
-:root {
+   (a popover opened inside a modal) < command finder < toast < print preview.
+   Declared in @theme so Tailwind emits each variable only once a class uses it. */
+@theme {
   --layer-grid-overlay: 10;
   --layer-rail: 20;
   --layer-floating: 40;

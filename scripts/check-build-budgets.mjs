@@ -66,7 +66,20 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-10-20: ship passwordless worksheet-protection authoring.
 // Measured raw JS: 3,789,363 -> 3,804,510 B (+15,147 B). Raise only total raw
 // JS by the explicitly approved 15,147 B; all other ceilings stay unchanged.
-const BUDGETS = Object.freeze({
+// Owner decision, 2026-10-21: temporary allowance for the UI shell cleanup
+// (docs/roadmap.md "UI shell cleanup"), while token classes and the raw classes
+// they replace coexist. Base ceilings below stay as measured on 2026-10-21; each
+// slice reports its delta against them. The allowance is removed by the end of
+// the plan, when the build must fit the base ceilings again.
+const UI_CLEANUP_ALLOWANCE = Object.freeze({
+  largestJavaScriptBytes: 4_000,
+  largestJavaScriptGzipBytes: 1_000,
+  totalJavaScriptBytes: 4_000,
+  beforeGridUsableJavaScriptGzipBytes: 1_000,
+  totalJavaScriptGzipBytes: 0,
+  largestCssBytes: 3_000,
+});
+const BASE_BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_510_233,
   largestJavaScriptGzipBytes: 403_113,
   totalJavaScriptBytes: 3_843_487,
@@ -74,6 +87,8 @@ const BUDGETS = Object.freeze({
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });
+const BUDGETS = Object.freeze(Object.fromEntries(Object.entries(BASE_BUDGETS)
+  .map(([name, bytes]) => [name, bytes + UI_CLEANUP_ALLOWANCE[name]])));
 
 function formatBytes(bytes) {
   return `${(bytes / 1_000).toFixed(1)} kB`;

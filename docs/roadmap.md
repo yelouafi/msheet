@@ -183,6 +183,11 @@ baseline. The owner approves this list before slice 1.
     panels; [named-range-manager.md](named-range-manager.md) is rewritten in the
     same commit.
 
+The owner approved a temporary bundle allowance for this plan
+(`UI_CLEANUP_ALLOWANCE` in scripts/check-build-budgets.mjs). Each slice reports
+its delta against the base ceilings; the plan ends with the allowance removed
+and the build within the base ceilings.
+
 Separate features, not part of this cleanup: double-click drill-down on pivot
 values (T3: creates a sheet), data validation "apply to all cells with the same
 settings", and formula assist in FormulaField outside the formula bar.
