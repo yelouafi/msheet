@@ -189,7 +189,8 @@ it("opens Find and Replace, replaces cells and returns grid focus without the le
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("new"));
   fireEvent.keyDown(document, {key: "Escape"});
   expect(view.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
+  // The Find card, Go To and Go To Special return focus on the frame after closing.
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
   fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "f", metaKey: true});
   expect(view.getByTestId("find-query-input")).toBeTruthy();
   await act(async () => {view.unmount(); controller.dispose(); session.dispose();});
@@ -206,13 +207,13 @@ it("navigates with Go To and Go To Special without loading the legacy store", as
   fireEvent.click(view.getByRole("button", {name: "OK"}));
   expect(session.snapshot().selection.activeCell).toEqual({row: 3, col: 2});
   expect(view.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
   fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Go To"}));
   fireEvent.click(view.getByRole("button", {name: "Special..."}));
   fireEvent.click(within(view.getByRole("dialog", {name: "Go To Special"})).getByRole("button", {name: "OK"}));
   expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 0});
   expect(view.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
   await act(async () => {view.unmount(); controller.dispose(); session.dispose();});
 });
 

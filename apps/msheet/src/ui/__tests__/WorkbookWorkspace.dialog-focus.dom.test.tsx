@@ -72,7 +72,8 @@ it.each(cases.flatMap(([name, ...rest]) => (["cancel", "escape"] as const).map(h
     } finally {await act(async () => {view.unmount(); controller.dispose(); session.dispose();});}
   });
 
-// Settings, text to columns, color themes and CSV import return focus to the grid; the workbook library, opened from its
+// Settings, text to columns, color themes, CSV import, data validation, the named range manager and Go To return focus
+// to the grid; the workbook library, opened from its
 // toolbar button, returns it to that button.
 const emptyLibrary = {activeId: "active", list: async () => [], open: async () => {}, rename: async () => {}, duplicate: async () => {},
   remove: async () => {}, download: async () => {}, reloadSaved: async () => {}, saveAsNew: async () => {}};
@@ -86,6 +87,9 @@ const returnCases: ReturnCase[] = [
   ["color themes", "Workbook color themes", "Cancel", "grid", () => {openFromFinder("color themes", "Workbook color themes"); return undefined;}],
   ["CSV import", "Import CSV/TSV", "Cancel", "grid", view => {fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [csvFile]}}); return undefined;}],
   ["library", "Workbooks", "Close", "opener", view => opened(view.getByTestId("workbook-library-button"))],
+  ["data validation", "Data validation", "Cancel", "grid", view => opened(toolbarTools(view.container).getByRole("button", {name: "Data validation"}))],
+  ["named range manager", "Named Range Manager", "Close", "grid", view => opened(view.getByTestId("workbook-named-ranges"))],
+  ["go to", "Go To", "Cancel", "grid", view => opened(toolbarTools(view.container).getByRole("button", {name: "Go To"}))],
 ];
 
 it.each(returnCases.flatMap(([name, ...rest]) => (["button", "escape"] as const).map(how => [name, how, ...rest] as const)))(

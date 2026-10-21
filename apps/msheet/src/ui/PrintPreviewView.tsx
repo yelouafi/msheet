@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SpreadsheetPrintPreviewPageViewModel, SpreadsheetPrintPreviewViewModel } from "@msheet/renderer";
-import { containTabFocus, getFocusableMenuElements } from "./menu-keyboard";
+import { useFocusScope } from "./kit/use-focus-scope";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import type {getWorkbookPrintReadModel, getWorkbookPrintControlsReadModel} from "./spreadsheet-ui-session";
@@ -608,51 +608,28 @@ export interface PrintPreviewViewProps {
   };
 }
 
-export function PrintPreviewView({
+/** Full-screen print preview; nothing is shown (and no focus scope is held) while no sheet can be previewed. */
+export function PrintPreviewView(props: PrintPreviewViewProps) {
+  return props.activeSettings ? <PrintPreviewScreen {...props} activeSettings={props.activeSettings} /> : null;
+}
+
+function PrintPreviewScreen({
   onClose, returnFocusToGrid, actions, activeSettings, readModel, viewModel, displayLanguage, settingsDisabled, pending, error,
-}: PrintPreviewViewProps) {
+}: PrintPreviewViewProps & {activeSettings: NonNullable<PrintPreviewViewProps["activeSettings"]>}) {
   const strings = getUiStrings(displayLanguage), {t} = strings;
   const updateSettings = actions.updateActiveSheetSettings;
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const returnFocusRef = useRef(returnFocusToGrid);
-  returnFocusRef.current = returnFocusToGrid;
-  const close = useCallback(() => onCloseRef.current(), []);
-  const previewAvailable = activeSettings !== undefined;
-
-  useEffect(() => {
-    if (!previewAvailable) return undefined;
-    const previousFocus = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    const initialFocusFrame = requestAnimationFrame(() => closeButtonRef.current?.focus());
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close();
-        return;
-      }
-      if (event.key === "Tab" && dialogRef.current) {
-        containTabFocus(event, getFocusableMenuElements(dialogRef.current));
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      cancelAnimationFrame(initialFocusFrame);
-      document.removeEventListener("keydown", handleKeyDown);
-      requestAnimationFrame(() => {
-        if (previousFocus?.isConnected && previousFocus !== document.body) {
-          previousFocus.focus();
-          return;
-        }
-        returnFocusRef.current?.();
-      });
-    };
-  }, [close, previewAvailable]);
-
-  if (!activeSettings) return null;
+  const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const scope = useFocusScope({
+    mode: "modal", containerRef: dialogRef, initialFocusRef: closeButtonRef, onClose, returnFocusOnUnmount: true,
+    // Back to the opener while it is still there (a toolbar button), else to the grid (a menu item or no opener).
+    onReturnFocus: () => {
+      if (opener?.isConnected && opener !== document.body) opener.focus();
+      else returnFocusToGrid?.();
+    },
+  });
+  const close = scope.close;
 
   const paperValue = activeSettings.paperSize.kind === "preset"
     ? activeSettings.paperSize.id
@@ -674,7 +651,7 @@ export function PrintPreviewView({
       aria-modal="true"
       aria-busy={pending}
       aria-label={t("print.dialogLabel")}
-      className="msheet-print-preview fixed inset-0 z-[200] flex flex-col bg-gray-100"
+      className="msheet-print-preview fixed inset-0 z-(--layer-print-preview) flex flex-col bg-gray-100"
       data-testid="print-preview"
     >
       <style media="print">{viewModel.pages.map((page, index) => (

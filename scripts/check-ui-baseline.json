@@ -22,23 +22,14 @@
   "apps/msheet/src/ui/CommandFinder.tsx": {
     "arbitrary-radius-shadow": 1,
     "arbitrary-type": 7,
-    "arbitrary-z": 1,
     "backdrop": 1,
     "dialog-role": 2,
-    "raw-color": 20
+    "raw-color": 19
   },
   "apps/msheet/src/ui/ConditionalFormatPanelContent.tsx": {
     "arbitrary-type": 4,
     "arbitrary-z": 1,
     "raw-color": 18
-  },
-  "apps/msheet/src/ui/DataValidationDialogView.tsx": {
-    "arbitrary-radius-shadow": 2,
-    "arbitrary-type": 27,
-    "arbitrary-z": 2,
-    "backdrop": 2,
-    "dialog-role": 2,
-    "raw-color": 70
   },
   "apps/msheet/src/ui/DisplayFormatPickerView.tsx": {
     "arbitrary-type": 4,
@@ -48,7 +39,6 @@
   "apps/msheet/src/ui/FindDialogView.tsx": {
     "arbitrary-radius-shadow": 1,
     "arbitrary-type": 24,
-    "arbitrary-z": 1,
     "backdrop": 1,
     "dialog-role": 2,
     "raw-color": 64
@@ -63,14 +53,6 @@
     "arbitrary-z": 1,
     "raw-color": 3
   },
-  "apps/msheet/src/ui/GoToDialogView.tsx": {
-    "arbitrary-radius-shadow": 2,
-    "arbitrary-type": 18,
-    "arbitrary-z": 2,
-    "backdrop": 2,
-    "dialog-role": 4,
-    "raw-color": 47
-  },
   "apps/msheet/src/ui/InspectorPrimitivesView.tsx": {
     "arbitrary-type": 7,
     "raw-color": 21
@@ -80,18 +62,10 @@
     "arbitrary-z": 1,
     "raw-color": 6
   },
-  "apps/msheet/src/ui/NamedRangeManagerView.tsx": {
-    "arbitrary-radius-shadow": 2,
-    "arbitrary-type": 29,
-    "arbitrary-z": 2,
-    "backdrop": 2,
-    "dialog-role": 2,
-    "raw-color": 71
-  },
   "apps/msheet/src/ui/PrintPreviewView.tsx": {
     "arbitrary-radius-shadow": 1,
     "arbitrary-type": 57,
-    "arbitrary-z": 4,
+    "arbitrary-z": 3,
     "backdrop": 1,
     "dialog-role": 2,
     "raw-color": 125
@@ -314,7 +288,6 @@
     "raw-color": 6
   },
   "apps/msheet/src/ui/WorkbookWorkspace.tsx": {
-    "dialog-role": 3,
     "raw-color": 21
   },
   "apps/msheet/src/ui/app-menu-icons.tsx": {

@@ -81,3 +81,56 @@ it("restores range picking within the fixed grid after deleting the original row
   expect(view.getByTestId("named-range-name")).toBeTruthy();
   view.unmount(); session.dispose();
 });
+
+// While the reference picks from the grid the manager is a strip: the picker owns Escape, Tab is not held, and the
+// dialog (with its draft and focus-return target) is the same one afterwards.
+const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
+it("cancels only the pick on Escape while picking, then closes on the next Escape", async () => {
+  const {session, view, onClose, returnFocusToGrid} = await fixture();
+  await nextFrame();
+  const dialog = view.getByRole("dialog", {name: "Named Range Manager"});
+  const reference = () => (view.getByTestId("named-range-reference") as HTMLInputElement).value;
+  expect(reference()).toBe("='Sheet1'!$A$1:$B$1");
+  fireEvent.click(view.getByTestId("named-range-reference-pick"));
+  act(() => {session.goTo("C3:D4");});
+  await waitFor(() => expect(reference()).toBe("='Sheet1'!$C$3:$D$4"));
+  fireEvent.keyDown(view.getByTestId("named-range-reference"), {key: "Escape"});
+  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBe(dialog);
+  expect(dialog.hasAttribute("data-picking")).toBe(false);
+  expect(reference()).toBe("='Sheet1'!$A$1:$B$1");
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.keyDown(view.getByTestId("named-range-name"), {key: "Escape"});
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await nextFrame();
+  expect(returnFocusToGrid).toHaveBeenCalledTimes(1);
+  view.unmount(); session.dispose();
+});
+
+it("leaves Tab to the page while picking and keeps the draft and the dialog across the pick", async () => {
+  const {session, view, onClose, returnFocusToGrid} = await fixture();
+  await nextFrame();
+  const dialog = view.getByRole("dialog", {name: "Named Range Manager"});
+  fireEvent.change(view.getByTestId("named-range-name"), {target: {value: "Amount"}});
+  fireEvent.change(view.getByTestId("named-range-comment"), {target: {value: "Draft note"}});
+  fireEvent.click(view.getByTestId("named-range-reference-pick"));
+  const done = view.getByTestId("named-range-reference-done");
+  done.focus();
+  expect(fireEvent.keyDown(done, {key: "Tab"})).toBe(true);
+  expect(document.activeElement).toBe(done);
+  act(() => {session.goTo("B2");});
+  fireEvent.click(done);
+  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBe(dialog);
+  expect((view.getByTestId("named-range-name") as HTMLInputElement).value).toBe("Amount");
+  expect((view.getByTestId("named-range-comment") as HTMLTextAreaElement).value).toBe("Draft note");
+  expect((view.getByTestId("named-range-reference") as HTMLInputElement).value).toBe("='Sheet1'!$B$2");
+  const save = view.getByTestId("named-range-save");
+  save.focus();
+  expect(fireEvent.keyDown(save, {key: "Tab"})).toBe(false);
+  fireEvent.mouseDown(dialog.parentElement!);
+  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBe(dialog);
+  fireEvent.click(view.getByRole("button", {name: "Close"}));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await nextFrame();
+  expect(returnFocusToGrid).toHaveBeenCalledTimes(1);
+  view.unmount(); session.dispose();
+});

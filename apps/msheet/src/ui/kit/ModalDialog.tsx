@@ -5,9 +5,17 @@ import {FocusScopeDepth, useFocusScope} from "./use-focus-scope";
 /** `xl` and `2xl` are for dialogs built around a list or a data preview (workbook library, CSV import). */
 export type ModalDialogSize = "sm" | "md" | "lg" | "xl" | "2xl";
 
+/**
+ * Matches every open dialog surface (modal dialogs, the command finder, the Find card, print preview), for guards
+ * that leave keys inside a dialog to it.
+ */
+export const DIALOG_SURFACE_SELECTOR = '[role="dialog"]';
+
 export interface ModalDialogHandle {
   /** Asks the dialog to close, as Cancel or Escape do, returning focus afterwards. */
   close(): void;
+  /** Whether no surface is open above the dialog (a range picker inside it handles Escape only then). */
+  isTopmost(): boolean;
 }
 
 export interface ModalDialogProps {
@@ -33,8 +41,9 @@ export interface ModalDialogProps {
    */
   dismissOnBackdrop?: boolean;
   /**
-   * While a range field picks from the grid: no backdrop, the grid stays usable, and Escape and Tab are left to the
-   * picker. Toggling it never remounts the dialog's subtree, so its draft and focus-return target survive.
+   * While a range field picks from the grid: no backdrop, the grid stays usable, Escape and Tab are left to the
+   * picker, and the dialog collapses to a narrow strip at the top-left corner (the caller renders only the picked
+   * field). Toggling it never remounts the dialog's subtree, so its draft and focus-return target survive.
    */
   picking?: boolean;
   size?: ModalDialogSize;
@@ -73,7 +82,7 @@ export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(funct
       latest.current.onClose();
     },
   });
-  useImperativeHandle(ref, () => ({close: scope.close}), [scope.close]);
+  useImperativeHandle(ref, () => ({close: scope.close, isTopmost: scope.isTopmost}), [scope.close, scope.isTopmost]);
   useEffect(() => {if (busy) container.current?.focus();}, [busy]);
 
   const setContainer = (node: HTMLElement | null) => {container.current = node;};
@@ -92,10 +101,11 @@ export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(funct
     role: "dialog", tabIndex: -1, "aria-modal": picking ? undefined : true, "aria-labelledby": label ? undefined : titleId, "aria-label": label,
     "aria-describedby": description ? descriptionId : undefined, "aria-busy": busy || undefined, "data-testid": testId,
     "data-picking": picking || undefined,
-    className: cx("pointer-events-auto w-full rounded-dialog outline-none border border-border bg-surface p-5 text-body text-fg shadow-dialog",
-      fillHeight ? "flex max-h-[90vh] min-w-0 flex-col overflow-hidden" : "max-h-full overflow-y-auto", sizes[size]),
+    className: cx("pointer-events-auto w-full rounded-dialog outline-none border border-border bg-surface text-body text-fg shadow-dialog",
+      picking ? "max-h-full max-w-md overflow-y-auto p-3"
+        : cx("p-5", fillHeight ? "flex max-h-[90vh] min-w-0 flex-col overflow-hidden" : "max-h-full overflow-y-auto", sizes[size])),
   } as const;
-  return <div data-modal-backdrop="" className={cx("fixed inset-0 z-(--layer-modal) flex items-center justify-center p-4", picking ? "pointer-events-none" : "bg-backdrop")}
+  return <div data-modal-backdrop="" className={cx("fixed inset-0 z-(--layer-modal) flex p-4", picking ? "pointer-events-none items-start justify-start" : "items-center justify-center bg-backdrop")}
     onMouseDown={event => {if (dismissOnBackdrop && !picking && event.target === event.currentTarget) scope.close();}}>
     {onSubmit
       ? <form ref={setContainer} {...dialog} onSubmit={event => {event.preventDefault(); onSubmit(event);}}>{content}</form>

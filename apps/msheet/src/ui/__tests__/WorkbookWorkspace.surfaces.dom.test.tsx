@@ -365,6 +365,80 @@ it("opens Find and Replace from the grid while the named-range manager is pickin
   } finally {await dispose(view, session, controller);}
 });
 
+const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
+async function pickingManager(view: RenderResult) {
+  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Named Range Manager"}));
+  const manager = view.getByRole("dialog", {name: "Named Range Manager"});
+  fireEvent.click(within(manager).getByTestId("named-range-new"));
+  fireEvent.change(within(manager).getByTestId("named-range-name"), {target: {value: "Draft_Name"}});
+  fireEvent.click(within(manager).getByTestId("named-range-reference-pick"));
+  expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("true");
+  return manager;
+}
+
+it("ranks the named-range manager above a Find card opened while it was picking, once the pick ends", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    const manager = await pickingManager(view);
+    const grid = view.getByTestId("workbook-grid");
+    grid.focus(); fireEvent.keyDown(grid, {key: "f", ctrlKey: true});
+    fireEvent.change(view.getByTestId("find-query-input"), {target: {value: "Jan"}});
+    fireEvent.click(within(manager).getByTestId("named-range-reference-done"));
+    await waitFor(() => expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("false"));
+    await nextFrame();
+    const save = within(manager).getByTestId("named-range-save");
+    save.focus();
+    expect(fireEvent.keyDown(save, {key: "Tab"})).toBe(false);
+    expect(manager.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    expect(dialogNames(view)).toEqual(["Find"]);
+    expect((view.getByTestId("find-query-input") as HTMLInputElement).value).toBe("Jan");
+  } finally {await dispose(view, session, controller);}
+});
+
+it("gives Escape to the command finder opened over an active pick, keeping the pick and its draft", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    const manager = await pickingManager(view);
+    const reference = () => (within(manager).getByTestId("named-range-reference") as HTMLInputElement).value;
+    const before = reference();
+    fireEvent.click(view.getByTestId("workbook-command-finder-open"));
+    await nextFrame();
+    const finderInput = view.getByTestId("command-finder-input");
+    expect(document.activeElement).toBe(finderInput);
+    fireEvent.keyDown(finderInput, {key: "Escape"});
+    expect(dialogNames(view)).toEqual(["Named Range Manager"]);
+    expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("true");
+    expect(reference()).toBe(before);
+    fireEvent.click(within(manager).getByTestId("named-range-reference-done"));
+    expect((within(manager).getByTestId("named-range-name") as HTMLInputElement).value).toBe("Draft_Name");
+  } finally {await dispose(view, session, controller);}
+});
+
+it("returns focus to the print preview's opener when a session switch closes it", async () => {
+  mockCanvas();
+  const first = await workbook(), second = await workbook();
+  const props = {displayLanguage: "en" as const, viewport, onError: () => {}};
+  const view = render(<WorkbookWorkspace session={first.session} controller={first.controller} {...props} />);
+  try {
+    const opener = view.getByTestId("workbook-print-preview");
+    opener.focus(); fireEvent.click(opener);
+    await nextFrame();
+    expect(view.getByRole("dialog", {name: "Print preview"}).contains(document.activeElement)).toBe(true);
+    view.rerender(<WorkbookWorkspace session={second.session} controller={second.controller} {...props} />);
+    expect(view.queryByRole("dialog", {name: "Print preview"})).toBeNull();
+    await nextFrame();
+    expect(opener.isConnected).toBe(true);
+    expect(document.activeElement).toBe(opener);
+  } finally {
+    await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
+  }
+});
+
 const openSheetMenuItem = (view: RenderResult, name: string) => {
   fireEvent.click(view.getByTestId("workbook-sheet-actions"));
   fireEvent.click(within(document.body).getByRole("menuitem", {name}));

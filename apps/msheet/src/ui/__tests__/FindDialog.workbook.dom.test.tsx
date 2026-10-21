@@ -43,7 +43,8 @@ it("renders replacement runtime errors and ignores settlements after closing", a
   fireEvent.click(ui.getByRole("button", {name: "Find All"}));
   await waitFor(() => expect(ui.getByText(/selection exceeds the calculation limit/)).toBeTruthy());
   fireEvent.submit(ui.getByRole("dialog")); fireEvent.keyDown(document, {key: "Escape"});
-  await act(async () => {}); expect(close).toHaveBeenCalledTimes(1); expect(focus).toHaveBeenCalledTimes(1); session.dispose();
+  // The card returns focus on the frame after it closes.
+  await act(async () => {await new Promise(done => requestAnimationFrame(done));}); expect(close).toHaveBeenCalledTimes(1); expect(focus).toHaveBeenCalledTimes(1); session.dispose();
 });
 
 it("does not reclaim browser focus after a delayed result when the user leaves the panel", async () => {
@@ -57,4 +58,16 @@ it("does not reclaim browser focus after a delayed result when the user leaves t
   await act(async () => {settle({ok: false, code: "noMatch"}); await promise;});
   expect(document.activeElement).toBe(ui.getByTestId("outside"));
   expect(ui.queryByText("No matching cells found.")).toBeNull();
+});
+
+it("stays open on an Escape that ends an IME composition and closes on a plain Escape", () => {
+  const close = vi.fn();
+  const {container} = render(<FindDialogContent displayLanguage="en" onClose={close} returnFocusToGrid={() => {}}
+    model={{actions: {dispatchCommand: async () => { throw new Error("not dispatched"); }}}} />), ui = within(container);
+  const input = ui.getByTestId("find-query-input");
+  fireEvent.keyDown(input, {key: "Escape", isComposing: true});
+  fireEvent.keyDown(input, {key: "Escape", keyCode: 229});
+  expect(close.mock.calls).toEqual([]);
+  fireEvent.keyDown(input, {key: "Escape"});
+  expect(close.mock.calls).toEqual([[]]);
 });

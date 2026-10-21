@@ -360,3 +360,61 @@ describe("ModalDialog header", () => {
     expect(Array.from(dialog.children, child => child === body ? "body" : child.textContent)).toEqual(["Preview", "body", "OK"]);
   });
 });
+
+describe("ModalDialog picking strip", () => {
+  it("collapses to a narrow strip at the top-left while picking and recentres afterwards", async () => {
+    const {view, dialog} = await openHost();
+    const placement = () => [...backdropOf(dialog).classList, ...dialog.classList]
+      .filter(name => ["items-center", "justify-center", "items-start", "justify-start", "max-w-sm", "max-w-md"].includes(name)).sort();
+    expect(placement()).toEqual(["items-center", "justify-center", "max-w-sm"]);
+    fireEvent.click(view.getByRole("button", {name: "Toggle picking"}));
+    expect(placement()).toEqual(["items-start", "justify-start", "max-w-md"]);
+    fireEvent.click(view.getByRole("button", {name: "Toggle picking"}));
+    expect(placement()).toEqual(["items-center", "justify-center", "max-w-sm"]);
+  });
+});
+
+describe("useFocusScope details", () => {
+  it("leaves an Escape that ends an IME composition to the IME", async () => {
+    const onClose = vi.fn();
+    const view = render(<ModalDialog title="Rename" onClose={onClose}><input aria-label="Name" /></ModalDialog>);
+    await nextFrame();
+    const name = view.getByRole("textbox", {name: "Name"});
+    expect(fireEvent.keyDown(name, {key: "Escape", isComposing: true})).toBe(true);
+    expect(fireEvent.keyDown(name, {key: "Escape", keyCode: 229})).toBe(true);
+    expect(view.getByRole("dialog")).toBeTruthy();
+    expect(onClose.mock.calls).toEqual([]);
+  });
+
+  function Card({onClose, onReturnFocus}: {onClose: () => void; onReturnFocus: () => void}) {
+    useFocusScope({mode: "card", onClose, onReturnFocus});
+    return <div><input aria-label="Find what" /><button type="button">Find next</button></div>;
+  }
+
+  it("closes a card on an Escape that reaches the document, after the page's handlers, and holds no Tab", async () => {
+    const events: string[] = [];
+    const view = render(<div onKeyDown={event => {if (event.key === "Escape") {events.push("grid"); event.preventDefault();}}}>
+      <button type="button">Grid</button>
+      <Card onClose={() => events.push("close")} onReturnFocus={() => events.push("return")} />
+    </div>);
+    const next = view.getByRole("button", {name: "Find next"});
+    next.focus();
+    expect(fireEvent.keyDown(next, {key: "Tab"})).toBe(true);
+    expect(document.activeElement).toBe(next);
+    fireEvent.keyDown(view.getByRole("button", {name: "Grid"}), {key: "Escape"});
+    expect(events).toEqual(["grid", "close"]);
+    await nextFrame();
+    expect(events).toEqual(["grid", "close", "return"]);
+  });
+
+  it("leaves Escape to a modal opened above a card", async () => {
+    const events: string[] = [];
+    const view = render(<>
+      <Card onClose={() => events.push("card")} onReturnFocus={() => {}} />
+      <ModalDialog title="Insert" onClose={() => events.push("modal")}><input aria-label="Value" /></ModalDialog>
+    </>);
+    await nextFrame();
+    fireEvent.keyDown(view.getByRole("textbox", {name: "Value"}), {key: "Escape"});
+    expect(events).toEqual(["modal"]);
+  });
+});

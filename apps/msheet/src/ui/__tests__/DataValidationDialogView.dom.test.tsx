@@ -49,11 +49,16 @@ it("ignores command settlement after escape or unmount", async () => {
     if (close === "escape") fireEvent.keyDown(document, {key: "Escape"}); else view.unmount();
     const calls = close === "escape" ? 1 : 0;
     await act(async () => {resolve({ok: true, changed: true});});
+    // ModalDialog returns focus on the frame after closing.
+    await act(() => new Promise(done => requestAnimationFrame(() => done(undefined))));
     expect(props.onClose).toHaveBeenCalledTimes(calls); expect(props.returnFocusToGrid).toHaveBeenCalledTimes(calls);
     view.unmount();
   }
 });
-it("keeps grid focus when cancelled before a deferred mount's passive effects run", async () => {
+// The app mounts under StrictMode, whose development double-invocation re-runs mount effects (layout ones included)
+// when the deferred passive effects flush, which an early Cancel precedes: a mount-time focus then lands after the
+// grid's and is stranded on <body> when the dialog unmounts.
+it.each([["plain", false], ["StrictMode", true]] as const)("keeps grid focus when cancelled before a deferred %s mount's passive effects run", async (_name, strict) => {
   const previousActEnvironment = (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT;
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = false;
   const grid = document.body.appendChild(document.createElement("div")); grid.tabIndex = 0;
@@ -73,13 +78,75 @@ it("keeps grid focus when cancelled before a deferred mount's passive effects ru
       });
       observer.observe(container, {childList: true, subtree: true});
     });
-    startTransition(() => root.render(<Host />));
+    startTransition(() => root.render(strict ? <StrictMode><Host /></StrictMode> : <Host />));
     await cancelled;
-    await new Promise(done => setTimeout(done, 20));
+    // Focus returns on the frame after closing; wait past it so a later focus would show.
+    await new Promise(done => setTimeout(done, 60));
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(grid);
   } finally {
     root.unmount(); grid.remove(); container.remove();
     (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
   }
+});
+
+// Picking a source range collapses the dialog to a strip without unmounting it (docs/ui-shell.md, "Which surface").
+const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
+const pickedC3D4 = [{start: {row: 2, col: 2}, end: {row: 3, col: 3}}];
+async function startSourcePick(view: ReturnType<typeof render>) {
+  await nextFrame();
+  fireEvent.change(view.getByTestId("data-validation-source-kind"), {target: {value: "range"}});
+  fireEvent.change(view.getByTestId("data-validation-source-range"), {target: {value: "B1:B4"}});
+  fireEvent.click(view.getByTestId("data-validation-source-range-pick"));
+  return view.getByRole("dialog", {name: "Data validation"});
+}
+it("cancels only the pick on Escape while picking, then closes on the next Escape", async () => {
+  const props = makeProps(), view = render(<DataValidationDialogView {...props} />);
+  const dialog = await startSourcePick(view);
+  expect(dialog.getAttribute("data-picking")).toBe("true");
+  view.rerender(<DataValidationDialogView {...props} viewModel={{...props.viewModel, selectionRanges: pickedC3D4}} />);
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("C3:D4");
+  fireEvent.keyDown(view.getByTestId("data-validation-source-range"), {key: "Escape"});
+  expect(view.getByRole("dialog", {name: "Data validation"})).toBe(dialog);
+  expect(dialog.hasAttribute("data-picking")).toBe(false);
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("B1:B4");
+  expect(props.onClose).not.toHaveBeenCalled();
+  fireEvent.keyDown(view.getByTestId("data-validation-source-range"), {key: "Escape"});
+  expect(props.onClose).toHaveBeenCalledTimes(1);
+});
+it("leaves Tab to the page while picking and contains it again afterwards", async () => {
+  const props = makeProps(), view = render(<DataValidationDialogView {...props} />);
+  await startSourcePick(view);
+  const done = view.getByTestId("data-validation-source-range-done");
+  done.focus();
+  expect(fireEvent.keyDown(done, {key: "Tab"})).toBe(true);
+  expect(document.activeElement).toBe(done);
+  fireEvent.click(done);
+  const apply = view.getByRole("button", {name: "Apply"});
+  apply.focus();
+  expect(fireEvent.keyDown(apply, {key: "Tab"})).toBe(false);
+  expect(document.activeElement).toBe(view.getByTestId("data-validation-source-kind"));
+});
+it("keeps the dialog, its draft and its focus-return target across a pick", async () => {
+  const props = makeProps(), view = render(<DataValidationDialogView {...props} />);
+  await nextFrame();
+  fireEvent.change(view.getByTestId("data-validation-input-message"), {target: {value: "Pick a colour"}});
+  const dialog = await startSourcePick(view);
+  view.rerender(<DataValidationDialogView {...props} viewModel={{...props.viewModel, selectionRanges: pickedC3D4}} />);
+  fireEvent.click(view.getByTestId("data-validation-source-range-done"));
+  expect(view.getByRole("dialog", {name: "Data validation"})).toBe(dialog);
+  expect((view.getByTestId("data-validation-input-message") as HTMLInputElement).value).toBe("Pick a colour");
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("C3:D4");
+  fireEvent.click(view.getByRole("button", {name: "Cancel"}));
+  await nextFrame();
+  expect(props.onClose).toHaveBeenCalledTimes(1);
+  expect(props.returnFocusToGrid).toHaveBeenCalledTimes(1);
+});
+it("stays open on a backdrop press", async () => {
+  const props = makeProps(), view = render(<DataValidationDialogView {...props} />);
+  await nextFrame();
+  const dialog = view.getByRole("dialog", {name: "Data validation"});
+  fireEvent.mouseDown(dialog.parentElement!);
+  expect(view.getByRole("dialog", {name: "Data validation"})).toBe(dialog);
+  expect(props.onClose).not.toHaveBeenCalled();
 });

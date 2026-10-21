@@ -1,5 +1,4 @@
-import {useMountedRef} from "./use-mounted-ref";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkbookDataValidationDialogReadModel, DataValidationCommand, WorkbookDataValidationEditorResult } from "./spreadsheet-ui-session";
 import type { DisplayLanguageSetting } from "./display-language";
 import { DataValidationFormulaEntry } from "./DataValidationFormulaEntry";
@@ -8,6 +7,13 @@ import { getUiStrings } from "./ui-messages";
 import { formatCellRange } from "./spreadsheet-ui-session";
 import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
 import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
+import { ModalDialog, type ModalDialogHandle } from "./kit/ModalDialog";
+import { Button } from "./kit/Button";
+import { Checkbox } from "./kit/Checkbox";
+import { Field } from "./kit/Field";
+import { InlineError } from "./kit/InlineError";
+import { Select, TextInput } from "./kit/inputs";
+import { useSessionSubmit } from "./kit/use-session-submit";
 import type {
   DataValidationComparisonOperator,
   DataValidationNumericMode,
@@ -82,16 +88,14 @@ function getDefaultComparisonOperands(kind: DataValidationNumericMode): [string,
 
 export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLanguage, actions, viewModel, readError }: DataValidationDialogViewProps) {
   const { t } = getUiStrings(displayLanguage);
-  const [pending, setPending] = useState(false);
-  const busy = useRef(false), active = useMountedRef();
-  const dialogId = useId();
-  const valuesId = useId();
+  const dialog = useRef<ModalDialogHandle>(null);
+  const submission = useSessionSubmit<string>({ toError: () => t("dataValidation.applyFailed") });
+  const { busy: pending, setError: setSubmissionError } = submission;
+  const error = submission.error ?? null;
+  const setError = useCallback((message: string | null) => setSubmissionError(message ?? undefined), [setSubmissionError]);
   const operandId = useId();
   const operand2Id = useId();
   const formulaId = useId();
-  const behaviorId = useId();
-  const errorMessageId = useId();
-  const inputMessageId = useId();
   const valuesRef = useRef<HTMLTextAreaElement>(null);
   const operandRef = useRef<HTMLInputElement>(null);
   const operand2Ref = useRef<HTMLInputElement>(null);
@@ -163,7 +167,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
   const [allowBlank, setAllowBlank] = useState(() => viewModel.activeRule?.allowBlank ?? true);
   const [inputMessage, setInputMessage] = useState(() => viewModel.activeRule?.inputMessage?.message ?? "");
   const [errorMessage, setErrorMessage] = useState(() => viewModel.activeRule?.errorMessage?.message ?? "");
-  const [error, setError] = useState<string | null>(null);
+
   const [rangePickTarget, setRangePickTarget] = useState<RangePickTarget | null>(null);
   const rangePicking = rangePickTarget !== null;
   const isNumericSource = sourceKind === "wholeNumber"
@@ -217,7 +221,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
       setCustomFormula(value);
     }
     setError(null);
-  }, []);
+  }, [setError]);
 
   const getFormulaEntryInput = useCallback((target: FormulaEntryTarget) => {
     if (target === "operand") return operandRef.current;
@@ -305,7 +309,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     stopRangePicking();
     restoreSelectionBeforePick();
     if (formulaTarget) focusFormulaEntry(formulaTarget);
-  }, [focusFormulaEntry, restoreSelectionBeforePick, setFormulaEntryValue, stopRangePicking]);
+  }, [focusFormulaEntry, restoreSelectionBeforePick, setError, setFormulaEntryValue, stopRangePicking]);
 
   const commitRangePicking = useCallback(() => {
     const target = rangePickTargetRef.current;
@@ -338,6 +342,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     applyFormulaReferenceSelection,
     focusFormulaEntry,
     restoreSelectionBeforePick,
+    setError,
     stopRangePicking,
     viewModel.activeSheetId,
     viewModel.selectionRanges,
@@ -357,7 +362,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     rangePickTargetRef.current = "sourceRange";
     setError(null);
     setRangePickTarget("sourceRange");
-  }, [rangeSheetId, rangeText, viewModel.activeSheetId, viewModel.selectionRanges]);
+  }, [rangeSheetId, rangeText, setError, viewModel.activeSheetId, viewModel.selectionRanges]);
 
   const startFormulaReferencePicking = useCallback((target: FormulaEntryTarget) => {
     const input = getFormulaEntryInput(target);
@@ -376,41 +381,23 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     rangePickTargetRef.current = target;
     setError(null);
     setRangePickTarget(target);
-  }, [getFormulaEntryInput, rememberFormulaEntrySelection, viewModel.activeSheetId, viewModel.selectionRanges]);
+  }, [getFormulaEntryInput, rememberFormulaEntrySelection, setError, viewModel.activeSheetId, viewModel.selectionRanges]);
 
-  const closeDialog = useCallback(() => {
-    active.current = false;
+  /** ModalDialog's close (Cancel, Escape, a successful commit); the dialog returns focus to the grid afterwards. */
+  const handleClose = () => {
     rangePickTargetRef.current = null;
     restoreTargetSelection();
     onClose();
-    returnFocusToGrid();
-  }, [onClose, restoreTargetSelection, returnFocusToGrid]);
+  };
+  const closeDialog = () => dialog.current?.close();
 
   useReferencePickerInteractions({
     active: rangePicking,
     onCancel: cancelRangePicking,
+    isTopmost: () => dialog.current?.isTopmost() ?? true,
   });
 
-  // Focus in the mounting commit: a deferred passive effect could run after an
-  // early Cancel has returned focus to the grid and strand focus on <body>.
-  useLayoutEffect(() => {
-    (isNumericSource
-      ? operandRef.current
-      : sourceKind === "customFormula"
-        ? formulaRef.current
-        : valuesRef.current)?.focus();
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (rangePicking) return;
-      event.preventDefault();
-      closeDialog();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [closeDialog, rangePicking]);
+  const [initialFocusRef] = useState(() => isNumericSource ? operandRef : sourceKind === "customFormula" ? formulaRef : valuesRef);
 
   useEffect(() => {
     const target = rangePickTargetRef.current;
@@ -437,24 +424,12 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
   }, [
     applyFormulaReferenceSelection,
     rangePickTarget,
+    setError,
     viewModel.activeSheetId,
     viewModel.selectionRanges,
   ]);
 
-  const dispatch = async (command: DataValidationCommand) => {
-    if (busy.current || !active.current) return null;
-    busy.current = true; setPending(true); setError(null);
-    try {
-      const result = await actions.dispatchCommand(command);
-      return active.current ? result : null;
-    } catch {
-      if (active.current) setError(t("dataValidation.applyFailed"));
-      return null;
-    } finally {
-      busy.current = false;
-      if (active.current) setPending(false);
-    }
-  };
+  const dispatch = (command: DataValidationCommand) => submission.run(() => actions.dispatchCommand(command));
 
   const submit = async () => {
     if (sourceKind === "customFormula") {
@@ -571,7 +546,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
   };
 
   const clear = async () => {
-    if (busy.current || !active.current) return;
+    if (submission.isBusy()) return;
     restoreTargetSelection();
     const result = await dispatch({ kind: "clearSelectedRules" });
     if (!result) return;
@@ -609,11 +584,10 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
   );
 
   const sourceSheetField = (
-    <label className="block">
-      <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceSheet")}</span>
-      <select
+    <Field label={t("dataValidation.sourceSheet")}>
+      <Select
         data-testid="data-validation-source-sheet"
-        className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+        className="w-full"
         value={rangeSheetId}
         onChange={(event) => setRangeSheetId(event.target.value)}
       >
@@ -621,8 +595,8 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
         {!viewModel.sourceSheets.some((sheet) => sheet.id === rangeSheetId) && rangeSheetId ? (
           <option value={rangeSheetId}>{rangeSheetId}</option>
         ) : null}
-      </select>
-    </label>
+      </Select>
+    </Field>
   );
 
   const renderFormulaEntry = (target: FormulaEntryTarget) => {
@@ -685,266 +659,223 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     );
   };
 
+
+  const textAreaClass = "min-h-24 w-full resize-y rounded-control border bg-surface px-3 py-2 text-body text-fg outline-none focus:border-accent focus:ring-2 focus:ring-focus/20";
+
   return (
-    <div
-      className={rangePicking
-        ? "pointer-events-none fixed inset-0 z-50"
-        : "fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"}
-      onMouseDown={(event) => {
-        if (!rangePicking && event.target === event.currentTarget) closeDialog();
+    <ModalDialog
+      ref={dialog}
+      size="lg"
+      label={t("dataValidation.dialogLabel")}
+      title={rangePicking
+        ? sourceRangePicking ? t("dataValidation.pickSourceRange") : t("dataValidation.pickFormulaReference")
+        : t("dataValidation.title")}
+      description={rangePicking
+        ? sourceRangePicking ? t("dataValidation.pickingHint") : t("dataValidation.formulaPickingHint")
+        : t("dataValidation.appliesTo", { range: targetSelectionRef.current.label })}
+      picking={rangePicking}
+      busy={pending}
+      initialFocusRef={initialFocusRef}
+      onClose={handleClose}
+      onReturnFocus={returnFocusToGrid}
+      onSubmit={() => {
+        if (!rangePicking) void submit();
       }}
     >
-      <form
-        id={dialogId}
-        role="dialog"
-        aria-modal={!rangePicking}
-        aria-label={t("dataValidation.dialogLabel")}
-        className={rangePicking
-          ? "pointer-events-auto fixed left-4 top-4 w-[min(430px,calc(100vw-32px))] rounded-xl border border-blue-200 bg-white p-3 shadow-[0_12px_32px_rgba(15,23,42,0.18)]"
-          : "max-h-[calc(100dvh-32px)] overflow-y-auto w-full max-w-[430px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!rangePicking) void submit();
-        }}
-      >
-        <fieldset disabled={pending} aria-busy={pending} className="min-w-0 border-0 p-0">
+      <fieldset disabled={pending} className="min-w-0 border-0 p-0">
         {rangePicking ? (
-          <>
-            <h2 className="text-[15px] font-semibold text-gray-900">
-              {sourceRangePicking
-                ? t("dataValidation.pickSourceRange")
-                : t("dataValidation.pickFormulaReference")}
-            </h2>
-            <p className="mt-1 text-[12px] leading-5 text-gray-600">
-              {sourceRangePicking
-                ? t("dataValidation.pickingHint")
-                : t("dataValidation.formulaPickingHint")}
-            </p>
-            <div className="mt-3 space-y-2">
-              {sourceRangePicking ? (
-                <>
-                  {sourceSheetField}
-                  {sourceRangeField}
-                </>
-              ) : rangePickTarget ? renderFormulaEntry(rangePickTarget as FormulaEntryTarget) : null}
-            </div>
-          </>
+          <div className="mt-3 space-y-2">
+            {sourceRangePicking ? (
+              <>
+                {sourceSheetField}
+                {sourceRangeField}
+              </>
+            ) : rangePickTarget ? renderFormulaEntry(rangePickTarget as FormulaEntryTarget) : null}
+          </div>
         ) : (
           <>
-            <h2 className="text-[18px] font-semibold text-gray-900">{t("dataValidation.title")}</h2>
-            <p className="mt-1 text-[12px] text-gray-600">
-              {t("dataValidation.appliesTo", { range: targetSelectionRef.current.label })}
-            </p>
-
             <div className="mt-4 space-y-3">
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.source")}</span>
-            <select
-              data-testid="data-validation-source-kind"
-              className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-              value={sourceKind}
-              onChange={(event) => {
-                const nextSourceKind = event.target.value as SourceKind;
-                if (
-                  nextSourceKind === "wholeNumber"
-                  || nextSourceKind === "decimal"
-                  || nextSourceKind === "date"
-                  || nextSourceKind === "time"
-                  || nextSourceKind === "textLength"
-                ) {
-                  const switchesWithinOrdinaryNumbers = (
-                    sourceKind === "wholeNumber" || sourceKind === "decimal"
-                  ) && (
-                    nextSourceKind === "wholeNumber" || nextSourceKind === "decimal"
-                  );
-                  if (sourceKind !== nextSourceKind && !switchesWithinOrdinaryNumbers) {
-                    const [nextOperand, nextOperand2] = getDefaultComparisonOperands(nextSourceKind);
-                    setFormulaEntryValue("operand", nextOperand);
-                    setFormulaEntryValue("operand2", nextOperand2);
-                  }
-                }
-                setSourceKind(nextSourceKind);
-                setError(null);
-              }}
-            >
-              <option value="literal">{t("dataValidation.source.values")}</option>
-              <option value="range">{t("dataValidation.source.range")}</option>
-              <option value="namedRange">{t("dataValidation.source.namedRange")}</option>
-              <option value="checkbox">{t("dataValidation.source.checkbox")}</option>
-              <option value="wholeNumber">{t("dataValidation.source.wholeNumber")}</option>
-              <option value="decimal">{t("dataValidation.source.decimal")}</option>
-              <option value="date">{t("dataValidation.source.date")}</option>
-              <option value="time">{t("dataValidation.source.time")}</option>
-              <option value="textLength">{t("dataValidation.source.textLength")}</option>
-              <option value="customFormula">{t("dataValidation.source.customFormula")}</option>
-            </select>
-          </label>
-
-          {sourceKind === "literal" ? (
-            <label htmlFor={valuesId} className="block">
-              <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.listValues")}</span>
-              <textarea
-                id={valuesId}
-                ref={valuesRef}
-                data-testid="data-validation-values-input"
-                className="min-h-24 w-full resize-y rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-                value={values}
-                aria-invalid={error ? "true" : undefined}
-                onChange={(event) => {
-                  setValues(event.target.value);
-                  setError(null);
-                }}
-                placeholder={t("dataValidation.listPlaceholder")}
-              />
-            </label>
-          ) : null}
-
-          {sourceKind === "range" ? (
-            <div className="space-y-2">
-              {sourceSheetField}
-              {sourceRangeField}
-            </div>
-          ) : null}
-
-          {sourceKind === "namedRange" ? (
-            <label className="block">
-              <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceNamedRange")}</span>
-              <select
-                data-testid="data-validation-source-named-range"
-                className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-                value={namedRangeName}
-                onChange={(event) => setNamedRangeName(event.target.value)}
-              >
-                <option value="">{t("dataValidation.sourceChooseNamedRange")}</option>
-                {viewModel.namedRangeNames.map((name) => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </label>
-          ) : null}
-
-          {sourceKind === "customFormula" ? (
-            renderFormulaEntry("customFormula")
-          ) : null}
-
-          {isNumericSource ? (
-            <div className="grid grid-cols-2 gap-2">
-              <label className="col-span-2 block">
-                <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.comparison")}</span>
-                <select
-                  data-testid="data-validation-numeric-operator"
-                  className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-                  value={numericOperator}
+              <Field label={t("dataValidation.source")}>
+                <Select
+                  data-testid="data-validation-source-kind"
+                  className="w-full"
+                  value={sourceKind}
                   onChange={(event) => {
-                    setNumericOperator(event.target.value as DataValidationComparisonOperator);
+                    const nextSourceKind = event.target.value as SourceKind;
+                    if (
+                      nextSourceKind === "wholeNumber"
+                      || nextSourceKind === "decimal"
+                      || nextSourceKind === "date"
+                      || nextSourceKind === "time"
+                      || nextSourceKind === "textLength"
+                    ) {
+                      const switchesWithinOrdinaryNumbers = (
+                        sourceKind === "wholeNumber" || sourceKind === "decimal"
+                      ) && (
+                        nextSourceKind === "wholeNumber" || nextSourceKind === "decimal"
+                      );
+                      if (sourceKind !== nextSourceKind && !switchesWithinOrdinaryNumbers) {
+                        const [nextOperand, nextOperand2] = getDefaultComparisonOperands(nextSourceKind);
+                        setFormulaEntryValue("operand", nextOperand);
+                        setFormulaEntryValue("operand2", nextOperand2);
+                      }
+                    }
+                    setSourceKind(nextSourceKind);
                     setError(null);
                   }}
                 >
-                  <option value="equal">{t("dataValidation.operator.equal")}</option>
-                  <option value="notEqual">{t("dataValidation.operator.notEqual")}</option>
-                  <option value="greaterThan">{t("dataValidation.operator.greaterThan")}</option>
-                  <option value="lessThan">{t("dataValidation.operator.lessThan")}</option>
-                  <option value="greaterThanOrEqual">{t("dataValidation.operator.greaterThanOrEqual")}</option>
-                  <option value="lessThanOrEqual">{t("dataValidation.operator.lessThanOrEqual")}</option>
-                  <option value="between">{t("dataValidation.operator.between")}</option>
-                  <option value="notBetween">{t("dataValidation.operator.notBetween")}</option>
-                </select>
-              </label>
-              <div className={usesSecondOperand ? "min-w-0" : "col-span-2 min-w-0"}>
-                {renderFormulaEntry("operand")}
-              </div>
-              {usesSecondOperand ? (
-                <div className="min-w-0">
-                  {renderFormulaEntry("operand2")}
+                  <option value="literal">{t("dataValidation.source.values")}</option>
+                  <option value="range">{t("dataValidation.source.range")}</option>
+                  <option value="namedRange">{t("dataValidation.source.namedRange")}</option>
+                  <option value="checkbox">{t("dataValidation.source.checkbox")}</option>
+                  <option value="wholeNumber">{t("dataValidation.source.wholeNumber")}</option>
+                  <option value="decimal">{t("dataValidation.source.decimal")}</option>
+                  <option value="date">{t("dataValidation.source.date")}</option>
+                  <option value="time">{t("dataValidation.source.time")}</option>
+                  <option value="textLength">{t("dataValidation.source.textLength")}</option>
+                  <option value="customFormula">{t("dataValidation.source.customFormula")}</option>
+                </Select>
+              </Field>
+
+              {sourceKind === "literal" ? (
+                <Field label={t("dataValidation.listValues")}>
+                  <textarea
+                    ref={valuesRef}
+                    data-testid="data-validation-values-input"
+                    className={`${textAreaClass} ${error ? "border-danger" : "border-border-strong"}`}
+                    value={values}
+                    aria-invalid={error ? "true" : undefined}
+                    onChange={(event) => {
+                      setValues(event.target.value);
+                      setError(null);
+                    }}
+                    placeholder={t("dataValidation.listPlaceholder")}
+                  />
+                </Field>
+              ) : null}
+
+              {sourceKind === "range" ? (
+                <div className="space-y-2">
+                  {sourceSheetField}
+                  {sourceRangeField}
                 </div>
               ) : null}
-            </div>
-          ) : null}
 
-          {readError ? <p className="text-[12px] text-amber-700" role="alert">{readError}</p> : null}
-          {viewModel.sourceError ? (
-            <p className="text-[12px] text-amber-700" role="alert">
-              {getDataValidationSourceErrorMessage(viewModel.sourceError, t)}
-            </p>
-          ) : null}
+              {sourceKind === "namedRange" ? (
+                <Field label={t("dataValidation.sourceNamedRange")}>
+                  <Select
+                    data-testid="data-validation-source-named-range"
+                    className="w-full"
+                    value={namedRangeName}
+                    onChange={(event) => setNamedRangeName(event.target.value)}
+                  >
+                    <option value="">{t("dataValidation.sourceChooseNamedRange")}</option>
+                    {viewModel.namedRangeNames.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </Select>
+                </Field>
+              ) : null}
 
-          {error ? <p className="text-[12px] text-red-600" role="alert">{error}</p> : null}
+              {sourceKind === "customFormula" ? (
+                renderFormulaEntry("customFormula")
+              ) : null}
 
-          <label htmlFor={behaviorId} className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.invalidBehavior")}</span>
-            <select
-              id={behaviorId}
-              data-testid="data-validation-invalid-behavior"
-              className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-              value={invalidBehavior}
-              onChange={(event) => setInvalidBehavior(event.target.value as "allow" | "warn" | "reject")}
-            >
-              <option value="reject">{t("dataValidation.behavior.reject")}</option>
-              <option value="warn">{t("dataValidation.behavior.warn")}</option>
-              <option value="allow">{t("dataValidation.behavior.allow")}</option>
-            </select>
-          </label>
+              {isNumericSource ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Field className="col-span-2" label={t("dataValidation.comparison")}>
+                    <Select
+                      data-testid="data-validation-numeric-operator"
+                      className="w-full"
+                      value={numericOperator}
+                      onChange={(event) => {
+                        setNumericOperator(event.target.value as DataValidationComparisonOperator);
+                        setError(null);
+                      }}
+                    >
+                      <option value="equal">{t("dataValidation.operator.equal")}</option>
+                      <option value="notEqual">{t("dataValidation.operator.notEqual")}</option>
+                      <option value="greaterThan">{t("dataValidation.operator.greaterThan")}</option>
+                      <option value="lessThan">{t("dataValidation.operator.lessThan")}</option>
+                      <option value="greaterThanOrEqual">{t("dataValidation.operator.greaterThanOrEqual")}</option>
+                      <option value="lessThanOrEqual">{t("dataValidation.operator.lessThanOrEqual")}</option>
+                      <option value="between">{t("dataValidation.operator.between")}</option>
+                      <option value="notBetween">{t("dataValidation.operator.notBetween")}</option>
+                    </Select>
+                  </Field>
+                  <div className={usesSecondOperand ? "min-w-0" : "col-span-2 min-w-0"}>
+                    {renderFormulaEntry("operand")}
+                  </div>
+                  {usesSecondOperand ? (
+                    <div className="min-w-0">
+                      {renderFormulaEntry("operand2")}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
 
-          <label className="flex items-center gap-2 text-[13px] text-gray-900">
-            <input
-              type="checkbox"
-              data-testid="data-validation-allow-blank"
-              className="h-4 w-4 rounded accent-green-700"
-              checked={allowBlank}
-              onChange={(event) => setAllowBlank(event.target.checked)}
-            />
-            {t("dataValidation.allowBlank")}
-          </label>
+              {readError ? <p className="text-caption text-warning" role="alert">{readError}</p> : null}
+              {viewModel.sourceError ? (
+                <p className="text-caption text-warning" role="alert">
+                  {getDataValidationSourceErrorMessage(viewModel.sourceError, t)}
+                </p>
+              ) : null}
 
-          <label htmlFor={inputMessageId} className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.inputMessage")}</span>
-            <input
-              id={inputMessageId}
-              data-testid="data-validation-input-message"
-              className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-              value={inputMessage}
-              onChange={(event) => setInputMessage(event.target.value)}
-            />
-          </label>
+              {error ? <InlineError>{error}</InlineError> : null}
 
-          <label htmlFor={errorMessageId} className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.errorMessage")}</span>
-            <input
-              id={errorMessageId}
-              data-testid="data-validation-error-message"
-              className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-              value={errorMessage}
-              onChange={(event) => setErrorMessage(event.target.value)}
-            />
-          </label>
+              <Field label={t("dataValidation.invalidBehavior")}>
+                <Select
+                  data-testid="data-validation-invalid-behavior"
+                  className="w-full"
+                  value={invalidBehavior}
+                  onChange={(event) => setInvalidBehavior(event.target.value as "allow" | "warn" | "reject")}
+                >
+                  <option value="reject">{t("dataValidation.behavior.reject")}</option>
+                  <option value="warn">{t("dataValidation.behavior.warn")}</option>
+                  <option value="allow">{t("dataValidation.behavior.allow")}</option>
+                </Select>
+              </Field>
+
+              <Checkbox
+                data-testid="data-validation-allow-blank"
+                label={t("dataValidation.allowBlank")}
+                checked={allowBlank}
+                onChange={(event) => setAllowBlank(event.target.checked)}
+              />
+
+              <Field label={t("dataValidation.inputMessage")}>
+                <TextInput
+                  data-testid="data-validation-input-message"
+                  className="w-full"
+                  value={inputMessage}
+                  onChange={(event) => setInputMessage(event.target.value)}
+                />
+              </Field>
+
+              <Field label={t("dataValidation.errorMessage")}>
+                <TextInput
+                  data-testid="data-validation-error-message"
+                  className="w-full"
+                  value={errorMessage}
+                  onChange={(event) => setErrorMessage(event.target.value)}
+                />
+              </Field>
             </div>
 
             <div className="mt-5 flex justify-between gap-2">
-          <button
-            type="button"
-            className="rounded-lg px-3 py-2 text-[13px] text-red-700 hover:bg-red-50"
-            onClick={() => {void clear();}}
-          >
-            {t("dataValidation.clear")}
-          </button>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-              onClick={closeDialog}
-            >
-              {t("dataValidation.cancel")}
-            </button>
-            <button
-              type="submit"
-              className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
-            >
-              {t("dataValidation.apply")}
-            </button>
-          </div>
+              <Button variant="danger-subtle" onClick={() => {void clear();}}>
+                {t("dataValidation.clear")}
+              </Button>
+              <div className="flex gap-2">
+                <Button onClick={closeDialog}>
+                  {t("dataValidation.cancel")}
+                </Button>
+                <Button type="submit" variant="primary">
+                  {t("dataValidation.apply")}
+                </Button>
+              </div>
             </div>
           </>
         )}
-        </fieldset>
-      </form>
-    </div>
+      </fieldset>
+    </ModalDialog>
   );
 }

@@ -57,6 +57,7 @@ import {WorkbookGrid} from "./WorkbookGrid";
 import {WorkbookFindDialog} from "./WorkbookFindDialog";
 import {WorkbookFillSeriesDialog} from "./WorkbookFillSeriesDialog";
 import {UiLanguageProvider} from "./kit/ui-language";
+import {DIALOG_SURFACE_SELECTOR} from "./kit/ModalDialog";
 import {SurfaceModalHostProvider, type SurfaceModalHost} from "./surface-modal-host";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -129,9 +130,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         || primary && event.shiftKey && !event.altKey && event.key.toLowerCase() === "p";
       const formulaShortcut = event.altKey && !primary && !event.shiftKey && (event.key === "=" || event.code === "Equal");
       if (!finderShortcut && !formulaShortcut && (event.altKey || !primary)) return;
-      if (root.current?.querySelector('[role="dialog"], [data-testid="print-preview"]')) return;
+      if (root.current?.querySelector(`${DIALOG_SURFACE_SELECTOR}, [data-testid="print-preview"]`)) return;
       const target = event.target;
-      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (target instanceof Element && target.closest(`input, textarea, select, [contenteditable="true"], ${DIALOG_SURFACE_SELECTOR}`)) return;
       if (target instanceof Node && target !== document && target !== document.body && target !== document.documentElement && !root.current?.contains(target)) return;
       if (formulaShortcut) {if (workspaceSession.current.startFormulaSuggestion("sum")) event.preventDefault(); return;}
       if (finderShortcut) {event.preventDefault(); finderButton.current?.click(); return;}
@@ -251,7 +252,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     onKeyDownCapture={event => {
       if (blocksWorkspaceShortcuts(surface) || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
       const target = event.target;
-      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (target instanceof Element && target.closest(`input, textarea, select, [contenteditable="true"], ${DIALOG_SURFACE_SELECTOR}`)) return;
       const key = event.key.toLowerCase(), modifier = event.ctrlKey || event.metaKey;
       if (modifier && (key === "f" || key === "h")) {
         event.preventDefault(); event.stopPropagation(); dispatchSurface(surfaceOpens.findShortcut(key === "f" ? "find" : "replace"));

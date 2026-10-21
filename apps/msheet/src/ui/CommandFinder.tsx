@@ -1,5 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { SearchIcon } from "./icons";
+import { useFocusScope } from "./kit/use-focus-scope";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
@@ -26,12 +27,19 @@ function normalizeSearch(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
-export function CommandFinder({ commands, displayLanguage, onExecute, onClose, open }: CommandFinderProps) {
+/** The finder layers above every modal (docs/ui-shell.md, "Layers"); each opening starts from an empty query. */
+export function CommandFinder({ open, ...props }: CommandFinderProps) {
+  return open ? <CommandFinderDialog {...props} /> : null;
+}
+
+function CommandFinderDialog({ commands, displayLanguage, onExecute, onClose }: Omit<CommandFinderProps, "open">) {
   const { t } = getUiStrings(displayLanguage);
   const listId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null), dialogRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  // The host returns focus to the sheet when the finder closes, so the scope has no opener to restore.
+  const scope = useFocusScope({mode: "modal", containerRef: dialogRef, initialFocusRef: inputRef, onClose, onReturnFocus: () => {}});
 
   const filteredCommands = useMemo(() => {
     const normalized = normalizeSearch(query);
@@ -43,13 +51,6 @@ export function CommandFinder({ commands, displayLanguage, onExecute, onClose, o
       .slice(0, 12);
   }, [commands, query]);
 
-  useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    setActiveIndex(0);
-    const frame = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [open]);
 
   const visibleIndex = Math.min(activeIndex, Math.max(0, filteredCommands.length - 1));
   const execute = (command: CommandFinderItem | undefined) => {
@@ -58,29 +59,19 @@ export function CommandFinder({ commands, displayLanguage, onExecute, onClose, o
     onExecute(command.id);
   };
 
-  if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-start justify-center bg-black/20 px-4 pt-[12vh]"
+      className="fixed inset-0 z-(--layer-finder) flex items-start justify-center bg-backdrop px-4 pt-[12vh]"
       data-testid="command-finder-layer"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) scope.close();
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("commandFinder.title")}
-        onKeyDown={event => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-          if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); onClose();}
-          if (event.key === "Tab") {
-            const elements = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input,button:not(:disabled)'));
-            const first = elements[0], last = elements[elements.length - 1];
-            if (event.shiftKey && document.activeElement === first) {event.preventDefault(); last?.focus();}
-            else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first?.focus();}
-          }
-        }}
         className="w-full max-w-[620px] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]"
       >
         <div className="flex items-center gap-2 border-b border-gray-200 px-3">

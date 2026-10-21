@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useId,
   useRef,
@@ -8,6 +7,7 @@ import {
 import type { WorkbookFindMatch, WorkbookSessionFindOptions, WorkbookSessionReplaceOptions } from "./spreadsheet-ui-session";
 import type { WorkbookFindCommand, WorkbookFindCommandResult } from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
+import {useFocusScope} from "./kit/use-focus-scope";
 interface FindDialogModel {actions: {dispatchCommand: <T extends WorkbookFindCommand>(command: T) => Promise<WorkbookFindCommandResult<T>>}}
 type FindWithin = NonNullable<WorkbookSessionFindOptions["within"]>;
 type FindSearchBy = NonNullable<WorkbookSessionFindOptions["searchBy"]>;
@@ -68,12 +68,11 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
   const [pending, setPending] = useState(false);
   const requestEpoch = useRef(0), busy = useRef(false), mounted = useRef(true);
   useEffect(() => {mounted.current = true; return () => {mounted.current = false; requestEpoch.current++;};}, []);
-  const closeDialog = useCallback(() => {
-    requestEpoch.current++;
-
-    onClose();
-    returnFocusToGrid();
-  }, [onClose, returnFocusToGrid]);
+  // A floating card: Escape closes it while no surface above it is open; it does not hold Tab.
+  const scope = useFocusScope({
+    mode: "card", onClose: () => {requestEpoch.current++; onClose();}, onReturnFocus: returnFocusToGrid,
+  });
+  const closeDialog = scope.close;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -85,17 +84,6 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
     setMode(initialMode);
   }, [initialMode]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closeDialog();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [closeDialog]);
 
   const buildOptions = (): WorkbookSessionFindOptions => ({
     query,
@@ -169,7 +157,7 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-50 flex items-start justify-end p-3 pt-[74px] sm:p-4 sm:pt-[78px]"
+      className="pointer-events-none fixed inset-0 z-(--layer-floating) flex items-start justify-end p-3 pt-[74px] sm:p-4 sm:pt-[78px]"
       data-testid="find-panel-layer"
     >
       <form
