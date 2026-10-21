@@ -135,7 +135,9 @@ export async function exerciseTableContextEdit(view: Bun.WebView, origin: string
   expect(result.cells["2:2"]?.input).toBe("4");
   expect(result.cells["1:1"]).toBeUndefined();
   await history(view, ui, before, result.document);
-  await view.navigate(origin); await ui.value("Product"); expect(await ui.document()).toEqual(result.document);
+  // Reload restores the local working position: the inserted column stays selected.
+  await view.navigate(origin); await nameBox(ui, "B2:B3"); await ui.goTo("A1"); await ui.value("Product");
+  expect(await ui.document()).toEqual(result.document);
 }
 
 export async function exerciseTableCustomSort(view: Bun.WebView, origin: string) {
@@ -156,7 +158,9 @@ export async function exerciseTableCustomSort(view: Bun.WebView, origin: string)
   expect(result.cells['2:4']?.input).toBe("outside"); expect(result.table.filter?.sort).toEqual({kind: "value", col: 0, order: "asc"});
   await ui.key("Escape"); await ui.wait(`!document.querySelector('[data-testid="workbook-table-controls"]').open`);
   await history(view, ui, before, result.document);
-  await view.navigate(origin); await ui.value("Region"); expect(await ui.document()).toEqual(result.document);
+  // Reload restores the local working position: A2 stays active.
+  await view.navigate(origin); await nameBox(ui, "A2"); await ui.value("East"); await ui.goTo("A1"); await ui.value("Region");
+  expect(await ui.document()).toEqual(result.document);
 }
 
 export async function exerciseTableTabEntry(view: Bun.WebView, origin: string) {
