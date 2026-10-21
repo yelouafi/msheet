@@ -27,11 +27,11 @@ export async function exerciseCommandEntryPoints(view: Bun.WebView, origin: stri
   expect(await view.evaluate(`document.querySelectorAll('[data-testid="app-menu-bar"] > div > [role="menuitem"]').length`)).toBe(6);
   await openMenu(view, ui, "insert");
   await ui.wait(`(() => {const menu = document.querySelector('${menu("insert")}'), rect = menu.getBoundingClientRect(); return !!menu.querySelector('[data-command-id="create-table"]:not(:disabled)') && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;})()`);
-  await view.click(`${menu("insert")} [data-command-id="create-table"]`); await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Create Table"]')`);
+  await view.click(`${menu("insert")} [data-command-id="create-table"]`); await ui.wait(`document.querySelector('[role="dialog"] h2')?.textContent === 'Create Table'`);
   await ui.key("Escape"); await ui.wait(`!document.querySelector('[role="dialog"]')`);
   await finder(view, ui, "create table");
   await ui.wait(`document.querySelector('[role="option"][data-command-id="create-table"]')?.textContent.includes('Create Table')`);
-  await view.click('[role="option"][data-command-id="create-table"]'); await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Create Table"]')`);
+  await view.click('[role="option"][data-command-id="create-table"]'); await ui.wait(`document.querySelector('[role="dialog"] h2')?.textContent === 'Create Table'`);
   await ui.key("Escape"); expect(await ui.document()).toEqual(before);
   await openMenu(view, ui, "insert"); await view.click('[data-testid="app-menu-submenu-insert-rows"]');
   await ui.wait(`!!document.querySelector('${menu("insert")} [data-command-id="insert-rows-above"]:not(:disabled)')`);

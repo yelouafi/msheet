@@ -1,0 +1,268 @@
+// @vitest-environment jsdom
+import {act, cleanup, fireEvent, render, renderHook, waitFor} from "@testing-library/react";
+import {useRef, useState} from "react";
+import {afterEach, describe, expect, it, vi} from "vitest";
+import {ModalDialog, type ModalDialogHandle} from "../kit/ModalDialog";
+import {useFocusScope} from "../kit/use-focus-scope";
+import {useSessionSubmit} from "../kit/use-session-submit";
+
+afterEach(() => {cleanup(); vi.restoreAllMocks();});
+const nextFrame = () => act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
+const backdropOf = (dialog: HTMLElement) => dialog.parentElement as HTMLElement;
+
+function Host({dismissOnBackdrop, canClose, picking: initialPicking = false, onReturnFocus}: {
+  dismissOnBackdrop?: boolean; canClose?: () => boolean; picking?: boolean; onReturnFocus?: () => void;
+}) {
+  const [open, setOpen] = useState(false), [closes, setCloses] = useState(0), [picking, setPicking] = useState(initialPicking);
+  const dialog = useRef<ModalDialogHandle>(null), name = useRef<HTMLInputElement>(null);
+  return <>
+    <button type="button" id="opener" onClick={() => setOpen(true)}>Open</button>
+    <button type="button" onClick={() => setPicking(value => !value)}>Toggle picking</button>
+    <output data-testid="closes">{closes}</output>
+    {open ? <ModalDialog ref={dialog} title="Rename range" description="Pick a new name" dismissOnBackdrop={dismissOnBackdrop} canClose={canClose}
+      picking={picking} initialFocusRef={name} onReturnFocus={onReturnFocus} onClose={() => {setCloses(count => count + 1); setOpen(false);}}
+      footer={<><button type="button" onClick={() => dialog.current?.close()}>Cancel</button><button type="button">OK</button></>}>
+      <input ref={name} aria-label="Name" />
+    </ModalDialog> : null}
+  </>;
+}
+async function openHost(props: Parameters<typeof Host>[0] = {}) {
+  const view = render(<Host {...props} />);
+  const opener = view.getByRole("button", {name: "Open"});
+  opener.focus(); fireEvent.click(opener);
+  await nextFrame();
+  return {view, opener, dialog: view.getByRole("dialog")};
+}
+
+describe("ModalDialog", () => {
+  it("names the dialog by its title, describes it, and focuses the initial field", async () => {
+    const {view, dialog} = await openHost();
+    expect(view.getByRole("dialog", {name: "Rename range"})).toBe(dialog);
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.getElementById(dialog.getAttribute("aria-describedby")!)?.textContent).toBe("Pick a new name");
+    expect(document.activeElement).toBe(view.getByRole("textbox", {name: "Name"}));
+    expect(backdropOf(dialog).className).toContain("z-(--layer-modal)");
+  });
+
+  it("keeps Tab and Shift+Tab inside the dialog", async () => {
+    const {view} = await openHost();
+    const ok = view.getByRole("button", {name: "OK"}), name = view.getByRole("textbox", {name: "Name"});
+    ok.focus(); fireEvent.keyDown(ok, {key: "Tab"});
+    expect(document.activeElement).toBe(name);
+    fireEvent.keyDown(name, {key: "Tab", shiftKey: true});
+    expect(document.activeElement).toBe(ok);
+  });
+
+  it("closes once on Escape and returns focus to the opener", async () => {
+    const {view, opener} = await openHost();
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.getByTestId("closes").textContent).toBe("1");
+    await nextFrame();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("uses onReturnFocus instead of the opener", async () => {
+    const target = document.createElement("button"); document.body.append(target);
+    const {view} = await openHost({onReturnFocus: () => target.focus()});
+    fireEvent.click(view.getByRole("button", {name: "Cancel"}));
+    await nextFrame();
+    expect(document.activeElement).toBe(target);
+    target.remove();
+  });
+
+  it("stays open, with focus in place, while canClose refuses", async () => {
+    const {view, dialog} = await openHost({canClose: () => false});
+    const name = view.getByRole("textbox", {name: "Name"});
+    fireEvent.keyDown(name, {key: "Escape"});
+    fireEvent.click(view.getByRole("button", {name: "Cancel"}));
+    await nextFrame();
+    expect(view.getByRole("dialog")).toBe(dialog);
+    expect(view.getByTestId("closes").textContent).toBe("0");
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("keeps a form dialog open on a backdrop press", async () => {
+    const {view, dialog} = await openHost();
+    fireEvent.mouseDown(backdropOf(dialog));
+    expect(view.getByRole("dialog")).toBe(dialog);
+    expect(view.getByTestId("closes").textContent).toBe("0");
+  });
+
+  it("closes a dismissible dialog on a backdrop press, but not on a press inside it", async () => {
+    const {view, dialog} = await openHost({dismissOnBackdrop: true});
+    fireEvent.mouseDown(view.getByRole("textbox", {name: "Name"}));
+    expect(view.getByRole("dialog")).toBe(dialog);
+    fireEvent.mouseDown(backdropOf(dialog));
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.getByTestId("closes").textContent).toBe("1");
+  });
+
+  it("is non-blocking while picking: no backdrop, Escape and Tab left alone, draft kept across toggles", async () => {
+    const {view, dialog} = await openHost({dismissOnBackdrop: true});
+    const name = view.getByRole("textbox", {name: "Name"}) as HTMLInputElement;
+    fireEvent.change(name, {target: {value: "Draft"}});
+    fireEvent.click(view.getByRole("button", {name: "Toggle picking"}));
+    expect(dialog.hasAttribute("aria-modal")).toBe(false);
+    expect(backdropOf(dialog).className).not.toContain("bg-backdrop");
+    fireEvent.mouseDown(backdropOf(dialog));
+    const ok = view.getByRole("button", {name: "OK"}); ok.focus();
+    const tab = fireEvent.keyDown(ok, {key: "Tab"}), escape = fireEvent.keyDown(ok, {key: "Escape"});
+    expect([tab, escape]).toEqual([true, true]);
+    expect(document.activeElement).toBe(ok);
+    expect(view.getByTestId("closes").textContent).toBe("0");
+    fireEvent.click(view.getByRole("button", {name: "Toggle picking"}));
+    expect(view.getByRole("dialog")).toBe(dialog);
+    expect(view.getByRole("textbox", {name: "Name"})).toBe(name);
+    expect(name.value).toBe("Draft");
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    fireEvent.keyDown(ok, {key: "Escape"});
+    expect(view.queryByRole("dialog")).toBeNull();
+  });
+
+  it("submits as a form and prevents the browser submission", () => {
+    const submitted: string[] = [];
+    const view = render(<ModalDialog title="Insert" onClose={() => {}} onSubmit={event => submitted.push(event.currentTarget.tagName)}>
+      <input aria-label="Value" />
+    </ModalDialog>);
+    const event = fireEvent.submit(view.getByRole("dialog"));
+    expect(event).toBe(false);
+    expect(submitted).toEqual(["FORM"]);
+  });
+});
+
+function Popover({onClose}: {onClose: () => void}) {
+  useFocusScope({mode: "popover", ownerId: "picker", onClose});
+  return <div data-menu-owned-by="picker"><button type="button">Red</button><button type="button">Blue</button></div>;
+}
+function ModalWithPopover() {
+  const [modal, setModal] = useState(true), [popover, setPopover] = useState(false);
+  return modal ? <ModalDialog title="Format" onClose={() => setModal(false)}>
+    <button type="button" onClick={() => setPopover(true)}>Color</button>
+    {popover ? <Popover onClose={() => setPopover(false)} /> : null}
+  </ModalDialog> : null;
+}
+async function openPopover() {
+  const view = render(<ModalWithPopover />);
+  await nextFrame();
+  fireEvent.click(view.getByRole("button", {name: "Color"}));
+  await nextFrame();
+  return view;
+}
+
+describe("useFocusScope", () => {
+  it("lets only the topmost scope handle Escape: a popover inside a modal closes first", async () => {
+    const view = await openPopover();
+    expect(document.activeElement).toBe(view.getByRole("button", {name: "Red"}));
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    expect(view.queryByRole("button", {name: "Red"})).toBeNull();
+    expect(view.getByRole("dialog", {name: "Format"})).toBeTruthy();
+    fireEvent.keyDown(document.body, {key: "Escape"});
+    expect(view.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps a popover rendered inside a modal above it even when both mount together", async () => {
+    const closes: string[] = [];
+    const view = render(<ModalDialog title="Format" onClose={() => closes.push("modal")}>
+      <Popover onClose={() => closes.push("popover")} />
+    </ModalDialog>);
+    await nextFrame();
+    fireEvent.keyDown(document.body, {key: "Escape"});
+    expect(closes).toEqual(["popover"]);
+    expect(view.getByRole("dialog", {name: "Format"})).toBeTruthy();
+  });
+
+  it("gives the initial focus to a popover mounted together with its parent modal", async () => {
+    const view = render(<ModalDialog title="Format" onClose={() => {}}>
+      <button type="button">Parent action</button>
+      <Popover onClose={() => {}} />
+    </ModalDialog>);
+    await nextFrame();
+    expect(document.activeElement).toBe(view.getByRole("button", {name: "Red"}));
+  });
+
+  it("contains Tab within the topmost popover's owned surface", async () => {
+    const view = await openPopover();
+    const blue = view.getByRole("button", {name: "Blue"}); blue.focus();
+    fireEvent.keyDown(blue, {key: "Tab"});
+    expect(document.activeElement).toBe(view.getByRole("button", {name: "Red"}));
+  });
+
+  it("leaves an Escape whose default was already prevented", async () => {
+    const prevent = (event: KeyboardEvent) => {if (event.key === "Escape") event.preventDefault();};
+    window.addEventListener("keydown", prevent, true);
+    try {
+      const onClose = vi.fn();
+      const view = render(<ModalDialog title="Format" onClose={onClose}><button type="button">Color</button></ModalDialog>);
+      await nextFrame();
+      fireEvent.keyDown(view.getByRole("button", {name: "Color"}), {key: "Escape"});
+      expect(view.getByRole("dialog")).toBeTruthy();
+      expect(onClose.mock.calls).toEqual([]);
+    } finally {window.removeEventListener("keydown", prevent, true);}
+  });
+});
+
+describe("useSessionSubmit", () => {
+  it("ignores a second submission while one is running", async () => {
+    let release!: (value: string) => void;
+    const operation = vi.fn(() => new Promise<string>(resolve => {release = resolve;}));
+    const {result} = renderHook(() => useSessionSubmit());
+    let first!: Promise<string | undefined>, second!: Promise<string | undefined>;
+    act(() => {first = result.current.run(operation); second = result.current.run(operation);});
+    expect(operation.mock.calls).toHaveLength(1);
+    expect(result.current.busy).toBe(true);
+    expect(result.current.isBusy()).toBe(true);
+    expect(await second).toBeUndefined();
+    await act(async () => {release("done");});
+    expect(await first).toBe("done");
+    expect(result.current.busy).toBe(false);
+  });
+
+  it("maps a thrown failure to the error, reports it, and clears it on the next run", async () => {
+    const onError = vi.fn(), failure = new Error("Clipboard preparation failed");
+    const {result} = renderHook(() => useSessionSubmit({onError}));
+    let outcome: string | undefined = "unset";
+    await act(async () => {outcome = await result.current.run(() => {throw failure;});});
+    expect(outcome).toBeUndefined();
+    expect(result.current.error).toBe("Error: Clipboard preparation failed");
+    expect(onError.mock.calls).toEqual([[failure]]);
+    await act(async () => {await result.current.run(() => "ok");});
+    expect(result.current.error).toBeUndefined();
+  });
+
+  it("uses toError for the shown error", async () => {
+    const {result} = renderHook(() => useSessionSubmit<"invalid">({toError: () => "invalid"}));
+    await act(async () => {await result.current.run(() => Promise.reject(new Error("x")));});
+    expect(result.current.error).toBe("invalid");
+  });
+
+  it("touches no state and reports nothing after unmount", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const onError = vi.fn();
+    let fail!: (error: unknown) => void, succeed!: (value: string) => void;
+    const {result, unmount} = renderHook(() => useSessionSubmit({onError}));
+    const failing = result.current.run(() => new Promise<string>((_, reject) => {fail = reject;}));
+    unmount();
+    fail(new Error("late"));
+    expect(await failing).toBeUndefined();
+    const second = renderHook(() => useSessionSubmit({onError}));
+    const succeeding = second.result.current.run(() => new Promise<string>(resolve => {succeed = resolve;}));
+    second.unmount();
+    succeed("late");
+    expect(await succeeding).toBeUndefined();
+    expect(onError.mock.calls).toEqual([]);
+    expect(consoleError.mock.calls).toEqual([]);
+  });
+});
+
+describe("ModalDialog close", () => {
+  it("calls onClose at most once even when closed again before unmounting", async () => {
+    const closes: string[] = [];
+    const ref: {current: ModalDialogHandle | null} = {current: null};
+    render(<ModalDialog ref={handle => {ref.current = handle;}} title="Delete" onClose={() => closes.push("close")}><button type="button">Cancel</button></ModalDialog>);
+    await nextFrame();
+    act(() => {ref.current?.close(); ref.current?.close();});
+    fireEvent.keyDown(document.body, {key: "Escape"});
+    await waitFor(() => expect(closes).toEqual(["close"]));
+  });
+});

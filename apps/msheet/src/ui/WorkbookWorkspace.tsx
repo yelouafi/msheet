@@ -43,7 +43,7 @@ import {WorkbookConditionalFormatPanel} from "./WorkbookConditionalFormatPanel";
 import {WorkbookSettingsDialog} from "./WorkbookSettingsDialog";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
-import {useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore} from "react";
+import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore} from "react";
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal} from "./surface-state";
 import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
 import {canInsertWorkbookPivot, getWorkbookActivePivotReport, getWorkbookChartPanelReadModel, getWorkbookDataValidationReadModel, getWorkbookToolbarFillReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
@@ -57,6 +57,7 @@ import {WorkbookGrid} from "./WorkbookGrid";
 import {WorkbookFindDialog} from "./WorkbookFindDialog";
 import {WorkbookFillSeriesDialog} from "./WorkbookFillSeriesDialog";
 import {UiLanguageProvider} from "./kit/ui-language";
+import {SurfaceModalHostProvider, type SurfaceModalHost} from "./surface-modal-host";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
@@ -99,6 +100,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const openModal = (modal: SurfaceModal) => dispatchSurface({type: "openModal", modal});
   const closeModal = (id: SurfaceModal["id"]) => dispatchSurface({type: "closeModal", id});
   const {modal, panel, card} = surface;
+  // Every modal lives in this slot. Sheet-tab dialogs and merge confirmations are rendered by the component that opened them;
+  // Paste special and Create Table opened from the toolbar or the grid are rendered below like the rest.
+  const modalHost = useMemo<SurfaceModalHost>(() => ({modal, standalone: false, open: modal => dispatchSurface({type: "openModal", modal}),
+    close: id => dispatchSurface({type: "closeModal", id})}), [modal]);
   const [formulaBarFocused, setFormulaBarFocused] = useState(false);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const {view, model: viewModel, showFormulaBar, setShowFormulaBar} = useWorkbookGridView(onError, snapshot, workbookId);
@@ -243,7 +248,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("remove-split-panes", "view", "view.removeSplit", viewModel.splitPreference.horizontalRatio !== null || viewModel.splitPreference.verticalRatio !== null,
       () => {view.removeSplit(session.snapshot().activeSheetId);});
   }
-  return <UiLanguageProvider displayLanguage={displayLanguage}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
+  return <UiLanguageProvider displayLanguage={displayLanguage}><SurfaceModalHostProvider value={modalHost}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
       if (blocksWorkspaceShortcuts(surface) || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
       const target = event.target;
@@ -390,5 +395,5 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "goTo" ? <WorkbookGoToDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("goTo")} returnFocusToGrid={focusGrid} /> : null}
     {card?.kind === "find" ? <WorkbookFindDialog session={session} initialMode={card.args.mode} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeCard"})} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "series" ? <WorkbookFillSeriesDialog session={session} displayLanguage={displayLanguage} onClose={closeSeries} onOutcome={outcome} onError={onError} /> : null}
-  </div></UiLanguageProvider>;
+  </div></SurfaceModalHostProvider></UiLanguageProvider>;
 }

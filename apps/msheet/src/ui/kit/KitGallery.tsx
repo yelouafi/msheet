@@ -1,8 +1,9 @@
-import {useState, type ReactNode} from "react";
+import {useRef, useState, type ReactNode} from "react";
 import {Button, IconButton, type ButtonVariant} from "./Button";
 import {Checkbox} from "./Checkbox";
 import {Field} from "./Field";
 import {InlineError} from "./InlineError";
+import {ModalDialog, type ModalDialogHandle} from "./ModalDialog";
 import {NumberInput, Select, TextInput} from "./inputs";
 import {RadioGroup} from "./RadioGroup";
 import {CopyIcon} from "../icons";
@@ -38,10 +39,41 @@ function StateRow({state}: {state: KitGalleryState}) {
   </Row>;
 }
 
+type GalleryDialog = "form" | "confirmation" | "picking";
+
+function DialogDemo({kind, onClose}: {kind: GalleryDialog; onClose: () => void}) {
+  const dialog = useRef<ModalDialogHandle>(null), [name, setName] = useState("Sales");
+  if (kind === "confirmation") return <ModalDialog ref={dialog} title="Delete worksheet?" dismissOnBackdrop onClose={onClose}
+    footer={<><Button onClick={() => dialog.current?.close()}>Cancel</Button><Button variant="danger" onClick={() => dialog.current?.close()}>Delete sheet</Button></>}>
+    <p className="my-3">Delete "Budget"? This can be undone.</p>
+  </ModalDialog>;
+  return <ModalDialog ref={dialog} title={kind === "picking" ? "Create Table (picking)" : "Create Table"} description="Applies to A1:F340"
+    picking={kind === "picking"} onClose={onClose} onSubmit={() => dialog.current?.close()}
+    footer={<><Button onClick={() => dialog.current?.close()}>Cancel</Button><Button type="submit" variant="primary">OK</Button></>}>
+    <Field className="mt-4" label="Name" hint="Hint line"><TextInput value={name} onChange={event => setName(event.target.value)} /></Field>
+    <Checkbox className="mt-3" label="My table has headers" defaultChecked />
+  </ModalDialog>;
+}
+
+/** ModalDialog in its three shapes: a form (no backdrop dismiss), a confirmation (backdrop dismisses) and picking. */
+function Dialogs() {
+  const [open, setOpen] = useState<GalleryDialog>();
+  return <div data-testid="kit-dialog-demos" className="flex flex-col gap-3 p-4">
+    <h2 className="text-control font-semibold text-fg">dialogs</h2>
+    <div className="flex flex-wrap gap-2">
+      <Button onClick={() => setOpen("form")}>Open form dialog</Button>
+      <Button onClick={() => setOpen("confirmation")}>Open confirmation</Button>
+      <Button onClick={() => setOpen("picking")}>Open picking dialog</Button>
+    </div>
+    {open ? <DialogDemo key={open} kind={open} onClose={() => setOpen(undefined)} /> : null}
+  </div>;
+}
+
 /** Every kit component in default, focus, disabled and error states, for review screenshots. */
 export function KitGallery() {
   return <main aria-label="Kit gallery" className="h-full overflow-auto bg-surface text-fg">
     <h1 className="p-4 text-control font-semibold">Kit gallery</h1>
     {kitGalleryStates.map(state => <StateRow key={state} state={state} />)}
+    <Dialogs />
   </main>;
 }

@@ -24,6 +24,8 @@
   --color-warning-subtle: var(--color-amber-50);
   --color-success: var(--color-green-700);
   --color-focus: var(--color-blue-600);
+  /* The one modal backdrop (today's bg-black/25). */
+  --color-backdrop: rgb(0 0 0 / 0.25);
 
   --text-caption: 11px;
   --text-caption--line-height: 16px;

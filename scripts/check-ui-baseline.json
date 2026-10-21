@@ -125,25 +125,12 @@
     "raw-color": 14
   },
   "apps/msheet/src/ui/SheetTabColorDialogView.tsx": {
-    "arbitrary-radius-shadow": 1,
-    "arbitrary-type": 7,
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 34
+    "raw-color": 1
   },
   "apps/msheet/src/ui/StatusBarContent.tsx": {
     "arbitrary-type": 5,
     "arbitrary-z": 1,
     "raw-color": 21
-  },
-  "apps/msheet/src/ui/UnhideSheetDialogView.tsx": {
-    "arbitrary-radius-shadow": 1,
-    "arbitrary-type": 7,
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 19
   },
   "apps/msheet/src/ui/WorkbookAllSheetsMenu.tsx": {
     "arbitrary-z": 1,
@@ -153,12 +140,6 @@
     "arbitrary-z": 1,
     "details-menu": 1,
     "raw-color": 7
-  },
-  "apps/msheet/src/ui/WorkbookCellShiftDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 9
   },
   "apps/msheet/src/ui/WorkbookChartOverlay.tsx": {
     "arbitrary-type": 1,
@@ -185,16 +166,7 @@
     "raw-color": 13
   },
   "apps/msheet/src/ui/WorkbookCreateTableControls.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 10
-  },
-  "apps/msheet/src/ui/WorkbookDeleteSheetDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 7
+    "raw-color": 1
   },
   "apps/msheet/src/ui/WorkbookDelimitedTextImportDialog.tsx": {
     "arbitrary-z": 1,
@@ -245,19 +217,10 @@
     "raw-color": 28
   },
   "apps/msheet/src/ui/WorkbookMergeControls.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 9
+    "raw-color": 2
   },
   "apps/msheet/src/ui/WorkbookMessageBanner.tsx": {
     "raw-color": 5
-  },
-  "apps/msheet/src/ui/WorkbookMoveCopySheetDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 8
   },
   "apps/msheet/src/ui/WorkbookNoteDialog.tsx": {
     "arbitrary-z": 1,
@@ -279,10 +242,7 @@
     "raw-color": 6
   },
   "apps/msheet/src/ui/WorkbookPasteSpecialControls.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 13
+    "raw-color": 3
   },
   "apps/msheet/src/ui/WorkbookPivotAxisFilterControls.tsx": {
     "details-menu": 2,

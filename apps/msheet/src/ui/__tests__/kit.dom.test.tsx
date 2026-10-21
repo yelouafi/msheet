@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {cleanup, fireEvent, render} from "@testing-library/react";
+import {cleanup, fireEvent, render, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {useState} from "react";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
@@ -237,5 +237,22 @@ describe("KitGallery", () => {
       expect(section.querySelectorAll("[role=alert]").length).toBe(state === "error" ? 5 : 0);
     }
     expect(document.activeElement).toBe(view.getByTestId("kit-gallery-focus").querySelector("input[type=text]"));
+  });
+
+  it("opens ModalDialog as a form, a confirmation and a picking dialog", () => {
+    const view = render(<KitGallery />);
+    const dialogs = within(view.getByTestId("kit-dialog-demos"));
+    fireEvent.click(dialogs.getByRole("button", {name: "Open form dialog"}));
+    const form = view.getByRole("dialog", {name: "Create Table"});
+    expect(form.tagName).toBe("FORM");
+    fireEvent.mouseDown(form.parentElement!);
+    expect(view.getAllByRole("dialog")).toHaveLength(1);
+    fireEvent.click(within(form).getByRole("button", {name: "Cancel"}));
+    expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.click(dialogs.getByRole("button", {name: "Open confirmation"}));
+    fireEvent.mouseDown(view.getByRole("dialog", {name: "Delete worksheet?"}).parentElement!);
+    expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.click(dialogs.getByRole("button", {name: "Open picking dialog"}));
+    expect(view.getByRole("dialog", {name: "Create Table (picking)"}).hasAttribute("aria-modal")).toBe(false);
   });
 });

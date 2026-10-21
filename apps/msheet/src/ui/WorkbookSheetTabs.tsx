@@ -3,7 +3,8 @@ import {WorkbookAllSheetsMenu} from "./WorkbookAllSheetsMenu";
 import {WorkbookSheetFeedback} from "./WorkbookSheetFeedback";
 import {useWorkbookSheetTabScroll} from "./use-workbook-sheet-tab-scroll";
 import {WorkbookSheetNameInput} from "./WorkbookSheetNameInput";
-import {WorkbookSheetTabMenu} from "./WorkbookSheetTabMenu";
+import {WorkbookSheetDialog, WorkbookSheetTabMenu} from "./WorkbookSheetTabMenu";
+import {useSurfaceModalHost} from "./surface-modal-host";
 import {useWorkbookSheetTabPointer} from "./use-workbook-sheet-tab-pointer";
 import {useEffect, useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookSheetTabsReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
@@ -27,15 +28,18 @@ export function WorkbookSheetTabs({session, displayLanguage, onOutcome, onError}
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string>();
   const [menu, setMenu] = useState<{sheetId: string; x: number; y: number}>();
-  const focusTab = (sheetId?: string) => requestAnimationFrame(() => {
+  const host = useSurfaceModalHost(), sheetDialog = host.modal?.id === "sheetDialog" ? host.modal.args : undefined;
+  const focusTabNow = (sheetId?: string) => {
     if (!mounted.current) return;
     const controls = Array.from(tabs.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []);
     (controls.find(tab => tab.dataset.sheetId === sheetId) ?? controls.find(tab => tab.getAttribute("aria-selected") === "true"))?.focus();
-  });
+  };
+  const focusTab = (sheetId?: string) => requestAnimationFrame(() => focusTabNow(sheetId));
   useEffect(() => {
     if (editingId && (snapshot.editing || !model.sheetTabs.some(sheet => sheet.id === editingId))) {setEditingId(undefined); focusTab();}
     if (menu && (snapshot.editing || !model.sheetTabs.some(sheet => sheet.id === menu.sheetId))) {setMenu(undefined); focusTab();}
-  }, [snapshot.editing, model.sheetTabs, editingId, menu]);
+    if (sheetDialog && (snapshot.editing || !model.sheetTabs.some(sheet => sheet.id === sheetDialog.sheetId))) {host.close("sheetDialog"); focusTab();}
+  }, [snapshot.editing, model.sheetTabs, editingId, menu, sheetDialog]);
   const rename = (sheetId: string) => {if (!session.snapshot().editing) {setMenu(undefined); setAllSheetsOpen(false); setEditingId(sheetId);}};
   const activate = (sheetId: string) => {try {session.activateSheet(sheetId);} catch (error) {onError(error);}};
   const add = async () => {
@@ -101,6 +105,9 @@ export function WorkbookSheetTabs({session, displayLanguage, onOutcome, onError}
   </div>
     <WorkbookSheetFeedback session={session} displayLanguage={displayLanguage} />
     {menu ? <WorkbookSheetTabMenu key={menu.sheetId} session={session} target={menu} displayLanguage={displayLanguage}
-      onClose={restore => {setMenu(undefined); if (restore) focusTab(menu.sheetId);}} onRename={() => rename(menu.sheetId)} onOutcome={reportOutcome} onError={onError} /> : null}
+      onClose={restore => {setMenu(undefined); if (restore) focusTab(menu.sheetId);}} onRename={() => rename(menu.sheetId)} onOutcome={reportOutcome} onError={onError}
+      onOpenDialog={(kind, target) => {setMenu(undefined); host.open({id: "sheetDialog", args: {kind, ...target}});}} /> : null}
+    {sheetDialog ? <WorkbookSheetDialog key={`${sheetDialog.kind}:${sheetDialog.sheetId}`} session={session} kind={sheetDialog.kind} target={sheetDialog}
+      displayLanguage={displayLanguage} onClose={() => host.close("sheetDialog")} onReturnFocus={() => focusTabNow(sheetDialog.sheetId)} onOutcome={reportOutcome} onError={onError} /> : null}
   </>;
 }

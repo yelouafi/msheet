@@ -1,11 +1,12 @@
 import {AppMenuBarContent, type AppMenuCommand} from "./AppMenuBarContent";
 import {getUiStrings} from "./ui-messages";
 import {useMemo, useEffect, useRef, useState, useSyncExternalStore} from "react";
-import {getWorkbookCommandCatalogReadModel, type WorkbookConfirmedMergeCommand, type WorkbookSession} from "./spreadsheet-ui-session";
+import {getWorkbookCommandCatalogReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
 import {CommandFinder, type CommandFinderItem} from "./CommandFinder";
 import {getWorkbookCommandFinderItems} from "./workbook-command-finder-items";
 import {WorkbookMergeConfirmation} from "./WorkbookMergeControls";
+import {useSurfaceModalHost} from "./surface-modal-host";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
 import {openSafeHyperlinkUrl} from "./hyperlink-browser";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -28,10 +29,16 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
   const [menuOpen, setMenuOpen] = useState(false);
   const {t} = getUiStrings(displayLanguage);
   const catalog = useMemo(() => open || menuOpen ? getWorkbookCommandCatalogReadModel(snapshot) : null, [open, menuOpen, snapshot]);
-  const [confirmation, setConfirmation] = useState<WorkbookConfirmedMergeCommand | null>(null);
+  const host = useSurfaceModalHost(), latestHost = useRef(host); latestHost.current = host;
+  const confirmation = host.modal?.id === "mergeConfirmation" && host.modal.args.origin === "finder" ? host.modal.args.command : null;
   const lifetime = useRef(0), pending = useRef(false);
   const latestHostCommands = useRef(hostCommands); latestHostCommands.current = hostCommands;
-  useEffect(() => {lifetime.current++; pending.current = false; setConfirmation(null); return () => {lifetime.current++;};}, [session]);
+  useEffect(() => {
+    lifetime.current++; pending.current = false;
+    const {modal, close} = latestHost.current;
+    if (modal?.id === "mergeConfirmation" && modal.args.origin === "finder") close("mergeConfirmation");
+    return () => {lifetime.current++;};
+  }, [session]);
   useEffect(() => {
     if (catalog && catalog.preparation.cellShifts.canCheck && catalog.preparation.cellShifts.status === "unchecked") {
       const epoch = lifetime.current;
@@ -48,7 +55,7 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
         const host = latestHostCommands.current.find(item => item.id === id);
         if (host?.enabled) await host.run();
       } else if (item.enabled) {
-        if (item.confirmationCommand?.kind === "session.confirmMerge") {setConfirmation(item.confirmationCommand); return;}
+        if (item.confirmationCommand?.kind === "session.confirmMerge") {latestHost.current.open({id: "mergeConfirmation", args: {command: item.confirmationCommand, origin: "finder"}}); return;}
         const operation = item.operation;
         if (operation?.kind === "editColorTheme") {
           onEditColorTheme?.();
@@ -92,6 +99,6 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
     <CommandFinder open={open} commands={commands} displayLanguage={displayLanguage}
       onClose={() => {onClose(); returnFocusToSheet();}} onExecute={id => {void execute(id);}} />
     {confirmation ? <WorkbookMergeConfirmation session={session} command={confirmation} displayLanguage={displayLanguage}
-      onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToSheet} onClose={() => {setConfirmation(null); returnFocusToSheet();}} /> : null}
+      onOutcome={onOutcome} onError={onError} onClose={() => host.close("mergeConfirmation")} onReturnFocus={returnFocusToSheet} /> : null}
   </>;
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {contextSubmenu, toolbarTools} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within, type RenderResult} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement workspace must not load the legacy store.");});
@@ -39,7 +39,9 @@ function shownPanel(view: RenderResult) {
   return shown[0];
 }
 const closeInspector = (view: RenderResult) => fireEvent.click(within(view.getByTestId("inspector-rail")).getByRole("button", {name: "Close inspector"}));
-const dialogNames = (view: RenderResult) => view.queryAllByRole("dialog").map(dialog => dialog.getAttribute("aria-label")).sort();
+// Accessible name from aria-label, or from the aria-labelledby title that kit ModalDialogs use.
+const dialogNames = (view: RenderResult) => view.queryAllByRole("dialog").map(dialog => dialog.getAttribute("aria-label")
+  ?? document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent ?? null).sort();
 async function dispose(view: RenderResult, session: WorkbookSession, controller: WorkbookInteractionController) {
   await act(async () => {view.unmount(); controller.dispose(); session.dispose();});
 }
@@ -361,4 +363,110 @@ it("opens Find and Replace from the grid while the named-range manager is pickin
     expect((within(manager).getByTestId("named-range-name") as HTMLInputElement).value).toBe("Draft_Name");
     expect(dialogNames(view)).toEqual(["Named Range Manager", "Replace"]);
   } finally {await dispose(view, session, controller);}
+});
+
+const openSheetMenuItem = (view: RenderResult, name: string) => {
+  fireEvent.click(view.getByTestId("workbook-sheet-actions"));
+  fireEvent.click(within(document.body).getByRole("menuitem", {name}));
+};
+
+it("keeps sheet-tab dialogs in the one modal slot", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  await act(async () => {await session.createSheet("Sheet2");});
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    openSheetMenuItem(view, "Delete sheet");
+    expect(dialogNames(view)).toEqual(["Delete worksheet?"]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    expect(dialogNames(view)).toEqual(["Delete worksheet?"]);
+    fireEvent.click(within(view.getByRole("dialog")).getByRole("button", {name: "Cancel"}));
+    expect(dialogNames(view)).toEqual([]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    openSheetMenuItem(view, "Move or copy…");
+    openSheetMenuItem(view, "Tab color…");
+    expect(dialogNames(view)).toEqual(["Create Table"]);
+    expect(session.snapshot().workbook.sheets).toHaveLength(2);
+  } finally {await dispose(view, session, controller);}
+});
+
+it("keeps the toolbar merge confirmation in the one modal slot", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  act(() => {session.goTo("A1:B1");});
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Merge cells"}));
+    expect(dialogNames(view)).toEqual(["Merge cells"]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    expect(dialogNames(view)).toEqual(["Merge cells"]);
+    fireEvent.keyDown(document, {key: "Escape"});
+    expect(dialogNames(view)).toEqual([]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Merge cells"}));
+    expect(dialogNames(view)).toEqual(["Create Table"]);
+    expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("Sales");
+  } finally {await dispose(view, session, controller);}
+});
+
+const openToolbarPasteSpecial = (view: RenderResult) => fireEvent.click(toolbarTools(view.container).getByTestId("workbook-paste-special-open"));
+async function openContextPasteSpecial(view: RenderResult) {
+  fireEvent.contextMenu(view.getByTestId("workbook-grid"), {clientX: 60, clientY: 34});
+  const menu = await within(document.body).findByRole("menu", {name: "Cell actions"});
+  const submenu = contextSubmenu(menu, "Paste special");
+  fireEvent.click(within(submenu).getByTestId("workbook-context-pasteSpecial.dialog"));
+}
+
+it.each([["toolbar", openToolbarPasteSpecial], ["context menu", openContextPasteSpecial]] as const)(
+  "routes the %s Paste special through the one modal slot", async (_entry, openPasteSpecial) => {
+    mockCanvas();
+    const {session, controller} = await workbook();
+    act(() => {session.goTo("A1:B1"); session.copySelection(); session.goTo("D4");});
+    const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+    try {
+      fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+      await openPasteSpecial(view);
+      expect(dialogNames(view)).toEqual(["Create Table"]);
+      fireEvent.click(within(view.getByRole("dialog")).getByRole("button", {name: "Cancel"}));
+      await openPasteSpecial(view);
+      expect(dialogNames(view)).toEqual(["Paste special"]);
+    } finally {await dispose(view, session, controller);}
+  });
+
+it("drops an open Paste special draft when the workspace switches to another session", async () => {
+  mockCanvas();
+  const first = await workbook(), second = await workbook();
+  act(() => {first.session.goTo("A1:B1"); first.session.copySelection(); first.session.goTo("D4");});
+  const render1 = (target: typeof first) => <WorkbookWorkspace session={target.session} controller={target.controller} displayLanguage="en" viewport={viewport} onError={() => {}} />;
+  const view = render(render1(first));
+  try {
+    openToolbarPasteSpecial(view);
+    fireEvent.click(view.getByTestId("workbook-paste-transpose"));
+    expect((view.getByTestId("workbook-paste-transpose") as HTMLInputElement).checked).toBe(true);
+    view.rerender(render1(second));
+    expect(dialogNames(view)).toEqual([]);
+    view.rerender(render1(first));
+    expect(dialogNames(view)).toEqual([]);
+    openToolbarPasteSpecial(view);
+    expect((view.getByTestId("workbook-paste-transpose") as HTMLInputElement).checked).toBe(false);
+  } finally {
+    await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
+  }
+});
+
+it("clears an open sheet-tab dialog when the workspace switches to another session", async () => {
+  mockCanvas();
+  const first = await workbook(), second = await workbook();
+  await act(async () => {await first.session.createSheet("Sheet2");});
+  const render1 = (target: typeof first) => <WorkbookWorkspace session={target.session} controller={target.controller} displayLanguage="en" viewport={viewport} onError={() => {}} />;
+  const view = render(render1(first));
+  try {
+    openSheetMenuItem(view, "Delete sheet");
+    expect(dialogNames(view)).toEqual(["Delete worksheet?"]);
+    view.rerender(render1(second));
+    expect(dialogNames(view)).toEqual([]);
+    expect(first.session.snapshot().workbook.sheets).toHaveLength(2);
+  } finally {
+    await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
+  }
 });

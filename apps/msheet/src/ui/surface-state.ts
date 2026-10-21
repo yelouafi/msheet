@@ -3,8 +3,16 @@
  * panel, one floating card, one full-screen view, plus the command finder above everything. Pure; the
  * workspace holds it in a reducer and changes it only through these actions.
  */
+import type {WorkbookConfirmedMergeCommand} from "./spreadsheet-ui-session";
+
+/**
+ * The open modal. Most are rendered by the workspace; `sheetDialog` and `mergeConfirmation` are rendered by the
+ * component that opened them (sheet tabs; the toolbar merge control or the command finder, named by `origin`).
+ */
 export type SurfaceModal =
   | {id: "cellShift"; args: {mode: "insert" | "delete"}}
+  | {id: "sheetDialog"; args: {kind: "moveCopy" | "delete" | "tabColor" | "unhide"; sheetId: string; name: string}}
+  | {id: "mergeConfirmation"; args: {command: WorkbookConfirmedMergeCommand; origin: "toolbar" | "finder"}}
   | {id: "protection"; args: {mode: "sheet" | "cells"}}
   | {id: "note"; args: {mode: "view" | "edit"}}
   | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "validation" | "settings"

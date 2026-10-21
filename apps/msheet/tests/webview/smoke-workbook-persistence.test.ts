@@ -82,7 +82,7 @@ test("replacement workspace saves independently and restores after reload", asyn
     })()`);
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Sheet actions').click()`);
     await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(button => button.textContent === 'Move or copy…').click()`);
-    await waitForExpression(view, `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') === 'Move or Copy'`, "true");
+    await waitForExpression(view, `document.querySelector('[role="dialog"] h2')?.textContent === 'Move or Copy'`, "true");
     await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Position"]'); select.value = 'sheet-1'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await Bun.write(new URL('../../../../.tmp/workbook-move-copy-dialog-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`document.querySelector('[role="dialog"]').requestSubmit()`);
@@ -127,7 +127,7 @@ test("replacement workspace saves independently and restores after reload", asyn
     })()`);
     await waitForExpression(view, `Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Merge cells' && !button.disabled)`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Merge cells').click()`);
-    await waitForExpression(view, `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') === 'Merge cells'`, "true");
+    await waitForExpression(view, `document.querySelector('[role="dialog"] h2')?.textContent === 'Merge cells'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-merge-confirmation-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Merge and discard contents').click()`);
     await waitForExpression(view, `!document.querySelector('[role="dialog"]') && Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Split merged cells in selection')`, "true");
