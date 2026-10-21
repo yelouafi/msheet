@@ -71,3 +71,42 @@ it.each(cases.flatMap(([name, ...rest]) => (["cancel", "escape"] as const).map(h
       expect(session.snapshot().history.undoDepth).toBe(1);
     } finally {await act(async () => {view.unmount(); controller.dispose(); session.dispose();});}
   });
+
+// Settings, text to columns, color themes and CSV import return focus to the grid; the workbook library, opened from its
+// toolbar button, returns it to that button.
+const emptyLibrary = {activeId: "active", list: async () => [], open: async () => {}, rename: async () => {}, duplicate: async () => {},
+  remove: async () => {}, download: async () => {}, reloadSaved: async () => {}, saveAsNew: async () => {}};
+const csvFile = {name: "people.csv", size: 9, type: "", text: async () => "Ada,Linus"} as File;
+type ReturnCase = [name: string, dialogName: string, closeButton: "Cancel" | "Close", returnsTo: "grid" | "opener",
+  open: (view: RenderResult) => HTMLElement | undefined];
+const opened = (opener: HTMLElement) => {clickOpener(opener); return opener;};
+const returnCases: ReturnCase[] = [
+  ["settings", "Global settings", "Cancel", "grid", view => opened(toolbarTools(view.container).getByRole("button", {name: "Settings"}))],
+  ["text to columns", "Text to Columns", "Cancel", "grid", view => opened(toolbarTools(view.container).getByTestId("workbook-text-to-columns"))],
+  ["color themes", "Workbook color themes", "Cancel", "grid", () => {openFromFinder("color themes", "Workbook color themes"); return undefined;}],
+  ["CSV import", "Import CSV/TSV", "Cancel", "grid", view => {fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [csvFile]}}); return undefined;}],
+  ["library", "Workbooks", "Close", "opener", view => opened(view.getByTestId("workbook-library-button"))],
+];
+
+it.each(returnCases.flatMap(([name, ...rest]) => (["button", "escape"] as const).map(how => [name, how, ...rest] as const)))(
+  "returns focus when the %s dialog closes by %s", async (_name, how, dialogName, closeButton, returnsTo, open) => {
+    mockCanvas();
+    const session = createWorkbookSession({}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+    await session.pasteText("a,b\nc,d");
+    act(() => {session.goTo("A1:A2");});
+    const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}}
+      onDisplayLanguageChange={() => {}} library={emptyLibrary} onNewWorkbook={() => {}} />);
+    try {
+      const opener = open(view);
+      const dialog = await within(document.body).findByRole("dialog", {name: dialogName});
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      if (how === "button") fireEvent.click(within(dialog).getByRole("button", {name: closeButton}));
+      else fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+      await waitFor(() => expect(within(document.body).queryAllByRole("dialog")).toHaveLength(0));
+      const target = returnsTo === "grid" ? view.getByTestId("workbook-grid") : opener;
+      expect(target).toBeTruthy();
+      await waitFor(() => expect(document.activeElement).toBe(target));
+      expect(session.snapshot().workbook.sheets).toHaveLength(1);
+      expect(session.snapshot().history.undoDepth).toBe(1);
+    } finally {await act(async () => {view.unmount(); controller.dispose(); session.dispose();});}
+  });

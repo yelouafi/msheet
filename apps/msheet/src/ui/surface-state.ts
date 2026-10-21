@@ -6,8 +6,9 @@
 import type {WorkbookConfirmedMergeCommand} from "./spreadsheet-ui-session";
 
 /**
- * The open modal. Most are rendered by the workspace; `sheetDialog` and `mergeConfirmation` are rendered by the
- * component that opened them (sheet tabs; the toolbar merge control or the command finder, named by `origin`).
+ * The open modal. Most are rendered by the workspace; `sheetDialog`, `mergeConfirmation` and `delimitedImport` are
+ * rendered by the component that opened them (sheet tabs; the toolbar merge control or the command finder, named by
+ * `origin`; the CSV/TSV import controls, whose parsed file and request number are the args).
  */
 export type SurfaceModal =
   | {id: "cellShift"; args: {mode: "insert" | "delete"}}
@@ -15,6 +16,7 @@ export type SurfaceModal =
   | {id: "mergeConfirmation"; args: {command: WorkbookConfirmedMergeCommand; origin: "toolbar" | "finder"}}
   | {id: "protection"; args: {mode: "sheet" | "cells"}}
   | {id: "note"; args: {mode: "view" | "edit"}}
+  | {id: "delimitedImport"; args: {name: string; rows: string[][]; request: number}}
   | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "validation" | "settings"
     | "library" | "hyperlink" | "namedRanges" | "goTo" | "series" | "colorTheme"};
 export type SurfaceModalId = SurfaceModal["id"];

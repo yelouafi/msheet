@@ -30,7 +30,7 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
     for (const [label, value] of Object.entries(values)) {
       await view.evaluate(`(() => {const dialog = document.querySelector('[role="dialog"]');
         const label = Array.from(dialog.querySelectorAll('label')).find(label => label.textContent.includes(${JSON.stringify(label)}));
-        const input = label?.querySelector('select, input'); if (!input) throw Error('Missing setting ' + ${JSON.stringify(label)});
+        const input = label?.control ?? label?.querySelector('select, input'); if (!input) throw Error('Missing setting ' + ${JSON.stringify(label)});
         if (input instanceof HTMLSelectElement) {input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('change', {bubbles: true}));}
         else {Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', {bubbles: true}));}})()`);
     }

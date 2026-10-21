@@ -100,14 +100,14 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const openModal = (modal: SurfaceModal) => dispatchSurface({type: "openModal", modal});
   const closeModal = (id: SurfaceModal["id"]) => dispatchSurface({type: "closeModal", id});
   const {modal, panel, card} = surface;
-  // Every modal lives in this slot. Sheet-tab dialogs and merge confirmations are rendered by the component that opened them;
+  // Every modal lives in this slot. Sheet-tab dialogs, merge confirmations and the CSV/TSV import are rendered by the component that opened them;
   // Paste special and Create Table opened from the toolbar or the grid are rendered below like the rest.
   const modalHost = useMemo<SurfaceModalHost>(() => ({modal, standalone: false, open: modal => dispatchSurface({type: "openModal", modal}),
     close: id => dispatchSurface({type: "closeModal", id})}), [modal]);
   const [formulaBarFocused, setFormulaBarFocused] = useState(false);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const {view, model: viewModel, showFormulaBar, setShowFormulaBar} = useWorkbookGridView(onError, snapshot, workbookId);
-  const delimitedText = useWorkbookDelimitedTextControls(session, displayLanguage);
+  const delimitedText = useWorkbookDelimitedTextControls(session, displayLanguage, modalHost);
   const objectDuplication = getWorkbookObjectDuplicationReadModel(snapshot);
   const selectedSlicerId = getWorkbookSelectedSlicerId(snapshot);
   const selectedPivotId = getWorkbookActivePivotReport(snapshot)?.id ?? null;

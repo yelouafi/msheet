@@ -19,6 +19,11 @@ import {WorkbookRemoveDuplicatesDialog} from "../WorkbookRemoveDuplicatesDialog"
 import {FillSeriesDialogView} from "../FillSeriesDialogView";
 import {WorkbookCreatePivotDialog} from "../WorkbookCreatePivotDialog";
 import {WorkbookProtectionDialog} from "../WorkbookProtectionDialog";
+import {WorkbookSettingsDialog} from "../WorkbookSettingsDialog";
+import {WorkbookTextToColumnsDialog} from "../WorkbookTextToColumnsDialog";
+import {WorkbookColorThemeDialog} from "../WorkbookColorThemeDialog";
+import {WorkbookDelimitedTextImportDialog} from "../WorkbookDelimitedTextImportDialog";
+import {WorkbookLibraryDialog} from "../WorkbookLibraryDialog";
 
 afterEach(cleanup);
 const ignore = () => {};
@@ -56,6 +61,18 @@ const formDialogs: Case[] = [
     onClose={onClose} returnFocusToGrid={ignore} />],
   ["cell locking", "Cell locking · Sheet1", (session, onClose) => <WorkbookProtectionDialog session={session} mode="cells" displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
+  ["settings", "Global settings", (session, onClose) => <WorkbookSettingsDialog session={session} displayLanguage="en" onDisplayLanguageChange={ignore}
+    onClose={onClose} returnFocusToGrid={ignore} onError={ignore} />],
+  ["text to columns", "Text to Columns", (session, onClose) => <WorkbookTextToColumnsDialog session={session} displayLanguage="en"
+    onClose={onClose} returnFocusToGrid={ignore} />],
+  ["color themes", "Workbook color themes", (session, onClose) => <WorkbookColorThemeDialog session={session} displayLanguage="en"
+    onClose={onClose} returnFocusToGrid={ignore} />],
+  ["CSV import", "Import CSV/TSV", (_session, onClose) => <WorkbookDelimitedTextImportDialog name="people" rows={[["Ada", "Linus"]]} busy={false} error={null}
+    displayLanguage="en" onImport={ignore} onCancel={onClose} />],
+  // The library is a management view (rename drafts, confirmations): it closes only by Close or Escape, as before.
+  ["workbook library", "Workbooks", (_session, onClose) => <WorkbookLibraryDialog displayLanguage="en" onClose={onClose} onNewWorkbook={ignore} onImport={ignore}
+    library={{activeId: "active", list: async () => [], open: async () => {}, rename: async () => {}, duplicate: async () => {}, remove: async () => {},
+      download: async () => {}, reloadSaved: async () => {}, saveAsNew: async () => {}}} />],
 ];
 
 it.each(formDialogs)("keeps the %s form dialog open on a backdrop press", (_name, dialogName, dialog) => {

@@ -166,10 +166,10 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     return () => {host.removeEventListener("wheel", wheel);};
   }, [scroll]);
   // Note, Paste special, Hyperlink and Remove duplicates use the surface modal slot (rendered by the workspace, or here
-  // outside one, where a session switch clears Note, Hyperlink and Remove duplicates as the workspace's reset does).
+  // outside one, where a session switch clears them as the workspace's reset does).
   const modalHost = useSurfaceModalHost(), standaloneModal = modalHost.standalone ? modalHost.modal : undefined;
   useEffect(() => () => {
-    if (modalHost.standalone) for (const id of ["note", "hyperlink", "removeDuplicates"] as const) modalHost.close(id);
+    if (modalHost.standalone) for (const id of ["note", "pasteSpecial", "hyperlink", "removeDuplicates"] as const) modalHost.close(id);
   }, [session]);
   const [contextMenu, setContextMenu] = useState<{id: number; prepared: Extract<Awaited<ReturnType<WorkbookSession["prepareContextMenu"]>>, {status: "ready"}>; anchor: {x: number; y: number}} | null>(null);
   const contextRequest = useRef(0);

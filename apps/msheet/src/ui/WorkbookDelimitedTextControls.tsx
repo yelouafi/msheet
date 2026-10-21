@@ -7,12 +7,22 @@ import {ToolbarFloatingContent} from "./WorkbookToolbar";
 import {DelimitedTextToolbarControls} from "./toolbar-delimited-text-controls";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
+import {useSurfaceModalHost, type SurfaceModalHost} from "./surface-modal-host";
 
-export function useWorkbookDelimitedTextControls(session: WorkbookSession, displayLanguage?: DisplayLanguageSetting) {
+/**
+ * CSV/TSV import and export. The import preview holds the single modal slot (`delimitedImport`): the workspace passes
+ * its slot (it calls this hook above its own slot provider); elsewhere the enclosing or a component-local slot is used.
+ */
+export function useWorkbookDelimitedTextControls(session: WorkbookSession, displayLanguage?: DisplayLanguageSetting, slot?: SurfaceModalHost) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), {t} = getUiStrings(displayLanguage);
   const input = useRef<HTMLInputElement>(null), generation = useRef(0), committing = useRef(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{name: string; rows: string[][]; request: number} | null>(null);
+  const ownHost = useSurfaceModalHost(), host = slot ?? ownHost, latestHost = useRef(host); latestHost.current = host;
+  const preview = host.modal?.id === "delimitedImport" ? host.modal.args : null;
+  const setPreview = (next: {name: string; rows: string[][]; request: number} | null) => {
+    if (next) latestHost.current.open({id: "delimitedImport", args: next});
+    else latestHost.current.close("delimitedImport");
+  };
   useLayoutEffect(() => {
     generation.current++; committing.current = false; setBusy(false); setError(null); setPreview(null);
     return () => {generation.current++;};

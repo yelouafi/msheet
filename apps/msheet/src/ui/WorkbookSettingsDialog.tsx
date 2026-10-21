@@ -1,8 +1,8 @@
-import {useMountedRef} from "./use-mounted-ref";
 import {useRef, useState} from "react";
 import type {WorkbookSession} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {SettingsModalView} from "./SettingsModalView";
+import {useSessionSubmit} from "./kit/use-session-submit";
 
 export function WorkbookSettingsDialog({session, displayLanguage = "", onDisplayLanguageChange, onClose, returnFocusToGrid, onError}: {
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting;
@@ -10,19 +10,18 @@ export function WorkbookSettingsDialog({session, displayLanguage = "", onDisplay
   onClose: () => void; returnFocusToGrid: () => void; onError: (error: unknown) => void;
 }) {
   const [initialSettings] = useState(() => session.snapshot().workbook.settings);
-  const [pending, setPending] = useState(false), [error, setError] = useState<string>();
-  const busy = useRef(false), active = useMountedRef();
+  const submission = useSessionSubmit({onError}), closed = useRef(false);
   return <SettingsModalView initialSettings={initialSettings} initialDisplayLanguage={displayLanguage}
-    returnFocusToGrid={returnFocusToGrid} onCancel={onClose} pending={pending} error={error}
+    returnFocusToGrid={returnFocusToGrid} onClose={() => {closed.current = true; onClose();}} pending={submission.busy} error={submission.error}
     onSave={(settings, language) => {
-      if (busy.current) return;
-      if (settings === initialSettings) {onDisplayLanguageChange(language); onClose(); returnFocusToGrid(); return;}
-      busy.current = true; setPending(true); setError(undefined);
-      void session.execute({kind: "workbook.setSettings", settings}).then(result => {
-        if (!active.current) return;
-        if (result.status === "rejected") {setError(result.message); return;}
-        onDisplayLanguageChange(language); onClose(); returnFocusToGrid();
-      }).catch(failure => {if (active.current) {setError(String(failure)); onError(failure);}})
-        .finally(() => {busy.current = false; if (active.current) setPending(false);});
+      if (submission.isBusy()) return false;
+      if (settings === initialSettings) {onDisplayLanguageChange(language); return true;}
+      return submission.run(() => session.execute({kind: "workbook.setSettings", settings})).then(result => {
+        // Ignored (already saving), failed (the error is shown), or the dialog closed or unmounted meanwhile.
+        if (!result || closed.current) return false;
+        if (result.status === "rejected") {submission.setError(result.message); return false;}
+        onDisplayLanguageChange(language);
+        return true;
+      });
     }} />;
 }

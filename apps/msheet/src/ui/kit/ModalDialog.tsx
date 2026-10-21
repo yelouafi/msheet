@@ -2,7 +2,8 @@ import {forwardRef, useEffect, useId, useImperativeHandle, useRef, type FormEven
 import {cx} from "./class-names";
 import {FocusScopeDepth, useFocusScope} from "./use-focus-scope";
 
-export type ModalDialogSize = "sm" | "md" | "lg";
+/** `xl` and `2xl` are for dialogs built around a list or a data preview (workbook library, CSV import). */
+export type ModalDialogSize = "sm" | "md" | "lg" | "xl" | "2xl";
 
 export interface ModalDialogHandle {
   /** Asks the dialog to close, as Cancel or Escape do, returning focus afterwards. */
@@ -14,6 +15,10 @@ export interface ModalDialogProps {
   title: ReactNode;
   /** Optional line under the title; it also describes the dialog (`aria-describedby`). */
   description?: ReactNode;
+  /** Accessible name when it must differ from the visible title: `aria-label` replaces `aria-labelledby`. */
+  label?: string;
+  /** A control at the end of the title row, such as a header Close button. */
+  headerAction?: ReactNode;
   /** Called at most once per mount, when Escape, `close()` or (with `dismissOnBackdrop`) a backdrop press closes it. */
   onClose(): void;
   /** Return false to keep the dialog open, for example while its commit is running. */
@@ -33,6 +38,12 @@ export interface ModalDialogProps {
    */
   picking?: boolean;
   size?: ModalDialogSize;
+  /**
+   * The body fills the height left between the title and the footer (a flex column) and scrolls its own regions, so a
+   * data preview scrolls while the footer stays visible; the dialog is at most 90% of the viewport height. Without it
+   * the whole dialog scrolls.
+   */
+  fillHeight?: boolean;
   /** With `onSubmit` the dialog is a form: Enter in a field submits, and the browser submission is prevented. */
   onSubmit?(event: FormEvent<HTMLFormElement>): void;
   /** Action buttons, right-aligned (kit Buttons, primary action last). */
@@ -43,12 +54,12 @@ export interface ModalDialogProps {
   children?: ReactNode;
 }
 
-const sizes: Record<ModalDialogSize, string> = {sm: "max-w-xs", md: "max-w-sm", lg: "max-w-md"};
+const sizes: Record<ModalDialogSize, string> = {sm: "max-w-xs", md: "max-w-sm", lg: "max-w-md", xl: "max-w-2xl", "2xl": "max-w-5xl"};
 
 /** The one modal dialog shell: backdrop, focus scope, Escape, title wiring and footer (docs/ui-shell.md, "Kit"). */
 export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(function ModalDialog({
-  title, description, onClose, canClose, onReturnFocus, initialFocusRef, onInitialFocus, dismissOnBackdrop = false, picking = false,
-  size = "md", onSubmit, footer, testId, busy, children,
+  title, description, label, headerAction, onClose, canClose, onReturnFocus, initialFocusRef, onInitialFocus, dismissOnBackdrop = false, picking = false,
+  size = "md", fillHeight = false, onSubmit, footer, testId, busy, children,
 }, ref) {
   const id = useId(), titleId = `${id}-title`, descriptionId = `${id}-description`;
   const container = useRef<HTMLElement | null>(null), closed = useRef(false);
@@ -66,17 +77,23 @@ export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(funct
   useEffect(() => {if (busy) container.current?.focus();}, [busy]);
 
   const setContainer = (node: HTMLElement | null) => {container.current = node;};
-  const content = <>
+  const heading = <>
     <h2 id={titleId} className="text-title font-semibold text-fg">{title}</h2>
     {description ? <p id={descriptionId} className="mt-1 text-control text-fg-muted">{description}</p> : null}
-    <FocusScopeDepth.Provider value={scope.depth}>{children}</FocusScopeDepth.Provider>
-    {footer ? <div className="mt-4 flex flex-wrap justify-end gap-2">{footer}</div> : null}
+  </>;
+  const body = <FocusScopeDepth.Provider value={scope.depth}>{children}</FocusScopeDepth.Provider>;
+  const content = <>
+    {headerAction ? <div className="flex shrink-0 items-start justify-between gap-4"><div className="min-w-0">{heading}</div>{headerAction}</div>
+      : fillHeight ? <div className="shrink-0">{heading}</div> : heading}
+    {fillHeight ? <div data-modal-body="" className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div> : body}
+    {footer ? <div className="mt-4 flex shrink-0 flex-wrap justify-end gap-2">{footer}</div> : null}
   </>;
   const dialog = {
-    role: "dialog", tabIndex: -1, "aria-modal": picking ? undefined : true, "aria-labelledby": titleId,
+    role: "dialog", tabIndex: -1, "aria-modal": picking ? undefined : true, "aria-labelledby": label ? undefined : titleId, "aria-label": label,
     "aria-describedby": description ? descriptionId : undefined, "aria-busy": busy || undefined, "data-testid": testId,
     "data-picking": picking || undefined,
-    className: cx("pointer-events-auto max-h-full w-full overflow-y-auto rounded-dialog outline-none border border-border bg-surface p-5 text-body text-fg shadow-dialog", sizes[size]),
+    className: cx("pointer-events-auto w-full rounded-dialog outline-none border border-border bg-surface p-5 text-body text-fg shadow-dialog",
+      fillHeight ? "flex max-h-[90vh] min-w-0 flex-col overflow-hidden" : "max-h-full overflow-y-auto", sizes[size]),
   } as const;
   return <div data-modal-backdrop="" className={cx("fixed inset-0 z-(--layer-modal) flex items-center justify-center p-4", picking ? "pointer-events-none" : "bg-backdrop")}
     onMouseDown={event => {if (dismissOnBackdrop && !picking && event.target === event.currentTarget) scope.close();}}>

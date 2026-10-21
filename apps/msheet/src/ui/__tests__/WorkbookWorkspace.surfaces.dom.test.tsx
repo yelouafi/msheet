@@ -492,3 +492,45 @@ it("clears an open sheet-tab dialog when the workspace switches to another sessi
     await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
   }
 });
+
+const csv = (name: string, text: string) => ({name, size: text.length, type: "", text: async () => text}) as File;
+const chooseCsv = (view: RenderResult, file: File) => fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file]}});
+
+it("keeps the CSV/TSV import preview in the one modal slot", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    chooseCsv(view, csv("people.csv", "Ada,Linus"));
+    await waitFor(() => expect(dialogNames(view)).toEqual(["Import CSV/TSV"]));
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    expect(dialogNames(view)).toEqual(["Import CSV/TSV"]);
+    fireEvent.click(within(view.getByRole("dialog")).getByRole("button", {name: "Cancel"}));
+    expect(dialogNames(view)).toEqual([]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    expect(dialogNames(view)).toEqual(["Create Table"]);
+    chooseCsv(view, csv("later.csv", "1,2"));
+    // The parsed file is dropped while another modal holds the slot; the import controls stay usable.
+    await waitFor(() => expect((view.getByTestId("delimited-text-menu-button") as HTMLButtonElement).disabled).toBe(false));
+    expect(dialogNames(view)).toEqual(["Create Table"]);
+    expect(session.snapshot().workbook.sheets).toHaveLength(1);
+  } finally {await dispose(view, session, controller);}
+});
+
+it("clears an open CSV/TSV import preview when the workspace switches to another session", async () => {
+  mockCanvas();
+  const first = await workbook(), second = await workbook();
+  const render1 = (target: typeof first) => <WorkbookWorkspace session={target.session} controller={target.controller} displayLanguage="en" viewport={viewport} onError={() => {}} />;
+  const view = render(render1(first));
+  try {
+    chooseCsv(view, csv("people.csv", "Ada,Linus"));
+    await waitFor(() => expect(dialogNames(view)).toEqual(["Import CSV/TSV"]));
+    view.rerender(render1(second));
+    expect(dialogNames(view)).toEqual([]);
+    expect((view.getByTestId("delimited-text-menu-button") as HTMLButtonElement).disabled).toBe(false);
+    expect(first.session.snapshot().workbook.sheets).toHaveLength(1);
+    expect(second.session.snapshot().workbook.sheets).toHaveLength(1);
+  } finally {
+    await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
+  }
+});

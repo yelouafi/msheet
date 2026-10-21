@@ -15,7 +15,7 @@ function mount(session: ReturnType<typeof createWorkbookSession>, language: "en"
   const view = render(<StrictMode><WorkbookColorThemeDialog {...props}/></StrictMode>);
   return {...view, props, focus, closed: () => closed};
 }
-it("keeps all 12 custom and preset drafts detached, cancels/Esc without history and returns focus", () => {
+it("keeps all 12 custom and preset drafts detached, cancels/Esc without history and returns focus", async () => {
   const session = createWorkbookSession({}, () => {}), before = session.snapshot();
   const view = mount(session);
   expect(view.getAllByRole("textbox")).toHaveLength(12);
@@ -24,11 +24,12 @@ it("keeps all 12 custom and preset drafts detached, cancels/Esc without history 
   fireEvent.change(view.getByRole("combobox"), {target: {value: "grayscale"}});
   expect((view.getByLabelText("Accent 1") as HTMLInputElement).value).toBe("#dddddd");
   expect(session.snapshot()).toBe(before);
-  fireEvent.click(view.getByRole("button", {name: "Cancel"})); expect(view.closed()).toBe(true); expect(document.activeElement).toBe(view.focus);
+  // The kit ModalDialog returns focus on the next frame.
+  fireEvent.click(view.getByRole("button", {name: "Cancel"})); expect(view.closed()).toBe(true); await waitFor(() => expect(document.activeElement).toBe(view.focus));
   expect(session.snapshot()).toBe(before); view.unmount(); view.focus.remove();
   const second = mount(session); fireEvent.change(second.getByLabelText("Accent 1"), {target: {value: "#123456"}});
   fireEvent.keyDown(second.getByRole("dialog"), {key: "Escape"});
-  expect(second.closed()).toBe(true); expect(document.activeElement).toBe(second.focus);
+  expect(second.closed()).toBe(true); await waitFor(() => expect(document.activeElement).toBe(second.focus));
   expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual({undoDepth: 0, redoDepth: 0});
   second.unmount(); second.focus.remove(); session.dispose();
 });

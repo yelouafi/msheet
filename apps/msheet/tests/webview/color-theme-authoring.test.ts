@@ -276,7 +276,7 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
     const beforeLanguageBytes = await view.evaluate(readActiveLibraryBytes);
     // French UI is reached through the actual app preference dialog.
     await command("settings", "Settings");
-    const languageSelect = '[role="dialog"] fieldset > label:nth-of-type(2) > select';
+    const languageSelect = '[role="dialog"] fieldset > div:nth-of-type(2) > select';
     await selectOption(languageSelect, "fr");
     await activateButton("Appliquer");
     await ui.wait(`!!document.querySelector('button[aria-label="Couleur du texte"]')`);

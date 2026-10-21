@@ -842,6 +842,21 @@ it.each(contextDialogs)("drops an open context-menu %s dialog when the grid swit
     expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
   } finally {f.view.unmount(); controller.dispose(); session.dispose(); f.dispose();}
 });
+it("drops an open context-menu Paste special dialog when the grid switches to another session", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("42"); f.session.copySelection();});
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  const menu = await f.view.findByTestId("workbook-context-menu");
+  fireEvent.click(within(contextSubmenu(menu, "Paste special")).getByTestId("workbook-context-pasteSpecial.dialog"));
+  expect(f.view.getAllByRole("dialog")).toHaveLength(1);
+  expect(f.view.getByRole("dialog", {name: "Paste special"})).toBeTruthy();
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  try {
+    f.view.rerender(<WorkbookGrid session={session} controller={controller} viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}}
+      onError={f.onError} onOutcome={f.onOutcome} />);
+    expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
+  } finally {f.view.unmount(); controller.dispose(); session.dispose(); f.dispose();}
+});
 it("trims selected literal whitespace from the context menu", async () => {
   const f = fixture(); await act(async () => {await f.session.pasteText("  tea   house  ");});
   fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});

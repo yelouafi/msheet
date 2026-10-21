@@ -100,14 +100,6 @@
     "arbitrary-type": 12,
     "raw-color": 36
   },
-  "apps/msheet/src/ui/SettingsModalView.tsx": {
-    "arbitrary-radius-shadow": 1,
-    "arbitrary-type": 5,
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 14
-  },
   "apps/msheet/src/ui/SheetTabColorDialogView.tsx": {
     "raw-color": 1
   },
@@ -132,12 +124,6 @@
   "apps/msheet/src/ui/WorkbookCheckboxOverlay.tsx": {
     "raw-color": 1
   },
-  "apps/msheet/src/ui/WorkbookColorThemeDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 13
-  },
   "apps/msheet/src/ui/WorkbookContextMenu.tsx": {
     "arbitrary-type": 2,
     "arbitrary-z": 2,
@@ -145,12 +131,6 @@
   },
   "apps/msheet/src/ui/WorkbookCreateTableControls.tsx": {
     "raw-color": 1
-  },
-  "apps/msheet/src/ui/WorkbookDelimitedTextImportDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 15
   },
   "apps/msheet/src/ui/WorkbookFileWarnings.tsx": {
     "details-menu": 1,
@@ -187,12 +167,6 @@
   "apps/msheet/src/ui/WorkbookInsertSlicerControls.tsx": {
     "details-menu": 1,
     "raw-color": 3
-  },
-  "apps/msheet/src/ui/WorkbookLibraryDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 28
   },
   "apps/msheet/src/ui/WorkbookMergeControls.tsx": {
     "raw-color": 2
@@ -315,14 +289,6 @@
   },
   "apps/msheet/src/ui/WorkbookTableTotalOverlay.tsx": {
     "raw-color": 1
-  },
-  "apps/msheet/src/ui/WorkbookTextToColumnsDialog.tsx": {
-    "arbitrary-radius-shadow": 1,
-    "arbitrary-type": 25,
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 63
   },
   "apps/msheet/src/ui/WorkbookToolbar.tsx": {
     "arbitrary-radius-shadow": 1,
@@ -527,10 +493,6 @@
   "apps/msheet/src/ui/toolbar-primitives.tsx": {
     "arbitrary-type": 2,
     "raw-color": 16
-  },
-  "apps/msheet/src/ui/toolbar-settings-fields.tsx": {
-    "arbitrary-type": 4,
-    "raw-color": 7
   },
   "apps/msheet/src/ui/use-conditional-format-reference-editing.ts": {
     "raw-color": 4

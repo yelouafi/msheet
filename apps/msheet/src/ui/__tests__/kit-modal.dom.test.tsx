@@ -323,3 +323,40 @@ describe("ModalDialog focus details", () => {
     expect(document.activeElement).toBe(stop);
   });
 });
+
+describe("ModalDialog header", () => {
+  it("names the dialog by label instead of its visible title when given one", () => {
+    const view = render(<ModalDialog title="Settings" label="Global settings" onClose={() => {}}><input aria-label="Locale" /></ModalDialog>);
+    const dialog = view.getByRole("dialog", {name: "Global settings"});
+    expect(dialog.hasAttribute("aria-labelledby")).toBe(false);
+    expect(view.getByRole("heading", {level: 2}).textContent).toBe("Settings");
+    expect(view.queryByRole("dialog", {name: "Settings"})).toBeNull();
+  });
+
+  it("puts a header action in the title row and includes it in Tab containment", async () => {
+    const view = render(<ModalDialog title="Workbooks" description="Stored in this browser" onClose={() => {}}
+      headerAction={<button type="button">Close</button>}><button type="button">New workbook</button></ModalDialog>);
+    await nextFrame();
+    const close = view.getByRole("button", {name: "Close"}), create = view.getByRole("button", {name: "New workbook"});
+    expect(close.parentElement).toBe(view.getByRole("heading", {level: 2}).parentElement!.parentElement);
+    expect(document.activeElement).toBe(close);
+    expect(view.getByRole("dialog", {name: "Workbooks"}).getAttribute("aria-describedby")).toBe(view.getByText("Stored in this browser").id);
+    create.focus();
+    expect(fireEvent.keyDown(create, {key: "Tab"})).toBe(false);
+    expect(document.activeElement).toBe(close);
+  });
+
+  it("scrolls the whole dialog by default, and with fillHeight lays the body out as a column between title and footer", () => {
+    const plain = render(<ModalDialog title="Plain" onClose={() => {}} footer={<button type="button">OK</button>}><p>Body</p></ModalDialog>);
+    const plainDialog = plain.getByRole("dialog");
+    expect(plainDialog.classList.contains("overflow-y-auto")).toBe(true);
+    expect(plainDialog.querySelector("[data-modal-body]")).toBeNull();
+    plain.unmount();
+    const filled = render(<ModalDialog title="Preview" fillHeight onClose={() => {}} footer={<button type="button">OK</button>}><p>Body</p></ModalDialog>);
+    const dialog = filled.getByRole("dialog"), body = dialog.querySelector("[data-modal-body]")!;
+    expect([...dialog.classList].filter(name => ["flex", "flex-col", "overflow-hidden", "overflow-y-auto"].includes(name)).sort()).toEqual(["flex", "flex-col", "overflow-hidden"]);
+    expect(body.textContent).toBe("Body");
+    expect([...body.classList].filter(name => ["min-h-0", "flex-1", "flex-col"].includes(name)).sort()).toEqual(["flex-1", "flex-col", "min-h-0"]);
+    expect(Array.from(dialog.children, child => child === body ? "body" : child.textContent)).toEqual(["Preview", "body", "OK"]);
+  });
+});
