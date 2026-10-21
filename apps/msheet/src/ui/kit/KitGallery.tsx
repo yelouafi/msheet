@@ -3,7 +3,9 @@ import {Button, IconButton, type ButtonVariant} from "./Button";
 import {Checkbox} from "./Checkbox";
 import {Field} from "./Field";
 import {InlineError} from "./InlineError";
+import {Menu, MenuGroup, MenuItem, MenuSeparator, MenuSubmenu} from "./Menu";
 import {ModalDialog, type ModalDialogHandle} from "./ModalDialog";
+import {Popover} from "./Popover";
 import {NumberInput, Select, TextInput} from "./inputs";
 import {RadioGroup} from "./RadioGroup";
 import {CopyIcon} from "../icons";
@@ -69,11 +71,35 @@ function Dialogs() {
   </div>;
 }
 
+/** Menu items in each state, a submenu, and a menu in an anchored Popover. */
+function Menus() {
+  const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false);
+  const items = <>
+    <MenuItem icon={<CopyIcon />} shortcut="Ctrl+C">Copy</MenuItem>
+    <MenuItem role="menuitemradio" checked>Wrap</MenuItem>
+    <MenuItem disabled>Unavailable</MenuItem>
+    <MenuItem destructive>Delete sheet</MenuItem>
+    <MenuSeparator />
+    <MenuSubmenu label="Paste special" icon={<CopyIcon />} openOnHover><MenuItem>Values only</MenuItem><MenuItem>Formats only</MenuItem></MenuSubmenu>
+  </>;
+  return <div data-testid="kit-menu-demos" className="flex flex-col gap-3 p-4">
+    <h2 className="text-control font-semibold text-fg">menus</h2>
+    <div className="flex flex-wrap items-start gap-4">
+      <Menu label="Menu items" className="w-60"><MenuGroup label="Clipboard">{items}</MenuGroup></Menu>
+      <Button ref={anchor} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>Open popover menu</Button>
+      <Popover open={open} anchorRef={anchor} onClose={() => setOpen(false)} className="w-60">
+        <Menu label="Popover menu" surface={false} className="p-1" onItemActivated={() => setOpen(false)}>{items}</Menu>
+      </Popover>
+    </div>
+  </div>;
+}
+
 /** Every kit component in default, focus, disabled and error states, for review screenshots. */
 export function KitGallery() {
   return <main aria-label="Kit gallery" className="h-full overflow-auto bg-surface text-fg">
     <h1 className="p-4 text-control font-semibold">Kit gallery</h1>
     {kitGalleryStates.map(state => <StateRow key={state} state={state} />)}
     <Dialogs />
+    <Menus />
   </main>;
 }

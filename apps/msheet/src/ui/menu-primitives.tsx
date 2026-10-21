@@ -1,9 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react";
-import {
-  focusMenuElement,
-  focusRelativeMenuElement,
-  getFocusableMenuElements,
-} from "./menu-keyboard";
+import { getFocusableMenuElements } from "./menu-keyboard";
+import { navigateMenu } from "./kit/use-menu";
 
 export const MENU_SURFACE_CLASS =
   "rounded-lg border border-gray-200 bg-white p-1 text-[12px] text-gray-800 shadow-[0_12px_36px_rgba(15,23,42,0.18)]";
@@ -33,24 +30,10 @@ export function MenuSeparator() {
   return <div className="my-1 h-px bg-gray-100" role="separator" />;
 }
 
+/** The kit menu keyboard model (`navigateMenu`) over a surface's focusable controls, for menus not yet on the kit Menu. */
 export function handleMenuKeyboardNavigation(
   event: KeyboardEvent<HTMLElement>,
   items = getFocusableMenuElements(event.currentTarget),
 ): void {
-  if (items.length === 0) return;
-  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  if (
-    (event.key === "Enter" || event.key === " ")
-    && active instanceof HTMLButtonElement
-    && event.currentTarget.contains(active)
-  ) {
-    event.preventDefault();
-    active.click();
-  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    focusRelativeMenuElement(items, active, event.key === "ArrowDown" ? 1 : -1);
-  } else if (event.key === "Home" || event.key === "End") {
-    event.preventDefault();
-    focusMenuElement(event.key === "Home" ? items[0] : items[items.length - 1]);
-  }
+  navigateMenu(event, { items });
 }

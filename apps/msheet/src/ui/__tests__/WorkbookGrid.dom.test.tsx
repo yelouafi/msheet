@@ -731,6 +731,49 @@ it("supports keyboard context menus, arrow focus, escape and dismissal on naviga
   await waitFor(() => expect(f.view.queryByRole("menu")).toBeNull());
   expect(f.session.snapshot().selection.activeCell).toEqual({row: 5, col: 5}); f.dispose();
 });
+it("opens the context menu at the pointer, clamped by its measured size inside the grid", async () => {
+  const original = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function(this: Element) {
+    return (this.getAttribute("data-testid") === "workbook-context-menu" ? {left: 0, top: 0, right: 240, bottom: 200, width: 240, height: 200} : original.call(this)) as DOMRect;
+  });
+  const f = fixture();
+  try {
+    const position = (menu: HTMLElement) => [menu.style.left, menu.style.top, menu.style.width, menu.style.maxHeight];
+    fireEvent.contextMenu(f.root, {clientX: 160, clientY: 65});
+    expect(position(await f.view.findByTestId("workbook-context-menu"))).toEqual(["160px", "65px", "240px", "292px"]);
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    fireEvent.contextMenu(f.root, {clientX: 500, clientY: 250});
+    expect(position(await f.view.findByTestId("workbook-context-menu"))).toEqual(["356px", "96px", "240px", "292px"]);
+  } finally {f.dispose();}
+});
+it("keeps typed letters in the open context menu: typeahead moves focus and no cell changes", async () => {
+  const f = fixture(), user = userEvent.setup();
+  try {
+    await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Keep"}]});});
+    const before = f.session.snapshot().workbook.document();
+    f.root.focus(); fireEvent.keyDown(f.root, {key: "ContextMenu"});
+    const menu = await f.view.findByTestId("workbook-context-menu");
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Cut"}));
+    await user.keyboard("d");
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Delete rows"}));
+    expect(f.session.snapshot().editing).toBeNull();
+    expect(f.session.snapshot().workbook.document()).toEqual(before);
+    expect(f.view.getByTestId("workbook-context-menu")).toBe(menu);
+  } finally {f.dispose();}
+});
+it("closes the context menu with Escape and keeps the copy marquee", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {await f.session.pasteText("42"); f.session.copySelection();});
+    expect(f.session.snapshot().clipboard?.mode).toBe("copy");
+    f.root.focus(); fireEvent.keyDown(f.root, {key: "ContextMenu"});
+    await f.view.findByTestId("workbook-context-menu");
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    expect(f.view.queryByTestId("workbook-context-menu")).toBeNull();
+    expect(document.activeElement).toBe(f.root);
+    expect(f.session.snapshot().clipboard?.mode).toBe("copy");
+  } finally {f.dispose();}
+});
 it("returns from a context submenu with Escape and dismisses on an outside pointer", async () => {
   const f = fixture();
   await act(async () => {await f.session.pasteText("42"); f.session.copySelection();});

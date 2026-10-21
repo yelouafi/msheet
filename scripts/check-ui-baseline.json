@@ -1,8 +1,8 @@
 {
   "apps/msheet/src/ui/AppMenuBarContent.tsx": {
-    "arbitrary-type": 2,
-    "arbitrary-z": 2,
-    "raw-color": 8
+    "arbitrary-type": 1,
+    "arbitrary-z": 1,
+    "raw-color": 7
   },
   "apps/msheet/src/ui/ChartEditorPanelView.tsx": {
     "arbitrary-radius-shadow": 2,
@@ -97,11 +97,6 @@
   },
   "apps/msheet/src/ui/WorkbookCheckboxOverlay.tsx": {
     "raw-color": 1
-  },
-  "apps/msheet/src/ui/WorkbookContextMenu.tsx": {
-    "arbitrary-type": 2,
-    "arbitrary-z": 2,
-    "raw-color": 5
   },
   "apps/msheet/src/ui/WorkbookCreateTableControls.tsx": {
     "raw-color": 1
@@ -269,11 +264,6 @@
     "arbitrary-z": 2,
     "dialog-role": 2,
     "raw-color": 6
-  },
-  "apps/msheet/src/ui/WorkbookToolbarMenu.tsx": {
-    "arbitrary-z": 1,
-    "details-menu": 1,
-    "raw-color": 1
   },
   "apps/msheet/src/ui/WorkbookValidationControlOverlay.tsx": {
     "raw-color": 12

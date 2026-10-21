@@ -1092,7 +1092,7 @@ test("compiled wrapping expands the row in one save and restores exact dimension
   };
   const before = await saved(), saves = await view.evaluate(`window.__releaseWorkers.saves`);
   expect(before.sheets["sheet-1"].rowHeights[0]).toBeUndefined();
-  await clickToolbarControl(view, 'summary[aria-label="Text wrapping"]');
+  await clickToolbarControl(view, 'button[aria-label="Text wrapping"][aria-haspopup="menu"]');
   await view.evaluate(`Array.from(document.querySelector('[role="menu"][aria-label="Text wrapping"]').querySelectorAll('button')).find(button => button.textContent.trim() === 'Wrap').click()`);
   await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally' && window.__releaseWorkers.saves > ${saves}`);
   const wrapped = await saved();

@@ -262,4 +262,18 @@ describe("KitGallery", () => {
     fireEvent.click(dialogs.getByRole("button", {name: "Open picking dialog"}));
     expect(view.getByRole("dialog", {name: "Create Table (picking)"}).hasAttribute("aria-modal")).toBe(false);
   });
+
+  it("shows menu item states, a submenu and a menu in a popover", () => {
+    const view = render(<KitGallery />);
+    const demos = within(view.getByTestId("kit-menu-demos"));
+    const inline = demos.getByRole("menu", {name: "Menu items"});
+    expect([...inline.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]')].map(item => [item.textContent, item.getAttribute("role"), item.disabled]))
+      .toEqual([["CopyCtrl+C", "menuitem", false], ["Wrap", "menuitemradio", false], ["Unavailable", "menuitem", true], ["Delete sheet", "menuitem", false], ["Paste special", "menuitem", false]]);
+    fireEvent.mouseEnter(within(inline).getByRole("menuitem", {name: "Paste special"}));
+    expect(within(inline).getByRole("menu", {name: "Paste special"})).toBeTruthy();
+    expect(demos.queryByRole("menu", {name: "Popover menu"})).toBeNull();
+    fireEvent.click(demos.getByRole("button", {name: "Open popover menu"}));
+    fireEvent.click(within(demos.getByRole("menu", {name: "Popover menu"})).getByRole("menuitemradio", {name: "Wrap"}));
+    expect(demos.queryByRole("menu", {name: "Popover menu"})).toBeNull();
+  });
 });

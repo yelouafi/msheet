@@ -51,39 +51,6 @@ export function isOwnedMenuTarget(
   );
 }
 
-function isTextEditingControl(element: HTMLElement): boolean {
-  if (element instanceof HTMLTextAreaElement) return true;
-  if (!(element instanceof HTMLInputElement)) return element.isContentEditable;
-
-  return /^(date|datetime-local|email|month|number|password|search|tel|text|time|url|week)$/.test(element.type);
-}
-
-export function shouldKeepNativeControlKeyHandling(
-  element: HTMLElement | null,
-  key: string,
-): boolean {
-  if (!element) return false;
-  if (element instanceof HTMLSelectElement) {
-    return true;
-  }
-  if (isTextEditingControl(element)) {
-    return key !== "ArrowDown" && key !== "ArrowUp";
-  }
-  return false;
-}
-
-export function clickFocusedToggleControl(element: HTMLElement | null): boolean {
-  if (
-    element instanceof HTMLInputElement
-    && (element.type === "checkbox" || element.type === "radio")
-  ) {
-    element.click();
-    return true;
-  }
-
-  return false;
-}
-
 export function sanitizeTestIdPart(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
 }

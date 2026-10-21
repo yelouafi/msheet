@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
@@ -120,5 +121,24 @@ it("opens the same session-owned color-theme editor from Format and command find
     fireEvent.click(host.view.getByRole("menuitem", {name: "Format"}));
     const entry = host.view.getByRole("menuitem", {name: "Workbook color themes"}) as HTMLButtonElement;
     expect(entry.disabled).toBe(true); expect(entry.title).toBe("Unprotect sheets that disallow cell formatting to change workbook colors.");
+  } finally {host.dispose();}
+});
+it("opens a submenu with a real mouse click and closes it when focus moves to the next submenu trigger", async () => {
+  const host = await mount(), user = userEvent.setup();
+  try {
+    const bar = within(host.view.getByRole("menubar", {name: "Application menus"}));
+    await user.click(bar.getByRole("menuitem", {name: "Format"}));
+    await user.click(within(bar.getByRole("menu", {name: "Format"})).getByRole("menuitem", {name: "Alignment"}));
+    expect(bar.getByRole("menu", {name: "Alignment"})).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    await user.click(bar.getByRole("menuitem", {name: "View"}));
+    const viewMenu = within(bar.getByRole("menu", {name: "View"}));
+    const show = viewMenu.getByRole("menuitem", {name: "Show"}), freeze = viewMenu.getByRole("menuitem", {name: "Freeze"});
+    fireEvent.mouseEnter(show); act(() => show.focus());
+    expect(bar.getByRole("menu", {name: "Show"})).toBeTruthy();
+    fireEvent.keyDown(show, {key: "ArrowDown"});
+    expect(document.activeElement).toBe(freeze);
+    expect(bar.queryByRole("menu", {name: "Show"})).toBeNull();
+    expect(freeze.getAttribute("aria-expanded")).toBe("false");
   } finally {host.dispose();}
 });

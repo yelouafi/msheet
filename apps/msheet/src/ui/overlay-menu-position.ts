@@ -5,11 +5,6 @@ export interface OverlayMenuPosition {
   top: number;
 }
 
-export interface OverlayMenuPoint {
-  x: number;
-  y: number;
-}
-
 export interface OverlayMenuSize {
   height: number;
   width: number;
@@ -33,24 +28,6 @@ export interface OverlayMenuTriggerRect {
   width: number;
 }
 
-export interface PointOverlayMenuPositionInput {
-  fallbackSize: OverlayMenuSize;
-  menuRect?: OverlayMenuRect | null;
-  point: OverlayMenuPoint;
-  viewportPadding?: number;
-  viewportSize: OverlayMenuViewportSize;
-}
-
-export interface SubmenuOverlayMenuPositionInput {
-  fallbackSize: OverlayMenuSize;
-  horizontalOverlap: number;
-  menuRect?: OverlayMenuRect | null;
-  triggerRect: Pick<OverlayMenuTriggerRect, "right" | "top" | "width">;
-  verticalOffset: number;
-  viewportPadding?: number;
-  viewportSize: OverlayMenuViewportSize;
-}
-
 export interface DropdownOverlayMenuPositionInput {
   fallbackSize: OverlayMenuSize;
   gap: number;
@@ -59,64 +36,6 @@ export interface DropdownOverlayMenuPositionInput {
   triggerRect: Pick<OverlayMenuTriggerRect, "bottom" | "right" | "top">;
   viewportPadding?: number;
   viewportSize: OverlayMenuViewportSize;
-}
-
-export function getPointOverlayMenuPosition({
-  fallbackSize,
-  menuRect,
-  point,
-  viewportPadding = OVERLAY_MENU_VIEWPORT_PADDING,
-  viewportSize,
-}: PointOverlayMenuPositionInput): OverlayMenuPosition {
-  const size = getOverlayMenuSize({
-    fallbackSize,
-    menuRect,
-  });
-
-  return {
-    left: clampOverlayMenuStart({
-      overlaySize: size.width,
-      preferredStart: point.x,
-      viewportPadding,
-      viewportSize: viewportSize.width,
-    }),
-    top: clampOverlayMenuStart({
-      overlaySize: size.height,
-      preferredStart: point.y,
-      viewportPadding,
-      viewportSize: viewportSize.height,
-    }),
-  };
-}
-
-export function getSubmenuOverlayMenuPosition({
-  fallbackSize,
-  horizontalOverlap,
-  menuRect,
-  triggerRect,
-  verticalOffset,
-  viewportPadding = OVERLAY_MENU_VIEWPORT_PADDING,
-  viewportSize,
-}: SubmenuOverlayMenuPositionInput): OverlayMenuPosition {
-  const size = getOverlayMenuSize({
-    fallbackSize,
-    menuRect,
-  });
-  const openRight = triggerRect.right + size.width
-    <= viewportSize.width - viewportPadding;
-  const viewportTop = clampOverlayMenuStart({
-    overlaySize: size.height,
-    preferredStart: triggerRect.top - verticalOffset,
-    viewportPadding,
-    viewportSize: viewportSize.height,
-  });
-
-  return {
-    left: openRight
-      ? triggerRect.width - horizontalOverlap
-      : -size.width + horizontalOverlap,
-    top: viewportTop - triggerRect.top,
-  };
 }
 
 export function getDropdownOverlayMenuPosition({

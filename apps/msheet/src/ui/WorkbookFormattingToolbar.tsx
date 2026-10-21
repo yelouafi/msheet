@@ -5,7 +5,7 @@ import {WorkbookToolbar, ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {WorkbookFontControls} from "./WorkbookFontControls";
 import {WorkbookToolbarMenu} from "./WorkbookToolbarMenu";
 import {ToolButton, Separator} from "./toolbar-primitives";
-import {getMenuItemClass} from "./menu-primitives";
+import {MenuItem} from "./kit/Menu";
 import {BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, AlignIcon, VerticalAlignIcon, WrapStyleIcon, GridlinesIcon, FilterIcon, ClearFilterIcon, ConditionalFormatIcon, TrimWhitespaceIcon} from "./icons";
 import {WorkbookNumberFormatControls} from "./WorkbookNumberFormatControls";
 import {getWorkbookTrimWhitespaceReadModel} from "./spreadsheet-ui-session";
@@ -78,8 +78,8 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
           <WorkbookFontColorControls inlineFonts returnFocusToGrid={returnFocusToGrid} session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
           {onOpenConditionalFormat ? <ToolButton testId="workbook-conditional-format-open" title={t("conditionalFormat.title")} disabled={!model.enabled} onClick={onOpenConditionalFormat}><ConditionalFormatIcon /></ToolButton> : null}
           <WorkbookToolbarMenu label={t("toolbar.borders.label")} icon={<GridlinesIcon />} disabled={!borders.enabled}>
-            {borders.presets.map(option => <button key={option.preset} type="button" role="menuitem" disabled={!option.enabled} className={getMenuItemClass({disabled: !option.enabled})}
-              onClick={() => run(option.command)}>{t(`toolbar.border.${option.preset}`)}</button>)}
+            {borders.presets.map(option => <MenuItem key={option.preset} disabled={!option.enabled}
+              onClick={() => run(option.command)}>{t(`toolbar.border.${option.preset}`)}</MenuItem>)}
           </WorkbookToolbarMenu>
         </ToolbarAdaptiveGroup>
         </div>
@@ -87,12 +87,12 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
           <Separator />
           {model.horizontalAligns.map(option => commandButton(option.align, horizontalLabels[option.align], option, <AlignIcon type={option.align} />))}
           <WorkbookToolbarMenu label={t("toolbar.group.alignment")} icon={<VerticalAlignIcon type={model.activeCellFormat?.verticalAlign ?? "bottom"} />} disabled={!model.enabled}>
-            {model.verticalAligns.map(option => <button key={option.verticalAlign} type="button" role="menuitemradio" aria-checked={option.active} disabled={!option.enabled} className={getMenuItemClass({disabled: !option.enabled})}
-              onClick={() => run(option.command)}><VerticalAlignIcon type={option.verticalAlign} />{t(verticalLabels[option.verticalAlign])}</button>)}
+            {model.verticalAligns.map(option => <MenuItem key={option.verticalAlign} role="menuitemradio" checked={option.active} disabled={!option.enabled}
+              icon={<VerticalAlignIcon type={option.verticalAlign} />} onClick={() => run(option.command)}>{t(verticalLabels[option.verticalAlign])}</MenuItem>)}
           </WorkbookToolbarMenu>
           <WorkbookToolbarMenu label={t("toolbar.textWrapping.label")} icon={<WrapStyleIcon value={model.currentWrapStyle} />} disabled={!model.enabled}>
-            {model.wrapStyles.map(option => <button key={option.wrapStyle} type="button" role="menuitemradio" aria-checked={option.active} disabled={!option.enabled} className={getMenuItemClass({disabled: !option.enabled})}
-              onClick={() => run(option.command)}><WrapStyleIcon value={option.wrapStyle} />{t(`toolbar.textWrapping.${option.wrapStyle}`)}</button>)}
+            {model.wrapStyles.map(option => <MenuItem key={option.wrapStyle} role="menuitemradio" checked={option.active} disabled={!option.enabled}
+              icon={<WrapStyleIcon value={option.wrapStyle} />} onClick={() => run(option.command)}>{t(`toolbar.textWrapping.${option.wrapStyle}`)}</MenuItem>)}
           </WorkbookToolbarMenu>
           <Separator />
     <FormulaSuggestionPicker displayLanguage={displayLanguage}

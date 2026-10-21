@@ -11,14 +11,9 @@ import {
   type AppMenuNode,
 } from "./app-menu-schema";
 import { AppMenuIconSlot } from "./app-menu-icons";
-import { MenuSubmenu } from "./MenuSubmenu";
-import {
-  getMenuItemClass,
-  handleMenuKeyboardNavigation,
-  MENU_SURFACE_CLASS,
-  MenuSeparator,
-  MenuShortcut,
-} from "./menu-primitives";
+import { Menu, MenuItem, MenuSeparator, MenuSubmenu } from "./kit/Menu";
+import { focusMenuItem } from "./kit/use-menu";
+import { MenuShortcut } from "./menu-primitives";
 import type {getUiStrings, UiMessageKey} from "./ui-messages";
 export interface AppMenuCommand {
   id: string;
@@ -79,48 +74,30 @@ function resolveMenuNodes(
 function AppMenuList({
   category,
   items,
-  ownerId,
   onRunCommand,
 }: {
   category: AppMenuCategory;
   items: readonly ResolvedAppMenuNode[];
-  ownerId: string;
   onRunCommand: (command: AppMenuCommand) => void;
 }) {
-  const [activeSubmenuId, setActiveSubmenuId] = useState<string | null>(null);
-
   return items.map((node, index) => {
     if (node.kind === "separator") return <MenuSeparator key={`separator-${index}`} />;
 
     if (node.kind === "submenu") {
-      const submenuOpen = activeSubmenuId === node.id;
       return (
         <MenuSubmenu
           key={node.id}
-          ownerId={ownerId}
-          menuLabel={node.label}
+          label={node.label}
+          icon={<AppMenuIconSlot iconId={`submenu:${category}:${node.id}`} />}
           menuCategory={category}
           width={APP_MENU_WIDTH}
-          open={submenuOpen}
           openOnHover
-          onOpenChange={(open) => setActiveSubmenuId(open ? node.id : null)}
-          triggerRole="menuitem"
           triggerTestId={`app-menu-submenu-${category}-${node.id}`}
           menuTestId={`app-menu-submenu-${category}-${node.id}-menu`}
-          triggerClassName={getMenuItemClass()}
-          menuClassName={`fixed z-[125] ${MENU_SURFACE_CLASS}`}
-          triggerContent={(
-            <>
-              <AppMenuIconSlot iconId={`submenu:${category}:${node.id}`} />
-              <span className="min-w-0 flex-1 whitespace-nowrap">{node.label}</span>
-              <span className="ml-auto text-[15px] leading-none text-gray-400" aria-hidden="true">›</span>
-            </>
-          )}
         >
           <AppMenuList
             category={category}
             items={node.items}
-            ownerId={ownerId}
             onRunCommand={onRunCommand}
           />
         </MenuSubmenu>
@@ -138,33 +115,28 @@ function AppMenuList({
       : [];
 
     return (
-      <button
+      <MenuItem
         key={command.id}
-        type="button"
         role={role}
-        aria-checked={role === "menuitemcheckbox" || role === "menuitemradio"
-          ? command.checked
-          : undefined}
+        checked={command.checked}
         aria-setsize={role === "menuitemradio" ? radioItems.length : undefined}
         aria-posinset={role === "menuitemradio"
           ? radioItems.findIndex((item) => item.kind === "command" && item.command.id === command.id) + 1
           : undefined}
-        className={getMenuItemClass({ disabled: !command.enabled })}
         data-command-id={command.id}
         disabled={!command.enabled}
         title={command.disabledReason}
-        onFocus={() => setActiveSubmenuId(null)}
-        onPointerEnter={() => setActiveSubmenuId(null)}
-        onClick={() => onRunCommand(command)}
-      >
-        <AppMenuIconSlot
-          checked={(role === "menuitemcheckbox" || role === "menuitemradio") && command.checked}
+        icon={<AppMenuIconSlot
+          checked={role !== "menuitem" && command.checked}
           disabled={!command.enabled}
           iconId={command.id}
-        />
-        <span className="min-w-0 flex-1 whitespace-nowrap">{node.label}</span>
+        />}
+        onClick={() => onRunCommand(command)}
+      >
+        <span className="min-w-0 flex-1">{node.label}</span>
+        {/* Part of the accessible name, unlike a kit shortcut. */}
         {command.shortcut ? <MenuShortcut>{command.shortcut}</MenuShortcut> : null}
-      </button>
+      </MenuItem>
     );
   });
 }
@@ -219,12 +191,7 @@ export function AppMenuBarContent({
   const getLabel = (category: AppMenuCategory) => (
     t(`menu.${category}`)
   );
-  const focusFirstMenuItem = (category: AppMenuCategory) => {
-    const target = menuRefs.current.get(category)
-      ?.querySelector<HTMLButtonElement>('button[role^="menuitem"]:not(:disabled)');
-    if (!target) return false;
-    target.focus(); return true;
-  };
+  const focusFirstMenuItem = (category: AppMenuCategory) => focusMenuItem(menuRefs.current.get(category), "first");
   const openMenu = (category: AppMenuCategory, focusFirst = false) => {
     if (openCategory === category) {
       if (focusFirst) focusFirstOnOpenRef.current = !focusFirstMenuItem(category);
@@ -257,18 +224,6 @@ export function AppMenuBarContent({
       closeMenus(true);
     }
   };
-  const handleMenuKeyDown = (
-    event: KeyboardEvent<HTMLDivElement>,
-    category: AppMenuCategory,
-  ) => {
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      moveToCategory(category, event.key === "ArrowRight" ? 1 : -1);
-      return;
-    }
-    handleMenuKeyboardNavigation(event);
-  };
-
   return (
     <div
       className="flex h-7 shrink-0 items-center border-b border-gray-200 bg-white px-2"
@@ -311,28 +266,30 @@ export function AppMenuBarContent({
               {label}
             </button>
             {open ? (
-              <div
+              <Menu
                 ref={(node) => {
                   if (node) menuRefs.current.set(category, node);
                   else menuRefs.current.delete(category);
                 }}
                 id={`app-menu-${category}`}
-                role="menu"
-                aria-label={label}
-                className={`absolute left-0 top-full z-[115] mt-px min-w-[252px] ${MENU_SURFACE_CLASS}`}
+                label={label}
+                className="absolute left-0 top-full z-[115] mt-px min-w-[252px]"
                 data-menu-category={category}
-                onKeyDown={(event) => handleMenuKeyDown(event, category)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+                  event.preventDefault();
+                  moveToCategory(category, event.key === "ArrowRight" ? 1 : -1);
+                }}
               >
                 <AppMenuList
                   category={category}
                   items={items}
-                  ownerId={`app-menu-${category}`}
                   onRunCommand={(command) => {
                     closeMenus(false);
                     command.run();
                   }}
                 />
-              </div>
+              </Menu>
             ) : null}
           </div>
         );

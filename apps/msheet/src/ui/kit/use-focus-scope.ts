@@ -60,6 +60,8 @@ export interface FocusScope {
 
 /** The depth of the enclosing focus scope (0 outside any). */
 export const FocusScopeDepth = createContext(0);
+/** True inside a ModalDialog, so a popover opened there layers above the modal (`--layer-popover-modal`). */
+export const InsideModal = createContext(false);
 
 /** `rank` orders siblings at one depth: a floating card (0) stays below modals and popovers (1). */
 type Layer = {token: symbol; depth: number; rank: number};

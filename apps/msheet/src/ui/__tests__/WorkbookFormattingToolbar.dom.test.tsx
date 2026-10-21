@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
 import {WorkbookFormattingToolbar} from "../WorkbookFormattingToolbar";
@@ -45,6 +45,28 @@ it("disables formatting during editing and applies numeric shortcuts without cha
   view.unmount(); session.dispose();
 });
 
+it("keeps arrow keys inside an open toolbar menu instead of moving toolbar focus", () => {
+  const session = createWorkbookSession({}, () => {});
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  // Closed menus stay mounted (their checked items remain queryable) but are themselves hidden.
+  expect(view.container.querySelectorAll('[role="menu"]:not([hidden])')).toHaveLength(0);
+  expect(view.container.querySelectorAll('[role="menu"][hidden]')).toHaveLength(3);
+  const wrapping = view.getByRole("button", {name: "Text wrapping"});
+  wrapping.focus(); fireEvent.keyDown(wrapping, {key: "ArrowDown"});
+  const menu = view.getByRole("menu", {name: "Text wrapping"});
+  const items = within(menu).getAllByRole("menuitemradio");
+  expect(items.map(item => item.textContent)).toEqual(["Overflow", "Wrap", "Clip"]);
+  expect(document.activeElement).toBe(items[0]);
+  const press = (key: string) => fireEvent.keyDown(document.activeElement!, {key});
+  press("End"); expect(document.activeElement).toBe(items[2]);
+  press("ArrowRight"); expect(document.activeElement).toBe(items[2]);
+  press("ArrowLeft"); expect(document.activeElement).toBe(items[2]);
+  press("Home"); expect(document.activeElement).toBe(items[0]);
+  press("ArrowUp"); expect(document.activeElement).toBe(items[2]);
+  press("ArrowDown"); expect(document.activeElement).toBe(items[0]);
+  expect(wrapping.getAttribute("aria-expanded")).toBe("true");
+  view.unmount(); session.dispose();
+});
 it("applies and clears borders on the selected range with undo", async () => {
   const session = createWorkbookSession({}, () => {}); session.goTo("A1:B2");
   const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
@@ -61,7 +83,7 @@ it("applies and clears borders on the selected range with undo", async () => {
   fireEvent.click(view.getByRole("menuitem", {name: "No Borders"}));
   await waitFor(() => expect(Object.keys(session.snapshot().workbook.sheet("sheet-1").borderEdges ?? {})).toHaveLength(0));
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.sheet("sheet-1").borderEdges).toEqual(edges);
-  expect(borders.closest("details")?.open).toBe(false); view.unmount(); session.dispose();
+  expect(borders.getAttribute("aria-expanded")).toBe("false"); view.unmount(); session.dispose();
 });
 it("clears content and formatting independently and restores both through undo", async () => {
   const session = createWorkbookSession({}, () => {}); await session.pasteText("1\t2");

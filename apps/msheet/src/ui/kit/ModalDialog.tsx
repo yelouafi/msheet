@@ -1,6 +1,6 @@
 import {forwardRef, useEffect, useId, useImperativeHandle, useRef, type FormEvent, type ReactNode, type RefObject} from "react";
 import {cx} from "./class-names";
-import {FocusScopeDepth, useFocusScope} from "./use-focus-scope";
+import {FocusScopeDepth, InsideModal, useFocusScope} from "./use-focus-scope";
 
 /** `xl` and `2xl` are for dialogs built around a list or a data preview (workbook library, CSV import). */
 export type ModalDialogSize = "sm" | "md" | "lg" | "xl" | "2xl";
@@ -90,7 +90,7 @@ export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(funct
     <h2 id={titleId} className="text-title font-semibold text-fg">{title}</h2>
     {description ? <p id={descriptionId} className="mt-1 text-control text-fg-muted">{description}</p> : null}
   </>;
-  const body = <FocusScopeDepth.Provider value={scope.depth}>{children}</FocusScopeDepth.Provider>;
+  const body = <FocusScopeDepth.Provider value={scope.depth}><InsideModal.Provider value>{children}</InsideModal.Provider></FocusScopeDepth.Provider>;
   const content = <>
     {headerAction ? <div className="flex shrink-0 items-start justify-between gap-4"><div className="min-w-0">{heading}</div>{headerAction}</div>
       : fillHeight ? <div className="shrink-0">{heading}</div> : heading}

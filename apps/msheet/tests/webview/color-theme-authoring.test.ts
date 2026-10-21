@@ -171,7 +171,7 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
       await ui.wait(`!document.querySelector('[role="menu"] [data-color-key]')`);
       if (role === "border") {
         await view.press("Escape");
-        await ensureVisible('summary[aria-label="Borders"]'); await view.click('summary[aria-label="Borders"]');
+        await ensureVisible('button[aria-label="Borders"][aria-haspopup="menu"]'); await view.click('button[aria-label="Borders"][aria-haspopup="menu"]');
         // The ordinary preset is the mutation, not merely choosing a preference.
         await clickText('[role="menuitem"]', "Outside Borders");
       }
