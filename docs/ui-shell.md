@@ -19,6 +19,8 @@ React owns visibility, focus and transient drafts.
   closes (Sheets behavior).
 - Data validation moves to the inspector as a Draft + Save panel.
 - Icons stay on Tabler, with custom glyphs drawn to Tabler's grid.
+- Range fields in creation modals pick from the grid by collapsing the modal to
+  a strip, like Excel.
 
 ## Shell layout
 
@@ -57,8 +59,11 @@ right → sheet tabs → status bar.
 | Popover/menu | Pickers and short choices anchored to a control or cell: color, borders, filters, context menu | Selecting an item applies it |
 
 Rules:
-- A task that needs reference picking in the grid is a panel, not a modal with
-  a "picking mode".
+- An editing task that needs reference picking in the grid is a panel. A
+  creation modal may have range fields: while picking, the modal collapses to
+  a strip showing only that field so the grid is usable (Excel's collapse
+  button); Enter commits the pick and Escape cancels it, and both restore the
+  full modal with its draft intact. This is the only non-blocking modal state.
 - Only one modal is open at a time, and a control inside a panel never opens a
   modal. Item settings inside a panel (e.g. PivotTable value field settings)
   open inline or as an anchored popover; destructive confirmations inside a
