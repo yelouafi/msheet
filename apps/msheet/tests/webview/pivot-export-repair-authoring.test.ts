@@ -17,7 +17,7 @@ for (const kind of ["minimal", "numeric-rows", "date-rows"] as const) test(`prod
     const sourceId = (await ui.document()).sheetOrder[0]!;
     await ui.goTo(kind === "minimal" ? "A1:A2" : "A1:B4");
     await ui.command("insert-pivot-table", "PivotTable");
-    await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]')`);
+    await ui.wait(`document.querySelector('[role="dialog"] h2')?.textContent === 'Create PivotTable'`);
     // Empty initial placement, then choose exactly the required fields.
     expect(await view.evaluate(`document.querySelector('[role="dialog"] input[type="checkbox"]').checked`)).toBe(false);
     await view.click('[role="dialog"] button[type="submit"]');

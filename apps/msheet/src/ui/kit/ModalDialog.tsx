@@ -1,4 +1,4 @@
-import {forwardRef, useId, useImperativeHandle, useRef, type FormEvent, type ReactNode, type RefObject} from "react";
+import {forwardRef, useEffect, useId, useImperativeHandle, useRef, type FormEvent, type ReactNode, type RefObject} from "react";
 import {cx} from "./class-names";
 import {FocusScopeDepth, useFocusScope} from "./use-focus-scope";
 
@@ -38,6 +38,7 @@ export interface ModalDialogProps {
   /** Action buttons, right-aligned (kit Buttons, primary action last). */
   footer?: ReactNode;
   testId?: string;
+  /** While a commit runs: `aria-busy`, and focus is held on the dialog itself (its controls are usually disabled). */
   busy?: boolean;
   children?: ReactNode;
 }
@@ -54,7 +55,7 @@ export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(funct
   const latest = useRef({onClose, canClose});
   latest.current = {onClose, canClose};
   const scope = useFocusScope({
-    mode: "modal", containerRef: container, initialFocusRef, onInitialFocus, onReturnFocus, active: !picking,
+    mode: "modal", containerRef: container, initialFocusRef, onInitialFocus, onReturnFocus, active: !picking, holdFocus: busy,
     onClose: () => {
       if (closed.current || latest.current.canClose?.() === false) return false;
       closed.current = true;
@@ -62,6 +63,7 @@ export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(funct
     },
   });
   useImperativeHandle(ref, () => ({close: scope.close}), [scope.close]);
+  useEffect(() => {if (busy) container.current?.focus();}, [busy]);
 
   const setContainer = (node: HTMLElement | null) => {container.current = node;};
   const content = <>
@@ -71,10 +73,10 @@ export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(funct
     {footer ? <div className="mt-4 flex flex-wrap justify-end gap-2">{footer}</div> : null}
   </>;
   const dialog = {
-    role: "dialog", "aria-modal": picking ? undefined : true, "aria-labelledby": titleId,
+    role: "dialog", tabIndex: -1, "aria-modal": picking ? undefined : true, "aria-labelledby": titleId,
     "aria-describedby": description ? descriptionId : undefined, "aria-busy": busy || undefined, "data-testid": testId,
     "data-picking": picking || undefined,
-    className: cx("pointer-events-auto w-full rounded-dialog border border-border bg-surface p-5 text-body text-fg shadow-dialog", sizes[size]),
+    className: cx("pointer-events-auto max-h-full w-full overflow-y-auto rounded-dialog outline-none border border-border bg-surface p-5 text-body text-fg shadow-dialog", sizes[size]),
   } as const;
   return <div data-modal-backdrop="" className={cx("fixed inset-0 z-(--layer-modal) flex items-center justify-center p-4", picking ? "pointer-events-none" : "bg-backdrop")}
     onMouseDown={event => {if (dismissOnBackdrop && !picking && event.target === event.currentTarget) scope.close();}}>

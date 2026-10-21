@@ -1,83 +1,68 @@
-import {useCallback,useEffect,useId,useRef,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {WORKBOOK_PROTECTION_PERMISSIONS,createWorkbookProtectionCommand,getWorkbookProtectionReadModel,getWorkbookCellLockReadModel,
   type WorkbookSession,type WorkbookProtectionChange} from "./spreadsheet-ui-session";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
+import {ModalDialog,type ModalDialogHandle} from "./kit/ModalDialog";
+import {Button} from "./kit/Button";
+import {Checkbox} from "./kit/Checkbox";
+import {RadioGroup} from "./kit/RadioGroup";
+import {InlineError} from "./kit/InlineError";
+import {useSessionSubmit} from "./kit/use-session-submit";
 
 /** A captured target and local draft; session owns protection and availability. */
 export function WorkbookProtectionDialog({session,mode="sheet",onClose,returnFocusToGrid,displayLanguage}:{
   session:WorkbookSession;mode?:"sheet"|"cells";onClose():void;returnFocusToGrid():void;displayLanguage?:DisplayLanguageSetting;
 }){
-  const {t}=getUiStrings(displayLanguage),title=useId(),root=useRef<HTMLDivElement>(null),pending=useRef(false),source=useRef(session);
+  const {t}=getUiStrings(displayLanguage),dialog=useRef<ModalDialogHandle>(null),cancel=useRef<HTMLButtonElement>(null),source=useRef(session);
   const [snapshot]=useState(session.snapshot),model=getWorkbookProtectionReadModel(snapshot);
   const [permissions,setPermissions]=useState({...model.permissions});
   const [lockState]=useState(()=>mode==="cells"?getWorkbookCellLockReadModel(snapshot):"unavailable");
   const [locked,setLocked]=useState<boolean|undefined>(lockState==="locked"?true:lockState==="unlocked"?false:undefined);
-  const [busy,setBusy]=useState(false),[error,setError]=useState<string>();
-  const close=useCallback(()=>{if(pending.current)return;onClose();requestAnimationFrame(returnFocusToGrid);},[onClose,returnFocusToGrid]);
-  useEffect(()=>{(busy?root.current:root.current?.querySelector<HTMLElement>('[data-protection-initial]'))?.focus();},[busy]);
+  const submission=useSessionSubmit({toError:()=>t("protection.rejected")}),{busy,error,setError}=submission;
+  // Cancel takes focus on open and again when a commit ends with the dialog still open (while busy the dialog holds it).
+  useEffect(()=>{if(!busy)cancel.current?.focus();},[busy]);
   const execute=async(change:WorkbookProtectionChange)=>{
-    if(pending.current)return;
+    if(submission.isBusy())return;
     if(source.current!==session){setError(t("protection.stale"));return;}
-    pending.current=true;setBusy(true);setError(undefined);
-    try{
-      const result=await session.execute(createWorkbookProtectionCommand(snapshot,change));
-      if(result.status==="rejected")setError(t(result.code==="staleRevision"||result.code==="selectionChanged"?"protection.stale":result.code==="protectionVerificationRequired"?"protection.verifier":"protection.rejected"));
-      else if(result.status==="committed"||result.status==="unchanged"){onClose();requestAnimationFrame(returnFocusToGrid);}
-    }catch{setError(t("protection.rejected"));}
-    finally{pending.current=false;setBusy(false);}
+    const result=await submission.run(()=>session.execute(createWorkbookProtectionCommand(snapshot,change)));
+    if(!result)return;
+    if(result.status==="rejected")setError(t(result.code==="staleRevision"||result.code==="selectionChanged"?"protection.stale":result.code==="protectionVerificationRequired"?"protection.verifier":"protection.rejected"));
+    else if(result.status==="committed"||result.status==="unchanged")dialog.current?.close();
   };
   const primary=mode==="cells"?"protection.apply":model.protected?"protection.unprotect":"protection.protect";
   const canApply=mode==="cells"?model.canLock&&locked!==undefined:model.protected?model.canUnprotect:model.canProtect;
-  return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/25 p-4" onContextMenu={event=>event.stopPropagation()}
-    onPointerDown={event=>event.stopPropagation()} onPointerUp={event=>event.stopPropagation()} onMouseDown={event=>{if(event.target===event.currentTarget)close();}}>
-    <div ref={root} role="dialog" aria-modal="true" aria-labelledby={title} aria-busy={busy} tabIndex={-1} data-testid="protection-dialog"
-      className="max-h-[calc(100dvh-32px)] w-full max-w-[520px] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-xl"
-      onKeyDown={event=>{
-        event.stopPropagation();
-        if(event.key==="Escape"){event.preventDefault();close();}
-        if(event.key!=="Tab")return;
-        if(busy){event.preventDefault();root.current?.focus();return;}
-        const candidates=Array.from(root.current!.querySelectorAll<HTMLElement>(':is(button,input):not(:disabled)'));
-        // A radio group has one native tab stop, its checked (or first) radio.
-        const radios=candidates.filter((e):e is HTMLInputElement=>e instanceof HTMLInputElement&&e.type==="radio");
-        const radioStop=radios.find(e=>e.checked)??radios[0];
-        const controls=candidates.filter(e=>!radios.includes(e as HTMLInputElement)||e===radioStop);
-        const first=controls[0],last=controls.at(-1);
-        if(!first){event.preventDefault();root.current?.focus();}
-        else if(document.activeElement===root.current){event.preventDefault();(event.shiftKey?last:first)?.focus();}
-        // Reverse entry to an unchecked group may land on its last radio.
-        else if(event.shiftKey&&(document.activeElement===first||first===radioStop&&radios.includes(document.activeElement as HTMLInputElement))){event.preventDefault();last?.focus();}
-        else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
-      }}>
-      <h2 id={title} className="text-lg font-semibold">{t(mode==="cells"?"protection.cells":model.protected?"protection.status":"protection.protect")} · {model.sheetName}</h2>
+  // The grid's key, pointer and menu handlers must not see this dialog's events.
+  return <div className="contents" onContextMenu={event=>event.stopPropagation()} onPointerDown={event=>event.stopPropagation()}
+    onPointerUp={event=>event.stopPropagation()} onKeyDown={event=>event.stopPropagation()}>
+    <ModalDialog ref={dialog} testId="protection-dialog" size="lg" busy={busy}
+      title={<>{t(mode==="cells"?"protection.cells":model.protected?"protection.status":"protection.protect")} · {model.sheetName}</>}
+      initialFocusRef={cancel} canClose={()=>!submission.isBusy()} onClose={onClose} onReturnFocus={returnFocusToGrid}
+      footer={<>
+        <Button ref={cancel} data-protection-initial disabled={busy} onClick={()=>dialog.current?.close()}>{t("protection.cancel")}</Button>
+        <Button variant="primary" data-testid="protection-apply" disabled={busy||!canApply}
+          onClick={()=>void execute(mode==="cells"?{kind:"lockCells",locked:locked!}:model.protected?{kind:"unprotect"}:{kind:"protect",permissions})}>{t(primary)}</Button>
+      </>}>
       {mode==="cells"?<>
-        <p className="mt-3 text-sm" data-testid="protection-lock-state">{t("protection.selection")} {t(`protection.${lockState}`)}</p>
-        <p className="mt-2 text-sm text-gray-600">{t("protection.lockHelp")}</p>
-        <fieldset disabled={busy||!model.canLock} className="mt-4 flex flex-wrap gap-5">
-          <legend className="mb-2 text-sm font-medium">{t("protection.cellSetting")}</legend>
-          {([true,false]as const).map(value=><label key={String(value)} className="flex items-center gap-2 text-sm"><input type="radio" name={title} checked={locked===value}
-            onChange={()=>setLocked(value)}/>{t(value?"protection.locked":"protection.unlocked")}</label>)}
-        </fieldset>
-        {model.protected?<p className="mt-3 text-sm">{t("protection.unprotectFirst")}</p>:null}
+        <p className="mt-3 text-control" data-testid="protection-lock-state">{t("protection.selection")} {t(`protection.${lockState}`)}</p>
+        <p className="mt-2 text-control text-fg-secondary">{t("protection.lockHelp")}</p>
+        <RadioGroup className="mt-4" orientation="horizontal" legend={t("protection.cellSetting")} disabled={busy||!model.canLock}
+          value={locked===undefined?undefined:locked?"locked":"unlocked"} onChange={value=>setLocked(value==="locked")}
+          options={[{value:"locked",label:t("protection.locked")},{value:"unlocked",label:t("protection.unlocked")}]} />
+        {model.protected?<p className="mt-3 text-control">{t("protection.unprotectFirst")}</p>:null}
       </>:<>
-        <p className="mt-3 text-sm" data-testid="protection-status">{t(model.verificationRequired?"protection.verifier":model.protected?"protection.passwordlessProtected":"protection.passwordless")}</p>
+        <p className="mt-3 text-control" data-testid="protection-status">{t(model.verificationRequired?"protection.verifier":model.protected?"protection.passwordlessProtected":"protection.passwordless")}</p>
         <fieldset disabled={busy||model.protected} className="mt-4 grid gap-2 sm:grid-cols-2">
-          <legend className="mb-2 text-sm font-medium">{t("protection.allow")}</legend>
-          {WORKBOOK_PROTECTION_PERMISSIONS.map(key=><label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={permissions[key]}
-            onChange={event=>setPermissions({...permissions,[key]:event.target.checked})}/>{t(`protection.${key}`)}</label>)}
+          <legend className="mb-2 text-control font-medium text-fg-secondary">{t("protection.allow")}</legend>
+          {WORKBOOK_PROTECTION_PERMISSIONS.map(key=><Checkbox key={key} label={t(`protection.${key}`)} checked={permissions[key]}
+            onChange={event=>setPermissions({...permissions,[key]:event.target.checked})}/>)}
         </fieldset>
-        <p className="mt-3 text-xs text-gray-600">{t("protection.permissionHelp")}</p>
-        <p className="mt-2 text-xs text-gray-600">{t("protection.unsupported")}</p>
-        {model.protected&&!model.verificationRequired?<p className="mt-3 text-sm">{t("protection.unprotectFirst")}</p>:null}
-        {model.editableRangeCount>0?<p className="mt-3 text-sm" data-testid="protection-ranges">{t("protection.ranges")}</p>:null}
+        <p className="mt-3 text-caption text-fg-secondary">{t("protection.permissionHelp")}</p>
+        <p className="mt-2 text-caption text-fg-secondary">{t("protection.unsupported")}</p>
+        {model.protected&&!model.verificationRequired?<p className="mt-3 text-control">{t("protection.unprotectFirst")}</p>:null}
+        {model.editableRangeCount>0?<p className="mt-3 text-control" data-testid="protection-ranges">{t("protection.ranges")}</p>:null}
       </>}
-      {error?<p role="alert" className="mt-3 text-sm text-red-700">{error}</p>:null}
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <button type="button" data-protection-initial disabled={busy} onClick={close} className="rounded bg-gray-100 px-4 py-2 text-sm">{t("protection.cancel")}</button>
-        <button type="button" data-testid="protection-apply" disabled={busy||!canApply} className="rounded bg-green-700 px-4 py-2 text-sm text-white disabled:bg-gray-300"
-          onClick={()=>void execute(mode==="cells"?{kind:"lockCells",locked:locked!}:model.protected?{kind:"unprotect"}:{kind:"protect",permissions})}>{t(primary)}</button>
-      </div>
-    </div>
+      {error?<InlineError className="mt-3">{error}</InlineError>:null}
+    </ModalDialog>
   </div>;
 }

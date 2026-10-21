@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useRef } from "react";
 import type {
   HyperlinkAuthoringDraft,
   HyperlinkErrorCode,
@@ -7,6 +7,12 @@ import type {
 import type {WorkbookHyperlinkCommand, WorkbookHyperlinkReadModel} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
+import {ModalDialog, type ModalDialogHandle} from "./kit/ModalDialog";
+import {Button} from "./kit/Button";
+import {Field} from "./kit/Field";
+import {Select, TextInput} from "./kit/inputs";
+import {InlineError} from "./kit/InlineError";
+import {useSessionSubmit} from "./kit/use-session-submit";
 interface HyperlinkDialogViewProps {
   onClose(): void;
   returnFocusToGrid(): void;
@@ -42,30 +48,13 @@ const TARGET_LABEL_KEYS: Record<HyperlinkTargetKind, UiMessageKey> = {
 
 export function HyperlinkDialogView({onClose, returnFocusToGrid, draft, setDraft, model, dispatch, displayLanguage}: HyperlinkDialogViewProps) {
   const {t} = getUiStrings(displayLanguage);
-  const titleId = useId();
+  const dialog = useRef<ModalDialogHandle>(null);
   const firstControlRef = useRef<HTMLSelectElement>(null);
-  const [executionError, setExecutionError] = useState<HyperlinkErrorCode | null>(null);
-  const [pending, setPending] = useState(false);
-  const pendingRef = useRef(false);
-
-  const closeDialog = useCallback(() => {
-    onClose();
-    requestAnimationFrame(() => returnFocusToGrid());
-  }, [onClose, returnFocusToGrid]);
-
-  useEffect(() => {
-    firstControlRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closeDialog();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [closeDialog]);
+  const submission = useSessionSubmit<HyperlinkErrorCode>({toError: () => "writeRejected"});
+  const {busy: pending, setError: setExecutionError} = submission;
 
   const updateDraft = (partial: Partial<HyperlinkAuthoringDraft>) => {
-    setExecutionError(null);
+    setExecutionError(undefined);
     setDraft((current) => ({ ...current, ...partial }));
   };
 
@@ -82,161 +71,116 @@ export function HyperlinkDialogView({onClose, returnFocusToGrid, draft, setDraft
   };
 
   const execute = async (command: WorkbookHyperlinkCommand | null | undefined) => {
-    if (!command || pendingRef.current) return;
-    pendingRef.current = true; setPending(true);
-    try {
-      const result = await dispatch(command);
-      if (result.ok) closeDialog(); else setExecutionError(result.code);
-    } catch {setExecutionError("writeRejected");}
-    finally {pendingRef.current = false; setPending(false);}
+    if (!command) return;
+    const result = await submission.run(() => dispatch(command));
+    if (!result) return;
+    if (result.ok) dialog.current?.close(); else setExecutionError(result.code);
   };
   const submit = () => {void execute(model.command);};
   const remove = () => {void execute(model.removeCommand);};
 
-  const errorCode = executionError ?? model.errorCode;
+  const errorCode = submission.error ?? model.errorCode;
+  const targetLabel = draft.targetKind === "email"
+    ? t("hyperlink.address")
+    : draft.targetKind === "range"
+      ? t("hyperlink.reference")
+      : draft.targetKind === "namedRange"
+        ? t("hyperlink.namedRange")
+        : t("hyperlink.url");
 
   return (
-    <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/25 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeDialog();
-      }}
+    <ModalDialog
+      ref={dialog}
+      testId="hyperlink-dialog"
+      size="lg"
+      title={t(model.existing ? "hyperlink.editTitle" : "hyperlink.createTitle")}
+      initialFocusRef={firstControlRef}
+      onClose={onClose}
+      onReturnFocus={returnFocusToGrid}
+      onSubmit={submit}
+      footer={<>
+        {model.removeCommand ? (
+          <Button variant="danger-subtle" className="mr-auto" data-testid="hyperlink-remove" disabled={pending} onClick={remove}>
+            {t("hyperlink.remove")}
+          </Button>
+        ) : null}
+        <Button onClick={() => dialog.current?.close()}>{t("hyperlink.cancel")}</Button>
+        <Button type="submit" variant="primary" data-testid="hyperlink-save" disabled={pending || !model.command}>
+          {t("hyperlink.save")}
+        </Button>
+      </>}
     >
-      <form
-        data-testid="hyperlink-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="max-h-[calc(100dvh-32px)] overflow-y-auto w-full max-w-[460px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-      >
-        <h2 id={titleId} className="text-[18px] font-semibold text-gray-900">
-          {t(model.existing ? "hyperlink.editTitle" : "hyperlink.createTitle")}
-        </h2>
-
-        <label className="mt-4 block text-[12px] font-medium text-gray-700">
-          {t("hyperlink.targetType")}
-          <select
+      <div className="mt-4 flex flex-col gap-3">
+        <Field label={t("hyperlink.targetType")}>
+          <Select
             ref={firstControlRef}
             data-testid="hyperlink-target-kind"
-            className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-2 text-[13px]"
             value={draft.targetKind}
             onChange={(event) => changeTargetKind(event.target.value as HyperlinkTargetKind)}
           >
             {(Object.keys(TARGET_LABEL_KEYS) as HyperlinkTargetKind[]).map((kind) => (
               <option key={kind} value={kind}>{t(TARGET_LABEL_KEYS[kind])}</option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Field>
 
-        <label className="mt-3 block text-[12px] font-medium text-gray-700">
-          {t("hyperlink.displayText")}
-          <input
+        <Field label={t("hyperlink.displayText")}>
+          <TextInput
             data-testid="hyperlink-display-text"
-            className="mt-1 h-9 w-full rounded-md border border-gray-300 px-2 text-[13px]"
             value={draft.displayText}
             onChange={(event) => updateDraft({ displayText: event.target.value })}
           />
-        </label>
+        </Field>
 
         {draft.targetKind === "range" || draft.targetKind === "sheet" ? (
-          <label className="mt-3 block text-[12px] font-medium text-gray-700">
-            {t("hyperlink.sheet")}
-            <select
+          <Field label={t("hyperlink.sheet")}>
+            <Select
               data-testid="hyperlink-sheet"
-              className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-2 text-[13px]"
               value={draft.sheetId}
               onChange={(event) => updateDraft({ sheetId: event.target.value })}
             >
               {model.sheets.map((sheet) => (
                 <option key={sheet.id} value={sheet.id}>{sheet.name}</option>
               ))}
-            </select>
-          </label>
+            </Select>
+          </Field>
         ) : null}
 
         {draft.targetKind !== "sheet" ? (
-          <label className="mt-3 block text-[12px] font-medium text-gray-700">
-            {draft.targetKind === "email"
-              ? t("hyperlink.address")
-              : draft.targetKind === "range"
-                ? t("hyperlink.reference")
-                : draft.targetKind === "namedRange"
-                  ? t("hyperlink.namedRange")
-                  : t("hyperlink.url")}
+          <Field label={targetLabel}>
             {draft.targetKind === "namedRange" ? (
-              <select
+              <Select
                 data-testid="hyperlink-target"
-                className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-2 text-[13px]"
                 value={draft.targetText}
                 onChange={(event) => updateDraft({ targetText: event.target.value })}
               >
                 <option value="">—</option>
                 {model.namedRangeNames.map((name) => <option key={name}>{name}</option>)}
-              </select>
+              </Select>
             ) : (
-              <input
+              <TextInput
                 data-testid="hyperlink-target"
                 type={draft.targetKind === "email" ? "email" : "text"}
-                className="mt-1 h-9 w-full rounded-md border border-gray-300 px-2 text-[13px]"
                 value={draft.targetText}
                 placeholder={draft.targetKind === "url" ? "https://example.com" : undefined}
                 onChange={(event) => updateDraft({ targetText: event.target.value })}
               />
             )}
-          </label>
+          </Field>
         ) : null}
 
-        <label className="mt-3 block text-[12px] font-medium text-gray-700">
-          {t("hyperlink.tooltip")}
-          <input
+        <Field label={t("hyperlink.tooltip")}>
+          <TextInput
             data-testid="hyperlink-tooltip"
-            className="mt-1 h-9 w-full rounded-md border border-gray-300 px-2 text-[13px]"
             value={draft.tooltip}
             onChange={(event) => updateDraft({ tooltip: event.target.value })}
           />
-        </label>
+        </Field>
 
         {errorCode && errorCode !== "missingTarget" ? (
-          <p role="alert" className="mt-3 text-[12px] text-red-600">{t(ERROR_KEYS[errorCode])}</p>
+          <InlineError>{t(ERROR_KEYS[errorCode])}</InlineError>
         ) : null}
-
-        <div className="mt-5 flex items-center justify-between gap-2">
-          <div>
-            {model.removeCommand ? (
-              <button
-                type="button"
-                data-testid="hyperlink-remove"
-                className="rounded-lg px-3 py-2 text-[13px] text-red-700 hover:bg-red-50"
-                disabled={pending}
-                onClick={remove}
-              >
-                {t("hyperlink.remove")}
-              </button>
-            ) : null}
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-              onClick={closeDialog}
-            >
-              {t("hyperlink.cancel")}
-            </button>
-            <button
-              type="submit"
-              data-testid="hyperlink-save"
-              disabled={pending || !model.command}
-              className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-300"
-            >
-              {t("hyperlink.save")}
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
+      </div>
+    </ModalDialog>
   );
 }

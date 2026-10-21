@@ -165,7 +165,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (session.snapshot().editing) root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Cell editor"]')?.focus({preventScroll: true});
     else focusGrid();
   }, [session, focusGrid]);
-  const closeSeries = useCallback(() => {dispatchSurface({type: "closeModal", id: "series"}); focusGrid();}, [focusGrid]);
   const outcome = useCallback((result: WorkbookInteractionResult) => {
     setMessage(result?.status === "rejected" && result.code !== "dataValidation" && result.code !== "canceled" ? result.message : undefined);
   }, []);
@@ -394,6 +393,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "namedRanges" ? <WorkbookNamedRangeManagerDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("namedRanges")} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "goTo" ? <WorkbookGoToDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("goTo")} returnFocusToGrid={focusGrid} /> : null}
     {card?.kind === "find" ? <WorkbookFindDialog session={session} initialMode={card.args.mode} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeCard"})} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "series" ? <WorkbookFillSeriesDialog session={session} displayLanguage={displayLanguage} onClose={closeSeries} onOutcome={outcome} onError={onError} /> : null}
+    {modal?.id === "series" ? <WorkbookFillSeriesDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("series")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /> : null}
   </div></SurfaceModalHostProvider></UiLanguageProvider>;
 }

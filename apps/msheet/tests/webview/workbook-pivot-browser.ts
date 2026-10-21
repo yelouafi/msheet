@@ -24,7 +24,7 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
     await ui.saved();
   };
   const create = async (automatic = true, anchor?: string) => {
-    await button("Create PivotTable"); await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]')`);
+    await button("Create PivotTable"); await ui.wait(`document.querySelector('[role="dialog"] h2')?.textContent === 'Create PivotTable'`);
     expect(await view.evaluate(`document.querySelector('[role="dialog"] input[type="checkbox"]').checked`)).toBe(false);
     if (anchor) {
       await select('[role="dialog"] select', 'existingSheet');

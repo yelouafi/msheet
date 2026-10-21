@@ -266,3 +266,60 @@ describe("ModalDialog close", () => {
     await waitFor(() => expect(closes).toEqual(["close"]));
   });
 });
+
+describe("ModalDialog focus details", () => {
+  it("treats a radio group as one tab stop, its checked radio, when wrapping Tab", async () => {
+    const view = render(<ModalDialog title="Choose" onClose={() => {}} footer={<button type="button">Done</button>}>
+      {(["a", "b"] as const).map(option => <label key={option}><input type="radio" name="choice" value={option} defaultChecked={option === "b"} />{option}</label>)}
+      <button type="button">Help</button>
+    </ModalDialog>);
+    await nextFrame();
+    const radios = view.getAllByRole("radio"), done = view.getByRole("button", {name: "Done"});
+    expect(radios).toHaveLength(2);
+    radios[1].focus();
+    expect(fireEvent.keyDown(radios[1], {key: "Tab", shiftKey: true})).toBe(false);
+    expect(document.activeElement).toBe(done);
+    done.focus();
+    expect(fireEvent.keyDown(done, {key: "Tab"})).toBe(false);
+    expect(document.activeElement).toBe(radios[1]);
+  });
+
+  it("wraps Shift+Tab from any radio of a leading unchecked group", async () => {
+    const view = render(<ModalDialog title="Choose" onClose={() => {}} footer={<button type="button">Done</button>}>
+      {(["a", "b"] as const).map(option => <label key={option}><input type="radio" name="choice" value={option} />{option}</label>)}
+    </ModalDialog>);
+    await nextFrame();
+    const radios = view.getAllByRole("radio");
+    expect(radios).toHaveLength(2);
+    radios[1].focus();
+    expect(fireEvent.keyDown(radios[1], {key: "Tab", shiftKey: true})).toBe(false);
+    expect(document.activeElement).toBe(view.getByRole("button", {name: "Done"}));
+  });
+
+  it("holds focus on the dialog itself while busy, and contains Tab normally afterwards", async () => {
+    const Busy = ({busy}: {busy: boolean}) => <ModalDialog title="Saving" busy={busy} onClose={() => {}}>
+      <button type="button" disabled={busy}>Save</button><button type="button">Help</button>
+    </ModalDialog>;
+    const view = render(<Busy busy={false} />);
+    await nextFrame();
+    view.rerender(<Busy busy />);
+    const dialog = view.getByRole("dialog");
+    expect(dialog.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(dialog);
+    expect(fireEvent.keyDown(dialog, {key: "Tab"})).toBe(false);
+    expect(document.activeElement).toBe(dialog);
+    view.rerender(<Busy busy={false} />);
+    const help = view.getByRole("button", {name: "Help"});
+    help.focus();
+    expect(fireEvent.keyDown(help, {key: "Tab"})).toBe(false);
+    expect(document.activeElement).toBe(view.getByRole("button", {name: "Save"}));
+  });
+
+  it("leaves focus that moved inside the dialog before the initial-focus frame", async () => {
+    const view = render(<ModalDialog title="Series" onClose={() => {}}><input aria-label="Step" /><input aria-label="Stop" /></ModalDialog>);
+    const stop = view.getByRole("textbox", {name: "Stop"});
+    stop.focus();
+    await nextFrame();
+    expect(document.activeElement).toBe(stop);
+  });
+});

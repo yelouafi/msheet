@@ -433,6 +433,28 @@ it.each([["toolbar", openToolbarPasteSpecial], ["context menu", openContextPaste
     } finally {await dispose(view, session, controller);}
   });
 
+it.each([["Hyperlink", "workbook-context-hyperlink.insert", "Insert link"], ["Remove duplicates", "workbook-context-removeDuplicates", "Remove Duplicates"],
+  ["Note", "workbook-context-note.add", "Add note · A1"]] as const)(
+  "routes the context-menu %s dialog through the one modal slot", async (_entry, testId, dialogName) => {
+    mockCanvas();
+    const {session, controller} = await workbook();
+    const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+    const openFromGrid = async () => {
+      fireEvent.contextMenu(view.getByTestId("workbook-grid"), {clientX: 60, clientY: 34});
+      fireEvent.click(await within(document.body).findByTestId(testId));
+    };
+    try {
+      fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+      await openFromGrid();
+      expect(dialogNames(view)).toEqual(["Create Table"]);
+      fireEvent.click(within(view.getByRole("dialog")).getByRole("button", {name: "Cancel"}));
+      await openFromGrid();
+      expect(dialogNames(view)).toEqual([dialogName]);
+      fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+      expect(dialogNames(view)).toEqual([dialogName]);
+    } finally {await dispose(view, session, controller);}
+  });
+
 it("drops an open Paste special draft when the workspace switches to another session", async () => {
   mockCanvas();
   const first = await workbook(), second = await workbook();

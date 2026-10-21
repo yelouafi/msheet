@@ -13,6 +13,12 @@ import {WorkbookDeleteSheetDialog} from "../WorkbookDeleteSheetDialog";
 import {WorkbookMergeControls} from "../WorkbookMergeControls";
 import {SheetTabColorDialogView} from "../SheetTabColorDialogView";
 import {UnhideSheetDialogView} from "../UnhideSheetDialogView";
+import {WorkbookNoteDialog} from "../WorkbookNoteDialog";
+import {WorkbookHyperlinkDialog} from "../WorkbookHyperlinkDialog";
+import {WorkbookRemoveDuplicatesDialog} from "../WorkbookRemoveDuplicatesDialog";
+import {FillSeriesDialogView} from "../FillSeriesDialogView";
+import {WorkbookCreatePivotDialog} from "../WorkbookCreatePivotDialog";
+import {WorkbookProtectionDialog} from "../WorkbookProtectionDialog";
 
 afterEach(cleanup);
 const ignore = () => {};
@@ -36,6 +42,20 @@ const formDialogs: Case[] = [
     onClose={onClose} onSubmit={() => true} />],
   ["unhide sheet", "Unhide worksheet", (_session, onClose) => <UnhideSheetDialogView hiddenSheets={[{id: "sheet-2", name: "Hidden"}]}
     displayLanguage="en" onClose={onClose} onSubmit={() => true} />],
+  ["note editor", "Add note · A1", (session, onClose) => <WorkbookNoteDialog session={session} mode="edit" displayLanguage="en"
+    onClose={onClose} returnFocusToGrid={ignore} />],
+  ["hyperlink", "Insert link", (session, onClose) => <WorkbookHyperlinkDialog session={session} displayLanguage="en"
+    onClose={onClose} returnFocusToGrid={ignore} />],
+  ["remove duplicates", "Remove Duplicates", (session, onClose) => <WorkbookRemoveDuplicatesDialog session={session} displayLanguage="en"
+    onClose={onClose} returnFocusToGrid={ignore} />],
+  ["fill series", "Fill series", (_session, onClose) => <FillSeriesDialogView displayLanguage="en" onClose={onClose} onSubmit={() => true}
+    viewModel={{defaultDirection: "down", defaultSeriesType: "number", step: 1, directionOptions: [{direction: "down", enabled: true}], rangeLabel: "A1:A4", enabled: true}} />],
+  ["create pivot", "Create PivotTable", (session, onClose) => <WorkbookCreatePivotDialog session={session} displayLanguage="en"
+    onClose={onClose} returnFocusToGrid={ignore} />],
+  ["sheet protection", "Protect Sheet · Sheet1", (session, onClose) => <WorkbookProtectionDialog session={session} mode="sheet" displayLanguage="en"
+    onClose={onClose} returnFocusToGrid={ignore} />],
+  ["cell locking", "Cell locking · Sheet1", (session, onClose) => <WorkbookProtectionDialog session={session} mode="cells" displayLanguage="en"
+    onClose={onClose} returnFocusToGrid={ignore} />],
 ];
 
 it.each(formDialogs)("keeps the %s form dialog open on a backdrop press", (_name, dialogName, dialog) => {
@@ -59,6 +79,33 @@ it("closes the delete-sheet confirmation on a backdrop press without deleting", 
   pressBackdrop(view);
   expect(closes).toBe(1);
   expect(session.snapshot().workbook.sheets.map(sheet => sheet.id)).toEqual(["sheet-1", "sheet-2"]);
+  view.unmount(); session.dispose();
+});
+
+it("closes the read-only note view on a backdrop press without changing the note", async () => {
+  const session = createWorkbookSession({}, () => {});
+  await session.execute({kind: "cells.annotate", sheetId: "sheet-1", writes: [{row: 0, col: 0, note: {author: "Ada", text: "Kept"}}]});
+  const before = session.snapshot();
+  let closes = 0;
+  const view = render(<WorkbookNoteDialog session={session} mode="view" displayLanguage="en" onClose={() => {closes += 1;}} returnFocusToGrid={ignore} />);
+  expect(view.getByRole("dialog", {name: "View note · A1"})).toBeTruthy();
+  pressBackdrop(view);
+  expect(closes).toBe(1);
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.note).toEqual({author: "Ada", text: "Kept"});
+  view.unmount(); session.dispose();
+});
+
+it("keeps the note dialog open on a backdrop press after switching from view to edit", async () => {
+  const session = createWorkbookSession({}, () => {});
+  await session.execute({kind: "cells.annotate", sheetId: "sheet-1", writes: [{row: 0, col: 0, note: {author: "Ada", text: "Kept"}}]});
+  let closes = 0;
+  const view = render(<WorkbookNoteDialog session={session} mode="view" displayLanguage="en" onClose={() => {closes += 1;}} returnFocusToGrid={ignore} />);
+  fireEvent.click(view.getByRole("button", {name: "Edit note"}));
+  fireEvent.change(view.getByLabelText("Note text"), {target: {value: "Draft"}});
+  pressBackdrop(view);
+  expect(closes).toBe(0);
+  expect((view.getByLabelText("Note text") as HTMLTextAreaElement).value).toBe("Draft");
   view.unmount(); session.dispose();
 });
 

@@ -13,7 +13,7 @@ import {CopyIcon} from "../icons";
 
 export type KitGalleryState = "default" | "focus" | "disabled" | "error";
 export const kitGalleryStates: readonly KitGalleryState[] = ["default", "focus", "disabled", "error"];
-const variants: readonly ButtonVariant[] = ["primary", "secondary", "danger", "ghost"];
+const variants: readonly ButtonVariant[] = ["primary", "secondary", "danger", "danger-subtle", "ghost"];
 
 function Row({state, children}: {state: KitGalleryState; children: ReactNode}) {
   return <section aria-label={state} data-testid={`kit-gallery-${state}`} className="flex flex-col gap-3 border-b border-border-strong p-4">

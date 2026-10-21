@@ -776,7 +776,8 @@ it("edits, follows and removes hyperlinks through the cell menu", async () => {
   fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
   fireEvent.click(await f.view.findByTestId("workbook-context-hyperlink.insert"));
   const dialog = await f.view.findByTestId("hyperlink-dialog");
-  expect(dialog.contains(document.activeElement)).toBe(true);
+  // The kit ModalDialog moves initial focus on the next frame.
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   const wheel = new WheelEvent("wheel", {deltaY: 100, bubbles: true, cancelable: true});
   dialog.dispatchEvent(wheel); expect(wheel.defaultPrevented).toBe(false);
   fireEvent.change(f.view.getByTestId("hyperlink-target-kind"), {target: {value: "range"}});
@@ -791,6 +792,55 @@ it("edits, follows and removes hyperlinks through the cell menu", async () => {
   fireEvent.click(await f.view.findByTestId("workbook-context-hyperlink.remove"));
   await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.hyperlink).toBeUndefined());
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+const openContextItem = async (f: ReturnType<typeof fixture>, testId: string) => {
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  fireEvent.click(await f.view.findByTestId(testId));
+};
+const contextDialogs = [["Hyperlink", "workbook-context-hyperlink.insert", "Insert link"],
+  ["Remove duplicates", "workbook-context-removeDuplicates", "Remove Duplicates"], ["Note", "workbook-context-note.add", "Add note · A1"]] as const;
+it.each(contextDialogs)("returns focus to the grid when the context-menu %s dialog is cancelled", async (_name, testId, dialogName) => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("a\nb");});
+  await openContextItem(f, testId);
+  const dialog = await f.view.findByRole("dialog", {name: dialogName});
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  fireEvent.click(within(dialog).getByRole("button", {name: "Cancel"}));
+  expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
+  await waitFor(() => expect(document.activeElement).toBe(f.root));
+  expect(f.session.snapshot().history.undoDepth).toBe(1); f.dispose();
+});
+it("keeps one context-menu dialog open at a time", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("a\nb");});
+  await openContextItem(f, "workbook-context-hyperlink.insert");
+  await f.view.findByRole("dialog", {name: "Insert link"});
+  await openContextItem(f, "workbook-context-removeDuplicates");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["hyperlink-dialog"]);
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
+  await openContextItem(f, "workbook-context-removeDuplicates");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["workbook-remove-duplicates-dialog"]);
+  await openContextItem(f, "workbook-context-note.add");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["workbook-remove-duplicates-dialog"]);
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  await openContextItem(f, "workbook-context-note.add");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["note-dialog"]);
+  await openContextItem(f, "workbook-context-hyperlink.insert");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["note-dialog"]);
+  f.dispose();
+});
+it.each(contextDialogs)("drops an open context-menu %s dialog when the grid switches to another session", async (_name, testId, dialogName) => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("a\nb");});
+  await openContextItem(f, testId);
+  await f.view.findByRole("dialog", {name: dialogName});
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  try {
+    f.view.rerender(<WorkbookGrid session={session} controller={controller} viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}}
+      onError={f.onError} onOutcome={f.onOutcome} />);
+    expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
+  } finally {f.view.unmount(); controller.dispose(); session.dispose(); f.dispose();}
 });
 it("trims selected literal whitespace from the context menu", async () => {
   const f = fixture(); await act(async () => {await f.session.pasteText("  tea   house  ");});

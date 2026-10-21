@@ -48,6 +48,24 @@ it("keeps a rejected destination open and retries at a valid anchor", async () =
   expect(session.snapshot().selection.activeCell).toEqual({row: 7, col: 5});
   view.unmount(); session.dispose();
 });
+it("marks the dialog busy and holds focus on it while the creation is pending", async () => {
+  const session = await fixture(), onClose = vi.fn();
+  let release!: () => void, result: Promise<unknown> | undefined;
+  const barrier = new Promise<void>(resolve => {release = resolve;});
+  const held = {...session, execute: (command: Parameters<typeof session.execute>[0]) => {const run = barrier.then(() => session.execute(command)); result = run; return run;}};
+  const view = render(<WorkbookCreatePivotDialog session={held} onClose={onClose} returnFocusToGrid={() => {}} />);
+  try {
+    const dialog = await view.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", {name: "Create"}));
+    await waitFor(() => expect(dialog.getAttribute("aria-busy")).toBe("true"));
+    expect(document.activeElement).toBe(dialog);
+    expect(fireEvent.keyDown(dialog, {key: "Tab"})).toBe(false);
+    expect(document.activeElement).toBe(dialog);
+    await act(async () => {release(); await result;});
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(session.snapshot().workbook.pivotReports()).toHaveLength(1);
+  } finally {release(); await result; view.unmount(); session.dispose();}
+});
 it("requires reopening when the captured workbook changes", async () => {
   const session = await fixture(), onClose = vi.fn();
   const view = render(<WorkbookCreatePivotDialog session={session} onClose={onClose} returnFocusToGrid={() => {}} />);

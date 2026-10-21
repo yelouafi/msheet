@@ -62,3 +62,12 @@ it.each(["unlocked","mixed"] as const)("wraps reverse Tab at the first radio gro
   const unlocked=v.getByLabelText("Unlocked");unlocked.focus();expect(fireEvent.keyDown(unlocked,{key:"Tab",shiftKey:true})).toBe(false);expect(document.activeElement).toBe(state==="mixed"?v.getByRole("button",{name:"Cancel"}):v.getByTestId("protection-apply"));
  }finally{s.dispose();}
 });
+it("wraps Tab between the enabled buttons while a protected sheet disables its permission checkboxes",async()=>{
+ const s=createWorkbookSession({},()=>{});try{
+  await s.execute({kind:"sheet.protect",sheetId,definition:{permissions:defaults}});
+  const v=render(<WorkbookProtectionDialog session={s} {...props}/>),cancel=v.getByRole("button",{name:"Cancel"}),unprotect=v.getByRole("button",{name:"Unprotect Sheet"});
+  expect(v.getAllByRole("checkbox").filter(e=>e.matches(":disabled"))).toHaveLength(12);
+  cancel.focus();expect(fireEvent.keyDown(cancel,{key:"Tab",shiftKey:true})).toBe(false);expect(document.activeElement).toBe(unprotect);
+  expect(fireEvent.keyDown(unprotect,{key:"Tab"})).toBe(false);expect(document.activeElement).toBe(cancel);
+ }finally{s.dispose();}
+});

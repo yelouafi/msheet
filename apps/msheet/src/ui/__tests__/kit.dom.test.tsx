@@ -42,6 +42,13 @@ describe("Button", () => {
     expect(view.getByRole("button", {name: "P"}).className.split(" ")).toContain("bg-accent");
     expect(view.getByRole("button", {name: "D"}).className.split(" ")).toContain("bg-danger");
   });
+
+  it("styles danger-subtle as danger text and border without a fill", () => {
+    const view = render(<Button variant="danger-subtle">Remove</Button>);
+    const classes = view.getByRole("button", {name: "Remove"}).className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["text-danger", "border", "border-danger", "bg-surface"]));
+    expect(classes.filter(name => name === "bg-danger" || name === "bg-accent")).toEqual([]);
+  });
 });
 
 describe("IconButton", () => {
@@ -228,7 +235,7 @@ describe("KitGallery", () => {
     for (const state of states) {
       const section = view.getByTestId(`kit-gallery-${state}`);
       const buttons = [...section.querySelectorAll("button")];
-      expect(buttons.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["primary", "secondary", "danger", "ghost", "small", "Copy"]);
+      expect(buttons.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["primary", "secondary", "danger", "danger-subtle", "ghost", "small", "Copy"]);
       expect(buttons.every(button => button.disabled === (state === "disabled"))).toBe(true);
       expect(section.querySelectorAll("input[type=text]")).toHaveLength(2);
       expect(section.querySelectorAll("select")).toHaveLength(1);

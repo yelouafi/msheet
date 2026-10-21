@@ -45,14 +45,6 @@
     "arbitrary-z": 1,
     "raw-color": 16
   },
-  "apps/msheet/src/ui/FillSeriesDialogView.tsx": {
-    "arbitrary-radius-shadow": 1,
-    "arbitrary-type": 15,
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 39
-  },
   "apps/msheet/src/ui/FindDialogView.tsx": {
     "arbitrary-radius-shadow": 1,
     "arbitrary-type": 24,
@@ -78,14 +70,6 @@
     "backdrop": 2,
     "dialog-role": 4,
     "raw-color": 47
-  },
-  "apps/msheet/src/ui/HyperlinkDialogView.tsx": {
-    "arbitrary-radius-shadow": 1,
-    "arbitrary-type": 16,
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 28
   },
   "apps/msheet/src/ui/InspectorPrimitivesView.tsx": {
     "arbitrary-type": 7,
@@ -159,12 +143,6 @@
     "arbitrary-z": 2,
     "raw-color": 5
   },
-  "apps/msheet/src/ui/WorkbookCreatePivotDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 13
-  },
   "apps/msheet/src/ui/WorkbookCreateTableControls.tsx": {
     "raw-color": 1
   },
@@ -221,12 +199,6 @@
   },
   "apps/msheet/src/ui/WorkbookMessageBanner.tsx": {
     "raw-color": 5
-  },
-  "apps/msheet/src/ui/WorkbookNoteDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 16
   },
   "apps/msheet/src/ui/WorkbookNumberFormatControls.tsx": {
     "arbitrary-z": 1,
@@ -299,18 +271,6 @@
   },
   "apps/msheet/src/ui/WorkbookPivotValueCalculationControls.tsx": {
     "raw-color": 3
-  },
-  "apps/msheet/src/ui/WorkbookProtectionDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 11
-  },
-  "apps/msheet/src/ui/WorkbookRemoveDuplicatesDialog.tsx": {
-    "arbitrary-z": 1,
-    "backdrop": 1,
-    "dialog-role": 2,
-    "raw-color": 8
   },
   "apps/msheet/src/ui/WorkbookSaveCopyButton.tsx": {
     "raw-color": 2

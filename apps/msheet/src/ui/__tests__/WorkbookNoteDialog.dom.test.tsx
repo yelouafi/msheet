@@ -56,6 +56,17 @@ it("cannot apply an old draft to another session and presents French labels",asy
   }finally{first.dispose();second.dispose();}
 });
 
+it("shows Delete note as a subtle destructive action next to the blue primary",async()=>{
+  const session=createWorkbookSession({},()=>{});
+  try {
+    await session.execute({kind:"cells.annotate",sheetId,writes:[{...point,note:{author:"Ada",text:"Kept"}}]});
+    const view=render(<WorkbookNoteDialog session={session} mode="view" onClose={()=>{}} returnFocusToGrid={()=>{}} displayLanguage="en"/>);
+    const remove=view.getByRole("button",{name:"Delete note"}).className.split(" "),edit=view.getByRole("button",{name:"Edit note"}).className.split(" ");
+    expect(remove).toEqual(expect.arrayContaining(["text-danger","border-danger"]));expect(remove).not.toContain("bg-danger");
+    expect(edit).toContain("bg-accent");
+  }finally{session.dispose();}
+});
+
 it("identifies an empty note without modifying its stored text",async()=>{
   const session=createWorkbookSession({},()=>{});
   try {

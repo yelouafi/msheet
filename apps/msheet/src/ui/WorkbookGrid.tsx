@@ -165,12 +165,12 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     host.addEventListener("wheel", wheel, {passive: false});
     return () => {host.removeEventListener("wheel", wheel);};
   }, [scroll]);
-  const [noteMode,setNoteMode] = useState<"view"|"edit">();
-  useEffect(()=>{setNoteMode(undefined);},[session]);
-  const [dialog, setDialog] = useState<"openHyperlinkDialog" | "openRemoveDuplicatesDialog">();
-  const Dialog = dialog === "openHyperlinkDialog" ? WorkbookHyperlinkDialog : WorkbookRemoveDuplicatesDialog;
-  // Paste special uses the surface modal slot (rendered by the workspace, or here outside one).
-  const modalHost = useSurfaceModalHost();
+  // Note, Paste special, Hyperlink and Remove duplicates use the surface modal slot (rendered by the workspace, or here
+  // outside one, where a session switch clears Note, Hyperlink and Remove duplicates as the workspace's reset does).
+  const modalHost = useSurfaceModalHost(), standaloneModal = modalHost.standalone ? modalHost.modal : undefined;
+  useEffect(() => () => {
+    if (modalHost.standalone) for (const id of ["note", "hyperlink", "removeDuplicates"] as const) modalHost.close(id);
+  }, [session]);
   const [contextMenu, setContextMenu] = useState<{id: number; prepared: Extract<Awaited<ReturnType<WorkbookSession["prepareContextMenu"]>>, {status: "ready"}>; anchor: {x: number; y: number}} | null>(null);
   const contextRequest = useRef(0);
   const closeContextMenu = useCallback((restoreFocus: boolean) => {contextRequest.current++; setContextMenu(null); if (restoreFocus) root.current?.focus({preventScroll: true});}, []);
@@ -370,18 +370,22 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
         if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); view.cancelSplitDrag(); focusGrid();}
         if (event.key === "Delete" || event.key === "Backspace") {event.preventDefault(); event.stopPropagation(); view.setSplitRatio(model.sheetId, bar.axis, null); focusGrid();}
       }} />) : null}
-    {noteMode && <WorkbookNoteDialog session={session} mode={noteMode} displayLanguage={displayLanguage} onClose={()=>setNoteMode(undefined)} returnFocusToGrid={focusGrid} />}
-    {dialog && <Dialog session={session} displayLanguage={displayLanguage}
-      onClose={() => setDialog(undefined)} returnFocusToGrid={focusGrid} />}
-    {modalHost.standalone && modalHost.modal?.id === "pasteSpecial" ? <WorkbookPasteSpecialDialog session={session} displayLanguage={displayLanguage}
+    {standaloneModal?.id === "note" ? <WorkbookNoteDialog session={session} mode={standaloneModal.args.mode} displayLanguage={displayLanguage}
+      onClose={() => modalHost.close("note")} returnFocusToGrid={focusGrid} /> : null}
+    {standaloneModal?.id === "hyperlink" ? <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage}
+      onClose={() => modalHost.close("hyperlink")} returnFocusToGrid={focusGrid} /> : null}
+    {standaloneModal?.id === "removeDuplicates" ? <WorkbookRemoveDuplicatesDialog session={session} displayLanguage={displayLanguage}
+      onClose={() => modalHost.close("removeDuplicates")} returnFocusToGrid={focusGrid} /> : null}
+    {standaloneModal?.id === "pasteSpecial" ? <WorkbookPasteSpecialDialog session={session} displayLanguage={displayLanguage}
       onOutcome={onOutcome} onError={onError} onClose={() => modalHost.close("pasteSpecial")} returnFocusToGrid={focusGrid} /> : null}
     {contextMenu && <WorkbookContextMenu key={contextMenu.id} frame={model} model={contextMenu.prepared.readModel} anchor={contextMenu.anchor} displayLanguage={displayLanguage}
       close={closeContextMenu} run={async item => {
         const isCurrent = () => session.snapshot() === contextMenu.prepared.snapshot;
         if (!isCurrent()) throw new Error("The context menu selection changed.");
-        if (item.effect?.kind === "openNoteDialog") {setNoteMode(item.effect.mode);return false;}
+        if (item.effect?.kind === "openNoteDialog") {modalHost.open({id: "note", args: {mode: item.effect.mode}}); return false;}
         if (item.effect?.kind === "openPasteSpecialDialog") {modalHost.open({id: "pasteSpecial"}); return false;}
-        if (item.effect && item.effect.kind !== "openHyperlink") {setDialog(item.effect.kind); return false;}
+        if (item.effect?.kind === "openHyperlinkDialog") {modalHost.open({id: "hyperlink"}); return false;}
+        if (item.effect?.kind === "openRemoveDuplicatesDialog") {modalHost.open({id: "removeDuplicates"}); return false;}
         if (item.effect?.kind === "openHyperlink") {
           const destination = item.effect.destination;
           if (destination.kind === "external") openSafeHyperlinkUrl(destination.url);
