@@ -70,14 +70,16 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // (docs/roadmap.md "UI shell cleanup"), while token classes and the raw classes
 // they replace coexist. Base ceilings below stay as measured on 2026-10-21; each
 // slice reports its delta against them. The allowance is removed by the end of
-// the plan, when the build must fit the base ceilings again.
+// the plan, when the build must fit the base ceilings again (or the owner
+// approves the final numbers). Owner raised it the same day after slices 2-3
+// used 3,876 B raw JS and 2,722 B CSS of the first allowance.
 const UI_CLEANUP_ALLOWANCE = Object.freeze({
-  largestJavaScriptBytes: 4_000,
-  largestJavaScriptGzipBytes: 1_000,
-  totalJavaScriptBytes: 4_000,
-  beforeGridUsableJavaScriptGzipBytes: 1_000,
+  largestJavaScriptBytes: 16_000,
+  largestJavaScriptGzipBytes: 4_000,
+  totalJavaScriptBytes: 16_000,
+  beforeGridUsableJavaScriptGzipBytes: 4_000,
   totalJavaScriptGzipBytes: 0,
-  largestCssBytes: 3_000,
+  largestCssBytes: 6_000,
 });
 const BASE_BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_510_233,
