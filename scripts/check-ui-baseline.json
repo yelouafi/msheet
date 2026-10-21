@@ -1,0 +1,627 @@
+{
+  "apps/msheet/src/ui/AppMenuBarContent.tsx": {
+    "arbitrary-type": 2,
+    "arbitrary-z": 2,
+    "raw-color": 8
+  },
+  "apps/msheet/src/ui/ChartEditorPanelView.tsx": {
+    "arbitrary-radius-shadow": 2,
+    "arbitrary-type": 45,
+    "arbitrary-z": 1,
+    "raw-color": 153
+  },
+  "apps/msheet/src/ui/ChartSheetObjectContentView.tsx": {
+    "arbitrary-type": 4,
+    "arbitrary-z": 2,
+    "raw-color": 48
+  },
+  "apps/msheet/src/ui/ColorPickerButton.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 5
+  },
+  "apps/msheet/src/ui/CommandFinder.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 7,
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 20
+  },
+  "apps/msheet/src/ui/ConditionalFormatPanelContent.tsx": {
+    "arbitrary-type": 4,
+    "arbitrary-z": 1,
+    "raw-color": 18
+  },
+  "apps/msheet/src/ui/DataValidationDialogView.tsx": {
+    "arbitrary-radius-shadow": 2,
+    "arbitrary-type": 27,
+    "arbitrary-z": 2,
+    "backdrop": 2,
+    "dialog-role": 2,
+    "raw-color": 70
+  },
+  "apps/msheet/src/ui/DisplayFormatPickerView.tsx": {
+    "arbitrary-type": 4,
+    "arbitrary-z": 1,
+    "raw-color": 16
+  },
+  "apps/msheet/src/ui/FillSeriesDialogView.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 15,
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 39
+  },
+  "apps/msheet/src/ui/FindDialogView.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 24,
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 64
+  },
+  "apps/msheet/src/ui/FormulaAutocompleteMenu.tsx": {
+    "arbitrary-type": 3,
+    "arbitrary-z": 1,
+    "raw-color": 8
+  },
+  "apps/msheet/src/ui/FormulaSignatureHelp.tsx": {
+    "arbitrary-type": 1,
+    "arbitrary-z": 1,
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/GoToDialogView.tsx": {
+    "arbitrary-radius-shadow": 2,
+    "arbitrary-type": 18,
+    "arbitrary-z": 2,
+    "backdrop": 2,
+    "dialog-role": 4,
+    "raw-color": 47
+  },
+  "apps/msheet/src/ui/HyperlinkDialogView.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 16,
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 28
+  },
+  "apps/msheet/src/ui/InspectorPrimitivesView.tsx": {
+    "arbitrary-type": 7,
+    "raw-color": 21
+  },
+  "apps/msheet/src/ui/InspectorRailView.tsx": {
+    "arbitrary-type": 1,
+    "arbitrary-z": 1,
+    "raw-color": 6
+  },
+  "apps/msheet/src/ui/NamedRangeManagerView.tsx": {
+    "arbitrary-radius-shadow": 2,
+    "arbitrary-type": 29,
+    "arbitrary-z": 2,
+    "backdrop": 2,
+    "dialog-role": 2,
+    "raw-color": 71
+  },
+  "apps/msheet/src/ui/PrintPreviewView.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 57,
+    "arbitrary-z": 4,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 125
+  },
+  "apps/msheet/src/ui/ReferenceSelector.tsx": {
+    "arbitrary-type": 12,
+    "raw-color": 36
+  },
+  "apps/msheet/src/ui/SettingsModalView.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 5,
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 14
+  },
+  "apps/msheet/src/ui/SheetTabColorDialogView.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 7,
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 34
+  },
+  "apps/msheet/src/ui/StatusBarContent.tsx": {
+    "arbitrary-type": 5,
+    "arbitrary-z": 1,
+    "raw-color": 21
+  },
+  "apps/msheet/src/ui/UnhideSheetDialogView.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 7,
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 19
+  },
+  "apps/msheet/src/ui/WorkbookAllSheetsMenu.tsx": {
+    "arbitrary-z": 1,
+    "raw-color": 4
+  },
+  "apps/msheet/src/ui/WorkbookBorderStyleControls.tsx": {
+    "arbitrary-z": 1,
+    "details-menu": 1,
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/WorkbookCellShiftDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 9
+  },
+  "apps/msheet/src/ui/WorkbookChartOverlay.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 19
+  },
+  "apps/msheet/src/ui/WorkbookCheckboxOverlay.tsx": {
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookColorThemeDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 13
+  },
+  "apps/msheet/src/ui/WorkbookContextMenu.tsx": {
+    "arbitrary-type": 2,
+    "arbitrary-z": 2,
+    "raw-color": 5
+  },
+  "apps/msheet/src/ui/WorkbookCreatePivotDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 13
+  },
+  "apps/msheet/src/ui/WorkbookCreateTableControls.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 10
+  },
+  "apps/msheet/src/ui/WorkbookDeleteSheetDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/WorkbookDelimitedTextImportDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 15
+  },
+  "apps/msheet/src/ui/WorkbookFileWarnings.tsx": {
+    "details-menu": 1,
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookFontColorControls.tsx": {
+    "arbitrary-z": 1,
+    "details-menu": 1,
+    "raw-color": 11
+  },
+  "apps/msheet/src/ui/WorkbookFontControls.tsx": {
+    "arbitrary-type": 2,
+    "raw-color": 6
+  },
+  "apps/msheet/src/ui/WorkbookFormattingToolbar.tsx": {
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookFormulaBar.tsx": {
+    "raw-color": 4
+  },
+  "apps/msheet/src/ui/WorkbookGrid.tsx": {
+    "dialog-role": 1,
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/WorkbookIdentityHeader.tsx": {
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/WorkbookImageOverlay.tsx": {
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/WorkbookInsertChartButton.tsx": {
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookInsertSlicerControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/WorkbookLibraryDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 28
+  },
+  "apps/msheet/src/ui/WorkbookMergeControls.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 9
+  },
+  "apps/msheet/src/ui/WorkbookMessageBanner.tsx": {
+    "raw-color": 5
+  },
+  "apps/msheet/src/ui/WorkbookMoveCopySheetDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 8
+  },
+  "apps/msheet/src/ui/WorkbookNoteDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 16
+  },
+  "apps/msheet/src/ui/WorkbookNumberFormatControls.tsx": {
+    "arbitrary-z": 1,
+    "details-menu": 1,
+    "raw-color": 6
+  },
+  "apps/msheet/src/ui/WorkbookOpenButton.tsx": {
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookOutlineOverlay.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 1,
+    "raw-color": 6
+  },
+  "apps/msheet/src/ui/WorkbookPasteSpecialControls.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 13
+  },
+  "apps/msheet/src/ui/WorkbookPivotAxisFilterControls.tsx": {
+    "details-menu": 2,
+    "raw-color": 13
+  },
+  "apps/msheet/src/ui/WorkbookPivotAxisPresentationControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 2
+  },
+  "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx": {
+    "arbitrary-z": 2,
+    "backdrop": 1,
+    "dialog-role": 4,
+    "raw-color": 12
+  },
+  "apps/msheet/src/ui/WorkbookPivotItemFilterControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 2
+  },
+  "apps/msheet/src/ui/WorkbookPivotManualGroupingControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 9
+  },
+  "apps/msheet/src/ui/WorkbookPivotMeasureControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 5
+  },
+  "apps/msheet/src/ui/WorkbookPivotMemberOverlay.tsx": {
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/WorkbookPivotNumericGroupingControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 4
+  },
+  "apps/msheet/src/ui/WorkbookPivotPlacementControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 5
+  },
+  "apps/msheet/src/ui/WorkbookPivotPresentationControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 2
+  },
+  "apps/msheet/src/ui/WorkbookPivotReportFilterOverlay.tsx": {
+    "arbitrary-z": 1,
+    "dialog-role": 1,
+    "raw-color": 8
+  },
+  "apps/msheet/src/ui/WorkbookPivotSourceControls.tsx": {
+    "details-menu": 1,
+    "raw-color": 5
+  },
+  "apps/msheet/src/ui/WorkbookPivotTablePanel.tsx": {
+    "raw-color": 14
+  },
+  "apps/msheet/src/ui/WorkbookPivotValueCalculationControls.tsx": {
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/WorkbookProtectionDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 11
+  },
+  "apps/msheet/src/ui/WorkbookRemoveDuplicatesDialog.tsx": {
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 8
+  },
+  "apps/msheet/src/ui/WorkbookSaveCopyButton.tsx": {
+    "raw-color": 2
+  },
+  "apps/msheet/src/ui/WorkbookSheetFeedback.tsx": {
+    "arbitrary-z": 1,
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/WorkbookSheetNameInput.tsx": {
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/WorkbookSheetTabMenu.tsx": {
+    "arbitrary-z": 1,
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookSheetTabs.tsx": {
+    "arbitrary-z": 1,
+    "raw-color": 16
+  },
+  "apps/msheet/src/ui/WorkbookSheetViewControls.tsx": {
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookSlicerEditorPanel.tsx": {
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/WorkbookSlicerOverlay.tsx": {
+    "raw-color": 26
+  },
+  "apps/msheet/src/ui/WorkbookStructuralControls.tsx": {
+    "arbitrary-z": 2,
+    "details-menu": 1,
+    "raw-color": 9
+  },
+  "apps/msheet/src/ui/WorkbookTableControls.tsx": {
+    "arbitrary-z": 1,
+    "details-menu": 1,
+    "raw-color": 15
+  },
+  "apps/msheet/src/ui/WorkbookTableFilterOverlay.tsx": {
+    "dialog-role": 1,
+    "raw-color": 9
+  },
+  "apps/msheet/src/ui/WorkbookTableTotalOverlay.tsx": {
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookTextToColumnsDialog.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 25,
+    "arbitrary-z": 1,
+    "backdrop": 1,
+    "dialog-role": 2,
+    "raw-color": 63
+  },
+  "apps/msheet/src/ui/WorkbookToolbar.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-z": 2,
+    "dialog-role": 2,
+    "raw-color": 6
+  },
+  "apps/msheet/src/ui/WorkbookToolbarMenu.tsx": {
+    "arbitrary-z": 1,
+    "details-menu": 1,
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/WorkbookValidationControlOverlay.tsx": {
+    "raw-color": 12
+  },
+  "apps/msheet/src/ui/WorkbookValidationFeedback.tsx": {
+    "arbitrary-z": 1,
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/WorkbookViewControls.tsx": {
+    "arbitrary-z": 1,
+    "details-menu": 1,
+    "raw-color": 6
+  },
+  "apps/msheet/src/ui/WorkbookWorkspace.tsx": {
+    "dialog-role": 3,
+    "raw-color": 21
+  },
+  "apps/msheet/src/ui/app-menu-icons.tsx": {
+    "icon-import": 1,
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/cell-editor-surface.tsx": {
+    "arbitrary-z": 1
+  },
+  "apps/msheet/src/ui/chart-editor-fields.tsx": {
+    "arbitrary-type": 8,
+    "details-menu": 1,
+    "raw-color": 27
+  },
+  "apps/msheet/src/ui/chart-editor-ui-language.tsx": {
+    "language-context": 1
+  },
+  "apps/msheet/src/ui/chart-presentation-primitives.tsx": {
+    "arbitrary-radius-shadow": 2,
+    "arbitrary-type": 14,
+    "arbitrary-z": 4,
+    "raw-color": 24
+  },
+  "apps/msheet/src/ui/chart-series-editor.tsx": {
+    "arbitrary-radius-shadow": 3,
+    "arbitrary-type": 24,
+    "raw-color": 49
+  },
+  "apps/msheet/src/ui/color-picker-menu.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 3,
+    "arbitrary-z": 2,
+    "raw-color": 10
+  },
+  "apps/msheet/src/ui/color-picker-primitives.tsx": {
+    "raw-color": 53
+  },
+  "apps/msheet/src/ui/color-picker-theme.tsx": {
+    "raw-color": 4
+  },
+  "apps/msheet/src/ui/conditional-format-color-scale-fields.tsx": {
+    "arbitrary-type": 5,
+    "raw-color": 17
+  },
+  "apps/msheet/src/ui/conditional-format-data-bar-fields.tsx": {
+    "arbitrary-type": 5,
+    "arbitrary-z": 1,
+    "raw-color": 17
+  },
+  "apps/msheet/src/ui/conditional-format-dropdown.tsx": {
+    "arbitrary-type": 2,
+    "arbitrary-z": 1,
+    "raw-color": 12
+  },
+  "apps/msheet/src/ui/conditional-format-font-controls.tsx": {
+    "arbitrary-type": 6,
+    "arbitrary-z": 1,
+    "raw-color": 30
+  },
+  "apps/msheet/src/ui/conditional-format-icon-set-fields.tsx": {
+    "arbitrary-type": 8,
+    "raw-color": 18
+  },
+  "apps/msheet/src/ui/conditional-format-icon-set-picker.tsx": {
+    "arbitrary-type": 2,
+    "arbitrary-z": 1,
+    "raw-color": 14
+  },
+  "apps/msheet/src/ui/conditional-format-number-condition-fields.tsx": {
+    "arbitrary-type": 2,
+    "raw-color": 2
+  },
+  "apps/msheet/src/ui/conditional-format-ranked-condition-fields.tsx": {
+    "arbitrary-type": 4,
+    "raw-color": 10
+  },
+  "apps/msheet/src/ui/conditional-format-reference-input.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/conditional-format-regular-style-preview.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/conditional-format-regular-style-toolbar.tsx": {
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/conditional-format-rule-condition-fields.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 4,
+    "raw-color": 10
+  },
+  "apps/msheet/src/ui/conditional-format-rule-form-fields.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/conditional-format-rule-list-item.tsx": {
+    "arbitrary-type": 2,
+    "raw-color": 18
+  },
+  "apps/msheet/src/ui/conditional-format-rule-output-fields.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "raw-color": 2
+  },
+  "apps/msheet/src/ui/conditional-format-rule-preview.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 5
+  },
+  "apps/msheet/src/ui/conditional-format-rules-actions-menu.tsx": {
+    "arbitrary-type": 2,
+    "arbitrary-z": 1,
+    "raw-color": 13
+  },
+  "apps/msheet/src/ui/conditional-format-rules-list.tsx": {
+    "arbitrary-type": 4,
+    "raw-color": 9
+  },
+  "apps/msheet/src/ui/conditional-format-single-reference-condition-field.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/conditional-format-stop-control.tsx": {
+    "arbitrary-type": 6,
+    "raw-color": 6
+  },
+  "apps/msheet/src/ui/conditional-format-style-model.ts": {
+    "raw-color": 2
+  },
+  "apps/msheet/src/ui/conditional-format-toolbar-button.tsx": {
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/conditional-format-ui-language.tsx": {
+    "language-context": 1
+  },
+  "apps/msheet/src/ui/conditional-format-validation-error.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 1
+  },
+  "apps/msheet/src/ui/conditional-format-visual-model.ts": {
+    "raw-color": 6
+  },
+  "apps/msheet/src/ui/conditional-format-wrap-picker.tsx": {
+    "arbitrary-type": 3,
+    "arbitrary-z": 1,
+    "raw-color": 19
+  },
+  "apps/msheet/src/ui/filter-value-checklist.tsx": {
+    "arbitrary-type": 6,
+    "raw-color": 20
+  },
+  "apps/msheet/src/ui/formula-bar-name-box.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/formula-signature-help-content.tsx": {
+    "arbitrary-type": 2,
+    "raw-color": 9
+  },
+  "apps/msheet/src/ui/formula-suggestion-picker.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 3,
+    "arbitrary-z": 1,
+    "raw-color": 11
+  },
+  "apps/msheet/src/ui/icons.tsx": {
+    "arbitrary-type": 1,
+    "raw-color": 3
+  },
+  "apps/msheet/src/ui/menu-primitives.tsx": {
+    "arbitrary-radius-shadow": 1,
+    "arbitrary-type": 2,
+    "raw-color": 12
+  },
+  "apps/msheet/src/ui/toolbar-delimited-text-controls.tsx": {
+    "arbitrary-type": 2,
+    "arbitrary-z": 1,
+    "raw-color": 10
+  },
+  "apps/msheet/src/ui/toolbar-keyboard.ts": {
+    "dialog-role": 2
+  },
+  "apps/msheet/src/ui/toolbar-primitives.tsx": {
+    "arbitrary-type": 2,
+    "raw-color": 16
+  },
+  "apps/msheet/src/ui/toolbar-settings-fields.tsx": {
+    "arbitrary-type": 4,
+    "raw-color": 7
+  },
+  "apps/msheet/src/ui/use-conditional-format-reference-editing.ts": {
+    "raw-color": 4
+  },
+  "apps/msheet/src/ui/workbook-context-menu-icons.tsx": {
+    "arbitrary-type": 1
+  }
+}
