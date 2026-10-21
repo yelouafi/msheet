@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
-import {StrictMode} from "react";
+import {StrictMode, startTransition, useState} from "react";
+import {createRoot} from "react-dom/client";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Shared validation dialog must not load the legacy store.");});
 import {DataValidationDialogView, type DataValidationDialogViewProps} from "../DataValidationDialogView";
@@ -50,5 +51,35 @@ it("ignores command settlement after escape or unmount", async () => {
     await act(async () => {resolve({ok: true, changed: true});});
     expect(props.onClose).toHaveBeenCalledTimes(calls); expect(props.returnFocusToGrid).toHaveBeenCalledTimes(calls);
     view.unmount();
+  }
+});
+it("keeps grid focus when cancelled before a deferred mount's passive effects run", async () => {
+  const previousActEnvironment = (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT;
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = false;
+  const grid = document.body.appendChild(document.createElement("div")); grid.tabIndex = 0;
+  const container = document.body.appendChild(document.createElement("div")), root = createRoot(container);
+  let close!: () => void;
+  function Host() {
+    const [open, setOpen] = useState(true); close = () => setOpen(false);
+    return open ? <DataValidationDialogView {...makeProps()} onClose={() => close()} returnFocusToGrid={() => grid.focus()} /> : null;
+  }
+  try {
+    // A default-priority mount (as from the workbook wrapper's binding effect) commits before its passive effects run.
+    const cancelled = new Promise<void>(done => {
+      const observer = new MutationObserver(() => {
+        const cancel = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.trim() === "Cancel");
+        if (!cancel) return;
+        observer.disconnect(); cancel.click(); done();
+      });
+      observer.observe(container, {childList: true, subtree: true});
+    });
+    startTransition(() => root.render(<Host />));
+    await cancelled;
+    await new Promise(done => setTimeout(done, 20));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(grid);
+  } finally {
+    root.unmount(); grid.remove(); container.remove();
+    (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
   }
 });

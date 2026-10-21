@@ -16,6 +16,9 @@ test("replacement literal text survives reopening the cell editor and persisted 
     await waitForExpression(view, `!!document.querySelector(${JSON.stringify(editor)})`, "false");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
     await view.navigate(origin + "/");
+    // Reload restores the local working position: Enter left the active cell on A2.
+    await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value`, "A2");
+    await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `document.querySelector(${JSON.stringify(formula)})?.value`, "'=North");
     await captureFailure(view, "workbook-literal-text");
   } catch (error) {await captureFailure(view, "workbook-literal-text-failure"); throw error;}

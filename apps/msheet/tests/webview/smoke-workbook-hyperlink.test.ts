@@ -29,7 +29,11 @@ test("replacement hyperlinks edit, follow, undo, remove and persist", async () =
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C4'`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.navigate(origin + "/");
-    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Visit site'`, "true");
+    // Reload restores the local working position: following the range link left the active cell on C4.
+    await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C4'`, "true");
+    await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]');
+      for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowUp']) grid.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));})()`);
+    await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1' && document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Visit site'`, "true");
     await click("workbook-hyperlink-edit");
     await waitForExpression(view, `document.querySelector('[data-testid="hyperlink-target"]')?.value === 'C4'`, "true");
     await click("hyperlink-remove");
