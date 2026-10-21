@@ -1,5 +1,5 @@
 import {useMountedRef} from "./use-mounted-ref";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { WorkbookDataValidationDialogReadModel, DataValidationCommand, WorkbookDataValidationEditorResult } from "./spreadsheet-ui-session";
 import type { DisplayLanguageSetting } from "./display-language";
 import { DataValidationFormulaEntry } from "./DataValidationFormulaEntry";
@@ -391,7 +391,9 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     onCancel: cancelRangePicking,
   });
 
-  useEffect(() => {
+  // Focus in the mounting commit: a deferred passive effect could run after an
+  // early Cancel has returned focus to the grid and strand focus on <body>.
+  useLayoutEffect(() => {
     (isNumericSource
       ? operandRef.current
       : sourceKind === "customFormula"
