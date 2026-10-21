@@ -71,16 +71,24 @@ non-default stripe sizes and additional meaningful roles remain unsupported. Uns
 styles retain approximation diagnostics. Pivot colors share core's fixed renderer
 palette. Only fixed header recipes supply font colors; Pivot body/totals inherit
 font0, including linked workbook defaults. Explicit authored cell fonts remain
-authoritative. Excel role precedence, refresh retention and no-repair acceptance of
-fresh exports remain checkpoint D. The role mapping follows Microsoft's
+authoritative. Pivot style-role and font0 precedence remain incompletely verified
+in Excel. The role mapping follows Microsoft's
 [TableStyleElement definitions](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/5c1d12a9-01db-4471-897a-e2d2875980c5).
 
-A minimal one-field/one-measure Pivot export prompts repair in Excel 16.114 on
-both baseline 099309fe and the color-theme implementation. Cache definition and
-records are byte-identical in that reproduction; using a built-in style still
-repairs. This existing cache limitation is separate from custom style acceptance.
-Theme-only and table-only acceptance must be checked independently; a repaired
-Pivot scratch file does not prove that the original export opens without repair.
+Pivot cache type flags describe the union of dictionary and actual record values.
+The standalone writer preserves dictionaries, inline/indexed record encoding and
+order, Pivot definitions and createdVersion 3. A synthetic default subtotal item
+is emitted only when that field's subtotals are enabled. Optional extrema and
+`longText` remain omitted.
+
+[The repair fixtures](test-data/pivot-export-repair/README.md) retain original
+unrepaired exports, exact repair logs, generating steps and Excel-authored
+references. Desktop Excel 16.114 acceptance covers the one-field minimal,
+numeric-row, date-row and ordinary two-row-field/two-measure shapes, including
+source edits and refresh; retained Excel saves also cover reimport and continued
+editing. Excel may normalize layout. Advanced numeric/date grouping and empty
+cache exports remain unverified in desktop Excel. Headless tests and schema
+validation alone do not establish Excel's no-repair acceptance.
 
 ## Excel legacy cell calculation meaning
 
