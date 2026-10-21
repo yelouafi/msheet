@@ -1,0 +1,364 @@
+// @vitest-environment jsdom
+import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {act, cleanup, fireEvent, render, waitFor, within, type RenderResult} from "@testing-library/react";
+import {afterEach, expect, it, vi} from "vitest";
+vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement workspace must not load the legacy store.");});
+import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
+import {WorkbookInteractionController} from "@msheet/interaction";
+import {WorkbookWorkspace} from "../WorkbookWorkspace";
+afterEach(() => {cleanup(); vi.restoreAllMocks();});
+
+const viewport = {width: 800, height: 500, scrollLeft: 0, scrollTop: 0};
+function mockCanvas() {
+  const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get: (target, key) => Reflect.get(target, key) ?? (() => {})});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+}
+async function workbook({chart = false, pivot = false, slicer = false, chartTitle = "Original"} = {}) {
+  const session = createWorkbookSession({}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  await session.pasteText("Month\tSales\nJan\t10\nFeb\t20");
+  if (chart) await session.execute({kind: "chart.create", definition: {sheetId: "sheet-1", name: "Chart", zIndex: 0,
+    anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200}, chart: {title: chartTitle}}});
+  if (pivot) await session.execute({kind: "pivot.create", name: "Report", sheetId: "sheet-1", anchor: {row: 12, col: 0},
+    source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, fieldIds: ["month", "sales"]},
+    definition: {rowFieldIds: ["month"], columnFieldIds: [], filters: [], measures: [{id: "sales", sourceFieldId: "sales", caption: "Sales", summarizeBy: "sum"}]}});
+  if (slicer) await session.execute({kind: "slicer.create", definition: {sheetId: "sheet-1", name: "Months", zIndex: 0,
+    anchor: {cell: {row: 0, col: 10}, offsetX: 0, offsetY: 0, width: 180, height: 160},
+    slicer: {sourceId: "pivot-source-1", fieldId: "month", pivotTableIds: ["pivot-1"]}}});
+  return {session, controller};
+}
+const selectCell = (session: WorkbookSession, row: number, col: number) =>
+  act(() => {session.select("sheet-1", {activeCell: {row, col}, ranges: [{start: {row, col}, end: {row, col}}]});});
+const selectObject = (session: WorkbookSession, id: string) => act(() => {session.selectSheetObject(id);});
+/** Which inspector panel the rail shows; null when the rail is closed. */
+function shownPanel(view: RenderResult) {
+  if (!view.queryByTestId("inspector-rail")) return null;
+  const kinds = [["conditionalFormat", "workbook-conditional-format-panel"], ["chart", "chart-editor-panel"],
+    ["pivot", "workbook-pivot-panel"], ["slicer", "workbook-slicer-editor"]] as const;
+  const shown = kinds.filter(([, id]) => view.queryByTestId(id)).map(([kind]) => kind);
+  expect(shown).toHaveLength(1);
+  return shown[0];
+}
+const closeInspector = (view: RenderResult) => fireEvent.click(within(view.getByTestId("inspector-rail")).getByRole("button", {name: "Close inspector"}));
+const dialogNames = (view: RenderResult) => view.queryAllByRole("dialog").map(dialog => dialog.getAttribute("aria-label")).sort();
+async function dispose(view: RenderResult, session: WorkbookSession, controller: WorkbookInteractionController) {
+  await act(async () => {view.unmount(); controller.dispose(); session.dispose();});
+}
+
+it("opens an inspector from an object selection change only, not again after the user closes it", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({chart: true, pivot: true});
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    expect(shownPanel(view)).toBeNull();
+    await selectObject(session, "object-1");
+    await waitFor(() => expect(shownPanel(view)).toBe("chart"));
+    closeInspector(view);
+    await waitFor(() => expect(shownPanel(view)).toBeNull());
+    view.rerender(<WorkbookWorkspace session={session} controller={controller} displayLanguage="fr" viewport={viewport} onError={() => {}} />);
+    view.rerender(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+    expect(shownPanel(view)).toBeNull();
+    // Moving into the pivot report switches to the pivot panel.
+    await selectCell(session, 12, 0);
+    await waitFor(() => expect(shownPanel(view)).toBe("pivot"));
+    closeInspector(view);
+    await waitFor(() => expect(shownPanel(view)).toBeNull());
+    // Moving within the same report, or re-rendering, keeps the closed panel closed.
+    await selectCell(session, 13, 0);
+    view.rerender(<WorkbookWorkspace session={session} controller={controller} displayLanguage="fr" viewport={viewport} onError={() => {}} />);
+    expect(session.snapshot().selection.activeCell).toEqual({row: 13, col: 0});
+    expect(shownPanel(view)).toBeNull();
+  } finally {await dispose(view, session, controller);}
+});
+
+it("shows the slicer panel when a slicer and its pivot report are selected together", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({pivot: true, slicer: true});
+  await selectCell(session, 12, 0);
+  await selectObject(session, "object-1");
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    await waitFor(() => expect(shownPanel(view)).toBe("slicer"));
+    // Deselecting the slicer while the pivot stays active switches to the pivot panel.
+    await selectCell(session, 13, 0);
+    await waitFor(() => expect(shownPanel(view)).toBe("pivot"));
+  } finally {await dispose(view, session, controller);}
+});
+
+it("keeps the slicer panel when the PivotTable fields button is used, and shows the pivot after the slicer closes", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({pivot: true, slicer: true});
+  await selectCell(session, 12, 0);
+  await selectObject(session, "object-1");
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    await waitFor(() => expect(shownPanel(view)).toBe("slicer"));
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "PivotTable fields"}));
+    expect(shownPanel(view)).toBe("slicer");
+    closeInspector(view);
+    await waitFor(() => expect(shownPanel(view)).toBe("pivot"));
+  } finally {await dispose(view, session, controller);}
+});
+
+it("returns to the selected object's panel when conditional formatting closes", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({chart: true});
+  await selectObject(session, "object-1");
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    await waitFor(() => expect(shownPanel(view)).toBe("chart"));
+    fireEvent.click(view.getByRole("button", {name: "Conditional formatting"}));
+    expect(shownPanel(view)).toBe("conditionalFormat");
+    closeInspector(view);
+    await waitFor(() => expect(shownPanel(view)).toBe("chart"));
+  } finally {await dispose(view, session, controller);}
+});
+
+it("expands the inspector again when a different object's panel replaces a collapsed one", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({chart: true, pivot: true});
+  await selectObject(session, "object-1");
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    await waitFor(() => expect(shownPanel(view)).toBe("chart"));
+    fireEvent.click(view.getByRole("button", {name: "Collapse inspector"}));
+    expect(view.getByRole("button", {name: "Expand inspector"})).toBeTruthy();
+    await selectCell(session, 12, 0);
+    await waitFor(() => expect(shownPanel(view)).toBe("pivot"));
+    expect(view.getByRole("button", {name: "Collapse inspector"})).toBeTruthy();
+    expect(view.queryByRole("button", {name: "Expand inspector"})).toBeNull();
+  } finally {await dispose(view, session, controller);}
+});
+
+it("replaces Go To, Find and Fill Series with each other from the keyboard", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  const grid = view.getByTestId("workbook-grid");
+  try {
+    fireEvent.keyDown(grid, {key: "g", ctrlKey: true});
+    expect(dialogNames(view)).toEqual(["Go To"]);
+    fireEvent.keyDown(grid, {key: "f", ctrlKey: true});
+    expect(dialogNames(view)).toEqual(["Find"]);
+    fireEvent.keyDown(grid, {key: "F5"});
+    expect(dialogNames(view)).toEqual(["Go To"]);
+    fireEvent.keyDown(grid, {key: "h", ctrlKey: true});
+    expect(dialogNames(view)).toEqual(["Replace"]);
+    fireEvent.keyDown(grid, {key: "f", ctrlKey: true});
+    expect(dialogNames(view)).toEqual(["Find"]);
+    fireEvent.keyDown(document, {key: "Escape"});
+    expect(dialogNames(view)).toEqual([]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"}));
+    expect(dialogNames(view)).toEqual(["Fill series"]);
+    fireEvent.keyDown(grid, {key: "f", ctrlKey: true});
+    expect(dialogNames(view)).toEqual(["Find"]);
+    fireEvent.keyDown(document, {key: "Escape"});
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"}));
+    fireEvent.keyDown(grid, {key: "g", ctrlKey: true});
+    expect(dialogNames(view)).toEqual(["Go To"]);
+  } finally {await dispose(view, session, controller);}
+});
+
+it("replaces Go To and Find from the toolbar buttons", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Go To"}));
+    expect(dialogNames(view)).toEqual(["Go To"]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Find"}));
+    expect(dialogNames(view)).toEqual(["Find"]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Go To"}));
+    expect(dialogNames(view)).toEqual(["Go To"]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Replace"}));
+    expect(dialogNames(view)).toEqual(["Replace"]);
+  } finally {await dispose(view, session, controller);}
+});
+
+it("opens data validation in place of Go To, Find, Fill Series and Settings", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}}
+    onDisplayLanguageChange={() => {}} />);
+  const grid = view.getByTestId("workbook-grid");
+  const validation = () => fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Data validation"}));
+  const cancelValidation = () => fireEvent.click(within(view.getByRole("dialog", {name: "Data validation"})).getByRole("button", {name: "Cancel"}));
+  try {
+    for (const open of [
+      () => fireEvent.keyDown(grid, {key: "g", ctrlKey: true}),
+      () => fireEvent.keyDown(grid, {key: "f", ctrlKey: true}),
+      () => fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"})),
+      () => fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Settings"})),
+    ]) {
+      open();
+      expect(dialogNames(view)).toHaveLength(1);
+      validation();
+      expect(dialogNames(view)).toEqual(["Data validation"]);
+      cancelValidation();
+      await waitFor(() => expect(dialogNames(view)).toEqual([]));
+    }
+  } finally {await dispose(view, session, controller);}
+});
+
+it("keeps Find open next to a modal opened from the toolbar", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "f", ctrlKey: true});
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    expect(dialogNames(view)).toEqual(["Create Table", "Find"]);
+  } finally {await dispose(view, session, controller);}
+});
+
+it("ignores workspace shortcuts while a guarded modal is open", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Protect Sheet"}));
+    expect(view.getByTestId("protection-dialog")).toBeTruthy();
+    fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "f", ctrlKey: true});
+    fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "g", ctrlKey: true});
+    expect(view.queryAllByRole("dialog")).toHaveLength(1);
+    expect(view.getByTestId("protection-dialog")).toBeTruthy();
+  } finally {await dispose(view, session, controller);}
+});
+
+it("shows the selected object's panel when conditional formatting closes, even after the user had closed it", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({pivot: true});
+  await selectCell(session, 12, 0);
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    await waitFor(() => expect(shownPanel(view)).toBe("pivot"));
+    closeInspector(view);
+    await waitFor(() => expect(shownPanel(view)).toBeNull());
+    fireEvent.click(view.getByRole("button", {name: "Conditional formatting"}));
+    expect(shownPanel(view)).toBe("conditionalFormat");
+    closeInspector(view);
+    await waitFor(() => expect(shownPanel(view)).toBe("pivot"));
+  } finally {await dispose(view, session, controller);}
+});
+
+it("closes the inspector rail when conditional formatting closes with no object selected", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({chart: true});
+  await selectObject(session, "object-1");
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    await waitFor(() => expect(shownPanel(view)).toBe("chart"));
+    fireEvent.click(view.getByRole("button", {name: "Conditional formatting"}));
+    await selectCell(session, 0, 0);
+    expect(session.snapshot().selectedSheetObjectId).toBeNull();
+    expect(shownPanel(view)).toBe("conditionalFormat");
+    closeInspector(view);
+    await waitFor(() => expect(shownPanel(view)).toBeNull());
+  } finally {await dispose(view, session, controller);}
+});
+
+it("does not open a second modal while one is open", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    expect(dialogNames(view)).toEqual(["Create Table"]);
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Remove Duplicates"}));
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"}));
+    expect(dialogNames(view)).toEqual(["Create Table"]);
+  } finally {await dispose(view, session, controller);}
+});
+
+it("opens a modal command run from the command finder", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    fireEvent.click(view.getByTestId("workbook-command-finder-open"));
+    const search = view.getByRole("combobox", {name: "Command finder"});
+    fireEvent.change(search, {target: {value: "Create Table"}}); fireEvent.keyDown(search, {key: "Enter"});
+    expect(await view.findByRole("dialog", {name: "Create Table"})).toBeTruthy();
+    expect(dialogNames(view)).toEqual(["Create Table"]);
+  } finally {await dispose(view, session, controller);}
+});
+
+it("clears every open surface when the workspace switches to another session", async () => {
+  mockCanvas();
+  const first = await workbook({chart: true});
+  await selectObject(first.session, "object-1");
+  const second = await workbook();
+  const render1 = (target: typeof first) => <WorkbookWorkspace session={target.session} controller={target.controller} displayLanguage="en" viewport={viewport} onError={() => {}} />;
+  const view = render(render1(first));
+  try {
+    await waitFor(() => expect(shownPanel(view)).toBe("chart"));
+    fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "f", ctrlKey: true});
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    expect(dialogNames(view)).toEqual(["Create Table", "Find"]);
+    view.rerender(render1(second));
+    expect(dialogNames(view)).toEqual([]);
+    expect(shownPanel(view)).toBeNull();
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Print settings"}));
+    expect(view.getByTestId("print-preview")).toBeTruthy();
+    fireEvent.click(view.getByTestId("workbook-command-finder-open"));
+    expect(view.getByRole("combobox", {name: "Command finder"})).toBeTruthy();
+    view.rerender(render1(first));
+    expect(view.queryByTestId("print-preview")).toBeNull();
+    expect(view.queryByRole("combobox", {name: "Command finder"})).toBeNull();
+    // The chart is still selected in the first session, so its panel opens as on a fresh mount.
+    await waitFor(() => expect(shownPanel(view)).toBe("chart"));
+  } finally {
+    await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
+  }
+});
+
+it("opens the new session's own chart panel when both sessions select the same chart id", async () => {
+  mockCanvas();
+  const first = await workbook({chart: true, chartTitle: "First"}), second = await workbook({chart: true, chartTitle: "Second"});
+  await selectObject(first.session, "object-1");
+  await selectObject(second.session, "object-1");
+  const mount = (target: typeof first) => <WorkbookWorkspace session={target.session} controller={target.controller} displayLanguage="en" viewport={viewport} onError={() => {}} />;
+  const view = render(mount(first));
+  try {
+    await waitFor(() => expect((view.getByTestId("chart-editor-title-input") as HTMLInputElement).value).toBe("First"));
+    fireEvent.click(view.getByRole("button", {name: "Collapse inspector"}));
+    fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "f", ctrlKey: true});
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
+    expect(dialogNames(view)).toEqual(["Create Table", "Find"]);
+    view.rerender(mount(second));
+    await waitFor(() => expect((view.getByTestId("chart-editor-title-input") as HTMLInputElement).value).toBe("Second"));
+    expect(shownPanel(view)).toBe("chart");
+    expect(view.getByRole("button", {name: "Collapse inspector"})).toBeTruthy();
+    expect(view.queryByRole("button", {name: "Expand inspector"})).toBeNull();
+    expect(dialogNames(view)).toEqual([]);
+  } finally {
+    await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
+  }
+});
+
+it("opens Find and Replace from the grid while the named-range manager is picking, keeping its draft", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook();
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Named Range Manager"}));
+    const manager = view.getByRole("dialog", {name: "Named Range Manager"});
+    fireEvent.click(within(manager).getByTestId("named-range-new"));
+    const name = within(manager).getByTestId("named-range-name") as HTMLInputElement;
+    fireEvent.change(name, {target: {value: "Draft_Name"}});
+    fireEvent.click(within(manager).getByTestId("named-range-reference-pick"));
+    expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("true");
+    const grid = view.getByTestId("workbook-grid");
+    grid.focus();
+    for (const [key, label] of [["f", "Find"], ["h", "Replace"]] as const) {
+      fireEvent.keyDown(grid, {key, ctrlKey: true});
+      expect(dialogNames(view)).toEqual([label, "Named Range Manager"].sort());
+      expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("true");
+    }
+    // The picking layout hides the form; finishing the pick shows the draft unchanged.
+    expect(name.isConnected).toBe(false);
+    fireEvent.click(within(manager).getByTestId("named-range-reference-done"));
+    await waitFor(() => expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("false"));
+    expect((within(manager).getByTestId("named-range-name") as HTMLInputElement).value).toBe("Draft_Name");
+    expect(dialogNames(view)).toEqual(["Named Range Manager", "Replace"]);
+  } finally {await dispose(view, session, controller);}
+});

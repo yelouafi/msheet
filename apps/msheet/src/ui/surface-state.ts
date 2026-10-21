@@ -1,0 +1,164 @@
+/**
+ * What is open in the workspace chrome (docs/ui-shell.md, "Surface state"): at most one modal, one inspector
+ * panel, one floating card, one full-screen view, plus the command finder above everything. Pure; the
+ * workspace holds it in a reducer and changes it only through these actions.
+ */
+export type SurfaceModal =
+  | {id: "cellShift"; args: {mode: "insert" | "delete"}}
+  | {id: "protection"; args: {mode: "sheet" | "cells"}}
+  | {id: "note"; args: {mode: "view" | "edit"}}
+  | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "validation" | "settings"
+    | "library" | "hyperlink" | "namedRanges" | "goTo" | "series" | "colorTheme"};
+export type SurfaceModalId = SurfaceModal["id"];
+export type SurfacePanelKind = "conditionalFormat" | "chart" | "pivotTable" | "slicer";
+export interface SurfacePanel {
+  kind: SurfacePanelKind;
+  targetId?: string;
+  collapsed: boolean;
+  /** Pivot report whose panel replaces this slicer panel when it closes ("PivotTable fields" used over a slicer). */
+  thenPivotId?: string;
+}
+export type SurfaceCard = {kind: "find"; args: {mode: "find" | "replace"}};
+export type SurfaceFullscreen = {kind: "print"};
+/** Object selection last reported by the workspace; inspector panels open when it changes. */
+export interface InspectorSelection {chartId: string | null; pivotId: string | null; slicerId: string | null}
+export interface SurfaceState {
+  finder: boolean;
+  modal?: SurfaceModal;
+  panel?: SurfacePanel;
+  card?: SurfaceCard;
+  fullscreen?: SurfaceFullscreen;
+  selection: InspectorSelection;
+}
+
+export type SurfaceAction =
+  /** Rejected while another modal is open unless that modal's id is in `replace`. */
+  | {type: "openModal"; modal: SurfaceModal; replace?: readonly SurfaceModalId[]; closeCard?: boolean}
+  /** With `id`, closes only that modal (a stale close from a replaced modal is ignored). */
+  | {type: "closeModal"; id?: SurfaceModalId}
+  /** Never rejected; closes the open modal first when its id is in `closeModals`. */
+  | {type: "openCard"; card: SurfaceCard; closeModals?: readonly SurfaceModalId[]}
+  | {type: "closeCard"}
+  | {type: "openConditionalFormat"}
+  | {type: "toggleConditionalFormat"}
+  /** The "PivotTable fields" command. */
+  | {type: "openPivotFields"; pivotId: string}
+  /** With `kind`, closes only a panel of that kind. */
+  | {type: "closePanel"; kind?: SurfacePanelKind}
+  | {type: "setPanelCollapsed"; collapsed: boolean}
+  | {type: "selectionChanged"; selection: InspectorSelection}
+  | {type: "openFinder"}
+  | {type: "closeFinder"}
+  | {type: "openFullscreen"; fullscreen: SurfaceFullscreen}
+  | {type: "closeFullscreen"}
+  /** Closes the topmost surface: finder, full-screen view, modal, card, then panel. */
+  | {type: "closeTop"}
+  /** Clears every slot (session change). */
+  | {type: "reset"};
+
+export interface SurfaceResult {state: SurfaceState; rejected?: "modalOpen"}
+
+export const initialSurfaceState: SurfaceState = {finder: false, selection: {chartId: null, pivotId: null, slicerId: null}};
+
+/** Explicit replacement opens the workspace performs today (Find/Replace, Go To, Fill Series, data validation). */
+export const surfaceOpens = {
+  /** Ctrl+F / Ctrl+H. */
+  findShortcut: (mode: "find" | "replace"): SurfaceAction => ({type: "openCard", card: {kind: "find", args: {mode}}, closeModals: ["goTo", "series"]}),
+  /** Toolbar Find / Replace buttons. */
+  findButton: (mode: "find" | "replace"): SurfaceAction => ({type: "openCard", card: {kind: "find", args: {mode}}, closeModals: ["goTo"]}),
+  /** Ctrl+G / F5. */
+  goToShortcut: (): SurfaceAction => ({type: "openModal", modal: {id: "goTo"}, replace: ["goTo", "series"], closeCard: true}),
+  /** Toolbar Go To button. */
+  goToButton: (): SurfaceAction => ({type: "openModal", modal: {id: "goTo"}, closeCard: true}),
+  /** Toolbar data validation button. */
+  dataValidationButton: (): SurfaceAction => ({type: "openModal", modal: {id: "validation"}, replace: ["goTo", "series", "settings"], closeCard: true}),
+};
+
+const shortcutBlockingModals: ReadonlySet<SurfaceModalId> = new Set(["protection", "note", "hyperlink", "validation", "settings", "colorTheme"]);
+/** The workspace's Find/Go To/link/table shortcuts stand down while one of these surfaces is open. */
+export function blocksWorkspaceShortcuts(state: SurfaceState): boolean {
+  return state.fullscreen?.kind === "print" || (state.modal !== undefined && shortcutBlockingModals.has(state.modal.id));
+}
+
+function withPanel(state: SurfaceState, next: Omit<SurfacePanel, "collapsed"> | undefined): SurfaceState {
+  const current = state.panel;
+  if (!next) return current ? {...state, panel: undefined} : state;
+  if (current && current.kind === next.kind && current.targetId === next.targetId && current.thenPivotId === next.thenPivotId) return state;
+  return {...state, panel: {...next, collapsed: false}};
+}
+
+/** The panel the current object selection asks for, applied as if every selected object had just changed. */
+function panelForSelection({chartId, pivotId, slicerId}: InspectorSelection): Omit<SurfacePanel, "collapsed"> | undefined {
+  if (slicerId) return {kind: "slicer", targetId: slicerId};
+  if (chartId) return {kind: "chart", targetId: chartId};
+  if (pivotId) return {kind: "pivotTable", targetId: pivotId};
+  return undefined;
+}
+
+function closePanel(state: SurfaceState): SurfaceState {
+  const panel = state.panel;
+  if (!panel) return state;
+  if (panel.kind === "conditionalFormat") return withPanel(state, panelForSelection(state.selection));
+  if (panel.kind === "slicer" && panel.thenPivotId) return withPanel(state, {kind: "pivotTable", targetId: panel.thenPivotId});
+  return withPanel(state, undefined);
+}
+
+function selectionChanged(state: SurfaceState, next: InspectorSelection): SurfaceState {
+  const previous = state.selection;
+  if (previous.chartId === next.chartId && previous.pivotId === next.pivotId && previous.slicerId === next.slicerId) return state;
+  // Same order and conditions as the three selection effects the workspace had: the last applicable one wins.
+  let panel: Omit<SurfacePanel, "collapsed"> | undefined | null = null;
+  if (next.chartId && next.chartId !== previous.chartId) panel = {kind: "chart", targetId: next.chartId};
+  if (next.pivotId && !next.chartId && !next.slicerId) panel = {kind: "pivotTable", targetId: next.pivotId};
+  if (next.slicerId && next.slicerId !== previous.slicerId) panel = {kind: "slicer", targetId: next.slicerId};
+  const recorded = {...state, selection: next};
+  return panel ? withPanel(recorded, panel) : recorded;
+}
+
+const modalRejected = (state: SurfaceState, {replace}: {replace?: readonly SurfaceModalId[]}) =>
+  state.modal !== undefined && !replace?.includes(state.modal.id);
+
+export function surfaceReducer(state: SurfaceState, action: SurfaceAction): SurfaceState {
+  switch (action.type) {
+    case "openModal":
+      return modalRejected(state, action) ? state : {...state, modal: action.modal, card: action.closeCard ? undefined : state.card};
+    case "closeModal":
+      return state.modal && (!action.id || state.modal.id === action.id) ? {...state, modal: undefined} : state;
+    case "openCard":
+      return {...state, modal: state.modal && action.closeModals?.includes(state.modal.id) ? undefined : state.modal, card: action.card};
+    case "closeCard":
+      return state.card ? {...state, card: undefined} : state;
+    case "openConditionalFormat":
+      return withPanel(state, {kind: "conditionalFormat"});
+    case "toggleConditionalFormat":
+      return state.panel?.kind === "conditionalFormat" ? closePanel(state) : withPanel(state, {kind: "conditionalFormat"});
+    case "openPivotFields": {
+      const base = state.panel?.kind === "conditionalFormat" ? closePanel(state) : state;
+      return withPanel(base, base.panel?.kind === "slicer" ? {kind: "slicer", targetId: base.panel.targetId, thenPivotId: action.pivotId}
+        : {kind: "pivotTable", targetId: action.pivotId});
+    }
+    case "closePanel":
+      return !action.kind || state.panel?.kind === action.kind ? closePanel(state) : state;
+    case "setPanelCollapsed":
+      return state.panel && state.panel.collapsed !== action.collapsed ? {...state, panel: {...state.panel, collapsed: action.collapsed}} : state;
+    case "selectionChanged":
+      return selectionChanged(state, action.selection);
+    case "openFinder":
+    case "closeFinder":
+      return state.finder === (action.type === "openFinder") ? state : {...state, finder: !state.finder};
+    case "openFullscreen":
+      return state.fullscreen?.kind === action.fullscreen.kind ? state : {...state, fullscreen: action.fullscreen};
+    case "closeFullscreen":
+      return state.fullscreen ? {...state, fullscreen: undefined} : state;
+    case "closeTop":
+      return state.finder ? {...state, finder: false} : state.fullscreen ? {...state, fullscreen: undefined}
+        : state.modal ? {...state, modal: undefined} : state.card ? {...state, card: undefined} : closePanel(state);
+    case "reset":
+      return initialSurfaceState;
+  }
+}
+
+/** The reducer plus the reason an action was refused, for hosts that want it. */
+export function applySurfaceAction(state: SurfaceState, action: SurfaceAction): SurfaceResult {
+  return action.type === "openModal" && modalRejected(state, action) ? {state, rejected: "modalOpen"} : {state: surfaceReducer(state, action)};
+}

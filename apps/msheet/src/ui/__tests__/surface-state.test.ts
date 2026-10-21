@@ -1,0 +1,239 @@
+import {describe, expect, it} from "vitest";
+import {applySurfaceAction, blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type InspectorSelection,
+  type SurfaceAction, type SurfaceModal, type SurfaceState} from "../surface-state";
+
+const none: InspectorSelection = {chartId: null, pivotId: null, slicerId: null};
+const run = (...actions: SurfaceAction[]) => actions.reduce(surfaceReducer, initialSurfaceState);
+const select = (selection: Partial<InspectorSelection>): SurfaceAction => ({type: "selectionChanged", selection: {...none, ...selection}});
+const panelOf = (state: SurfaceState) => state.panel ? {kind: state.panel.kind, targetId: state.panel.targetId} : null;
+
+describe("inspector panel from object selection", () => {
+  it("opens the panel of a newly selected chart, pivot or slicer", () => {
+    expect(panelOf(run(select({chartId: "chart-1"})))).toEqual({kind: "chart", targetId: "chart-1"});
+    expect(panelOf(run(select({pivotId: "pivot-1"})))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+    expect(panelOf(run(select({slicerId: "slicer-1"})))).toEqual({kind: "slicer", targetId: "slicer-1"});
+  });
+
+  it("does not reopen a closed panel while its object stays selected", () => {
+    for (const selection of [{chartId: "chart-1"}, {pivotId: "pivot-1"}, {slicerId: "slicer-1"}]) {
+      const closed = run(select(selection), {type: "closePanel"});
+      expect(closed.panel).toBeUndefined();
+      expect(surfaceReducer(closed, select(selection))).toBe(closed);
+    }
+  });
+
+  it("keeps an open panel when its object is deselected", () => {
+    expect(panelOf(run(select({chartId: "chart-1"}), select({})))).toEqual({kind: "chart", targetId: "chart-1"});
+  });
+
+  it("does not open the pivot panel while a chart or slicer is selected with it", () => {
+    expect(panelOf(run(select({chartId: "chart-1", pivotId: "pivot-1"})))).toEqual({kind: "chart", targetId: "chart-1"});
+    expect(panelOf(run(select({slicerId: "slicer-1", pivotId: "pivot-1"})))).toEqual({kind: "slicer", targetId: "slicer-1"});
+  });
+
+  it("opens the pivot panel once the slicer selected with it is deselected", () => {
+    const state = run(select({slicerId: "slicer-1", pivotId: "pivot-1"}), select({pivotId: "pivot-1"}));
+    expect(panelOf(state)).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+  });
+
+  it("lets a slicer selected in the same change as a chart win, as the effects ran chart, pivot, slicer", () => {
+    expect(panelOf(run(select({chartId: "chart-1", slicerId: "slicer-1"})))).toEqual({kind: "slicer", targetId: "slicer-1"});
+    // Only the chart changed: the chart panel replaces the slicer panel.
+    const state = run(select({slicerId: "slicer-1"}), select({slicerId: "slicer-1", chartId: "chart-1"}));
+    expect(panelOf(state)).toEqual({kind: "chart", targetId: "chart-1"});
+  });
+
+  it("replaces conditional formatting when an object is selected", () => {
+    expect(panelOf(run({type: "openConditionalFormat"}, select({chartId: "chart-1"})))).toEqual({kind: "chart", targetId: "chart-1"});
+  });
+});
+
+describe("PivotTable fields command", () => {
+  it("opens the pivot panel in place of a chart panel", () => {
+    expect(panelOf(run(select({chartId: "chart-1"}), {type: "openPivotFields", pivotId: "pivot-1"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+  });
+
+  it("keeps an open slicer panel and shows the pivot panel when the slicer panel closes", () => {
+    const fields = run(select({slicerId: "slicer-1", pivotId: "pivot-1"}), {type: "openPivotFields", pivotId: "pivot-1"});
+    expect(panelOf(fields)).toEqual({kind: "slicer", targetId: "slicer-1"});
+    expect(panelOf(surfaceReducer(fields, {type: "closePanel", kind: "slicer"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+  });
+
+  it("closes conditional formatting by applying the selection switch first", () => {
+    const overSlicer = run(select({slicerId: "slicer-1", pivotId: "pivot-1"}), {type: "openConditionalFormat"}, {type: "openPivotFields", pivotId: "pivot-1"});
+    expect(panelOf(overSlicer)).toEqual({kind: "slicer", targetId: "slicer-1"});
+    const overNothing = run({type: "openConditionalFormat"}, {type: "openPivotFields", pivotId: "pivot-1"});
+    expect(panelOf(overNothing)).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+  });
+});
+
+describe("closing conditional formatting", () => {
+  it("shows the selected object's panel once (decided change: not the earlier panel)", () => {
+    for (const [selection, expected] of [
+      [{chartId: "chart-1"}, {kind: "chart", targetId: "chart-1"}],
+      [{pivotId: "pivot-1"}, {kind: "pivotTable", targetId: "pivot-1"}],
+      [{slicerId: "slicer-1", pivotId: "pivot-1"}, {kind: "slicer", targetId: "slicer-1"}],
+    ] as const) {
+      // The user had closed the object's panel before opening conditional formatting.
+      const state = run(select(selection), {type: "closePanel"}, {type: "openConditionalFormat"});
+      expect(panelOf(state)).toEqual({kind: "conditionalFormat", targetId: undefined});
+      expect(panelOf(surfaceReducer(state, {type: "closePanel", kind: "conditionalFormat"}))).toEqual(expected);
+      expect(panelOf(surfaceReducer(state, {type: "toggleConditionalFormat"}))).toEqual(expected);
+    }
+  });
+
+  it("closes the rail when no object is selected, even if an object panel was open before", () => {
+    const state = run(select({chartId: "chart-1"}), {type: "openConditionalFormat"}, select({}));
+    expect(panelOf(state)).toEqual({kind: "conditionalFormat", targetId: undefined});
+    expect(surfaceReducer(state, {type: "closePanel"}).panel).toBeUndefined();
+  });
+
+  it("toggles conditional formatting open", () => {
+    expect(panelOf(run({type: "toggleConditionalFormat"}))).toEqual({kind: "conditionalFormat", targetId: undefined});
+  });
+});
+
+describe("panel collapse", () => {
+  it("resets when the panel kind or target changes and survives reopening the same panel", () => {
+    const collapsed = run(select({chartId: "chart-1"}), {type: "setPanelCollapsed", collapsed: true});
+    expect(collapsed.panel?.collapsed).toBe(true);
+    expect(surfaceReducer(collapsed, select({chartId: "chart-2"})).panel).toEqual({kind: "chart", targetId: "chart-2", collapsed: false});
+    expect(surfaceReducer(collapsed, select({pivotId: "pivot-1"})).panel).toEqual({kind: "pivotTable", targetId: "pivot-1", collapsed: false});
+    // Re-selecting the same chart after deselecting it keeps the rail collapsed.
+    expect(surfaceReducer(surfaceReducer(collapsed, select({})), select({chartId: "chart-1"})).panel?.collapsed).toBe(true);
+    const cf = run({type: "openConditionalFormat"}, {type: "setPanelCollapsed", collapsed: true});
+    expect(surfaceReducer(cf, {type: "openConditionalFormat"}).panel).toEqual({kind: "conditionalFormat", collapsed: true});
+  });
+
+  it("ignores a collapse change with no panel", () => {
+    expect(surfaceReducer(initialSurfaceState, {type: "setPanelCollapsed", collapsed: true})).toBe(initialSurfaceState);
+  });
+
+  it("ignores a close for a panel of another kind", () => {
+    const state = run(select({chartId: "chart-1"}));
+    expect(surfaceReducer(state, {type: "closePanel", kind: "slicer"})).toBe(state);
+  });
+});
+
+describe("modal slot", () => {
+  it("rejects opening a modal while another is open and leaves the state unchanged", () => {
+    const state = run({type: "openModal", modal: {id: "createTable"}});
+    const result = applySurfaceAction(state, {type: "openModal", modal: {id: "removeDuplicates"}});
+    expect(result.rejected).toBe("modalOpen");
+    expect(result.state).toBe(state);
+    expect(applySurfaceAction(state, {type: "openModal", modal: {id: "createTable"}}).rejected).toBe("modalOpen");
+  });
+
+  it("accepts an explicit replacement of a listed modal only", () => {
+    const series = run({type: "openModal", modal: {id: "series"}});
+    expect(applySurfaceAction(series, surfaceOpens.goToShortcut())).toEqual({state: {...series, modal: {id: "goTo"}}});
+    const table = run({type: "openModal", modal: {id: "createTable"}});
+    expect(applySurfaceAction(table, surfaceOpens.goToShortcut())).toEqual({state: table, rejected: "modalOpen"});
+    expect(applySurfaceAction(table, surfaceOpens.goToButton()).rejected).toBe("modalOpen");
+  });
+
+  it("opens data validation in place of Go To, Fill Series or Settings and closes Find", () => {
+    for (const id of ["goTo", "series", "settings"] as const) {
+      const state = run({type: "openCard", card: {kind: "find", args: {mode: "find"}}}, {type: "openModal", modal: {id}});
+      expect(state.modal).toEqual({id});
+      const next = applySurfaceAction(state, surfaceOpens.dataValidationButton());
+      expect(next.rejected).toBeUndefined();
+      expect(next.state.modal).toEqual({id: "validation"});
+      expect(next.state.card).toBeUndefined();
+    }
+    expect(applySurfaceAction(run({type: "openModal", modal: {id: "namedRanges"}}), surfaceOpens.dataValidationButton()).rejected).toBe("modalOpen");
+  });
+
+  it("closes Find when Go To opens and keeps it next to other modals", () => {
+    const find = run({type: "openCard", card: {kind: "find", args: {mode: "replace"}}});
+    expect(surfaceReducer(find, surfaceOpens.goToShortcut())).toMatchObject({modal: {id: "goTo"}, card: undefined});
+    expect(surfaceReducer(find, surfaceOpens.goToButton())).toMatchObject({modal: {id: "goTo"}, card: undefined});
+    expect(surfaceReducer(find, {type: "openModal", modal: {id: "createTable"}})).toMatchObject({modal: {id: "createTable"}, card: {kind: "find", args: {mode: "replace"}}});
+  });
+
+  it("keeps modal arguments", () => {
+    expect(run({type: "openModal", modal: {id: "cellShift", args: {mode: "delete"}}}).modal).toEqual({id: "cellShift", args: {mode: "delete"}});
+    expect(run({type: "openModal", modal: {id: "protection", args: {mode: "cells"}}}).modal).toEqual({id: "protection", args: {mode: "cells"}});
+    expect(run({type: "openModal", modal: {id: "note", args: {mode: "view"}}}).modal).toEqual({id: "note", args: {mode: "view"}});
+  });
+
+  it("closes only the named modal", () => {
+    const state = run({type: "openModal", modal: {id: "goTo"}});
+    expect(surfaceReducer(state, {type: "closeModal", id: "series"})).toBe(state);
+    expect(surfaceReducer(state, {type: "closeModal", id: "goTo"}).modal).toBeUndefined();
+    expect(surfaceReducer(state, {type: "closeModal"}).modal).toBeUndefined();
+  });
+});
+
+describe("floating card", () => {
+  it("Find shortcuts replace Go To and Fill Series but not other modals", () => {
+    for (const id of ["goTo", "series"] as const) {
+      expect(run({type: "openModal", modal: {id}}, surfaceOpens.findShortcut("find"))).toMatchObject({modal: undefined, card: {kind: "find", args: {mode: "find"}}});
+    }
+    expect(run({type: "openModal", modal: {id: "namedRanges"}}, surfaceOpens.findShortcut("replace")))
+      .toMatchObject({modal: {id: "namedRanges"}, card: {kind: "find", args: {mode: "replace"}}});
+  });
+
+  it("Find buttons replace Go To only", () => {
+    expect(run({type: "openModal", modal: {id: "goTo"}}, surfaceOpens.findButton("replace"))).toMatchObject({modal: undefined, card: {args: {mode: "replace"}}});
+    expect(run({type: "openModal", modal: {id: "series"}}, surfaceOpens.findButton("find"))).toMatchObject({modal: {id: "series"}, card: {args: {mode: "find"}}});
+  });
+
+  it("switches mode and closes", () => {
+    const state = run(surfaceOpens.findShortcut("find"), surfaceOpens.findShortcut("replace"));
+    expect(state.card).toEqual({kind: "find", args: {mode: "replace"}});
+    expect(surfaceReducer(state, {type: "closeCard"}).card).toBeUndefined();
+    expect(surfaceReducer(initialSurfaceState, {type: "closeCard"})).toBe(initialSurfaceState);
+  });
+});
+
+describe("finder, full-screen view and close top", () => {
+  it("opens and closes the finder and print preview independently of a modal", () => {
+    const state = run({type: "openModal", modal: {id: "goTo"}}, {type: "openFinder"}, {type: "openFullscreen", fullscreen: {kind: "print"}});
+    expect(state).toMatchObject({finder: true, fullscreen: {kind: "print"}, modal: {id: "goTo"}});
+    expect(surfaceReducer(state, {type: "closeFinder"}).finder).toBe(false);
+    expect(surfaceReducer(state, {type: "closeFullscreen"}).fullscreen).toBeUndefined();
+  });
+
+  it("closes the topmost surface in order: finder, full screen, modal, card, panel", () => {
+    let state = run(select({chartId: "chart-1"}), surfaceOpens.findShortcut("find"), {type: "openModal", modal: {id: "createTable"}},
+      {type: "openFullscreen", fullscreen: {kind: "print"}}, {type: "openFinder"});
+    const order: string[] = [];
+    for (let step = 0; step < 6; step += 1) {
+      const next = surfaceReducer(state, {type: "closeTop"});
+      order.push(next.finder !== state.finder ? "finder" : next.fullscreen !== state.fullscreen ? "fullscreen" : next.modal !== state.modal ? "modal"
+        : next.card !== state.card ? "card" : next.panel !== state.panel ? "panel" : "none");
+      state = next;
+    }
+    expect(order).toEqual(["finder", "fullscreen", "modal", "card", "panel", "none"]);
+  });
+
+  it("applies the selection switch when close top closes conditional formatting", () => {
+    expect(panelOf(run(select({pivotId: "pivot-1"}), {type: "openConditionalFormat"}, {type: "closeTop"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+  });
+});
+
+describe("reset", () => {
+  it("clears every slot and the remembered selection", () => {
+    const state = run(select({chartId: "chart-1"}), surfaceOpens.findShortcut("find"), {type: "openModal", modal: {id: "createTable"}},
+      {type: "openFullscreen", fullscreen: {kind: "print"}}, {type: "openFinder"});
+    const reset = surfaceReducer(state, {type: "reset"});
+    expect(reset).toEqual({finder: false, selection: {chartId: null, pivotId: null, slicerId: null}});
+    // The same selection reported again by the new session opens its panel as on mount.
+    expect(panelOf(surfaceReducer(reset, select({chartId: "chart-1"})))).toEqual({kind: "chart", targetId: "chart-1"});
+  });
+});
+
+describe("workspace shortcut guard", () => {
+  it("blocks while print preview or a guarded modal is open", () => {
+    expect(blocksWorkspaceShortcuts(initialSurfaceState)).toBe(false);
+    expect(blocksWorkspaceShortcuts(run({type: "openFullscreen", fullscreen: {kind: "print"}}))).toBe(true);
+    const blocking: SurfaceModal[] = [{id: "protection", args: {mode: "sheet"}}, {id: "note", args: {mode: "edit"}}, {id: "hyperlink"},
+      {id: "validation"}, {id: "settings"}, {id: "colorTheme"}];
+    expect(blocking.map(modal => blocksWorkspaceShortcuts(run({type: "openModal", modal})))).toEqual([true, true, true, true, true, true]);
+    const open: SurfaceModal[] = [{id: "createTable"}, {id: "pasteSpecial"}, {id: "removeDuplicates"}, {id: "textToColumns"}, {id: "pivotCreation"},
+      {id: "library"}, {id: "namedRanges"}, {id: "goTo"}, {id: "series"}, {id: "cellShift", args: {mode: "insert"}}];
+    expect(open.map(modal => blocksWorkspaceShortcuts(run({type: "openModal", modal})))).toEqual([false, false, false, false, false, false, false, false, false, false]);
+    expect(blocksWorkspaceShortcuts(run(surfaceOpens.findShortcut("find"), {type: "openFinder"}))).toBe(false);
+  });
+});
