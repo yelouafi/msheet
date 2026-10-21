@@ -1,7 +1,6 @@
 import { normalizeBounds } from "@msheet/core/bounds";
 import {
-  cloneCellFormat,
-  normalizeCellFormat,
+  normalizeConcreteCellFormat,
 } from "@msheet/core/cell-format";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import type { DeepReadonly } from "@msheet/core/readonly";
@@ -661,7 +660,7 @@ const CONDITIONAL_FORMAT_RULE_FIELD_CLONERS = {
       : undefined,
   },
   condition: { clone: (value) => cloneCondition(value) },
-  format: { clone: (value) => cloneCellFormat(value) ?? {} },
+  format: { clone: (value) => normalizeConcreteCellFormat(value) ?? {} },
 } satisfies ConditionalFormatRuleFieldCloners;
 
 type ConditionalFormatRuleField = keyof typeof CONDITIONAL_FORMAT_RULE_FIELD_CLONERS;
@@ -725,9 +724,9 @@ export function normalizeConditionalFormatRule(
   const condition = normalizeCondition(input.condition, options);
   if (!condition) return null;
 
-  const format = normalizeCellFormat(input.format)
+  const format = normalizeConcreteCellFormat(input.format)
     ?? (condition.type === "colorScale"
-      ? normalizeCellFormat({ bgColor: condition.minColor })
+      ? normalizeConcreteCellFormat({ bgColor: condition.minColor })
       : condition.type === "dataBar" || condition.type === "iconSet"
         ? {}
         : undefined);

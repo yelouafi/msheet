@@ -62,7 +62,7 @@ it("formats replace only the format and ignore arithmetic options", async () => 
   const source = readRangeCopySource(runtime.snapshot().captureRange(id, range(0, 0)));
   const destination = new CellEditor<AuthoredCell>(null);
   destination.set(2, 2, {content: content("keep"), format: {bold: true}, note: {author: "Ada", text: "keep"}});
-  const result = preparePasteSpecialCells({sources: [source], destination: destination.finish().cells, target: range(2, 2),
+  const result = preparePasteSpecialCells({sources: [source], defaultTextColor: runtime.snapshot().document().defaultTextColor, destination: destination.finish().cells, target: range(2, 2),
     options: {...options, mode: "formats", operation: "add"}, readDestinationValue: () => {throw new Error("Should not read value");}}, budget());
   expect(readStoredCell(result.cells, 2, 2)).toEqual({present: true, value: {content: content("keep"), note: {author: "Ada", text: "keep"}}});
 });
@@ -121,7 +121,7 @@ it("values retain the source literal's parsing metadata without replacing destin
   expect(original).toMatchObject({value: {content: {source: {kind: "number", isPercent: true}}}});
   const destination = new CellEditor<AuthoredCell>(null);
   destination.set(2, 2, {content: content("old"), format: {italic: true}});
-  const result = preparePasteSpecialCells({sources: [source], destination: destination.finish().cells, target: range(2, 2), options,
+  const result = preparePasteSpecialCells({sources: [source], defaultTextColor: runtime.snapshot().document().defaultTextColor, destination: destination.finish().cells, target: range(2, 2), options,
     readDestinationValue: () => null}, budget());
   expect(readStoredCell(result.cells, 2, 2)).toEqual({present: true, value: {content: original.present ? original.value.content : null, format: {italic: true}}});
 });

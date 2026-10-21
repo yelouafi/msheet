@@ -1,8 +1,9 @@
+import {resolvedColorHex} from "@msheet/core/colors";
+import type {ResolvedBorder} from "@msheet/core/types";
 import {
   createBorderEdgeKey,
   getOwnerCellForBorderEdge,
   isBorderEdgeInsideMergedRegion,
-  normalizeBorderEdge,
   parseBorderEdgeKey,
   type BorderEdgeRef,
   type BorderEdgeOwner,
@@ -44,14 +45,14 @@ export interface BorderOverlayKeys {
 export interface BorderOverlayState {
   /** Use the captured layout instead of expanding outline ranges into maps. */
   visibilityFromLayout?: boolean;
-  borderEdges: Record<string, BorderEdge>;
+  borderEdges: Record<string, BorderEdge | ResolvedBorder>;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
   merges: Record<string, MergeRegion>;
 }
 
 export interface ResolvedVisibleBorderEdge {
-  style: BorderStyle;
+  style: BorderStyle & {color: string};
   order: number;
 }
 
@@ -116,7 +117,7 @@ export function createBorderOverlayCommands({
     return {
       command: {
         axis,
-        color: style.color,
+        color: typeof style.color === "string" ? style.color : (() => {throw new TypeError("Border CSS requires resolved colors.");})(),
         kind: "line",
         lineStyle,
         rect: geometry.visibleRect,
@@ -156,7 +157,7 @@ export function getVisibleBorderEdgesForGrid(
     const edge = parseBorderEdgeKey(key);
     if (!edge || isBorderEdgeInsideMergedRegion(merges, edge)) continue;
 
-    const normalized = normalizeBorderEdge(edgeState);
+    const normalized = edgeState;
 
     for (const owner of ["start", "end"] as const) {
       const contribution = owner === "start"
@@ -188,7 +189,8 @@ export function getVisibleBorderEdgesForGrid(
       const current = result[projectedKey];
       if (!current || contribution.order >= current.order) {
         result[projectedKey] = {
-          style: contribution.style,
+          style: {...contribution.style, color: typeof contribution.style.color === "string" ? contribution.style.color
+            : "kind" in contribution.style.color ? (() => {throw new TypeError("Border overlay requires resolved colors.");})() : resolvedColorHex(contribution.style.color)},
           order: contribution.order,
         };
       }

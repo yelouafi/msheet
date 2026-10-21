@@ -6,7 +6,8 @@ import {createWorkbookSession, createWorkbookPivotInsertion, type WorkbookSessio
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
-import type {CellCoord, CellFormat, ConditionalFormatCondition, SelectionRange} from "@msheet/core";
+import {getWorkbookCellReadModel} from "@msheet/session/runtime";
+import type {CellCoord, ConcreteCellFormat as CellFormat, ConditionalFormatCondition, SelectionRange} from "@msheet/core";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getGridCanvas, findLastCanvasFillRectIndex, findLastCanvasTextOperation, findLastCanvasFillIndex, expectFormulaReferenceCanvas} from "./grid-canvas-dom-test-harness";
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current conditional-format tests must not load the legacy store.");});
@@ -34,7 +35,7 @@ describe("current workspace conditional formatting interactions", () => {
   const setSettings = (settings: Extract<WorkbookCommand, {kind: "workbook.setSettings"}>["settings"]) => execute({kind: "workbook.setSettings", settings});
   const getActiveSheet = () => {const snapshot = session.snapshot(), sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
     return {...sheet, cells: Object.fromEntries(snapshot.workbook.document().sheets[snapshot.activeSheetId].cells.map(entry => [`${entry.row},${entry.col}`, entry.data]))};};
-  const getEffectiveCellFormat = (_sheet: unknown, coord: CellCoord, _base?: unknown) => session.snapshot().workbook.format(session.snapshot().activeSheetId, coord).format;
+  const getEffectiveCellFormat = (_sheet: unknown, coord: CellCoord, _base?: unknown) => getWorkbookCellReadModel(session.snapshot(), coord).cell?.format;
   const defineNamedRange = async (name: string) => {const range = session.snapshot().selection.ranges[0]!;
     await execute({kind: "name.setRange", sheetId: session.snapshot().activeSheetId, name, start: range.start, end: range.end}); return true;};
   const addConditionalFormatRule = (condition: ConditionalFormatCondition, format: Partial<CellFormat>, ranges?: SelectionRange[], stopIfTrue?: boolean) => execute({kind: "conditionalFormat.create", position: "first", sheetId: session.snapshot().activeSheetId,

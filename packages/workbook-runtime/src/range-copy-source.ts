@@ -1,3 +1,4 @@
+import type {ColorSpec, ColorTheme} from "@msheet/core/colors";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type {RangeTransferSheetStores} from "./range-transfer-contract";
 import {captureRangeValues} from "./features/capture-range-values";
@@ -6,10 +7,10 @@ import type {StoredValue} from "./model/value";
 import {captureRangeRules} from "./features/capture-range-rules";
 import {copyRangeBorders} from "./features/copy-range-borders";
 import {normalizeBounds} from "@msheet/core/bounds";
-import type {CellRange} from "@msheet/core/types";
-import {CellEditor, storedCellsInRange} from "./internal/cell-store";
+import type {CellRange, CellCoord} from "@msheet/core/types";
+import {CellEditor, readStoredCell, storedCellsInRange} from "./internal/cell-store";
 import {ownData, type Immutable} from "./internal/owned-data";
-import type {AuthoredCell, AuthoredSheet, WorkbookState} from "./model/workbook";
+import type {AuthoredCell, AuthoredSheet, CalculatedCell, WorkbookState} from "./model/workbook";
 import type {CalculationBudget} from "./model/calculation-limits";
 import {getCopyRangeGeometry} from "./features/copy-range-geometry";
 import {prepareCopyRangeSource} from "./features/copy-range-source";
@@ -26,6 +27,7 @@ export interface WorkbookRangeCopySource {
   readonly cols: number;
 }
 export interface CapturedRangeCopySource {
+  readonly colorContext?: {readonly defaultTextColor: ColorSpec; readonly colorTheme?: ColorTheme; readonly formulaHyperlinkCells?: readonly Immutable<CellCoord>[]};
   readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "name" | "gridRows" | "gridCols" | "merges"> & RangeTransferSheetStores>;
   readonly values?: CellStore<StoredValue>;
   readonly range: Immutable<CellRange>;
@@ -48,10 +50,18 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   validateCopyRangeOwners({...grid, merges: original.merges}, {...grid, merges: {}, calculated: null}, bounds, bounds.topLeft, budget);
   const materialized = prepareCopyRangeSource({...grid, cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
     generated: state.calculation.generated[sheetId]}, bounds, budget);
+  const formulaHyperlinkCells: CellCoord[] = [];
   const cells = new CellEditor<AuthoredCell>(null, new PackedCellCodec<AuthoredCell>());
   for (const [row, col, cell] of storedCellsInRange(materialized, bounds.topLeft.row, bounds.topLeft.col, bounds.bottomRight.row, bounds.bottomRight.col,
     () => budget.charge("maxCellReads", 1))) {
     budget.charge("maxMaterializedCells", 1); cells.set(row, col, cell);
+    if (cell.content.kind === "formula") {
+      budget.charge("maxCellReads", 1);
+      const calculated = readStoredCell<CalculatedCell>(state.calculation.cells[sheetId] ?? null, row, col);
+      if (calculated.present && calculated.value.hyperlinkTarget !== undefined) {
+        budget.charge("maxMaterializedCells", 1); formulaHyperlinkCells.push({row, col});
+      }
+    }
   }
   const capturedRange = ownData({start: {row: bounds.topLeft.row, col: bounds.topLeft.col}, end: {row: bounds.bottomRight.row, col: bounds.bottomRight.col}});
   const values = captureRangeValues({cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
@@ -64,7 +74,9 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   }
   const rules = captureRangeRules(original, bounds, budget);
   const borderEdges = copyRangeBorders({...grid, edges: original.borderEdges}, {...grid, edges: {}}, bounds, bounds.topLeft, budget);
-  return registerRangeCopySource(ownData({sheet: {id: original.id, name: original.name, gridRows: original.gridRows, gridCols: original.gridCols,
+  return registerRangeCopySource(ownData({colorContext: {defaultTextColor: state.document.defaultTextColor ?? "#000000",
+    ...(formulaHyperlinkCells.length ? {formulaHyperlinkCells} : {}),
+    ...(state.document.colorTheme ? {colorTheme: state.document.colorTheme} : {})}, sheet: {id: original.id, name: original.name, gridRows: original.gridRows, gridCols: original.gridCols,
     cells: cells.finish().cells, merges: {}, borderEdges, columnWidths, ...rules}, range: capturedRange, values}), origin);
 }
 

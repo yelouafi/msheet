@@ -1,4 +1,4 @@
-import type { CellFormat } from "./spreadsheet-ui-session";
+import type { ConcreteCellFormat as CellFormat } from "./spreadsheet-ui-session";
 
 export const DEFAULT_FILL_COLOR = "#fce8e6";
 export const DEFAULT_TEXT_COLOR = "#a50e0e";

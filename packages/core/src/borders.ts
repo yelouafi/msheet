@@ -1,3 +1,4 @@
+import {normalizeColorSpec, type ColorSpec} from "@msheet/color";
 import { normalizeBounds, type RectBounds } from "./bounds";
 import type {
   BorderContribution,
@@ -34,8 +35,8 @@ export const DEFAULT_BORDER_COLOR = "#111827";
 export const DEFAULT_BORDER_WIDTH = 1;
 export const DEFAULT_BORDER_LINE_STYLE: BorderLineStyle = "solid";
 
-export function normalizeBorderColor(color: string | undefined): string {
-  return color && color.trim() ? color : DEFAULT_BORDER_COLOR;
+export function normalizeBorderColor(color: ColorSpec | undefined): ColorSpec {
+  return color === undefined || color === "" ? DEFAULT_BORDER_COLOR : normalizeColorSpec(color);
 }
 
 export function normalizeBorderWidth(width: number | undefined): number {

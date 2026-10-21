@@ -8,6 +8,10 @@
         "cols": 12,
         "rows": 20
       },
+      "defaultTextColor": {
+        "kind": "theme",
+        "slot": "dk1"
+      },
       "namedRanges": {},
       "pivotSources": {
         "pivot-source-1": {

@@ -70,7 +70,7 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       expect(cell(0, 0)?.format?.textColor).toBeUndefined();
-      expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#000");
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#000000");
     });
 
     await user.click(within(container).getByRole("button", { name: "Background color" }));

@@ -315,7 +315,9 @@ export function getCellDisplayTextColor(
   fallback = "inherit",
 ): string {
   if (isCellErrorValue(cell)) return "#cc0000";
-  return display.color ?? cell?.format?.textColor ?? fallback;
+  const color = display.color ?? cell?.format?.textColor ?? fallback;
+  if (typeof color !== "string") throw new TypeError("Display colors require an effective concrete format.");
+  return color;
 }
 
 export function formatCellValue(

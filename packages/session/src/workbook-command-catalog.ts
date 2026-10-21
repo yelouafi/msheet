@@ -1,3 +1,4 @@
+import {getWorkbookColorThemeReadModel} from "./workbook-color-theme";
 import {getWorkbookProtectionReadModel} from "./workbook-protection";
 import {getWorkbookNoteReadModel} from "./workbook-note";
 import {getWorkbookFormatPainterReadModel} from "./workbook-format-painter";
@@ -27,7 +28,7 @@ export type WorkbookCatalogCommand = Extract<WorkbookSessionCommand, {kind:
 }> | NonNullable<ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]>;
 
 /** Host dispatch uses session history methods and existing clipboard/hyperlink bridges. */
-export type WorkbookCatalogOperation = {readonly kind: "formatPainter"}
+export type WorkbookCatalogOperation = {readonly kind: "editColorTheme"} | {readonly kind: "formatPainter"}
   | {readonly kind: "formulaSuggestion"; readonly function: WorkbookFormulaSuggestionFunction}
   | {readonly kind: "history"; readonly direction: "undo" | "redo"}
   | {readonly kind: "clipboard"; readonly mode: "copy" | "cut" | "paste"}
@@ -37,6 +38,7 @@ export type WorkbookCommandCatalogItem = {
   readonly id: string;
   readonly category: "edit" | "format" | "view" | "file" | "data" | "insert";
   readonly enabled: boolean;
+  readonly disabledReason?: ReturnType<typeof getWorkbookColorThemeReadModel>["disabledReason"];
   readonly active?: boolean;
   /** The ordinary command rejects covered content. Dispatch this only after confirmation. */
   readonly confirmationCommand?: Immutable<WorkbookCatalogCommand> | null;
@@ -68,6 +70,8 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
   for (const option of getWorkbookFormulaSuggestionsReadModel(snapshot).options) items.push({
     id: `formula-suggestion-${option.function}`, category: "insert", enabled: option.enabled,
     command: null, operation: {kind: "formulaSuggestion", function: option.function}});
+  const theme = getWorkbookColorThemeReadModel(snapshot);
+  items.push({id: "workbook-color-themes", category: "format", enabled: theme.enabled, disabledReason: theme.disabledReason, command: null, operation: {kind: "editColorTheme"}});
   const painter = getWorkbookFormatPainterReadModel(snapshot);
   items.push({id: "format-painter", category: "format", enabled: painter.enabled, active: painter.active,
     command: null, operation: {kind: "formatPainter"}});

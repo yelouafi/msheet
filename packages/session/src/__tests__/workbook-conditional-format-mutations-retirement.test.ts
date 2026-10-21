@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, createWorkbookConditionalFormatEditor, type ConditionalFormatRuleCommand} from "../runtime";
@@ -9,7 +10,7 @@ async function fixture(text = "9") {
   cleanup.push(() => {editor.dispose(); session.dispose();});
   await session.pasteText(text); session.goTo("A1");
   return {session, editor, rules: () => editor.readPanel()!.allRules,
-    color: (row = 0, col = 0) => session.snapshot().workbook.format("sheet-1", {row, col}).format?.bgColor,
+    color: (row = 0, col = 0) => presentCellFormat(session.snapshot().workbook.format("sheet-1", {row, col}).format)?.bgColor,
     run: async (command: ConditionalFormatRuleCommand) => {expect(await editor.dispatchRuleCommand(command)).toBe(true);}};
 }
 it("updates, deletes and reorders rule precedence with history", async () => {
@@ -70,6 +71,6 @@ it("clears all active-sheet rules and restores them together", async () => {
   await run({kind: "addGreaterThanConditionalFormatRule", value: 3, format: {textColor: "#0b8043"}});
   const before = session.snapshot().workbook.document();
   await run({kind: "clearAllConditionalFormatRules"}); expect(rules()).toEqual([]); expect(color()).toBeUndefined();
-  expect(session.snapshot().workbook.format("sheet-1", {row: 0, col: 0}).format?.textColor).toBeUndefined();
+  expect(presentCellFormat(session.snapshot().workbook.format("sheet-1", {row: 0, col: 0}).format)?.textColor).toBe("#000000");
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before); expect(rules()).toHaveLength(2);
 });

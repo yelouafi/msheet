@@ -1,3 +1,4 @@
+import {concreteEffectiveFormat} from "../model/resolved-format";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { prepareRowSortPlan } from "../features/row-sort-plan";
@@ -36,7 +37,9 @@ it("captures keys once and uses later keys only to break ties", async () => {
 it("sorts matching authored colors first and retains stable ties", async () => {
   const runtime = await fixture(["3", "2", "1", "0"]);
   await runtime.execute({kind: "cells.format", sheetId: "sheet-1", writes: [1, 3].map(row => ({row, col: 0, format: {bgColor: "#F00"}}))});
-  const plan = prepareRowSortPlan(input(runtime, 4, [{kind: "color", col: 0, target: "bgColor", color: "#FF0000"}]), budget());
+  const snapshot = runtime.snapshot();
+  const plan = prepareRowSortPlan({...input(runtime, 4, [{kind: "color", col: 0, target: "bgColor", color: "#FF0000"}]),
+    readEffectiveFormat: (row, col) => concreteEffectiveFormat(snapshot.format("sheet-1", {row, col}))}, budget());
   expect(plan.sourceRows).toEqual([1, 3, 0, 2]);
   expect(plan.keys).toEqual([{kind: "color", col: 0, target: "bgColor", color: "#ff0000"}]);
 });

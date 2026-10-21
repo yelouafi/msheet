@@ -9,7 +9,7 @@ export function createWorkbookEditorOverlay(snapshot: WorkbookSessionSnapshot, l
   const model = getWorkbookEditorReadModel(snapshot);
   if (!model) return null;
   const source = {sheetId: model.edit.sheetId, editingCell: {...model.edit.cell},
-    bounds: {topLeft: {...model.cell.bounds.topLeft}, bottomRight: {...model.cell.bounds.bottomRight}}, cell: model.cell.cell,
+    bounds: {topLeft: {...model.cell.bounds.topLeft}, bottomRight: {...model.cell.bounds.bottomRight}}, cell: model.cell.cell, defaultTextColor: model.cell.defaultTextColor,
     formulaAssist: {...model.formulaAssist, autocomplete: {...model.formulaAssist.autocomplete,
       result: model.formulaAssist.autocomplete.result ? {...model.formulaAssist.autocomplete.result,
         suggestions: model.formulaAssist.autocomplete.result.suggestions.map(item => ({...item}))} : null}}};

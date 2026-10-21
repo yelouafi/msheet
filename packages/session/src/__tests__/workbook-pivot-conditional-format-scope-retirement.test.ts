@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, createWorkbookPivotInsertion, createWorkbookConditionalFormatEditor} from "../runtime";
@@ -24,8 +25,8 @@ it("authors a conditional-format rule from the selected Pivot measure scope with
       expect(rule.scope).toEqual(option!.scope);
       expect(rule.ranges.length).toBeGreaterThan(0);
       expect(editor.getPivotScopeReadModel(rule.scope!)).toEqual(option);
-      expect(session.snapshot().workbook.format("sheet-2", {row: 1, col: 2}).format?.bgColor).not.toBe("#ffcccc");
-      expect(session.snapshot().workbook.format("sheet-2", {row: 2, col: 2}).format?.bgColor).toBe("#ffcccc");
+      expect(presentCellFormat(session.snapshot().workbook.format("sheet-2", {row: 1, col: 2}).format)?.bgColor).not.toBe("#ffcccc");
+      expect(presentCellFormat(session.snapshot().workbook.format("sheet-2", {row: 2, col: 2}).format)?.bgColor).toBe("#ffcccc");
       const after = session.snapshot().workbook.document();
       await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
       await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);

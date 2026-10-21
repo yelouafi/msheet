@@ -17,7 +17,7 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
   target: Immutable<CellRange>, options: PasteSpecialCellOptions, registry: FormulaFunctionRegistryReadView,
   limits: CalculationLimits, now: Date, budget: CalculationBudget) {
   const sheet = state.document.sheets[sheetId];
-  const cells = preparePasteSpecialCells({sources, destination: sheet.cells, target, options: {...options, mode: "formats"}, readDestinationValue: () => null}, budget);
+  const cells = preparePasteSpecialCells({sources, defaultTextColor: state.document.defaultTextColor, destination: sheet.cells, target, options: {...options, mode: "formats"}, readDestinationValue: () => null}, budget);
   if (!cells.affected.length) return {status: "unchanged" as const, validationSteps: []};
   const transfers = preparePasteSpecialTransfers(sources, target, options, budget);
   const requiredRows = target.end.row + 1, requiredCols = target.end.col + 1;

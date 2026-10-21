@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
@@ -32,13 +33,13 @@ it("copies original formula, operand and icon thresholds with translated effecti
       {type: "formula", value: {kind: "formula", formula: "=D5"}},
       {type: "percent", value: {kind: "formula", formula: "=D5+1"}, inclusive: false},
     ]});
-    expect(s.snapshot().workbook.format(sheetId, {row: 4, col: 3}).format).toMatchObject({bgColor: "#fce8e6", textColor: "#123456"});
-    expect(s.snapshot().workbook.format(sheetId, {row: 5, col: 3}).format?.bgColor).toBeUndefined();
+    expect(presentCellFormat(s.snapshot().workbook.format(sheetId, {row: 4, col: 3}).format)).toMatchObject({bgColor: "#fce8e6", textColor: "#123456"});
+    expect(presentCellFormat(s.snapshot().workbook.format(sheetId, {row: 5, col: 3}).format)?.bgColor).toBeUndefined();
     expect(s.snapshot().workbook.cell(sheetId, {row: 4, col: 3})?.input).toBe("2");
     const after = s.snapshot().workbook.document();
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(s.snapshot().workbook.sheet(sheetId).conditionalFormats).toHaveLength(4);
-    expect(s.snapshot().workbook.format(sheetId, {row: 4, col: 3}).format?.textColor).toBe("#0b8043");
+    expect(presentCellFormat(s.snapshot().workbook.format(sheetId, {row: 4, col: 3}).format)?.textColor).toBe("#0b8043");
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after);
   } finally {s.dispose();}
 });
@@ -50,8 +51,8 @@ it("moves original conditional-format coverage from A1 to C1 while retaining B1"
     s.goTo("A1"); s.cutSelection(); s.goTo("C1"); const before = s.snapshot();
     expect(await s.pasteClipboard()).toMatchObject({status: "committed"});
     expect(s.snapshot().workbook.sheet(sheetId).conditionalFormats!.flatMap(rule => rule.ranges)).toEqual([range(0, 1, 0, 2)]);
-    expect(s.snapshot().workbook.format(sheetId, {row: 0, col: 0}).format?.bgColor).toBeUndefined();
-    for (const col of [1, 2]) expect(s.snapshot().workbook.format(sheetId, {row: 0, col}).format?.bgColor).toBe("#fce8e6");
+    expect(presentCellFormat(s.snapshot().workbook.format(sheetId, {row: 0, col: 0}).format)?.bgColor).toBeUndefined();
+    for (const col of [1, 2]) expect(presentCellFormat(s.snapshot().workbook.format(sheetId, {row: 0, col}).format)?.bgColor).toBe("#fce8e6");
     expect(s.snapshot().clipboard).toBeNull();
     const after = s.snapshot().workbook.document();
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());

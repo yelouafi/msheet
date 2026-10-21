@@ -1,3 +1,4 @@
+import {expectedChartColorExport, expectedThemeExport} from "./fixtures/runtime-adapter-parity";
 import {expect, it} from "vitest";
 import oracle from "./fixtures/chart-loss-oracle.json";
 import {decodeBase64} from "../binary-base64";
@@ -42,7 +43,7 @@ it.each(cases)("matches authored export loss and warnings for $name", async ({na
     expect(expected.warnings).toEqual([{code: "charts", message: warning, sheetName: "Sheet1"}]);
     expect(actual.warnings).toEqual(expected.warnings);
     const decoded = await parseXlsxWorkbook(actual.bytes), reference = await parseXlsxWorkbook(expectedBytes!);
-    expect(decoded.document).toEqual(reference.document);
+    expect(decoded.document).toEqual(expectedChartColorExport(expectedThemeExport(reference.document, true), `loss:${name}`));
     expect(decoded.warnings).toEqual(reference.warnings);
     if (chart.type === "pie") expect(Object.values(decoded.document.sheetObjects!)[0].chart?.series).toHaveLength(1);
     const archive = await readOoxmlArchive(actual.bytes);

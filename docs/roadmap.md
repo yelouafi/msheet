@@ -29,6 +29,16 @@ reopen without losing meaning. Not a clone of every Excel/Sheets feature.
    same command descriptors.
 8. A milestone is done only when its exit criteria pass at the owning layers.
 
+## Workbook color picker polish (deferred)
+
+- Display common Excel half-tints without exposing the serialized floating-point
+  value; retain raw tint identity unchanged.
+- Shorten the inherited/theme color label.
+- Improve Reset discoverability in the narrow French picker. Native End and
+  scrolling already reach Reset; this is presentation polish.
+- Follow up on theme-aware implicit hyperlink styling with future themes/named
+  styles work; implicit manual and formula links currently keep concrete blue.
+
 ## Persistence reliability (M1, done 2026-10-12)
 
 Closed by the owner without the L3 milestone run (full webview suite, the

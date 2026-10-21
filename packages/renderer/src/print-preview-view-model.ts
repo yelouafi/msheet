@@ -13,6 +13,7 @@ import {
 import type {
   BorderLineStyle,
   CellFormat,
+  ConcreteCellFormat,
   CellWrapStyle,
   WorksheetHeaderFooterField,
   WorksheetHeaderFooterSections,
@@ -462,7 +463,7 @@ function createCellViewModel(
     };
   } = {},
 ): SpreadsheetPrintPreviewCellViewModel {
-  const format: CellFormat = cell.format ?? {};
+  const format: ConcreteCellFormat = cell.format ?? {};
   const isMerged = options.isMerged === true;
   const structuredStyle = options.structuredStyle?.style;
   const hidden = structuredStyle?.hidden === true;
@@ -493,6 +494,7 @@ function createCellViewModel(
       ? "#111827"
       : format.textColor
         ?? structuredStyle?.textColor
+        ?? cell.defaultTextColor
         ?? (cell.hyperlink ? DEFAULT_HYPERLINK_TEXT_COLOR : "#111827"),
     ...(format.fontFamily ? { fontFamily: format.fontFamily } : {}),
     fontSizePt: (format.fontSize ?? 13) * 0.75 * scale,

@@ -19,8 +19,9 @@ on `89a13d3e` found two concrete blockers:
   numeric slots now resolve against the source palette with their correct
   dark/light ordering; named chart colors retain their separate convention.
   C5/E6 are readable in production and remain black through native/XLSX reopen
-  and an actual Excel 16.114 direct-open check. Concrete RGB import policy,
-  intentional white text and diagnostics remain; previously imported RGB is not
+  and an actual Excel 16.114 direct-open check. [Workbook color themes now retain
+  genuine font/fill/border links](../packages/workbook-xlsx/README.md#workbook-color-links);
+  intentional white text and diagnostics remain, and existing native RGB is not
   heuristically repaired. Reimport the untouched source to obtain corrected colors.
 - **Resolved on 2026-10-20:** Excel required repair of that workbook's edited XLSX
   export because core normalization removed an escaped trailing space from a

@@ -1,3 +1,4 @@
+import {concreteEffectiveFormat} from "./model/resolved-format";
 import {readEnvironmentNumeric} from "./formula-environment";
 import { PivotFormulaPreflightError } from "./features/pivot-rule-formula-reader";
 import { validateDocumentSlicerFilters } from "./features/document-slicer-filters";
@@ -54,7 +55,7 @@ export function* planWorkbookCandidate(base: Immutable<WorkbookState>, initial: 
           generated: state.calculation.generated[sheetId], previous,
           readEffectiveFormat: (row, col) => {
             formats ??= createCandidateFormatReader(state, registry, now, budget, limits, true);
-            return isolateComputation(budget, () => formats!.read(sheetId, {row, col}).format);
+            return isolateComputation(budget, () => concreteEffectiveFormat(formats!.read(sheetId, {row, col})));
           }}, budget);
         if (next !== previous) {filteredRows[sheetId] = next; changed = true;}
       }

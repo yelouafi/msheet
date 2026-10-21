@@ -1,3 +1,4 @@
+import {resolveColor, resolvedColorHex} from "@msheet/color";
 import { describe, expect, it } from "vitest";
 import { readXlsx } from "../src/index";
 import { XLSX_CORPUS_FIXTURES } from "./xlsx-corpus-manifest";
@@ -50,8 +51,9 @@ describe("XLSX format-native detailed corpus ratchet", () => {
         const linkedCell = sheet.cells.find((cell) => cell.row === 3 && cell.col === 2)!;
         expect(decoded.workbook.styles[linkedCell.styleIndex ?? 0]?.font).toMatchObject({
           underline: true,
-          color: "#0000ff",
+          color: {kind: "theme", slot: "hlink"},
         });
+        expect(resolvedColorHex(resolveColor(decoded.workbook.styles[linkedCell.styleIndex ?? 0]!.font!.color!, decoded.workbook.colorTheme))).toBe("#0000ff");
         expect(sheet.hyperlinks).toContainEqual(expect.objectContaining({
           range: { start: { row: 3, col: 2 }, end: { row: 3, col: 2 } },
           externalTarget: "http://poi.apache.org/",

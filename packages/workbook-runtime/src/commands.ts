@@ -1,3 +1,4 @@
+import type {ColorTheme} from "@msheet/core/colors";
 import type { DimensionWrite } from "./features/sheet-dimensions";
 import type {WorkbookRowImportOptions} from "./features/row-import";
 import type {WorkbookRangeCopySource} from "./range-copy-source";
@@ -127,6 +128,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "pivot.deleteSources"; readonly sourceIds: readonly string[] }
   | { readonly kind: "pivot.delete"; readonly pivotIds: readonly string[] }
   | { readonly kind: "pivot.refresh"; readonly pivotIds: readonly string[] }
+  | {readonly kind: "workbook.setColorTheme"; readonly colorTheme: ColorTheme; readonly expectedColorTheme: ColorTheme}
   | { readonly kind: "workbook.setSettings"; readonly settings: Partial<WorkbookSettings> }
   | { readonly kind: "workbook.recalculate"; readonly mode: "all" | "volatile" }
   | { readonly kind: "name.setFormula"; readonly name: string; readonly sheetId: string; readonly baseCell: CellCoord; readonly refersTo: string; readonly scope?: NamedRangeScope; readonly comment?: string }

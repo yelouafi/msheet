@@ -1,11 +1,15 @@
+import {resolvedColorHex, normalizeColorSpec} from "@msheet/color";
+import type {ResolvedCellFormat} from "./types";
 import type {
   CellFormat,
+  ConcreteCellFormat,
   CellFormatDataBar,
   CellFormatIconSet,
   Worksheet,
 } from "./types";
 
 export const DEFAULT_CELL_FONT_SIZE = 13;
+export const DEFAULT_CELL_HYPERLINK_TEXT_COLOR = "#0563c1";
 export const MIN_CELL_FONT_SIZE = 6;
 export const MAX_CELL_FONT_SIZE = 72;
 export const MAX_CELL_INDENT = 15;
@@ -216,4 +220,21 @@ export function normalizeSheetCellFormats(sheet: Worksheet): void {
   for (const cell of Object.values(sheet.cells)) {
     cell.format = normalizeCellFormat(cell.format);
   }
+}
+
+/** Concrete conditional-rule style boundary; ordinary authored cells accept links. */
+export function normalizeConcreteCellFormat(input?: Partial<ConcreteCellFormat>): ConcreteCellFormat | undefined {
+  if (input && [input.textColor, input.bgColor].some(color => color !== undefined && typeof color !== "string"))
+    throw new TypeError("Conditional-format rule colors must be concrete RGB.");
+  if (!input) return undefined;
+  return normalizeCellFormat({...input,
+    ...(input.textColor === undefined ? {} : {textColor: normalizeColorSpec(input.textColor)}),
+    ...(input.bgColor === undefined ? {} : {bgColor: normalizeColorSpec(input.bgColor)})}) as ConcreteCellFormat | undefined;
+}
+
+/** Explicit presentation boundary from effective values to CSS/formatting colors. */
+export function presentCellFormat(format?: Readonly<ResolvedCellFormat>): ConcreteCellFormat | undefined {
+  if (!format) return undefined;
+  const {textColor, bgColor, ...rest} = format;
+  return {...rest, ...(textColor ? {textColor: resolvedColorHex(textColor)} : {}), ...(bgColor ? {bgColor: resolvedColorHex(bgColor)} : {})};
 }

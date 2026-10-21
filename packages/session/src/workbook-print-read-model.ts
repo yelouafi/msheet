@@ -81,13 +81,13 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
       if (read.isMerged) {
         if (!mergeHasVisibleAxes({start: read.bounds.topLeft, end: read.bounds.bottomRight}, hiddenRows, sheet.filteredRows, hiddenColumns)) continue;
       } else if (hiddenRows[coord.row] || hiddenColumns[coord.col] || sheet.filteredRows[coord.row]) continue;
-      cells.push({...coord, text: read.display.text, textAlign: read.textAlign,
+      cells.push({...coord, ...(read.defaultTextColor ? {defaultTextColor: read.defaultTextColor} : {}), text: read.display.text, textAlign: read.textAlign,
         ...(read.cell?.hyperlink ? {hyperlink: true} : {}), ...(read.cell?.format ? {format: read.cell.format} : {}),
         ...(read.pivotTableStyle ? {pivotTableStyle: read.pivotTableStyle} : {})});
     }
     return {sheetId, sheetName: sheet.name, settings, regions, columnWidths: sheet.columnWidths,
       rowHeights: sheet.rowHeights, hiddenRows, hiddenColumns, filteredRows: sheet.filteredRows,
-      rowLimit: sheet.rows, columnLimit: sheet.columns, borderEdges: sheet.borderEdges ?? {}, merges: sheet.merges,
+      rowLimit: sheet.rows, columnLimit: sheet.columns, borderEdges: workbook.resolvedBorders(sheetId), merges: sheet.merges,
       tables, cells, sheetObjects: objects.filter(object => regions.some(region =>
         coordInPrintRegionOrTitles(object.anchor.cell.row, object.anchor.cell.col, region, settings)))
         .map(object => ({object, ...(object.kind === "chart" ? {chartData: workbook.chartData(object.id)} : {})})),

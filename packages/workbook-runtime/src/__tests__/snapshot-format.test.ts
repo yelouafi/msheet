@@ -1,3 +1,4 @@
+import {resolvedColorHex} from "@msheet/core/colors";
 import { expect, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { WorkbookRuntime } from "../WorkbookRuntime";
@@ -20,13 +21,13 @@ it("composes owned table, authored and conditional styling on a retained version
     ranges: [{start: coord, end: coord}], condition: {type: "formula", formula: "=1=1"}, format: {bgColor: "#0000ff", bold: false},
   }});
   const after = runtime.snapshot();
-  expect(before.format(sheetId, coord)).toMatchObject({format: {bgColor: "#ff0000", bold: true}, hidden: false});
-  expect(after.format(sheetId, coord)).toMatchObject({format: {bgColor: "#0000ff", bold: false}, hidden: false});
+  expect(before.format(sheetId, coord)).toMatchObject({format: {bgColor: {hex: "#ff0000"}, bold: true}, hidden: false});
+  expect(after.format(sheetId, coord)).toMatchObject({format: {bgColor: {hex: "#0000ff"}, bold: false}, hidden: false});
   expect(after.cell(sheetId, coord)?.format?.bgColor).toBe("#ff0000");
   expect(() => { (after.format(sheetId, coord).format as {bold: boolean}).bold = true; }).toThrow();
   expect((await runtime.restore(edit.history, "undo")).status).toBe("committed");
   expect(runtime.snapshot().format(sheetId, coord)).toEqual(before.format(sheetId, coord));
-  expect(after.format(sheetId, coord).format?.bgColor).toBe("#0000ff");
+  expect(after.format(sheetId, coord).format?.bgColor).toEqual({hex: "#0000ff"});
 });
 
 it("replays volatile formatting despite clock changes, read order and history revisions", async () => {
@@ -70,7 +71,7 @@ it("uses the same volatile rule results for committed color filters and snapshot
     criteria: {0: {type: "color", target: "bgColor", color: "#ff0000"}}});
   const snapshot = runtime.snapshot(), hidden = snapshot.sheet(sheetId).filteredRows;
   for (let row = 19; row >= 0; row--) {
-    expect(hidden[row] === true).toBe(snapshot.format(sheetId, {row, col: 0}).format?.bgColor !== "#ff0000");
+    expect(hidden[row] === true).toBe((snapshot.format(sheetId, {row, col: 0}).format?.bgColor ? resolvedColorHex(snapshot.format(sheetId, {row, col: 0}).format!.bgColor!) : undefined) !== "#ff0000");
   }
 });
 
@@ -82,7 +83,7 @@ it("isolates invalid and over-budget format reads from subsequent reads and comm
   expect(() => runtime.snapshot().format("missing", coord)).toThrow(RangeError);
   expect(() => runtime.snapshot().format(sheetId, {row: -1, col: 0})).toThrow(RangeError);
   expect(() => runtime.snapshot().format(sheetId, coord)).toThrow("maxArrayCells");
-  expect(runtime.snapshot().format(sheetId, {row: 1, col: 0}).format).toBeUndefined();
+  expect(runtime.snapshot().format(sheetId, {row: 1, col: 0}).format).toEqual({textColor: {hex: "#000000"}});
   await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 1, col: 0, input: "7"}]});
   expect(runtime.snapshot().cell(sheetId, {row: 1, col: 0})?.value).toEqual({kind: "number", value: 7});
 });

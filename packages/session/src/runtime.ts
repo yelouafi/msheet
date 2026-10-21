@@ -29,6 +29,8 @@ export { getWorkbookStatusBarReadModel } from "./workbook-status-bar";
 export { getWorkbookSheetTabsReadModel, getWorkbookSheetTabColorReadModel, getWorkbookMoveCopySheetReadModel } from "./workbook-sheet-read-models";
 
 export { getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel } from "./workbook-toolbar-formatting";
+export type {WorkbookColorPickerReadModel} from "./workbook-color-picker";
+export type {ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/core/colors";
 
 export { getWorkbookToolbarBordersReadModel } from "./workbook-toolbar-borders";
 
@@ -258,3 +260,5 @@ export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeri
 export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDraft} from "./workbook-note";
 
 export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWorkbookCellLockReadModel, createWorkbookProtectionCommand, type WorkbookProtectionPermissions, type WorkbookProtectionChange, type WorkbookProtectionCommand} from "./workbook-protection";
+
+export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "./workbook-color-theme";

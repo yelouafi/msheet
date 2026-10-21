@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import type {CellCommentThread, CellCoord} from "@msheet/core/types";
@@ -24,7 +25,7 @@ function rich(s: Session, sheetId: string, coord: CellCoord, spec: Spec, copied 
   if (copied) expectCopiedCommentThread(cell?.commentThread, THREAD); else expect(cell?.commentThread).toEqual(THREAD);
   expect(workbook.dataValidation(sheetId, coord)?.rule.condition).toEqual({kind: "list", source: {kind: "literal", values: [spec.label]}});
   expect(workbook.sheet(sheetId).conditionalFormats?.find(rule => rule.ranges.some(r => coord.row >= r.start.row && coord.row <= r.end.row && coord.col >= r.start.col && coord.col <= r.end.col))?.condition).toEqual({type: "text", operator: "contains", value: spec.label});
-  expect(workbook.format(sheetId, coord).format?.textColor).toBe(spec.borderColor);
+  expect(presentCellFormat(workbook.format(sheetId, coord).format)?.textColor).toBe(spec.borderColor);
   expect(getCellBorderStyle(workbook.sheet(sheetId).borderEdges, coord.row, coord.col, "top")).toMatchObject({color: spec.borderColor, lineStyle: "dashed", width: 2});
 }
 it("copies original rich source down while shifting both source and destination bundles", async () => {

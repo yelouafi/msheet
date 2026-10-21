@@ -22,8 +22,10 @@ it("round-trips current session fill formulas, formatting, borders and boolean v
     }
     const adapter = new RuntimeWorkbookXlsxAdapter({}), document = session.snapshot().workbook.document();
     const exported = await adapter.export(document), imported = await adapter.import(exported.bytes);
-    expect(exported.diagnostics.length).toBeGreaterThan(0);
-    for (const diagnostic of exported.diagnostics) expect(diagnostic).toMatchObject({severity: "warning", code: "data-validation", message: "Checkbox presentation is exported as TRUE/FALSE validation without an Excel cell control."});
+    expect(exported.diagnostics).toEqual([
+      {severity: "warning", code: "unsupported-cell-style", message: "Inherited workbook text colors on separate ordinary fonts were exported as explicit copies of the same raw color specification; later default-spec changes will not reach them."},
+      {severity: "warning", code: "data-validation", message: "Checkbox presentation is exported as TRUE/FALSE validation without an Excel cell control.", sheetName: "Sheet1"},
+    ]);
     expect(imported.diagnostics).toEqual([]);
     const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
     if (loaded.status !== "loaded") throw Error(loaded.message);
@@ -32,7 +34,7 @@ it("round-trips current session fill formulas, formatting, borders and boolean v
       for (let row = 8; row <= 10; row++) {
         expect(snapshot.cell(importedId, {row, col: 0})?.input).toBe(`=B${row + 1}*2`);
         expect(snapshot.cell(importedId, {row, col: 0})?.value).toEqual({kind: "number", value: (row - 5) * 2});
-        expect(snapshot.formats(importedId, {start: {row, col: 0}, end: {row, col: 0}})[0]?.format).toMatchObject({bgColor: "#fef3c7", bold: true});
+        expect(snapshot.formats(importedId, {start: {row, col: 0}, end: {row, col: 0}})[0]?.format).toMatchObject({bgColor: {hex: "#fef3c7"}, bold: true});
         expect(getCellBorderStyle(snapshot.sheet(importedId).borderEdges, row, 0, "top")).toMatchObject({color: "#dc2626", lineStyle: "solid", width: 3});
         expect(snapshot.cell(importedId, {row, col: 3})?.value).toBe(true);
         expect(snapshot.dataValidation(importedId, {row, col: 3})?.rule).toMatchObject({condition: {kind: "boolean"}, presentation: {kind: "checkbox"}, allowBlank: true, invalidBehavior: "reject"});

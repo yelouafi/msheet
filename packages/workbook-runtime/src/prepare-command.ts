@@ -1,3 +1,4 @@
+import {normalizeColorTheme, OFFICE_COLOR_THEME} from "@msheet/core/colors";
 import { isCellCoordinate, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
 import {planImportedRows} from "./features/row-import";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
@@ -767,6 +768,25 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
     case "workbook.recalculate": {
       if (command.mode !== "all" && command.mode !== "volatile") return { status: "rejected", code: "invalidRecalculation", message: "Invalid recalculation mode." };
       return (yield* planCalculatedState(base.state, {}, registry, limits, now, budget, command.mode === "volatile"));
+    }
+    case "workbook.setColorTheme": {
+      let colorTheme, expected;
+      try {
+        colorTheme = normalizeColorTheme(command.colorTheme);
+        expected = normalizeColorTheme(command.expectedColorTheme);
+      } catch (error) {
+        if (error instanceof TypeError) return {status: "rejected", code: "invalidColorTheme", message: error.message};
+        throw error;
+      }
+      if (!equalData(document.colorTheme ?? OFFICE_COLOR_THEME, expected))
+        return {status: "rejected", code: "staleColorTheme", message: "The workbook palette changed. Close and reopen workbook color themes."};
+      for (const sheet of Object.values(document.sheets)) {
+        budget.charge("maxCellReads", 1);
+        if (sheet.protection && !sheet.protection.permissions.formatCells)
+          return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit changing workbook colors."};
+      }
+      if (equalData(document.colorTheme ?? OFFICE_COLOR_THEME, colorTheme)) return {status: "unchanged"};
+      return {status: "prepared", state: {...base.state, document: {...document, colorTheme}}};
     }
     case "workbook.setSettings": {
       let settings: ReturnType<typeof prepareSettings>;

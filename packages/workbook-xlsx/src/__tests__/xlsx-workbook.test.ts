@@ -1,3 +1,4 @@
+import {expectedThemeExport} from "./fixtures/runtime-adapter-parity";
 import {RuntimeWorkbookXlsxAdapter, serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
 import oracle from "./fixtures/public-workbook-oracle.json";
 import {decodeBase64} from "../binary-base64";
@@ -29,7 +30,7 @@ async function compareReference(bytes: Uint8Array, index: number) {
   expect(imported.diagnostics).toEqual(original.warnings.map(warning => ({severity: "warning", ...warning})));
   expect(exported.diagnostics).toEqual(expected.warnings.map(warning => ({severity: "warning", ...warning})));
   const actual = await parseXlsxWorkbook(exported.bytes);
-  expect(actual.document).toEqual(reference.document);
+  expect(actual.document).toEqual(expectedThemeExport(reference.document, true));
   expect(actual.warnings).toEqual(reference.warnings);
   expect(bytes).toEqual(originalBytes);
   expect(JSON.stringify(imported.document)).toBe(before);

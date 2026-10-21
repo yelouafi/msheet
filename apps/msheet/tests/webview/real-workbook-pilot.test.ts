@@ -107,7 +107,7 @@ for (const name of names) (enabled ? test : test.skip)(name, async () => {
       expect(cells.filter((cell:any)=>cell.data.content?.kind==='formula')).toHaveLength(178);
       for(const ref of ['C5','E6']) {
         const {authored}=readCell(doc,'Sheet1',ref);
-        expect(authored.format.textColor).toBe('#000000');
+        expect(authored.format.textColor).toEqual({kind:'theme',slot:'dk1'});
         expect(authored.format.bgColor).toBeUndefined();
       }
       const formatted=cells.filter((cell:any)=>cell.col===16&&cell.row>=20&&cell.row<=52);

@@ -1,3 +1,6 @@
+import {colorSpecsEqual} from "@msheet/core/colors";
+import {DEFAULT_CELL_HYPERLINK_TEXT_COLOR} from "@msheet/core/cell-format";
+import {resolveCellFormat} from "./model/resolved-format";
 import {readEnvironmentNumeric} from "./formula-environment";
 import type { CellData } from "@msheet/core/types";
 import { createPivotRuleFormulaReader } from "./features/pivot-rule-formula-reader";
@@ -12,7 +15,7 @@ import { getSpreadsheetTableCellStyle, resolveSpreadsheetTableCellFormat } from 
 import type { CellCoord, CellRange, ConditionalFormatRule, SpreadsheetTable, Worksheet } from "@msheet/core/types";
 import { resolveStructuredReferenceBounds, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
-import { readCandidateDomainCell } from "./features/candidate-cell";
+import { readCandidateCell, readCandidateDomainCell } from "./features/candidate-cell";
 import { detachData } from "./internal/detach-data";
 import { createEvaluationRandom } from "./internal/evaluation-random";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -149,12 +152,18 @@ export function createCandidateFormatReader(input: Immutable<WorkbookState>, reg
       const grid = state.document.sheets[sheetId];
       if (![coord.row, coord.col].every(value => Number.isSafeInteger(value) && value >= 0)
         || coord.row >= grid.gridRows || coord.col >= grid.gridCols) throw new TypeError("The format coordinate is outside its worksheet.");
-      const cell = getCellData(sheetId, coord.row, coord.col);
+      const cell = readCandidateCell({cells: grid.cells, calculated: state.calculation.cells[sheetId] ?? null, generated: state.calculation.generated[sheetId]}, coord.row, coord.col, budget);
       budget.charge("maxDependencyEdges", sheet.conditionalFormats?.length ?? 0);
       const conditional = getConditionalFormatPatch(sheet, coord, options);
       budget.charge("maxCellReads", tables.length);
       const table = getSpreadsheetTableCellStyle(tables.filter(item => item.sheetId === sheetId), coord);
-      return ownData(resolveSpreadsheetTableCellFormat(cell?.format, table, conditional));
+      const composed = resolveSpreadsheetTableCellFormat(cell?.format, table, conditional);
+      const rawText = composed.format?.textColor, defaultText = state.document.defaultTextColor;
+      const hyperlink = !!cell?.hyperlink || cell?.formulaHyperlinkTarget !== undefined;
+      // Preserve old absent-default semantics; new hyperlink defaults are fixed blue.
+      const textColorAutomatic = defaultText === undefined ? rawText === undefined
+        : rawText === undefined ? !hyperlink : colorSpecsEqual(rawText, defaultText);
+      return ownData({...composed, textColorAutomatic, ...(composed.format?.textColor === undefined ? {textColorSource: "default" as const} : {}), format: resolveCellFormat(composed.format, state.document.colorTheme, state.document.defaultTextColor === undefined ? undefined : cell?.hyperlink || cell?.formulaHyperlinkTarget !== undefined ? DEFAULT_CELL_HYPERLINK_TEXT_COLOR : state.document.defaultTextColor)});
     },
   });
 }

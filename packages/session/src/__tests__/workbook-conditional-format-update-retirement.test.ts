@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, createWorkbookConditionalFormatEditor} from "../runtime";
@@ -8,7 +9,7 @@ async function fixture() {
   const editor = createWorkbookConditionalFormatEditor(session);
   cleanup.push(() => {editor.dispose(); session.dispose();});
   await session.pasteText("9\t9"); session.goTo("A1");
-  return {session, editor, format: (col = 0) => session.snapshot().workbook.format("sheet-1", {row: 0, col}).format};
+  return {session, editor, format: (col = 0) => presentCellFormat(session.snapshot().workbook.format("sheet-1", {row: 0, col}).format)};
 }
 it("stops later matching rules until stop-if-true is explicitly disabled", async () => {
   const {session, editor, format} = await fixture();
@@ -16,7 +17,7 @@ it("stops later matching rules until stop-if-true is explicitly disabled", async
   await editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 5, format: {textColor: "#0b8043"}, ranges});
   await editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 5, format: {bgColor: "#fce8e6"}, ranges, stopIfTrue: true});
   const top = editor.readPanel()!.allRules[0]; expect(top.stopIfTrue).toBe(true);
-  expect(format()?.bgColor).toBe("#fce8e6"); expect(format()?.textColor).toBeUndefined();
+  expect(format()?.bgColor).toBe("#fce8e6"); expect(format()?.textColor).toBe("#000000");
   const before = session.snapshot().workbook.document();
   expect(await editor.dispatchRuleCommand({kind: "updateGreaterThanConditionalFormatRule", ruleId: top.id, value: 5, format: {bgColor: "#fce8e6"}, ranges, stopIfTrue: false})).toBe(true);
   expect(editor.readPanel()!.allRules[0].stopIfTrue).toBeUndefined();

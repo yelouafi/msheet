@@ -15,7 +15,8 @@
     "test:xlsx:external": "vitest run external-tests/xlsx-external-interop.test.ts"
   },
   "dependencies": {
-    "@msheet/ooxml": "1.0.0"
+    "@msheet/ooxml": "1.0.0",
+    "@msheet/color": "1.0.0"
   },
   "devDependencies": {
     "typescript": "^6.0.2",

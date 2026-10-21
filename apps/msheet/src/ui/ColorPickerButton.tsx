@@ -9,6 +9,7 @@ import { ColorPickerMenu, type ColorPickerChangeResult } from "./color-picker-me
 import { ChevronDownIcon } from "./icons";
 import { normalizeDocumentColor } from "./spreadsheet-ui-session";
 import { useDismissibleLayer } from "./use-dismissible-layer";
+import type {ColorPickerTheme} from "./color-picker-theme";
 import {
   FLOATING_OVERLAY_OFFSET,
   getFloatingOverlayLeft,
@@ -51,7 +52,9 @@ export function ColorPickerButton({
   placement = "bottom",
   onChange,
   onRememberCustomColor,
+  theme,
 }: {
+  theme?: ColorPickerTheme;
   title: string;
   menuLabel: string;
   getSwatchAriaLabel: (color: string) => string;
@@ -71,8 +74,9 @@ export function ColorPickerButton({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const normalizedColor = normalizeDocumentColor(color);
-  useDismissibleLayer({ open, rootRef, setOpen });
+  const normalizedColor = theme ? theme.model.rgbSelection : normalizeDocumentColor(color);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useDismissibleLayer({ open, rootRef, setOpen, restoreFocusRef: theme ? triggerRef : undefined });
   const computeMenuLayout = useCallback(
     (anchor: HTMLElement) => getColorMenuLayout(anchor, placement),
     [placement],
@@ -86,6 +90,7 @@ export function ColorPickerButton({
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         className={`flex h-[26px] min-w-[28px] items-center justify-center gap-1 rounded px-2 text-[13px] ${
           normalizedColor ? "bg-gray-200" : "hover:bg-gray-200 active:bg-gray-300"
@@ -116,7 +121,8 @@ export function ColorPickerButton({
           placement={placement}
           layout={menuLayout}
           onChange={onChange}
-          onClose={() => setOpen(false)}
+          theme={theme}
+          onClose={() => {setOpen(false); if (theme) triggerRef.current?.focus();}}
           onRememberCustomColor={onRememberCustomColor}
         />
       ) : null}

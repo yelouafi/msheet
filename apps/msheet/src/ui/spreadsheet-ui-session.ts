@@ -60,6 +60,7 @@ export {
 export type {
   CellCoord,
   CellFormat,
+  ConcreteCellFormat,
   CellFormatIconSet,
   CellWrapStyle,
   ChartSeriesStyle,
@@ -247,3 +248,6 @@ export type SpreadsheetCustomColorCommand = {kind: "rememberCustomColor"; color:
 export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDraft} from "@msheet/session/runtime";
 
 export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWorkbookCellLockReadModel, createWorkbookProtectionCommand, type WorkbookProtectionPermissions, type WorkbookProtectionChange, type WorkbookProtectionCommand} from "@msheet/session/runtime";
+
+export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "@msheet/session/runtime";
+export type {WorkbookColorPickerReadModel, ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/session/runtime";

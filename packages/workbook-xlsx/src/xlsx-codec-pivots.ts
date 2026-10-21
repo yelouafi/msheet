@@ -1,3 +1,4 @@
+import {recognizeFixedPivotStyle, fixedPivotStyleName} from "./xlsx-pivot-style";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
@@ -438,6 +439,14 @@ export function corePivotsToState(
             };
       });
 
+      const {name: styleName, ...style} = pivot.style;
+      if (styleName && source.customTableStyles?.some(item => item.name === styleName)) {
+        const recognized = recognizeFixedPivotStyle(source, styleName);
+        if (recognized === undefined) {
+          style.styleId = styleName.startsWith("PivotStyleMedium") ? "mediumGreen" : "lightGreen";
+          warnings.add("pivot-tables", "An Excel PivotTable style was approximated with a supported-model style preset.", sourceSheet.name);
+        } else style.styleId = recognized;
+      }
       const definition = createPersistedPivotDefinition({
         rowFieldIds,
         columnFieldIds,
@@ -468,7 +477,7 @@ export function corePivotsToState(
               : { kind: "label" as const },
           },
         ])).values()],
-        style: pivot.style,
+        style,
       });
       pivotTables[pivotTableId] = {
         id: pivotTableId,
@@ -1193,7 +1202,7 @@ export function statePivotsToCore(
             }
           : { kind: "label" as const },
       })),
-      style: { ...definition.style },
+      style: { ...definition.style, name: fixedPivotStyleName(definition.style.styleId) },
     });
     pivotTablesBySheet.set(candidate.pivotTable.sheetId, sheetPivotTables);
   }

@@ -11,6 +11,7 @@ export interface CommandFinderItem {
   readonly keywords?: string;
   readonly shortcut?: string;
   readonly enabled: boolean;
+  readonly disabledReason?: string;
 }
 
 interface CommandFinderProps {
@@ -126,6 +127,7 @@ export function CommandFinder({ commands, displayLanguage, onExecute, onClose, o
               aria-selected={index === visibleIndex}
               data-command-id={command.id}
               disabled={!command.enabled}
+              title={command.disabledReason}
               className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left ${
                 index === visibleIndex ? "bg-blue-50" : "hover:bg-gray-50"
               } disabled:cursor-not-allowed disabled:opacity-40`}
@@ -134,7 +136,7 @@ export function CommandFinder({ commands, displayLanguage, onExecute, onClose, o
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium text-gray-900">{command.label}</span>
-                <span className="block text-[11px] text-gray-500">{command.categoryLabel}</span>
+                <span className="block text-[11px] text-gray-500">{command.disabledReason ?? command.categoryLabel}</span>
               </span>
               {command.shortcut ? (
                 <kbd className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] text-gray-500">

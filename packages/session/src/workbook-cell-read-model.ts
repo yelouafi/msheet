@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import { deriveWorkbookCheckboxReadModel, type WorkbookCheckboxReadModel } from "./workbook-checkbox";
 import { SpreadsheetError } from "@msheet/core/errors";
@@ -30,11 +31,11 @@ function deriveWorkbookCellContentReadModel(workbook: WorkbookSnapshot, coord: R
   stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot,
   pivotTableStyle?: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotCellStyles"]>[number]["pivotTableStyle"], checkbox?: WorkbookCheckboxReadModel | null) {
   const anchor = bounds.topLeft;
-  const {cell, display, textAlign, textColor} = deriveWorkbookCellText(workbook, stored, presentation);
+  const {cell, display, textAlign, textColor, defaultTextColor} = deriveWorkbookCellText(workbook, stored, presentation);
   const isAnchor = anchor.row === coord.row && anchor.col === coord.col;
   return ownData({sheetId, coord: {...coord}, anchor, bounds, cell,
     ...(pivotTableStyle ? {pivotTableStyle} : {}), ...(checkbox ? {checkbox} : {}),
-    hidden: presentation.hidden, display, textAlign, textColor,
+    hidden: presentation.hidden, display, textAlign, textColor, ...(defaultTextColor ? {defaultTextColor} : {}),
     isAnchor, isCovered: !isAnchor,
     isMerged: bounds.topLeft.row !== bounds.bottomRight.row || bounds.topLeft.col !== bounds.bottomRight.col});
 }
@@ -125,8 +126,13 @@ export function getWorkbookCellTextReadModel(workbook: WorkbookSnapshot, sheetId
 }
 
 function deriveWorkbookCellText(workbook: WorkbookSnapshot, stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot) {
-  const cell = stored || presentation.format ? {...stored, input: stored?.input ?? "", value: stored?.value ?? null,
-    format: presentation.format} : undefined;
+  let format = presentCellFormat(presentation.format);
+  const defaultTextColor = presentation.textColorSource === "default" ? format?.textColor : undefined;
+  if (defaultTextColor && format) {
+    delete format.textColor;
+    if (!Object.keys(format).length) format = undefined;
+  }
+  const cell = stored || format ? {...stored, input: stored?.input ?? "", value: stored?.value ?? null, format} : undefined;
   // Existing format algorithms take domain error instances. This temporary
   // input never escapes; published cell values remain immutable plain data.
   const value = cell?.value;
@@ -135,5 +141,5 @@ function deriveWorkbookCellText(workbook: WorkbookSnapshot, stored: WorkbookCell
   const settings = workbook.settings;
   const display = presentation.hidden ? {text: ""} : formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
     settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage);
-  return {cell, display, textAlign: getCellDisplayTextAlign(displayInput), textColor: getCellDisplayTextColor(displayInput, display, "")};
+  return {cell, display, defaultTextColor, textAlign: getCellDisplayTextAlign(displayInput), textColor: getCellDisplayTextColor(displayInput, display, "")};
 }

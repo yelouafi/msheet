@@ -1,3 +1,4 @@
+import {WorkbookColorThemeDialog} from "./WorkbookColorThemeDialog";
 import {WorkbookProtectionDialog} from "./WorkbookProtectionDialog";
 import {getWorkbookProtectionReadModel} from "./spreadsheet-ui-session";
 import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
@@ -96,6 +97,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [pivotCreationOpen, setPivotCreationOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
   const [conditionalFormatOpen, setConditionalFormatOpen] = useState(false);
+  const [colorThemeSession, setColorThemeSession] = useState<WorkbookSession | null>(null);
+  useEffect(() => {setColorThemeSession(null);}, [session]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
@@ -260,7 +263,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }
   return <div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
-      if (protectionMode || noteMode || printOpen || hyperlinkOpen || validationOpen || settingsOpen || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
+      if (protectionMode || noteMode || printOpen || hyperlinkOpen || validationOpen || settingsOpen || colorThemeSession === session || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
       const target = event.target;
       if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
       const key = event.key.toLowerCase(), modifier = event.ctrlKey || event.metaKey;
@@ -276,7 +279,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       }
     }}>
     <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError} />
-    <WorkbookCommandFinder showMenuBar session={session} controller={controller} open={finderOpen} onClose={() => setFinderOpen(false)}
+    <WorkbookCommandFinder onEditColorTheme={() => setColorThemeSession(session)} showMenuBar session={session} controller={controller} open={finderOpen} onClose={() => setFinderOpen(false)}
       hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
     <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
       onOpenConditionalFormat={() => {setConditionalFormatOpen(true); focusGrid();}}
@@ -394,6 +397,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {pivotCreationOpen ? <WorkbookCreatePivotDialog session={session} displayLanguage={displayLanguage} onClose={() => setPivotCreationOpen(false)} returnFocusToGrid={focusGrid} /> : null}
     {validationOpen ? <WorkbookDataValidationDialog session={session} displayLanguage={displayLanguage} onClose={() => setValidationOpen(false)} returnFocusToGrid={focusGrid} /> : null}
     {libraryOpen && library && onNewWorkbook ? <WorkbookLibraryDialog library={library} displayLanguage={displayLanguage} onClose={() => setLibraryOpen(false)} onNewWorkbook={onNewWorkbook} onImport={() => openButton.current?.click()} onRetrySave={onRetrySave} /> : null}
+    {colorThemeSession === session ? <WorkbookColorThemeDialog session={session} onClose={() => setColorThemeSession(null)} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /> : null}
     {settingsOpen && onDisplayLanguageChange ? <WorkbookSettingsDialog session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => setSettingsOpen(false)} returnFocusToGrid={focusSheet} onError={onError} /> : null}
     {printOpen ? <WorkbookPrintPreview returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => setPrintOpen(false)} /> : null}
     {protectionMode ? <WorkbookProtectionDialog session={session} mode={protectionMode} displayLanguage={displayLanguage} onClose={()=>setProtectionMode(undefined)} returnFocusToGrid={focusGrid} /> : null}

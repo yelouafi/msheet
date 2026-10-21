@@ -3,36 +3,7 @@ import type {
 } from "@msheet/session";
 import type { CanvasTableCellStyle } from "./sheet-canvas-types";
 
-interface CanvasPivotTablePalette {
-  bandedColumnFill: string;
-  bandedRowFill: string;
-  headerFill: string;
-  headerText: string;
-  rowHeaderFill: string;
-  totalFill: string;
-}
-
-const PIVOT_TABLE_PALETTES = {
-  lightGreen: {
-    bandedColumnFill: "#f6fbf3",
-    bandedRowFill: "#edf6e9",
-    headerFill: "#d9ead3",
-    headerText: "#1f2937",
-    rowHeaderFill: "#f2f8ef",
-    totalFill: "#e2f0d9",
-  },
-  mediumGreen: {
-    bandedColumnFill: "#f2f8ee",
-    bandedRowFill: "#e7f1e2",
-    headerFill: "#548235",
-    headerText: "#ffffff",
-    rowHeaderFill: "#e2f0d9",
-    totalFill: "#c6e0b4",
-  },
-} satisfies Record<
-  Exclude<PivotTableCellStyleReadModel["styleId"], "none">,
-  CanvasPivotTablePalette
->;
+import {PIVOT_TABLE_PALETTES} from "@msheet/core/pivot-definition";
 
 const TOTAL_ROLES = new Set<
   PivotTableCellStyleReadModel["role"]

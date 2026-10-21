@@ -1,7 +1,9 @@
+import {resolveColor, resolvedColorHex} from "@msheet/core/colors";
 import { ownData } from "@msheet/core/owned-data";
-import { hasBorderEdgesInBounds } from "@msheet/core/borders";
+import { createBorderStyle, hasBorderEdgesInBounds } from "@msheet/core/borders";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
+import {getWorkbookColorPickerReadModel} from "./workbook-color-picker";
 
 export function getWorkbookToolbarBordersReadModel(snapshot: WorkbookSessionSnapshot) {
   const sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
@@ -11,7 +13,9 @@ export function getWorkbookToolbarBordersReadModel(snapshot: WorkbookSessionSnap
     {id: "thick", width: 3, lineStyle: "solid"}, {id: "dotted", width: 1, lineStyle: "dotted"},
     {id: "dashed", width: 1, lineStyle: "dashed"}, {id: "double", width: 3, lineStyle: "double"},
   ] as const;
-  return ownData({style: snapshot.borderStyle, enabled,
+  return ownData({style: snapshot.borderStyle, color: resolvedColorHex(resolveColor(snapshot.borderStyle.color, snapshot.workbook.colorTheme)), enabled,
+    colorPicker: getWorkbookColorPickerReadModel(snapshot.workbook.colorTheme, snapshot.borderStyle.color, true),
+    resetColor: createBorderStyle().color,
     strokes: strokes.map(stroke => ({id: stroke.id, enabled, active: snapshot.borderStyle.width === stroke.width && snapshot.borderStyle.lineStyle === stroke.lineStyle,
       style: {width: stroke.width, lineStyle: stroke.lineStyle}})),
     hasSelectionBorders: hasBorderEdgesInBounds(sheet.borderEdges, getSelectionBounds(snapshot.selection)),

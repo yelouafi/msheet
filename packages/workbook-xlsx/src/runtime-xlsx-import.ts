@@ -79,7 +79,7 @@ export async function parseRuntimeXlsxWorkbook(
     }),
   }]));
   const source = {authored: {sheets, sheetOrder: mapped.sheetOrder, defaultGrid,
-    settings: defaults.settings, namedRanges: mapped.namedRanges ?? {}, tables,
+    settings: defaults.settings, colorTheme: mapped.colorTheme, defaultTextColor: mapped.defaultTextColor, namedRanges: mapped.namedRanges ?? {}, tables,
     sheetObjects: mapped.sheetObjects ?? {}, customColors: mapped.customColors ?? [],
     pivotSources: mapped.pivotSources ?? {}, pivotTables},
     retainedPivots: {}, capturedPivotSources, rebuildPivots: Object.keys(pivotTables).filter(id => !Object.hasOwn(capturedPivotSources, id)), reconcileTables: Object.keys(tables), evaluation};

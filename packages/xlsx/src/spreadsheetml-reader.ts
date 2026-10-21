@@ -1,3 +1,7 @@
+import type {ColorSpec} from "@msheet/color";
+import type {XlsxCoreConcreteStyleRecord, XlsxCoreCustomTableStyleRecord} from "./xlsx-core-records";
+import {spreadsheetMlColorTheme} from "./spreadsheetml-theme";
+import {parseSpreadsheetMlCustomTableStyles} from "./spreadsheetml-styles";
 import {
   isValidXlsxTableName as isValidSpreadsheetTableName,
   labelToCoord,
@@ -179,7 +183,10 @@ class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
 
   add(code: XlsxCompatibilityWarningCode, message: string, sheetName?: string): void {
-    const key = `${code}:${sheetName ?? "workbook"}`;
+    // Keep unresolved theme loss visible alongside conversion/other style losses,
+    // still bounded to one warning of each category per code and scope.
+    const unresolvedTheme = message.includes("theme-linked") && message.includes("could not be resolved");
+    const key = `${code}:${sheetName ?? "workbook"}${unresolvedTheme ? ":unresolved-theme" : ""}`;
     if (!this.warnings.has(key)) {
       this.warnings.set(key, {
         code,
@@ -1648,13 +1655,7 @@ function parseTablePart(
           bandedRows: parseBoolean(attribute(token, "showRowStripes"), false),
           bandedColumns: parseBoolean(attribute(token, "showColumnStripes"), false),
         };
-        if (styleName && styleName !== "TableStyleMedium2") {
-          warnings.add(
-            "tables-and-filters",
-            "SpreadsheetML table theme colors are approximated with the supported model's table palette.",
-            sheetName,
-          );
-        }
+
       }
     }
     stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
@@ -1837,7 +1838,9 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     dynamicArrayMetadataIndexes = parseDynamicArrayMetadata(bytes);
   }
   let styles: XlsxCoreStyleRecord[] = [{}];
-  let differentialStyles: XlsxCoreStyleRecord[] = [];
+  let differentialStyles: XlsxCoreConcreteStyleRecord[] = [];
+  const styleMetadata: {defaultFontColor?: ColorSpec; automaticFontStyleIndexes?: number[]} = {};
+  let customTableStyles: XlsxCoreCustomTableStyleRecord[] = [];
   let customColors: string[] = [];
   let numberFormats = parseSpreadsheetMlNumberFormats();
   const themeTarget = themeRelationships[0]?.resolvedTarget;
@@ -1859,10 +1862,11 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     if (stylesTarget.fragment !== null) invalidFile("The styles relationship contains a fragment.");
     const bytes = pkg.parts.get(stylesTarget.partName);
     if (!bytes) invalidFile("The styles part is missing.");
-    styles = parseSpreadsheetMlStyles(bytes, warnings, theme);
+    styles = parseSpreadsheetMlStyles(bytes, warnings, theme, styleMetadata);
     numberFormats = parseSpreadsheetMlNumberFormats(bytes);
     differentialStyles = parseSpreadsheetMlDifferentialStyles(bytes, warnings, theme);
     customColors = parseSpreadsheetMlCustomColors(bytes, warnings, theme);
+    customTableStyles = parseSpreadsheetMlCustomTableStyles(bytes, differentialStyles.length);
   }
   let sharedStrings: SharedStringEntry[] = [];
   const sharedStringsTarget = sharedStringRelationships[0]?.resolvedTarget;
@@ -2306,6 +2310,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
           numberFormats,
           warnings,
           descriptor.name,
+          customTableStyles.map(style => style.name),
         );
         const pivotRelationships = graph.relationshipsBySource.get(pivotTarget)?.relationships ?? [];
         const cacheRelationships = pivotRelationships.filter((candidate) => (
@@ -2361,6 +2366,9 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(customColors.length > 0 ? { customColors } : {}),
       ...(commentPersons.length > 0 ? { commentPersons } : {}),
       styles,
+      ...(styleMetadata.defaultFontColor === undefined ? {} : {defaultFontColor: styleMetadata.defaultFontColor}),
+      ...(spreadsheetMlColorTheme(theme) ? {colorTheme: spreadsheetMlColorTheme(theme)} : {}),
+      ...(customTableStyles.length ? {customTableStyles} : {}),
       ...(differentialStyles.length > 0 ? { differentialStyles } : {}),
       sheets: withPrintDefinedNames.sheets,
       ...(withPrintDefinedNames.definedNames.length > 0
@@ -2376,6 +2384,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
           }
         : {}),
     },
+    ...(styleMetadata.automaticFontStyleIndexes?.length ? {automaticFontStyleIndexes: styleMetadata.automaticFontStyleIndexes} : {}),
     warnings: warnings.values(),
   };
 }

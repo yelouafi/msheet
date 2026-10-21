@@ -1,3 +1,4 @@
+import {normalizeColorSpec, normalizeColorTheme} from "@msheet/core/colors";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { AuthoredWorkbook } from "./model/workbook";
@@ -16,7 +17,7 @@ import { validateDocumentValidationSources } from "./features/document-validatio
 
 export const documentAuthoredFields = Object.freeze({sheets: true, sheetOrder: true, namedRanges: true, tables: true,
   pivotSources: true, pivotTables: true, sheetObjects: true, defaultGrid: true,
-  settings: true, customColors: true} satisfies Record<keyof AuthoredWorkbook, true>);
+  settings: true, customColors: true, colorTheme: true, defaultTextColor: true} satisfies Record<keyof AuthoredWorkbook, true>);
 
 /** Private authored loading stage. Catalogs are decoded in ownership order;
  * features receive only their explicit dependencies. Calculation reconstruction
@@ -38,7 +39,9 @@ export function decodeDocumentAuthored(input: unknown, budget: CalculationBudget
   const sheetObjects = decodeDocumentObjects(value.sheetObjects, {sheets, tables, names: namedRanges,
     sources: pivotSources, pivots: pivotTables}, budget);
   validateDocumentSlicerFilters(sheetObjects, pivotTables, budget, numericBackend);
-  const document: Immutable<AuthoredWorkbook> = ownData({...metadata, sheets, sheetOrder, namedRanges,
+  const document: Immutable<AuthoredWorkbook> = ownData({...metadata,
+    ...(value.colorTheme === undefined ? {} : {colorTheme: normalizeColorTheme(value.colorTheme)}),
+    ...(value.defaultTextColor === undefined ? {} : {defaultTextColor: normalizeColorSpec(value.defaultTextColor)}), sheets, sheetOrder, namedRanges,
     tables, pivotSources, pivotTables, sheetObjects});
   return ownData({document, nextBorderOrder});
 }

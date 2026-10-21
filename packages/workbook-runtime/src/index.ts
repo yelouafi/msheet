@@ -78,3 +78,5 @@ export {isCommittedWorkbookDocument} from "./internal/committed-document";
 
 export {packAuthoredCellPages, authoredPageFormulaCoordinates} from "./authored-cell-pages";
 export type {AuthoredCellPages, AuthoredGraphPage, AuthoredRecordPage} from "./authored-cell-pages";
+
+export {concreteEffectiveFormat} from "./model/resolved-format";

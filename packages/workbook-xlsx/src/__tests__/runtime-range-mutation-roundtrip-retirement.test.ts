@@ -59,7 +59,8 @@ it.each(["copy/paste", "cut/paste", "cell shift"] as const)("preserves the origi
       expect(Object.values(s.snapshot().workbook.sheet(sheetId).merges)).toContainEqual({start: {row: 10, col: 0}, end: {row: 10, col: 1}});
     }
     const source = s.snapshot().workbook.document(), adapter = new RuntimeWorkbookXlsxAdapter({}), exported = await adapter.export(source), imported = await adapter.import(exported.bytes);
-    expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]); expect(projectWorkbook(imported.document)).toEqual(projectWorkbook(source));
+    const expectedDiagnostics = kind === "copy/paste" ? [] : [{severity: "warning", code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."}];
+    expect(exported.diagnostics).toEqual(expectedDiagnostics); expect(imported.diagnostics).toEqual(expectedDiagnostics); expect(projectWorkbook(imported.document)).toEqual(projectWorkbook(source));
     const loaded = loadWorkbookSession(imported.document, {}, error => {throw error;});
     if (loaded.status !== "loaded") throw Error("XLSX mutated document should reload");
     try {expect(projectWorkbook(loaded.session.snapshot().workbook.document())).toEqual(projectWorkbook(source));} finally {loaded.session.dispose();}

@@ -30,7 +30,7 @@ it("composes conditional patches last while keeping table visibility separate", 
   await runtime.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {bgColor: "#ff0000", bold: false}}]});
   const state = withRule(runtime.read().state, rule({type: "formula", formula: "=1=1"}));
   const result = createCandidateFormatReader(state, registry, now, budget()).read("sheet-1", {row: 0, col: 0});
-  expect(result).toMatchObject({format: {bgColor: "#0000ff", bold: false}, hidden: false});
+  expect(result).toMatchObject({format: {bgColor: {hex: "#0000ff"}, bold: false}, hidden: false});
   expect(Object.isFrozen(result.format)).toBe(true);
   const hidden = ownData({...state, document: {...state.document, tables: {...state.document.tables,
     "table-1": {...state.document.tables["table-1"], style: {...state.document.tables["table-1"].style!, showHeaderRow: false}}}}});
@@ -45,8 +45,8 @@ it("binds cross-sheet formulas to the captured candidate, not subsequent workboo
   const before = createCandidateFormatReader(withRule(runtime.read().state, input), registry, now, budget());
   await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: 0, col: 0, input: "1"}]});
   const after = createCandidateFormatReader(withRule(runtime.read().state, input), registry, now, budget());
-  expect(before.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
-  expect(after.read("sheet-1", {row: 0, col: 0}).format).toBeUndefined();
+  expect(before.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
+  expect(after.read("sheet-1", {row: 0, col: 0}).format).toEqual({textColor: {hex: "#000000"}});
 });
 
 it("keeps statistical rule caches private to the candidate", async () => {
@@ -54,10 +54,10 @@ it("keeps statistical rule caches private to the candidate", async () => {
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "5"}, {row: 1, col: 0, input: "5"}]});
   const input = rule({type: "duplicateValues", operator: "duplicate"});
   const before = createCandidateFormatReader(withRule(runtime.read().state, input), registry, now, budget());
-  expect(before.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(before.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "9"}]});
-  expect(createCandidateFormatReader(withRule(runtime.read().state, input), registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format).toBeUndefined();
-  expect(before.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(createCandidateFormatReader(withRule(runtime.read().state, input), registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format).toEqual({textColor: {hex: "#000000"}});
+  expect(before.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
 });
 
 it("reads generated content through the same layer policy as Pivot capture and filters", () => {
@@ -70,7 +70,7 @@ it("reads generated content through the same layer policy as Pivot capture and f
     calculation: {...initial.calculation, generated: {"sheet-1": {cells: generated.finish().cells, regions: []}}}}),
   rule({type: "cellValue", operator: "greaterThan", value: 3}));
   expect(createCandidateFormatReader(state, registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format)
-    .toMatchObject({bgColor: "#0000ff", displayFormat: "0.00"});
+    .toMatchObject({bgColor: {hex: "#0000ff"}, displayFormat: "0.00"});
 });
 
 it("rejects missing targets and propagates shared read-budget failures through formula rules", () => {
@@ -91,13 +91,13 @@ it.each(["=[@Amount]>3", "=Sales[@Amount]>3"])("resolves %s in the rule cell con
   const input = {...rule({type: "formula", formula}), formulaAnchor: {row: 1, col: 0}, ranges: [{start: {row: 1, col: 0}, end: {row: 2, col: 0}}]};
   const state = withRule(runtime.read().state, input), table = state.document.tables["table-1"];
   const reader = createCandidateFormatReader(state, registry, now, budget());
-  expect(reader.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
-  expect(reader.read("sheet-1", {row: 2, col: 0}).format?.bgColor).not.toBe("#0000ff");
+  expect(reader.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
+  expect(reader.read("sheet-1", {row: 2, col: 0}).format?.bgColor).not.toEqual({hex: "#0000ff"});
   const rewritten = prepareTableRangeReferences(formula, table, "Sheet1", {sheetId: "sheet-1", cell: {row: 1, col: 0}, includeImplicit: true}, budget());
   const converted = withRule(ownData({...state, document: {...state.document, tables: {}}}), {...input, condition: {type: "formula", formula: rewritten}});
   const after = createCandidateFormatReader(converted, registry, now, budget());
-  expect(after.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
-  expect(after.read("sheet-1", {row: 2, col: 0}).format?.bgColor).not.toBe("#0000ff");
+  expect(after.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
+  expect(after.read("sheet-1", {row: 2, col: 0}).format?.bgColor).not.toEqual({hex: "#0000ff"});
 });
 
 it("resolves sheet names without case sensitivity and propagates table lookup budget failure", async () => {
@@ -105,7 +105,7 @@ it("resolves sheet names without case sensitivity and propagates table lookup bu
   await runtime.execute({kind: "sheet.create", name: "Other"});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: 0, col: 0, input: "8"}]});
   const state = withRule(runtime.read().state, rule({type: "formula", formula: "=oThEr!A1>3"}));
-  expect(createCandidateFormatReader(state, registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(createCandidateFormatReader(state, registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   const lookup = withRule(runtime.read().state, rule({type: "formula", formula: "=Missing[Amount]>3"}));
   const reader = createCandidateFormatReader(lookup, registry, now,
     createCalculationBudget(resolveCalculationLimits({maxDependencyEdges: 1})));
@@ -123,7 +123,7 @@ it("reads whole table columns across sheets with distinct data and totals areas"
   const registry = createFormulaEnvironment([aggregates]);
   for (const formula of ["=SUM(sAlEs[Amount])=7", "=SUM(Sales[#Totals])=99", "=SUM(Sales[#All])=106"]) {
     const state = withRule(runtime.read().state, rule({type: "formula", formula}));
-    expect(createCandidateFormatReader(state, registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+    expect(createCandidateFormatReader(state, registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   }
 });
 
@@ -136,7 +136,7 @@ it("preserves the target of a display name that collides with another sheet's in
   const state = withRule(runtime.read().state, rule({type: "formula", formula: "='SHEET-2'!A1=5"}));
   for (const sheetOrder of [["sheet-1", "sheet-2"], ["sheet-2", "sheet-1"]]) {
     const candidate = ownData({...state, document: {...state.document, sheetOrder}});
-    expect(createCandidateFormatReader(candidate, registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+    expect(createCandidateFormatReader(candidate, registry, now, budget()).read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   }
 });
 
@@ -156,7 +156,7 @@ it("charges formula range allocation cumulatively across reads of the same candi
   const state = withRule(initial, rule({type: "formula", formula: "=SUM(A1:A3)=0"}));
   const limits = resolveCalculationLimits({maxMaterializedCells: 8}), shared = createCalculationBudget(limits);
   const reader = createCandidateFormatReader(state, createFormulaEnvironment([aggregates]), now, shared, limits);
-  expect(reader.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(reader.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   expect(() => reader.read("sheet-1", {row: 0, col: 0})).toThrow("maxMaterializedCells");
 });
 
@@ -187,9 +187,9 @@ it("does not reserve a cached statistical working set again", async () => {
   const state = withRule(runtime.read().state, rule({type: "duplicateValues", operator: "duplicate"}));
   const limits = resolveCalculationLimits({maxMaterializedCells: 8}), shared = createCalculationBudget(limits);
   const reader = createCandidateFormatReader(state, registry, now, shared, limits);
-  expect(reader.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(reader.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   const remaining = shared.remaining("maxMaterializedCells");
-  expect(reader.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(reader.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   expect(shared.remaining("maxMaterializedCells")).toBe(remaining);
 });
 
@@ -200,9 +200,9 @@ it("charges a cached statistic again when each read is its own computation", asy
   const limits = resolveCalculationLimits({maxMaterializedCells: 40}), shared = createCalculationBudget(limits);
   const reader = createCandidateFormatReader(state, registry, now, shared, limits, true);
   const start = shared.remaining("maxMaterializedCells");
-  expect(reader.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(reader.read("sheet-1", {row: 0, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   const first = start - shared.remaining("maxMaterializedCells"), middle = shared.remaining("maxMaterializedCells");
-  expect(reader.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: "#0000ff"});
+  expect(reader.read("sheet-1", {row: 1, col: 0}).format).toMatchObject({bgColor: {hex: "#0000ff"}});
   expect(first).toBeGreaterThan(0);
   expect(middle - shared.remaining("maxMaterializedCells")).toBe(first);
 });
@@ -282,7 +282,7 @@ it("uses rule-owned structural bindings in the actual candidate format reader", 
     ranges: [{start: {row: 0, col: 0}, end: {row: 15, col: 0}}], formulaAnchor: {row: 0, col: 0},
     condition: {type: "formula", formula}, format: {bgColor: "#0000ff"}, formulaBindings: [{formula, bindings}]};
   const candidate = withRule(state, bound), reader = createCandidateFormatReader(candidate, registry, now, budget());
-  expect(reader.read("sheet-1", {row: 11, col: 0})).toMatchObject({format: {bgColor: "#0000ff"}});
+  expect(reader.read("sheet-1", {row: 11, col: 0})).toMatchObject({format: {bgColor: {hex: "#0000ff"}}});
   const missing = withRule(state, {...bound, formulaBindings: [{formula, bindings: []}]});
   expect(() => createCandidateFormatReader(missing, registry, now, budget()).read("sheet-1", {row: 11, col: 0})).toThrow("Missing");
   expect(state.document.sheets["sheet-1"].conditionalFormats).toBeUndefined();

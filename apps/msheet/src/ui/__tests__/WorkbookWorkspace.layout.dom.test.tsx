@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
-import type {CellFormat, CellCoord} from "@msheet/core";
+import type {CellFormat, ConcreteCellFormat, CellCoord} from "@msheet/core";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {getCellBorderStyle} from "@msheet/core/borders";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
@@ -38,7 +38,7 @@ describe("current workspace layout and text rendering", () => {
   const doubleClickCell = (position: CellCoord) => {setSelection(position, position); session.beginEdit();};
   const commitEdit = () => session.commitEdit();
   const applyBorderPreset = (preset: "all") => execute({kind: "cells.borderPreset", sheetId: "sheet-1", ranges: session.snapshot().selection.ranges, preset, style: {color: "#000000"}});
-  const addGreaterThanConditionalFormatRule = (value: number, format: Partial<CellFormat>) => execute({kind: "conditionalFormat.create", sheetId: "sheet-1",
+  const addGreaterThanConditionalFormatRule = (value: number, format: Partial<ConcreteCellFormat>) => execute({kind: "conditionalFormat.create", sheetId: "sheet-1",
     definition: {ranges: session.snapshot().selection.ranges, condition: {type: "cellValue", operator: "greaterThan", value}, format}});
   const clickCell = (container: HTMLElement, row: number, col: number) => {
     const grid = getGrid(container);
@@ -231,7 +231,7 @@ it("clears selected formatting from the toolbar", async () => {
       expect(cell(0, 0)?.format).toBeUndefined();
       expect(sheet.conditionalFormats ?? []).toEqual([]);
       expect(session.snapshot().workbook.format("sheet-1", {row: 0, col: 0}).format?.textColor)
-        .toBeUndefined();
+        .toEqual({hex: "#000000"});
       expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "1000.12")).toBeDefined();
     });
@@ -932,14 +932,14 @@ it("clears selected formatting from the toolbar", async () => {
     clickCell(container, 0, 0);
     await user.click(within(container).getByTitle("Underline (Ctrl+U)"));
     await waitFor(() => {
-      const decorations = getCanvasDecorationOperations(canvas, "Hello");
+      const decorations = getCanvasDecorationOperations(canvas, "Hello", "#000000");
       expect(decorations).toHaveLength(1);
       expect(cell(0, 0)?.format?.underline).toBe(true);
     });
 
     await user.click(within(container).getByTitle("Strikethrough"));
     await waitFor(() => {
-      const decorations = getCanvasDecorationOperations(canvas, "Hello");
+      const decorations = getCanvasDecorationOperations(canvas, "Hello", "#000000");
       expect(decorations).toHaveLength(2);
       expect(cell(0, 0)?.format?.strikethrough).toBe(true);
     });

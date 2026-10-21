@@ -1,3 +1,6 @@
+import {fixedPivotStyle} from "./xlsx-pivot-style";
+import type {XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
+import {fixedTableStyle} from "./xlsx-table-style";
 import {hasExternalDefinedNameReference} from "./defined-name-external-reference";
 import { getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/borders";
 import { cellKey, colToLetter, labelToCoord, parseKey } from "@msheet/core/cell-address";
@@ -48,6 +51,7 @@ import {
   CoreStyleRegistry,
   addUnsupportedExportWarnings,
   applyCoreNotesToState,
+  applyImportedAutomaticFontColors,
   applyCoreThreadedCommentsToState,
   cellReferenceForMessage,
   cellToCoreStyle,
@@ -256,7 +260,7 @@ function coreWorksheetToWorksheet(
   sheetId: string,
   warnings: WarningBag,
   styles: readonly XlsxCoreStyleRecord[],
-  differentialStyles: readonly XlsxCoreStyleRecord[],
+  differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   dateSystem: XlsxCoreDateSystem,
 ): Worksheet {
   const tabColor = normalizeDocumentColor(source.tabColor);
@@ -815,6 +819,8 @@ function coreWorkbookToState(
     pivotTables: pivots.pivotTables,
     sheetObjects,
     customColors: [...(source.customColors ?? [])],
+    ...(source.colorTheme ? {colorTheme: source.colorTheme} : {}),
+    ...(source.defaultFontColor !== undefined ? {defaultTextColor: source.defaultFontColor} : {}),
   };
 }
 
@@ -1330,6 +1336,12 @@ function stateToCoreWorkbook(
       pivotCaptures !== undefined,
     );
   });
+  const customTableStyles = Object.keys(state.tables ?? {}).length ? [fixedTableStyle(differentialStyleRegistry)] : [];
+  const usedPivotStyles = new Set<XlsxCorePivotTableRecord["style"]["styleId"]>();
+  for (const sheet of sheets) for (const pivot of sheet.pivotTables ?? []) {
+    usedPivotStyles.add(pivot.style.styleId);
+  }
+  for (const id of usedPivotStyles) customTableStyles.push(fixedPivotStyle(id, differentialStyleRegistry));
   return {
     dateSystem: "1900",
     calculationMode: "automatic",
@@ -1339,6 +1351,9 @@ function stateToCoreWorkbook(
       ? { commentPersons: commentPersonRegistry.values() }
       : {}),
     styles: styleRegistry.styles,
+    colorTheme: state.colorTheme,
+    defaultFontColor: state.defaultTextColor,
+    ...(customTableStyles.length ? {customTableStyles} : {}),
     ...(differentialStyleRegistry.styles.length > 0
       ? { differentialStyles: differentialStyleRegistry.styles }
       : {}),
@@ -1359,6 +1374,7 @@ export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXl
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
   const document = coreWorkbookToState(decoded.workbook, warnings);
+  applyImportedAutomaticFontColors(decoded, document, warnings);
   return {
     document,
     state: document,

@@ -1,10 +1,9 @@
-import type { CellData } from "@msheet/core/types";
+import type { CellData, ConcreteCellFormat } from "@msheet/core/types";
 import { readCandidateDomainCell } from "./candidate-cell";
 import type { SpreadsheetTable, WorksheetFilterCriterion } from "@msheet/core/types";
 import { matchesWorksheetFilterCriterion } from "@msheet/core/worksheet-filters";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
-import { getSpreadsheetTableCellStyle, resolveSpreadsheetTableCellFormat } from "@msheet/core/table-cell-style";
 import type { AuthoredSheet, CalculatedCell } from "../model/workbook";
 import type { GeneratedSheet } from "../model/generated-sheet";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -31,10 +30,9 @@ export function* planFilterVisibility(input: {
   readonly generated?: Immutable<GeneratedSheet>;
   readonly previous: Readonly<Record<number, boolean>>;
   /** Read-only composition bound to the current private candidate. */
-  readonly readEffectiveFormat?: (row: number, col: number) => Immutable<NonNullable<CellData["format"]>> | undefined;
+  readonly readEffectiveFormat: (row: number, col: number) => Immutable<ConcreteCellFormat> | undefined;
 }, budget: CalculationBudget): Generator<void, Readonly<Record<number, boolean>>, unknown> {
   const regions: {top: number; bottom: number; left: number; right: number; criteria: Readonly<Record<number, Immutable<WorksheetFilterCriterion>>>}[] = [];
-  const localTables: Immutable<SpreadsheetTable>[] = [];
   for (const range of Object.values(input.sheet.filters ?? {})) {
     budget.charge("maxDependencyEdges", 1);
     const bounds = normalizeBounds(range.range);
@@ -43,7 +41,6 @@ export function* planFilterVisibility(input: {
   for (const table of input.tables) {
     budget.charge("maxDependencyEdges", 1);
     if (table.sheetId !== input.sheet.id) continue;
-    localTables.push(table);
     if (table.style?.showHeaderRow === false || !table.filter) continue;
     const bounds = getSpreadsheetTableDataBodyBounds(detachData<SpreadsheetTable>(table));
     if (bounds) regions.push({top: bounds.topLeft.row, bottom: bounds.bottomRight.row, left: bounds.topLeft.col, right: bounds.bottomRight.col, criteria: table.filter.criteria});
@@ -65,13 +62,8 @@ export function* planFilterVisibility(input: {
         if (criterion.type === "color" || criterion.type === "compound" && criterion.criteria.some(item => item.type === "color")) {
           // Color criteria observe table defaults beneath authored colors, just
           // as conversion materialization does. Never persist derived formats.
-          if (input.readEffectiveFormat) {
-            const effective = input.readEffectiveFormat(row, col);
-            format = effective ? detachData<NonNullable<CellData["format"]>>(effective) : undefined;
-          } else {
-            budget.charge("maxCellReads", localTables.length);
-            format = resolveSpreadsheetTableCellFormat(format, getSpreadsheetTableCellStyle(localTables, {row, col})).format;
-          }
+          const effective = input.readEffectiveFormat(row, col);
+          format = effective ? detachData<NonNullable<CellData["format"]>>(effective) : undefined;
         }
         const cell: CellData = {...(base ?? {input: "", value: null}), ...(format ? {format} : {})};
         if (!matchesWorksheetFilterCriterion(cell, criterion)) {

@@ -94,3 +94,31 @@ it("waits for lazy commands and focuses keyboard-opened and already-open menus w
     expect(host.onError).not.toHaveBeenCalled();
   } finally {host.dispose();}
 });
+it("opens the same session-owned color-theme editor from Format and command finder, retaining one localized availability reason", async () => {
+  const host = await mount();
+  try {
+    const before = host.session.snapshot();
+    fireEvent.click(host.view.getByRole("menuitem", {name: "Format"}));
+    fireEvent.click(host.view.getByRole("menuitem", {name: "Workbook color themes"}));
+    const dialog = await host.view.findByRole("dialog", {name: "Workbook color themes"});
+    expect(within(dialog).getAllByRole("textbox")).toHaveLength(12);
+    fireEvent.change(within(dialog).getByLabelText("Accent 1"), {target: {value: "#123456"}});
+    fireEvent.keyDown(dialog, {key: "Escape"});
+    await waitFor(() => expect(host.view.queryByRole("dialog", {name: "Workbook color themes"})).toBeNull());
+    expect(host.session.snapshot().workbook).toBe(before.workbook); expect(host.session.snapshot().history).toEqual(before.history);
+    const grid = host.view.getByTestId("workbook-grid"); grid.focus(); fireEvent.keyDown(grid, {key: "/", altKey: true});
+    const input = await host.view.findByTestId("command-finder-input"); fireEvent.change(input, {target: {value: "Workbook color themes"}});
+    const options = within(host.view.getByRole("listbox")).getAllByRole("option"); expect(options).toHaveLength(1);
+    fireEvent.click(options[0]);
+    await host.view.findByRole("dialog", {name: "Workbook color themes"});
+    fireEvent.click(host.view.getByRole("button", {name: "Cancel"}));
+    await act(async () => {await host.session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {
+      formatCells: false, formatRows: false, formatColumns: false, insertRows: false, insertColumns: false, deleteRows: false, deleteColumns: false,
+      insertHyperlinks: false, sort: false, autoFilter: false, pivotTables: false, editObjects: false,
+      selectLockedCells: true, selectUnlockedCells: true, editScenarios: false,
+    }}});});
+    fireEvent.click(host.view.getByRole("menuitem", {name: "Format"}));
+    const entry = host.view.getByRole("menuitem", {name: "Workbook color themes"}) as HTMLButtonElement;
+    expect(entry.disabled).toBe(true); expect(entry.title).toBe("Unprotect sheets that disallow cell formatting to change workbook colors.");
+  } finally {host.dispose();}
+});

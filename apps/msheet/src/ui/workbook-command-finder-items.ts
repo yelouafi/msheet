@@ -4,6 +4,7 @@ import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
 const labels: Record<string, UiMessageKey> = {
+  "workbook-color-themes": "colorThemes.title",
   "lock-cells":"protection.lockCells", "unlock-cells":"protection.unlockCells",
   "delete-note":"note.delete",
   "format-painter": "toolbar.formatPainter",
@@ -102,7 +103,7 @@ export function getWorkbookCommandFinderItems(items: readonly WorkbookCommandCat
     const fontSize = /^format-font-size-(\d+)$/.exec(item.id)?.[1];
     const key = labels[item.id];
     if (!key && !fontSize) throw new Error(`Missing command finder label: ${item.id}`);
-    return {id: item.id, enabled: item.enabled, categoryLabel: t(`menu.${item.category}`),
+    return {id: item.id, enabled: item.enabled, ...(item.disabledReason ? {disabledReason: t(`colorThemes.${item.disabledReason}`)} : {}), categoryLabel: t(`menu.${item.category}`),
       label: fontSize ?? t(key).replace(/\s+\([^)]*\)$/, ""),
       keywords: fontSize ? `${t("toolbar.fontSize.label")} ${fontSize}` : getWorkbookCommandFinderKeywords(item.id),
       ...(shortcuts[item.id] ? {shortcut: shortcuts[item.id]} : {})};

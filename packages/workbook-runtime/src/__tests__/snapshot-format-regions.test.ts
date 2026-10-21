@@ -24,7 +24,7 @@ it("returns dense immutable row-major formatting including blank cells and volat
   await commit(runtime, {kind: "conditionalFormat.remove", sheetId, ruleIds: ["rule-1"]});
   expect(snapshot.formats(sheetId, range)).toEqual(entries);
   expect(runtime.snapshot().formats(sheetId, range)).toHaveLength(9);
-  expect(runtime.snapshot().formats(sheetId, range).every(entry => entry.format === undefined)).toBe(true);
+  expect(runtime.snapshot().formats(sheetId, range).map(entry => entry.format)).toEqual(Array(9).fill({textColor: {hex: "#000000"}}));
 });
 
 it("shares statistical evaluation within a region under a budget that excludes per-cell rescans", async () => {
@@ -51,7 +51,7 @@ it("discards partial region output on a later evaluation failure without poisoni
   }});
   const snapshot = runtime.snapshot();
   expect(() => snapshot.formats(sheetId, {start: {row: 0, col: 0}, end: {row: 1, col: 0}})).toThrow("maxArrayCells");
-  expect(snapshot.formats(sheetId, {start: {row: 0, col: 0}, end: {row: 0, col: 0}})).toEqual([{row: 0, col: 0, format: {bold: true}, hidden: false}]);
+  expect(snapshot.formats(sheetId, {start: {row: 0, col: 0}, end: {row: 0, col: 0}})).toEqual([{row: 0, col: 0, textColorSource: "default", textColorAutomatic: true, format: {bold: true, textColor: {hex: "#000000"}}, hidden: false}]);
   await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 2, col: 0, input: "7"}]});
   expect(runtime.snapshot().cell(sheetId, {row: 2, col: 0})?.value).toEqual({kind: "number", value: 7});
 });
@@ -63,5 +63,5 @@ it("validates local bounds and reserves the complete requested area before forma
   expect(() => snapshot.formats("missing", range)).toThrow(RangeError);
   expect(() => snapshot.formats(sheetId, {...range, sheet: "Sheet1"})).toThrow(RangeError);
   expect(() => snapshot.formats(sheetId, {...range, end: {row: 10, col: 0}})).toThrow(RangeError);
-  expect(snapshot.formats(sheetId, {start: {row: 0, col: 0}, end: {row: 0, col: 0}})).toEqual([{row: 0, col: 0, format: undefined, hidden: false}]);
+  expect(snapshot.formats(sheetId, {start: {row: 0, col: 0}, end: {row: 0, col: 0}})).toEqual([{row: 0, col: 0, textColorSource: "default", textColorAutomatic: true, format: {textColor: {hex: "#000000"}}, hidden: false}]);
 });

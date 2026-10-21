@@ -1,3 +1,4 @@
+import type {ColorSpec, ColorTheme} from "@msheet/color";
 import type { XlsxCompatibilityWarning } from "./xlsx-workbook";
 
 export type XlsxCoreDateSystem = "1900" | "1904";
@@ -47,7 +48,7 @@ export interface XlsxCoreFontRecord {
   readonly strikethrough?: boolean;
   readonly family?: string;
   readonly size?: number;
-  readonly color?: string;
+  readonly color?: ColorSpec;
 }
 
 export interface XlsxCoreAlignmentRecord {
@@ -59,7 +60,7 @@ export interface XlsxCoreAlignmentRecord {
 
 export interface XlsxCoreBorderSideRecord {
   readonly style: string;
-  readonly color?: string;
+  readonly color?: ColorSpec;
 }
 
 export interface XlsxCoreBorderRecord {
@@ -72,13 +73,26 @@ export interface XlsxCoreBorderRecord {
 export interface XlsxCoreStyleRecord {
   readonly numberFormat?: string;
   readonly font?: XlsxCoreFontRecord;
-  readonly fillColor?: string;
+  readonly fillColor?: ColorSpec;
   readonly alignment?: XlsxCoreAlignmentRecord;
   readonly border?: XlsxCoreBorderRecord;
   readonly protection?: {
     readonly locked: boolean;
     readonly hiddenFormula: boolean;
   };
+}
+
+/** DXFs used for fixed filters and conditional formatting have concrete colors. */
+export type XlsxCoreConcreteStyleRecord = Omit<XlsxCoreStyleRecord, "font" | "fillColor" | "border"> & {
+  readonly font?: Omit<XlsxCoreFontRecord, "color"> & {readonly color?: string};
+  readonly fillColor?: string;
+  readonly border?: {readonly [K in keyof XlsxCoreBorderRecord]?: Omit<XlsxCoreBorderSideRecord, "color"> & {readonly color?: string}};
+};
+export interface XlsxCoreCustomTableStyleRecord {
+  readonly name: string;
+  readonly pivot: boolean;
+  readonly table: boolean;
+  readonly elements: readonly {readonly type: string; readonly differentialStyleIndex?: number; readonly size?: number}[];
 }
 
 /** A formula operand stored without the leading `=` used by the supported model formulas. */
@@ -890,6 +904,8 @@ export interface XlsxCorePivotTableRecord {
   }[];
   readonly style: {
     readonly styleId: "none" | "lightGreen" | "mediumGreen";
+    /** Raw source/explicit export name; custom definitions are interpreted by consumers. */
+    readonly name?: string;
     readonly showRowHeaders: boolean;
     readonly showColumnHeaders: boolean;
     readonly bandedRows: boolean;
@@ -938,9 +954,12 @@ export interface XlsxCoreWorkbookRecord {
   readonly fullCalculationOnLoad: boolean;
   /** Workbook-level most-recently-used custom colors, normalized as RGB hex. */
   readonly customColors?: readonly string[];
+  readonly colorTheme?: ColorTheme;
+  readonly defaultFontColor?: ColorSpec;
+  readonly customTableStyles?: readonly XlsxCoreCustomTableStyleRecord[];
   readonly commentPersons?: readonly XlsxCoreCommentPersonRecord[];
   readonly styles: readonly XlsxCoreStyleRecord[];
-  readonly differentialStyles?: readonly XlsxCoreStyleRecord[];
+  readonly differentialStyles?: readonly XlsxCoreConcreteStyleRecord[];
   readonly sheets: readonly XlsxCoreWorksheetRecord[];
   readonly definedNames?: readonly XlsxCoreDefinedNameRecord[];
   readonly pivotCaches?: readonly XlsxCorePivotCacheRecord[];
@@ -949,4 +968,7 @@ export interface XlsxCoreWorkbookRecord {
 export interface DecodedXlsxCoreWorkbook {
   readonly workbook: XlsxCoreWorkbookRecord;
   readonly warnings: readonly XlsxCompatibilityWarning[];
+  /** Read-only source provenance: XFs selecting a nonzero font whose source
+   * color is absent or automatic. Not part of the writable workbook model. */
+  readonly automaticFontStyleIndexes?: readonly number[];
 }

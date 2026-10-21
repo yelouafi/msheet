@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Painter contracts must use the current session");});
 import {getCellBorderStyle} from "@msheet/core/borders";
@@ -37,8 +38,8 @@ it("tiles captured borders and conditions while preserving destination formulas,
       for (const [first, second] of [["1", "-1"], ["-1", "1"]]) {
         await loaded.session.execute({kind: "cells.write", sheetId, writes: [{row: 3, col: 3, input: first}, {row: 4, col: 5, input: second}]});
         const workbook = loaded.session.snapshot().workbook;
-        expect(workbook.formats(sheetId, range(3, 4))[0]?.format?.textColor).toBe(first === "1" ? "#aa0000" : undefined);
-        expect(workbook.formats(sheetId, range(4, 6))[0]?.format?.textColor).toBe(second === "1" ? "#aa0000" : undefined);
+        expect(presentCellFormat(workbook.formats(sheetId, range(3, 4))[0]?.format)?.textColor).toBe(first === "1" ? "#aa0000" : "#000000");
+        expect(presentCellFormat(workbook.formats(sheetId, range(4, 6))[0]?.format)?.textColor).toBe(second === "1" ? "#aa0000" : "#000000");
       }
     } finally {loaded.session.dispose();}
   } finally {s.dispose();}

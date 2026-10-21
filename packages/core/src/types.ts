@@ -1,3 +1,5 @@
+import type {ColorSpec, ResolvedColor} from "@msheet/color";
+export type {ColorSpec, ResolvedColor, ColorTheme, ColorThemeSlot} from "@msheet/color";
 import type { SpreadsheetError } from "./errors";
 import type { NumericValue } from "./numeric";
 import type { TemporalInputKind } from "./temporal";
@@ -583,7 +585,7 @@ export type SpillState = SpillAnchorState | SpillChildState;
 export type BorderLineStyle = "solid" | "dotted" | "dashed" | "double";
 
 export interface BorderStyle {
-  color: string;
+  color: ColorSpec;
   width: number;
   lineStyle: BorderLineStyle;
 }
@@ -607,8 +609,8 @@ export interface CellFormat {
   strikethrough?: boolean;
   fontFamily?: string;
   fontSize?: number;
-  textColor?: string;
-  bgColor?: string;
+  textColor?: ColorSpec;
+  bgColor?: ColorSpec;
   align?: "left" | "center" | "right";
   verticalAlign?: "top" | "middle" | "bottom";
   wrapStyle?: CellWrapStyle;
@@ -622,6 +624,12 @@ export interface CellFormat {
   dataBar?: CellFormatDataBar;
   iconSet?: CellFormatIconSet;
 }
+
+export type ConcreteCellFormat = Omit<CellFormat, "textColor" | "bgColor"> & {textColor?: string; bgColor?: string};
+export type ResolvedCellFormat = Omit<CellFormat, "textColor" | "bgColor"> & {readonly textColor?: ResolvedColor; readonly bgColor?: ResolvedColor};
+export type ResolvedBorderStyle = Omit<BorderStyle, "color"> & {readonly color: ResolvedColor};
+export interface ResolvedBorderContribution {readonly style: ResolvedBorderStyle; readonly order: number}
+export interface ResolvedBorder {readonly start?: ResolvedBorderContribution; readonly end?: ResolvedBorderContribution}
 
 export interface CellFormatDataBar {
   color: string;
@@ -816,7 +824,7 @@ export interface ConditionalFormatRule {
   stopIfTrue?: boolean;
   scope?: ConditionalFormatPivotScope;
   condition: ConditionalFormatCondition;
-  format: CellFormat;
+  format: ConcreteCellFormat;
 }
 
 /** Semantic PivotTable target whose concrete grid ranges are workbook-derived. */

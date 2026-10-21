@@ -1,7 +1,7 @@
 import { ownData } from "@msheet/core/owned-data";
 import { resolveMergeAnchor } from "@msheet/core/merges";
 import { coordToLabel } from "@msheet/core/cell-address";
-import { DEFAULT_CELL_FONT_SIZE, MIN_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE } from "@msheet/core/cell-format";
+import { DEFAULT_CELL_FONT_SIZE, DEFAULT_CELL_HYPERLINK_TEXT_COLOR, MIN_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE } from "@msheet/core/cell-format";
 import { resolveCurrencySymbol } from "@msheet/core/locale-settings";
 import { resolveNumericSeparators } from "@msheet/core/numeric";
 import { buildCurrencyDisplayFormat, DISPLAY_FORMAT_PERCENT } from "@msheet/formula/display-format";
@@ -9,6 +9,7 @@ import type { CellFormattingPatch } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 import { SpreadsheetError } from "@msheet/core/errors";
 import { DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL, formatDisplayFormatPreview } from "./display-format-menu";
+import {getWorkbookColorPickerReadModel} from "./workbook-color-picker";
 
 /** A draft format never mutates the selected cell or creates history. */
 export function getWorkbookNumberFormatPreviewReadModel(snapshot: WorkbookSessionSnapshot, pattern: string) {
@@ -38,8 +39,18 @@ export function getWorkbookToolbarFormattingReadModel(snapshot: WorkbookSessionS
   const resolvedCurrencySymbol = resolveCurrencySymbol(settings.locale, settings.currencySymbol);
   const currencyFormat = buildCurrencyDisplayFormat(resolvedCurrencySymbol);
   const currentDisplayFormat = activeCellFormat?.displayFormat, currentFontSize = activeCellFormat?.fontSize ?? DEFAULT_CELL_FONT_SIZE;
+  const hyperlink = !!activeCellData?.hyperlink || activeCellData?.formulaHyperlinkTarget !== undefined;
+  const colorPickers = {
+    textColor: getWorkbookColorPickerReadModel(workbook.colorTheme,
+      activeCellFormat?.textColor ?? (hyperlink ? DEFAULT_CELL_HYPERLINK_TEXT_COLOR : workbook.defaultTextColor ?? "#000000"),
+      activeCellFormat?.textColor !== undefined, hyperlink ? "hyperlink" : "default"),
+    bgColor: getWorkbookColorPickerReadModel(workbook.colorTheme, activeCellFormat?.bgColor, activeCellFormat?.bgColor !== undefined),
+  };
   return ownData({
-    activeCellFormat, activeCellLabel: coordToLabel(selection.activeCell), enabled,
+    activeCellFormat, colorPickers, colors: {
+      textColor: colorPickers.textColor.preview,
+      bgColor: colorPickers.bgColor.preview,
+    }, activeCellLabel: coordToLabel(selection.activeCell), enabled,
     currencySymbol: settings.currencySymbol, resolvedCurrencySymbol,
     currentDisplayFormat,
     numberFormatSettings: {locale: settings.locale, functionLanguage: settings.functionLanguage,

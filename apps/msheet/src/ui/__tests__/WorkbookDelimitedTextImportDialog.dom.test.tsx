@@ -129,7 +129,7 @@ it("retains choices across preview pages and all-text covers columns beyond the 
 });
 
 it("cancels without history and ignores obsolete reads or drafts after file replacement", async () => {
-  const session = createWorkbookSession({}, () => {});
+  const session = createWorkbookSession({}, () => {}), user = userEvent.setup();
   const view = render(<><div data-testid="workbook-grid" tabIndex={0} /><WorkbookDelimitedTextControls session={session} /></>);
   try {
     const input = view.getByTestId("delimited-text-file-input"), before = session.snapshot();
@@ -143,7 +143,8 @@ it("cancels without history and ignores obsolete reads or drafts after file repl
     fireEvent.change(input, {target: {files: [file("replacement.csv", "12.5")]}});
     await waitFor(() => expect(view.getByText("replacement")).toBeTruthy());
     expect((view.getByTestId("delimited-import-column-0") as HTMLSelectElement).value).toBe("automatic");
-    fireEvent.keyDown(document, {key: "Escape"});
+    await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", {name: "Cancel"})));
+    await user.keyboard("{Escape}");
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
     expect(session.snapshot()).toBe(before);
     await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));

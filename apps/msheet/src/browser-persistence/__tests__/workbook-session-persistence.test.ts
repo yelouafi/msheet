@@ -294,3 +294,26 @@ it("keeps an edit committed after export exceeds the document cap and saves it o
     expect(errors).toHaveLength(1);
   } finally {owner.dispose(); await owner.flush();}
 });
+it("keeps palette Apply committed after autosave failure and retries the exact native palette without extra history", async () => {
+  const {OFFICE_COLOR_THEME} = await import("@msheet/core/colors");
+  const {createWorkbookColorThemeEditor} = await import("@msheet/session/runtime");
+  let failing = true;
+  const saved: Uint8Array[] = [], errors: string[] = [], states: WorkbookPersistenceState[] = [];
+  const persistence = await openPersistedWorkbookSession({runtime: {},
+    backend: {load: async () => null, save: async bytes => {if (failing) throw Error("quota"); saved.push(bytes);}},
+    onError: error => errors.push(String(error)), onState: state => states.push(state)});
+  const editor = createWorkbookColorThemeEditor(persistence.session);
+  const palette = {colors: {...OFFICE_COLOR_THEME.colors, dk1: "#cc0000", accent1: "#123456"}};
+  expect((await editor.apply(palette)).status).toBe("committed");
+  const committed = persistence.session.snapshot(); await persistence.flush();
+  expect(states.at(-1)).toBe("error"); expect(errors).toEqual(["Error: quota"]); expect(saved).toHaveLength(0);
+  expect(persistence.session.snapshot()).toBe(committed);
+  expect(committed.workbook.colorTheme).toEqual(palette); expect(committed.history).toEqual({undoDepth: 1, redoDepth: 0});
+  failing = false; persistence.retry(); await persistence.flush();
+  expect(states.at(-1)).toBe("saved"); expect(saved).toHaveLength(1);
+  expect(persistence.session.snapshot()).toBe(committed);
+  const document = (await new RuntimeMsheetFormatAdapter({}).import(saved[0])).document;
+  expect(document.colorTheme).toEqual(palette); expect(document.defaultTextColor).toEqual({kind: "theme", slot: "dk1"});
+  expect(document.sheets["sheet-1"].cells).toHaveLength(0);
+  editor.dispose(); persistence.dispose();
+});

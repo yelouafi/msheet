@@ -29,7 +29,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
   afterEach(() => {cleanup(); controller.dispose(); session.dispose(); expect(onError).not.toHaveBeenCalled(); onError.mockClear(); vi.restoreAllMocks();
     if (originalExec) Object.defineProperty(document, "execCommand", originalExec); else Reflect.deleteProperty(document, "execCommand");
   });
-  const mount = () => render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={onError} viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
+  const mount = (displayLanguage: "en" | "fr" = "en") => render(<WorkbookWorkspace session={session} controller={controller} displayLanguage={displayLanguage} onError={onError} viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
   const execute = async (command: WorkbookCommand) => expect((await session.execute(command)).status).toBe("committed");
   const setCellInput = (row: number, col: number, input: string) => execute({kind: "cells.write", sheetId, writes: [{row, col, input}]});
   const cell = (row: number, col: number) => session.snapshot().workbook.cell(sheetId, {row, col});
@@ -53,6 +53,22 @@ describe("current workspace clipboard, painting and filter commands", () => {
   const rightClickCell = (container: HTMLElement, row: number, col: number) => fireEvent.contextMenu(getGrid(container), point(row, col));
   const rightClickRowHeader = (container: HTMLElement, row: number) => fireEvent.contextMenu(getGrid(container), {clientX: 10, clientY: 34 + row * 24});
   const rightClickColumnHeader = (container: HTMLElement, col: number) => fireEvent.contextMenu(getGrid(container), {clientX: 60 + col * 100, clientY: 10});
+  it("labels absent font color Automatique and absent fill Sans couleur with concrete filter commands", async () => {
+    await setCellInput(0, 0, "Header"); await setCellInput(1, 0, "Inherited"); await setCellInput(2, 0, "RGB");
+    await execute({kind: "cells.format", sheetId, writes: [{row: 2, col: 0, format: {textColor: "#000000"}}]});
+    await execute({kind: "filter.set", target: {kind: "range", sheetId}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true, criteria: {}});
+    const view = mount("fr"); fireEvent.click(view.getByTestId("workbook-table-filter-0"));
+    const dialog = view.getByRole("dialog"); fireEvent.click(within(dialog).getByTestId("workbook-table-filter-mode-color"));
+    const fonts = within(within(dialog).getByRole("group", {name: "Couleur du texte"}));
+    const fills = within(within(dialog).getByRole("group", {name: "Couleur de cellule"}));
+    expect(fonts.getAllByRole("radio")).toHaveLength(2); expect(fills.getAllByRole("radio")).toHaveLength(1);
+    expect(fills.getByRole("radio", {name: "Sans couleur"})).toBeTruthy();
+    fireEvent.click(fonts.getByRole("radio", {name: "Automatique"}));
+    await waitFor(() => expect(getActiveSheet().filteredRows).toEqual({2: true}));
+    expect(getActiveSheet().filters.default.criteria).toEqual({0: {type: "color", target: "textColor"}});
+    expect(session.snapshot().workbook.document().sheets[sheetId].cells).toHaveLength(3);
+  });
+
   it("returns focus to the grid after applying a toolbar dropdown command", async () => {
     const user = userEvent.setup();
     const {container} = mount();
@@ -265,7 +281,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-color"));
     const textColors = within(filterDialog).getByRole("group", {name: "Text Color"});
     expect(within(textColors).getAllByRole("radio")).toHaveLength(1);
-    expect(within(textColors).getByRole("radio", {name: "No color"})).toBeTruthy();
+    expect(within(textColors).getByRole("radio", {name: "Automatic"})).toBeTruthy();
     await user.click(within(filterDialog).getByRole("radio", {name: "#34a853"}));
 
     await waitFor(() => {

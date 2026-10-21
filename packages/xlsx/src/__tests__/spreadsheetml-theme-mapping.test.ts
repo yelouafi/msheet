@@ -1,10 +1,11 @@
+import {resolveColor, resolvedColorHex} from "@msheet/color";
 import {expect, it} from "vitest";
 import {createOoxmlPackage} from "@msheet/ooxml";
 import {decodeXlsxCoreWorkbook, encodeXlsxCoreWorkbook} from "../index";
 import {parseSpreadsheetMlChart} from "../spreadsheetml-charts";
 import {parseSpreadsheetMlConditionalFormats} from "../spreadsheetml-conditional-formats";
 import {parseSpreadsheetMlCustomColors, parseSpreadsheetMlDifferentialStyles, parseSpreadsheetMlStyles} from "../spreadsheetml-styles";
-import {parseSpreadsheetMlTheme, resolveSpreadsheetMlColor} from "../spreadsheetml-theme";
+import {parseSpreadsheetMlTheme, spreadsheetMlColorTheme, resolveSpreadsheetMlColor} from "../spreadsheetml-theme";
 import type {XlsxCompatibilityWarningCode} from "../xlsx-workbook";
 
 const text = (value: string) => new TextEncoder().encode(value);
@@ -45,13 +46,12 @@ it("resolves all 12 numeric cell slots from the source palette for fonts, fills 
     <cellXfs count="12">${slots.map(i => `<xf fontId="${i + 1}" fillId="${i}" borderId="${i}"/>`).join("")}</cellXfs>`), warnings, theme);
   expect(numericOracle).toHaveLength(12);
   expect(styles).toHaveLength(12);
-  expect(styles.map(style => style.font?.color)).toEqual(numericOracle);
-  expect(styles.map(style => style.fillColor)).toEqual(numericOracle);
-  expect(styles.map(style => style.border?.left?.color)).toEqual(numericOracle);
-  expect(warnings.warnings).toHaveLength(36);
-  expect(new Set(warnings.warnings.map(warning => warning.message))).toEqual(new Set([
-    "Theme-linked cell colors are imported as concrete RGB colors.",
-  ]));
+  const references = ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"].map(slot => ({kind: "theme", slot}));
+  for (const colors of [styles.map(style => style.font!.color!), styles.map(style => style.fillColor!), styles.map(style => style.border!.left!.color!)]) {
+    expect(colors).toEqual(references);
+    expect(colors.map(color => resolvedColorHex(resolveColor(color, spreadsheetMlColorTheme(theme))))).toEqual(numericOracle);
+  }
+  expect(warnings.warnings).toHaveLength(0);
 });
 
 it("translates low and later numeric slots in inherited and differential styles and MRU colors", () => {
@@ -68,8 +68,8 @@ it("translates low and later numeric slots in inherited and differential styles 
   const inherited = parseSpreadsheetMlStyles(xml, warnings, theme);
   expect(inherited).toHaveLength(2);
   expect(inherited).toEqual([
-    {font: {color: "#404040"}, fillColor: "#404040", border: {left: {style: "thin", color: "#404040"}}},
-    {font: {color: "#56789a"}, fillColor: "#56789a", border: {left: {style: "thin", color: "#56789a"}}},
+    {font: {color: {kind: "theme", slot: "dk1"}}, fillColor: {kind: "theme", slot: "dk1"}, border: {left: {style: "thin", color: {kind: "theme", slot: "dk1"}}}},
+    {font: {color: {kind: "theme", slot: "hlink"}}, fillColor: {kind: "theme", slot: "hlink"}, border: {left: {style: "thin", color: {kind: "theme", slot: "hlink"}}}},
   ]);
   const differential = parseSpreadsheetMlDifferentialStyles(xml, warnings, theme);
   expect(differential).toHaveLength(2);
@@ -77,6 +77,7 @@ it("translates low and later numeric slots in inherited and differential styles 
     {font: {color: "#c0c0c0"}, fillColor: "#c0c0c0", border: {left: {style: "thin", color: "#c0c0c0"}}},
     {font: {color: "#a98765"}, fillColor: "#a98765", border: {left: {style: "thin", color: "#a98765"}}},
   ]);
+  expect(warnings.warnings).toEqual(Array.from({length: 6}, () => ({code: "conditional-formats", message: "Theme-linked conditional-format colors are imported as concrete RGB colors."})));
   expect(parseSpreadsheetMlCustomColors(xml, warnings, theme)).toEqual(["#334455", "#123456"]);
 });
 
@@ -94,9 +95,6 @@ it("uses numeric slots in conditional-format colors and worksheet tabs", () => {
   for (const [part, slot] of [["xl/worksheets/sheet1.xml", 1], ["xl/worksheets/sheet2.xml", 10]] as const) {
     parts.set(part, text(new TextDecoder().decode(parts.get(part)).replace('rgb="FFABCDEF"', `theme="${slot}"`)));
   }
-  const rel = "xl/_rels/workbook.xml.rels", types = "[Content_Types].xml";
-  parts.set(rel, text(new TextDecoder().decode(parts.get(rel)).replace("</Relationships>", '<Relationship Id="rIdTheme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>')));
-  parts.set(types, text(new TextDecoder().decode(parts.get(types)).replace("</Types>", '<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>')));
   parts.set("xl/theme/theme1.xml", text(palette));
   const decoded = decodeXlsxCoreWorkbook(createOoxmlPackage(parts));
   expect(decoded.workbook.sheets).toHaveLength(2);
@@ -115,7 +113,7 @@ it("preserves low-slot positive, negative and zero tints, explicit RGB, white an
   expect(resolveSpreadsheetMlColor({theme: 0}, system, [], warnings)).toBe("#ffffff");
   const whiteStyles = parseSpreadsheetMlStyles(stylesXml('<fonts count="4"><font/><font><color theme="0"/></font><font><color rgb="FFFFFFFF"/></font><font><color rgb="FF404040"/></font></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellXfs count="3"><xf fontId="1"/><xf fontId="2"/><xf fontId="3"/></cellXfs>'), warnings, system);
   expect(whiteStyles).toHaveLength(3);
-  expect(whiteStyles.map(style => style.font?.color)).toEqual(["#ffffff", "#ffffff", "#404040"]);
+  expect(whiteStyles.map(style => style.font?.color)).toEqual([{kind: "theme", slot: "lt1"}, "#ffffff", "#404040"]);
 });
 
 it("retains unresolved theme diagnostics and model defaults for absent themes and out-of-range slots", () => {
@@ -147,4 +145,27 @@ it("keeps named chart colors and current aliases in DrawingML order with the cus
     expect(chart?.series, name).toHaveLength(1);
     expect(chart?.series?.[0]?.style?.fill?.color, name).toBe(expected);
   }
+});
+
+it("writes inverse numeric slots and canonical tints without interning equal-looking RGB with references", () => {
+  const source = encodeXlsxCoreWorkbook({dateSystem: "1900", calculationMode: "automatic", fullCalculationOnLoad: true,
+    colorTheme: {colors: {lt1: "#f0e1d2", dk1: "#404040", lt2: "#c0c0c0", dk2: "#334455", accent1: "#123456", accent2: "#654321", accent3: "#2468ac", accent4: "#ac6824", accent5: "#13579b", accent6: "#b97531", hlink: "#56789a", folHlink: "#a98765"}},
+    defaultFontColor: {kind: "theme", slot: "dk1"},
+    styles: [{}, ...[0.5, -0.5, 0, -0].map(tint => ({font: {color: {kind: "theme" as const, slot: "dk1" as const, tint}}, fillColor: {kind: "theme" as const, slot: "dk1" as const, tint}, border: {left: {style: "thin", color: {kind: "theme" as const, slot: "dk1" as const, tint}}}})), {font: {color: "#404040"}, fillColor: "#404040", border: {left: {style: "thin", color: "#404040"}}}],
+    sheets: [{name: "Test", visibility: "visible", showGridlines: true, frozenRows: 0, frozenColumns: 0, columns: [], rows: [], cells: [], merges: []}]});
+  const xml = new TextDecoder().decode(source.parts.get("xl/styles.xml"));
+  expect(xml).toContain('<fonts count="5">');
+  expect(xml).toContain('<fills count="6">');
+  expect(xml).toContain('<borders count="5">');
+  // Font, fill foreground/background, and border keep the same reference.
+  expect(xml.match(/theme="1" tint="0.5"/g)).toHaveLength(4);
+  expect(xml.match(/theme="1" tint="-0.5"/g)).toHaveLength(4);
+  expect(xml).not.toContain('tint="0"'); expect(xml).not.toContain('tint="-0"');
+  const decoded = decodeXlsxCoreWorkbook(source);
+  expect(decoded.workbook.styles).toHaveLength(6);
+  expect(decoded.workbook.styles.slice(1).map(style => style.font?.color)).toEqual([
+    {kind: "theme", slot: "dk1", tint: 0.5}, {kind: "theme", slot: "dk1", tint: -0.5}, {kind: "theme", slot: "dk1"}, {kind: "theme", slot: "dk1"}, "#404040",
+  ]);
+  expect(decoded.workbook.defaultFontColor).toEqual({kind: "theme", slot: "dk1"});
+  expect(decoded.warnings).toEqual([]);
 });

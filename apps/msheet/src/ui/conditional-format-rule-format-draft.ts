@@ -1,4 +1,4 @@
-import type { CellFormat } from "./spreadsheet-ui-session";
+import type { ConcreteCellFormat as CellFormat } from "./spreadsheet-ui-session";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft-types";
 
 export function buildConditionalFormatRegularRuleFormat(

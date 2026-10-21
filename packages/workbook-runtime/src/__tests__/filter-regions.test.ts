@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import type { WorkbookCommand } from "../commands";
 import { prepareTableRangeFilter } from "../features/table-range-filter";
-import { prepareFilterVisibility } from "../features/filter-visibility";
+import { prepareFilterVisibility } from "./helpers/filter-visibility";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { ownData } from "../internal/owned-data";
 import type { SpreadsheetTable } from "@msheet/core/types";

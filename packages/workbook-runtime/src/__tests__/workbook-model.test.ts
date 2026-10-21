@@ -17,7 +17,7 @@ describe("workbook aggregate", () => {
     expect(state.calculation.cells["sheet-1"]).toBeNull();
     expect(Object.keys(state.document)).toEqual([
       "sheets", "sheetOrder", "namedRanges", "tables", "pivotSources", "pivotTables",
-      "sheetObjects", "defaultGrid", "settings", "customColors",
+      "sheetObjects", "defaultGrid", "settings", "customColors", "defaultTextColor",
     ]);
   });
 

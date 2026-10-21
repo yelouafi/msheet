@@ -10,7 +10,7 @@ import { createEmptyWorkbook } from "../model/create-workbook";
 import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { prepareCalculatedState } from "../prepare-calculated-state";
 import { createFormulaEnvironment } from "../formula-environment";
-import { prepareFilterVisibility } from "../features/filter-visibility";
+import { prepareFilterVisibility } from "./helpers/filter-visibility";
 
 const sheetId = "sheet-1", tableId = "table-1";
 const entries = <T>(cells: CellStore<T>) => [...storedCells(cells)].sort((a, b) => a[0] - b[0] || a[1] - b[1]);

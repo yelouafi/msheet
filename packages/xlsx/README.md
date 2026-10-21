@@ -238,15 +238,17 @@ imported but are not currently exportable.
 - Date cells use strict ISO-8601 date-time strings. Valid offsets are normalized
   to canonical UTC during a write/read round trip.
 - RGB colors use six-digit hex strings such as `#1f4e78`.
-- Theme-linked cell colors resolve against the source workbook palette to
-  concrete RGB, with compatibility diagnostics; exports write RGB. Internally,
-  `SpreadsheetMlTheme.colors` retains DrawingML named order (`dk1`, `lt1`,
-  `dk2`, `lt2`, accents, hyperlinks). The shared cell-color resolver translates
-  numeric SpreadsheetML slots (`lt1`, `dk1`, `lt2`, `dk2`, accents, hyperlinks)
-  before applying tint. Named chart colors and their current aliases retain
-  DrawingML meaning. Missing/unresolved cell colors keep the existing diagnostic
-  and model-default policy; explicit RGB and intentional white remain authored
-  colors. Theme editing and theme-linked native state are not supported.
+- Ordinary font/fill/border colors retain named theme references and tints when
+  the source palette has all 12 resolvable slots. `defaultFontColor` retains
+  font0's color specification. Incomplete schemes import no `colorTheme` and
+  source-resolve usable references to RGB with compatibility diagnostics.
+  Numeric SpreadsheetML slots use `lt1`, `dk1`, `lt2`, `dk2`, accents, hyperlinks;
+  internal DrawingML named order and chart aliases retain their existing meaning.
+  Exports write theme/tint or RGB attributes as authored and always emit a complete
+  explicit palette. Theme fonts/effects are defaults, not source preservation.
+  DXFs, charts, tabs and MRU colors remain concrete with existing loss diagnostics.
+  Generic custom table/Pivot styles carry names, applicability flags, element
+  types/sizes and concrete DXF references; application recipes belong to adapters.
 - `styleIndex` refers to `workbook.styles`; index `0` is the base style.
 
 Modern Excel functions may contain `_xlfn.` compatibility prefixes in the XML.

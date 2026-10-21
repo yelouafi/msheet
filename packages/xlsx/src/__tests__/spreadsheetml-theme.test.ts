@@ -90,9 +90,9 @@ describe("SpreadsheetML themes and style inheritance", () => {
     expect(applySpreadsheetMlTint("#4472c4", 0.7999816888943144)).toBe("#d9e2f3");
     expect(styles[1]).toEqual({
       numberFormat: "mm-dd-yy",
-      font: { bold: true, color: "#d9e2f3" },
-      fillColor: applySpreadsheetMlTint("#ed7d31", -0.25),
-      border: { left: { style: "thin", color: "#a5a5a5" } },
+      font: { bold: true, color: {kind: "theme", slot: "accent1", tint: 0.7999816888943144} },
+      fillColor: {kind: "theme", slot: "accent2", tint: -0.25},
+      border: { left: { style: "thin", color: {kind: "theme", slot: "accent3"} } },
       alignment: { horizontal: "center" },
     });
     expect(styles[2]).toEqual({

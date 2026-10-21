@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
@@ -42,7 +43,7 @@ function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardRead
     for (const {row, col, cell} of workbook.cells(source.sheetId, range)) {
       const presentation = formats.get(packCellKey(row, col)), value = cell.value;
       rows[row - source.range.start.row][col - source.range.start.col] = presentation?.hidden ? "" : formatCellDisplay({
-        input: cell.input, source: cell.source, format: presentation?.format,
+        input: cell.input, source: cell.source, format: presentCellFormat(presentation?.format),
         value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
       }, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage).text;
     }

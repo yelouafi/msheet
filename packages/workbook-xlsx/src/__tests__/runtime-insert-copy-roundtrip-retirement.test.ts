@@ -238,8 +238,11 @@ describe("XLSX Insert Copied Cells compatibility", () => {
       const shiftedReference = shiftedTargetReference(shift);
       const copiedReference = copiedTargetReference(shift);
 
-      expect(serialized.diagnostics).toEqual([]);
-      expect(parsed.diagnostics).toEqual([]);
+      expect(serialized.diagnostics).toEqual([
+        {severity: "warning", code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."},
+        {severity: "warning", code: "unsupported-cell-style", message: "Inherited workbook text colors on separate ordinary fonts were exported as explicit copies of the same raw color specification; later default-spec changes will not reach them."},
+      ]);
+      expect(parsed.diagnostics).toEqual([{severity: "warning", code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."}]);
       expect(inputs.sheet.cells["0,0"]).toMatchObject({
         input: "Region",
         hyperlink: {

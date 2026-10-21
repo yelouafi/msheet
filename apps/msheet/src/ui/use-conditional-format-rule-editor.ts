@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from "react";
 import type {DisplayLanguageSetting} from "./display-language";
 import type {
-  CellFormat,
+  ConcreteCellFormat as CellFormat,
   ConditionalFormatCondition,
   ConditionalFormatPivotScope,
   ConditionalFormatRuleReadView,

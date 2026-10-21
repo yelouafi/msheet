@@ -64,12 +64,12 @@ it("recomputes color-scale statistics after edits without changing retained scal
   await commit(runtime, {kind: "conditionalFormat.create", sheetId, definition: {ranges: [range], format: {},
     condition: {type: "colorScale", minColor: "#ff0000", maxColor: "#00ff00"}}});
   const before = runtime.snapshot(), colors = before.formats(sheetId, range);
-  expect(colors[0].format?.bgColor).toBe("#ff0000");
-  expect(colors[2].format?.bgColor).toBe("#00ff00");
-  expect(colors[1].format?.bgColor).not.toBe("#00ff00");
+  expect(colors[0].format?.bgColor).toEqual({hex: "#ff0000"});
+  expect(colors[2].format?.bgColor).toEqual({hex: "#00ff00"});
+  expect(colors[1].format?.bgColor).not.toEqual({hex: "#00ff00"});
   expect(colors[1].format?.italic).toBe(true);
   const edit = await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 2, col: 0, input: "5"}]});
-  expect(runtime.snapshot().format(sheetId, {row: 1, col: 0}).format).toMatchObject({bgColor: "#00ff00", italic: true});
+  expect(runtime.snapshot().format(sheetId, {row: 1, col: 0}).format).toMatchObject({bgColor: {hex: "#00ff00"}, italic: true});
   expect(runtime.snapshot().cell(sheetId, {row: 1, col: 0})?.format?.bgColor).toBe("#0000ff");
   expect(before.formats(sheetId, range)).toEqual(colors);
   expect((await runtime.restore(edit.history, "undo")).status).toBe("committed");

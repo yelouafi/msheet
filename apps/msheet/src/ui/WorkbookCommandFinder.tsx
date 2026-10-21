@@ -18,8 +18,8 @@ export interface WorkbookFinderHostCommand extends CommandFinderItem {
 }
 
 /** Remain mounted while closed so merge confirmation and async dispatch retain their lifetime. */
-export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, displayLanguage, onOutcome, onError, returnFocusToSheet, showMenuBar = false}: {
-  showMenuBar?: boolean;
+export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, displayLanguage, onOutcome, onError, returnFocusToSheet, showMenuBar = false, onEditColorTheme}: {
+  showMenuBar?: boolean; onEditColorTheme?: () => void;
   session: WorkbookSession; controller: WorkbookInteractionController; open: boolean; onClose: () => void;
   hostCommands: readonly WorkbookFinderHostCommand[]; displayLanguage?: DisplayLanguageSetting;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToSheet: () => void;
@@ -50,7 +50,9 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
       } else if (item.enabled) {
         if (item.confirmationCommand?.kind === "session.confirmMerge") {setConfirmation(item.confirmationCommand); return;}
         const operation = item.operation;
-        if (operation?.kind === "formatPainter") {
+        if (operation?.kind === "editColorTheme") {
+          onEditColorTheme?.();
+        } else if (operation?.kind === "formatPainter") {
           onOutcome(controller.startFormatPainting());
         } else if (operation?.kind === "formulaSuggestion") {
           session.startFormulaSuggestion(operation.function);

@@ -1,3 +1,5 @@
+import {copyDefaultText} from "./copy-default-text";
+import type {ColorSpec} from "@msheet/core/colors";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {pasteFormulaValue} from "./paste-formula-value";
 import type {NumericBackend} from "@msheet/core/numeric";
@@ -45,6 +47,7 @@ export function preparePasteSpecialCells(input: {
   readonly settings?: Immutable<WorkbookSettings>;
   readonly numericBackend?: NumericBackend;
   readonly destination: CellStore<AuthoredCell>;
+  readonly defaultTextColor?: ColorSpec;
   readonly target: Immutable<CellRange>;
   readonly options: PasteSpecialCellOptions;
   readonly readDestinationValue: (row: number, col: number) => Immutable<StoredValue>;
@@ -63,6 +66,11 @@ export function preparePasteSpecialCells(input: {
   const tileRows = options.transpose ? sourceCols : sourceRows, tileCols = options.transpose ? sourceRows : sourceCols;
   const targetRows = target.end.row - target.start.row + 1, targetCols = target.end.col - target.start.col + 1;
   if (targetRows % tileRows || targetCols % tileCols) throw new TypeError("Paste Special destination must contain complete source tiles.");
+  const formulaLinksBySource = new Map(sources.map(source => {
+    const positions = source.colorContext?.formulaHyperlinkCells ?? [];
+    budget.charge("maxMaterializedCells", positions.length);
+    return [source, new Set(positions.map(cell => `${cell.row}:${cell.col}`))] as const;
+  }));
   const editor = new CellEditor<AuthoredCell>(input.destination, new PackedCellCodec<AuthoredCell>());
   const affected: {row: number; col: number}[] = [];
   for (let tileRow = target.start.row; tileRow <= target.end.row; tileRow += tileRows) {
@@ -85,7 +93,8 @@ export function preparePasteSpecialCells(input: {
             let next: Immutable<AuthoredCell>;
             if (options.mode === "formats") {
               const {format: _format, ...rest} = old ?? {content: literal(null)};
-              next = ownData({...rest, ...(cell?.format === undefined ? {} : {format: cell.format})});
+              const format = copyDefaultText(cell?.format, source.colorContext?.defaultTextColor, input.defaultTextColor, !!cell?.hyperlink || formulaLinksBySource.get(source)!.has(`${row}:${col}`));
+              next = ownData({...rest, ...(format === undefined ? {} : {format})});
             } else {
               const content = options.operation !== "none" ? literal(arithmetic(input.readDestinationValue(to.row, to.col), value, options.operation))
                 : options.mode === "values" ? cell?.content.kind === "formula" ? pasteFormulaValue(cell, value, input.settings ?? {}, budget, input.numericBackend)

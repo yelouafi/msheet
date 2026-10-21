@@ -1,3 +1,4 @@
+import type {ColorSpec, ColorTheme} from "@msheet/core/colors";
 import type {CellCoord, NamedRange, SheetObject, SpreadsheetTable, Worksheet} from "@msheet/core/types";
 import type {DateOrderPreference} from "@msheet/core/temporal";
 import type {FormulaLanguageSetting} from "@msheet/formula/formula-locale";
@@ -35,4 +36,6 @@ export interface XlsxBridgeDocument {
   thousandsSeparator?: string;
   currencySymbol?: string;
   customColors?: string[];
+  colorTheme?: ColorTheme;
+  defaultTextColor?: ColorSpec;
 }

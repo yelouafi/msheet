@@ -13,6 +13,75 @@ diagnostic translation, and a small set of externally-authored end-to-end
 fixtures. XLSX package validity and broad vendor-corpus coverage belong to
 `@msheet/xlsx`.
 
+## Workbook color links
+
+Complete 12-slot source palettes and genuine ordinary font/fill/border references
+(including tints) survive XLSX and native saves. Source font0 color becomes the
+workbook's default text specification. Incomplete schemes import no palette;
+usable references source-resolve to RGB, with existing loss/unresolved diagnostics.
+Exports always include an explicit palette (Office 2013–2022 when absent), and
+old native documents without a text default export concrete black. Theme fonts
+and effects are defaults only, not source-theme preservation.
+
+Separate ordinary XLSX fonts are full records. When a cell changes bold, italic,
+size or another font property without an authored color, export materializes the
+same raw workbook default ColorSpec into that font, with one loss diagnostic.
+Explicit RGB and theme references, including equal-looking colors and tints, win
+unchanged. Native saves retain raw absence. XLSX therefore preserves later palette
+value edits, but materialized colors no longer follow changes to the default
+specification itself (v1 exposes no such command).
+
+Import uses read-only font/XF provenance: a non-font0 full font with absent or
+automatic color becomes explicit black when the workbook has a text default.
+One diagnostic records that later default changes and computed HYPERLINK blue no
+longer reach those cells. Font0 cells keep inheriting, and unresolved explicit
+colors are never mistaken for automatic colors. Imported hyperlink elements are
+excluded from black materialization; colorless hyperlinks retain the existing
+presentation approximation with a diagnostic. Export also leaves their fonts
+colorless, using evaluated hyperlink targets for formula links, never formula
+text scanning or captured blue. Excel named hyperlink styles remain unsupported.
+
+CF/DXF colors, filter/sort criteria, tables, Pivot defaults, charts, tabs and MRU
+remain concrete. CF theme references source-resolve with loss diagnostics.
+
+Chart export materializes current series and pie/doughnut category colors as
+concrete RGB using the shared chart presentation helpers. Authored component
+colors remain authoritative; missing line/scatter marker outlines use the current
+white default. This covers range, explicit, combo, Scatter, Bubble and PivotChart
+series. Native chart authoring is unchanged. XLSX reimport makes those current
+colors explicit: the original implicit/default or custom chart palette behavior
+for future series and categories is not retained. Series/categories subsequently
+added in Excel may use Excel theme accents. Custom chart palettes retain a
+future-series/category loss diagnostic.
+
+Chart text, axis, gridline and background defaults have no shared canonical color
+read model. They remain Excel defaults, with one warning per chart sheet when
+dk1 or lt1 differs from the Office palette and implicit defaults may be visible.
+Office/default and accent-only palette changes do not produce that warning.
+Excel 16.114 acceptance with raw-theme dk1 red and lt1 pale yellow changed
+implicit axis/legend text, gridlines and chart background; the title stayed
+black and fixed series swatch colors were preserved. These component defaults
+remain an interchange limitation, without future-series color guarantees.
+
+Fixed table/Pivot recipes live here; standalone XLSX carries generic custom-style
+names, flags, elements and concrete DXFs. Our styles are recognised by their
+actual definitions and table/pivot flags, not names alone. Recognition accepts
+Excel’s omission of empty second stripes and default stripe size 1; changed RGB,
+non-default stripe sizes and additional meaningful roles remain unsupported. Unsupported custom
+styles retain approximation diagnostics. Pivot colors share core's fixed renderer
+palette. Only fixed header recipes supply font colors; Pivot body/totals inherit
+font0, including linked workbook defaults. Explicit authored cell fonts remain
+authoritative. Excel role precedence, refresh retention and no-repair acceptance of
+fresh exports remain checkpoint D. The role mapping follows Microsoft's
+[TableStyleElement definitions](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/5c1d12a9-01db-4471-897a-e2d2875980c5).
+
+A minimal one-field/one-measure Pivot export prompts repair in Excel 16.114 on
+both baseline 099309fe and the color-theme implementation. Cache definition and
+records are byte-identical in that reproduction; using a built-in style still
+repairs. This existing cache limitation is separate from custom style acceptance.
+Theme-only and table-only acceptance must be checked independently; a repaired
+Pivot scratch file does not prove that the original export opens without repair.
+
 ## Excel legacy cell calculation meaning
 
 Excel can remove explicit `@` when saving an edited formula in its legacy
@@ -145,10 +214,10 @@ Display interpretation preserves nonblank format source, including literal edge
 whitespace; the regression checks corrected positive and negative display after
 native/XLSX reopening. This does not establish general Excel display parity or
 new verification of chart/pivot format paths. The same regression also pins C5/E6 to
-concrete black text with no fill through import, strict native reopen and XLSX
-exchange. Numeric theme references resolve against the source palette in
-`@msheet/xlsx`; native state
-retains concrete RGB. Previously imported RGB is not heuristically repaired.
+resolved black text with retained dk1 references and no fill through import, strict native reopen and XLSX
+exchange. Numeric theme references retain their source slots through XLSX/native
+saves and resolve against the source palette. The known bad export retains its
+explicit white RGB; previously imported RGB is not heuristically repaired.
 Other XLSX compatibility policies remain unchanged; schema validation does not
 replace the production browser export and actual Excel open check.
 

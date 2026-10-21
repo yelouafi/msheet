@@ -59,7 +59,7 @@ it("validates chart and slicer references against the catalogs decoded in the sa
 
 it("requires the complete authored schema and rejects cross-catalog ownership corruption", async () => {
   const {authored, runtime} = await fixture(), original = runtime.read();
-  for (const key of Object.keys(authored)) {
+  for (const key of Object.keys(authored).filter(key => key !== "defaultTextColor" && key !== "colorTheme")) {
     const input = {...authored}; delete input[key];
     expect(() => decodeDocumentAuthored(input, budget()), key).toThrow(TypeError);
   }

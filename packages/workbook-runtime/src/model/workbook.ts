@@ -1,3 +1,4 @@
+import type {ColorSpec, ColorTheme} from "@msheet/core/colors";
 import type { WorkbookIdentityCounters } from "./identity-counters";
 import type { CellData } from "./cell";
 import type { SheetObject } from "./chart";
@@ -102,6 +103,8 @@ export interface AuthoredWorkbook {
   defaultGrid: { rows: number; cols: number };
   settings: WorkbookSettings;
   customColors: readonly string[];
+  colorTheme?: ColorTheme;
+  defaultTextColor?: ColorSpec;
 }
 
 export interface FormulaEvaluationInput {time: number; randomSeed: number}

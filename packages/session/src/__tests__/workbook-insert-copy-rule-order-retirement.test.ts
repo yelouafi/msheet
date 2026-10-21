@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
@@ -29,7 +30,7 @@ it("preserves overlapping conditional-format order and stop-if-true when inserti
       expect(sourceRules.map(sourceRule => sourceRule.id)).not.toContain(rule.id);
       expect(rule.ranges).toEqual([{start: target, end: target}]);
     }
-    const effective = after.workbook.formats(targetId, {start: target, end: target})[0].format;
+    const effective = presentCellFormat(after.workbook.formats(targetId, {start: target, end: target})[0].format);
     expect(effective).toMatchObject({bgColor: "#dc2626", bold: true}); expect(effective?.italic).toBeUndefined();
     expect(after.workbook.sheet(sourceId).conditionalFormats).toEqual(sourceRules);
     expect(after.clipboard).toBe(before.clipboard);

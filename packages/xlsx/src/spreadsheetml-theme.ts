@@ -1,3 +1,4 @@
+import {applyTint, COLOR_THEME_SLOTS, type ColorSpec, type ColorTheme} from "@msheet/color";
 import {
   tokenizeXml,
   type XmlStartElementToken,
@@ -165,65 +166,24 @@ export function parseSpreadsheetMlTheme(
   return { colors: THEME_COLOR_NAMES.map((name) => colors.get(name)) };
 }
 
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(maximum, Math.max(minimum, value));
-}
-
-function hueToRgb(p: number, q: number, hue: number): number {
-  let normalized = hue;
-  if (normalized < 0) normalized += 1;
-  if (normalized > 1) normalized -= 1;
-  if (normalized < 1 / 6) return p + (q - p) * 6 * normalized;
-  if (normalized < 1 / 2) return q;
-  if (normalized < 2 / 3) return p + (q - p) * (2 / 3 - normalized) * 6;
-  return p;
-}
-
 export function applySpreadsheetMlTint(color: string, tint: number): string {
-  if (!Number.isFinite(tint) || tint < -1 || tint > 1) {
-    return invalidFile("A SpreadsheetML color tint must be between -1 and 1.");
+  try { return applyTint(color, tint); }
+  catch (error) { return invalidFile(error instanceof Error ? error.message : "Invalid color tint."); }
+}
+
+/** Named DrawingML ordering is deliberately independent of numeric cell slots. */
+export function spreadsheetMlColorTheme(theme?: SpreadsheetMlTheme): ColorTheme | undefined {
+  if (!theme || theme.colors.length !== 12 || theme.colors.some(color => color === undefined)) return undefined;
+  return {colors: Object.fromEntries(THEME_COLOR_NAMES.map((name, index) => [name, theme.colors[index]!])) as Record<typeof COLOR_THEME_SLOTS[number], string>};
+}
+
+export function readSpreadsheetMlStyleColor(color: SpreadsheetMlColorSpec | undefined, theme: SpreadsheetMlTheme | undefined,
+  indexed: readonly (string | undefined)[], warnings: SpreadsheetMlThemeWarningSink): ColorSpec | undefined {
+  if (color?.theme !== undefined && spreadsheetMlColorTheme(theme)) {
+    const slot = SPREADSHEETML_THEME_COLOR_NAMES[color.theme];
+    if (slot) return {kind: "theme", slot, ...(color.tint ? {tint: color.tint} : {})};
   }
-  if (tint === 0) return color.toLowerCase();
-  const match = color.match(/^#([0-9a-f]{6})$/i);
-  if (!match) return invalidFile(`A resolved style color is invalid: ${JSON.stringify(color)}.`);
-  const red = Number.parseInt(match[1]!.slice(0, 2), 16) / 255;
-  const green = Number.parseInt(match[1]!.slice(2, 4), 16) / 255;
-  const blue = Number.parseInt(match[1]!.slice(4, 6), 16) / 255;
-  const maximum = Math.max(red, green, blue);
-  const minimum = Math.min(red, green, blue);
-  let hue = 0;
-  let saturation = 0;
-  let luminance = (maximum + minimum) / 2;
-  if (maximum !== minimum) {
-    const delta = maximum - minimum;
-    saturation = luminance > 0.5
-      ? delta / (2 - maximum - minimum)
-      : delta / (maximum + minimum);
-    if (maximum === red) hue = (green - blue) / delta + (green < blue ? 6 : 0);
-    else if (maximum === green) hue = (blue - red) / delta + 2;
-    else hue = (red - green) / delta + 4;
-    hue /= 6;
-  }
-  const luminanceByte = Math.floor(luminance * 255);
-  luminance = Math.floor(tint < 0
-    ? luminanceByte * (1 + tint)
-    : luminanceByte * (1 - tint) + 255 * tint) / 255;
-  let resolvedRed = luminance;
-  let resolvedGreen = luminance;
-  let resolvedBlue = luminance;
-  if (saturation !== 0) {
-    const q = luminance < 0.5
-      ? luminance * (1 + saturation)
-      : luminance + saturation - luminance * saturation;
-    const p = 2 * luminance - q;
-    resolvedRed = hueToRgb(p, q, hue + 1 / 3);
-    resolvedGreen = hueToRgb(p, q, hue);
-    resolvedBlue = hueToRgb(p, q, hue - 1 / 3);
-  }
-  const channel = (value: number) => Math.round(clamp(value, 0, 1) * 255)
-    .toString(16)
-    .padStart(2, "0");
-  return `#${channel(resolvedRed)}${channel(resolvedGreen)}${channel(resolvedBlue)}`;
+  return resolveSpreadsheetMlColor(color, theme, indexed, warnings);
 }
 
 export function resolveSpreadsheetMlColor(

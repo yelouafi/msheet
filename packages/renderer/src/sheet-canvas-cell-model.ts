@@ -1,3 +1,4 @@
+import {presentationColor} from "./presentation-color";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
   PivotTableCellStyleReadModel,
@@ -54,6 +55,7 @@ export interface CanvasCellModelSource {
   textAlign: CanvasCell["textAlign"];
   textClipRect: CanvasCellTextClipRect;
   textColorOverride: string | null;
+  defaultTextColor?: string;
   underline: boolean;
   verticalAlign: CanvasCellVerticalAlign;
   wrapStyle: CanvasCellWrapStyle;
@@ -94,9 +96,11 @@ export interface CreateCanvasCellModelSourceInput {
   textAlign: CanvasCell["textAlign"];
   textClipRect: CanvasCellTextClipRect;
   textColorOverride: string | null;
+  defaultTextColor?: string;
 }
 
 export interface CanvasCellSourceReadModel<TCell = GridReadCell, TCheckbox = WorkbookCheckboxReadModel> {
+  defaultTextColor?: string;
   bounds: RectBounds;
   checkbox?: TCheckbox;
   cell: TCell | undefined;
@@ -163,6 +167,7 @@ export function createCanvasCellModelSource({
   textAlign,
   textClipRect,
   textColorOverride,
+  defaultTextColor,
 }: CreateCanvasCellModelSourceInput): CanvasCellModelSource {
   const textDecorations = getCanvasCellTextDecorations(cell);
 
@@ -173,7 +178,7 @@ export function createCanvasCellModelSource({
     dataBar: cell?.format?.dataBar,
     iconSet: cell?.format?.iconSet,
     displayText,
-    explicitBackgroundColor: cell?.format?.bgColor ?? null,
+    explicitBackgroundColor: presentationColor(cell?.format?.bgColor) ?? null,
     font: getCanvasCellFont(cell, false, scale),
     fontSize: getCanvasCellTextSize(cell) * scale,
     forcedBoldFont: getCanvasCellFont(cell, true, scale),
@@ -189,6 +194,7 @@ export function createCanvasCellModelSource({
     textAlign,
     textClipRect,
     textColorOverride,
+    ...(defaultTextColor ? {defaultTextColor} : {}),
     underline: textDecorations.underline,
     verticalAlign: getCanvasCellVerticalAlign(cell),
     wrapStyle: getCanvasCellWrapStyle(cell),
@@ -237,6 +243,7 @@ export function createCanvasCellSourceProvider<
             resolveCellReadModel,
           }),
         textColorOverride: resolveTextColorOverride(model),
+        defaultTextColor: model.defaultTextColor,
       });
     },
     getReadModels: (bounds) => reader.getCellReadModels(bounds, { context }),
@@ -342,7 +349,7 @@ export function createCanvasCellModel(
     textClipRect: source.textClipRect,
     textColor: hiddenByTable
       ? "#000"
-      : source.textColorOverride ?? structuredStyle?.textColor ?? "#000",
+      : source.textColorOverride ?? structuredStyle?.textColor ?? source.defaultTextColor ?? "#000",
     underline: source.underline,
     verticalAlign: source.verticalAlign,
     wrapStyle: source.wrapStyle,

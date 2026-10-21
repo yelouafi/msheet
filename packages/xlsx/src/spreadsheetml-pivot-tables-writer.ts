@@ -540,9 +540,9 @@ export function writeSpreadsheetMlPivotTableDefinition(
       ? [plainAttribute("numFmtId", String(BUILT_IN_NUMBER_FORMAT_IDS.get(field.displayFormat)))]
       : [plainAttribute("numFmtId", "0")]),
   ]));
-  const styleName = pivot.style.styleId === "lightGreen"
+  const styleName = pivot.style.name ?? (pivot.style.styleId === "lightGreen"
     ? "PivotStyleLight16"
-    : pivot.style.styleId === "mediumGreen" ? "PivotStyleMedium4" : undefined;
+    : pivot.style.styleId === "mediumGreen" ? "PivotStyleMedium4" : undefined);
   const headerRowCount = Math.max(1, pivot.columnFieldIndexes.length + 1);
   const rowHeaderColumnCount = pivot.reportLayout === "compact"
     ? 1

@@ -1,3 +1,4 @@
+import {writeSpreadsheetMlTheme} from "./spreadsheetml-theme-writer";
 import {
   colToLetter,
   isValidXlsxDefinedName as isValidNamedRangeName,
@@ -828,7 +829,7 @@ function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number):
       : []),
     element("tableColumns", [plainAttribute("count", String(columnNodes.length))], columnNodes),
     element("tableStyleInfo", [
-      plainAttribute("name", "TableStyleMedium2"),
+      ...(table.style.name ? [plainAttribute("name", table.style.name)] : []),
       plainAttribute("showFirstColumn", table.style.firstColumn ? "1" : "0"),
       plainAttribute("showLastColumn", table.style.lastColumn ? "1" : "0"),
       plainAttribute("showRowStripes", table.style.bandedRows ? "1" : "0"),
@@ -1355,6 +1356,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
         ? [["xl/sharedStrings.xml", SHARED_STRINGS_CONTENT_TYPE] as const]
         : []),
       ["xl/styles.xml", STYLES_CONTENT_TYPE],
+      ["xl/theme/theme1.xml", "application/vnd.openxmlformats-officedocument.theme+xml"],
       ...(hasDynamicArrays
         ? [["xl/metadata.xml", SHEET_METADATA_CONTENT_TYPE] as const]
         : []),
@@ -1422,6 +1424,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           target: "persons/person.xml",
         }]
       : []),
+    {id: "rIdTheme", type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme", target: "theme/theme1.xml"},
     ...pivotCacheAssignments.map((assignment) => ({
       id: assignment.workbookRelationshipId,
       type: PIVOT_CACHE_DEFINITION_RELATIONSHIP,
@@ -1635,7 +1638,10 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       workbook.styles,
       workbook.differentialStyles ?? [],
       workbook.customColors ?? [],
+      workbook.defaultFontColor ?? "#000000",
+      workbook.customTableStyles ?? [],
     )],
+    ["xl/theme/theme1.xml", writeSpreadsheetMlTheme(workbook.colorTheme)],
     ...(hasDynamicArrays
       ? [["xl/metadata.xml", writeDynamicArrayMetadata()] as const]
       : []),

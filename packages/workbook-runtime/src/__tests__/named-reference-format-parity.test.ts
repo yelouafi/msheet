@@ -45,11 +45,11 @@ it("renames names in imported table templates totals and conditional formats bef
     runtime.dispose(); runtime = loaded.runtime;
     expect((await runtime.execute({kind: "conditionalFormat.create", sheetId, definition: {ranges: [range],
       condition: {type: "formula", formula: "=Limit>0"}, format: {bgColor: "#dcfce7"}}})).status).toBe("committed");
-    expect(runtime.snapshot().formats(sheetId, range)[0].format).toMatchObject({bgColor: "#dcfce7"});
+    expect(runtime.snapshot().formats(sheetId, range)[0].format).toMatchObject({bgColor: {hex: "#dcfce7"}});
     expect((await runtime.execute({kind: "name.rename", name: "Limit", newName: "RenamedLimit"})).status).toBe("committed");
     expect(runtime.snapshot().tables[tableId].columns[1]).toMatchObject({calculatedFormula: "=RenamedLimit", total: {customFormula: "=RenamedLimit"}});
     expect(runtime.snapshot().sheet(sheetId).conditionalFormats?.[0]?.condition).toEqual({type: "formula", formula: "=RenamedLimit>0"});
-    expect(runtime.snapshot().formats(sheetId, range)[0].format).toMatchObject({bgColor: "#dcfce7"});
+    expect(runtime.snapshot().formats(sheetId, range)[0].format).toMatchObject({bgColor: {hex: "#dcfce7"}});
     expect((await runtime.execute({kind: "cells.edit", sheetId, row: 2, col: 0, input: "Two"})).status).toBe("committed");
     expect(runtime.snapshot().cell(sheetId, {row: 2, col: 1})).toMatchObject({input: "=RenamedLimit", value: {kind: "number", value: 5}});
   } finally {runtime.dispose();}
@@ -79,6 +79,6 @@ it("preserves conditional-format coverage and effective colors through a leading
     const range = {start: {row: 2, col: 0}, end: {row: 3, col: 0}};
     expect(runtime.snapshot().sheet(sheetId).conditionalFormats?.[0]).toMatchObject({ranges: [range],
       condition: {type: "formula", formula: '=$B3="Done"'}, format: {bgColor: "#fce8e6"}});
-    expect(runtime.snapshot().formats(sheetId, range).map(entry => entry.format?.bgColor)).toEqual(["#fce8e6", undefined]);
+    expect(runtime.snapshot().formats(sheetId, range).map(entry => entry.format?.bgColor)).toEqual([{hex: "#fce8e6"}, undefined]);
   } finally {runtime.dispose();}
 });

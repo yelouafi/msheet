@@ -24,7 +24,7 @@ it("declares workbook relationship namespaces at the root and none on sheets", (
   const pkg = encodeXlsxCoreWorkbook(workbook());
   expect([...pkg.parts.keys()].sort()).toEqual([
     "[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/metadata.xml",
-    "xl/styles.xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml",
+    "xl/styles.xml", "xl/theme/theme1.xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml",
   ]);
   const xml = new TextDecoder().decode(pkg.parts.get("xl/workbook.xml"));
   expect(xml).toContain('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">');
@@ -72,7 +72,7 @@ it("writes inline literal strings independently of shared strings and normalizes
     {row: 1, col: 0, value: {kind: "string", value: ""}, stringStorage: "inline"},
   ]}]});
   expect([...pkg.parts.keys()].sort()).toEqual([
-    "[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml",
+    "[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/theme/theme1.xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml",
   ]);
   const xml = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
   expect(xml).toContain('<c r="A1" t="inlineStr"><is><t xml:space="preserve">  inline &amp; text  </t></is></c>');

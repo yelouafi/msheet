@@ -243,6 +243,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("split-cells"),
       ]),
       separator(),
+      command("workbook-color-themes"),
       command("conditional-formatting"),
       command("clear-formatting"),
     ],

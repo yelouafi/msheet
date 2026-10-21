@@ -1,3 +1,4 @@
+import {resolveColor, resolvedColorHex} from "@msheet/core/colors";
 import {expect, it} from "vitest";
 import {readOoxmlArchive} from "@msheet/ooxml";
 import {readXlsx, type XlsxWorkbook} from "@msheet/xlsx";
@@ -226,7 +227,9 @@ function assertXlsxColors(book: XlsxWorkbook, color: string) {
   for (const [row, col] of [[4, 2], [5, 4]]) {
     const cells = book.sheets[0].cells.filter(cell => cell.row === row && cell.col === col);
     expect(cells).toHaveLength(1);
-    expect(book.styles[cells[0].styleIndex!]?.font?.color).toBe(color);
+    const spec = book.styles[cells[0].styleIndex!]?.font?.color;
+    expect(spec).toEqual(color === "#000000" ? {kind: "theme", slot: "dk1"} : "#ffffff");
+    expect(resolvedColorHex(resolveColor(spec!, book.colorTheme))).toBe(color);
     expect(book.styles[cells[0].styleIndex!]?.fillColor).toBeUndefined();
   }
 }
@@ -251,7 +254,8 @@ function assertSnapshot(snapshot: WorkbookSnapshot) {
     expect(snapshot.cell(sheetId, {row, col})?.format?.displayFormat).toBe(ordinaryFormat);
   }
   for (const [row, col] of [[4, 2], [5, 4]]) {
-    expect(snapshot.cell(sheetId, {row, col})?.format?.textColor).toBe("#000000");
+    expect(snapshot.cell(sheetId, {row, col})?.format?.textColor).toEqual({kind: "theme", slot: "dk1"});
+    expect(snapshot.format(sheetId, {row, col}).format?.textColor).toEqual({hex: "#000000"});
     expect(snapshot.cell(sheetId, {row, col})?.format?.bgColor).toBeUndefined();
   }
   // Edited controls and both section totals, with independent literal oracles.
@@ -289,8 +293,8 @@ it("preserves quarterly-report custom format source through runtime edits, stric
   if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
     const runtime = loaded.runtime, sheetId = runtime.snapshot().sheets[0].id;
-    expect(runtime.snapshot().cell(sheetId, {row: 4, col: 2})?.format?.textColor).toBe("#000000");
-    expect(runtime.snapshot().cell(sheetId, {row: 5, col: 4})?.format?.textColor).toBe("#000000");
+    expect(runtime.snapshot().format(sheetId, {row: 4, col: 2}).format?.textColor).toEqual({hex: "#000000"});
+    expect(runtime.snapshot().format(sheetId, {row: 5, col: 4}).format?.textColor).toEqual({hex: "#000000"});
     expect(runtime.snapshot().cell(sheetId, {row: 4, col: 2})?.value).toEqual({kind: "number", value: 9978.27});
     expect(runtime.snapshot().cell(sheetId, {row: 5, col: 4})?.value).toEqual({kind: "number", value: 205.68});
     expect(runtime.snapshot().cell(sheetId, {row: 20, col: 16})?.format?.displayFormat).toBe(sourceFormat);
@@ -324,7 +328,7 @@ it("preserves quarterly-report custom format source through runtime edits, stric
       expect(decoded.styles.filter(style => style.numberFormat === damagedFormat)).toEqual([]);
       const archive = await readOoxmlArchive(exported.bytes);
       const xml = new TextDecoder().decode(archive.parts.get("xl/styles.xml"));
-      expect(xml).not.toMatch(/\btheme=/);
+      expect(xml).toContain('theme="1"');
       expect(xml).toContain('rgb="FF000000"');
       expect(xml).toContain('formatCode="#,##0.00_ ;[Red]\\-#,##0.00\\ "');
       expect(xml).not.toContain('formatCode="#,##0.00_ ;[Red]\\-#,##0.00\\"');

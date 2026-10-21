@@ -24,6 +24,7 @@ export interface AppMenuCommand {
   id: string;
   label: string;
   enabled: boolean;
+  disabledReason?: string;
   checked?: boolean;
   radioGroup?: string;
   shortcut?: string;
@@ -151,6 +152,7 @@ function AppMenuList({
         className={getMenuItemClass({ disabled: !command.enabled })}
         data-command-id={command.id}
         disabled={!command.enabled}
+        title={command.disabledReason}
         onFocus={() => setActiveSubmenuId(null)}
         onPointerEnter={() => setActiveSubmenuId(null)}
         onClick={() => onRunCommand(command)}

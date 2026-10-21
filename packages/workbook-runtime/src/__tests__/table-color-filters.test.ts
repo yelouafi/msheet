@@ -1,9 +1,12 @@
+import {createCandidateFormatReader} from "../create-candidate-format-reader";
+import {createFormulaEnvironment} from "../formula-environment";
+import {concreteEffectiveFormat} from "../model/resolved-format";
 import { expect, it } from "vitest";
 import type { SpreadsheetTable, WorksheetFilterCriterion } from "@msheet/core/types";
 import { TABLE_BANDED_ROW_FILL } from "@msheet/core/table-cell-style";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { ownData } from "../internal/owned-data";
-import { prepareFilterVisibility } from "../features/filter-visibility";
+import { prepareFilterVisibility } from "./helpers/filter-visibility";
 import { prepareTableCellFormats } from "../features/table-cell-formats";
 import { prepareTableRangeFilter } from "../features/table-range-filter";
 import { prepareRowSortPlan } from "../features/row-sort-plan";
@@ -71,10 +74,15 @@ it("captures table colors for sorting and preserves the same ordering after mate
   const input = {range: {start: {row: 1, col: 0}, end: range.end}, grid: {rows: sheet.gridRows, cols: sheet.gridCols},
     keys: [{kind: "color" as const, col: 0, target: "bgColor" as const, color: TABLE_BANDED_ROW_FILL}],
     locale: "en-US", cells: sheet.cells, calculated: null, tables: [table]};
-  const plan = prepareRowSortPlan(input, budget());
+  const reader = createCandidateFormatReader(before, createFormulaEnvironment([]), new Date(0), budget());
+  const readEffectiveFormat = (row: number, col: number) => concreteEffectiveFormat(reader.read(sheet.id, {row, col}));
+  const plan = prepareRowSortPlan({...input, readEffectiveFormat}, budget());
   expect(plan.sourceRows).toEqual([1, 3, 2, 4]);
   const formatted = prepareTableCellFormats(table, sheet.cells, "reveal", budget());
-  expect(prepareRowSortPlan({...input, tables: [], cells: formatted.cells}, budget()).sourceRows).toEqual(plan.sourceRows);
+  const converted = ownData({...before, document: {...before.document, tables: {}, sheets: {...before.document.sheets, [sheet.id]: {...sheet, cells: formatted.cells}}}});
+  const convertedReader = createCandidateFormatReader(converted, createFormulaEnvironment([]), new Date(0), budget());
+  expect([1, 2, 3, 4].map(row => convertedReader.read(sheet.id, {row, col: 0}).format?.bgColor)).toEqual([{hex: "#eef7fb"}, undefined, {hex: "#eef7fb"}, undefined]);
+  expect(prepareRowSortPlan({...input, readEffectiveFormat: (row, col) => concreteEffectiveFormat(convertedReader.read(sheet.id, {row, col})), tables: [], cells: formatted.cells}, budget()).sourceRows).toEqual([1, 3, 2, 4]);
   expect(await runtime.execute({kind: "table.sort", tableId: table.id, keys: input.keys})).toMatchObject({status: "committed"});
   expect([1, 2, 3, 4].map(row => readStoredCell(runtime.read().state.document.sheets[sheet.id].cells, row, 0)))
     .toMatchObject(plan.sourceRows.map(value => ({value: {content: {value: {value}}}})));

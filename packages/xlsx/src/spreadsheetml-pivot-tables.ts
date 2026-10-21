@@ -788,6 +788,7 @@ export function parseSpreadsheetMlPivotTableDefinition(
   numberFormats: ReadonlyMap<number, string>,
   warnings: SpreadsheetMlPivotWarningSink,
   sheetName: string,
+  customStyleNames: readonly string[] = [],
 ): XlsxCorePivotTableRecord {
   const stack: ElementFrame[] = [];
   const pivotFields: MutablePivotField[] = [];
@@ -1132,7 +1133,7 @@ export function parseSpreadsheetMlPivotTableDefinition(
         };
       } else if (localName === "pivotTableStyleInfo" && isParent(parent, "pivotTableDefinition")) {
         const styleName = attribute(token, "name")?.trim();
-        if (styleName && styleName !== "PivotStyleLight16") {
+        if (styleName && !customStyleNames.includes(styleName) && styleName !== "PivotStyleLight16") {
           warnings.add(
             "pivot-tables",
             "An Excel PivotTable style was approximated with a supported-model style preset.",
@@ -1140,7 +1141,8 @@ export function parseSpreadsheetMlPivotTableDefinition(
           );
         }
         style = {
-          styleId: pivotStyleId(styleName),
+          styleId: customStyleNames.includes(styleName ?? "") ? "none" : pivotStyleId(styleName),
+          ...(styleName ? {name: styleName} : {}),
           showRowHeaders: parseBoolean(attribute(token, "showRowHeaders"), true),
           showColumnHeaders: parseBoolean(attribute(token, "showColHeaders"), true),
           bandedRows: parseBoolean(attribute(token, "showRowStripes"), false),

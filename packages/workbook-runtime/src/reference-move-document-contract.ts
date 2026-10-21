@@ -6,10 +6,10 @@ import {ownData, type Immutable} from "./internal/owned-data";
 export const REFERENCE_MOVE_DOCUMENT_FIELD_POLICY = ownData({
   sheets: "visit", sheetOrder: "preserve", namedRanges: "visit", tables: "guard-and-visit",
   pivotSources: "dispatch", pivotTables: "preserve", sheetObjects: "dispatch",
-  defaultGrid: "preserve", settings: "preserve", customColors: "preserve",
+  defaultGrid: "preserve", settings: "preserve", customColors: "preserve", colorTheme: "preserve", defaultTextColor: "preserve",
 } as const satisfies Record<keyof AuthoredWorkbook, "visit" | "guard-and-visit" | "dispatch" | "preserve">);
 
-type MovedDocumentField = {[Field in keyof AuthoredWorkbook]:
+type MovedDocumentField = {[Field in keyof AuthoredWorkbook]-?:
   typeof REFERENCE_MOVE_DOCUMENT_FIELD_POLICY[Field] extends "preserve" ? never : Field}[keyof AuthoredWorkbook];
 export type ReferenceMoveDocumentFields = Immutable<Pick<AuthoredWorkbook, MovedDocumentField>>;
 

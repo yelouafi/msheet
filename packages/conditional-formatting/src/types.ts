@@ -1,7 +1,7 @@
 import type { NumericBackend } from "@msheet/core/numeric";
 import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
-  CellFormat,
+  ConcreteCellFormat,
   CellData,
   CellCoord,
   CellRange,
@@ -23,7 +23,7 @@ export interface ConditionalFormatRuleInput {
   stopIfTrue?: boolean;
   scope?: ConditionalFormatRule["scope"];
   condition: ConditionalFormatRule["condition"];
-  format: Partial<CellFormat>;
+  format: Partial<ConcreteCellFormat>;
 }
 
 export interface ConditionalFormatEvaluationOptions {

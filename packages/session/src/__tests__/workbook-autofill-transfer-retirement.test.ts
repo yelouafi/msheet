@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
 import {getCellBorderStyle} from "@msheet/core/borders";
 import type {CellCommentThread} from "@msheet/core/types";
@@ -50,9 +51,9 @@ it.each([false,true])("transfers autofill metadata with series=%s",async series=
     try{expect(loaded.session.snapshot().workbook.document()).toEqual(after.workbook.document());}finally{loaded.session.dispose();}
     // Retained formula bindings must follow the destination, not the unchanged donor.
     if(!series)await session.execute({kind:"cells.format",sheetId,writes:[{...target,format:{bold:false}}]});
-    expect(session.snapshot().workbook.format(sheetId,target).format).toMatchObject(series?{bgColor:"#dcfce7"}:{bold:true});
+    expect(presentCellFormat(session.snapshot().workbook.format(sheetId,target).format)).toMatchObject(series?{bgColor:"#dcfce7"}:{bold:true});
     await session.execute({kind:"cells.edit",sheetId,...target,input:series?"0":"different"});
-    if(series)expect(session.snapshot().workbook.format(sheetId,target).format?.bgColor).toBeUndefined();
-    else expect(session.snapshot().workbook.format(sheetId,target).format?.bold).toBe(false);
+    if(series)expect(presentCellFormat(session.snapshot().workbook.format(sheetId,target).format)?.bgColor).toBeUndefined();
+    else expect(presentCellFormat(session.snapshot().workbook.format(sheetId,target).format)?.bold).toBe(false);
   } finally {session.dispose();}
 });

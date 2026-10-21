@@ -13,7 +13,7 @@ export const RANGE_TRANSFER_SHEET_FIELD_POLICY = ownData({
 } as const satisfies Record<keyof AuthoredSheet, "include" | "host" | "guard" | "exclude">);
 export const RANGE_TRANSFER_DOCUMENT_FIELD_POLICY = ownData({
   sheets: "visit", sheetOrder: "exclude", namedRanges: "exclude", tables: "exclude", pivotSources: "exclude",
-  pivotTables: "exclude", sheetObjects: "exclude", defaultGrid: "exclude", settings: "exclude", customColors: "exclude",
+  pivotTables: "exclude", sheetObjects: "exclude", defaultGrid: "exclude", settings: "exclude", customColors: "exclude", colorTheme: "exclude", defaultTextColor: "exclude",
 } as const satisfies Record<keyof AuthoredWorkbook, "visit" | "exclude">);
 export const RANGE_OPERATION_POLICY = ownData({
   transfer: RANGE_TRANSFER_DOCUMENT_FIELD_POLICY,

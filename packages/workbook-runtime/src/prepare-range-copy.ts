@@ -66,7 +66,8 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
       }
     }
     const comments = prepareCopyRangeComments(captured, bounds, residentThreads(), budget);
-    const cells = yield* planCopyRangeCells({...source, cells: comments}, destination, bounds, start, budget);
+    const cells = yield* planCopyRangeCells({...source, cells: comments, formulaHyperlinkCells: retained?.colorContext?.formulaHyperlinkCells, defaultTextColor: retained ? retained.colorContext?.defaultTextColor : document.defaultTextColor},
+      {...destination, defaultTextColor: document.defaultTextColor}, bounds, start, budget);
     const borders = prepareCopyRangeBorders({...source, edges: source.borderEdges}, {...destination, edges: destination.borderEdges}, bounds, start, state.identities.nextBorderOrder, budget);
     const borderEdges = borders.edges;
     function* occupiedIds() {

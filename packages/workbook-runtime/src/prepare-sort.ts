@@ -1,3 +1,4 @@
+import {concreteEffectiveFormat} from "./model/resolved-format";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import type { ValidationRowPermutation } from "./model/validation-step";
 import { normalizeBounds } from "@msheet/core/bounds";
@@ -55,7 +56,7 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
       tables: Object.values(document.tables).filter(item => item.sheetId === sheetId),
       readEffectiveFormat: (row, col) => {
         formats ??= createCandidateFormatReader(state, registry, now, budget, limits);
-        return formats.read(sheetId, {row, col}).format;
+        return concreteEffectiveFormat(formats.read(sheetId, {row, col}));
       }}, budget);
     const cells = yield* planRowCellPermutation(sheet.cells, body, plan.sourceRows, budget);
     const borderEdges = prepareRowBorderPermutation(sheet.borderEdges, body, plan.sourceRows, budget);

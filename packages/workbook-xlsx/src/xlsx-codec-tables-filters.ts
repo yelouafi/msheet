@@ -1,3 +1,4 @@
+import {fixedTableStyleName, isFixedTableStyle} from "./xlsx-table-style";
 import { cellKey } from "@msheet/core/cell-address";
 import {
   isValidSpreadsheetTableName,
@@ -19,7 +20,7 @@ import {
   type XlsxCoreAutoFilterRecord,
   type XlsxCoreCustomFilterRecord,
   type XlsxCoreFilterCriterionRecord,
-  type XlsxCoreStyleRecord,
+  type XlsxCoreConcreteStyleRecord,
   type XlsxCoreTableRecord,
   type XlsxCoreWorkbookRecord,
 } from "@msheet/xlsx";
@@ -168,7 +169,7 @@ function coreFilterCriterionToState(
   sheet: Worksheet,
   range: XlsxCoreAutoFilterRecord["range"],
   col: number,
-  differentialStyles: readonly XlsxCoreStyleRecord[],
+  differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   warnings: WarningBag,
   sheetName: string,
 ): WorksheetFilterCriterion | null {
@@ -214,7 +215,7 @@ function coreFilterCriterionToState(
 export function coreAutoFilterToState(
   source: XlsxCoreAutoFilterRecord,
   sheet: Worksheet,
-  differentialStyles: readonly XlsxCoreStyleRecord[],
+  differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   warnings: WarningBag,
   sheetName: string,
 ): WorksheetFilter {
@@ -330,6 +331,10 @@ export function coreTablesToState(
             sheet.name,
           )
         : undefined;
+      const styleName = table.style.name;
+      if (styleName && styleName !== "TableStyleMedium2" && !isFixedTableStyle(source, styleName)) {
+        warnings.add("tables-and-filters", "SpreadsheetML table theme colors are approximated with the supported model's table palette.", sheet.name);
+      }
       result[id] = {
         id,
         name: table.name,
@@ -441,7 +446,7 @@ function stateFilterLeafToCoreCustom(
 function stateFilterColorStyle(
   target: "bgColor" | "textColor",
   color: string | undefined,
-): XlsxCoreStyleRecord {
+): XlsxCoreConcreteStyleRecord {
   if (!color) return {};
   return target === "bgColor"
     ? { fillColor: color }
@@ -598,7 +603,7 @@ export function stateTableToCore(
       };
     }),
     style: {
-      name: "TableStyleMedium2",
+      name: fixedTableStyleName,
       firstColumn: style.firstColumn,
       lastColumn: style.lastColumn,
       bandedRows: style.bandedRows,

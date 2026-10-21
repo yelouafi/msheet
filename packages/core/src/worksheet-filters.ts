@@ -202,7 +202,9 @@ export function getCellColorValue(
   cell: DeepReadonly<CellData> | undefined,
   target: WorksheetColorTarget,
 ): string | null {
-  return normalizeWorksheetColor(target === "bgColor" ? cell?.format?.bgColor : cell?.format?.textColor);
+  const color = target === "bgColor" ? cell?.format?.bgColor : cell?.format?.textColor;
+  if (color !== undefined && typeof color !== "string") throw new TypeError("Color criteria require resolved concrete colors.");
+  return normalizeWorksheetColor(color);
 }
 
 export function getWorksheetFilterCriterionKey(criterion: WorksheetFilterCriterion): string {

@@ -132,7 +132,7 @@ import { getWorkbookGoToTargetLabel } from "./workbook-go-to-read-model";
 import { prepareWorkbookNameBoxSubmission, type WorkbookNameBoxCommitResult } from "./workbook-name-box";
 import { getNamedRangeStorageKey } from "@msheet/core/named-ranges";
 import { createBorderStyle, type BorderPreset } from "@msheet/core/borders";
-import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import {colorSpecsEqual, normalizeColorSpec} from "@msheet/core/colors";
 import type { BorderStyle } from "@msheet/core/types";
 import { stepDisplayFormatFractionDigits } from "@msheet/formula/display-format";
 import { ownData, type Immutable } from "@msheet/core/owned-data";
@@ -1534,13 +1534,15 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     setBorderStyle: (input: Partial<BorderStyle>) => {
       if (disposed) throw new Error("Workbook session is disposed.");
       const style = ownData(input);
+      let color: BorderStyle["color"] | undefined;
+      try {color = style.color === undefined ? undefined : normalizeColorSpec(style.color);}
+      catch {throw new TypeError("Invalid border style.");}
       if (!style || typeof style !== "object" || Array.isArray(style) || Object.keys(style).some(key => !["color", "width", "lineStyle"].includes(key))
-        || style.color !== undefined && !normalizeDocumentColor(style.color)
         || style.width !== undefined && !Number.isFinite(style.width)
         || style.lineStyle !== undefined && !["solid", "dotted", "dashed", "double"].includes(style.lineStyle)) throw new TypeError("Invalid border style.");
       const next = ownData(createBorderStyle({...borderStyle, ...style,
-        ...(style.color === undefined ? {} : {color: normalizeDocumentColor(style.color)})}));
-      if (next.color === borderStyle.color && next.width === borderStyle.width && next.lineStyle === borderStyle.lineStyle) return;
+        ...(color === undefined ? {} : {color})}));
+      if (colorSpecsEqual(next.color, borderStyle.color) && next.width === borderStyle.width && next.lineStyle === borderStyle.lineStyle) return;
       borderStyle = next; publish();
     },
     createSheet: (name: string, index?: number) => {

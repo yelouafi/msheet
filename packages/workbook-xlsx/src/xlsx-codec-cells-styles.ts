@@ -1,3 +1,5 @@
+import {colorSpecKey} from "@msheet/core/colors";
+import type {DecodedXlsxCoreWorkbook, XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import type {WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import {
   createBorderEdgeKey,
@@ -14,6 +16,7 @@ import type {
   BorderStyle,
   CellData,
   CellFormat,
+  ConcreteCellFormat,
   CellNote,
   CellValue,
   ConditionalFormatColorScaleStop,
@@ -121,6 +124,26 @@ export function pixelsToExcelRowHeight(height: number): number {
 }
 
 
+/** Interpret full-font source semantics only at the workbook boundary. */
+export function applyImportedAutomaticFontColors(decoded: DecodedXlsxCoreWorkbook, document: XlsxBridgeDocument, warnings: WarningBag): void {
+  const automaticStyles = new Set(decoded.automaticFontStyleIndexes);
+  if (!automaticStyles.size) return;
+  decoded.workbook.sheets.forEach((source, index) => {
+    const sheet = document.sheets[document.sheetOrder[index]];
+    for (const cell of source.cells) {
+      if (!automaticStyles.has(cell.styleIndex ?? 0)) continue;
+      const link = source.hyperlinks?.some(({range}) => cell.row >= range.start.row && cell.row <= range.end.row && cell.col >= range.start.col && cell.col <= range.end.col);
+      if (link) {
+        warnings.add("hyperlinks", "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved.");
+      } else if (decoded.workbook.defaultFontColor !== undefined) {
+        const key = cellKey(cell.row, cell.col), data = sheet.cells[key] ?? {input: "", value: null};
+        sheet.cells[key] = {...data, format: {...data.format, textColor: "#000000"}};
+        warnings.add("unsupported-cell-style", "Excel automatic colors on separate fonts were imported as explicit black because the workbook has a text default; later default changes and computed HYPERLINK blue will not reach them.");
+      }
+    }
+  });
+}
+
 function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefined {
   const format: CellFormat = {};
   const font = style.font;
@@ -148,12 +171,12 @@ function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefin
 
 
 function coreDifferentialStyleToCellFormat(
-  style: XlsxCoreStyleRecord | undefined,
+  style: XlsxCoreConcreteStyleRecord | undefined,
   warnings: WarningBag,
   sheetName: string,
-): CellFormat {
+): ConcreteCellFormat {
   if (!style) return {};
-  const format: CellFormat = {};
+  const format: ConcreteCellFormat = {};
   const font = style.font;
   if (font?.bold !== undefined) format.bold = font.bold;
   if (font?.italic !== undefined) format.italic = font.italic;
@@ -353,7 +376,7 @@ function coreConditionalConditionToState(
 
 export function coreConditionalFormatsToState(
   rules: readonly XlsxCoreConditionalFormatRuleRecord[],
-  differentialStyles: readonly XlsxCoreStyleRecord[],
+  differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   warnings: WarningBag,
   sheetName: string,
 ): ConditionalFormatRule[] | undefined {
@@ -779,7 +802,7 @@ export class CoreStyleRegistry {
   private readonly indexByKey = new Map([[JSON.stringify({}), 0]]);
 
   add(style: XlsxCoreStyleRecord): number {
-    const key = JSON.stringify(style);
+    const key = JSON.stringify(style, (key, item) => (key === "color" || key === "fillColor") && item !== undefined ? colorSpecKey(item) : item);
     const existing = this.indexByKey.get(key);
     if (existing !== undefined) return existing;
     const index = this.styles.length;
@@ -791,10 +814,10 @@ export class CoreStyleRegistry {
 
 
 export class CoreDifferentialStyleRegistry {
-  readonly styles: XlsxCoreStyleRecord[] = [];
+  readonly styles: XlsxCoreConcreteStyleRecord[] = [];
   private readonly indexByKey = new Map<string, number>();
 
-  add(style: XlsxCoreStyleRecord): number | undefined {
+  add(style: XlsxCoreConcreteStyleRecord): number | undefined {
     if (Object.keys(style).length === 0) return undefined;
     const key = JSON.stringify(style);
     const existing = this.indexByKey.get(key);
@@ -805,7 +828,7 @@ export class CoreDifferentialStyleRegistry {
     return index;
   }
 
-  addRequired(style: XlsxCoreStyleRecord): number {
+  addRequired(style: XlsxCoreConcreteStyleRecord): number {
     const key = JSON.stringify(style);
     const existing = this.indexByKey.get(key);
     if (existing !== undefined) return existing;
@@ -818,10 +841,10 @@ export class CoreDifferentialStyleRegistry {
 
 
 function conditionalFormatStyleToCore(
-  format: CellFormat,
+  format: ConcreteCellFormat,
   warnings: WarningBag,
   sheetName: string,
-): XlsxCoreStyleRecord {
+): XlsxCoreConcreteStyleRecord {
   const hasFont = format.bold !== undefined
     || format.italic !== undefined
     || format.underline !== undefined

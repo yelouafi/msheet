@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Fill must use current session");});
 import {createWorkbookSession} from "../runtime";
@@ -25,7 +26,7 @@ it.each(RANGE_MUTATION_CASE_SEEDS.slice(0, 4))("preserves fill metadata and hidd
       const thread = after.workbook.cell(id, {row, col: 0})?.commentThread;
       if (row === 0) expect(thread).toEqual(RANGE_MUTATION_THREAD);
       else expectCopiedCommentThread(thread, RANGE_MUTATION_THREAD);
-      expect(after.workbook.formats(id, {start: {row, col: 0}, end: {row, col: 0}})[0]?.format).toMatchObject({bgColor: "#fde68a", bold: true});
+      expect(presentCellFormat(after.workbook.formats(id, {start: {row, col: 0}, end: {row, col: 0}})[0]?.format)).toMatchObject({bgColor: "#fde68a", bold: true});
       expect(getCellBorderStyle(after.workbook.sheet(id).borderEdges, row, 0, "left")).toMatchObject({color: "#d97706", lineStyle: "dotted", width: 2});
       expect(after.workbook.dataValidation(id, {row, col: 0})?.rule.condition).toMatchObject({kind: "list"});
     }

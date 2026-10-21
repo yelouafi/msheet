@@ -1,5 +1,4 @@
-import type { CellCoord, CellFormat, SpreadsheetTable, WorksheetFilterSort } from "@msheet/core/types";
-import { getSpreadsheetTableCellStyle, resolveSpreadsheetTableCellFormat } from "@msheet/core/table-cell-style";
+import type { CellCoord, ConcreteCellFormat, SpreadsheetTable, WorksheetFilterSort } from "@msheet/core/types";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { normalizeWorksheetColor } from "@msheet/core/worksheet-filters";
@@ -32,7 +31,7 @@ export function prepareRowSortPlan(input: {
   readonly calculated: CellStore<CalculatedCell>;
   /** Only tables on the captured worksheet; no workbook lookup authority. */
   readonly tables?: readonly Immutable<SpreadsheetTable>[];
-  readonly readEffectiveFormat?: (row: number, col: number) => Immutable<CellFormat> | undefined;
+  readonly readEffectiveFormat?: (row: number, col: number) => Immutable<ConcreteCellFormat> | undefined;
 }, budget: CalculationBudget) {
   const valid = (coord: CellCoord) => coord && Number.isSafeInteger(coord.row) && Number.isSafeInteger(coord.col)
     && coord.row >= 0 && coord.col >= 0 && coord.row < input.grid.rows && coord.col < input.grid.cols;
@@ -55,7 +54,7 @@ export function prepareRowSortPlan(input: {
   const rows = bounds.bottomRight.row - bounds.topLeft.row + 1;
   budget.charge("maxMaterializedCells", rows * keys.length + rows);
   const collator = new Intl.Collator(input.locale, {numeric: true, sensitivity: "base"});
-  type Captured = {value: Immutable<StoredValue>; format?: Immutable<CellFormat>};
+  type Captured = {value: Immutable<StoredValue>; format?: Immutable<ConcreteCellFormat>};
   const captured: {row: number; keys: Captured[]}[] = Array.from({length: rows}, (_, offset) => {
     const row = bounds.topLeft.row + offset;
     return {row, keys: keys.map(key => {
@@ -64,13 +63,10 @@ export function prepareRowSortPlan(input: {
       const calculated = readStoredCell<CalculatedCell>(input.calculated, row, key.col);
       const content = authored.present ? authored.value.content : undefined;
       if (content?.kind === "formula" && !calculated.present) throw new Error("Sort input has no candidate formula result.");
-      let format = authored.present ? authored.value.format : undefined;
+      let format: Immutable<ConcreteCellFormat> | undefined;
       if (key.kind === "color") {
-        if (input.readEffectiveFormat) format = input.readEffectiveFormat(row, key.col);
-        else {
-          budget.charge("maxCellReads", input.tables?.length ?? 0);
-          format = resolveSpreadsheetTableCellFormat(format, getSpreadsheetTableCellStyle(input.tables ?? [], {row, col: key.col})).format;
-        }
+        if (!input.readEffectiveFormat) throw new TypeError("Color sorting requires a candidate-bound effective format reader.");
+        format = input.readEffectiveFormat(row, key.col);
       }
       return {value: calculated.present ? calculated.value.value : content?.kind === "literal" ? content.value : null,
         ...(format ? {format} : {})};

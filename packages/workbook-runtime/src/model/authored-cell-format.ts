@@ -1,6 +1,7 @@
 import type { CellFormat } from "@msheet/core/types";
 import { mergeCellFormats } from "@msheet/core/cell-format";
-import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import {normalizeColorSpec} from "@msheet/core/colors";
+import type {ConcreteCellFormat} from "@msheet/core/types";
 import { ownData } from "../internal/owned-data";
 import { readDocumentRecord } from "./document-record";
 
@@ -13,8 +14,8 @@ const choice = (...values: readonly unknown[]) => (value: unknown) => values.inc
 const validators: Record<keyof EditableCellFormat, (value: unknown) => boolean> = {
   bold: boolean, italic: boolean, underline: boolean, strikethrough: boolean, locked: boolean, hiddenFormula: boolean,
   fontFamily: text, fontSize: number, indent: number, displayFormat: text, displayFormatSource: choice("auto"),
-  textColor: value => typeof value === "string" && !!normalizeDocumentColor(value),
-  bgColor: value => typeof value === "string" && !!normalizeDocumentColor(value),
+  textColor: () => true,
+  bgColor: () => true,
   align: choice("left", "center", "right"), verticalAlign: choice("top", "middle", "bottom"), wrapStyle: choice("overflow", "wrap", "clip"),
 };
 
@@ -27,11 +28,19 @@ export function prepareAuthoredFormatPatch(input: unknown, mode: "patch" | "docu
   for (const [key, value] of Object.entries(fields)) {
     if ((value === null && mode === "document") || (value !== null && value !== undefined && !validators[key as keyof EditableCellFormat](value)))
       throw new TypeError(`Invalid cell format property: ${key}.`);
-    patch[key] = value === null ? undefined : (key === "textColor" || key === "bgColor") && value !== undefined ? normalizeDocumentColor(value as string) : value;
+    patch[key] = value === null ? undefined : (key === "textColor" || key === "bgColor") && value !== undefined ? normalizeColorSpec(value) : value;
   }
   return ownData(patch) as Partial<EditableCellFormat>;
 }
 
 export function decodeDocumentCellFormat(input: unknown) {
   return ownData(mergeCellFormats(undefined, prepareAuthoredFormatPatch(input, "document")));
+}
+
+/** Conditional rule styles deliberately remain concrete, including portable inputs. */
+export function decodeConcreteRuleFormat(input: unknown): ConcreteCellFormat | undefined {
+  const format = decodeDocumentCellFormat(input);
+  if (format && [format.textColor, format.bgColor].some(color => color !== undefined && typeof color !== "string"))
+    throw new TypeError("Conditional-format rule colors must be concrete RGB.");
+  return format as ConcreteCellFormat | undefined;
 }

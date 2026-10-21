@@ -97,13 +97,23 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
     return {kind: "namedRange", name, ...(source.tooltip === undefined ? {} : {tooltip: source.tooltip}), ...(source.display === undefined ? {} : {display: source.display})};
   }
   function cell(source: WorkbookCellSnapshot, sheetId: string): CellData {
-    const {hyperlink: link, formulaHyperlinkTarget: _formulaTarget, ...data} = source;
+    const {hyperlink: link, formulaHyperlinkTarget: formulaTarget, ...data} = source;
     const converted = link ? hyperlink(link, sheetId) : undefined;
     // Runtime formula snapshots always carry an explicit formula source. A
     // source-less literal may still have formula-looking input; the legacy
     // codec's input fallback must not reinterpret it. XLSX literals use value.
     const input = data.source === undefined && data.input.trimStart().startsWith("=") ? "" : data.input;
-    return {...domainData(data) as CellData, input, ...(converted ? {hyperlink: converted} : {})};
+    const format = {...data.format};
+    const separateFont = format.bold || format.italic || format.underline || format.strikethrough || format.fontFamily || format.fontSize !== undefined;
+    if (separateFont && format.textColor === undefined) {
+      if (link || formulaTarget !== undefined) {
+        warnings.add("hyperlinks", "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved.");
+      } else if (document.defaultTextColor !== undefined) {
+        format.textColor = document.defaultTextColor;
+        warnings.add("unsupported-cell-style", "Inherited workbook text colors on separate ordinary fonts were exported as explicit copies of the same raw color specification; later default-spec changes will not reach them.");
+      }
+    }
+    return {...domainData(data) as CellData, input, ...(Object.keys(format).length ? {format} : {}), ...(converted ? {hyperlink: converted} : {})};
   }
   const sheets: Record<string, Worksheet> = {};
   for (const id of document.sheetOrder) {
@@ -128,6 +138,9 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
     const conditionalIds = new Set(conditionalFormats?.map(rule => rule.id));
     const validationIds = new Set(dataValidationRules?.map(rule => rule.id));
     sheets[id] = {...domainData(metadata) as Omit<Worksheet, "cells">, cells,
+      borderEdges: Object.fromEntries(Object.entries(metadata.borderEdges).map(([key, edge]) => [key,
+        Object.fromEntries(Object.entries(edge).filter(([, value]) => value !== undefined).map(([owner, value]) => [owner,
+          {...value, style: {...value!.style, color: domainData(value!.style.color)}}]))])),
       filteredRows: {...document.results.filteredRows[id]}, ...(filter ? {filters: filter as Worksheet["filters"]} : {}),
       ...(conditionalFormats ? {conditionalFormats: conditionalFormats.flatMap(rule => {
         const {formulaBindings, pivotFormulas, ...data} = rule;
@@ -258,7 +271,7 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
   }
   const {workbookName: _workbookName, ...settings} = document.settings;
   const mapped: ParsedXlsxWorkbook["document"] = {sheets, sheetOrder: [...document.sheetOrder], config: {...document.defaultGrid},
-    ...settings, namedRanges: names, tables, sheetObjects, customColors: [...document.customColors], pivotTables,
+    ...settings, colorTheme: document.colorTheme, defaultTextColor: document.defaultTextColor, namedRanges: names, tables, sheetObjects, customColors: [...document.customColors], pivotTables,
     // Captured sources drive Pivot export. Disjoint sources are materialized.
     pivotSources: Object.fromEntries(Object.entries(document.pivotSources).filter(([, source]) => source.kind !== "region").map(([id, source]) => [id, domainData(source)])) as ParsedXlsxWorkbook["document"]["pivotSources"]};
   rewriteWorkbookQualifiedNames(mapped, document.settings.workbookName, warnings);

@@ -163,6 +163,7 @@ export type {
   CellData,
   CellCoord,
   CellFormat,
+  ConcreteCellFormat,
   CellFormatDataBar,
   CellFormatIconSet,
   CellWrapStyle,
@@ -249,6 +250,8 @@ export { getWorkbookStatusBarReadModel } from "./workbook-status-bar";
 export { getWorkbookSheetTabsReadModel, getWorkbookSheetTabColorReadModel, getWorkbookMoveCopySheetReadModel } from "./workbook-sheet-read-models";
 
 export { getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel } from "./workbook-toolbar-formatting";
+export type {WorkbookColorPickerReadModel} from "./workbook-color-picker";
+export type {ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/core/colors";
 
 export { getWorkbookToolbarBordersReadModel } from "./workbook-toolbar-borders";
 
@@ -466,3 +469,5 @@ export type { ConditionalFormatRuleCommand, ConditionalFormatPanelFormatSettings
 export type {ConditionalFormulaReferenceEditInput as FormulaReferenceEditInput, ConditionalFormulaReferenceEditOutput as FormulaReferenceEditOutput} from "./conditional-format-formulas";
 
 export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "./chart-editor-command-types";
+
+export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "./workbook-color-theme";

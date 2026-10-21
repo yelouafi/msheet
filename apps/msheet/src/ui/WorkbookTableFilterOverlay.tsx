@@ -137,10 +137,10 @@ function FilterMenu({open, anchor, language, close, dispatchCommand, autoApply}:
             data-testid={`workbook-table-filter-color-${target}-${index}`} checked={selectedColor?.key === option.key}
             disabled={busy || !option.filterEnabled} onChange={() => {setColorKey(option.key); changed();}} />
             <span aria-hidden="true" className="h-4 w-4 shrink-0 rounded border" style={{backgroundColor: option.color ?? "transparent"}} />
-            <span>{option.color ?? t("filterMenu.noColor")}</span>
+            <span>{option.color ?? t(target === "textColor" ? "filterMenu.automatic" : "filterMenu.noColor")}</span>
           </label>
           <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" data-testid={`workbook-table-sort-color-${target}-${index}`}
-            disabled={busy || !option.sortEnabled} aria-label={getUiMessage(language, "filterMenu.sortByColorOption", {kind: t(target === "bgColor" ? "filterMenu.cellColor" : "filterMenu.textColor"), color: option.color ?? t("filterMenu.noColor")})}
+            disabled={busy || !option.sortEnabled} aria-label={getUiMessage(language, "filterMenu.sortByColorOption", {kind: t(target === "bgColor" ? "filterMenu.cellColor" : "filterMenu.textColor"), color: option.color ?? t(target === "textColor" ? "filterMenu.automatic" : "filterMenu.noColor")})}
             onClick={() => dispatch(option.sortCommand)}>{t("filterMenu.sortSection")}</button>
         </div>)}
       </fieldset>)}

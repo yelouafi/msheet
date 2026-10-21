@@ -1,3 +1,4 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {getWorkbookFilterValue} from "./workbook-cell-value-filter";
 import { ownData } from "@msheet/core/owned-data";
 import { SpreadsheetError } from "@msheet/core/errors";
@@ -55,7 +56,7 @@ export function getWorkbookFilterMenuReadModel(snapshot: WorkbookSessionSnapshot
         const key = getWorksheetFilterCriterionKey(criterion), existing = options.get(key);
         if (existing) {existing.count++; continue;}
         const displayCell = {input: entry.cell.input, source: entry.cell.source, value: typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
-          format: workbook.format(sheetId, {row: entry.row, col: entry.col}).format};
+          format: presentCellFormat(workbook.format(sheetId, {row: entry.row, col: entry.col}).format)};
         const label = formatCellDisplay(displayCell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator,
           settings.thousandsSeparator, settings.functionLanguage).text || String(criterion.value);
         options.set(key, {key, label, count: 1, criterion, selected: selected(criterion)});

@@ -29,7 +29,7 @@ describe("current workspace borders", () => {
   };
   const chooseBorderStroke = async (container: HTMLElement, user: ReturnType<typeof userEvent.setup>, label: string) => {
     const root = within(container).getByTestId("workbook-border-style-controls");
-    fireEvent.submit(within(root).getByLabelText("Border Color").closest("form")!);
+    fireEvent.submit(within(root).getByRole("textbox", {name: "Border Color"}).closest("form")!);
     await user.selectOptions(within(root).getByLabelText("Border Thickness"), label);
   };
   it("applies border presets from the toolbar", async () => {
@@ -82,7 +82,7 @@ describe("current workspace borders", () => {
     clickCell(container, 0, 0);
 
     await user.click(toolbarTools(container).getByText("Border options"));
-    fireEvent.change(within(container).getByLabelText("Border Color"), {
+    fireEvent.change(within(container).getByRole("textbox", {name: "Border Color"}), {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");
@@ -103,7 +103,7 @@ describe("current workspace borders", () => {
     clickCell(container, 1, 1);
 
     await user.click(toolbarTools(container).getByText("Border options"));
-    fireEvent.change(within(container).getByLabelText("Border Color"), {
+    fireEvent.change(within(container).getByRole("textbox", {name: "Border Color"}), {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Dashed");
@@ -130,7 +130,7 @@ describe("current workspace borders", () => {
     });
 
     await user.click(toolbarTools(container).getByText("Border options"));
-    fireEvent.change(within(container).getByLabelText("Border Color"), {
+    fireEvent.change(within(container).getByRole("textbox", {name: "Border Color"}), {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");
@@ -151,7 +151,7 @@ describe("current workspace borders", () => {
     clickCell(container, 1, 1);
 
     await user.click(toolbarTools(container).getByText("Border options"));
-    fireEvent.change(within(container).getByLabelText("Border Color"), {
+    fireEvent.change(within(container).getByRole("textbox", {name: "Border Color"}), {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");

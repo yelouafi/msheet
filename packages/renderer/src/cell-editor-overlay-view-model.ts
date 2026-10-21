@@ -1,3 +1,4 @@
+import {presentationColor} from "./presentation-color";
 import { isNumericValue } from "@msheet/core/numeric";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
@@ -142,6 +143,7 @@ export interface GridCellEditorFormulaAssistViewModel {
 }
 
 export interface GridCellEditorOverlaySource {
+  defaultTextColor?: string;
   bounds: RectBounds;
   cell: CanvasCellPaintData | undefined;
   editingCell: CellCoord;
@@ -222,7 +224,7 @@ export function createGridCellEditorOverlayViewModel({
     lineHeight,
     rect,
     sheetId: source.sheetId,
-    textColor: source.cell?.format?.textColor ?? "#000",
+    textColor: presentationColor(source.cell?.format?.textColor) ?? source.defaultTextColor ?? "#000",
     verticalAlign,
   };
 }

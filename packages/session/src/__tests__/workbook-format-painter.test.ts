@@ -77,3 +77,22 @@ it("paints blank source formatting over a merged destination without changing it
   expect(session.snapshot().workbook.document().sheets[sheetId].merges).toEqual(before.sheets[sheetId].merges);
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before); session.dispose();
 });
+it("Format Painter retains raw theme font fill and border specs without materializing the shared default", async () => {
+  const session = createWorkbookSession({rows: 8, cols: 8}, () => {});
+  const format = {textColor: {kind: "theme", slot: "accent1", tint: 0.5}, bgColor: {kind: "theme", slot: "lt2", tint: -0.5}} as const;
+  expect((await session.formatSelection(format)).status).toBe("committed");
+  session.setBorderStyle({color: {kind: "theme", slot: "accent2", tint: -0.25}, width: 3, lineStyle: "double"});
+  expect((await session.applyBorderPreset("right")).status).toBe("committed");
+  expect(session.captureFormatPainter().status).toBe("captured");
+  session.selectCell(sheetId, {row: 3, col: 2});
+  const before = session.snapshot().workbook.document();
+  expect((await session.paintFormats()).status).toBe("committed");
+  const after = session.snapshot().workbook.document();
+  expect(after.sheets[sheetId].cells).toHaveLength(2);
+  expect(session.snapshot().workbook.cell(sheetId, {row: 3, col: 2})?.format).toEqual(format);
+  expect(Object.keys(after.sheets[sheetId].borderEdges)).toHaveLength(2);
+  expect(after.sheets[sheetId].borderEdges["v:3:3"]?.start?.style).toEqual({color: {kind: "theme", slot: "accent2", tint: -0.25}, width: 3, lineStyle: "double"});
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  session.dispose();
+});

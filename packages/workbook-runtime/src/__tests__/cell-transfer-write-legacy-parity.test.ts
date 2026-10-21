@@ -29,7 +29,7 @@ function transfer(data: Immutable<AuthoredCell>, row: number, col: number): Work
   // This fixture exercises explicit authored transfer writes. Copying a thread
   // allocates new IDs; author its exact metadata through the annotation command.
   const {commentThread, ...contentAndMetadata} = data;
-  const source = importWorkbookRangeDocument({range: {start: {row, col}, end: {row, col}}, sheet: {
+  const source = importWorkbookRangeDocument({colorContext: {defaultTextColor: {kind: "theme", slot: "dk1"}}, range: {start: {row, col}, end: {row, col}}, sheet: {
     id: sheetId, name: "Sheet1", gridRows: 8, gridCols: 8, borderEdges: {}, cells: [{row, col, data: contentAndMetadata}],
   }});
   const paste = {kind: "range.paste" as const, source, targetSheetId: sheetId, targetStart: {row, col}};

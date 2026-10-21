@@ -1,5 +1,5 @@
 import type {
-  CellFormat,
+  ConcreteCellFormat as CellFormat,
   ConditionalFormatCondition,
   ConditionalFormatPivotScope,
   SelectionRange,

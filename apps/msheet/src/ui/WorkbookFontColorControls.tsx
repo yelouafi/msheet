@@ -9,6 +9,7 @@ import {getWorkbookToolbarFormattingReadModel, type WorkbookSession} from "./spr
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
+import {cellColorPickerTheme} from "./color-picker-theme";
 
 const fields = [["fontFamily", "toolbar.fontFamily.label"], ["fontSize", "toolbar.fontSize.label"], ["textColor", "toolbar.textColor"], ["bgColor", "toolbar.backgroundColor"]] as const;
 
@@ -47,7 +48,7 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
   };
   return <><fieldset className="flex gap-1" disabled={!model.enabled || busy}>
     {(["textColor", "bgColor"] as const).map(field => {
-      const text = field === "textColor", format = model.activeCellFormat;
+      const text = field === "textColor", format = model.colors;
       return <ColorPickerButton key={field} title={t(text ? "toolbar.textColor" : "toolbar.backgroundColor")}
         menuLabel={t(text ? "toolbar.textColorOptions" : "toolbar.backgroundColorOptions")}
         getSwatchAriaLabel={color => t(text ? "toolbar.useTextColor" : "toolbar.useBackgroundColor", {color})}
@@ -55,6 +56,8 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
         moreColorsLabel={t("toolbar.moreColors")} customColorsLabel={t("toolbar.customColors")} resetLabel={t("toolbar.reset")}
         moreColorsInputTestId={text ? "text-color-more-input" : "background-color-more-input"}
         color={format?.[field]} defaultColor={text ? "#000000" : "#ffffff"} customColors={[...snapshot.workbook.customColors]}
+        theme={cellColorPickerTheme(model.colorPickers[field], displayLanguage,
+          color => submit({kind: "session.formatSelection", format: {[field]: color}}, true))}
         icon={text ? <TextColorIcon color={format?.textColor} /> : <FillColorIcon color={format?.bgColor} />}
         onChange={color => submit({kind: "session.formatSelection", format: {[field]: color ?? null}}, true)}
         onRememberCustomColor={color => submit({kind: "workbook.rememberColor", color}, true)} />;
@@ -64,7 +67,7 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
     <div style={{left}} className="absolute top-full z-50 mt-1 flex max-h-[65vh] w-64 max-w-[85vw] flex-col gap-3 overflow-auto rounded border border-gray-200 bg-white p-3 shadow-lg">
       <datalist id={fontListId}>{FONT_FAMILY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</datalist>
       {fields.filter(([field]) => !inlineFonts || field !== "fontSize").map(([field, label]) => <FieldForm key={`${snapshot.activeSheetId}:${model.activeCellLabel}:${field}`} label={inlineFonts && field === "fontFamily" ? `${t(label)} (${t("toolbar.fontFamily.custom")})` : t(label)}
-        value={String(model.activeCellFormat?.[field] ?? (field === "fontSize" ? model.currentFontSize : ""))}
+        value={String((field === "textColor" || field === "bgColor" ? (typeof model.activeCellFormat?.[field] === "string" ? model.activeCellFormat[field] : "") : model.activeCellFormat?.[field]) ?? (field === "fontSize" ? model.currentFontSize : ""))}
         list={field === "fontFamily" ? fontListId : undefined} disabled={!model.enabled || busy} applyLabel={t("sheet.tabColorApply")}
         onSubmit={value => {void submit({kind: "session.formatSelection", format: {[field]: value === "" ? null : field === "fontSize" ? Number(value) : value}}); returnFocusToGrid?.();}}>
         {field === "fontSize" && model.fontSizeSteps.map(option => <button key={option.delta} type="button" disabled={!option.enabled || busy}

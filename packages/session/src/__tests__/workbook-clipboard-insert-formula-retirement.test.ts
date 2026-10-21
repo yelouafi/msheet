@@ -1,6 +1,6 @@
 import {expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
-import type {CellCoord, CellFormat} from "@msheet/core/types";
+import type {CellCoord, ConcreteCellFormat} from "@msheet/core/types";
 import {createWorkbookSession} from "../runtime";
 import {FORMULA_FUNCTION_PACK} from "@msheet/formula-pack-logical";
 const create = () => createWorkbookSession({rows: 12, cols: 8, formulaFunctionPacks: [FORMULA_FUNCTION_PACK]}, error => {throw error;});
@@ -8,7 +8,7 @@ type Session = ReturnType<typeof create>;
 const source = {row: 0, col: 0}, outside = {row: 4, col: 4}, target = {row: 0, col: 1};
 const one = (coord: CellCoord) => ({start: coord, end: coord});
 const write = (s: Session, sheetId: string, coord: CellCoord, input: string) => s.execute({kind: "cells.write", sheetId, writes: [{...coord, input}]});
-async function cf(s: Session, coords: CellCoord[], formula: string, format: Partial<CellFormat>) {
+async function cf(s: Session, coords: CellCoord[], formula: string, format: Partial<ConcreteCellFormat>) {
   expect(await s.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {ranges: coords.map(one), condition: {type: "formula", formula}, format}})).toMatchObject({status: "committed"});
 }
 async function dv(s: Session, coord: CellCoord, formula: string) {

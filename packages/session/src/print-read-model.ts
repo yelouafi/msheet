@@ -2,7 +2,7 @@ import type {Immutable} from "@msheet/core/owned-data";
 import type { ChartPointRenderData, ChartPointPresentation } from "@msheet/charts";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
-  BorderEdge, CellFormat, SelectionRange, SheetObject, SpreadsheetTable,
+  BorderEdge, ResolvedBorder, ConcreteCellFormat, SelectionRange, SheetObject, SpreadsheetTable,
   WorksheetHeaderFooterField, WorksheetPrintSettings, WorksheetPrintTitleRange,
 } from "@msheet/core/types";
 import type { PivotTableCellStyleReadModel } from "./pivot-table-style-read-model";
@@ -20,7 +20,8 @@ export interface SpreadsheetPrintCellReadModel {
   text: string;
   textAlign: "left" | "center" | "right";
   hyperlink?: boolean;
-  format?: CellFormat;
+  format?: ConcreteCellFormat;
+  defaultTextColor?: string;
   pivotTableStyle?: PivotTableCellStyleReadModel;
 }
 
@@ -50,7 +51,7 @@ export interface SpreadsheetPrintSheetReadModel {
   filteredRows: Record<number, boolean>;
   rowLimit: number;
   columnLimit: number;
-  borderEdges: Record<string, BorderEdge>;
+  borderEdges: Record<string, BorderEdge | ResolvedBorder>;
   merges: Record<string, SpreadsheetPrintMergeReadModel>;
   tables: SpreadsheetTable[];
   sheetObjects: SpreadsheetPrintSheetObjectReadModel[];

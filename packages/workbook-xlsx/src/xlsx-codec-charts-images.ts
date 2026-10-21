@@ -1,5 +1,6 @@
 import {createPivotGeneratedRegion, resolvePivotChartData} from "@msheet/pivot";
 import { normalizeChartSpec } from "@msheet/core/charts";
+import {OFFICE_COLOR_THEME} from "@msheet/core/colors";
 import { cellKey } from "@msheet/core/cell-address";
 import { isNumericValue, numberBackend } from "@msheet/core/numeric";
 import type {
@@ -13,6 +14,8 @@ import type {
   ImageSheetObject,
 } from "@msheet/core/types";
 import {
+  getChartCategoryColor,
+  getChartSeriesColor,
   resolveBubbleChart,
   resolveRangeChartData,
   type ResolvedBubbleChartDefinition,
@@ -503,6 +506,24 @@ function hasImplicitColorTransparency(
   );
 }
 
+/** Full OOXML components must carry the app's current concrete presentation.
+ * The shared chart helpers own fallback precedence and presentation indexes. */
+function materializeChartColors(style: XlsxCoreChartSeriesStyleRecord | undefined, color: string,
+  type: XlsxCoreChartRecord["type"]): XlsxCoreChartSeriesStyleRecord {
+  const fill = style?.fill || (type !== "line" && type !== "scatter");
+  const line = style?.line || type === "line" || type === "area" || type === "scatter" || type === "bubble";
+  const markers = type === "line" || type === "scatter";
+  return {
+    ...style,
+    ...(fill ? {fill: {...style?.fill, color: style?.fill?.color ?? style?.color ?? color}} : {}),
+    ...(line ? {line: {...style?.line, color: style?.line?.color ?? style?.color ?? color}} : {}),
+    ...(markers ? {marker: {...style?.marker,
+      fill: {...style?.marker?.fill, color: style?.marker?.fill?.color ?? style?.color ?? color},
+      line: {...style?.marker?.line, color: style?.marker?.line?.color ?? "#ffffff"},
+    }} : {}),
+  };
+}
+
 
 function xlsxChartSeriesCombination(
   baseType: NonNullable<ChartSeriesSpec["chartType"]>,
@@ -607,6 +628,26 @@ function stateChartRecordToCore(
   const secondaryValueAxis = hasSecondarySeries
     ? stateChartAxisToCore(chart.axes?.secondaryValue, state, warnings, sheetName)
     : undefined;
+  const palette = state.colorTheme?.colors ?? OFFICE_COLOR_THEME.colors;
+  const implicitAxes = chartType !== "pie" && chartType !== "doughnut"
+    && ((chart.showCategoryAxis ?? true) || (chart.showValueAxis ?? true));
+  const implicitDefaults = !chart.style?.chartArea?.fill?.color || !chart.style?.plotArea?.fill?.color
+    || ((chart.showTitle ?? true) && !chart.titleOptions?.style?.color)
+    || ((chart.showLegend ?? true) && !chart.legend?.style?.color)
+    || implicitAxes
+    || (chart.dataLabels && !chart.dataLabelOptions?.style?.color);
+  if (implicitDefaults && (palette.dk1 !== OFFICE_COLOR_THEME.colors.dk1 || palette.lt1 !== OFFICE_COLOR_THEME.colors.lt1)) {
+    warnings.add("charts", "Chart text, axis, gridline and background defaults follow the workbook theme in Excel and may differ from msheet.", sheetName);
+  }
+  let categoryStyles = chart.categoryStyles?.map(style => mergeChartSeriesStyles(undefined, style, style.color) ?? {});
+  if (chartType === "pie" || chartType === "doughnut") {
+    const length = (reference: XlsxCoreChartRangeReferenceRecord | undefined) => reference
+      ? Math.max(Math.abs(reference.range.end.row - reference.range.start.row), Math.abs(reference.range.end.col - reference.range.start.col)) + 1 : 0;
+    const count = series.reduce((max, item) => Math.max(max, length(item.categorySource), length(item.valuesSource)), 0);
+    categoryStyles = Array.from({length: Math.max(count, categoryStyles?.length ?? 0)}, (_, index) => index < count
+      ? materializeChartColors(categoryStyles?.[index], getChartCategoryColor(chart.categoryStyles, index, chart.style?.palette), chartType)
+      : categoryStyles![index]);
+  }
   return {
     name: object.name,
     zIndex: object.zIndex,
@@ -683,13 +724,7 @@ function stateChartRecordToCore(
           },
         }
       : {}),
-    ...(chart.categoryStyles
-      ? {
-          categoryStyles: chart.categoryStyles.map((style) => (
-            mergeChartSeriesStyles(undefined, style, style.color) ?? {}
-          )),
-        }
-      : {}),
+    ...(categoryStyles ? {categoryStyles} : {}),
     ...(chart.style?.chartArea ? { chartAreaStyle: { ...chart.style.chartArea } } : {}),
     ...(chart.style?.plotArea ? { plotAreaStyle: { ...chart.style.plotArea } } : {}),
     ...(chart.dataOptions?.blankCellMode
@@ -832,11 +867,12 @@ function stateBubbleChartToCore(
       return undefined;
     }
     const legacyStyle = chart.seriesStyles?.[item.specIndex];
-    const style = mergeChartSeriesStyles(
+    const style = materializeChartColors(mergeChartSeriesStyles(
       legacyStyle,
       item.presentation.style,
       item.presentation.color,
-    );
+    ), getChartSeriesColor(chart, {name: item.name, values: item.roles.y?.values ?? [],
+      sourceIndex: item.sourceIndex, presentationIndex: item.specIndex}, item.specIndex), "bubble");
     hasTransparencyWarning ||= hasImplicitColorTransparency(style);
     series.push({
       ...bubbleSeriesNameToCore(item, state),
@@ -898,7 +934,7 @@ export function stateChartsToCore(
     const chart = normalizeChartSpec(object.chart);
     const chartType = chart.type ?? "column";
     if (chart.style?.palette?.length) {
-      warnings.add("charts", "Custom chart palettes are not exported by this chart slice yet.", hostSheet.name);
+      warnings.add("charts", "Current chart colors are exported as concrete RGB; custom chart palettes for future series and categories are not preserved.", hostSheet.name);
     }
     if (
       chartType !== "scatter"
@@ -1021,11 +1057,11 @@ export function stateChartsToCore(
           );
           return [];
         }
-        const style = mergeChartSeriesStyles(
+        const style = materializeChartColors(mergeChartSeriesStyles(
           chart.seriesStyles?.[presentationIndex],
           spec?.style,
           spec?.color,
-        );
+        ), getChartSeriesColor(chart, resolvedSeries, index), combination.type);
         series.push({
           ...(combination.axisGroup === "secondary" ? { axisGroup: "secondary" } : {}),
           ...(combination.type !== chartType ? { chartType: combination.type } : {}),
@@ -1224,11 +1260,12 @@ export function stateChartsToCore(
       const inferredName = shouldInferName
         ? resolved?.series[sourceIndex]?.name
         : undefined;
-      const style = mergeChartSeriesStyles(
-        chart.seriesStyles?.[sourceIndex],
+      const style = materializeChartColors(mergeChartSeriesStyles(
+        chart.seriesStyles?.[index],
         spec.style,
         spec.color,
-      );
+      ), getChartSeriesColor(chart, {...resolved?.series[sourceIndex], name: inferredName ?? spec.name ?? "", values: resolved?.series[sourceIndex]?.values ?? [],
+        sourceIndex, presentationIndex: index}, index), combination.type);
       if (hasImplicitColorTransparency(style)) {
         warnings.add(
           "charts",

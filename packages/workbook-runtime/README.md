@@ -10,6 +10,75 @@ this package.
 returns a frozen facade. The error reporter is required: observer failures are
 reported after publication and cannot roll back an installed version.
 
+## Workbook color themes
+
+The bounded model supports a complete twelve-slot workbook color palette and
+ordinary cell font/fill/border links, including inherited font0. Authored colors
+use `ColorSpec` from `@msheet/color`: concrete RGB or `{kind: "theme", slot,
+tint?}`. Equal-looking RGB and theme references retain distinct raw identity.
+`snapshot.cell` and range captures retain those raw specifications;
+`snapshot.format` and `snapshot.resolvedBorders` return effective formats whose
+colors are opaque `ResolvedColor` value objects resolved against that snapshot's
+palette. Concrete-color and presentation boundaries unwrap them; resolved colors
+are not authored specifications.
+
+Native documents optionally retain a complete `colorTheme` and a raw
+`defaultTextColor`. An absent palette uses Office 2013–2022; an absent text default
+means concrete black. New documents explicitly link the text default to dk1.
+Existing native RGB remains RGB, with no heuristic relinking, migration or older
+native-format readers. Native saves preserve palette, default, raw links and raw
+absence losslessly. XLSX retains genuine ordinary links with a complete source
+palette, but has explicit losses for incomplete palettes, unresolved colors, external
+partial-font materialization and chart defaults; see the
+[adapter's color policy](../workbook-xlsx/README.md#workbook-color-links).
+
+`workbook.setColorTheme` carries a complete palette and a captured expected
+palette. Preparation compares normalized effective palette values (CAS), checks
+every sheet's `formatCells` permission, and publishes through the ordinary
+candidate path. Unrelated cell edits do not invalidate palette CAS. A successful
+change creates one undo entry; equivalent palettes create none, and undo/redo
+restores the exact version. Session's color-theme read model owns presets, slot
+metadata, availability and the active color-filter warning, including compound
+leaves on hidden/inactive sheets. Its editor captures the session lifetime and
+palette; the app owns detached hex drafts, validation and preview. Cancel/Escape
+discards the draft without publication or history. Autosave failure leaves the
+successful edit committed and requires a reported failure with retry.
+
+Palette publication invalidates shared font/fill/border resolution for grid,
+editor and print presentation. Grid and print share the border reader; table and
+conditional styles retain their precedence. Concrete color filters and dependent
+visibility-aware formulas settle before publication. Palette changes do not
+rewrite authored formulas or ordinary values, reevaluate volatile `RAND`, or
+replay color sorts. Consumer boundaries are:
+
+- CF rule/DXF colors and table/Pivot preset colors remain concrete.
+- Charts and sheet tabs remain concrete; chart component defaults have the XLSX
+  limitation linked above.
+- Printing follows the same resolved cell font/fill/border colors as the grid.
+- Color-filter/sort criteria remain concrete; filters match the resolved colors,
+  while an existing sort is not reapplied on a palette change.
+- MRU colors and number-format color directives remain concrete.
+
+Implicit manual and evaluated-formula hyperlink fonts keep the existing concrete
+blue `#0563c1` unless authored `textColor` overrides it.
+The `hlink` and `folHlink` palette slots affect only explicit `ColorSpec`
+references such as `{kind: "theme", slot: "hlink"}`; editing these slots does
+not change the implicit style or author a text color. Excel named Hyperlink cell
+styles and followed-link tracking remain separate work.
+
+Transfers preserve raw authored links and resolve them against the destination
+palette without replacing that palette. Range capture color context is separate
+from document mutation policy. Cross-workbook copies compare source/destination
+defaults by normalized `ColorSpec` identity, not rendered RGB. Different defaults
+materialize the source default specification, including blank formatted cells;
+equal specifications preserve inheritance. Implicit hyperlink presentation keeps
+its separate concrete-blue policy.
+
+Full Office theme fonts/effects, named styles, `.thmx`, dark mode, passwords and
+performance work are outside this color-theme scope.
+
+## Loading and published state
+
 `loadWorkbookRuntime(document, options, onListenerError)` validates unknown
 format-neutral document data and reconstructs retained results before creating a
 runtime. It returns either `{status: "loaded", runtime}` or a frozen rejection
@@ -418,3 +487,5 @@ XLSX uses explicit `_xlfn.SINGLE`, protecting the entire imported prefix express
 when it is a colon or spill-reference operand. Excel resaves that elide `@` remain
 a separate partial-import boundary; retained real Excel fixtures distinguish an
 untouched resave from formulas edited in Excel.
+
+Automatic text color for fixed filter/sort/menu criteria means inherited text or the same color specification as the stored default; a new-document hyperlink default is concrete blue. This follows the Excel 16.114 font-filter probe (inherited/theme1 versus equal-looking RGB). With no stored default only absent composed text is Automatic. Classification is derived separately from presentation provenance; a composed CF/table RGB equal to an RGB stored default also counts as Automatic.

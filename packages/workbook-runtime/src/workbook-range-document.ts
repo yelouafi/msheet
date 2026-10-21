@@ -1,3 +1,4 @@
+import {normalizeColorSpec, normalizeColorTheme} from "@msheet/core/colors";
 import {planDocumentCellRecords} from "./features/document-cell-records";
 import {decodeDocumentValue} from "./model/document-value";
 import {decodeDocumentAxisMap} from "./features/document-sheet-geometry";
@@ -6,7 +7,7 @@ import type {AuthoredCell} from "./model/workbook";
 import type {CellRange} from "@msheet/core/types";
 import {getOwnerCellForBorderEdge, parseBorderEdgeKey} from "@msheet/core/borders";
 import {ownData, type Immutable} from "./internal/owned-data";
-import {storedCells} from "./internal/cell-store";
+import {storedCells, readStoredCell} from "./internal/cell-store";
 import {readDocumentRecord} from "./model/document-record";
 import {isValidWorksheetName} from "./model/sheet-name";
 import {createCalculationBudget, resolveCalculationLimits, type CalculationLimits, type CalculationBudget} from "./model/calculation-limits";
@@ -21,6 +22,7 @@ import {reanchorExportedRangeRules} from "./features/reanchor-exported-range-rul
 /** Format-neutral selected data. Adapters own serialization and envelope versions.
  * Import always produces a detached copy; this data grants no source-move authority. */
 export interface WorkbookRangeDocument {
+  readonly colorContext?: CapturedRangeCopySource["colorContext"];
   readonly range: Immutable<CellRange>;
   readonly values?: readonly {readonly row: number; readonly col: number; readonly data: Immutable<StoredValue>}[];
   readonly sheet: Omit<CapturedRangeCopySource["sheet"], "cells" | "merges"> & {readonly cells: readonly WorkbookDocumentCell[]};
@@ -47,7 +49,8 @@ export function exportWorkbookRangeDocument(source: WorkbookRangeCopySource, lim
   if (values) for (const [row, col, data] of storedCells<StoredValue>(captured.values!)) {
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1); values.push({row, col, data});
   }
-  return ownData({range: captured.range, sheet: {...sheet, cells,
+  budget.charge("maxMaterializedCells", captured.colorContext?.formulaHyperlinkCells?.length ?? 0);
+  return ownData({...(captured.colorContext ? {colorContext: captured.colorContext} : {}), range: captured.range, sheet: {...sheet, cells,
     ...(configuration.ruleFormulaAnchors === "first-covered-cell" ? reanchorExportedRangeRules(captured.sheet, budget) : {})},
     ...(values === undefined ? {} : {values})});
 }
@@ -59,7 +62,10 @@ export function importWorkbookRangeDocument(input: unknown, limits: Partial<Calc
 }
 
 function* planRangeDocument(input: unknown, budget: CalculationBudget): Generator<void, WorkbookRangeCopySource, unknown> {
-  const root = readDocumentRecord(input, ["range", "sheet", "values"]);
+  const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext"]);
+  const context = root.colorContext === undefined ? undefined : readDocumentRecord(root.colorContext, ["defaultTextColor", "colorTheme", "formulaHyperlinkCells"]);
+  let colorContext: CapturedRangeCopySource["colorContext"] = context === undefined ? undefined : {defaultTextColor: normalizeColorSpec(context.defaultTextColor),
+    ...(context.colorTheme === undefined ? {} : {colorTheme: normalizeColorTheme(context.colorTheme)})};
   const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths"]);
   if (typeof sheet.id !== "string" || !sheet.id.length || !isValidWorksheetName(sheet.name)) throw new TypeError("Invalid range document sheet identity.");
   if (![sheet.gridRows, sheet.gridCols].every(value => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER))
@@ -80,6 +86,21 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
   for (const [row, col] of storedCells<AuthoredCell>(cells)) {
     budget.charge("maxCellReads", 1);
     if (!contains({row, col})) throw new TypeError("Range document contains an outside cell.");
+  }
+  if (context?.formulaHyperlinkCells !== undefined) {
+    if (!Array.isArray(context.formulaHyperlinkCells)) throw new TypeError("Invalid formula hyperlink capture metadata.");
+    budget.charge("maxMaterializedCells", context.formulaHyperlinkCells.length);
+    const seen = new Set<string>(), positions: {row: number; col: number}[] = [];
+    for (const item of context.formulaHyperlinkCells) {
+      budget.charge("maxCellReads", 1);
+      const position = coord(item), key = `${position.row}:${position.col}`;
+      const cell = readStoredCell<AuthoredCell>(cells, position.row, position.col);
+      if (!contains(position) || seen.has(key) || !cell.present || cell.value.content.kind !== "formula")
+        throw new TypeError("Invalid formula hyperlink capture position.");
+      seen.add(key); positions.push(position);
+      yield;
+    }
+    colorContext = {...colorContext!, formulaHyperlinkCells: positions};
   }
   const values = root.values === undefined ? undefined : yield* planDocumentCellRecords<StoredValue>(root.values, grid, decodeDocumentValue, budget);
   if (values !== undefined) for (const [row, col] of storedCells<StoredValue>(values)) {
@@ -109,7 +130,7 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
       if (!contains(area.start) || !contains(area.end)) throw new TypeError("Range document contains outside rule coverage.");
     }
   }
-  return registerRangeCopySource(ownData({range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,
+  return registerRangeCopySource(ownData({...(colorContext ? {colorContext} : {}), range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,
     cells, merges: {}, borderEdges, dataValidationRules, conditionalFormats, ...(columnWidths === undefined ? {} : {columnWidths})}}));
 }
 
@@ -126,10 +147,11 @@ export function createWorkbookRangeDocumentImportTask(input: unknown, limits: Pa
   const resolved = resolveCalculationLimits(limits);
   // Bound the largest retained arrays before copying caller-owned input. The
   // decoder still accounts for every record and derived allocation independently.
-  const root = readDocumentRecord(input, ["range", "sheet", "values"]);
+  const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext"]);
   const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths"]);
   const captureBudget = createCalculationBudget(resolved);
-  for (const records of [sheet.cells, root.values]) if (Array.isArray(records)) captureBudget.charge("maxMaterializedCells", records.length);
+  const context = root.colorContext === undefined ? undefined : readDocumentRecord(root.colorContext, ["defaultTextColor", "colorTheme", "formulaHyperlinkCells"]);
+  for (const records of [sheet.cells, root.values, context?.formulaHyperlinkCells]) if (Array.isArray(records)) captureBudget.charge("maxMaterializedCells", records.length);
   const budget = createCalculationBudget(resolved);
   const plan = planRangeDocument(ownData(input), budget);
   let step = plan.next();

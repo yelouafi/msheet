@@ -2,7 +2,7 @@ import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { decodeDocumentPivotRuleFormulas } from "./document-pivot-rule-formulas";
 import { collectRuleFormulas, decodeDocumentRuleFormulaSlots } from "./document-rule-formula-slots";
 import { ownData } from "../internal/owned-data";
-import { decodeDocumentCellFormat } from "../model/authored-cell-format";
+import { decodeConcreteRuleFormat } from "../model/authored-cell-format";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { decodeDocumentConditionalFormatCondition } from "../model/document-conditional-format-condition";
 import { readDocumentRecord as record } from "../model/document-record";
@@ -57,7 +57,7 @@ export function decodeDocumentConditionalFormats(input: unknown, grid: {readonly
     const pivotFormulas = value.pivotFormulas === undefined ? undefined : decodeDocumentPivotRuleFormulas(value.pivotFormulas,
       {scope: scope!, sheetId: hostId, sheetName: hostName}, condition, budget);
     return {id: value.id, ...(pivotFormulas === undefined ? {} : {pivotFormulas}), ...(formulaBindings === undefined ? {} : {formulaBindings}), priority: value.priority, ranges,
-      condition, format: decodeDocumentCellFormat(value.format) ?? {},
+      condition, format: decodeConcreteRuleFormat(value.format) ?? {},
       ...(value.formulaAnchor === undefined ? {} : {formulaAnchor: coord(value.formulaAnchor, formulaBindings !== undefined || scope !== undefined)}),
       ...(scope ? {scope} : {}), ...(value.stopIfTrue === undefined ? {} : {stopIfTrue: value.stopIfTrue})};
   }));

@@ -1,3 +1,6 @@
+import {OFFICE_COLOR_THEME, type ColorTheme, type ColorSpec} from "@msheet/core/colors";
+import {resolveBorder} from "./model/resolved-format";
+import type {ResolvedCellFormat, ResolvedBorder} from "@msheet/core/types";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {checkSortProtection} from "./features/sort-protection";
 import {LocationCodec} from "./internal/location-codec";
@@ -44,7 +47,7 @@ import { resolveStaticNamedReference, type StaticNamedReference } from "./featur
 import type { WorkbookCellSnapshot } from "./model/reference-read";
 import type { SheetObject } from "./model/chart";
 import { readSlicerMembers, type SlicerMembersSnapshot } from "./features/slicer-members";
-import type { CellCoord, CellFormat, CellRange, NamedRange, Worksheet } from "@msheet/core/types";
+import type { CellCoord, CellRange, NamedRange, Worksheet } from "@msheet/core/types";
 import type { AuthoredTable as SpreadsheetTable } from "./model/workbook";
 import { readFormulaReferences, type WorkbookFormulaReferences } from "./read-formula-references";
 import { readCandidateCell, readCandidateDomainCell } from "./features/candidate-cell";
@@ -64,7 +67,11 @@ export type WorkbookObjectSnapshot = Immutable<SheetObject>;
 
 export type { WorkbookCellSnapshot } from "./model/reference-read";
 export interface WorkbookCellFormatSnapshot {
-  readonly format?: Immutable<CellFormat>;
+  /** Inherited font defaults compose beneath concrete structured presentation. */
+  readonly textColorSource?: "default";
+  /** Derived filter classification, independent of presentation provenance. */
+  readonly textColorAutomatic: boolean;
+  readonly format?: Immutable<ResolvedCellFormat>;
   /** Content suppressed by table presentation (for example a hidden header). */
   readonly hidden: boolean;
 }
@@ -133,6 +140,9 @@ export interface WorkbookSnapshot {
   readonly sheets: readonly WorkbookSheetSnapshot[];
   readonly settings: Immutable<WorkbookSettings>;
   readonly customColors: readonly string[];
+  readonly colorTheme: ColorTheme;
+  /** Raw source font0 color, separate from any explicit cell override. */
+  readonly defaultTextColor: ColorSpec | undefined;
   readonly tables: Immutable<Record<string, SpreadsheetTable>>;
   readonly namedRanges: Immutable<Record<string, NamedRange>>;
   /** Retained report identities and result ranges without serializing the workbook. */
@@ -183,6 +193,7 @@ export interface WorkbookSnapshot {
   sortProtection(sheetId: string, range: Immutable<CellRange>): "allowed" | "worksheetProtected" | "calculationLimit";
   mergeOptions(sheetId: string, range: Immutable<CellRange>): Immutable<WorkbookMergeOptions>;
   /** Authored/table/conditional styling evaluated against this version. */
+  resolvedBorders(sheetId: string): Readonly<Record<string, Immutable<ResolvedBorder>>>;
   format(sheetId: string, coord: Readonly<CellCoord>): WorkbookCellFormatSnapshot;
   /** Dense row-major formatting for a local inclusive rectangle, including
    * blank cells. Evaluation caches and a shared budget live only for this read. */
@@ -214,6 +225,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
   // Chart definition reads materialize retained vectors, never evaluate formulas.
   const traversalLimits = serialization ? {...limits, maxArrayCells: Number.MAX_SAFE_INTEGER} : limits;
   const sheetViews = new Map<string, WorkbookSheetDetails>();
+  const borderViews = new Map<string, Readonly<Record<string, Immutable<ResolvedBorder>>>>();
   // Share repeated toolbar queries without retaining unbounded navigation history.
   const mergeInspections = new Map<string, Immutable<WorkbookMergeOptions>>();
   const currentRegions = new Map<string, Readonly<CellRange> | null>();
@@ -436,7 +448,8 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         return committed ? markCommittedWorkbookDocument(step.value) : step.value;
       } finally {plan.return(undefined as never);}
     },
-    settings: state.document.settings, customColors: state.document.customColors,
+    settings: state.document.settings, customColors: state.document.customColors, colorTheme: state.document.colorTheme ?? OFFICE_COLOR_THEME,
+    defaultTextColor: state.document.defaultTextColor,
     tables: state.document.tables, namedRanges: state.document.namedRanges,
     canShowPivotDetails(sheetId: string, cell: Readonly<CellCoord>) {
       validateCoordinate(sheetId, cell);
@@ -508,6 +521,20 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         return a.zIndex - b.zIndex || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
       });
       return ownData(objects);
+    },
+    resolvedBorders(sheetId: string) {
+      const sheet = requireSheet(sheetId);
+      let resolved = borderViews.get(sheetId);
+      if (!resolved) {
+        const budget = readBudget(), entries: [string, Immutable<ResolvedBorder>][] = [];
+        for (const [key, edge] of Object.entries(sheet.borderEdges)) {
+          budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
+          entries.push([key, resolveBorder(edge, state.document.colorTheme)]);
+        }
+        resolved = ownData(Object.fromEntries(entries));
+        borderViews.set(sheetId, resolved);
+      }
+      return resolved;
     },
     format(sheetId: string, coord: Readonly<CellCoord>) {
       validateCoordinate(sheetId, coord);
