@@ -1,0 +1,288 @@
+# UI shell policy
+
+How msheet's chrome is organized: which surface a task gets, how changes apply,
+how dialogs stay compact, and which shared building blocks every surface uses.
+Read this before adding or reshaping a toolbar control, menu entry, dialog or
+inspector panel. Ownership rules from `/CLAUDE.md` still apply: spreadsheet
+meaning, availability and **inferred defaults** come from session read models;
+React owns visibility, focus and transient drafts.
+
+## Owner decisions (2026-10-21)
+
+- Look and feel stays as now: light, Sheets-like density. No ribbon.
+- One accent color: **blue**. Green, and any second primary color, are removed.
+- Settings stays a modal.
+- Dialogs and settings are compact and practical. Prefer Excel's smart
+  decisions (especially PivotTables) to verbose, literal command forms.
+- Create PivotTable starts from a recommended layout, with an "Empty" option.
+- An uncommitted panel field is committed if valid when its panel switches or
+  closes (Sheets behavior).
+- Data validation moves to the inspector as a Draft + Save panel.
+- Icons stay on Tabler, with custom glyphs drawn to Tabler's grid.
+
+## Shell layout
+
+Top to bottom, fixed: identity header (title, save state) → menu bar → one
+toolbar row → formula bar → message area → grid with the inspector rail on the
+right → sheet tabs → status bar.
+
+- Save state ("Saved locally", save failures) lives in the identity header, not
+  on its own row.
+- Banners share one message area. Priority: save failure > errors > validation
+  feedback > file warnings > information. A save failure stays visible until a
+  retry succeeds (`/CLAUDE.md`). The area collapses when empty; no feature adds
+  its own row.
+- The command finder (Alt+/) can reach every command; the menu bar can reach
+  every command except grid-only gestures.
+
+## Toolbar
+
+- One row of frequent formatting and editing controls. No ribbon, no second row,
+  no contextual toolbars: object-specific editing (chart, pivot, slicer, table
+  design) happens in the inspector.
+- The overflow ("More tools") contains only toolbar groups that collapsed at the
+  current width, in the same order. It is never a home for commands that have no
+  toolbar slot; those live in menus and the command finder.
+- File, print, protection, named ranges, fill, hyperlink and similar commands
+  are menu commands, not toolbar buttons.
+
+## Which surface a task gets
+
+| Surface | Use for | Apply semantics |
+| --- | --- | --- |
+| Inspector panel (right rail, one at a time) | Editing durable objects or rule sets while looking at the grid: conditional formatting, data validation, named ranges, charts, PivotTables, slicers, table design | Live, or Draft + Save (below) |
+| Modal dialog | One-shot parameterized operations with a single commit: insert/delete cells, paste special, text to columns, remove duplicates, fill series, create table, create PivotTable, protection, settings, confirmations | Draft, then OK/Cancel; nothing changes before OK |
+| Floating, non-blocking card | Tasks done while still working the grid: Find/Replace, Go To | Acts immediately |
+| Full-screen view | Print preview, workbook library | Own lifecycle |
+| Popover/menu | Pickers and short choices anchored to a control or cell: color, borders, filters, context menu | Selecting an item applies it |
+
+Rules:
+- A task that needs reference picking in the grid is a panel, not a modal with
+  a "picking mode".
+- Only one modal is open at a time, and a control inside a panel never opens a
+  modal. Item settings inside a panel (e.g. PivotTable value field settings)
+  open inline or as an anchored popover; destructive confirmations inside a
+  panel are inline, not modals.
+- Creating an object may use a short modal; editing it afterwards uses its
+  panel (create PivotTable → pivot panel).
+- A panel edits a **captured target**: an object identity (chart, pivot, slicer,
+  rule) or an "Applies to" range shown in the panel. Changing the grid
+  selection never silently retargets or re-applies a panel's edit.
+- The inspector may switch automatically from the selection (selecting a chart
+  shows the chart panel), but never replaces a panel holding an uncommitted
+  draft.
+
+## Apply semantics
+
+**Live panels** (chart, pivot, slicer, table design):
+- Each committed change dispatches one command and one undo step; undo restores
+  the exact prior version. No panel-level Apply or Cancel.
+- Text fields commit on Enter or blur. Escape reverts the field's draft.
+- Session decides no-ops: committing an unchanged value adds no history entry.
+  The UI does not compare values to decide this.
+- An invalid value keeps the draft, shows the error inline and dispatches
+  nothing.
+- When a panel switches, closes or loses its target with a dirty field, the
+  field is committed first if valid (against the captured target and the
+  revision it was edited on); otherwise the switch is blocked and the error is
+  shown. Nothing commits on unmount.
+- Continuous controls (color drag, sliders, steppers held down) commit once on
+  release: one history entry per gesture.
+- With focus in a panel control that has no uncommitted draft, Ctrl+Z / Ctrl+Y
+  run workbook undo/redo, as in the grid.
+
+**Draft + Save panels** (conditional-format rule editing, data validation, named
+ranges): used when intermediate states are invalid. The draft lives in the
+panel; Save dispatches one command; the panel shows its captured "Applies to"
+range or the identity of the rule or name being edited.
+
+**Dialogs** keep a draft and commit once on OK. Cancel and Escape discard it.
+Backdrop clicks close only confirmations and read-only dialogs.
+
+After a commit whose result is not visible (remove duplicates, text to columns
+into another sheet, Go To Special), report the outcome in one line ("12
+duplicates removed, 340 rows remain").
+
+## Compact dialogs: infer, don't ask
+
+Every dialog opens with the answer already filled in from context, so the common
+case is a single OK. Inference is spreadsheet meaning, computed in session read
+models (format logic such as delimiter sniffing lives with the standalone
+delimited-text parser); never in React.
+
+1. **Infer from context.** Source range from the table or current region around
+   the selection; headers from the data; delimiters by sniffing content; series
+   steps from the selected cells; field placement from data types. Each
+   inference is deterministic and bounded (a fixed sample of rows).
+2. **Skip the dialog when the answer is unambiguous.** The read model answers
+   `direct(command)` or `choose(options)`; the direct path dispatches the same
+   command with the same undo granularity as choosing in the dialog. Example:
+   insert/delete cells with whole rows or columns selected.
+3. **One screen, live preview.** No wizards. Show the effect (preview grid,
+   target range, sample formatted value) instead of explaining it in prose.
+4. **Progressive disclosure.** Show the few fields most users change. Put the
+   rest under one "More options" disclosure. No explanatory paragraphs; one
+   helper line at most.
+5. **Pickers over text.** Ranges use the reference selector, formats use the
+   format picker, locale-derived values (currency, separators) use pickers with
+   an override. One control per value: never a picker and a raw text field for
+   the same setting.
+6. **Remember choices only where Excel does** (probe first, see
+   [excel-probing.md](excel-probing.md)). Remembered choices are app session
+   memory and are never persisted.
+7. **Show what will be affected.** A dialog that acts on a range names it
+   ("Applies to A1:F340") and lets the user change it.
+
+## Excel decisions worth copying
+
+PivotTables first, because that is where the gap is largest:
+- Create PivotTable detects the source (table or current region), shows field
+  and row counts, and defaults to a new sheet with the recommended layout:
+  - exclude ID-like fields (distinct values in at least 90% of sampled rows);
+  - Rows: up to two remaining text fields, fewest distinct values first, each
+    with at most min(50, rows / 2) distinct values;
+  - Values: the first numeric, non-ID-like field, summarized by Sum;
+  - no automatic date grouping;
+  - "Empty" creates a pivot with no fields.
+- Field list: a checkbox per field places it by type (numbers → Values as Sum,
+  text and dates → Rows); drag between a 2×2 grid of Filters, Columns, Rows and
+  Values. Value field settings (summarize by, show values as, number format)
+  open from the field chip. Layout changes recompute live (no "defer layout
+  update" unless measurement shows a need).
+- Filters are edited in one place (the grid field menu); the panel links to it
+  instead of duplicating it.
+
+Elsewhere:
+- Create Table and Remove Duplicates detect headers and offer to expand a
+  selection that is narrower than its region.
+- Text import and Text to Columns sniff the delimiter (comma, semicolon, tab,
+  pipe) and preview the result; the user can still override it.
+- Fill Series infers what it can from the selected cells; the exact Excel
+  defaults (step, type, date unit) are probed before implementing.
+- Data validation defaults to "any value" and offers a list source from a nearby
+  column.
+
+## Design system
+
+Styling comes from one token set, defined once as Tailwind v4 `@theme`
+variables in `apps/msheet/src/index.css`. Feature code uses semantic tokens,
+never raw palette classes (`gray-300`, `blue-600`), hex colors or arbitrary
+values for color, type size, radius, shadow or z-index. The initial values are
+today's dominant ones, so adopting tokens changes nothing visible.
+
+- **Color** (semantic names, so a dark theme stays possible later): surface,
+  surface-muted, surface-hover, border, border-strong, text, text-muted,
+  text-subtle, accent (blue), accent-hover, accent-subtle, danger, warning,
+  success, focus ring.
+- **Type**: a small scale (about four sizes for chrome plus one title size)
+  instead of the current thirteen.
+- **Radius**: control, popover/card and dialog; **shadow**: popover and dialog.
+- **Control heights**: compact, default and large, shared by inputs, selects and
+  buttons so rows align.
+- **Layers**: one z-index scale: grid overlays < inspector rail < floating
+  cards < modal < command finder < toasts. Popovers and menus layer above the
+  surface that opened them (a picker inside a modal is above the modal).
+- Spacing uses Tailwind's default 4px scale.
+
+## Reusable building blocks
+
+Every recurring behavior has exactly one implementation. A feature composes
+building blocks; when one is missing, it is added to the right layer below,
+with its own tests, before the feature uses it. Feature code never restyles a
+primitive: `className` on a primitive is limited to layout (margin, width,
+grid placement).
+
+**Kit** (`apps/msheet/src/ui/kit/`): presentational, no session imports, styled
+only with tokens.
+- Button (primary, secondary, danger, ghost), IconButton with tooltip, Tooltip.
+- Field (label, hint, error wired with `aria-describedby`), TextInput,
+  NumberInput, Select, Checkbox, RadioGroup, SegmentedControl, InlineError.
+- ListBox (selectable list with keyboard and listbox semantics), EmptyState,
+  Section header.
+- ModalDialog (backdrop, focus scope, Escape, footer actions, the backdrop rule
+  above), Popover, Menu, PanelShell (header, close, sections, captured-target
+  line), SwatchGrid.
+
+**Behavior hooks** (`apps/msheet/src/ui/kit/` or next to it): DOM, focus and
+draft mechanics only.
+- `useFocusScope({mode: "modal" | "popover"})`, `useDismissibleLayer`,
+  `useMenu` (roving focus, aria wiring).
+- `useCommitField` (Enter commits, Escape reverts, blur commits; the apply
+  rules above), `useOwnedDraft` (a draft tied to a captured target),
+  `useSessionSubmit` (busy, error, unmount-safe dispatch).
+- `usePointerGesture` (capture, Escape cancels, lost capture cleans up) for sheet
+  objects, tab and field drags and rail resizing.
+- `useUiStrings` from one root language provider; no per-feature language
+  contexts.
+
+**Spreadsheet controls** (`apps/msheet/src/ui/controls/`): composites backed by
+one session read model each, reused by toolbar, panels and dialogs.
+- **ReferenceField**: a range or formula field with grid picking. Picking is
+  one session API (begin for a target and mode, project the live selection to
+  reference text including sheet prefix and multiple ranges, commit, cancel,
+  restore the prior selection) with Escape and Enter owned by interaction.
+  Every range input in the app is a ReferenceField; there are no plain text
+  range inputs.
+- **FormulaField**: formula entry with the same assist (autocomplete, signature
+  help, IME handling) as the formula bar, from one shared assist read model.
+- Format controls: number/display format, font family and size, color, wrap,
+  alignment, borders. Option lists and validation come from session read models
+  that work outside the selection context, so the toolbar and the
+  conditional-format editor use the same controls.
+- **SheetObjectFrame**: selection, move and resize chrome shared by charts,
+  images and slicers.
+
+Placement geometry for popovers and menus (flip, clamp, submenus) is one
+function in renderer.
+
+## Drift checks
+
+`npm run check:ui` (part of `npm run check`) enforces the rules above, outside
+the token file, `kit/` and `controls/`:
+- no raw palette color classes, hex colors or arbitrary color, type-size,
+  radius, shadow or z-index values;
+- no hand-written backdrops (`fixed inset-0`), `role="dialog"` or `<details>`
+  menus;
+- no icon-library imports outside `icons.tsx`, and no per-feature language
+  contexts.
+
+It is a ratchet: a committed baseline records today's violations per file and
+rule; counts may only go down, and new files start at zero. Lowering the
+baseline is part of each migration slice; raising it needs owner approval.
+
+A dev-only kit gallery page shows every primitive and control in each state
+(default, hover, focus, disabled, error, picking). `ux-reviewer` screenshots it
+whenever the kit changes.
+
+## Icons
+
+- All icons go through `apps/msheet/src/ui/icons.tsx`; nothing else imports an
+  icon library.
+- Icons come from Tabler. Spreadsheet-specific glyphs Tabler lacks (border
+  variants, merge types, freeze panes, wrap/overflow/clip, decimals, pivot
+  areas) are drawn to Tabler's grid: 24×24 viewBox, 2px padding, round caps and
+  joins, the same stroke width. Review them in a screenshot next to Tabler
+  icons at real size.
+- One stroke width for all chrome icons, set in `icons.tsx`.
+- Unicode characters are not used as icons.
+- Every icon-only control has an accessible name and a tooltip.
+
+## Ownership
+
+- What is open (at most one modal, one inspector panel, one floating card) is a
+  single piece of app state, changed only by host commands. Components do not
+  keep their own open flags. Checked state for view and panel commands comes
+  from read models, not per-entry React logic.
+- Menus, toolbar, context menus, the command finder and keyboard shortcuts
+  dispatch the same command ids (roadmap rule 7).
+- Shortcuts are one table keyed by command id. Interaction consumes it for grid
+  and editor keys; the app consumes it for chrome host commands; menu and
+  tooltip labels derive from it. No layer re-interprets a key another layer
+  owns.
+- Availability and inferred defaults come from session read models. UI code
+  does not repeat those checks per entry point.
+
+## Non-goals
+
+A ribbon, contextual toolbar tabs, user-customizable toolbars, multiple themes
+for chrome, and wizard-style dialogs.

@@ -141,6 +141,52 @@ shares the tab's memory limit). Order:
 4. Revisit a worker only if the longest blocking phase cannot be bounded or the
    measurements show isolation buys memory or crash survival.
 
+## UI shell cleanup (owner 2026-10-21)
+
+Bring the chrome in line with [ui-shell.md](ui-shell.md). Each slice is one
+reviewed T2 change (slice 1 is T1); slices 1-10 change no visible design
+except where a slice says so. Each migration slice lowers the `check:ui`
+baseline. The owner approves this list before slice 1.
+1. Tokens and one layer scale set to today's values; `check:ui` with its
+   baseline.
+2. Kit core: Button, IconButton, Field and inputs, InlineError, one language
+   provider (remove the per-feature copies), dev kit gallery.
+3. One surface state (modal, panel, card) replacing per-dialog open flags; a
+   second modal or a modal opened from a panel is rejected; Escape closes the
+   top surface.
+4. ModalDialog and `useFocusScope`, `useSessionSubmit`; migrate half of the
+   modals.
+5. Migrate the remaining modals; no hand-written backdrops remain.
+6. Popover, Menu and one placement function in renderer replace `<details>`
+   menus and the other positioning code; overflow holds only collapsed toolbar
+   groups.
+7. Shortcut table keyed by command id; menu labels derive from it; Ctrl+Z from a
+   panel control undoes.
+8. PanelShell, `useCommitField` and `useOwnedDraft`; migrate chart, slicer,
+   conditional formatting and pivot panels; one pivot measure format control.
+   Each migrated panel has a test that undo restores the exact prior version.
+9. ReferenceField on one session picking API; migrate data validation, named
+   ranges, chart and conditional formatting; replace the plain range inputs
+   (pivot source and placement, create PivotTable, Text to Columns
+   destination). Visible: every range input can pick from the grid.
+10. Shared format controls (font, size, wrap, alignment) from session option
+    read models, used by toolbar and conditional formatting;
+    SheetObjectFrame and `usePointerGesture`.
+11. Visual pass: blue accent only, type scale, message area, save state in the
+    header (owner screenshot sign-off).
+12. Session-resolved dialog skip for whole-row/column insert/delete; Fill Series
+    inference (probe Excel's defaults first).
+13. Header detection and expand-to-region for Create Table and Remove
+    Duplicates; delimiter sniffing with preview (probe Excel's header rule).
+14. Pivot: recommended initial layout, check-by-type field list, 2x2 areas.
+15. Data validation and the named-range manager move to Draft + Save inspector
+    panels; [named-range-manager.md](named-range-manager.md) is rewritten in the
+    same commit.
+
+Separate features, not part of this cleanup: double-click drill-down on pivot
+values (T3: creates a sheet), data validation "apply to all cells with the same
+settings", and formula assist in FormulaField outside the formula bar.
+
 ## Everyday spreadsheet foundation
 
 **Done:** command shell and status bar; printing and page setup; native files and

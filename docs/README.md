@@ -19,6 +19,7 @@ history, not here. Design intent that code cannot explain lives in `/AGENTS.md`.
 | [ooxml-roadmap.md](ooxml-roadmap.md) | OOXML layer scope (complete) |
 | [bubble-chart-contract.md](bubble-chart-contract.md) | Bubble chart behavior spec |
 | [modularization-boundaries.md](modularization-boundaries.md) | Package dependency direction (enforced by `check:boundaries`) |
+| [ui-shell.md](ui-shell.md) | UI shell policy: toolbar, which surface a task gets, apply semantics, compact dialogs, design tokens, reusable building blocks, drift checks |
 | [named-range-manager.md](named-range-manager.md) | Named-range ownership contract |
 | [workbook-background-preparation.md](workbook-background-preparation.md) | Command-coordinator background preparation contract |
 | [workbook-clipboard-interoperability.md](workbook-clipboard-interoperability.md) | Clipboard interop evidence |

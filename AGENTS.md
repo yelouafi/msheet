@@ -46,6 +46,9 @@ only through the browser. Add or update a test with every behavior change.
   adapter, not in the runtime or the standalone format implementation.
 - Keep `displayLanguage` an app preference, separate from spreadsheet `locale`
   and formula `functionLanguage`; do not persist it in workbook documents.
+- UI chrome follows [docs/ui-shell.md](docs/ui-shell.md): build from the kit,
+  controls and design tokens; add a missing building block there instead of
+  styling or reimplementing it inside a feature.
 - A successful edit remains committed if autosave fails. Report save failure and
   allow retry; do not roll back the edit to make persistence appear atomic.
 
