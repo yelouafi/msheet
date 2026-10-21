@@ -12,7 +12,8 @@ import {
   useFixedDropdownPosition,
 } from "./format-picker-primitives";
 import { ConditionalFormatIconSetPreview } from "./conditional-format-icon-set-preview";
-import { useConditionalFormatUiStrings, type UiMessageKey } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
+import type {UiMessageKey} from "./ui-messages";
 
 const ICON_SET_PICKER_MAX_HEIGHT = 260;
 const ICON_SET_TYPEAHEAD_RESET_MS = 700;
@@ -35,7 +36,7 @@ export function ConditionalFormatIconSetPicker({
   onChange: (value: ConditionalFormatIconSetId) => void;
   onFocus: () => void;
 }) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);

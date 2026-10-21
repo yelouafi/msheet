@@ -3,7 +3,7 @@ import {
   type CellWrapStyle,
 } from "./spreadsheet-ui-session";
 import { ConditionalFormatValidationError } from "./conditional-format-validation-error";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 
 interface ConditionalFormatRegularStylePreviewProps {
   fillColor: string | undefined;
@@ -38,7 +38,7 @@ export function ConditionalFormatRegularStylePreview({
   verticalAlign,
   wrapStyle,
 }: ConditionalFormatRegularStylePreviewProps) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
 
   return (
     <>

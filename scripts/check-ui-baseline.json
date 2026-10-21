@@ -443,9 +443,6 @@
     "details-menu": 1,
     "raw-color": 27
   },
-  "apps/msheet/src/ui/chart-editor-ui-language.tsx": {
-    "language-context": 1
-  },
   "apps/msheet/src/ui/chart-presentation-primitives.tsx": {
     "arbitrary-radius-shadow": 2,
     "arbitrary-type": 14,
@@ -559,9 +556,6 @@
   },
   "apps/msheet/src/ui/conditional-format-toolbar-button.tsx": {
     "raw-color": 7
-  },
-  "apps/msheet/src/ui/conditional-format-ui-language.tsx": {
-    "language-context": 1
   },
   "apps/msheet/src/ui/conditional-format-validation-error.tsx": {
     "arbitrary-type": 1,

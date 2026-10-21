@@ -20,7 +20,7 @@ import {
   MoveUpIcon,
 } from "./icons";
 import { ReferenceSelector } from "./ReferenceSelector";
-import {useChartEditorUiStrings} from "./chart-editor-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 
 const CHART_LINE_DASH_STYLES: readonly ChartLineDashStyle[] = [
   "solid",
@@ -141,7 +141,7 @@ export function ChartSeriesRow({
   ) => boolean | Promise<boolean>;
   onToggleExpanded: () => void;
 }) {
-  const { t } = useChartEditorUiStrings();
+  const { t } = useUiStrings();
   const valuesTarget: RangeEditTarget = { kind: "values", seriesIndex: index };
   const xValuesTarget: RangeEditTarget = { kind: "xValues", seriesIndex: index };
   const bubbleSizesTarget: RangeEditTarget = { kind: "bubbleSizes", seriesIndex: index };
@@ -580,7 +580,7 @@ function ChartSeriesStyleColorField({
   onChange: (color: string | undefined) => void;
   onRememberCustomColor: (color: string) => boolean | Promise<boolean>;
 }) {
-  const { t } = useChartEditorUiStrings();
+  const { t } = useUiStrings();
   return (
     <div className="flex min-w-0 items-center justify-between gap-1">
       <span className="min-w-0 truncate text-[10px] font-medium text-gray-600">
@@ -813,7 +813,7 @@ export function ChartDataIconButton({
 
 
 export function getChartTypeLabel(
-  t: ReturnType<typeof useChartEditorUiStrings>["t"],
+  t: ReturnType<typeof useUiStrings>["t"],
   chartType: ChartType,
 ): string {
   switch (chartType) {
@@ -837,7 +837,7 @@ export function getChartTypeLabel(
 }
 
 function getChartLineDashLabel(
-  t: ReturnType<typeof useChartEditorUiStrings>["t"],
+  t: ReturnType<typeof useUiStrings>["t"],
   dash: ChartLineDashStyle,
 ): string {
   switch (dash) {
@@ -855,7 +855,7 @@ function getChartLineDashLabel(
 }
 
 function getChartMarkerShapeLabel(
-  t: ReturnType<typeof useChartEditorUiStrings>["t"],
+  t: ReturnType<typeof useUiStrings>["t"],
   shape: ChartMarkerShape,
 ): string {
   switch (shape) {

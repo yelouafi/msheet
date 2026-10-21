@@ -1,4 +1,4 @@
-import {ConditionalFormatLanguageProvider} from "./conditional-format-ui-language";
+import {UiLanguageProvider} from "./kit/ui-language";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import type {ConditionalFormatSessionBridge} from "./conditional-format-session-bridge";
@@ -143,7 +143,7 @@ export function ConditionalFormatPanelContent({
   };
 
   return (
-    <ConditionalFormatLanguageProvider displayLanguage={displayLanguage}>
+    <UiLanguageProvider displayLanguage={displayLanguage}>
     <aside
       role="complementary"
       aria-label={t("conditionalFormat.title")}
@@ -246,6 +246,6 @@ export function ConditionalFormatPanelContent({
         ) : null}
       </fieldset>
     </aside>
-    </ConditionalFormatLanguageProvider>
+    </UiLanguageProvider>
   );
 }

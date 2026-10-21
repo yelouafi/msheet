@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The dev-only kit gallery must not add utilities to production CSS. */
+@source not "./ui/kit/KitGallery.tsx";
 
 /* Design tokens (docs/ui-shell.md, "Design system"). Values equal today's
    dominant palette classes, so adopting a token changes nothing visible. */

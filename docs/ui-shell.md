@@ -232,8 +232,9 @@ one session read model each, reused by toolbar, panels and dialogs.
 - **SheetObjectFrame**: selection, move and resize chrome shared by charts,
   images and slicers.
 
-Placement geometry for popovers and menus (flip, clamp, submenus) is one
-function in renderer.
+Placement for popovers and menus (flip, clamp, submenus) is one pure function
+in `kit/placement.ts`. It is DOM mechanics over viewport rectangles; grid
+anchors still come from renderer view models.
 
 ## Drift checks
 

@@ -55,6 +55,7 @@ import {WorkbookFormulaBar} from "./WorkbookFormulaBar";
 import {WorkbookGrid} from "./WorkbookGrid";
 import {WorkbookFindDialog} from "./WorkbookFindDialog";
 import {WorkbookFillSeriesDialog} from "./WorkbookFillSeriesDialog";
+import {UiLanguageProvider} from "./kit/ui-language";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
@@ -261,7 +262,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("remove-split-panes", "view", "view.removeSplit", viewModel.splitPreference.horizontalRatio !== null || viewModel.splitPreference.verticalRatio !== null,
       () => {view.removeSplit(session.snapshot().activeSheetId);});
   }
-  return <div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
+  return <UiLanguageProvider displayLanguage={displayLanguage}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
       if (protectionMode || noteMode || printOpen || hyperlinkOpen || validationOpen || settingsOpen || colorThemeSession === session || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
       const target = event.target;
@@ -409,5 +410,5 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {goToOpen ? <WorkbookGoToDialog session={session} displayLanguage={displayLanguage} onClose={() => setGoToOpen(false)} returnFocusToGrid={focusGrid} /> : null}
     {findMode ? <WorkbookFindDialog session={session} initialMode={findMode} displayLanguage={displayLanguage} onClose={() => setFindMode(undefined)} returnFocusToGrid={focusGrid} /> : null}
     {seriesOpen ? <WorkbookFillSeriesDialog session={session} displayLanguage={displayLanguage} onClose={closeSeries} onOutcome={outcome} onError={onError} /> : null}
-  </div>;
+  </div></UiLanguageProvider>;
 }

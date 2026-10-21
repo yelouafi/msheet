@@ -157,13 +157,14 @@ baseline. The owner approves this list before slice 1.
 4. ModalDialog and `useFocusScope`, `useSessionSubmit`; migrate half of the
    modals.
 5. Migrate the remaining modals; no hand-written backdrops remain.
-6. Popover, Menu and one placement function in renderer replace `<details>`
-   menus and the other positioning code; overflow holds only collapsed toolbar
-   groups.
+6. Popover, Menu and one placement function replace `<details>` menus and the
+   other positioning code; overflow holds only collapsed toolbar groups, and
+   every command that leaves it is in the menu bar.
 7. Shortcut table keyed by command id; menu labels derive from it; Ctrl+Z from a
    panel control undoes.
 8. PanelShell, `useCommitField` and `useOwnedDraft`; migrate chart, slicer,
-   conditional formatting and pivot panels; one pivot measure format control.
+   conditional formatting and pivot panels; one pivot measure format control;
+   a table design panel replaces the table controls popup.
    Each migrated panel has a test that undo restores the exact prior version.
 9. ReferenceField on one session picking API; migrate data validation, named
    ranges, chart and conditional formatting; replace the plain range inputs

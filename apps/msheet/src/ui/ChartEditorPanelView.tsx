@@ -1,7 +1,7 @@
 import type {ChartEditorPanelModel} from "./chart-editor-panel-model";
 export type {ChartEditorPanelModel} from "./chart-editor-panel-model";
 import {useChartEditorCommands} from "./use-chart-editor-commands";
-import {ChartEditorLanguageProvider} from "./chart-editor-ui-language";
+import {UiLanguageProvider} from "./kit/ui-language";
 import {
   useEffect,
   useRef,
@@ -626,7 +626,7 @@ export function ChartEditorPanelView({
     : t("chartEditor.title");
 
   return (
-    <ChartEditorLanguageProvider displayLanguage={displayLanguage}><aside
+    <UiLanguageProvider displayLanguage={displayLanguage}><aside
       role="complementary"
       aria-label={editorTitle}
       data-testid="chart-editor-panel"
@@ -1525,7 +1525,7 @@ export function ChartEditorPanelView({
         </ChartEditorDetails>
         </div>
       </fieldset>
-    </aside></ChartEditorLanguageProvider>
+    </aside></UiLanguageProvider>
   );
 }
 

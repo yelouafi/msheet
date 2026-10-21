@@ -24,6 +24,12 @@ function showStartupError(error: unknown) {
 }
 
 async function start() {
+  // Dev-only kit gallery (`?kit`). The DEV guard keeps the dynamic import out of production builds entirely.
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("kit")) {
+    const {KitGallery} = await import("./ui/kit/KitGallery");
+    root.render(<StrictMode><KitGallery /></StrictMode>);
+    return;
+  }
   const {mountWorkbookWorkspace} = await import("./mount-workbook-workspace");
   if (import.meta.env.DEV) performance.mark("msheet:workspace-module-loaded");
   const dispose = await mountWorkbookWorkspace(root);

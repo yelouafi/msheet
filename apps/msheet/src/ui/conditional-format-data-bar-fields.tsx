@@ -6,7 +6,7 @@ import {
 } from "./conditional-format-visual-model";
 import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { ConditionalFormatStopControl } from "./conditional-format-stop-control";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 
 type ReferenceInputTarget = ConditionalFormatReferenceTarget;
 
@@ -78,7 +78,7 @@ export function ConditionalFormatDataBarFields({
   setMaxStopValue,
   setMinStopValue,
 }: ConditionalFormatDataBarFieldsProps) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
 
   return (
     <>

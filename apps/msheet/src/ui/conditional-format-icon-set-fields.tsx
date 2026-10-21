@@ -8,7 +8,7 @@ import {
 import { ConditionalFormatStopControl } from "./conditional-format-stop-control";
 import { ConditionalFormatIconGlyph } from "./conditional-format-icon-set-preview";
 import { ConditionalFormatIconSetPicker } from "./conditional-format-icon-set-picker";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 
 interface Props {
   iconSet: ConditionalFormatIconSetId;
@@ -37,7 +37,7 @@ interface Props {
 }
 
 export function ConditionalFormatIconSetFields(props: Props) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
   const displayIconIndices: Array<0 | 1 | 2> = props.iconSetReverse
     ? [0, 1, 2]
     : [2, 1, 0];

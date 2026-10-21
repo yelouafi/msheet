@@ -5,7 +5,7 @@ import {
 } from "./conditional-format-visual-model";
 import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { ReferenceSelector } from "./ReferenceSelector";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 
 type ReferenceInputTarget = ConditionalFormatReferenceTarget;
 type StopReferenceInputTarget = Extract<
@@ -71,7 +71,7 @@ export function ConditionalFormatStopControl({
   pickingReferenceTarget,
   toggleReferencePicking,
 }: ConditionalFormatStopControlProps) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
   const inputTarget: StopReferenceInputTarget = target === "min"
     ? "minStopValue"
     : target === "mid"

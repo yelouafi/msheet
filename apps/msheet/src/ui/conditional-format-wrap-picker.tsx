@@ -10,7 +10,7 @@ import {
   useFixedDropdownDismissal,
   useFixedDropdownPosition,
 } from "./format-picker-primitives";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 
 const WRAP_PICKER_WIDTH = 180;
 const WRAP_PICKER_MAX_HEIGHT = 220;
@@ -22,7 +22,7 @@ export function ConditionalWrapPicker({
   value: CellWrapStyle | undefined;
   onChange: (value: CellWrapStyle | undefined) => void;
 }) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);

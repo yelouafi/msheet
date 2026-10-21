@@ -1,4 +1,4 @@
-import {useConditionalFormatUiStrings} from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 import {
   DisplayFormatPickerView,
   type DisplayFormatPickerProps,
@@ -15,7 +15,7 @@ export function ConditionalDisplayFormatPicker(
     | "testId"
   >,
 ) {
-  const {displayLanguage} = useConditionalFormatUiStrings();
+  const {displayLanguage} = useUiStrings();
   return (
     <DisplayFormatPickerView displayLanguage={displayLanguage}
       {...props}

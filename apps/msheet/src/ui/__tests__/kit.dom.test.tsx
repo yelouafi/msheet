@@ -1,0 +1,241 @@
+// @vitest-environment jsdom
+import {cleanup, fireEvent, render} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {useState} from "react";
+import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
+import {Button, IconButton} from "../kit/Button";
+import {Checkbox} from "../kit/Checkbox";
+import {Field} from "../kit/Field";
+import {InlineError} from "../kit/InlineError";
+import {NumberInput, Select, TextInput} from "../kit/inputs";
+import {RadioGroup} from "../kit/RadioGroup";
+import {KitGallery} from "../kit/KitGallery";
+import {UiLanguageProvider, useUiStrings} from "../kit/ui-language";
+
+afterEach(cleanup);
+
+describe("Button", () => {
+  it("defaults to type=button so it never submits an enclosing form", () => {
+    let submitted = 0;
+    const view = render(<form onSubmit={event => {event.preventDefault(); submitted += 1;}}><Button>Cancel</Button><Button type="submit" variant="primary">OK</Button></form>);
+    const cancel = view.getByRole("button", {name: "Cancel"});
+    expect(cancel.getAttribute("type")).toBe("button");
+    fireEvent.click(cancel);
+    expect(submitted).toBe(0);
+    fireEvent.click(view.getByRole("button", {name: "OK"}));
+    expect(submitted).toBe(1);
+  });
+
+  it("is disabled and inert when disabled, and merges layout classes", async () => {
+    const clicks: string[] = [];
+    const view = render(<Button disabled className="ml-2" onClick={() => clicks.push("x")}>Apply</Button>);
+    const button = view.getByRole("button", {name: "Apply"}) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await userEvent.click(button);
+    expect(clicks).toEqual([]);
+    expect(button.className.split(" ")).toContain("ml-2");
+    expect(button.className.split(" ")).toContain("rounded-control");
+  });
+
+  it("styles variants with tokens: primary uses the accent", () => {
+    const view = render(<><Button variant="primary">P</Button><Button variant="danger">D</Button></>);
+    expect(view.getByRole("button", {name: "P"}).className.split(" ")).toContain("bg-accent");
+    expect(view.getByRole("button", {name: "D"}).className.split(" ")).toContain("bg-danger");
+  });
+});
+
+describe("IconButton", () => {
+  it("exposes its label as accessible name and tooltip", () => {
+    const view = render(<IconButton label="Close panel"><svg aria-hidden="true" /></IconButton>);
+    const button = view.getByRole("button", {name: "Close panel"});
+    expect(button.getAttribute("title")).toBe("Close panel");
+    expect(button.getAttribute("type")).toBe("button");
+  });
+});
+
+describe("Field", () => {
+  it("labels its control and describes it with the hint", () => {
+    const view = render(<Field label="Name" hint="Letters only"><TextInput /></Field>);
+    const input = view.getByRole("textbox", {name: "Name"});
+    const describedBy = input.getAttribute("aria-describedby")!.split(" ");
+    expect(describedBy).toHaveLength(1);
+    expect(document.getElementById(describedBy[0]!)!.textContent).toBe("Letters only");
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("marks the control invalid and announces the error, keeping the control's own description", () => {
+    const view = render(<><p id="own">Own note</p><Field label="Name" hint="Letters only" error="Name is required"><TextInput aria-describedby="own" /></Field></>);
+    const input = view.getByRole("textbox", {name: "Name"});
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    const texts = input.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)!.textContent);
+    expect(texts).toEqual(["Own note", "Letters only", "Name is required"]);
+    expect(view.getByRole("alert").textContent).toBe("Name is required");
+    expect(input.className.split(" ")).toContain("border-danger");
+  });
+
+  it("keeps an explicit control id", () => {
+    const view = render(<Field label="Rows"><Select id="rows-select"><option>1</option></Select></Field>);
+    expect(view.getByRole("combobox", {name: "Rows"}).id).toBe("rows-select");
+  });
+});
+
+describe("inputs", () => {
+  it("NumberInput is a decimal text input, not type=number, and passes the raw text to the caller", () => {
+    const values: string[] = [];
+    const view = render(<Field label="Step"><NumberInput onChange={event => values.push(event.target.value)} /></Field>);
+    const input = view.getByRole("textbox", {name: "Step"}) as HTMLInputElement;
+    expect(input.type).toBe("text");
+    expect(input.inputMode).toBe("decimal");
+    fireEvent.change(input, {target: {value: "1,5"}});
+    expect(values).toEqual(["1,5"]);
+  });
+
+  it("disabled NumberInput is skipped by Tab and ignores typing", async () => {
+    const user = userEvent.setup();
+    const view = render(<><button type="button">Before</button><NumberInput aria-label="Step" disabled defaultValue="2" /><button type="button">After</button></>);
+    const input = view.getByRole("textbox", {name: "Step"}) as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    view.getByRole("button", {name: "Before"}).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(view.getByRole("button", {name: "After"}));
+    await user.type(input, "5");
+    expect(input.value).toBe("2");
+  });
+
+  it("disabled TextInput and Select are disabled", () => {
+    const view = render(<><TextInput aria-label="A" disabled /><Select aria-label="B" disabled><option>x</option></Select></>);
+    expect((view.getByRole("textbox", {name: "A"}) as HTMLInputElement).disabled).toBe(true);
+    expect((view.getByRole("combobox", {name: "B"}) as HTMLSelectElement).disabled).toBe(true);
+  });
+});
+
+describe("Checkbox", () => {
+  it("is labelled by its text and toggles from the label", async () => {
+    const view = render(<Checkbox label="Headers" defaultChecked={false} />);
+    const box = view.getByRole("checkbox", {name: "Headers"}) as HTMLInputElement;
+    await userEvent.click(view.getByText("Headers"));
+    expect(box.checked).toBe(true);
+  });
+
+  it("does not toggle when disabled", async () => {
+    const view = render(<Checkbox label="Headers" disabled />);
+    const box = view.getByRole("checkbox", {name: "Headers"}) as HTMLInputElement;
+    await userEvent.click(box);
+    expect(box.checked).toBe(false);
+  });
+});
+
+function Directions({disabled, error}: {disabled?: boolean; error?: string}) {
+  const [value, setValue] = useState<"down" | "right" | "up">("down");
+  return <><RadioGroup legend="Shift cells" value={value} onChange={setValue} disabled={disabled} error={error} hint="Pick one"
+    options={[{value: "down", label: "Down"}, {value: "right", label: "Right"}, {value: "up", label: "Up", disabled: true}]} /><output>{value}</output></>;
+}
+
+describe("RadioGroup", () => {
+  // user-event walks native radio groups with CSS.escape, which jsdom does not provide.
+  const original = Object.getOwnPropertyDescriptor(window, "CSS");
+  beforeAll(() => {
+    if (typeof window.CSS?.escape === "function") return;
+    Object.defineProperty(window, "CSS", {configurable: true, writable: true, value: {...window.CSS, escape: (value: string) => value.replace(/["\\]/g, match => `\\${match}`)}});
+  });
+  afterAll(() => {
+    if (original) Object.defineProperty(window, "CSS", original);
+    else Reflect.deleteProperty(window, "CSS");
+  });
+
+  it("is a group named by its legend and described by its hint", () => {
+    const view = render(<Directions />);
+    const group = view.getByRole("group", {name: "Shift cells"});
+    expect(group.tagName).toBe("FIELDSET");
+    expect(document.getElementById(group.getAttribute("aria-describedby")!)!.textContent).toBe("Pick one");
+    const radios = view.getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map(radio => radio.checked)).toEqual([true, false, false]);
+    expect(new Set(radios.map(radio => radio.name)).size).toBe(1);
+  });
+
+  it("moves the choice with arrow keys and skips disabled options", async () => {
+    const user = userEvent.setup();
+    const view = render(<Directions />);
+    const [down, right] = view.getAllByRole("radio") as HTMLInputElement[];
+    down!.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(right);
+    expect(view.container.querySelector("output")!.textContent).toBe("right");
+    await user.keyboard("{ArrowDown}");
+    expect(view.container.querySelector("output")!.textContent).toBe("down");
+  });
+
+  it("is one Tab stop that enters at the checked radio", async () => {
+    const user = userEvent.setup();
+    const view = render(<><button type="button">Before</button><Directions /><button type="button">After</button></>);
+    await user.click(view.getByRole("radio", {name: "Right"}));
+    view.getByRole("button", {name: "Before"}).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(view.getByRole("radio", {name: "Right"}));
+    await user.tab();
+    expect(document.activeElement).toBe(view.getByRole("button", {name: "After"}));
+  });
+
+  it("selects on click and ignores clicks while disabled", async () => {
+    const view = render(<Directions />);
+    await userEvent.click(view.getByRole("radio", {name: "Right"}));
+    expect(view.container.querySelector("output")!.textContent).toBe("right");
+    cleanup();
+    const disabled = render(<Directions disabled />);
+    await userEvent.click(disabled.getByRole("radio", {name: "Right"}));
+    expect(disabled.container.querySelector("output")!.textContent).toBe("down");
+  });
+
+  it("announces its error and links it to the group", () => {
+    const view = render(<Directions error="Choose a direction" />);
+    const ids = view.getByRole("group", {name: "Shift cells"}).getAttribute("aria-describedby")!.split(" ");
+    expect(ids.map(id => document.getElementById(id)!.textContent)).toEqual(["Pick one", "Choose a direction"]);
+    expect(view.getByRole("alert").textContent).toBe("Choose a direction");
+  });
+});
+
+describe("InlineError", () => {
+  it("is an alert", () => {
+    const view = render(<InlineError>Failed</InlineError>);
+    expect(view.getByRole("alert").textContent).toBe("Failed");
+  });
+});
+
+function Probe() {
+  const {t} = useUiStrings();
+  return <span data-testid="probe">{t("cellShift.cancel")}</span>;
+}
+
+describe("UiLanguageProvider", () => {
+  it("gives descendants strings for the provided language and follows changes", () => {
+    const view = render(<UiLanguageProvider displayLanguage="fr"><Probe /></UiLanguageProvider>);
+    expect(view.getByTestId("probe").textContent).toBe("Annuler");
+    view.rerender(<UiLanguageProvider displayLanguage="en"><Probe /></UiLanguageProvider>);
+    expect(view.getByTestId("probe").textContent).toBe("Cancel");
+  });
+
+  it("lets a nested provider override the root language", () => {
+    const view = render(<UiLanguageProvider displayLanguage="en"><UiLanguageProvider displayLanguage="fr"><Probe /></UiLanguageProvider></UiLanguageProvider>);
+    expect(view.getByTestId("probe").textContent).toBe("Annuler");
+  });
+});
+
+describe("KitGallery", () => {
+  it("shows every kit component in default, focus, disabled and error states", () => {
+    const view = render(<KitGallery />);
+    const states = ["default", "focus", "disabled", "error"];
+    expect(view.getAllByRole("region").map(region => region.getAttribute("aria-label"))).toEqual(states);
+    for (const state of states) {
+      const section = view.getByTestId(`kit-gallery-${state}`);
+      const buttons = [...section.querySelectorAll("button")];
+      expect(buttons.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["primary", "secondary", "danger", "ghost", "small", "Copy"]);
+      expect(buttons.every(button => button.disabled === (state === "disabled"))).toBe(true);
+      expect(section.querySelectorAll("input[type=text]")).toHaveLength(2);
+      expect(section.querySelectorAll("select")).toHaveLength(1);
+      expect(section.querySelectorAll("input[type=checkbox]")).toHaveLength(1);
+      expect(section.querySelectorAll("input[type=radio]")).toHaveLength(2);
+      expect(section.querySelectorAll("[role=alert]").length).toBe(state === "error" ? 5 : 0);
+    }
+    expect(document.activeElement).toBe(view.getByTestId("kit-gallery-focus").querySelector("input[type=text]"));
+  });
+});
