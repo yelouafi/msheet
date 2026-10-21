@@ -500,6 +500,8 @@ test("compiled default app imports and exports CSV/TSV and cancels a file read o
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && document.querySelector('[data-testid="delimited-text-menu-button"]')?.disabled === false`);
   await view.evaluate(`window.__finishTextRead()`);
   await importText("Fresh.tsv", "Name\tValue\nNew\t7");
+  await wait(view, `document.querySelector('[data-testid="delimited-import-dialog"]')?.textContent.includes('New')`);
+  await view.click('[data-testid="delimited-import-apply"]');
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Name'`);
   await exportText("tsv", 4);
   expect(await view.evaluate(`window.__textDownloads[3].name`)).toBe("Fresh.tsv");

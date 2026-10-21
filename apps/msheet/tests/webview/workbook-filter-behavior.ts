@@ -144,8 +144,8 @@ export async function exerciseFilterColors(view: Bun.WebView, origin: string) {
     {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 2, col: 0, format: {bgColor: "#34a853"}}]},
   ]);
   await open(view, ui); await view.click('[data-testid="workbook-table-filter-mode-color"]');
-  // Replacement exposes an explicit no-color choice; no authored text colors are invented.
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="workbook-table-filter-color-textColor-"]')).map(input => input.closest('label').textContent.trim())`)).toEqual(["No color"]);
+  // Absent text color is offered as Excel's Automatic choice; no authored text colors are invented.
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="workbook-table-filter-color-textColor-"]')).map(input => input.closest('label').textContent.trim())`)).toEqual(["Automatic"]);
   expect(await view.evaluate(`(() => {const b = document.querySelector('${header}').getBoundingClientRect(), m = document.querySelector('${menu}').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth && m.top >= b.bottom - 2 && m.bottom <= innerHeight;})()`)).toBe(true);
   await view.click('[data-testid="workbook-table-filter-color-bgColor-1"]'); await settled(ui);
   expect((await state(ui)).filteredRows).toEqual({1: true, 3: true});
