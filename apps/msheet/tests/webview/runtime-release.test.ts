@@ -235,7 +235,8 @@ test("compiled command finder dispatches session edits, split controls and host 
   await wait(view, `!!document.querySelector('[role="dialog"][aria-label="Go To"]')`);
   await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
   await wait(view, `!document.querySelector('[role="dialog"]')`);
-  expect(await view.evaluate(`document.activeElement?.getAttribute('data-testid')`)).toBe("workbook-grid");
+  // ModalDialog returns focus to the grid on the frame after it closes.
+  await wait(view, `document.activeElement?.getAttribute('data-testid') === 'workbook-grid'`);
   await view.click('[data-testid="workbook-command-finder-open"]');
   await search("blank cells shift down right"); await execute();
   await wait(view, `document.querySelectorAll('[role="dialog"] input[type=radio]').length === 4`);
