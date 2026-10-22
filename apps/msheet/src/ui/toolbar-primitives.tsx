@@ -1,21 +1,9 @@
 import {
   type AriaAttributes,
-  type Dispatch,
   type KeyboardEventHandler,
   type ReactNode,
   type RefObject,
-  type SetStateAction,
 } from "react";
-import { useDismissibleLayer } from "./use-dismissible-layer";
-
-export function useDismissibleMenu<T extends HTMLElement>(
-  open: boolean,
-  rootRef: RefObject<T | null>,
-  setOpen: Dispatch<SetStateAction<boolean>>,
-  restoreFocusRef?: RefObject<HTMLElement | null>,
-) {
-  useDismissibleLayer({ open, rootRef, setOpen, restoreFocusRef });
-}
 
 export function ToolButton({
   children,

@@ -1,24 +1,55 @@
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import type { FormulaAutocompleteResult } from "./spreadsheet-ui-session";
 import { getUiMessage } from "./ui-messages";
-import {
-  FLOATING_OVERLAY_OFFSET,
-  FLOATING_OVERLAY_VIEWPORT_PADDING,
-  getFloatingOverlayAnchorMetrics,
-  getFloatingOverlayLeft,
-  useFloatingOverlayLayout,
-  type FloatingOverlayLayout,
-  type FloatingOverlayPlacement,
-} from "./use-floating-overlay-layout";
+import { placeAnchored, type PlacementSize } from "./kit/placement";
+import { useAnchorTracking } from "./kit/use-anchor-tracking";
 
 const MENU_WIDTH = 360;
+const MENU_MIN_WIDTH = 220;
 const MENU_MAX_HEIGHT = 256;
 const OPTION_HEIGHT = 48;
+const VIEWPORT_PADDING = 8;
 
-export type FormulaAutocompleteMenuPlacement = FloatingOverlayPlacement;
+export type FormulaAutocompleteMenuPlacement = "above" | "below";
+
+/** Where a formula assist surface sits: kit placement only, since focus stays in the editor (IME, aria-activedescendant). */
+export interface FormulaAssistLayout {
+  left: number;
+  top: number;
+  width: number;
+  maxHeight?: number;
+}
+
+/** A formula assist surface's width: its preferred width, narrowed to the viewport. */
+export function getFormulaAssistWidth(preferred: number, viewport: PlacementSize): number {
+  return Math.min(preferred, Math.max(MENU_MIN_WIDTH, viewport.width - VIEWPORT_PADDING * 2));
+}
+
+const viewportSize = (): PlacementSize => ({width: window.innerWidth, height: window.innerHeight});
+const contentHeight = (suggestionCount: number) => Math.min(MENU_MAX_HEIGHT, Math.max(OPTION_HEIGHT + 8, suggestionCount * OPTION_HEIGHT + 8));
+
+/**
+ * The side the menu opens on when it appears: above when fewer than min(content, 160)px fit below and above has more
+ * room. It then keeps that side while it stays open, so it does not jump as suggestions change.
+ */
+export function getFormulaAutocompleteSide(anchor: DOMRectReadOnly, suggestionCount: number, viewport: PlacementSize): FormulaAutocompleteMenuPlacement {
+  const width = getFormulaAssistWidth(MENU_WIDTH, viewport);
+  return placeAnchored({anchor, size: {width, height: Math.min(contentHeight(suggestionCount), 160)}, viewport}).side === "top" ? "above" : "below";
+}
+
+/** The menu on its kept side; at least one suggestion stays visible however little room there is. */
+export function getFormulaAutocompleteLayout(anchor: DOMRectReadOnly, suggestionCount: number, side: FormulaAutocompleteMenuPlacement, viewport: PlacementSize): FormulaAssistLayout {
+  const width = getFormulaAssistWidth(MENU_WIDTH, viewport), height = contentHeight(suggestionCount);
+  const placed = placeAnchored({anchor, size: {width, height}, viewport, side: side === "above" ? "top" : "bottom", flip: false});
+  const maxHeight = Math.max(Math.min(height, OPTION_HEIGHT + 8), Math.min(MENU_MAX_HEIGHT, placed.maxHeight));
+  // The one-suggestion minimum may exceed the room on the kept side: stay inside the viewport then.
+  const menuHeight = Math.min(height, maxHeight);
+  const top = side === "above" ? Math.max(VIEWPORT_PADDING, anchor.top - 4 - menuHeight) : Math.min(viewport.height - menuHeight - VIEWPORT_PADDING, placed.top);
+  return {left: placed.left, top, width, maxHeight};
+}
 
 interface FormulaAutocompleteMenuProps {
   anchorRef: RefObject<HTMLElement | null>;
@@ -29,74 +60,6 @@ interface FormulaAutocompleteMenuProps {
   onHover: (index: number) => void;
   onSelect: (index: number) => void;
   onPlacementChange?: (placement: FormulaAutocompleteMenuPlacement | null) => void;
-}
-
-function getMenuMetrics(anchor: HTMLElement, suggestionCount: number): {
-  rect: DOMRect;
-  width: number;
-  contentHeight: number;
-  availableBelow: number;
-  availableAbove: number;
-} {
-  const { availableAbove, availableBelow, rect } = getFloatingOverlayAnchorMetrics(anchor);
-  const width = Math.min(MENU_WIDTH, Math.max(220, window.innerWidth - (FLOATING_OVERLAY_VIEWPORT_PADDING * 2)));
-  const contentHeight = Math.min(
-    MENU_MAX_HEIGHT,
-    Math.max(OPTION_HEIGHT + 8, suggestionCount * OPTION_HEIGHT + 8),
-  );
-
-  return {
-    rect,
-    width,
-    contentHeight,
-    availableBelow,
-    availableAbove,
-  };
-}
-
-function getPreferredPlacement(anchor: HTMLElement, suggestionCount: number): FormulaAutocompleteMenuPlacement {
-  const { contentHeight, availableBelow, availableAbove } = getMenuMetrics(anchor, suggestionCount);
-  return availableBelow < Math.min(contentHeight, 160) && availableAbove > availableBelow
-    ? "above"
-    : "below";
-}
-
-function computeMenuLayout(
-  anchor: HTMLElement,
-  suggestionCount: number,
-  placement: FormulaAutocompleteMenuPlacement,
-): FloatingOverlayLayout {
-  const {
-    rect,
-    width,
-    contentHeight,
-    availableBelow,
-    availableAbove,
-  } = getMenuMetrics(anchor, suggestionCount);
-  const renderAbove = placement === "above";
-  const availableInDirection = Math.max(
-    0,
-    (renderAbove ? availableAbove : availableBelow) - FLOATING_OVERLAY_OFFSET,
-  );
-  const maxHeight = Math.max(
-    Math.min(contentHeight, OPTION_HEIGHT + 8),
-    Math.min(MENU_MAX_HEIGHT, availableInDirection),
-  );
-  const menuHeight = Math.min(contentHeight, maxHeight);
-  const left = getFloatingOverlayLeft(rect, width);
-  const top = renderAbove
-    ? Math.max(FLOATING_OVERLAY_VIEWPORT_PADDING, rect.top - menuHeight - FLOATING_OVERLAY_OFFSET)
-    : Math.min(
-        window.innerHeight - menuHeight - FLOATING_OVERLAY_VIEWPORT_PADDING,
-        rect.bottom + FLOATING_OVERLAY_OFFSET,
-      );
-
-  return {
-    left,
-    top,
-    width,
-    maxHeight,
-  };
 }
 
 function getSuggestionKindLabel(
@@ -130,24 +93,24 @@ export function FormulaAutocompleteMenu({
 }: FormulaAutocompleteMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const placementRef = useRef<FormulaAutocompleteMenuPlacement | null>(null);
-  const resetPlacement = useCallback(() => {
+  const [layout, setLayout] = useState<FormulaAssistLayout | null>(null);
+  const enabled = visible && Boolean(result);
+  const update = () => {
+    const anchor = anchorRef.current;
+    if (!anchor || !result) {setLayout(null); return;}
+    const rect = anchor.getBoundingClientRect(), viewport = viewportSize();
+    placementRef.current ??= getFormulaAutocompleteSide(rect, result.suggestions.length, viewport);
+    onPlacementChange?.(placementRef.current);
+    setLayout(getFormulaAutocompleteLayout(rect, result.suggestions.length, placementRef.current, viewport));
+  };
+  useAnchorTracking(update, {enabled, anchorRef});
+  // New suggestions change the height; hiding forgets the side, so the next appearance chooses it again.
+  useLayoutEffect(() => {
+    if (enabled) {update(); return;}
+    setLayout(null);
     placementRef.current = null;
     onPlacementChange?.(null);
-  }, [onPlacementChange]);
-  const computeLayout = useCallback((anchor: HTMLElement) => {
-    if (!result) return null;
-    if (placementRef.current === null) {
-      placementRef.current = getPreferredPlacement(anchor, result.suggestions.length);
-    }
-    onPlacementChange?.(placementRef.current);
-    return computeMenuLayout(anchor, result.suggestions.length, placementRef.current);
-  }, [onPlacementChange, result]);
-  const layout = useFloatingOverlayLayout({
-    anchorRef,
-    computeLayout,
-    enabled: visible && Boolean(result),
-    onHidden: resetPlacement,
-  });
+  }, [enabled, result, anchorRef, onPlacementChange]);
 
   useEffect(() => {
     if (!visible || !result) {

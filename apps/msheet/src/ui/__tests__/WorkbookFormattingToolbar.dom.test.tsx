@@ -102,6 +102,22 @@ it("clears content and formatting independently and restores both through undo",
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.bgColor).toBe("#ffff00");
   view.unmount(); session.dispose();
 });
+it("opens the AutoSum options on the last option with ArrowUp and the first with ArrowDown", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("10\n20"); session.goTo("A3");
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  const trigger = view.getByRole("button", {name: "AutoSum options"});
+  act(() => trigger.focus()); fireEvent.keyDown(trigger, {key: "ArrowUp"});
+  const menu = view.getByRole("menu", {name: "AutoSum options"});
+  expect(within(menu).getAllByRole("menuitem")).toHaveLength(5);
+  expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Max"}));
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(view.queryByRole("menu")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  fireEvent.keyDown(trigger, {key: "ArrowDown"});
+  expect(document.activeElement).toBe(within(view.getByRole("menu")).getByRole("menuitem", {name: "AutoSum"}));
+  expect(session.snapshot().editing).toBeNull();
+  view.unmount(); session.dispose();
+});
 it("starts a menu-selected formula preview without publishing workbook changes", async () => {
   const session = createWorkbookSession({}, () => {}); await session.pasteText("10\n20"); session.goTo("A3");
   const before = session.snapshot().workbook.document();

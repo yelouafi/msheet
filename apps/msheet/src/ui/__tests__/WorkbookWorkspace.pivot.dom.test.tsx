@@ -477,7 +477,7 @@ describe("current workspace Pivot interactions", () => {
     const first = within(menu).getByTestId("pivot-table-grid-sort-ascending");
     const last = within(menu).getByTestId("pivot-table-grid-filter-cancel");
     await waitFor(() => expect(document.activeElement).toBe(first));
-    expect(menu.getAttribute("aria-modal")).toBe("true");
+    expect(menu.getAttribute("role")).toBe("dialog");
     expect(within(menu).getByTestId("pivot-table-grid-label-filter-summary").textContent).toBe("Label: Begins with “E”");
     expect(within(menu).getByTestId("pivot-table-grid-value-filter-summary").textContent).toBe("Value: Sum of Sales · Between 20 and 40");
     expect(within(menu).getByTestId("pivot-table-grid-rank-filter-summary").textContent).toBe("Rank: Bottom 3 items · Sum of Sales");

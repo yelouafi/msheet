@@ -1,7 +1,8 @@
 import type {KeyboardEvent} from "react";
+import {POPUP_SURFACE_SELECTOR} from "./kit/Popover";
 
 /** Popups opened from the toolbar (kit menus and popover dialogs): keys inside them are theirs, and their controls are not toolbar stops. */
-const POPUP = '[role="menu"], [role="dialog"]';
+const POPUP = POPUP_SURFACE_SELECTOR;
 
 /**
  * Toolbar roving focus (ArrowLeft/ArrowRight wrap, Home/End): DOM focus only, so controls keep their own input and

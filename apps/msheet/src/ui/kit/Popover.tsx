@@ -1,10 +1,17 @@
 import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject} from "react";
 import {cx} from "./class-names";
 import {placeAnchored, type AnchoredPlacement, type PlacementAlign, type PlacementSide} from "./placement";
+import {useAnchorTracking} from "./use-anchor-tracking";
 import {InsideModal, useFocusScope} from "./use-focus-scope";
 
 /** The owner id of the enclosing popover: surfaces it owns elsewhere in the DOM (a submenu) carry it as `data-menu-owned-by`. */
 export const PopoverOwner = createContext<string | undefined>(undefined);
+
+/**
+ * Open popups (kit menus, popover dialogs and modal dialogs): keys and presses inside them are theirs, so toolbar
+ * roving focus, the toolbar overflow and grid wheel handling leave them alone.
+ */
+export const POPUP_SURFACE_SELECTOR = '[role="menu"], [role="dialog"]';
 
 /** Marks a surface that handles its own Escape (a submenu), so the popover around it leaves that Escape alone. */
 export const OWN_ESCAPE_ATTRIBUTE = "data-own-escape";
@@ -45,6 +52,10 @@ export interface PopoverProps {
   matchAnchorWidth?: boolean;
   /** Caps the surface height in px (it scrolls past it), below the room the viewport leaves. One scroll container: content must not scroll itself. */
   maxHeight?: number;
+  /** Also close on a wheel or scroll outside the surface (a grid header popover that does not follow grid scrolling). */
+  dismissOnOutsideScroll?: boolean;
+  /** While the content commits: `aria-busy` on the surface. */
+  busy?: boolean;
   testId?: string;
   /** Layout only (width). */
   className?: string;
@@ -59,8 +70,11 @@ const surfaceClass = "fixed overflow-auto rounded-popover border border-border b
  * of the modal's DOM; it is a popover focus scope (Tab stays inside, Escape closes only the topmost surface and returns
  * focus to the anchor or `onReturnFocus`) and closes on a pointer press outside it, without moving focus. It stops the
  * propagation of keys it or its content handled (default prevented), so grid and toolbar handlers do not act on them.
+ * It follows its anchor: it is placed again after each render of its host, on window resize and on an ancestor's
+ * scroll (scrolls inside the surface are ignored).
  */
-export function Popover({open, anchorRef, onClose, onReturnFocus, side, align, keepMounted = false, dialog = false, label, matchAnchorWidth = false, maxHeight, testId, className, children}: PopoverProps) {
+export function Popover({open, anchorRef, onClose, onReturnFocus, side, align, keepMounted = false, dialog = false, label, matchAnchorWidth = false, maxHeight,
+  dismissOnOutsideScroll = false, busy, testId, className, children}: PopoverProps) {
   const ownerId = useId(), surface = useRef<HTMLDivElement>(null), insideModal = useContext(InsideModal);
   const [placement, setPlacement] = useState<Placed | null>(null);
   if (!open && !keepMounted) return null;
@@ -69,43 +83,55 @@ export function Popover({open, anchorRef, onClose, onReturnFocus, side, align, k
     // content as it opens (focus fails inside a visibility-hidden subtree).
     : {left: 0, top: 0, opacity: 0, pointerEvents: "none"};
   return <>
-    <div ref={surface} hidden={!open} role={dialog && open ? "dialog" : undefined} aria-label={label} data-popover="" data-testid={testId} data-menu-owned-by={ownerId}
+    <div ref={surface} hidden={!open} role={dialog && open ? "dialog" : undefined} aria-label={label} aria-busy={busy} data-popover="" data-testid={testId} data-menu-owned-by={ownerId}
       className={cx(surfaceClass, insideModal ? "z-(--layer-popover-modal)" : "z-(--layer-popover)", className)} style={style}
       onKeyDown={event => {if (event.defaultPrevented) event.stopPropagation();}}>
       <PopoverOwner.Provider value={ownerId}>{children}</PopoverOwner.Provider>
     </div>
     {/* A sibling after the surface, so the surface ref is attached when its layout effect measures. */}
     {open ? <PopoverBehavior ownerId={ownerId} surface={surface} anchorRef={anchorRef} side={side} align={align} matchAnchorWidth={matchAnchorWidth} maxHeight={maxHeight}
-      onClose={onClose} onReturnFocus={onReturnFocus} onPlace={setPlacement} /> : null}
+      dismissOnOutsideScroll={dismissOnOutsideScroll} onClose={onClose} onReturnFocus={onReturnFocus} onPlace={setPlacement} /> : null}
   </>;
 }
 
 type Placed = AnchoredPlacement & {width?: number};
 
 /** Mounted only while open: the focus scope, outside-press dismissal and placement. */
-function PopoverBehavior({ownerId, surface, anchorRef, side, align, matchAnchorWidth, maxHeight = Infinity, onClose, onReturnFocus, onPlace}: {
+function PopoverBehavior({ownerId, surface, anchorRef, side, align, matchAnchorWidth, maxHeight = Infinity, dismissOnOutsideScroll, onClose, onReturnFocus, onPlace}: {
   ownerId: string; surface: RefObject<HTMLDivElement | null>; anchorRef: RefObject<HTMLElement | null>; side?: PlacementSide; align?: PlacementAlign;
-  matchAnchorWidth: boolean; maxHeight?: number; onClose(): void; onReturnFocus?(): void; onPlace(placement: Placed | null): void;
+  matchAnchorWidth: boolean; maxHeight?: number; dismissOnOutsideScroll: boolean; onClose(): void; onReturnFocus?(): void; onPlace(placement: Placed | null): void;
 }) {
   useFocusScope({mode: "popover", ownerId, onClose, escapeIgnoreSelector: `[${OWN_ESCAPE_ATTRIBUTE}]`,
     onReturnFocus: () => {if (onReturnFocus) onReturnFocus(); else anchorRef.current?.focus();}});
   useOutsidePointerDown(target => Boolean(surface.current?.contains(target) || anchorRef.current?.contains(target)
     || target.closest(`[data-menu-owned-by="${ownerId}"]`)), onClose);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const anchor = anchorRef.current, element = surface.current;
-      if (!anchor || !element) return;
-      const rect = anchor.getBoundingClientRect(), width = matchAnchorWidth ? rect.width : undefined;
-      // The natural height, before any maxHeight: scrollHeight plus the borders.
-      const size = {width: width ?? element.offsetWidth, height: Math.min(maxHeight, element.scrollHeight + element.offsetHeight - element.clientHeight)};
-      const placed = placeAnchored({anchor: rect, size, viewport: {width: window.innerWidth, height: window.innerHeight}, side, align});
-      onPlace({...placed, maxHeight: Math.min(placed.maxHeight, maxHeight), width});
-    };
-    measure();
-    // Capture-phase scroll: an ancestor scrolling (the toolbar overflow) moves the anchor, so the popover follows it.
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true); onPlace(null);};
-  }, [anchorRef, surface, side, align, matchAnchorWidth, maxHeight, onPlace]);
+  const placed = useRef<Placed | null>(null);
+  const measure = () => {
+    const anchor = anchorRef.current, element = surface.current;
+    if (!anchor || !element) return;
+    const rect = anchor.getBoundingClientRect(), width = matchAnchorWidth ? rect.width : undefined;
+    // The natural height, before any maxHeight: scrollHeight plus the borders.
+    const size = {width: width ?? element.offsetWidth, height: Math.min(maxHeight, element.scrollHeight + element.offsetHeight - element.clientHeight)};
+    const anchored = placeAnchored({anchor: rect, size, viewport: {width: window.innerWidth, height: window.innerHeight}, side, align});
+    const next: Placed = {...anchored, maxHeight: Math.min(anchored.maxHeight, maxHeight), width}, previous = placed.current;
+    if (previous && previous.left === next.left && previous.top === next.top && previous.maxHeight === next.maxHeight
+      && previous.width === next.width && previous.side === next.side) return;
+    placed.current = next;
+    onPlace(next);
+  };
+  // After every render: the host re-renders when its anchor moves (a grid header button placed from a renderer view
+  // model) or its content changes size. An unchanged placement is not published again.
+  useLayoutEffect(measure);
+  // Window resizes, an ancestor's scroll (the toolbar overflow) and anchor resizes move the anchor as well.
+  useAnchorTracking(measure, {anchorRef, ignoreScrollInside: surface});
+  useLayoutEffect(() => () => {placed.current = null; onPlace(null);}, [onPlace]);
+  const latestClose = useRef(onClose);
+  latestClose.current = onClose;
+  useEffect(() => {
+    if (!dismissOnOutsideScroll) return undefined;
+    const dismiss = (event: Event) => {if (!(event.target instanceof Node && surface.current?.contains(event.target))) latestClose.current();};
+    for (const type of ["wheel", "scroll"]) document.addEventListener(type, dismiss, true);
+    return () => {for (const type of ["wheel", "scroll"]) document.removeEventListener(type, dismiss, true);};
+  }, [dismissOnOutsideScroll, surface]);
   return null;
 }

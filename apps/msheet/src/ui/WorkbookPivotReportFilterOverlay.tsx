@@ -1,15 +1,14 @@
-import {useEffect, useId, useLayoutEffect, useRef, useState} from "react";
+import {useEffect, useId, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {isWorkbookPivotReportFilterSelectionCurrent, getWorkbookPivotReportFilterMenu, type WorkbookSession, type WorkbookSessionSnapshot} from "./spreadsheet-ui-session";
 import type {WorkbookPivotReportFilterOverlayViewModel} from "./spreadsheet-ui-renderer";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
-import {usePopoverFocus} from "./use-popover-focus";
-import {getDropdownOverlayMenuPosition} from "./overlay-menu-position";
+import {Button} from "./kit/Button";
+import {TextInput} from "./kit/inputs";
+import {Popover} from "./kit/Popover";
 type MenuModel = NonNullable<ReturnType<typeof getWorkbookPivotReportFilterMenu>>;
 type Open = {id: string; owner: WorkbookSession; workbook: WorkbookSessionSnapshot["workbook"]; selection: Pick<WorkbookSessionSnapshot, "activeSheetId" | "selection">; model: MenuModel; trigger: HTMLButtonElement; pending: boolean};
-const ownerId = "workbook-pivot-report-filter-menu";
-const controlClass = "rounded border border-gray-300 px-2 py-1 text-sm disabled:opacity-40";
 
 export function WorkbookPivotReportFilterOverlay({models, snapshot, session, displayLanguage, onError}: {
   models: readonly WorkbookPivotReportFilterOverlayViewModel[]; snapshot: WorkbookSessionSnapshot; session: WorkbookSession;
@@ -44,7 +43,7 @@ export function WorkbookPivotReportFilterOverlay({models, snapshot, session, dis
         }}><span aria-hidden="true">{model.filtered ? "⏷•" : "⏷"}</span></button>
     </div>;
   })}
-    {open && active ? <ReportFilterMenu key={open.id} open={open} anchor={active} displayLanguage={displayLanguage} close={close}
+    {open && active ? <ReportFilterMenu key={open.id} open={open} displayLanguage={displayLanguage} close={close}
       apply={async memberIndices => {
         if (!open.model.target || current.current !== open || open.owner !== session || open.pending || session.snapshot().workbook !== open.workbook) return;
         open.pending = true;
@@ -57,56 +56,45 @@ export function WorkbookPivotReportFilterOverlay({models, snapshot, session, dis
   </>;
 }
 
-function ReportFilterMenu({open, anchor, displayLanguage, close, apply}: {
-  open: Open; anchor: WorkbookPivotReportFilterOverlayViewModel; displayLanguage?: DisplayLanguageSetting;
+function ReportFilterMenu({open, displayLanguage, close, apply}: {
+  open: Open; displayLanguage?: DisplayLanguageSetting;
   close(restore: boolean): void; apply(memberIndices: number[]): Promise<void>;
 }) {
-  const {t} = getUiStrings(displayLanguage), menu = useRef<HTMLDivElement>(null), model = open.model;
+  const {t} = getUiStrings(displayLanguage), model = open.model, trigger = useMemo(() => ({current: open.trigger}), [open.trigger]);
   const [selected, setSelected] = useState(() => new Set(model.members.flatMap((member, index) => member.selected ? [index] : [])));
   const [search, setSearch] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState<string>();
-  const [position, setPosition] = useState({left: 0, top: 0});
   const dirty = model.members.some((member, index) => member.selected !== selected.has(index));
-  const {closeAndRestoreFocus} = usePopoverFocus({ownerId, onClose: () => close(false), onReturnFocus: () => {if (open.trigger.isConnected) open.trigger.focus();}});
-  useLayoutEffect(() => {
-    const update = () => setPosition(getDropdownOverlayMenuPosition({triggerRect: open.trigger.getBoundingClientRect(), menuRect: menu.current?.getBoundingClientRect(),
-      fallbackSize: {width: 290, height: 320}, viewportSize: {width: window.innerWidth, height: window.innerHeight}, gap: 3}));
-    update(); window.addEventListener("resize", update); window.addEventListener("scroll", update, true);
-    return () => {window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true);};
-  }, [anchor, open]);
-  useEffect(() => {
-    const outside = (event: PointerEvent) => {if (event.target instanceof Node && !menu.current?.contains(event.target) && !open.trigger.contains(event.target)) close(false);};
-    document.addEventListener("pointerdown", outside); return () => document.removeEventListener("pointerdown", outside);
-  }, [close, open]);
   const submit = async (indices: number[]) => {
     if (busy) return;
     setBusy(true); setError(undefined);
     try {await apply(indices);} catch {setError(t("pivotTable.error.fieldUpdateFailed"));} finally {setBusy(false);}
   };
-  return createPortal(<div ref={menu} role="dialog" aria-label={t("pivotTable.filterTitle", {label: model.fieldName})}
-    data-testid="pivot-table-filter-menu" data-menu-owned-by={ownerId}
-    className="fixed z-[70] w-[290px] max-h-[calc(100vh-16px)] overflow-auto rounded border border-gray-300 bg-white p-2 shadow-lg" style={position}>
-    <fieldset disabled={busy} className="flex flex-col gap-2">
+  // A kit Popover dialog anchored to the report-filter button (placed from the renderer's view model), on the body so
+  // the grid's stacking and clipping do not apply; it follows the button as the grid re-renders.
+  return createPortal(<Popover open anchorRef={trigger} dialog label={t("pivotTable.filterTitle", {label: model.fieldName})} testId="pivot-table-filter-menu"
+    className="w-72.5" onClose={() => close(false)} onReturnFocus={() => {if (open.trigger.isConnected) open.trigger.focus();}}>
+    <fieldset disabled={busy} className="flex flex-col gap-2 p-2 text-body">
       <h2 className="font-semibold">{t("pivotTable.filterTitle", {label: model.fieldName})}</h2>
-      <input className={controlClass} data-testid="pivot-table-filter-search" aria-label={t("pivotTable.filterSearch", {label: model.fieldName})}
+      <TextInput data-testid="pivot-table-filter-search" aria-label={t("pivotTable.filterSearch", {label: model.fieldName})}
         placeholder={t("pivotTable.filterSearchPlaceholder")} value={search} onChange={event => setSearch(event.target.value)} />
-      <label className="flex gap-2 text-sm"><input type="checkbox" data-testid="pivot-table-filter-select-all" checked={selected.size === model.members.length}
+      <label className="flex gap-2"><input type="checkbox" className="accent-accent" data-testid="pivot-table-filter-select-all" checked={selected.size === model.members.length}
         ref={node => {if (node) node.indeterminate = selected.size > 0 && selected.size < model.members.length;}}
         onChange={event => setSelected(event.target.checked ? new Set(model.members.map((_, index) => index)) : new Set())} />{t("pivotTable.filterSelectAll")}</label>
       <div className="max-h-48 overflow-auto overscroll-contain">{model.members.map((member, index) => {
         const label = member.label === null ? t("pivotTable.filterBlank") : member.label || t("pivotTable.filterEmptyString");
-        return label.toLocaleLowerCase().includes(search.toLocaleLowerCase()) ? <label key={member.key} data-testid={`pivot-table-filter-member-${index}`} className="flex min-h-7 items-center gap-2 text-sm">
-          <input type="checkbox" aria-label={label} checked={selected.has(index)}
+        return label.toLocaleLowerCase().includes(search.toLocaleLowerCase()) ? <label key={member.key} data-testid={`pivot-table-filter-member-${index}`} className="flex min-h-7 items-center gap-2">
+          <input type="checkbox" className="accent-accent" aria-label={label} checked={selected.has(index)}
             onChange={event => setSelected(current => {const next = new Set(current); if (event.target.checked) next.add(index); else next.delete(index); return next;})} />{label}
         </label> : null;
       })}</div>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="text-danger">{error}</p> : null}
       <div className="flex justify-end gap-2">
-        <button type="button" className={controlClass} data-testid="pivot-table-filter-apply" disabled={!dirty || !model.target}
-          onClick={() => void submit([...selected])}>{t("pivotTable.filterApply")}</button>
-        <button type="button" className={controlClass} data-testid="pivot-table-filter-clear" disabled={!model.target || model.members.every(member => member.selected)}
-          onClick={() => void submit(model.members.map((_, index) => index))}>{t("pivotTable.filterClear")}</button>
-        <button type="button" className={controlClass} data-testid="pivot-table-filter-cancel" onClick={closeAndRestoreFocus}>{t("pivotTable.filterCancel")}</button>
+        <Button size="sm" variant="primary" data-testid="pivot-table-filter-apply" disabled={!dirty || !model.target}
+          onClick={() => void submit([...selected])}>{t("pivotTable.filterApply")}</Button>
+        <Button size="sm" data-testid="pivot-table-filter-clear" disabled={!model.target || model.members.every(member => member.selected)}
+          onClick={() => void submit(model.members.map((_, index) => index))}>{t("pivotTable.filterClear")}</Button>
+        <Button size="sm" data-testid="pivot-table-filter-cancel" onClick={() => close(true)}>{t("pivotTable.filterCancel")}</Button>
       </div>
     </fieldset>
-  </div>, document.body);
+  </Popover>, document.body);
 }

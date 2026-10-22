@@ -300,8 +300,9 @@ test("replacement table filter menu applies and clears value choices", async () 
   await waitForExpression(view, `document.querySelector('[data-testid="filtered-rows"]').textContent`, "{}");
   await view.click('[data-testid="workbook-table-filter-1"]');
   await pressKey(view, "Escape");
-  expect(await view.evaluate(`document.activeElement?.getAttribute('data-testid')`)).toBe("workbook-table-filter-1");
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-table-filter-menu"]') === null`)).toBe(true);
+  // The kit popover returns focus to its header button on the next frame.
+  await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-table-filter-1");
   expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
 }, 30_000);
 

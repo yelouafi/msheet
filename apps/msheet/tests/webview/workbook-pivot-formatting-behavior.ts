@@ -196,7 +196,7 @@ export async function exercisePivotFieldMenuKeyboard(view: Bun.WebView, origin: 
     expect(applied.results.pivots[report.id]!.result.rowTree.map(node => node.displayValue)).toEqual([expected]);
     expect(applied.pivotTables[report.id]!.definition.filters).toMatchObject([{kind, fieldId: report.definition.rowFieldIds[0]}]);
     await view.click(trigger);
-    expect(await view.evaluate(`document.querySelector('${menu}').getAttribute('aria-modal')`)).toBe('true');
+    expect(await view.evaluate(`document.querySelector('${menu}').getAttribute('role')`)).toBe('dialog');
     expect(await view.evaluate(`document.querySelector('[data-testid="pivot-table-grid-${kind}-filter-summary"]').textContent.trim()`))
       .toBe(kind === 'label' ? 'Label: Begins with “W”' : kind === 'value' ? 'Value: Sum of Units · Greater than 2' : 'Rank: Top 1 items · Sum of Units');
     await ui.key('Escape');

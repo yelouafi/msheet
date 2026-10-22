@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {act, cleanup, fireEvent, render, within} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
@@ -30,10 +30,13 @@ it("mounts live summaries, saves picker preferences, restores focus and updates 
     expect(bar.getAllByRole("menuitemradio")).toHaveLength(6);
     expect(bar.getAllByRole("menuitemcheckbox")).toHaveLength(6);
     fireEvent.keyDown(bar.getByRole("menu"), {key: "Escape"});
-    expect(bar.queryByRole("menu")).toBeNull(); expect(document.activeElement).toBe(primary);
+    // The kit popover menu returns focus to its trigger on the next frame.
+    expect(bar.queryByRole("menu")).toBeNull(); await waitFor(() => expect(document.activeElement).toBe(primary));
     fireEvent.click(primary); fireEvent.click(bar.getByRole("menuitemradio", {name: "Maximum: 20"}));
     fireEvent.click(primary); fireEvent.click(bar.getByRole("menuitemcheckbox", {name: "Average"}));
     expect(bar.queryByText("Average: 15")).toBeNull();
+    // Toggling a shown summary keeps the picker open; choosing the primary one closed it.
+    expect(bar.getByRole("menuitemcheckbox", {name: "Average"}).getAttribute("aria-checked")).toBe("false");
     expect(JSON.parse(localStorage.getItem("msheet-status-bar-preferences")!)).toEqual({primarySummary: "maximum", visibleSummaries: ["countNonBlank", "sum", "maximum"]});
     host.view.unmount(); const remount = render(<WorkbookWorkspace {...host.props} />);
     expect(remount.getByTestId("status-primary-summary").textContent).toBe("Maximum: 20");

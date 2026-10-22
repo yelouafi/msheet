@@ -21,6 +21,8 @@ export interface AnchoredPlacementInput {
   gap?: number;
   /** Margin kept from the viewport edges. Default 8. */
   padding?: number;
+  /** Default true. False keeps `side` even when the content does not fit there (a surface that must not jump sides while it updates). */
+  flip?: boolean;
 }
 
 export interface AnchoredPlacement {left: number; top: number; side: PlacementSide; /** Room on the chosen side; the content scrolls past it. */ maxHeight: number}
@@ -28,10 +30,10 @@ export interface AnchoredPlacement {left: number; top: number; side: PlacementSi
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(min, max), Math.max(min, value));
 
 /** Places content below or above an anchor, flipping at the viewport edge and clamping horizontally. */
-export function placeAnchored({anchor, size, viewport, side = "bottom", align = "start", gap = 4, padding = 8}: AnchoredPlacementInput): AnchoredPlacement {
+export function placeAnchored({anchor, size, viewport, side = "bottom", align = "start", gap = 4, padding = 8, flip = true}: AnchoredPlacementInput): AnchoredPlacement {
   const room = {bottom: viewport.height - padding - anchor.bottom - gap, top: anchor.top - gap - padding};
   const other: PlacementSide = side === "bottom" ? "top" : "bottom";
-  const chosen = size.height > room[side] && room[other] > room[side] ? other : side;
+  const chosen = flip && size.height > room[side] && room[other] > room[side] ? other : side;
   const maxHeight = Math.max(0, room[chosen]), height = Math.min(size.height, maxHeight);
   const top = chosen === "bottom" ? anchor.bottom + gap : anchor.top - gap - height;
   const left = clamp(align === "start" ? anchor.left : anchor.right - size.width, padding, viewport.width - size.width - padding);

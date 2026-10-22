@@ -256,6 +256,69 @@ describe("Popover options", () => {
     expect([style.opacity, style.pointerEvents, style.visibility]).toEqual(["0", "none", ""]);
   });
 
+  it("is placed again when its host re-renders with the anchor moved, and ignores scrolls inside its surface", () => {
+    let anchorRect = {left: 100, top: 50, right: 130, bottom: 76, width: 30, height: 26};
+    const original = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function(this: Element) {
+      return (this.tagName === "BUTTON" ? anchorRect : original.call(this)) as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function(this: HTMLElement) {return this.dataset.testid === "follow" ? 200 : 0;});
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function(this: HTMLElement) {return this.dataset.testid === "follow" ? 100 : 0;});
+    function Host({revision}: {revision: number}) {
+      const anchor = useRef<HTMLButtonElement>(null);
+      return <><button ref={anchor} type="button">Header {revision}</button>
+        <Popover open anchorRef={anchor} onClose={() => {}} testId="follow"><div data-testid="list">Values</div></Popover></>;
+    }
+    const view = render(<Host revision={0} />);
+    const position = () => [view.getByTestId("follow").style.left, view.getByTestId("follow").style.top];
+    expect(position()).toEqual(["100px", "80px"]);
+    anchorRect = {left: 300, top: 200, right: 330, bottom: 226, width: 30, height: 26};
+    act(() => {view.getByTestId("list").dispatchEvent(new Event("scroll"));});
+    expect(position()).toEqual(["100px", "80px"]);
+    view.rerender(<Host revision={1} />);
+    expect(position()).toEqual(["300px", "230px"]);
+  });
+
+  it("closes on a wheel or scroll outside it only with dismissOnOutsideScroll, and marks its busy state", () => {
+    function Host({dismiss, busy}: {dismiss: boolean; busy?: boolean}) {
+      const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(true);
+      return <><button ref={anchor} type="button">Filter</button><div data-testid="grid">Grid</div><output data-testid="state">{open ? "open" : "closed"}</output>
+        <Popover open={open} anchorRef={anchor} onClose={() => setOpen(false)} dismissOnOutsideScroll={dismiss} busy={busy} dialog label="Filter" testId="surface">
+          <div data-testid="list">Values</div>
+        </Popover></>;
+    }
+    const kept = render(<Host dismiss={false} />);
+    expect(kept.getByTestId("surface").hasAttribute("aria-busy")).toBe(false);
+    fireEvent.wheel(kept.getByTestId("grid"));
+    expect(kept.getByTestId("state").textContent).toBe("open");
+    kept.unmount();
+    const view = render(<Host dismiss busy={false} />), state = () => view.getByTestId("state").textContent;
+    expect(view.getByTestId("surface").getAttribute("aria-busy")).toBe("false");
+    view.rerender(<Host dismiss busy />);
+    expect(view.getByTestId("surface").getAttribute("aria-busy")).toBe("true");
+    fireEvent.wheel(view.getByTestId("list")); fireEvent.scroll(view.getByTestId("list"));
+    expect(state()).toBe("open");
+    fireEvent.wheel(view.getByTestId("grid"));
+    expect(state()).toBe("closed");
+  });
+
+  it("closes on a plain scroll outside it with dismissOnOutsideScroll, but not on one inside or without the flag", () => {
+    function Host({dismiss}: {dismiss: boolean}) {
+      const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(true);
+      return <><button ref={anchor} type="button">Filter</button><div data-testid="pane">Pane</div><output data-testid="state">{open ? "open" : "closed"}</output>
+        <Popover open={open} anchorRef={anchor} onClose={() => setOpen(false)} dismissOnOutsideScroll={dismiss}><div data-testid="list">Values</div></Popover></>;
+    }
+    const kept = render(<Host dismiss={false} />);
+    fireEvent.scroll(kept.getByTestId("pane"));
+    expect(kept.getByTestId("state").textContent).toBe("open");
+    kept.unmount();
+    const view = render(<Host dismiss />), state = () => view.getByTestId("state").textContent;
+    fireEvent.scroll(view.getByTestId("list"));
+    expect(state()).toBe("open");
+    fireEvent.scroll(view.getByTestId("pane"));
+    expect(state()).toBe("closed");
+  });
+
   it("has the dialog role only while open, so a closed kept-mounted popover is not an open dialog", () => {
     function Kept({open}: {open: boolean}) {
       const anchor = useRef<HTMLButtonElement>(null);
@@ -284,10 +347,10 @@ describe("Popover options", () => {
 });
 
 describe("PopoverMenu", () => {
-  function Picker({onPick}: {onPick(value: string): void}) {
+  function Picker({onPick, initialFocus}: {onPick(value: string): void; initialFocus?: "checked" | "first" | "last"}) {
     const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false), [value, setValue] = useState("Wrap");
     return <><button ref={anchor} type="button" onClick={() => setOpen(true)}>Wrapping</button><output data-testid="open">{String(open)}</output>
-      <PopoverMenu open={open} anchorRef={anchor} onClose={() => setOpen(false)} label="Wrapping options">
+      <PopoverMenu open={open} anchorRef={anchor} onClose={() => setOpen(false)} label="Wrapping options" initialFocus={initialFocus}>
         {["Overflow", "Wrap", "Clip"].map(option => <MenuItem key={option} role="menuitemradio" checked={option === value}
           onClick={() => {setValue(option); onPick(option);}}>{option}</MenuItem>)}
         <MenuItem onClick={event => {event.preventDefault(); setOpen(false); onPick("custom");}}>Custom</MenuItem>
@@ -307,6 +370,16 @@ describe("PopoverMenu", () => {
     expect(document.activeElement).toBe(anchor);
     fireEvent.click(anchor);
     expect(focused()).toBe("Clip");
+  });
+
+  it("focuses the first or last item instead of the checked one when initialFocus asks", () => {
+    for (const [initialFocus, expected] of [["first", "Overflow"], ["last", "Custom"], ["checked", "Wrap"]] as const) {
+      const view = render(<Picker onPick={() => {}} initialFocus={initialFocus} />);
+      fireEvent.click(view.getByRole("button", {name: "Wrapping"}));
+      expect(view.getAllByRole("menuitemradio")).toHaveLength(3);
+      expect(focused()).toBe(expected);
+      view.unmount();
+    }
   });
 
   it("focuses the first item once items become enabled after opening, and arrows then move", async () => {

@@ -1,6 +1,7 @@
 import {createContext, useContext, useEffect, useId, useRef, useState, type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import {handleToolbarKeyDown} from "./toolbar-keyboard";
+import {POPUP_SURFACE_SELECTOR} from "./kit/Popover";
 import {useToolbarLayoutMode, type ToolbarLayoutMode} from "./use-toolbar-layout-mode";
 import {MoreIcon} from "./icons";
 import {ToolButton} from "./toolbar-primitives";
@@ -40,7 +41,7 @@ export function WorkbookToolbar({label, moreLabel, primary, children, testId, tr
   useEffect(() => {
     if (!expanded) return;
     const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Element && (root.current?.contains(event.target) || event.target.closest('[role="menu"], [role="dialog"]'))) return;
+      if (event.target instanceof Element && (root.current?.contains(event.target) || event.target.closest(POPUP_SURFACE_SELECTOR))) return;
       setExpanded(false);
     };
     document.addEventListener("pointerdown", dismiss);
@@ -51,7 +52,7 @@ export function WorkbookToolbar({label, moreLabel, primary, children, testId, tr
       className="relative z-30 shrink-0 border-b border-gray-300 bg-gray-50 text-gray-700" onKeyDown={event => {
         // Escape closes the overflow unless a popup inside it (a kit Popover or Menu, a non-kit menu) owns the key.
         if (event.key === "Escape" && expanded && !event.defaultPrevented && event.target instanceof Element
-          && !event.target.closest('[role="menu"], [role="dialog"]')) {
+          && !event.target.closest(POPUP_SURFACE_SELECTOR)) {
           event.preventDefault(); event.stopPropagation(); setExpanded(false); trigger.current?.focus(); return;
         }
         handleToolbarKeyDown(event);

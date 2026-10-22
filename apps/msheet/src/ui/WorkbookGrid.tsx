@@ -13,6 +13,7 @@ import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
 import {openSafeHyperlinkUrl} from "./hyperlink-browser";
 import {WorkbookContextMenu} from "./WorkbookContextMenu";
+import {POPUP_SURFACE_SELECTOR} from "./kit/Popover";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
 import {getWorkbookContextMenuTarget} from "./spreadsheet-ui-renderer";
 import {WorkbookOutlineOverlay} from "./WorkbookOutlineOverlay";
@@ -156,7 +157,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     const host = root.current;
     if (!host) return;
     const wheel = (event: WheelEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.target instanceof Element && event.target.closest('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      if (event.defaultPrevented || event.ctrlKey || event.target instanceof Element && event.target.closest(`${POPUP_SURFACE_SELECTOR}, [role="listbox"]`)) return;
       event.preventDefault();
       const rect = host.getBoundingClientRect();
       scroll.activatePane({x: event.clientX - rect.left, y: event.clientY - rect.top});

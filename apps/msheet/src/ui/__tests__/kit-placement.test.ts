@@ -32,6 +32,11 @@ describe("placeAnchored", () => {
     expect(placeAnchored({anchor: {left: 100, top: 50, right: 130, bottom: 76}, size: {width: 240, height: 120}, viewport, align: "end"}).left).toBe(8);
   });
 
+  it("keeps the asked side without flipping when flip is false, with that side's room as max height", () => {
+    expect(placeAnchored({anchor: {left: 100, top: 500, right: 130, bottom: 526}, size: {width: 240, height: 200}, viewport, flip: false}))
+      .toEqual({left: 100, top: 530, side: "bottom", maxHeight: 62});
+  });
+
   it("places at a point (a zero-size anchor), flipping and clamping into the viewport", () => {
     expect(placeAnchored({anchor: {left: 260, top: 150, right: 260, bottom: 150}, size: {width: 120, height: 80}, viewport: {width: 320, height: 200}, gap: 0}))
       .toEqual({left: 192, top: 70, side: "top", maxHeight: 142});
