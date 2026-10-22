@@ -42,6 +42,151 @@ async function edit(runtime: ReturnType<typeof createWorkbookRuntime>, command: 
   loaded.runtime.dispose();
 }
 const splice = (axis: "row" | "column", operation: "insert" | "delete", index: number, count = 1): WorkbookCommand => ({kind: "sheet.spliceAxis", sheetId, axis, operation, index, count});
+const tableId = "table-1";
+async function tableFixture(explicit = false, rows = false, includeTotals = false) {
+  const runtime = createWorkbookRuntime({rows: 30, cols: 30}, () => {});
+  const matrix = [["Month", "Sales", "Costs", "Profit"], ["Jan", "10", "4", "6"], ["Feb", "20", "6", "14"], ["Mar", "30", "8", "22"]];
+  expect((await runtime.execute({kind: "cells.write", sheetId, writes: matrix.flatMap((row, r) => row.map((input, c) => ({row: rows ? c : r, col: rows ? r : c, input})))})).status).toBe("committed");
+  expect((await runtime.execute({kind: "table.create", sheetId, name: "Data", start: {row: 0, col: 0}, end: {row: 3, col: 3}})).status).toBe("committed");
+  expect((await runtime.execute({kind: "chart.create", definition: {sheetId, name: "Table lines", zIndex: 1,
+    anchor: {cell: {row: 15, col: 10}, offsetX: 0, offsetY: 0, width: 360, height: 240},
+    chart: {type: "column", source: {kind: "table", tableId, orientation: rows ? "rows" : "columns", includeTotals,
+      ...(explicit ? {columnIds: ["column_1", "column_2", "column_3", "column_4"]} : {})},
+    series: [{sourceLine: line(1, rows), name: "Revenue"}, {sourceLine: line(3, rows), name: "Profit"}, {sourceLine: line(2, rows), name: "Costs", style: {line: {width: 3}}}]}}})).status).toBe("committed");
+  expect(values(runtime)).toEqual([[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+  return runtime;
+}
+for (const explicit of [false, true]) {
+  const mode = explicit ? "explicit columnIds" : "omitted columnIds";
+  it(`table insert and series deletion preserve selected data (${mode})`, async () => {
+    const runtime = await tableFixture(explicit);
+    try {
+      await edit(runtime, splice("column", "insert", 2));
+      expect(values(runtime)).toEqual([[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+      expect(runtime.snapshot().object(objectId)?.chart?.series).toEqual([
+        {sourceLine: line(1), name: "Revenue"}, {sourceLine: line(4), name: "Profit"}, {sourceLine: line(3), name: "Costs", style: {line: {width: 3}}},
+      ]);
+      expect(runtime.snapshot().object(objectId)?.chart?.source).toEqual({kind: "table", tableId, orientation: "columns", includeTotals: false,
+        ...(explicit ? {columnIds: ["column_1", "column_2", "column_3", "column_4"]} : {})});
+      expect(runtime.snapshot().tables[tableId].columns).toHaveLength(5);
+      expect(runtime.snapshot().chartData(objectId)?.series.map(s => s.name)).toEqual(["Revenue", "Profit", "Costs"]);
+      await edit(runtime, splice("column", "delete", 3));
+      expect(values(runtime)).toEqual([[10, 20, 30], [6, 14, 22]]);
+      expect(runtime.snapshot().object(objectId)?.chart?.series).toEqual([{sourceLine: line(1), name: "Revenue"}, {sourceLine: line(3), name: "Profit"}]);
+      expect(runtime.snapshot().object(objectId)?.chart?.source).toEqual({kind: "table", tableId, orientation: "columns", includeTotals: false,
+        ...(explicit ? {columnIds: ["column_1", "column_2", "column_4"]} : {})});
+      expect(runtime.snapshot().tables[tableId].columns).toHaveLength(4);
+    } finally {runtime.dispose();}
+  });
+  it(`table category deletion leaves the new category line unresolved (${mode})`, async () => {
+    const runtime = await tableFixture(explicit);
+    try {
+      await edit(runtime, splice("column", "delete", 0));
+      expect(runtime.snapshot().object(objectId)?.chart?.series).toEqual([
+        {sourceLine: line(0), name: "Revenue"}, {sourceLine: line(2), name: "Profit"}, {sourceLine: line(1), name: "Costs", style: {line: {width: 3}}},
+      ]);
+      expect(values(runtime)).toEqual([[6, 14, 22], [4, 6, 8]]);
+      expect(runtime.snapshot().chartData(objectId)?.series.map(s => s.name)).toEqual(["Profit", "Costs"]);
+      expect(runtime.snapshot().chartData(objectId)?.categories.map(c => c.text)).toEqual(["10", "20", "30"]);
+      expect(runtime.snapshot().object(objectId)?.chart?.source).toEqual({kind: "table", tableId, orientation: "columns", includeTotals: false,
+        ...(explicit ? {columnIds: ["column_2", "column_3", "column_4"]} : {})});
+    } finally {runtime.dispose();}
+  });
+  it(`table row line resolves again after source re-expansion (${mode})`, async () => {
+    // Shrinking rows retains the explicit column selection as well as the cells.
+    const runtime = await tableFixture(explicit, true);
+    try {
+      await edit(runtime, {kind: "table.resizeRows", tableId, bodyRows: 1, newRowsPolicy: "preserve", totalsContentPolicy: "reject"});
+      expect(values(runtime)).toEqual([[10, 20, 30]]);
+      expect(runtime.snapshot().object(objectId)?.chart?.series).toHaveLength(3);
+      expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1, true), line(3, true), line(2, true)]);
+      await edit(runtime, splice("row", "insert", 2));
+      expect(values(runtime)).toEqual([[10, 20, 30]]);
+      expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1, true), line(4, true), line(3, true)]);
+      await edit(runtime, {kind: "table.resizeRows", tableId, bodyRows: 4, newRowsPolicy: "preserve", totalsContentPolicy: "reject"});
+      expect(values(runtime)).toEqual([[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+      expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1, true), line(4, true), line(3, true)]);
+      expect(runtime.snapshot().chartData(objectId)?.series.map(s => s.name)).toEqual(["Revenue", "Profit", "Costs"]);
+    } finally {runtime.dispose();}
+  });
+  it(`table conversion materializes sourceLine entries on their original cells (${mode})`, async () => {
+    const runtime = await tableFixture(explicit);
+    try {
+      await edit(runtime, splice("column", "insert", 2));
+      await edit(runtime, {kind: "table.convertToRange", tableId, hiddenHeaderPolicy: "reveal"});
+      expect(runtime.snapshot().tables).toEqual({});
+      expect(runtime.snapshot().object(objectId)?.chart).toEqual({type: "column", categorySource: {sheetId, range: range(1, 0, 3, 0)}, series: [
+        {valuesSource: line(1), name: "Revenue"}, {valuesSource: line(4), name: "Profit"}, {valuesSource: line(3), name: "Costs", style: {line: {width: 3}}},
+      ]});
+      expect(values(runtime)).toEqual([[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+      expect(runtime.snapshot().chartData(objectId)?.categories.map(c => c.text)).toEqual(["Jan", "Feb", "Mar"]);
+    } finally {runtime.dispose();}
+  });
+  it(`table removal retires sourceLine entries while keeping cells (${mode})`, async () => {
+    const runtime = await tableFixture(explicit);
+    try {
+      await edit(runtime, {kind: "table.delete", tableIds: [tableId]});
+      expect(runtime.snapshot().tables).toEqual({});
+      expect(runtime.snapshot().object(objectId)?.chart).toEqual({type: "column", series: []});
+      expect(runtime.snapshot().chartData(objectId)).toBeNull();
+      expect(runtime.snapshot().chartSeriesDefinitions(objectId)?.series).toEqual([]);
+      expect([1, 2, 3].map(row => [0, 1, 2, 3].map(col => runtime.snapshot().cell(sheetId, {row, col})?.input)))
+        .toEqual([["Jan", "10", "4", "6"], ["Feb", "20", "6", "14"], ["Mar", "30", "8", "22"]]);
+    } finally {runtime.dispose();}
+  });
+  it(`table header visibility preserves rows-oriented series roles (${mode})`, async () => {
+    const runtime = await tableFixture(explicit, true);
+    try {
+      for (const showHeaderRow of [false, true]) {
+        await edit(runtime, {kind: "table.setStyle", tableId, options: {showHeaderRow}});
+        expect(runtime.snapshot().tables[tableId].hasHeaders).toBe(true);
+        expect(runtime.snapshot().tables[tableId].style?.showHeaderRow).toBe(showHeaderRow);
+        expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1, true), line(3, true), line(2, true)]);
+        expect(values(runtime)).toEqual([[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+        expect(runtime.snapshot().chartData(objectId)?.categories.map(c => c.text)).toEqual(["Jan", "Feb", "Mar"]);
+      }
+    } finally {runtime.dispose();}
+  });
+}
+it("table column resize leaves lines dormant then resolves their original cells", async () => {
+  const runtime = await tableFixture();
+  try {
+    await edit(runtime, {kind: "table.resizeColumns", tableId, columns: 2, totalsContentPolicy: "reject"});
+    expect(values(runtime)).toEqual([[10, 20, 30]]);
+    expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1), line(3), line(2)]);
+    await edit(runtime, {kind: "table.resizeColumns", tableId, columns: 4, totalsContentPolicy: "reject"});
+    expect(values(runtime)).toEqual([[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+    expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1), line(3), line(2)]);
+  } finally {runtime.dispose();}
+});
+it.each([false, true])("table totals toggles preserve line identities (includeTotals=%s)", async includeTotals => {
+  const runtime = await tableFixture(false, false, includeTotals);
+  try {
+    await edit(runtime, {kind: "table.setTotalsVisible", tableId, visible: true});
+    expect(values(runtime)).toEqual(includeTotals ? [[10, 20, 30, null], [6, 14, 22, null], [4, 6, 8, null]] : [[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+    await edit(runtime, {kind: "cells.write", sheetId, writes: [{row: 4, col: 1, input: "60"}, {row: 4, col: 2, input: "18"}, {row: 4, col: 3, input: "42"}]});
+    expect(values(runtime)).toEqual(includeTotals ? [[10, 20, 30, 60], [6, 14, 22, 42], [4, 6, 8, 18]] : [[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+    await edit(runtime, {kind: "table.setTotalsVisible", tableId, visible: false});
+    expect(values(runtime)).toEqual([[10, 20, 30], [6, 14, 22], [4, 6, 8]]);
+    expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1), line(3), line(2)]);
+  } finally {runtime.dispose();}
+});
+it("table growth to ten rows re-anchors lines when the original three rows are deleted", async () => {
+  const runtime = await tableFixture();
+  try {
+    await edit(runtime, {kind: "cells.write", sheetId, writes: [
+      ["Apr", "40", "10", "30"], ["May", "50", "12", "38"], ["Jun", "60", "14", "46"], ["Jul", "70", "16", "54"],
+      ["Aug", "80", "18", "62"], ["Sep", "90", "20", "70"], ["Oct", "100", "22", "78"],
+    ].flatMap((row, index) => row.map((input, col) => ({row: index + 4, col, input})))});
+    await edit(runtime, {kind: "table.resizeRows", tableId, bodyRows: 10, newRowsPolicy: "preserve", totalsContentPolicy: "reject"});
+    expect(values(runtime)).toEqual([[10, 20, 30, 40, 50, 60, 70, 80, 90, 100], [6, 14, 22, 30, 38, 46, 54, 62, 70, 78], [4, 6, 8, 10, 12, 14, 16, 18, 20, 22]]);
+    expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1), line(3), line(2)]);
+    await edit(runtime, splice("row", "delete", 1, 3));
+    expect(runtime.snapshot().tables[tableId].range).toEqual(range(0, 0, 7, 3));
+    expect(runtime.snapshot().object(objectId)?.chart?.series?.map(s => s.sourceLine)).toEqual([line(1, false, 1, 1), line(3, false, 1, 1), line(2, false, 1, 1)]);
+    expect(values(runtime)).toEqual([[40, 50, 60, 70, 80, 90, 100], [30, 38, 46, 54, 62, 70, 78], [10, 12, 14, 16, 18, 20, 22]]);
+  } finally {runtime.dispose();}
+});
 for (const rows of [false, true]) {
   const axis = rows ? "row" : "column", category = rows ? "column" : "row";
   it(`projects ${rows ? "rows" : "columns"} series through inserts without plotting the new line`, async () => {

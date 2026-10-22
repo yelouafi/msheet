@@ -8,13 +8,15 @@ const sheetId = "sheet-1", objectId = "object-1";
 const range = (r: number, c: number, er = r, ec = c) => ({start: {row: r, col: c}, end: {row: er, col: ec}});
 const line = (c: number, r = 1, end = 2) => ({sheetId, range: range(r, c, end, c)});
 const target = (s: ReturnType<typeof createWorkbookSession>) => ({sheetId, objectId, expectedRevision: s.snapshot().workbook.revision});
-async function fixture(sparse = false, named = false) {
+async function fixture(sparse = false, named = false, table?: "omitted" | "explicit") {
   const s = createWorkbookSession({rows: 20, cols: 20}, () => {});
   await s.pasteText("Month\tSales\tCosts\tSize\nJan\t10\t4\t100\nFeb\t20\t6\t200");
   if (named) await s.execute({kind: "name.setRange", name: "Data", sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 3}});
+  if (table) expect((await s.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 2}})).status).toBe("committed");
   expect((await s.execute({kind: "chart.create", definition: {sheetId, name: "Chart", zIndex: 1,
     anchor: {cell: {row: 8, col: 8}, offsetX: 0, offsetY: 0, width: 360, height: 240}, chart: {type: "column",
-      source: named ? {kind: "namedRange", name: "Data", orientation: "columns"} : {kind: "range", sheetId, orientation: "columns",
+      source: table ? {kind: "table", tableId: "table-1", orientation: "columns", ...(table === "explicit" ? {columnIds: ["column_1", "column_2", "column_3"]} : {})}
+        : named ? {kind: "namedRange", name: "Data", orientation: "columns"} : {kind: "range", sheetId, orientation: "columns",
         ...(sparse ? {areas: [range(0, 0, 2, 1), range(0, 2, 1, 2)]} : {range: range(0, 0, 2, 2)})}}}})).status).toBe("committed");
   return s;
 }
@@ -34,18 +36,20 @@ async function historyAndReload(s: ReturnType<typeof createWorkbookSession>, bef
   expect(loaded.runtime.snapshot().chartSeriesDefinitions(objectId)).toEqual(after.chartSeriesDefinitions(objectId));
   loaded.runtime.dispose();
 }
-it("materializes lines on rename and preserves series and panel values through insertion and undo", async () => {
-  const s = await fixture();
-  const implicit = s.snapshot().workbook.document();
+it.each(["range", "omitted", "explicit"] as const)("materializes lines on rename and preserves series and panel values through insertion and undo (%s)", async source => {
+  const s = await fixture(false, false, source === "range" ? undefined : source);
+  const implicit = s.snapshot().workbook;
   expect((await s.execute({kind: "session.setChartSeriesName", ...target(s), seriesIndex: 0, input: {kind: "text", text: "Revenue"}})).status).toBe("committed");
   expect(s.snapshot().workbook.object(objectId)?.chart?.series?.map(spec => ({sourceLine: spec.sourceLine, sourceIndex: spec.sourceIndex}))).toEqual([
     {sourceLine: line(1), sourceIndex: undefined}, {sourceLine: line(2), sourceIndex: undefined},
   ]);
+  expect(s.snapshot().workbook.chartData(objectId)?.series.map(item => [item.name, item.points.map(p => p.y.numericValue)])).toEqual([["Revenue", [10, 20]], ["Costs", [4, 6]]]);
+  await historyAndReload(s, implicit);
   const renamed = s.snapshot().workbook.document();
   expect((await s.execute({kind: "sheet.spliceAxis", sheetId, axis: "column", operation: "insert", index: 2, count: 1})).status).toBe("committed");
   expect(s.snapshot().workbook.chartData(objectId)?.series.map(item => item.points.map(p => p.y.numericValue))).toEqual([[10, 20], [4, 6]]);
   expect(getWorkbookChartSeriesReadModel(s.snapshot(), objectId)?.items.map(item => [item.name, item.valuesSource])).toEqual([["Revenue", line(1)], ["Costs", line(3)]]);
-  expect(getWorkbookChartPanelReadModel(s.snapshot(), objectId)?.series.map(item => [item.name, item.valuesRangeText, item.sourceIndex])).toEqual([["Revenue", "B2:B3", 0], ["Costs", "D2:D3", 2]]);
+  expect(getWorkbookChartPanelReadModel(s.snapshot(), objectId)?.series.map(item => [item.name, item.valuesRangeText, item.sourceIndex])).toEqual([["Revenue", "B2:B3", 0], ["Costs", "D2:D3", source === "explicit" ? 1 : 2]]);
   const after = s.snapshot().workbook;
   const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(after.document())), {}, () => {});
   expect(loaded.status).toBe("loaded");
@@ -55,9 +59,11 @@ it("materializes lines on rename and preserves series and panel values through i
   expect(loaded.runtime.snapshot().chartSeriesDefinitions(objectId)).toEqual(after.chartSeriesDefinitions(objectId));
   loaded.runtime.dispose();
   await s.undo(); expect(s.snapshot().workbook.document()).toEqual(renamed);
+  expect(s.snapshot().workbook.chartData(objectId)?.series.map(item => [item.name, item.points.map(p => p.y.numericValue)])).toEqual([["Revenue", [10, 20]], ["Costs", [4, 6]]]);
   await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.document());
   expect(s.snapshot().workbook.chartData(objectId)).toEqual(after.chartData(objectId));
-  await s.undo(); await s.undo(); expect(s.snapshot().workbook.document()).toEqual(implicit);
+  await s.undo(); await s.undo(); expect(s.snapshot().workbook.document()).toEqual(implicit.document());
+  expect(s.snapshot().workbook.chartData(objectId)).toEqual(implicit.chartData(objectId));
   s.dispose();
 });
 it("materializes sparse source lines from real samples only and survives insert", async () => {
