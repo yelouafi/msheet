@@ -1,6 +1,6 @@
 import {
+  useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
   type ReactNode,
@@ -17,14 +17,9 @@ import {
   normalizeFormatFontSizeDraft,
   toFormatFontSizeValue,
 } from "./format-control-utils";
-import {
-  useFixedDropdownDismissal,
-  useFixedDropdownPosition,
-} from "./format-picker-primitives";
 import {useUiStrings} from "./kit/ui-language";
-
-const FONT_FAMILY_PICKER_WIDTH = 260;
-const FONT_FAMILY_PICKER_MAX_HEIGHT = 320;
+import { MenuGroup, MenuItem } from "./kit/Menu";
+import { PopoverMenu } from "./kit/PopoverMenu";
 
 export function ConditionalFontFamilyPicker({
   value,
@@ -35,36 +30,13 @@ export function ConditionalFontFamilyPicker({
 }) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const menuId = useId();
+  const close = useCallback(() => setOpen(false), []);
   const currentLabel = getFormatFontFamilyLabel(value, t);
   const options = getFormatFontFamilyOptions(value, t("toolbar.fontFamily.custom"));
-  const position = useFixedDropdownPosition({
-    open,
-    anchorRef: buttonRef,
-    width: FONT_FAMILY_PICKER_WIDTH,
-    maxHeight: FONT_FAMILY_PICKER_MAX_HEIGHT,
-    minHeight: 160,
-  });
-  useFixedDropdownDismissal(open, rootRef, buttonRef, setOpen);
-
-  useEffect(() => {
-    if (!open) return undefined;
-
-    window.requestAnimationFrame(() => {
-      const selected = menuRef.current?.querySelector<HTMLElement>(
-        '[role="menuitemradio"][aria-checked="true"]',
-      );
-      if (selected && typeof selected.scrollIntoView === "function") {
-        selected.scrollIntoView({ block: "nearest" });
-      }
-    });
-  }, [open]);
 
   return (
-    <div ref={rootRef} className="relative">
+    <div className="relative">
       <button
         type="button"
         ref={buttonRef}
@@ -79,7 +51,6 @@ export function ConditionalFontFamilyPicker({
         aria-label={t("toolbar.fontFamily.current", { label: currentLabel })}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={menuId}
       >
         <span
           className="min-w-0 truncate"
@@ -89,78 +60,22 @@ export function ConditionalFontFamilyPicker({
         </span>
         <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
       </button>
-      {open ? (
-        <div
-          ref={menuRef}
-          id={menuId}
-          role="menu"
-          aria-label={t("toolbar.fontFamily.options")}
-          className="fixed z-50 overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-lg"
-          style={{
-            top: position?.top ?? 0,
-            left: position?.left ?? 0,
-            width: position?.width ?? FONT_FAMILY_PICKER_WIDTH,
-            maxHeight: position?.maxHeight ?? FONT_FAMILY_PICKER_MAX_HEIGHT,
-            visibility: position ? "visible" : "hidden",
-          }}
-        >
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-label={t("toolbar.fontFamily.option", { label: t("toolbar.fontFamily.default") })}
-            aria-checked={!value}
-            className={`relative flex min-h-[30px] w-full items-center px-8 py-1 text-left text-[13px] ${
-              !value
-                ? "bg-blue-50 text-blue-700"
-                : "text-gray-800 hover:bg-gray-50"
-            }`}
-            onClick={() => {
-              onChange(undefined);
-              setOpen(false);
-              window.requestAnimationFrame(() => buttonRef.current?.focus());
-            }}
-          >
-            <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
-              {!value ? <CheckIcon /> : null}
-            </span>
-            <span className="min-w-0 truncate">{t("toolbar.fontFamily.default")}</span>
-          </button>
-          <div className="border-t border-gray-200 py-1">
-            {options.map((option) => {
-              const selected = option.value === value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="menuitemradio"
-                  aria-label={t("toolbar.fontFamily.option", { label: option.label })}
-                  aria-checked={selected}
-                  className={`relative flex min-h-[30px] w-full items-center px-8 py-1 text-left text-[13px] ${
-                    selected
-                      ? "bg-blue-50 text-blue-700"
-                      : "text-gray-800 hover:bg-gray-50"
-                  }`}
-                  onClick={() => {
-                    onChange(option.value);
-                    setOpen(false);
-                    window.requestAnimationFrame(() => buttonRef.current?.focus());
-                  }}
-                >
-                  <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
-                    {selected ? <CheckIcon /> : null}
-                  </span>
-                  <span
-                    className="min-w-0 truncate"
-                    style={{ fontFamily: option.value }}
-                  >
-                    {option.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+      <PopoverMenu open={open} anchorRef={buttonRef} onClose={close} label={t("toolbar.fontFamily.options")} popoverClassName="w-65" maxHeight={320}>
+        <MenuItem role="menuitemradio" checked={!value} icon={!value ? <CheckIcon /> : null}
+          aria-label={t("toolbar.fontFamily.option", { label: t("toolbar.fontFamily.default") })} typeaheadLabel={t("toolbar.fontFamily.default")}
+          onClick={() => onChange(undefined)}>
+          <span className="min-w-0 truncate">{t("toolbar.fontFamily.default")}</span>
+        </MenuItem>
+        <MenuGroup separated>
+          {options.map((option) => (
+            <MenuItem key={option.value} role="menuitemradio" checked={option.value === value} icon={option.value === value ? <CheckIcon /> : null}
+              // Typeahead matches the font name, not the accessible name's "Font family option:" prefix.
+              aria-label={t("toolbar.fontFamily.option", { label: option.label })} typeaheadLabel={option.label} onClick={() => onChange(option.value)}>
+              <span className="min-w-0 truncate" style={{ fontFamily: option.value }}>{option.label}</span>
+            </MenuItem>
+          ))}
+        </MenuGroup>
+      </PopoverMenu>
     </div>
   );
 }

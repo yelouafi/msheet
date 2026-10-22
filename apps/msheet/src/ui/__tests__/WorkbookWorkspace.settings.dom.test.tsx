@@ -256,7 +256,7 @@ describe("current workspace number formats and settings", () => {
       expect(within(container).getByRole("button", { name: "Number format: Custom" })).toBeTruthy();
     });
 
-    expect((dialog as HTMLDetailsElement).open).toBe(false);
+    expect(within(container).queryByRole("dialog", {name: "Custom format"})).toBeNull();
   });
 
   it("updates global settings from the toolbar modal", async () => {

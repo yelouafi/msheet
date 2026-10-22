@@ -1,7 +1,7 @@
 import {ToolbarFloatingContent} from "./WorkbookToolbar";
 import {
+  useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
 } from "react";
@@ -10,14 +10,9 @@ import {
   DelimitedTextExportIcon,
   DelimitedTextImportIcon,
 } from "./icons";
-import { useDismissibleMenu } from "./toolbar-primitives";
 import type {getUiStrings} from "./ui-messages";
-import {
-  getMenuItemClass,
-  handleMenuKeyboardNavigation,
-  MENU_SURFACE_CLASS,
-  MenuSeparator,
-} from "./menu-primitives";
+import { MenuItem, MenuSeparator } from "./kit/Menu";
+import { PopoverMenu } from "./kit/PopoverMenu";
 
 interface DelimitedTextToolbarControlsProps {
   commands: readonly {id: string; enabled: boolean; run: () => void}[];
@@ -32,11 +27,9 @@ export function DelimitedTextToolbarControls({
   importError,
   t,
 }: DelimitedTextToolbarControlsProps) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const menuId = useId();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
-
-  useDismissibleMenu(open, rootRef, setOpen);
+  const close = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     if (disabled) {
@@ -52,14 +45,14 @@ export function DelimitedTextToolbarControls({
   };
 
   return (
-    <div ref={rootRef} className="relative flex items-center gap-1">
+    <div className="relative flex items-center gap-1">
       <button
+        ref={triggerRef}
         type="button"
         title={t("toolbar.delimitedText")}
         aria-label={t("toolbar.delimitedText")}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={menuId}
         data-testid="delimited-text-menu-button"
         disabled={disabled}
         className={`flex h-[26px] min-w-[34px] items-center justify-center gap-1 rounded px-2 py-1 text-[13px] ${
@@ -77,60 +70,21 @@ export function DelimitedTextToolbarControls({
         <DelimitedTextImportIcon />
         <ChevronDownIcon />
       </button>
-      {open ? (
-        <div
-          id={menuId}
-          role="menu"
-          aria-label={t("toolbar.delimitedTextOptions")}
-          className={`absolute left-0 top-full z-40 mt-1 w-[210px] ${MENU_SURFACE_CLASS}`}
-          data-testid="delimited-text-menu"
-          onKeyDown={handleMenuKeyboardNavigation}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            aria-label={t("toolbar.importDelimitedText")}
-            data-command-id="file-import-delimited"
-            data-testid="delimited-text-import"
-            className={getMenuItemClass()}
-            onClick={() => runCommand("file-import-delimited")}
-          >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
-              <DelimitedTextImportIcon />
-            </span>
-            <span className="min-w-0 flex-1">{t("toolbar.importDelimitedText")}</span>
-          </button>
-          <MenuSeparator />
-          <button
-            type="button"
-            role="menuitem"
-            aria-label={t("toolbar.exportCsv")}
-            data-command-id="file-export-csv"
-            data-testid="delimited-text-export-csv"
-            className={getMenuItemClass()}
-            onClick={() => runCommand("file-export-csv")}
-          >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
-              <DelimitedTextExportIcon />
-            </span>
-            <span className="min-w-0 flex-1">{t("toolbar.exportCsv")}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            aria-label={t("toolbar.exportTsv")}
-            data-command-id="file-export-tsv"
-            data-testid="delimited-text-export-tsv"
-            className={getMenuItemClass()}
-            onClick={() => runCommand("file-export-tsv")}
-          >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
-              <DelimitedTextExportIcon />
-            </span>
-            <span className="min-w-0 flex-1">{t("toolbar.exportTsv")}</span>
-          </button>
-        </div>
-      ) : null}
+      <PopoverMenu open={open} anchorRef={triggerRef} onClose={close} label={t("toolbar.delimitedTextOptions")} testId="delimited-text-menu" popoverClassName="w-52">
+        <MenuItem aria-label={t("toolbar.importDelimitedText")} data-command-id="file-import-delimited" testId="delimited-text-import"
+          icon={<DelimitedTextImportIcon />} onClick={() => runCommand("file-import-delimited")}>
+          <span className="min-w-0 flex-1">{t("toolbar.importDelimitedText")}</span>
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem aria-label={t("toolbar.exportCsv")} data-command-id="file-export-csv" testId="delimited-text-export-csv"
+          icon={<DelimitedTextExportIcon />} onClick={() => runCommand("file-export-csv")}>
+          <span className="min-w-0 flex-1">{t("toolbar.exportCsv")}</span>
+        </MenuItem>
+        <MenuItem aria-label={t("toolbar.exportTsv")} data-command-id="file-export-tsv" testId="delimited-text-export-tsv"
+          icon={<DelimitedTextExportIcon />} onClick={() => runCommand("file-export-tsv")}>
+          <span className="min-w-0 flex-1">{t("toolbar.exportTsv")}</span>
+        </MenuItem>
+      </PopoverMenu>
       {importError ? (
         <ToolbarFloatingContent><span
           role="alert"

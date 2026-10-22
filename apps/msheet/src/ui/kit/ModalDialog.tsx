@@ -6,10 +6,12 @@ import {FocusScopeDepth, InsideModal, useFocusScope} from "./use-focus-scope";
 export type ModalDialogSize = "sm" | "md" | "lg" | "xl" | "2xl";
 
 /**
- * Matches every open dialog surface (modal dialogs, the command finder, the Find card, print preview), for guards
- * that leave keys inside a dialog to it.
+ * Matches every open dialog surface (modal dialogs, the command finder, the Find card, print preview, popover dialogs),
+ * for guards that leave keys inside a dialog to it.
  */
 export const DIALOG_SURFACE_SELECTOR = '[role="dialog"]';
+/** Open dialog surfaces that suspend the workbook's shortcuts while open: all but anchored popovers (`data-popover`). */
+export const BLOCKING_DIALOG_SELECTOR = '[role="dialog"]:not([data-popover])';
 
 export interface ModalDialogHandle {
   /** Asks the dialog to close, as Cancel or Escape do, returning focus afterwards. */

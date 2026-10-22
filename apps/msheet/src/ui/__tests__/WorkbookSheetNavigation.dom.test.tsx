@@ -24,7 +24,8 @@ it("lists visible sheets with colors, navigates by keyboard and restores each sh
   await waitFor(() => expect(document.activeElement).toBe(view.getByRole("tab", {name: "Sheet1"})));
   expect(session.snapshot().activeSheetId).toBe("sheet-1"); expect(session.snapshot().selection.activeCell).toEqual({row: 2, col: 2});
   fireEvent.click(trigger); fireEvent.keyDown(view.getByRole("menu", {name: "All sheets"}), {key: "Escape"});
-  expect(document.activeElement).toBe(trigger); expect(view.queryByRole("menu")).toBeNull();
+  // The popover menu returns focus to its button on the next frame.
+  expect(view.queryByRole("menu")).toBeNull(); await waitFor(() => expect(document.activeElement).toBe(trigger));
   view.unmount(); session.dispose();
 });
 it("updates overflow controls from DOM measurements and scrolls without changing the active sheet", async () => {

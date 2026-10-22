@@ -63,14 +63,16 @@ export type MenuItemProps = Omit<ComponentProps<"button">, "role" | "type" | "on
   role?: "menuitem" | "menuitemcheckbox" | "menuitemradio";
   /** For `menuitemcheckbox` and `menuitemradio`. */
   checked?: boolean;
+  /** The text typeahead matches, when it differs from the accessible name (e.g. without a leading count). */
+  typeaheadLabel?: string;
   testId?: string;
 };
 
 /** A menu item button. Its click runs `onClick`, then the menu's `onItemActivated` unless the click was prevented. */
-export function MenuItem({icon, shortcut, destructive = false, role = "menuitem", checked, testId, className, onClick, children, ...props}: MenuItemProps) {
+export function MenuItem({icon, shortcut, destructive = false, role = "menuitem", checked, typeaheadLabel, testId, className, onClick, children, ...props}: MenuItemProps) {
   const level = useContext(MenuContext);
   return <button type="button" {...props} role={role} aria-checked={role === "menuitem" ? undefined : Boolean(checked)} data-testid={testId}
-    className={cx(itemClass(destructive), className)}
+    data-typeahead-label={typeaheadLabel} className={cx(itemClass(destructive), className)}
     onMouseEnter={() => level.setSubmenu(null)} onFocus={() => level.setSubmenu(null)}
     onClick={event => {onClick?.(event); if (!event.defaultPrevented) level.onItemActivated?.();}}>
     {icon !== undefined ? iconSlot(icon) : null}

@@ -16,7 +16,7 @@ test("replacement table row controls append body rows through deletion undo and 
   const editRow = async (id: string) => {
     await view.evaluate(`(() => {const details = document.querySelector('[data-testid="workbook-table-controls"]');
       if (details.closest('[hidden]')) details.closest('[role="toolbar"]').querySelector('button[aria-label="More tools"]').click();})()`);
-    await view.evaluate(`(() => {const details = document.querySelector('[data-testid="workbook-table-controls"]'); if (!details.open) details.querySelector('summary').click();})()`);
+    await view.evaluate(`(() => {const trigger = document.querySelector('[data-testid="workbook-table-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();})()`);
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)}).click()`);
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)})?.disabled`, "true");
   };
@@ -39,6 +39,8 @@ test("replacement table row controls append body rows through deletion undo and 
     await editRow("insertBefore");
     await inputAt("A5", "");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    // A successful row edit closes the table popover; reopen it to check its scrolling layout.
+    await view.evaluate(`(() => {const trigger = document.querySelector('[data-testid="workbook-table-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();})()`);
     await view.evaluate(`document.querySelector('[data-testid="workbook-table-row-delete"]').scrollIntoView({block: 'nearest'})`);
     await waitForExpression(view, `(() => {const panel = document.querySelector('[data-testid="workbook-table-controls-panel"]'); return panel.getBoundingClientRect().bottom <= innerHeight && panel.scrollHeight > panel.clientHeight;})()`, "true");
     await captureFailure(view, "workbook-table-rows");

@@ -288,7 +288,7 @@ test("compiled view controls scale hit testing and restore display preferences",
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));
   })()`);
   await wait(view, `window.__viewText.includes('3')`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary');
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   await view.evaluate(`(() => {const slider = document.querySelector('[data-testid="workbook-view-controls"] input[type=range]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '200');
     slider.dispatchEvent(new Event('input', {bubbles: true})); slider.dispatchEvent(new Event('change', {bubbles: true}));})()`);
@@ -324,11 +324,11 @@ test("compiled split controls scroll independently, drag dividers and restore pr
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary');
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   const toggle = async (label: string) => view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-view-controls"] label')).find(label => label.textContent === ${JSON.stringify(label)}).querySelector('input').click()`);
   await toggle("Split vertically");
   await wait(view, `!!document.querySelector('[data-testid="grid-vertical-split-bar"]')`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary');
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   const point = async (right: boolean, wheel = false) => view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     const bar = document.querySelector('[data-testid="grid-vertical-split-bar"]').getBoundingClientRect();
@@ -346,8 +346,8 @@ test("compiled split controls scroll independently, drag dividers and restore pr
   const moved = await label(); expect(column(moved) - column(before)).toBe(2);
   await point(false); await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1'`);
   await point(true); await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === ${JSON.stringify(moved)}`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary'); await toggle("Split horizontally");
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary');
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]'); await toggle("Split horizontally");
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   await wait(view, `!!document.querySelector('[data-testid="grid-horizontal-split-bar"]')`);
   const selected = await label();
   await view.evaluate(`(() => {
@@ -405,19 +405,19 @@ test("compiled page views paint pagination and restore the selected view", async
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));
   })()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '1'`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary');
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   const mode = async (label: string) => view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-view-controls"] label')).find(label => label.textContent === ${JSON.stringify(label)}).querySelector('input').click()`);
   await mode('Page Break Preview');
   await wait(view, `window.__pageLabels.includes('Page 1')`);
   expect(await view.evaluate(`JSON.parse(localStorage.getItem('msheet-ui-settings')).worksheetViewMode`)).toBe('page-break-preview');
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary');
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   await Bun.write(resolve(artifacts, "workbook-page-break-preview-browser.png"), await view.screenshot({format: "png"}));
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary');
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   await view.evaluate(`window.__pageStrokes = []`); await mode('Page Layout');
   await wait(view, `window.__pageStrokes.includes('#64748b') && window.__pageStrokes.includes('#94a3b8')`);
   await view.navigate(origin);
   await wait(view, `Array.from(document.querySelectorAll('[data-testid="workbook-view-controls"] label')).find(label => label.textContent === 'Page Layout')?.querySelector('input').checked === true`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls"] summary'); await mode('Normal');
+  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]'); await mode('Normal');
   expect(await view.evaluate(`JSON.parse(localStorage.getItem('msheet-ui-settings')).worksheetViewMode`)).toBe('normal');
 }, 30_000);
 

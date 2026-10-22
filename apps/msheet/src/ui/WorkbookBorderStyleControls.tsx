@@ -1,4 +1,4 @@
-import {useDetailsPopup} from "./use-details-popup";
+import {ToolbarPopover} from "./ToolbarPopover";
 import {useEffect, useState, useSyncExternalStore} from "react";
 import {getWorkbookToolbarBordersReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import {getUiStrings} from "./ui-messages";
@@ -12,10 +12,8 @@ export function WorkbookBorderStyleControls({session, displayLanguage, onError}:
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarBordersReadModel(snapshot), {t} = getUiStrings(displayLanguage);
   const [color, setColor] = useState(model.colorPicker.rgbSelection ?? ""), [invalid, setInvalid] = useState(false);
   useEffect(() => {setColor(model.colorPicker.rgbSelection ?? ""); setInvalid(false);}, [model.colorPicker.key]);
-  const {root, left, measure, onKeyDown} = useDetailsPopup(240);
-  return <details data-testid="workbook-border-style-controls" ref={root} onToggle={measure} className="relative" onKeyDown={onKeyDown}>
-    <summary className="cursor-pointer rounded px-2 py-1 text-sm hover:bg-gray-100">{t("toolbar.borders.options")}</summary>
-    <fieldset disabled={!model.enabled} style={{left}} className="absolute left-0 top-full z-50 mt-1 flex w-60 max-w-[85vw] flex-col gap-2 rounded border border-gray-200 bg-white p-3 shadow-lg">
+  return <ToolbarPopover testId="workbook-border-style-controls" label={t("toolbar.borders.options")} dialogLabel={t("toolbar.borders.options")} className="w-60 max-w-[85vw]">
+    <fieldset disabled={!model.enabled} className="flex flex-col gap-2">
       <label className="text-sm">{t("toolbar.borders.thickness")}
         <select aria-label={t("toolbar.borders.thickness")} className="mt-1 w-full rounded border border-gray-300 p-1" value={model.strokes.find(stroke => stroke.active)?.id ?? ""}
           onChange={event => {const stroke = model.strokes.find(stroke => stroke.id === event.target.value); if (stroke?.enabled) {
@@ -48,5 +46,5 @@ export function WorkbookBorderStyleControls({session, displayLanguage, onError}:
         <button type="submit" className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100">{t("sheet.tabColorApply")}</button>
       </form>
     </fieldset>
-  </details>;
+  </ToolbarPopover>;
 }

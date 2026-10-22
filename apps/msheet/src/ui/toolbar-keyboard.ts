@@ -1,23 +1,25 @@
 import type {KeyboardEvent} from "react";
 
-/** DOM focus only: controls retain their own input and popup key behavior. */
+/** Popups opened from the toolbar (kit menus and popover dialogs): keys inside them are theirs, and their controls are not toolbar stops. */
+const POPUP = '[role="menu"], [role="dialog"]';
+
+/**
+ * Toolbar roving focus (ArrowLeft/ArrowRight wrap, Home/End): DOM focus only, so controls keep their own input and
+ * popup key behavior. Stops are the enabled, visible controls of this toolbar outside its popups; a closed popover's
+ * surface is hidden, so only its trigger is a stop.
+ */
 export function handleToolbarKeyDown(event: KeyboardEvent<HTMLDivElement>) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
     || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   const target = event.target;
-  if (!(target instanceof HTMLElement) || target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return;
+  if (!(target instanceof HTMLElement) || target.closest(`input, textarea, select, [contenteditable="true"], ${POPUP}`)) return;
   const toolbar = event.currentTarget;
   const controls = Array.from(toolbar.querySelectorAll<HTMLElement>(
-    'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])',
+    'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])',
   )).sort((left, right) => left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1).filter(control => {
-    if (control.closest('[role="toolbar"]') !== toolbar || control.closest('[role="menu"], [role="dialog"], [hidden], [inert]')
+    if (control.closest('[role="toolbar"]') !== toolbar || control.closest(`${POPUP}, [hidden], [inert]`)
       || control.matches(':disabled, input[type="hidden"]') || control.getAttribute("aria-disabled") === "true") return false;
-    // Closed details hide their contents, but their own summary remains reachable.
     for (let node: HTMLElement | null = control; node && node !== toolbar; node = node.parentElement) {
-      if (node instanceof HTMLDetailsElement && !node.open) {
-        const summary = node.querySelector(":scope > summary");
-        if (!summary?.contains(control)) return false;
-      }
       const style = getComputedStyle(node);
       if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
     }

@@ -24,13 +24,13 @@ test("replacement toolbar creates a table with rendered filter headers", async (
     await waitForExpression(view, `document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 0 && document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Name'`, "true");
     await view.click('button[aria-label="Redo"]');
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
-    await view.evaluate(`document.querySelector('[data-testid="workbook-table-controls"] summary').click()`);
+    await view.evaluate(`document.querySelector('[data-testid="workbook-table-controls-trigger"]').click()`);
     await view.evaluate(`(() => {
       const root = document.querySelector('[data-testid="workbook-table-controls"]'), input = root.querySelector('input');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Sales'); input.dispatchEvent(new Event('input', {bubbles: true}));
     })()`);
     await view.evaluate(`document.querySelector('[data-testid="workbook-table-controls"] button[type="submit"]').click()`);
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-table-controls"] summary')?.textContent === 'Sales' && !document.querySelector('[data-testid="workbook-table-controls"] input[type="checkbox"]').disabled`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-table-controls-trigger"]')?.textContent === 'Sales' && !document.querySelector('[data-testid="workbook-table-controls"] input[type="checkbox"]').disabled`, "true");
     await view.evaluate(`document.querySelectorAll('[data-testid="workbook-table-controls"] input[type="checkbox"]')[1].click()`);
     await waitForExpression(view, `document.querySelectorAll('[data-testid="workbook-table-controls"] input[type="checkbox"]')[1]?.checked && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`(() => {const order = document.querySelector('[data-testid="workbook-table-controls"] select[aria-label="Order 1"]'); order.value = 'desc'; order.dispatchEvent(new Event('change', {bubbles: true}));})()`);
@@ -42,6 +42,6 @@ test("replacement toolbar creates a table with rendered filter headers", async (
     await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-table-controls"] button')).find(button => button.textContent === 'Convert to range').click()`);
     await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls"]') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2 && document.querySelector('[data-testid="workbook-table-filter-0"]')?.dataset.sorted === 'true'`, "true");
     await view.click('button[aria-label="Undo"]');
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-table-controls"] summary')?.textContent === 'Sales' && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-table-controls-trigger"]')?.textContent === 'Sales' && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2`, "true");
   } catch (error) {await captureFailure(view, "workbook-create-table"); throw error;}
 }, 30_000);

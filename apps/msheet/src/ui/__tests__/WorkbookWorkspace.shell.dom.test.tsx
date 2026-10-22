@@ -78,8 +78,11 @@ describe("current workspace shell and status summaries", () => {
     expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(3);
     expect(within(menu).getByRole("menuitemradio", {name: "Normal"}).getAttribute("aria-checked")).toBe("true");
     await user.click(within(menu).getByRole("menuitemradio", {name: "Page Layout"}));
-    const controls = within(container).getByTestId("workbook-view-controls");
-    expect((within(controls).getByRole("radio", {name: "Page Layout", hidden: true}) as HTMLInputElement).checked).toBe(true);
+    // The view options popover shows the same mode; it is opened to read it and closed again.
+    const controls = within(toolbarTools(container).getByTestId("workbook-view-controls")), viewOptions = controls.getByTestId("workbook-view-controls-trigger");
+    fireEvent.click(viewOptions);
+    expect((controls.getByRole("radio", {name: "Page Layout"}) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(viewOptions);
     expect(JSON.parse(localStorage.getItem("msheet-ui-settings") ?? "null")).toMatchObject({worksheetViewMode: "page-layout"});
     act(() => {session.beginEdit("unsaved page draft");});
     const editor = within(container).getByRole("textbox", {name: "Cell editor"});

@@ -24,16 +24,16 @@ it("requests checks only when opened, fails closed, retries and closes with Esca
     const before = session.snapshot().workbook, trigger = view.getByTestId("workbook-structure-cells");
     expect(checks).not.toHaveBeenCalled();
     fireEvent.click(trigger);
-    await waitFor(() => expect(view.getByRole("button", {name: "Retry"})).toBeTruthy());
+    await waitFor(() => expect(view.getByRole("menuitem", {name: "Retry"})).toBeTruthy());
     expect(checks).toHaveBeenCalledTimes(4);
     expect((view.getByTestId("workbook-cell-shift-delete-row") as HTMLButtonElement).disabled).toBe(true);
     expect(session.snapshot().workbook).toBe(before); expect(onOutcome).not.toHaveBeenCalled();
-    fail = false; fireEvent.click(view.getByRole("button", {name: "Retry"}));
+    fail = false; fireEvent.click(view.getByRole("menuitem", {name: "Retry"}));
     await waitFor(() => expect((view.getByTestId("workbook-cell-shift-delete-row") as HTMLButtonElement).disabled).toBe(false));
     expect(checks).toHaveBeenCalledTimes(8);
     fireEvent.keyDown(view.getByTestId("workbook-cell-shift-delete-row"), {key: "Escape"});
-    expect(view.queryByRole("group", {name: "Cells"})).toBeNull();
-    expect(document.activeElement).toBe(trigger);
+    expect(view.queryByRole("menu", {name: "Cells"})).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   } finally {factory.mockRestore(); view.unmount(); session.dispose();}
 });
 async function fixture() {
@@ -82,7 +82,7 @@ it("disables overflowing cell shifts before submission and localizes the options
   await act(async () => {session.goTo("A6"); await session.pasteText("keep"); session.goTo("A2");});
   view.rerender(<WorkbookStructuralControls {...state} displayLanguage="fr" />);
   fireEvent.click(view.getByTestId("workbook-structure-cells"));
-  expect(view.getByRole("button", {name: /Insérer des cellules, décaler vers le bas/})).toBeTruthy();
+  expect(view.getByRole("menuitem", {name: /Insérer des cellules, décaler vers le bas/})).toBeTruthy();
   const before = session.snapshot().workbook;
   await waitFor(() => expect(session.snapshot().cellShiftAvailability?.status).toBe("ready"));
   const shift = view.getByTestId("workbook-cell-shift-insert-row") as HTMLButtonElement;
@@ -153,17 +153,60 @@ it.each(["row", "column"] as const)("groups and expands %s outlines with level c
   fireEvent.change(view.getByTestId(`workbook-structure-${axis}`), {target: {value: "group"}});
   await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(1));
   const noun = axis === "row" ? "rows 2–4" : "columns B–D";
-  const summary = view.getByText(axis === "row" ? "Group rows" : "Group columns", {selector: "summary"});
-  fireEvent.click(summary); summary.parentElement!.setAttribute("open", "");
+  fireEvent.click(view.getByRole("button", {name: axis === "row" ? "Group rows" : "Group columns"}));
   fireEvent.click(view.getByRole("button", {name: `Collapse ${noun}`}));
   await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(2));
   expect(session.snapshot().workbook.sheet("sheet-1")[axis === "row" ? "rowGroups" : "columnGroups"][0].collapsed).toBe(true);
+  // Applying closes the outline popover; reopen it for the next control.
+  const outline = () => fireEvent.click(view.getByRole("button", {name: axis === "row" ? "Group rows" : "Group columns"}));
+  expect(view.queryByRole("dialog")).toBeNull(); outline();
   fireEvent.click(view.getByRole("button", {name: `Show ${axis} outline level 2`}));
   await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(3));
-  expect(view.getByRole("button", {name: `Collapse ${noun}`})).toBeTruthy();
+  outline(); expect(view.getByRole("button", {name: `Collapse ${noun}`})).toBeTruthy();
   await act(async () => {await session.selectHeader("sheet-1", {kind: axis, index: 2});});
   fireEvent.change(view.getByTestId(`workbook-structure-${axis}`), {target: {value: "ungroup"}});
   await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(4));
   expect(session.snapshot().workbook.sheet("sheet-1")[axis === "row" ? "rowGroups" : "columnGroups"]).toEqual([]);
+  view.unmount(); session.dispose();
+});
+
+it("closes the Cells menu and the outline popover when they apply, returning focus to the grid and leaving Escape to it", async () => {
+  const {session, view, onOutcome, returnFocusToGrid} = await fixture();
+  fireEvent.click(view.getByTestId("workbook-structure-cells"));
+  const shift = view.getByTestId("workbook-cell-shift-insert-row") as HTMLButtonElement;
+  await waitFor(() => expect(shift.disabled).toBe(false));
+  fireEvent.click(shift);
+  expect(view.queryByRole("menu", {name: "Cells"})).toBeNull();
+  await waitFor(() => expect(returnFocusToGrid).toHaveBeenCalledTimes(1));
+  expect(fireEvent.keyDown(document.body, {key: "Escape"})).toBe(true);
+  await act(async () => {await session.selectHeader("sheet-1", {kind: "row", index: 1}); await session.selectHeader("sheet-1", {kind: "row", index: 2}, true);});
+  fireEvent.change(view.getByTestId("workbook-structure-row"), {target: {value: "group"}});
+  await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(2));
+  const trigger = view.getByRole("button", {name: "Group rows"});
+  fireEvent.click(trigger);
+  fireEvent.click(view.getByRole("button", {name: "Collapse rows 2–3"}));
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  await waitFor(() => expect(returnFocusToGrid).toHaveBeenCalledTimes(3));
+  expect(fireEvent.keyDown(document.body, {key: "Escape"})).toBe(true);
+  view.unmount(); session.dispose();
+});
+
+it("focuses the first available cell shift once availability resolves after opening", async () => {
+  const state = await fixture(), {session, view} = state;
+  // Availability resolves only after the menu's opening frame.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {release = resolve;});
+  view.rerender(<WorkbookStructuralControls {...state} session={{...session, requestCellShiftAvailability: () => gate.then(() => session.requestCellShiftAvailability())}} />);
+  const trigger = view.getByTestId("workbook-structure-cells");
+  act(() => trigger.focus()); fireEvent.click(trigger);
+  const menu = view.getByRole("menu", {name: "Cells"});
+  await act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
+  expect(document.activeElement).toBe(trigger);
+  await act(async () => {release();});
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-cell-shift-insert-row")));
+  expect((document.activeElement as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.keyDown(document.activeElement!, {key: "ArrowDown"});
+  expect(document.activeElement).toBe(view.getByTestId("workbook-cell-shift-insert-column"));
+  expect(menu.contains(document.activeElement)).toBe(true);
   view.unmount(); session.dispose();
 });

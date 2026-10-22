@@ -875,13 +875,14 @@ describe("current workspace table commands", () => {
       setActiveCell({row: 1, col: 0});
     });
     const before = session.snapshot();
-    const controls = toolbarTools(container).getByTestId("workbook-table-controls") as HTMLDetailsElement;
-    const summary = within(controls).getByText("Table1");
-    await user.click(summary);
+    const controls = toolbarTools(container).getByTestId("workbook-table-controls");
+    const trigger = within(controls).getByRole("button", {name: "Table1"});
+    await user.click(trigger);
     await user.selectOptions(within(controls).getByRole("combobox", {name: "Order 1"}), "desc");
     await user.keyboard("{Escape}");
-    expect(controls.open).toBe(false);
-    expect(document.activeElement).toBe(summary);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    // The popover returns focus to its trigger on the next frame.
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
 
@@ -987,7 +988,7 @@ describe("current workspace table commands", () => {
     });
     await waitFor(() => {
       expect(within(document.body).getByTestId("workbook-grid")).toBe(document.activeElement);
-      expect((controls as HTMLDetailsElement).open).toBe(false);
+      expect(within(controls).getByTestId("workbook-table-controls-trigger").getAttribute("aria-expanded")).toBe("false");
     });
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {await session.undo();});

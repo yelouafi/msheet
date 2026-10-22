@@ -1,4 +1,5 @@
 import {useMountedRef} from "./use-mounted-ref";
+import {ToolbarPopover} from "./ToolbarPopover";
 import {toggleWorkbookSplit} from "./workbook-split-controls";
 import {getWorkbookToolbarSheetViewReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
@@ -24,11 +25,10 @@ export function WorkbookViewControls({session, onOutcome, onError, view, showFor
     } catch (error) {if (mounted.current) onError(error);}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
-  return <details className="relative" data-testid="workbook-view-controls" onKeyDown={event => {
-    if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; returnFocusToSheet();}
-  }}>
-    <summary className="cursor-pointer rounded px-3 py-1 text-sm hover:bg-gray-100">{t("menu.view")}</summary>
-    <div className="absolute left-0 top-full z-40 min-w-64 space-y-3 rounded-lg border border-gray-200 bg-white p-3 shadow-lg">
+  // Escape returns focus to the sheet, not to the trigger.
+  return <ToolbarPopover testId="workbook-view-controls" label={t("menu.view")} dialogLabel={t("menu.view")} onReturnFocus={returnFocusToSheet} className="min-w-64">
+    {/* An option that applies returns focus to the sheet and closes the popover; zoom steps keep it open. */}
+    {close => <div className="space-y-3">
       <div role="group" aria-label={t("status.zoomControls")} className="flex items-center gap-2">
         <button type="button" aria-label={t("status.zoomOut")} disabled={!model.canZoomOut} onClick={() => view.stepZoom(-1)} className="rounded px-2 py-1 hover:bg-gray-100 disabled:opacity-40">−</button>
         <input type="range" min="50" max="200" step="10" value={model.zoomPercent} aria-label={t("status.zoomSlider")} className="w-28"
@@ -39,19 +39,19 @@ export function WorkbookViewControls({session, onOutcome, onError, view, showFor
       </div>
       <div className="space-y-1" role="radiogroup" aria-label={t("menu.view")}>{(["normal", "page-layout", "page-break-preview"] as const).map(mode =>
         <label key={mode} className="flex items-center gap-2 text-sm"><input type="radio" name="workbook-page-view" checked={model.worksheetViewMode === mode}
-          onChange={() => {view.setWorksheetViewMode(mode); returnFocusToSheet();}} />{t(mode === "normal" ? "view.normal" : mode === "page-layout" ? "view.pageLayout" : "view.pageBreakPreview")}</label>
+          onChange={() => {close(); view.setWorksheetViewMode(mode); returnFocusToSheet();}} />{t(mode === "normal" ? "view.normal" : mode === "page-layout" ? "view.pageLayout" : "view.pageBreakPreview")}</label>
       )}</div>
       {(["horizontal", "vertical"] as const).map(axis => <label key={axis} className="flex items-center gap-2 text-sm"><input type="checkbox"
         checked={model.splitPreference[axis === "horizontal" ? "horizontalRatio" : "verticalRatio"] !== null} disabled={!split.enabled || busy}
-        onChange={() => {void toggleSplit(axis);}} />{t(axis === "horizontal" ? "view.splitHorizontally" : "view.splitVertically")}</label>)}
+        onChange={() => {close(); void toggleSplit(axis);}} />{t(axis === "horizontal" ? "view.splitHorizontally" : "view.splitVertically")}</label>)}
       <button type="button" className="text-sm disabled:opacity-40" disabled={busy || model.splitPreference.horizontalRatio === null && model.splitPreference.verticalRatio === null}
-        onClick={() => {view.removeSplit(sessionSnapshot.activeSheetId); returnFocusToSheet();}}>{t("view.removeSplit")}</button>
+        onClick={() => {close(); view.removeSplit(sessionSnapshot.activeSheetId); returnFocusToSheet();}}>{t("view.removeSplit")}</button>
       {([
         ["view.formulaBar", showFormulaBar, setShowFormulaBar],
         ["view.formulas", model.showFormulas, view.setShowFormulas],
         ["view.headings", model.showHeadings, view.setShowHeadings],
       ] as const).map(([label, checked, change]) => <label key={label} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={checked} disabled={editing}
-        onChange={event => {change(event.currentTarget.checked); returnFocusToSheet();}} />{t(label)}</label>)}
-    </div>
-  </details>;
+        onChange={event => {close(); change(event.currentTarget.checked); returnFocusToSheet();}} />{t(label)}</label>)}
+    </div>}
+  </ToolbarPopover>;
 }

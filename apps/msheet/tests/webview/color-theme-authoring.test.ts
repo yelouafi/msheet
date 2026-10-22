@@ -150,8 +150,8 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
     };
     const picker = async (role: "font" | "fill" | "border", rawTint = false, rgb?: string) => {
       if (role === "border") {
-        await ensureVisible('[data-testid="workbook-border-style-controls"] summary');
-        await view.click('[data-testid="workbook-border-style-controls"] summary');
+        await ensureVisible('[data-testid="workbook-border-style-controls-trigger"]');
+        await view.click('[data-testid="workbook-border-style-controls-trigger"]');
       }
       const label = role === "font" ? "Text color" : role === "fill" ? "Background color" : "Border Color";
       const trigger = `button[aria-label="${label}"]`;

@@ -6,6 +6,7 @@ import {InlineError} from "./InlineError";
 import {Menu, MenuGroup, MenuItem, MenuSeparator, MenuSubmenu} from "./Menu";
 import {ModalDialog, type ModalDialogHandle} from "./ModalDialog";
 import {Popover} from "./Popover";
+import {PopoverMenu} from "./PopoverMenu";
 import {NumberInput, Select, TextInput} from "./inputs";
 import {RadioGroup} from "./RadioGroup";
 import {CopyIcon} from "../icons";
@@ -74,6 +75,7 @@ function Dialogs() {
 /** Menu items in each state, a submenu, and a menu in an anchored Popover. */
 function Menus() {
   const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false);
+  const dialogAnchor = useRef<HTMLButtonElement>(null), [dialogOpen, setDialogOpen] = useState(false);
   const items = <>
     <MenuItem icon={<CopyIcon />} shortcut="Ctrl+C">Copy</MenuItem>
     <MenuItem role="menuitemradio" checked>Wrap</MenuItem>
@@ -87,8 +89,10 @@ function Menus() {
     <div className="flex flex-wrap items-start gap-4">
       <Menu label="Menu items" className="w-60"><MenuGroup label="Clipboard">{items}</MenuGroup></Menu>
       <Button ref={anchor} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>Open popover menu</Button>
-      <Popover open={open} anchorRef={anchor} onClose={() => setOpen(false)} className="w-60">
-        <Menu label="Popover menu" surface={false} className="p-1" onItemActivated={() => setOpen(false)}>{items}</Menu>
+      <PopoverMenu open={open} anchorRef={anchor} onClose={() => setOpen(false)} label="Popover menu" popoverClassName="w-60">{items}</PopoverMenu>
+      <Button ref={dialogAnchor} aria-haspopup="dialog" aria-expanded={dialogOpen} onClick={() => setDialogOpen(value => !value)}>Open popover dialog</Button>
+      <Popover open={dialogOpen} anchorRef={dialogAnchor} onClose={() => setDialogOpen(false)} dialog label="Popover dialog" className="w-60">
+        <div className="p-3"><Field label="Table name"><TextInput defaultValue="Table1" /></Field></div>
       </Popover>
     </div>
   </div>;

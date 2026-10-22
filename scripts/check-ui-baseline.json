@@ -32,9 +32,8 @@
     "raw-color": 18
   },
   "apps/msheet/src/ui/DisplayFormatPickerView.tsx": {
-    "arbitrary-type": 4,
-    "arbitrary-z": 1,
-    "raw-color": 16
+    "arbitrary-type": 2,
+    "raw-color": 8
   },
   "apps/msheet/src/ui/FindDialogView.tsx": {
     "arbitrary-radius-shadow": 1,
@@ -83,13 +82,10 @@
     "raw-color": 21
   },
   "apps/msheet/src/ui/WorkbookAllSheetsMenu.tsx": {
-    "arbitrary-z": 1,
-    "raw-color": 4
+    "raw-color": 3
   },
   "apps/msheet/src/ui/WorkbookBorderStyleControls.tsx": {
-    "arbitrary-z": 1,
-    "details-menu": 1,
-    "raw-color": 7
+    "raw-color": 4
   },
   "apps/msheet/src/ui/WorkbookChartOverlay.tsx": {
     "arbitrary-type": 1,
@@ -106,9 +102,7 @@
     "raw-color": 1
   },
   "apps/msheet/src/ui/WorkbookFontColorControls.tsx": {
-    "arbitrary-z": 1,
-    "details-menu": 1,
-    "raw-color": 11
+    "raw-color": 8
   },
   "apps/msheet/src/ui/WorkbookFontControls.tsx": {
     "arbitrary-type": 2,
@@ -144,9 +138,7 @@
     "raw-color": 5
   },
   "apps/msheet/src/ui/WorkbookNumberFormatControls.tsx": {
-    "arbitrary-z": 1,
-    "details-menu": 1,
-    "raw-color": 6
+    "raw-color": 4
   },
   "apps/msheet/src/ui/WorkbookOpenButton.tsx": {
     "raw-color": 1
@@ -225,10 +217,6 @@
   "apps/msheet/src/ui/WorkbookSheetNameInput.tsx": {
     "raw-color": 3
   },
-  "apps/msheet/src/ui/WorkbookSheetTabMenu.tsx": {
-    "arbitrary-z": 1,
-    "raw-color": 1
-  },
   "apps/msheet/src/ui/WorkbookSheetTabs.tsx": {
     "arbitrary-z": 1,
     "raw-color": 16
@@ -243,14 +231,10 @@
     "raw-color": 26
   },
   "apps/msheet/src/ui/WorkbookStructuralControls.tsx": {
-    "arbitrary-z": 2,
-    "details-menu": 1,
-    "raw-color": 9
+    "raw-color": 3
   },
   "apps/msheet/src/ui/WorkbookTableControls.tsx": {
-    "arbitrary-z": 1,
-    "details-menu": 1,
-    "raw-color": 15
+    "raw-color": 11
   },
   "apps/msheet/src/ui/WorkbookTableFilterOverlay.tsx": {
     "dialog-role": 1,
@@ -273,9 +257,7 @@
     "raw-color": 7
   },
   "apps/msheet/src/ui/WorkbookViewControls.tsx": {
-    "arbitrary-z": 1,
-    "details-menu": 1,
-    "raw-color": 6
+    "raw-color": 3
   },
   "apps/msheet/src/ui/WorkbookWorkspace.tsx": {
     "raw-color": 21
@@ -304,10 +286,8 @@
     "raw-color": 49
   },
   "apps/msheet/src/ui/color-picker-menu.tsx": {
-    "arbitrary-radius-shadow": 1,
     "arbitrary-type": 3,
-    "arbitrary-z": 2,
-    "raw-color": 10
+    "raw-color": 8
   },
   "apps/msheet/src/ui/color-picker-primitives.tsx": {
     "raw-color": 53
@@ -325,23 +305,20 @@
     "raw-color": 17
   },
   "apps/msheet/src/ui/conditional-format-dropdown.tsx": {
-    "arbitrary-type": 2,
-    "arbitrary-z": 1,
-    "raw-color": 12
+    "arbitrary-type": 1,
+    "raw-color": 6
   },
   "apps/msheet/src/ui/conditional-format-font-controls.tsx": {
-    "arbitrary-type": 6,
-    "arbitrary-z": 1,
-    "raw-color": 30
+    "arbitrary-type": 4,
+    "raw-color": 19
   },
   "apps/msheet/src/ui/conditional-format-icon-set-fields.tsx": {
     "arbitrary-type": 8,
     "raw-color": 18
   },
   "apps/msheet/src/ui/conditional-format-icon-set-picker.tsx": {
-    "arbitrary-type": 2,
-    "arbitrary-z": 1,
-    "raw-color": 14
+    "arbitrary-type": 1,
+    "raw-color": 7
   },
   "apps/msheet/src/ui/conditional-format-number-condition-fields.tsx": {
     "arbitrary-type": 2,
@@ -414,9 +391,8 @@
     "raw-color": 6
   },
   "apps/msheet/src/ui/conditional-format-wrap-picker.tsx": {
-    "arbitrary-type": 3,
-    "arbitrary-z": 1,
-    "raw-color": 19
+    "arbitrary-type": 1,
+    "raw-color": 8
   },
   "apps/msheet/src/ui/filter-value-checklist.tsx": {
     "arbitrary-type": 6,
@@ -447,11 +423,10 @@
   },
   "apps/msheet/src/ui/toolbar-delimited-text-controls.tsx": {
     "arbitrary-type": 2,
-    "arbitrary-z": 1,
-    "raw-color": 10
+    "raw-color": 7
   },
   "apps/msheet/src/ui/toolbar-keyboard.ts": {
-    "dialog-role": 2
+    "dialog-role": 1
   },
   "apps/msheet/src/ui/toolbar-primitives.tsx": {
     "arbitrary-type": 2,

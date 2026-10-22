@@ -275,5 +275,8 @@ describe("KitGallery", () => {
     fireEvent.click(demos.getByRole("button", {name: "Open popover menu"}));
     fireEvent.click(within(demos.getByRole("menu", {name: "Popover menu"})).getByRole("menuitemradio", {name: "Wrap"}));
     expect(demos.queryByRole("menu", {name: "Popover menu"})).toBeNull();
+    expect(demos.queryByRole("dialog", {name: "Popover dialog"})).toBeNull();
+    fireEvent.click(demos.getByRole("button", {name: "Open popover dialog"}));
+    expect((within(demos.getByRole("dialog", {name: "Popover dialog"})).getByRole("textbox", {name: "Table name"}) as HTMLInputElement).value).toBe("Table1");
   });
 });

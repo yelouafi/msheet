@@ -62,7 +62,7 @@ test("Pivot-backed table conversion retains the report through toolbar history, 
     const before = await savedDocument();
     expect(before).toMatchObject({tables: 1, sourceKind: "table", sourceValue: 99, reportValue: 10});
     await view.click('[data-testid="workbook-formatting-toolbar"] button[aria-label="More tools"]');
-    await view.click('[data-testid="workbook-table-controls"] summary');
+    await view.click('[data-testid="workbook-table-controls-trigger"]');
     await clickButton("Convert to range");
     await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
     const converted = await savedDocument();

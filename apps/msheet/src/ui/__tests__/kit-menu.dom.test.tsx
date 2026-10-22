@@ -6,6 +6,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {Menu, MenuItem, MenuSubmenu} from "../kit/Menu";
 import {ModalDialog} from "../kit/ModalDialog";
 import {Popover} from "../kit/Popover";
+import {PopoverMenu} from "../kit/PopoverMenu";
 
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 const nextFrame = () => act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
@@ -224,5 +225,120 @@ describe("Popover", () => {
     expect(view.getByTestId("kept").hidden).toBe(true);
     expect(view.queryByRole("menu")).toBeNull();
     expect(view.getByTestId("kept").querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent).toBe("Wrap");
+  });
+});
+
+describe("Popover options", () => {
+  it("names a dialog popover and sizes the surface to its anchor with matchAnchorWidth", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function(this: Element) {
+      return (this.tagName === "BUTTON" ? {left: 40, top: 10, right: 220, bottom: 30, width: 180, height: 20} : {left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0}) as DOMRect;
+    });
+    function Host({match}: {match: boolean}) {
+      const anchor = useRef<HTMLButtonElement>(null);
+      return <><button ref={anchor} type="button">Field</button>
+        <Popover open anchorRef={anchor} onClose={() => {}} dialog label="Field options" matchAnchorWidth={match} testId="surface"><input aria-label="Value" /></Popover></>;
+    }
+    const view = render(<Host match />);
+    expect(view.getByRole("dialog", {name: "Field options"})).toBe(view.getByTestId("surface"));
+    expect(view.getByTestId("surface").style.width).toBe("180px");
+    expect(view.getByTestId("surface").style.left).toBe("40px");
+    view.rerender(<Host match={false} />);
+    expect(view.getByTestId("surface").style.width).toBe("");
+  });
+
+  it("is transparent, not visibility-hidden, before its first placement, so its content can take focus as it opens", () => {
+    function Unanchored() {
+      const anchor = useRef<HTMLButtonElement>(null);
+      // No anchor element: the popover cannot be placed and keeps its pre-placement style.
+      return <Popover open anchorRef={anchor} onClose={() => {}} testId="unplaced"><button type="button">Item</button></Popover>;
+    }
+    const view = render(<Unanchored />), style = view.getByTestId("unplaced").style;
+    expect([style.opacity, style.pointerEvents, style.visibility]).toEqual(["0", "none", ""]);
+  });
+
+  it("has the dialog role only while open, so a closed kept-mounted popover is not an open dialog", () => {
+    function Kept({open}: {open: boolean}) {
+      const anchor = useRef<HTMLButtonElement>(null);
+      return <><button ref={anchor} type="button">View</button>
+        <Popover open={open} keepMounted anchorRef={anchor} onClose={() => {}} dialog label="View options" testId="kept"><input aria-label="Zoom" /></Popover></>;
+    }
+    const view = render(<Kept open={false} />);
+    expect(view.getByTestId("kept").getAttribute("role")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    view.rerender(<Kept open />);
+    expect(view.getByRole("dialog", {name: "View options"})).toBe(view.getByTestId("kept"));
+  });
+
+  it("matches typeahead against an item's typeahead label instead of its name", () => {
+    const view = render(<Menu label="Icons"><MenuItem typeaheadLabel="colored arrows">3 colored arrows</MenuItem>
+      <MenuItem typeaheadLabel="traffic lights">3 traffic lights</MenuItem><MenuItem>3 flags</MenuItem></Menu>);
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    act(() => view.getByRole("menuitem", {name: "3 colored arrows"}).focus());
+    fireEvent.keyDown(document.activeElement!, {key: "t"});
+    expect(focused()).toBe("3 traffic lights");
+    // After the typeahead pause, an item without a typeahead label still matches its name.
+    now.mockReturnValue(2_000);
+    fireEvent.keyDown(document.activeElement!, {key: "3"});
+    expect(focused()).toBe("3 flags");
+  });
+});
+
+describe("PopoverMenu", () => {
+  function Picker({onPick}: {onPick(value: string): void}) {
+    const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false), [value, setValue] = useState("Wrap");
+    return <><button ref={anchor} type="button" onClick={() => setOpen(true)}>Wrapping</button><output data-testid="open">{String(open)}</output>
+      <PopoverMenu open={open} anchorRef={anchor} onClose={() => setOpen(false)} label="Wrapping options">
+        {["Overflow", "Wrap", "Clip"].map(option => <MenuItem key={option} role="menuitemradio" checked={option === value}
+          onClick={() => {setValue(option); onPick(option);}}>{option}</MenuItem>)}
+        <MenuItem onClick={event => {event.preventDefault(); setOpen(false); onPick("custom");}}>Custom</MenuItem>
+      </PopoverMenu></>;
+  }
+
+  it("focuses the checked item, and an activated item closes the menu and returns focus to the anchor", async () => {
+    const picked: string[] = [];
+    const view = render(<Picker onPick={value => picked.push(value)} />), anchor = view.getByRole("button", {name: "Wrapping"});
+    act(() => anchor.focus()); fireEvent.click(anchor);
+    expect(focused()).toBe("Wrap");
+    fireEvent.keyDown(document.activeElement!, {key: "ArrowDown"});
+    fireEvent.keyDown(document.activeElement!, {key: "Enter"});
+    expect(picked).toEqual(["Clip"]);
+    expect(view.queryByRole("menu")).toBeNull();
+    await nextFrame();
+    expect(document.activeElement).toBe(anchor);
+    fireEvent.click(anchor);
+    expect(focused()).toBe("Clip");
+  });
+
+  it("focuses the first item once items become enabled after opening, and arrows then move", async () => {
+    function Late({ready}: {ready: boolean}) {
+      const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false);
+      return <><button ref={anchor} type="button" onClick={() => setOpen(true)}>Cells</button>
+        <PopoverMenu open={open} anchorRef={anchor} onClose={() => setOpen(false)} label="Cells">
+          <MenuItem disabled={!ready}>Insert</MenuItem><MenuItem disabled={!ready}>Delete</MenuItem>
+        </PopoverMenu></>;
+    }
+    const view = render(<Late ready={false} />), anchor = view.getByRole("button", {name: "Cells"});
+    act(() => anchor.focus()); fireEvent.click(anchor);
+    await nextFrame();
+    expect(document.activeElement).toBe(anchor);
+    view.rerender(<Late ready />);
+    expect(focused()).toBe("Insert");
+    fireEvent.keyDown(document.activeElement!, {key: "ArrowDown"});
+    expect(focused()).toBe("Delete");
+    // Later renders leave the user's focus where it is.
+    view.rerender(<Late ready />);
+    expect(focused()).toBe("Delete");
+  });
+
+  it("leaves closing and focus to an item whose click is prevented", async () => {
+    const picked: string[] = [];
+    const view = render(<><Picker onPick={value => picked.push(value)} /><input aria-label="Pattern" /></>);
+    fireEvent.click(view.getByRole("button", {name: "Wrapping"}));
+    fireEvent.click(view.getByRole("menuitem", {name: "Custom"}));
+    expect(picked).toEqual(["custom"]);
+    expect(view.getByTestId("open").textContent).toBe("false");
+    act(() => view.getByRole("textbox", {name: "Pattern"}).focus());
+    await nextFrame();
+    expect(document.activeElement).toBe(view.getByRole("textbox", {name: "Pattern"}));
   });
 });

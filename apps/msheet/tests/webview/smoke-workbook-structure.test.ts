@@ -100,7 +100,8 @@ test("replacement outline controls collapse, persist and expand row and column g
   const toggle = async (axis: string, expected: string) => {
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-${axis}-"]')?.disabled === false`, "true");
     await view.evaluate(`(() => {const button = document.querySelector('[data-testid^="workbook-outline-${axis}-"]');
-      button.closest('details').open = true; button.focus(); button.click();})()`);
+      const trigger = document.querySelector('[data-testid="workbook-outline-popover-${axis}-trigger"]');
+      if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click(); button.focus(); button.click();})()`);
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-${axis}-"]')?.textContent`, expected);
   };
   try {
@@ -115,7 +116,7 @@ test("replacement outline controls collapse, persist and expand row and column g
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-row-"]')?.textContent`, "Expand rows 2–2");
     await toggle("row", "Collapse rows 2–2"); await toggle("column", "Collapse columns B–B");
-    await view.evaluate(`document.querySelectorAll('details[name="workbook-outline-controls"]').forEach(details => details.open = false)`);
+    await view.evaluate(`document.querySelectorAll('[data-testid^="workbook-outline-popover-"] > button[aria-expanded="true"]').forEach(trigger => trigger.click())`);
     await goTo("A2");
     await view.click('[data-testid^="workbook-outline-control-row-"]');
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-control-row-"]')?.getAttribute('aria-expanded')`, "false");

@@ -8,33 +8,8 @@ import {
 import { ColorPickerMenu, type ColorPickerChangeResult } from "./color-picker-menu";
 import { ChevronDownIcon } from "./icons";
 import { normalizeDocumentColor } from "./spreadsheet-ui-session";
-import { useDismissibleLayer } from "./use-dismissible-layer";
 import type {ColorPickerTheme} from "./color-picker-theme";
-import {
-  FLOATING_OVERLAY_OFFSET,
-  getFloatingOverlayLeft,
-  useFloatingOverlayLayout,
-  type FloatingOverlayLayout,
-} from "./use-floating-overlay-layout";
-
-const COLOR_MENU_WIDTH = 300;
-
-function getColorMenuLayout(
-  anchor: HTMLElement,
-  placement: "bottom" | "top",
-): FloatingOverlayLayout {
-  const rect = anchor.getBoundingClientRect();
-  const left = getFloatingOverlayLeft(rect, COLOR_MENU_WIDTH);
-  const top = placement === "top"
-    ? rect.top - FLOATING_OVERLAY_OFFSET
-    : rect.bottom + FLOATING_OVERLAY_OFFSET;
-
-  return {
-    left,
-    top,
-    width: COLOR_MENU_WIDTH,
-  };
-}
+import { Popover } from "./kit/Popover";
 
 export function ColorPickerButton({
   title,
@@ -67,28 +42,19 @@ export function ColorPickerButton({
   defaultColor: string;
   customColors: readonly string[];
   icon: ReactNode;
+  /** The preferred side of the trigger; the picker flips when it does not fit. */
   placement?: "bottom" | "top";
   onChange: (color: string | undefined) => ColorPickerChangeResult;
   onRememberCustomColor: (color: string) => ColorPickerChangeResult;
 }) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const normalizedColor = theme ? theme.model.rgbSelection : normalizeDocumentColor(color);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  useDismissibleLayer({ open, rootRef, setOpen, restoreFocusRef: theme ? triggerRef : undefined });
-  const computeMenuLayout = useCallback(
-    (anchor: HTMLElement) => getColorMenuLayout(anchor, placement),
-    [placement],
-  );
-  const menuLayout = useFloatingOverlayLayout({
-    anchorRef: rootRef,
-    computeLayout: computeMenuLayout,
-    enabled: open,
-  });
+  const close = useCallback(() => setOpen(false), []);
 
   return (
-    <div ref={rootRef} className="relative">
+    <div className="relative">
       <button
         ref={triggerRef}
         type="button"
@@ -100,12 +66,13 @@ export function ColorPickerButton({
         aria-label={title}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={menuId}
+        aria-controls={open ? menuId : undefined}
       >
         {icon}
         <ChevronDownIcon />
       </button>
-      {open && menuLayout ? (
+      {/* Escape, or choosing a color, closes the picker and returns focus to the trigger. */}
+      <Popover open={open} anchorRef={triggerRef} onClose={close} side={placement} className="w-75">
         <ColorPickerMenu
           id={menuId}
           menuLabel={menuLabel}
@@ -118,14 +85,12 @@ export function ColorPickerButton({
           normalizedColor={normalizedColor}
           defaultColor={defaultColor}
           customColors={customColors}
-          placement={placement}
-          layout={menuLayout}
           onChange={onChange}
           theme={theme}
-          onClose={() => {setOpen(false); if (theme) triggerRef.current?.focus();}}
+          onClose={() => {setOpen(false); triggerRef.current?.focus();}}
           onRememberCustomColor={onRememberCustomColor}
         />
-      ) : null}
+      </Popover>
     </div>
   );
 }

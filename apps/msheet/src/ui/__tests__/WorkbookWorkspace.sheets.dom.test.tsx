@@ -30,7 +30,7 @@ describe("current workspace worksheet tabs", () => {
     const menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
     expect(within(menu).getByText("F2")).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: /Delete sheet/ }).className)
-      .toContain("text-red-700");
+      .toContain("text-danger");
   });
 
   it("opens and operates the sheet menu from the keyboard", async () => {

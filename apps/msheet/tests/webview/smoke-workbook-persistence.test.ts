@@ -97,7 +97,8 @@ test("replacement workspace saves independently and restores after reload", asyn
     await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ''`, "true");
     await view.evaluate(`(() => {
-      const details = document.querySelector('[data-testid="workbook-border-style-controls"]'); details.open = true;
+      const trigger = document.querySelector('[data-testid="workbook-border-style-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+      const details = document.querySelector('[data-testid="workbook-border-style-controls"]');
       const stroke = details.querySelector('select'); stroke.value = 'double'; stroke.dispatchEvent(new Event('change', {bubbles: true}));
       const input = details.querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#ff0000');
       input.dispatchEvent(new Event('input', {bubbles: true}));
@@ -105,21 +106,22 @@ test("replacement workspace saves independently and restores after reload", asyn
     await view.evaluate(`document.querySelector('[data-testid="workbook-border-style-controls"] form').requestSubmit()`);
     await Bun.write(new URL('../../../../.tmp/workbook-border-style-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`(() => {
-      document.querySelector('[data-testid="workbook-border-style-controls"]').open = false;
+      const trigger = document.querySelector('[data-testid="workbook-border-style-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') === 'true') trigger.click();
     })()`);
     await clickWorkbookButton(view, "Borders");
     await clickWorkbookButton(view, "Outside Borders");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))`);
     await view.evaluate(`(() => {
-      const details = document.querySelector('[data-testid="workbook-font-color-controls"]'); details.open = true;
+      const trigger = document.querySelector('[data-testid="workbook-font-color-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+      const details = document.querySelector('[data-testid="workbook-font-color-controls"]');
       const input = details.querySelector('input[aria-label="Background color"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#ffff00');
       input.dispatchEvent(new Event('input', {bubbles: true}));
     })()`);
     await view.evaluate(`document.querySelector('input[aria-label="Background color"]').closest('form').requestSubmit()`);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-font-color-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.evaluate(`document.querySelector('[data-testid="workbook-font-color-controls"]').open = false`);
+    await view.evaluate(`(() => {const trigger = document.querySelector('[data-testid="workbook-font-color-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') === 'true') trigger.click();})()`);
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '1\\t2');

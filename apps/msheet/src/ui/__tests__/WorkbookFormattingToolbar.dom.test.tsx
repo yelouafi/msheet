@@ -161,3 +161,19 @@ it("applies number-format presets and clears them with Automatic", async () => {
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.displayFormat).toBeUndefined());
   view.unmount(); session.dispose();
 });
+
+it("opens the custom number format dialog from the picker with focus in its pattern, and Escape returns focus to the picker", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("10");
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  const picker = view.getByTestId("workbook-number-format");
+  fireEvent.click(picker);
+  fireEvent.click(view.getByRole("menuitem", {name: /Custom/}));
+  expect(view.queryByRole("menu", {name: "Number format options"})).toBeNull();
+  const dialog = view.getByRole("dialog", {name: "Custom format"});
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByTestId("workbook-number-format-pattern")));
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(view.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(picker));
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format).toBeUndefined();
+  view.unmount(); session.dispose();
+});

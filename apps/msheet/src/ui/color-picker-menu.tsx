@@ -6,7 +6,6 @@ import {
   ResetColorIcon,
 } from "./color-picker-primitives";
 import { normalizeDocumentColor } from "./spreadsheet-ui-session";
-import type { FloatingOverlayLayout } from "./use-floating-overlay-layout";
 import {ThemeColorSwatches, type ColorPickerTheme} from "./color-picker-theme";
 import type {ColorSpec} from "./spreadsheet-ui-session";
 
@@ -25,8 +24,6 @@ interface ColorPickerMenuProps {
   normalizedColor: string | undefined;
   defaultColor: string;
   customColors: readonly string[];
-  placement: "bottom" | "top";
-  layout: FloatingOverlayLayout;
   onChange: (color: string | undefined) => ColorPickerChangeResult;
   onClose: () => void;
   onRememberCustomColor: (color: string) => ColorPickerChangeResult;
@@ -44,8 +41,6 @@ export function ColorPickerMenu({
   normalizedColor,
   defaultColor,
   customColors,
-  placement,
-  layout,
   onChange,
   onClose,
   onRememberCustomColor,
@@ -99,28 +94,21 @@ export function ColorPickerMenu({
     input.click();
   };
 
+  // The enclosing Popover places the picker and handles Escape and outside presses.
   return (
     <div
       ref={menuRef}
       id={id}
       role="menu"
       aria-label={menuLabel}
-      className={`fixed ${theme ? "z-50 overflow-y-auto" : "z-40"} rounded-xl border border-gray-200 bg-white p-2.5 shadow-[0_18px_40px_rgba(15,23,42,0.16)]`}
+      className="p-2.5"
       onKeyDown={event => {
-        if (theme && event.key === "Escape") {event.preventDefault(); event.stopPropagation(); onClose(); return;}
         if (!theme || !["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) || event.target instanceof HTMLInputElement) return;
         event.preventDefault(); event.stopPropagation();
         const items = Array.from(menuRef.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
         const index = items.indexOf(document.activeElement as HTMLButtonElement);
         const delta = event.key === "ArrowDown" ? 12 : event.key === "ArrowUp" ? -12 : event.key === "ArrowLeft" ? -1 : 1;
         items[event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + delta + items.length) % items.length]?.focus();
-      }}
-      style={{
-        left: `${layout.left}px`,
-        top: `${layout.top}px`,
-        transform: placement === "top" ? "translateY(-100%)" : undefined,
-        width: `${layout.width}px`,
-        maxHeight: theme ? placement === "top" ? `${layout.top - 8}px` : `calc(100dvh - ${layout.top + 8}px)` : undefined,
       }}
     >
       {error ? <p role="alert" className="mb-2 text-xs text-red-700">{error}</p> : null}

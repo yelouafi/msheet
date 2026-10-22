@@ -40,7 +40,7 @@ export function focusMenuItem(menu: Element | null | undefined, which: "first" |
 const isTextField = (element: Element) => element instanceof HTMLTextAreaElement || (element instanceof HTMLElement && element.isContentEditable)
   || element instanceof HTMLInputElement && /^(date|datetime-local|email|month|number|password|search|tel|text|time|url|week)$/.test(element.type);
 const isToggle = (element: Element | null): element is HTMLInputElement => element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
-const itemLabel = (item: HTMLElement) => (item.getAttribute("aria-label") ?? item.textContent ?? "").trim().toLowerCase();
+const itemLabel = (item: HTMLElement) => (item.dataset.typeaheadLabel ?? item.getAttribute("aria-label") ?? item.textContent ?? "").trim().toLowerCase();
 
 function typeahead(menu: Element, items: readonly HTMLElement[], current: number, key: string): boolean {
   const now = Date.now(), previous = typeaheadState.get(menu);

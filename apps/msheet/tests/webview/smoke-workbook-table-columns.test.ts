@@ -14,7 +14,7 @@ test("replacement table column controls include boundary columns through undo an
   };
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, value);};
   const editColumn = async (id: string) => {
-    await view.evaluate(`(() => {const details = document.querySelector('[data-testid="workbook-table-controls"]'); if (!details.open) details.querySelector('summary').click();})()`);
+    await view.evaluate(`(() => {const trigger = document.querySelector('[data-testid="workbook-table-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();})()`);
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)}).click()`);
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)})?.disabled`, "true");
   };

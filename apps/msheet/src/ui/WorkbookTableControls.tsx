@@ -1,4 +1,4 @@
-import {useDetailsPopup} from "./use-details-popup";
+import {ToolbarPopover} from "./ToolbarPopover";
 import {useMountedRef} from "./use-mounted-ref";
 import {useEffect, useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookToolbarTableReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
@@ -20,7 +20,7 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
   const [sortKeys, setSortKeys] = useState<{columnId: string; order: "asc" | "desc"}[]>([{columnId: table.columns[0].id, order: "asc"}]);
   const pending = useRef(false), mounted = useMountedRef();
   useEffect(() => {setName(table.name); setError(undefined);}, [table.name]);
-  const {root, left, maxHeight, measure, onKeyDown} = useDetailsPopup(320);
+  // `restoreFocus` commands return focus to the grid; their callers close the popover once the command succeeds.
   const run = async (command: Parameters<WorkbookSession["execute"]>[0], restoreFocus = false) => {
     if (pending.current || !model.enabled) return;
     pending.current = true; setBusy(true); setError(undefined);
@@ -32,9 +32,7 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
     } catch (error) {if (mounted.current) {setError(String(error)); onError(error);}}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
-  return <details ref={root} data-testid="workbook-table-controls" className="relative" onToggle={measure} onKeyDown={onKeyDown}>
-    <summary className="cursor-pointer rounded px-2 py-1 text-sm text-green-800 hover:bg-green-50">{table.name}</summary>
-    <div data-testid="workbook-table-controls-panel" style={{left, maxHeight}} className="absolute top-full z-50 mt-1 w-80 max-w-[85vw] overflow-y-auto rounded border border-gray-200 bg-white p-3 shadow-lg">
+  return <ToolbarPopover testId="workbook-table-controls" label={table.name} dialogLabel={table.name} className="w-80 max-w-[85vw]">{close => <>
       <form className="mb-3 flex items-end gap-2" onSubmit={event => {event.preventDefault(); void run({kind: "table.rename", tableId: table.id, name});}}>
         <label className="min-w-0 flex-1 text-sm">{t("toolbar.tableName")}<input className="mt-1 w-full rounded border border-gray-300 p-1" value={name} disabled={busy || !model.enabled}
           onChange={event => {setName(event.target.value); setError(undefined);}} /></label>
@@ -45,7 +43,7 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
           onChange={() => {void run(option.command);}} />{t(labels[option.id])}</label>)}
       </div>
       <form className="mt-3 border-t border-gray-200 pt-3" onSubmit={event => {event.preventDefault(); void run({kind: "session.sortTableColumns", tableId: table.id, keys: sortKeys}, true)
-        .then(ok => {if (ok && root.current) root.current.open = false;});}}>
+        .then(ok => {if (ok) close();});}}>
         <div className="max-h-40 space-y-2 overflow-y-auto">
           {sortKeys.map((key, index) => <div key={index} className="flex items-center gap-1">
             <select className="min-w-0 flex-1 rounded border border-gray-300 p-1 text-sm" aria-label={`${t(index ? "toolbar.sortTable.thenBy" : "toolbar.sortTable.sortBy")} ${index + 1}`} value={key.columnId} disabled={busy || !model.enabled}
@@ -69,13 +67,12 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
       </form>
       <div className="mt-3 flex flex-col gap-1">{model.columnEdits.map(option => <button key={option.id} type="button"
         data-testid={`workbook-table-column-${option.id}`} className="rounded border border-gray-200 px-2 py-1 text-left text-sm disabled:opacity-40"
-        disabled={busy || !option.enabled} onClick={() => void run(option.command, true)}>{t(columnLabels[option.id])}</button>)}</div>
+        disabled={busy || !option.enabled} onClick={() => void run(option.command, true).then(ok => {if (ok) close();})}>{t(columnLabels[option.id])}</button>)}</div>
       <div className="mt-3 flex flex-col gap-1">{model.rowEdits.map(option => <button key={option.id} type="button"
         data-testid={`workbook-table-row-${option.id}`} className="rounded border border-gray-200 px-2 py-1 text-left text-sm disabled:opacity-40"
-        disabled={busy || !option.enabled} onClick={() => void run(option.command, true)}>{t(rowLabels[option.id])}</button>)}</div>
+        disabled={busy || !option.enabled} onClick={() => void run(option.command, true).then(ok => {if (ok) close();})}>{t(rowLabels[option.id])}</button>)}</div>
       {error ? <p role="alert" className="my-2 text-sm text-red-700">{error}</p> : null}
       <button type="button" className="mt-3 w-full rounded border border-gray-200 px-2 py-1 text-sm disabled:opacity-40" disabled={busy || !model.enabled}
         onClick={() => {if (model.convertToRangeCommand) void run(model.convertToRangeCommand, true);}}>{t("toolbar.convertTableToRange")}</button>
-    </div>
-  </details>;
+  </>}</ToolbarPopover>;
 }

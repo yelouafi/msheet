@@ -57,7 +57,7 @@ import {WorkbookGrid} from "./WorkbookGrid";
 import {WorkbookFindDialog} from "./WorkbookFindDialog";
 import {WorkbookFillSeriesDialog} from "./WorkbookFillSeriesDialog";
 import {UiLanguageProvider} from "./kit/ui-language";
-import {DIALOG_SURFACE_SELECTOR} from "./kit/ModalDialog";
+import {BLOCKING_DIALOG_SELECTOR, DIALOG_SURFACE_SELECTOR} from "./kit/ModalDialog";
 import {SurfaceModalHostProvider, type SurfaceModalHost} from "./surface-modal-host";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -130,7 +130,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         || primary && event.shiftKey && !event.altKey && event.key.toLowerCase() === "p";
       const formulaShortcut = event.altKey && !primary && !event.shiftKey && (event.key === "=" || event.code === "Equal");
       if (!finderShortcut && !formulaShortcut && (event.altKey || !primary)) return;
-      if (root.current?.querySelector(`${DIALOG_SURFACE_SELECTOR}, [data-testid="print-preview"]`)) return;
+      if (root.current?.querySelector(`${BLOCKING_DIALOG_SELECTOR}, [data-testid="print-preview"]`)) return;
       const target = event.target;
       if (target instanceof Element && target.closest(`input, textarea, select, [contenteditable="true"], ${DIALOG_SURFACE_SELECTOR}`)) return;
       if (target instanceof Node && target !== document && target !== document.body && target !== document.documentElement && !root.current?.contains(target)) return;

@@ -38,9 +38,13 @@ export interface PopoverProps {
   align?: PlacementAlign;
   /** Keep the content in the DOM, hidden, while closed (its state and checked items stay queryable). */
   keepMounted?: boolean;
-  /** Only for a popover that is a dialog (its content is not a Menu). */
-  role?: "dialog";
+  /** A popover whose content is a form rather than a Menu: while open, the surface has the dialog role, named by `label`. */
+  dialog?: boolean;
   label?: string;
+  /** Size the surface to the anchor's width (a dropdown under its field). */
+  matchAnchorWidth?: boolean;
+  /** Caps the surface height in px (it scrolls past it), below the room the viewport leaves. One scroll container: content must not scroll itself. */
+  maxHeight?: number;
   testId?: string;
   /** Layout only (width). */
   className?: string;
@@ -56,27 +60,32 @@ const surfaceClass = "fixed overflow-auto rounded-popover border border-border b
  * focus to the anchor or `onReturnFocus`) and closes on a pointer press outside it, without moving focus. It stops the
  * propagation of keys it or its content handled (default prevented), so grid and toolbar handlers do not act on them.
  */
-export function Popover({open, anchorRef, onClose, onReturnFocus, side, align, keepMounted = false, role, label, testId, className, children}: PopoverProps) {
+export function Popover({open, anchorRef, onClose, onReturnFocus, side, align, keepMounted = false, dialog = false, label, matchAnchorWidth = false, maxHeight, testId, className, children}: PopoverProps) {
   const ownerId = useId(), surface = useRef<HTMLDivElement>(null), insideModal = useContext(InsideModal);
-  const [placement, setPlacement] = useState<AnchoredPlacement | null>(null);
+  const [placement, setPlacement] = useState<Placed | null>(null);
   if (!open && !keepMounted) return null;
-  const style: CSSProperties = open && placement ? {left: placement.left, top: placement.top, maxHeight: placement.maxHeight} : {left: 0, top: 0, visibility: "hidden"};
+  const style: CSSProperties = open && placement ? {left: placement.left, top: placement.top, maxHeight: placement.maxHeight, width: placement.width}
+    // Before its first placement the surface is transparent rather than `visibility: hidden`, so a host can focus its
+    // content as it opens (focus fails inside a visibility-hidden subtree).
+    : {left: 0, top: 0, opacity: 0, pointerEvents: "none"};
   return <>
-    <div ref={surface} hidden={!open} role={role} aria-label={label} data-testid={testId} data-menu-owned-by={ownerId}
+    <div ref={surface} hidden={!open} role={dialog && open ? "dialog" : undefined} aria-label={label} data-popover="" data-testid={testId} data-menu-owned-by={ownerId}
       className={cx(surfaceClass, insideModal ? "z-(--layer-popover-modal)" : "z-(--layer-popover)", className)} style={style}
       onKeyDown={event => {if (event.defaultPrevented) event.stopPropagation();}}>
       <PopoverOwner.Provider value={ownerId}>{children}</PopoverOwner.Provider>
     </div>
     {/* A sibling after the surface, so the surface ref is attached when its layout effect measures. */}
-    {open ? <PopoverBehavior ownerId={ownerId} surface={surface} anchorRef={anchorRef} side={side} align={align}
+    {open ? <PopoverBehavior ownerId={ownerId} surface={surface} anchorRef={anchorRef} side={side} align={align} matchAnchorWidth={matchAnchorWidth} maxHeight={maxHeight}
       onClose={onClose} onReturnFocus={onReturnFocus} onPlace={setPlacement} /> : null}
   </>;
 }
 
+type Placed = AnchoredPlacement & {width?: number};
+
 /** Mounted only while open: the focus scope, outside-press dismissal and placement. */
-function PopoverBehavior({ownerId, surface, anchorRef, side, align, onClose, onReturnFocus, onPlace}: {
+function PopoverBehavior({ownerId, surface, anchorRef, side, align, matchAnchorWidth, maxHeight = Infinity, onClose, onReturnFocus, onPlace}: {
   ownerId: string; surface: RefObject<HTMLDivElement | null>; anchorRef: RefObject<HTMLElement | null>; side?: PlacementSide; align?: PlacementAlign;
-  onClose(): void; onReturnFocus?(): void; onPlace(placement: AnchoredPlacement | null): void;
+  matchAnchorWidth: boolean; maxHeight?: number; onClose(): void; onReturnFocus?(): void; onPlace(placement: Placed | null): void;
 }) {
   useFocusScope({mode: "popover", ownerId, onClose, escapeIgnoreSelector: `[${OWN_ESCAPE_ATTRIBUTE}]`,
     onReturnFocus: () => {if (onReturnFocus) onReturnFocus(); else anchorRef.current?.focus();}});
@@ -86,15 +95,17 @@ function PopoverBehavior({ownerId, surface, anchorRef, side, align, onClose, onR
     const measure = () => {
       const anchor = anchorRef.current, element = surface.current;
       if (!anchor || !element) return;
+      const rect = anchor.getBoundingClientRect(), width = matchAnchorWidth ? rect.width : undefined;
       // The natural height, before any maxHeight: scrollHeight plus the borders.
-      const size = {width: element.offsetWidth, height: element.scrollHeight + element.offsetHeight - element.clientHeight};
-      onPlace(placeAnchored({anchor: anchor.getBoundingClientRect(), size, viewport: {width: window.innerWidth, height: window.innerHeight}, side, align}));
+      const size = {width: width ?? element.offsetWidth, height: Math.min(maxHeight, element.scrollHeight + element.offsetHeight - element.clientHeight)};
+      const placed = placeAnchored({anchor: rect, size, viewport: {width: window.innerWidth, height: window.innerHeight}, side, align});
+      onPlace({...placed, maxHeight: Math.min(placed.maxHeight, maxHeight), width});
     };
     measure();
     // Capture-phase scroll: an ancestor scrolling (the toolbar overflow) moves the anchor, so the popover follows it.
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true); onPlace(null);};
-  }, [anchorRef, surface, side, align, onPlace]);
+  }, [anchorRef, surface, side, align, matchAnchorWidth, maxHeight, onPlace]);
   return null;
 }

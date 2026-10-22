@@ -22,7 +22,7 @@ it("authors all three raw theme roles, preserves stroke, refreshes palette previ
     await waitFor(() => expect(view.queryByRole("menu")).toBeNull());
     expect(session.snapshot().workbook.cell(id, at)?.format?.[field]).toEqual({kind: "theme", slot: "dk1", tint: 0.499984740745262});
   }
-  view.container.querySelector('[data-testid="workbook-border-style-controls"]')!.setAttribute("open", "");
+  fireEvent.click(view.getByTestId("workbook-border-style-controls-trigger"));
   fireEvent.change(view.getByRole("combobox", {name: "Border Thickness"}), {target: {value: "double"}});
   const history = session.snapshot().history;
   fireEvent.click(view.getByRole("button", {name: "Border Color"}));
@@ -78,6 +78,8 @@ it("shows inherited arbitrary tint in French, cancels with focus, resets overrid
   expect(session.snapshot().workbook.cell(id, at)?.format).toBeUndefined();
   expect(session.snapshot().workbook.defaultTextColor).toEqual({kind: "theme", slot: "dk1", tint: 0.123456789});
   await act(async () => {await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions}});});
+  // The border color picker lives in the border options popover.
+  fireEvent.click(view.getByTestId("workbook-border-style-controls-trigger"));
   for (const name of ["Couleur du texte", "Couleur d'arrière-plan", "Couleur de bordure"]) expect((view.getByRole("button", {name}) as HTMLButtonElement).disabled || !!view.getByRole("button", {name}).closest("fieldset[disabled]")).toBe(true);
   view.unmount(); session.dispose(); seed.dispose();
 });
@@ -105,8 +107,8 @@ it("applies a concrete RGB border twin through the picker without retaining its 
     colorTheme: {colors: {...OFFICE_COLOR_THEME.colors, dk1: "#205080"}}});
   session.goTo("F7"); session.setBorderStyle({color: {kind: "theme", slot: "dk1", tint: 0.499984740745262}, width: 3, lineStyle: "double"});
   await session.applyBorderPreset("outer"); session.goTo("G7");
-  const view = mount(session), details = view.getByTestId("workbook-border-style-controls");
-  details.setAttribute("open", "");
+  const view = mount(session);
+  fireEvent.click(view.getByTestId("workbook-border-style-controls-trigger"));
   fireEvent.click(view.getByRole("button", {name: "Border Color"}));
   const menu = await view.findByRole("menu"), input = within(menu).getByRole("textbox", {name: "RGB color"});
   expect((input as HTMLInputElement).value).toBe("#72a7dc");

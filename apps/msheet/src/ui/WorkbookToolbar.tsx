@@ -49,8 +49,9 @@ export function WorkbookToolbar({label, moreLabel, primary, children, testId, tr
   return <FloatingContentHost.Provider value={floatingHost}><ToolbarLayout.Provider value={{mode, overflow: overflowHost}}>
     <div ref={root} role="toolbar" aria-label={label} data-testid={testId} data-layout-mode={mode}
       className="relative z-30 shrink-0 border-b border-gray-300 bg-gray-50 text-gray-700" onKeyDown={event => {
+        // Escape closes the overflow unless a popup inside it (a kit Popover or Menu, a non-kit menu) owns the key.
         if (event.key === "Escape" && expanded && !event.defaultPrevented && event.target instanceof Element
-          && !event.target.closest('[role="menu"], [role="dialog"], details[open]')) {
+          && !event.target.closest('[role="menu"], [role="dialog"]')) {
           event.preventDefault(); event.stopPropagation(); setExpanded(false); trigger.current?.focus(); return;
         }
         handleToolbarKeyDown(event);

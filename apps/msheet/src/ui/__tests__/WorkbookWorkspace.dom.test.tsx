@@ -347,9 +347,14 @@ it("returns to the active editor after page-view commands from menus, the finder
   const input = view.getByRole("combobox", {name: "Command finder"});
   fireEvent.change(input, {target: {value: "Page Break Preview"}}); fireEvent.keyDown(input, {key: "Enter"});
   await waitFor(preserved);
-  const controls = view.getByTestId("workbook-view-controls");
-  const normal = within(controls).getByRole("radio", {name: "Normal", hidden: true});
+  // The view options popover is opened for the toolbar entry point and closed before Escape reaches the editor.
+  const controls = toolbarTools(view.container).getByTestId("workbook-view-controls"), viewOptions = within(controls).getByTestId("workbook-view-controls-trigger");
+  fireEvent.click(viewOptions);
+  // Opening moves focus into the popover on the next frame; the radio is then focused as a user would.
+  await act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
+  const normal = within(controls).getByRole("radio", {name: "Normal"});
   normal.focus(); fireEvent.click(normal); await waitFor(preserved);
+  fireEvent.click(viewOptions); await waitFor(preserved);
   fireEvent.keyDown(editor, {key: "Escape"});
   await waitFor(() => expect(document.activeElement).toBe(grid));
   viewMenu.focus(); fireEvent.click(viewMenu);

@@ -55,9 +55,8 @@ export function WorkbookSheetTabs({session, displayLanguage, onOutcome, onError}
     <div className="relative shrink-0">
       <button ref={allSheetsButton} type="button" data-testid="workbook-all-sheets" aria-label={t("sheet.allSheets")} aria-haspopup="menu" aria-expanded={allSheetsOpen}
         className="px-2 py-2 text-lg hover:bg-gray-200" onClick={() => {setMenu(undefined); setAllSheetsOpen(value => !value);}}><span aria-hidden>≡</span></button>
-      {allSheetsOpen ? <WorkbookAllSheetsMenu session={session} displayLanguage={displayLanguage}
-        onClose={restore => {setAllSheetsOpen(false); if (restore) allSheetsButton.current?.focus();}}
-        onSelect={sheetId => {activate(sheetId); setAllSheetsOpen(false); focusTab(sheetId);}} /> : null}
+      <WorkbookAllSheetsMenu session={session} displayLanguage={displayLanguage} anchorRef={allSheetsButton} open={allSheetsOpen}
+        onClose={() => setAllSheetsOpen(false)} onSelect={sheetId => {activate(sheetId); setAllSheetsOpen(false); focusTab(sheetId);}} />
     </div>
     <button type="button" className="shrink-0 px-3 py-2 text-lg hover:bg-gray-200 disabled:opacity-40" aria-label={t("sheet.add")}
       disabled={busy || !!snapshot.editing} onClick={() => {void add();}}>+</button>

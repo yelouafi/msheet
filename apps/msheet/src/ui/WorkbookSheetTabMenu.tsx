@@ -5,7 +5,9 @@ import {getWorkbookSheetManagementReadModel, type WorkbookSession} from "./sprea
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
-import {getMenuItemClass, handleMenuKeyboardNavigation, MENU_SURFACE_CLASS, MenuShortcut} from "./menu-primitives";
+import {Menu, MenuItem} from "./kit/Menu";
+import {useOutsidePointerDown} from "./kit/Popover";
+import {placeAnchored} from "./kit/placement";
 import {WorkbookMoveCopySheetDialog} from "./WorkbookMoveCopySheetDialog";
 import {WorkbookDeleteSheetDialog} from "./WorkbookDeleteSheetDialog";
 import {SheetTabColorDialogView} from "./SheetTabColorDialogView";
@@ -23,20 +25,24 @@ export function WorkbookSheetTabMenu({session, target, displayLanguage, onClose,
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const model = getWorkbookSheetManagementReadModel(snapshot, target.sheetId), {t} = getUiStrings(displayLanguage);
   const [pending, setPending] = useState(false), [error, setError] = useState<string>();
-  const [position, setPosition] = useState({left: target.x, top: target.y});
+  const [position, setPosition] = useState<{left: number; top: number; maxHeight?: number}>({left: target.x, top: target.y});
   const root = useRef<HTMLDivElement>(null), busy = useRef(false), active = useMountedRef();
   const closeRef = useRef(onClose); closeRef.current = onClose;
   useLayoutEffect(() => {
     if (!root.current) return;
-    const rect = root.current.getBoundingClientRect();
-    setPosition({left: Math.max(4, Math.min(target.x, innerWidth - rect.width - 4)), top: Math.max(4, Math.min(target.y, innerHeight - rect.height - 4))});
+    // Anchored at the pointer (or the tab's corner): below it, or above when the bottom bar leaves no room.
+    const point = {left: target.x, top: target.y, right: target.x, bottom: target.y};
+    const {left, top, maxHeight} = placeAnchored({anchor: point, size: {width: root.current.offsetWidth, height: root.current.scrollHeight},
+      viewport: {width: innerWidth, height: innerHeight}, gap: 0, padding: 4});
+    setPosition({left, top, maxHeight});
     root.current.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
   }, [target.x, target.y]);
+  // The sheet actions button toggles the menu itself, so pressing it is not an outside press.
+  useOutsidePointerDown(element => Boolean(root.current?.contains(element) || element.closest('[data-testid="workbook-sheet-actions"]')), () => closeRef.current(false));
   useEffect(() => {
-    const outside = (event: PointerEvent) => {if (event.target instanceof Element && !event.target.closest('[data-testid="workbook-sheet-actions"]') && !root.current?.contains(event.target)) closeRef.current(false);};
     const resize = () => closeRef.current(false);
-    document.addEventListener("pointerdown", outside, true); window.addEventListener("resize", resize);
-    return () => {document.removeEventListener("pointerdown", outside, true); window.removeEventListener("resize", resize);};
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
   }, []);
   const submit = async (command: Parameters<WorkbookSession["execute"]>[0]) => {
     if (busy.current) return false;
@@ -55,25 +61,25 @@ export function WorkbookSheetTabMenu({session, target, displayLanguage, onClose,
   if (!model) return null;
   const dialog = (kind: WorkbookSheetDialogKind) => onOpenDialog(kind, {sheetId: model.sheetId, name: model.name});
   const item = (label: UiMessageKey, handler: () => void, disabled = !model.enabled, destructive = false) =>
-    <button type="button" role="menuitem" disabled={pending || disabled} className={getMenuItemClass({disabled: pending || disabled, destructive})} onClick={handler}>{t(label)}</button>;
-  return createPortal(<div ref={root} role="menu" aria-label={t("sheet.actions")} className={`fixed z-[110] max-h-[90vh] w-56 max-w-[95vw] overflow-auto ${MENU_SURFACE_CLASS}`} style={position}
+    <MenuItem disabled={pending || disabled} destructive={destructive} onClick={handler}>{t(label)}</MenuItem>;
+  return createPortal(<Menu ref={root} label={t("sheet.actions")} size="body" className="fixed z-(--layer-popover) w-56 max-w-[95vw] overflow-auto" style={position}
       onKeyDown={event => {
         if (event.key === "Escape") {event.preventDefault(); onClose(true);}
         else if (event.key === "Tab") onClose(false);
-        else handleMenuKeyboardNavigation(event);
+        // Keys the menu does not handle stay in it as well (the sheet tabs and the grid must not act on them).
         event.stopPropagation();
       }}>
       {item("sheet.moveOrCopy", () => dialog("moveCopy"))}
       {item("sheet.duplicate", () => {void submit(model.duplicateCommand);})}
       {item("sheet.moveLeft", () => {if (model.moveLeftCommand) void submit(model.moveLeftCommand);}, !model.moveLeftCommand)}
       {item("sheet.moveRight", () => {if (model.moveRightCommand) void submit(model.moveRightCommand);}, !model.moveRightCommand)}
-      <button type="button" role="menuitem" disabled={pending || !model.enabled} className={getMenuItemClass({disabled: pending || !model.enabled})} onClick={onRename}>{t("sheet.rename")}<MenuShortcut>F2</MenuShortcut></button>
+      <MenuItem disabled={pending || !model.enabled} shortcut="F2" onClick={onRename}>{t("sheet.rename")}</MenuItem>
       {item("sheet.tabColor", () => dialog("tabColor"))}
       {item("sheet.unhideMenu", () => dialog("unhide"), !model.enabled || model.hiddenSheets.length === 0)}
       {item("sheet.hide", () => {if (model.hideCommand) void submit(model.hideCommand);}, !model.hideCommand)}
       {item("sheet.delete", () => dialog("delete"), !model.deleteCommand, true)}
-      {error ? <p role="alert" className="px-2 text-xs text-red-700">{error}</p> : null}
-    </div>, document.body);
+      {error ? <p role="alert" className="px-2 text-caption text-danger">{error}</p> : null}
+    </Menu>, document.body);
 }
 
 /** The sheet dialogs opened from the tab menu, for the target captured when they opened. */
