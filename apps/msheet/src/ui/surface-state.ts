@@ -27,7 +27,16 @@ export interface SurfacePanel {
   collapsed: boolean;
   /** Pivot report whose panel replaces this slicer panel when it closes ("PivotTable fields" used over a slicer). */
   thenPivotId?: string;
+  /** A field in the panel holds an uncommitted draft (docs/ui-shell.md, "Apply semantics"); absent when clean. */
+  dirty?: true;
+  /**
+   * A switch or close requested while dirty: it waits until the panel reports clean (its draft committed or reverted).
+   * `next` is the panel that replaces this one; absent closes the rail.
+   */
+  pendingExit?: {next?: SurfacePanelTarget};
 }
+/** What a panel edits: its kind and captured target. */
+export type SurfacePanelTarget = Pick<SurfacePanel, "kind" | "targetId" | "thenPivotId">;
 export type SurfaceCard = {kind: "find"; args: {mode: "find" | "replace"}};
 export type SurfaceFullscreen = {kind: "print"};
 /** Object selection last reported by the workspace; inspector panels open when it changes. */
@@ -53,8 +62,13 @@ export type SurfaceAction =
   | {type: "toggleConditionalFormat"}
   /** The "PivotTable fields" command. */
   | {type: "openPivotFields"; pivotId: string}
-  /** With `kind`, closes only a panel of that kind. */
-  | {type: "closePanel"; kind?: SurfacePanelKind}
+  /**
+   * With `kind`, closes only a panel of that kind. A dirty panel closes once it reports clean; `discard` (its target
+   * is gone) closes it at once, dropping the draft.
+   */
+  | {type: "closePanel"; kind?: SurfacePanelKind; discard?: boolean}
+  /** The open panel's draft state, reported for the target it edits; clean applies a pending exit. */
+  | {type: "setPanelDirty"; kind: SurfacePanelKind; targetId?: string; dirty: boolean}
   | {type: "setPanelCollapsed"; collapsed: boolean}
   | {type: "selectionChanged"; selection: InspectorSelection}
   | {type: "openFinder"}
@@ -90,15 +104,40 @@ export function blocksWorkspaceShortcuts(state: SurfaceState): boolean {
   return state.fullscreen?.kind === "print" || (state.modal !== undefined && shortcutBlockingModals.has(state.modal.id));
 }
 
-function withPanel(state: SurfaceState, next: Omit<SurfacePanel, "collapsed"> | undefined): SurfaceState {
+const samePanel = (current: SurfacePanel, next: SurfacePanelTarget) =>
+  current.kind === next.kind && current.targetId === next.targetId && current.thenPivotId === next.thenPivotId;
+
+/** Shows `next` (none closes the rail). A dirty panel is never replaced: the change waits as its pending exit. */
+function withPanel(state: SurfaceState, next: SurfacePanelTarget | undefined): SurfaceState {
   const current = state.panel;
+  if (current && next && samePanel(current, next)) {
+    if (!current.pendingExit) return state;
+    const {pendingExit: _pending, ...kept} = current;
+    return {...state, panel: kept};
+  }
+  if (current?.dirty) return {...state, panel: {...current, pendingExit: next ? {next} : {}}};
   if (!next) return current ? {...state, panel: undefined} : state;
-  if (current && current.kind === next.kind && current.targetId === next.targetId && current.thenPivotId === next.thenPivotId) return state;
   return {...state, panel: {...next, collapsed: false}};
 }
 
+function setPanelDirty(state: SurfaceState, {kind, targetId, dirty}: {kind: SurfacePanelKind; targetId?: string; dirty: boolean}): SurfaceState {
+  const panel = state.panel;
+  if (!panel || panel.kind !== kind || panel.targetId !== targetId) return state;
+  if (dirty) return panel.dirty ? state : {...state, panel: {...panel, dirty: true}};
+  if (!panel.dirty) return state;
+  const {dirty: _dirty, pendingExit, ...clean} = panel;
+  const cleaned = {...state, panel: clean};
+  return pendingExit ? withPanel(cleaned, pendingExit.next) : cleaned;
+}
+
+function discardDraft(state: SurfaceState): SurfaceState {
+  if (!state.panel) return state;
+  const {dirty: _dirty, pendingExit: _pending, ...clean} = state.panel;
+  return {...state, panel: clean};
+}
+
 /** The panel the current object selection asks for, applied as if every selected object had just changed. */
-function panelForSelection({chartId, pivotId, slicerId}: InspectorSelection): Omit<SurfacePanel, "collapsed"> | undefined {
+function panelForSelection({chartId, pivotId, slicerId}: InspectorSelection): SurfacePanelTarget | undefined {
   if (slicerId) return {kind: "slicer", targetId: slicerId};
   if (chartId) return {kind: "chart", targetId: chartId};
   if (pivotId) return {kind: "pivotTable", targetId: pivotId};
@@ -117,7 +156,7 @@ function selectionChanged(state: SurfaceState, next: InspectorSelection): Surfac
   const previous = state.selection;
   if (previous.chartId === next.chartId && previous.pivotId === next.pivotId && previous.slicerId === next.slicerId) return state;
   // Same order and conditions as the three selection effects the workspace had: the last applicable one wins.
-  let panel: Omit<SurfacePanel, "collapsed"> | undefined | null = null;
+  let panel: SurfacePanelTarget | undefined | null = null;
   if (next.chartId && next.chartId !== previous.chartId) panel = {kind: "chart", targetId: next.chartId};
   if (next.pivotId && !next.chartId && !next.slicerId) panel = {kind: "pivotTable", targetId: next.pivotId};
   if (next.slicerId && next.slicerId !== previous.slicerId) panel = {kind: "slicer", targetId: next.slicerId};
@@ -148,7 +187,10 @@ export function surfaceReducer(state: SurfaceState, action: SurfaceAction): Surf
         : {kind: "pivotTable", targetId: action.pivotId});
     }
     case "closePanel":
-      return !action.kind || state.panel?.kind === action.kind ? closePanel(state) : state;
+      if (action.kind && state.panel?.kind !== action.kind) return state;
+      return closePanel(action.discard ? discardDraft(state) : state);
+    case "setPanelDirty":
+      return setPanelDirty(state, action);
     case "setPanelCollapsed":
       return state.panel && state.panel.collapsed !== action.collapsed ? {...state, panel: {...state.panel, collapsed: action.collapsed}} : state;
     case "selectionChanged":

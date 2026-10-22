@@ -8,9 +8,6 @@ import {
   useState,
 } from "react";
 import type {
-  KeyboardEvent as ReactKeyboardEvent,
-} from "react";
-import type {
   ChartAxisGroup,
   ChartAxisSpec,
   ChartBlankCellMode,
@@ -18,6 +15,7 @@ import type {
   ChartDataOptions,
   ChartDataSource,
   ChartLegendSpec,
+  ChartEditorAxisKey,
   ChartType,
   ChartSourceOrientation,
   SelectionRange,
@@ -28,8 +26,17 @@ import {
   ChartEditorDetails,
   ChartOptionalNumberField,
   ChartOptionToggle,
+  ChartTextCommitField,
   ChartValueAxisAdvancedOptions,
+  chartOptionalText,
 } from "./chart-editor-fields";
+import {PanelSection, PanelShell, PanelTabs} from "./kit/PanelShell";
+import {Button} from "./kit/Button";
+import {Field} from "./kit/Field";
+import {InlineError} from "./kit/InlineError";
+import {Select, TextInput} from "./kit/inputs";
+import {cx} from "./kit/class-names";
+import {useCommitFieldRegistration, useCommitFieldScope} from "./kit/use-commit-field";
 import {
   ChartDataIconButton,
   ChartRangeField,
@@ -51,10 +58,6 @@ import { useReferencePickerInteractions } from "./use-reference-picker-interacti
 import type {SpreadsheetSelectionSnapshot} from "./chart-editor-contract";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
-import {
-  InspectorPanelHeaderView as InspectorPanelHeader,
-  InspectorTabs,
-} from "./InspectorPrimitivesView";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
 const CHART_PALETTE_PRESETS = [
@@ -80,11 +83,9 @@ interface PendingSeries {
 }
 
 function getOrientationButtonClass(active: boolean): string {
-  return `h-8 flex-1 border px-2 text-[12px] font-medium outline-none transition-colors ${
-    active
-      ? "border-blue-600 bg-blue-50 text-blue-700"
-      : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-  } first:rounded-l-md last:rounded-r-md disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400`;
+  return cx("h-control flex-1 border px-2 text-control font-medium outline-none transition-colors first:rounded-l-control last:rounded-r-control",
+    "focus-visible:ring-2 focus-visible:ring-focus/30 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-fg-muted",
+    active ? "border-accent bg-accent-subtle text-accent" : "border-border-strong bg-surface text-fg-secondary hover:bg-surface-hover");
 }
 
 export function ChartEditorPanelView({
@@ -106,9 +107,7 @@ export function ChartEditorPanelView({
   const { viewModel } = model;
   const [lastViewModel, setLastViewModel] =
     useState<WorkbookChartPanelReadModel | null>(null);
-  const [titleDraft, setTitleDraft] = useState("");
   const [rangeEdit, setRangeEdit] = useState<RangeEdit | null>(null);
-  const [nameDraft, setNameDraft] = useState<{ seriesIndex: number; text: string } | null>(null);
   const [pending, setPending] = useState<PendingSeries | null>(null);
   const [expandedSeries, setExpandedSeries] = useState<number | "new" | null>(null);
   const [activeEditorTab, setActiveEditorTab] = useState<"customize" | "setup">("setup");
@@ -120,7 +119,7 @@ export function ChartEditorPanelView({
   const autoArmedObjectIdRef = useRef<string | null>(null);
   const activeViewModel = viewModel ?? (rangeEdit ? lastViewModel : null);
   const commandState = useChartEditorCommands(model.actions, activeViewModel?.objectId);
-  const actions = commandState.commands;
+  const actions = commandState.commands, fieldActions = commandState.fieldCommands;
   const rangeCommitRef = useRef<object | null>(null);
   const [rangeCommitPending, setRangeCommitPending] = useState(false);
   useEffect(() => {
@@ -134,12 +133,6 @@ export function ChartEditorPanelView({
     if (!viewModel) return;
     setLastViewModel(viewModel);
   }, [viewModel]);
-  // Pending commands and unrelated workbook changes publish fresh read models.
-  // They must not reset an in-progress title or submit an old title on blur.
-  const titleObjectId = viewModel?.objectId, savedTitle = viewModel?.title;
-  useEffect(() => {
-    if (titleObjectId !== undefined && savedTitle !== undefined) setTitleDraft(savedTitle);
-  }, [titleObjectId, savedTitle]);
 
   // A chart without a data source starts with range picking armed so the
   // first thing the user does is select their data.
@@ -198,6 +191,18 @@ export function ChartEditorPanelView({
     onCancel: () => cancelRangeEditRef.current?.(),
   });
 
+  // A typed range that differs from the chart is a draft of the panel: a switch or close commits it first (picking
+  // stays with the picker until slice 9's pick API).
+  // A tab change is like a switch: drafts commit first; one that cannot keeps its tab open with the Fix-or-revert line.
+  const draftScope = useCommitFieldScope();
+  const changeTab = (tab: "customize" | "setup") => {
+    if (!draftScope?.isDirty()) {setActiveEditorTab(tab); return;}
+    void draftScope.flush().then(clean => {if (clean) setActiveEditorTab(tab); else draftScope.setBlocked(true);});
+  };
+  const rangeDraftRef = useRef<{isDirty(): boolean; commit(): Promise<boolean>; revert(): void}>({isDirty: () => false, commit: async () => true, revert: () => {}});
+  useCommitFieldRegistration({element: () => null, isDirty: () => rangeDraftRef.current.isDirty(),
+    commit: () => rangeDraftRef.current.commit(), revert: () => rangeDraftRef.current.revert()}, rangeEdit);
+
   if (!activeViewModel) return null;
 
   const modelRangeText = (target: RangeEditTarget): string => {
@@ -225,12 +230,13 @@ export function ChartEditorPanelView({
     const settle = (command: () => boolean | Promise<boolean>, onSuccess = succeed): boolean | Promise<boolean> => {
       let result: boolean | Promise<boolean>;
       try { result = command(); } catch { return fail(); }
-      if (typeof result === "boolean") return result ? onSuccess() : fail();
+      // Only a throw or rejection is invalid; a resolved false is an unchanged (equivalent) reference: settled.
+      if (typeof result === "boolean") return onSuccess();
       rangeCommitRef.current = token;
       setRangeCommitPending(true);
-      return Promise.resolve(result).then((updated) => {
+      return Promise.resolve(result).then(() => {
         if (rangeCommitRef.current !== token) return false;
-        return updated ? onSuccess() : fail();
+        return onSuccess();
       }, () => rangeCommitRef.current === token ? fail() : false).finally(() => {
         if (rangeCommitRef.current === token) {
           rangeCommitRef.current = null;
@@ -368,16 +374,10 @@ export function ChartEditorPanelView({
 
   cancelRangeEditRef.current = cancelRangeEdit;
   startRangeEditRef.current = startRangeEdit;
-
-  const commitTitle = () => {
-    if (titleDraft !== activeViewModel.title) {
-      actions.setTitle(activeViewModel.objectId, titleDraft);
-    }
-  };
-  const handleTitleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    commitTitle();
+  rangeDraftRef.current = {
+    isDirty: () => !!rangeEdit && !rangeEdit.picking && rangeEdit.text !== modelRangeText(rangeEdit.target),
+    commit: async () => !rangeEdit || await commitRangeEdit(rangeEdit) === true,
+    revert: cancelRangeEdit,
   };
   const closePanel = () => {
     rangeCommitRef.current = null;
@@ -405,19 +405,10 @@ export function ChartEditorPanelView({
     if (typeof result === "boolean") finish(result); else void result.then(finish);
   };
   const commitSeriesName = (index: number, text: string) => {
-    const series = activeViewModel.series[index];
-    setNameDraft(null);
-    if (!series) return;
     const trimmed = text.trim();
-    if (trimmed === series.name) return;
-    actions.setSeriesName(
-      activeViewModel.objectId,
-      index,
-      trimmed ? { kind: "text", text: trimmed } : { kind: "automatic" },
-    );
+    return fieldActions.setSeriesName(activeViewModel.objectId, index, trimmed ? { kind: "text", text: trimmed } : { kind: "automatic" });
   };
   const resetSeriesName = (index: number) => {
-    setNameDraft(null);
     actions.setSeriesName(activeViewModel.objectId, index, { kind: "automatic" });
   };
   const addSeries = () => {
@@ -579,29 +570,14 @@ export function ChartEditorPanelView({
     activeViewModel.objectId,
     patch,
   );
-  const updatePrimaryValueAxis = (patch: Partial<ChartAxisSpec>) => actions.updateAxis(
-    activeViewModel.objectId,
-    "primaryValue",
-    patch,
-  );
-  const updateSecondaryValueAxis = (patch: Partial<ChartAxisSpec>) => actions.updateAxis(
-    activeViewModel.objectId,
-    "secondaryValue",
-    patch,
-  );
-  const updatePrimaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateAxis(
-    activeViewModel.objectId,
-    "primaryCategory",
-    patch,
-  );
-  const updateSecondaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateAxis(
-    activeViewModel.objectId,
-    "secondaryCategory",
-    {
-      position: activeViewModel.chartType === "bar" ? "right" : "top",
-      ...patch,
-    },
-  );
+  // Toggles and selects report failures in the panel alert; commit fields (`commit*`) show them inline.
+  const axisPatch = (via: typeof actions, axis: ChartEditorAxisKey) => (patch: Partial<ChartAxisSpec>) => via.updateAxis(
+    activeViewModel.objectId, axis,
+    axis === "secondaryCategory" ? {position: activeViewModel.chartType === "bar" ? "right" : "top", ...patch} : patch);
+  const updatePrimaryValueAxis = axisPatch(actions, "primaryValue"), commitPrimaryValueAxis = axisPatch(fieldActions, "primaryValue");
+  const updateSecondaryValueAxis = axisPatch(actions, "secondaryValue"), commitSecondaryValueAxis = axisPatch(fieldActions, "secondaryValue");
+  const updatePrimaryCategoryAxis = axisPatch(actions, "primaryCategory"), commitPrimaryCategoryAxis = axisPatch(fieldActions, "primaryCategory");
+  const updateSecondaryCategoryAxis = axisPatch(actions, "secondaryCategory"), commitSecondaryCategoryAxis = axisPatch(fieldActions, "secondaryCategory");
   const setSecondaryCategoryAxisVisible = (visible: boolean) => actions.updateAxis(
     activeViewModel.objectId,
     "secondaryCategory",
@@ -626,55 +602,39 @@ export function ChartEditorPanelView({
     : t("chartEditor.title");
 
   return (
-    <UiLanguageProvider displayLanguage={displayLanguage}><aside
-      role="complementary"
-      aria-label={editorTitle}
-      data-testid="chart-editor-panel"
-      aria-busy={rangeCommitPending || commandState.pending > 0}
-      className="absolute inset-0 z-20 flex h-full w-full min-w-0 flex-col border-l border-gray-300 bg-white"
-    >
-      <InspectorPanelHeader displayLanguage={displayLanguage}
-        title={editorTitle}
-        subtitle={activeViewModel.isPivotChart ? t("chartEditor.pivotDataManaged") : undefined}
-        onCollapse={onCollapse}
-        onClose={closePanel}
-      />
-      {commandState.failed && <p role="alert" className="px-3 py-2 text-sm text-red-700">{t("chartEditor.commandFailed")}</p>}
-      {Boolean(activeViewModel.readErrors?.length) && <p role="alert" className="px-3 py-2 text-sm text-red-700">{t("chartEditor.dataUnavailable")}</p>}
-      <InspectorTabs
+    <UiLanguageProvider displayLanguage={displayLanguage}><PanelShell
+      label={editorTitle}
+      testId="chart-editor-panel"
+      busy={rangeCommitPending || commandState.pending > 0}
+      title={editorTitle}
+      subtitle={activeViewModel.isPivotChart ? t("chartEditor.pivotDataManaged") : undefined}
+      target={activeViewModel.objectName ? t("chartEditor.target", {name: activeViewModel.objectName, sheet: activeViewModel.sheetName}) : undefined}
+      onCollapse={onCollapse}
+      onClose={closePanel}
+      alerts={<>
+        {commandState.failed && <InlineError className="px-3 py-2">{t("chartEditor.commandFailed")}</InlineError>}
+        {Boolean(activeViewModel.readErrors?.length) && <InlineError className="px-3 py-2">{t("chartEditor.dataUnavailable")}</InlineError>}
+      </>}
+      tabs={<PanelTabs<"setup" | "customize">
         active={activeEditorTab}
-        onChange={(id) => setActiveEditorTab(id as "customize" | "setup")}
+        onChange={changeTab}
         tabs={[
           { id: "setup", label: t("chartEditor.setup") },
           { id: "customize", label: t("chartEditor.customize") },
         ]}
-      />
-      <fieldset disabled={activeViewModel.enabled === false} className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto border-0 bg-gray-50/60 px-3 py-3">
+      />}
+    >
+      <fieldset disabled={activeViewModel.enabled === false} className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto border-0 bg-surface-muted px-3 py-3">
         <div
           data-chart-editor-tab-panel="setup"
           className={activeEditorTab === "setup" ? "flex flex-col gap-4" : "hidden"}
         >
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[12px] font-medium text-gray-700">
-            {t("chartEditor.chartTitle")}
-          </span>
-          <input
-            type="text"
-            className="h-8 rounded-md border border-gray-300 px-2 text-[13px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-            data-testid="chart-editor-title-input"
-            value={titleDraft}
-            onBlur={commitTitle}
-            onChange={(event) => setTitleDraft(event.target.value)}
-            onKeyDown={handleTitleKeyDown}
-          />
-        </label>
+        <ChartTextCommitField label={t("chartEditor.chartTitle")} testId="chart-editor-title-input" value={activeViewModel.title}
+          format={(title: string) => title} parse={(text: string) => ({ok: true as const, value: text})}
+          onCommit={(title) => fieldActions.setTitle(activeViewModel.objectId, title)} />
 
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[12px] font-medium text-gray-700">
-            {t("chartEditor.chartType")}
-          </span>
-          <select
-            className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+        <Field label={t("chartEditor.chartType")}>
+          <Select
             data-testid="chart-editor-type-select"
             value={activeViewModel.chartType}
             onChange={(event) =>
@@ -686,33 +646,30 @@ export function ChartEditorPanelView({
                 {getChartTypeLabel(t, chartType)}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Field>
 
         {activeViewModel.isPivotChart ? (
           <div
-            className="flex flex-col gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-800"
+            className="flex flex-col gap-2 rounded-control border border-border bg-accent-subtle px-3 py-2 text-control text-accent"
             data-testid="pivot-chart-managed-data"
           >
             <span>{t("chartEditor.pivotDataManaged")}</span>
-            <button
-              type="button"
-              className="self-start rounded border border-blue-300 bg-white px-2 py-1 text-[11px] font-medium text-blue-800 hover:bg-blue-100"
+            <Button
+              size="sm"
+              className="self-start"
               data-testid="pivot-chart-convert"
               disabled={activeViewModel.canConvertPivotChart === false}
               onClick={() => actions.convertPivotChart(activeViewModel.objectId)}
             >
               {t("chartEditor.convertPivotChart")}
-            </button>
+            </Button>
           </div>
         ) : (
           <>
         <div className="flex flex-col gap-2">
-          <span className="text-[12px] font-medium text-gray-700">
-            {t("chartEditor.dataSource")}
-          </span>
-          <select
-            className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+          <Field label={t("chartEditor.dataSource")}>
+          <Select
             data-testid="chart-editor-source-kind-select"
             value={activeViewModel.sourceKind ?? "range"}
             onChange={(event) =>
@@ -737,15 +694,12 @@ export function ChartEditorPanelView({
             >
               {t("chartEditor.source.pivotTable")}
             </option>
-          </select>
+          </Select>
+          </Field>
           {activeViewModel.sourceKind === "table" ? (
-            <div className="flex flex-col gap-2 rounded-md border border-gray-200 bg-gray-50 p-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium text-gray-600">
-                  {t("chartEditor.table")}
-                </span>
-                <select
-                  className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+            <div className="flex flex-col gap-2 rounded-control border border-border bg-surface p-2">
+              <Field label={t("chartEditor.table")}>
+                <Select
                   data-testid="chart-editor-source-table-select"
                   value={activeViewModel.sourceTableId ?? ""}
                   onChange={(event) => updateTableSource(event.target.value, undefined, false)}
@@ -755,27 +709,21 @@ export function ChartEditorPanelView({
                       {option.name} · {option.sheetName}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </Field>
               {activeTableSource ? (
                 <fieldset className="flex flex-col gap-1">
-                  <legend className="mb-0.5 text-[11px] font-medium text-gray-600">
+                  <legend className="mb-0.5 text-caption font-medium text-fg-secondary">
                     {t("chartEditor.tableColumns")}
                   </legend>
                   {activeTableSource.columns.map((column) => (
-                    <label
+                    <ChartOptionToggle
                       key={column.id}
-                      className="flex items-center justify-between gap-2 text-[12px] text-gray-700"
-                    >
-                      <span className="truncate">{column.name}</span>
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
-                        data-testid={`chart-editor-source-table-column-${column.id}`}
-                        checked={activeViewModel.sourceTableColumnIds.includes(column.id)}
-                        onChange={(event) => toggleTableColumn(column.id, event.target.checked)}
-                      />
-                    </label>
+                      label={column.name}
+                      testId={`chart-editor-source-table-column-${column.id}`}
+                      checked={activeViewModel.sourceTableColumnIds.includes(column.id)}
+                      onChange={(checked) => toggleTableColumn(column.id, checked)}
+                    />
                   ))}
                 </fieldset>
               ) : null}
@@ -796,12 +744,8 @@ export function ChartEditorPanelView({
               ) : null}
             </div>
           ) : activeViewModel.sourceKind === "namedRange" ? (
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-gray-600">
-                {t("chartEditor.namedRange")}
-              </span>
-              <select
-                className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+            <Field label={t("chartEditor.namedRange")}>
+              <Select
                 data-testid="chart-editor-source-named-range-select"
                 value={activeViewModel.sourceNamedRangeName ?? ""}
                 onChange={(event) => updateSource({
@@ -815,15 +759,11 @@ export function ChartEditorPanelView({
                     {option.name} · {option.sheetNames?.join(", ") ?? option.sheetName}
                   </option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </Field>
           ) : activeViewModel.sourceKind === "pivotTableResult" ? (
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-gray-600">
-                {t("chartEditor.pivotTable")}
-              </span>
-              <select
-                className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+            <Field label={t("chartEditor.pivotTable")}>
+              <Select
                 data-testid="chart-editor-source-pivot-table-select"
                 value={activeViewModel.sourcePivotTableId ?? ""}
                 onChange={(event) => updateSource({
@@ -837,8 +777,8 @@ export function ChartEditorPanelView({
                     {option.name} · {option.sheetName}
                   </option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </Field>
           ) : (
             <ChartRangeField
               ariaLabel={t("chartEditor.dataRange")}
@@ -857,10 +797,7 @@ export function ChartEditorPanelView({
           )}
         </div>
 
-        <section className="flex flex-col gap-2" aria-label={t("chartEditor.sourceOrientation")}>
-          <div className="text-[12px] font-medium text-gray-700">
-            {t("chartEditor.sourceOrientation")}
-          </div>
+        <PanelSection title={t("chartEditor.sourceOrientation")}>
           <div className="flex">
             {ORIENTATION_OPTIONS.map((orientation) => {
               const active = activeViewModel.sourceOrientation === orientation;
@@ -885,23 +822,23 @@ export function ChartEditorPanelView({
               );
             })}
           </div>
-        </section>
+        </PanelSection>
 
         {activeViewModel.series.length > 0 ? (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-medium text-gray-700">
+              <span className="text-control font-medium text-fg-secondary">
                 {t("chartEditor.xAxisLabels")}
               </span>
               {activeViewModel.categoryRangeText ? (
-                <button
-                  type="button"
-                  className="shrink-0 text-[11px] font-medium text-blue-700 hover:underline"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   data-testid="chart-editor-category-automatic"
                   onClick={() => actions.setCategorySource(activeViewModel.objectId, undefined)}
                 >
                   {t("chartEditor.useAutomaticCategories")}
-                </button>
+                </Button>
               ) : null}
             </div>
             <ChartRangeField
@@ -929,24 +866,23 @@ export function ChartEditorPanelView({
         {activeViewModel.series.length > 0 || pending ? (
           <section className="flex flex-col gap-2" aria-label={t("chartEditor.series")}>
             <div className="flex items-center justify-between gap-2">
-              <div className="text-[12px] font-medium text-gray-700">
+              <div className="text-control font-medium text-fg-secondary">
                 {t("chartEditor.series")}
               </div>
-              <button
-                type="button"
-                className="flex h-7 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-400"
+              <Button
+                size="sm"
                 data-testid="chart-editor-series-add"
                 disabled={pending !== null}
                 onClick={addSeries}
               >
                 <AddIcon />
                 {t("chartEditor.addSeries")}
-              </button>
+              </Button>
             </div>
             <div className="flex flex-col gap-1.5">
               {activeViewModel.series.map((series, index) => (
                 <ChartSeriesRow
-                  key={`${series.index}:${series.name}`}
+                  key={series.index}
                   cancelLabel={t("chartEditor.cancelPicking")}
                   countMismatchHint={countMismatchHint(series.valuesRangeText)}
                   expanded={expandedSeries === index}
@@ -954,7 +890,6 @@ export function ChartEditorPanelView({
                   invalidRangeMessage={invalidRangeMessage}
                   isFirst={index === 0}
                   isLast={index === activeViewModel.series.length - 1}
-                  nameText={nameDraft?.seriesIndex === index ? nameDraft.text : series.name}
                   rangeEdit={rangeEdit}
                   removable={activeViewModel.series.length > 1}
                   series={series}
@@ -965,14 +900,13 @@ export function ChartEditorPanelView({
                     updateSeriesOption(index, "chartType", chartType)}
                   onColorChange={actions.setSeriesColor}
                   onCommitName={(text) => commitSeriesName(index, text)}
-                  onEscapeName={() => setNameDraft(null)}
                   onMove={(direction) => moveSeries(index, direction)}
-                  onNameChange={(text) => setNameDraft({ seriesIndex: index, text })}
                   onRememberCustomColor={actions.rememberCustomColor}
                   onRemove={() => removeSeries(index)}
                   onResetName={() => resetSeriesName(index)}
                   onStyleChange={actions.setSeriesStyle}
                   onStylePatch={actions.patchSeriesStyle}
+                  onFieldStylePatch={fieldActions.patchSeriesStyle}
                   onToggleExpanded={() => setExpandedSeries(
                     expandedSeries === index ? null : index,
                   )}
@@ -983,15 +917,15 @@ export function ChartEditorPanelView({
               ))}
               {pending ? (
                 <div
-                  className="rounded-md border border-blue-300 bg-blue-50/40"
+                  className="rounded-control border border-accent bg-accent-subtle"
                   data-testid="chart-editor-series-row-new"
                 >
                   <div className="flex items-center gap-1.5 px-2 py-1.5">
                     <span
-                      className="h-3 w-3 shrink-0 rounded-[3px]"
+                      className="h-3 w-3 shrink-0 rounded-sm"
                       style={{ backgroundColor: pending.color }}
                     />
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-gray-800">
+                    <span className="min-w-0 flex-1 truncate text-control font-medium text-fg">
                       {pending.name}
                     </span>
                     <ChartDataIconButton
@@ -1003,14 +937,9 @@ export function ChartEditorPanelView({
                       <DeleteIcon />
                     </ChartDataIconButton>
                   </div>
-                  <div className="flex flex-col gap-2 border-t border-blue-200 px-2 py-2">
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[11px] font-medium text-gray-600">
-                        {t("chartEditor.seriesNameLabel")}
-                      </span>
-                      <input
-                        type="text"
-                        className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                  <div className="flex flex-col gap-2 border-t border-border px-2 py-2">
+                    <Field label={t("chartEditor.seriesNameLabel")}>
+                      <TextInput
                         data-testid="chart-editor-series-name-new"
                         value={pending.name}
                         onChange={(event) => {
@@ -1018,9 +947,9 @@ export function ChartEditorPanelView({
                           setPending((current) => (current ? { ...current, name } : current));
                         }}
                       />
-                    </label>
+                    </Field>
                     <div className="flex flex-col gap-1">
-                      <span className="text-[11px] font-medium text-gray-600">
+                      <span className="text-caption font-medium text-fg-secondary">
                         {t("chartEditor.seriesValues")}
                       </span>
                       <ChartRangeField
@@ -1067,23 +996,20 @@ export function ChartEditorPanelView({
           className={activeEditorTab === "customize" ? "flex flex-col gap-4" : "hidden"}
         >
         {activeViewModel.categoryItems.length > 0 ? (
-          <section className="flex flex-col gap-2" aria-label={t("chartEditor.sliceColors")}>
-            <div className="text-[12px] font-medium text-gray-700">
-              {t("chartEditor.sliceColors")}
-            </div>
+          <PanelSection title={t("chartEditor.sliceColors")}>
             <div className="flex flex-col gap-1.5">
               {activeViewModel.categoryItems.map((category) => (
                 <div
                   key={`${category.index}:${category.name}`}
-                  className="flex items-center gap-1.5 rounded-md border border-gray-200 bg-gray-50 px-2 py-1"
+                  className="flex items-center gap-1.5 rounded-control border border-border bg-surface-muted px-2 py-1"
                   data-testid={`chart-editor-category-color-row-${category.index}`}
                 >
                   <span
-                    className="h-3 w-3 shrink-0 rounded-[3px]"
+                    className="h-3 w-3 shrink-0 rounded-sm"
                     style={{ backgroundColor: category.color }}
                   />
                   <span
-                    className="min-w-0 flex-1 truncate text-[12px] font-medium text-gray-800"
+                    className="min-w-0 flex-1 truncate text-control font-medium text-fg"
                     title={category.name}
                   >
                     {category.name}
@@ -1114,13 +1040,10 @@ export function ChartEditorPanelView({
                 </div>
               ))}
             </div>
-          </section>
+          </PanelSection>
         ) : null}
 
-        <section className="flex flex-col gap-2" aria-label={t("chartEditor.options")}>
-          <div className="text-[12px] font-medium text-gray-700">
-            {t("chartEditor.options")}
-          </div>
+        <PanelSection title={t("chartEditor.options")}>
           <ChartOptionToggle
             checked={activeViewModel.showTitle}
             label={t("chartEditor.showTitle")}
@@ -1157,18 +1080,14 @@ export function ChartEditorPanelView({
             testId="chart-editor-value-axis-toggle"
             onChange={(checked) => setChartOption({ showValueAxis: checked })}
           />
-        </section>
+        </PanelSection>
 
         <ChartEditorDetails
           label={t("chartEditor.legendAndLabels")}
           testId="chart-editor-legend-label-options"
         >
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.legendPosition")}
-            </span>
-            <select
-              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+          <Field label={t("chartEditor.legendPosition")}>
+            <Select
               data-testid="chart-editor-legend-position"
               value={activeViewModel.legend.position ?? "right"}
               onChange={(event) => updateLegend({
@@ -1180,19 +1099,15 @@ export function ChartEditorPanelView({
               <option value="top">{t("chartEditor.position.top")}</option>
               <option value="bottom">{t("chartEditor.position.bottom")}</option>
               <option value="topRight">{t("chartEditor.position.topRight")}</option>
-            </select>
-          </label>
+            </Select>
+          </Field>
           <ChartOptionToggle
             checked={activeViewModel.legend.overlay ?? false}
             label={t("chartEditor.overlay")}
             testId="chart-editor-legend-overlay"
             onChange={(checked) => updateLegend({ overlay: checked })}
           />
-          <div className="border-t border-gray-200 pt-2">
-            <div className="mb-2 text-[11px] font-semibold text-gray-600">
-              {t("chartEditor.labelContents")}
-            </div>
-            <div className="flex flex-col gap-2">
+          <PanelSection title={t("chartEditor.labelContents")} className="border-t border-border pt-2">
               <ChartOptionToggle
                 checked={activeViewModel.dataLabelOptions.showValue ?? true}
                 label={t("chartEditor.labelValue")}
@@ -1223,14 +1138,9 @@ export function ChartEditorPanelView({
                 testId="chart-editor-label-legend-key"
                 onChange={(checked) => updateDataLabelOptions({ showLegendKey: checked })}
               />
-            </div>
-          </div>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.labelPosition")}
-            </span>
-            <select
-              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+          </PanelSection>
+          <Field label={t("chartEditor.labelPosition")}>
+            <Select
               data-testid="chart-editor-label-position"
               value={activeViewModel.dataLabelOptions.position ?? "auto"}
               onChange={(event) => updateDataLabelOptions({
@@ -1244,45 +1154,16 @@ export function ChartEditorPanelView({
               <option value="insideBase">{t("chartEditor.labelPosition.insideBase")}</option>
               <option value="insideEnd">{t("chartEditor.labelPosition.insideEnd")}</option>
               <option value="outsideEnd">{t("chartEditor.labelPosition.outsideEnd")}</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.labelSeparator")}
-            </span>
-            <input
-              type="text"
-              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-              data-testid="chart-editor-label-separator"
-              defaultValue={(activeViewModel.dataLabelOptions.separator ?? ", ").replace(/\n/g, "\\n")}
-              key={activeViewModel.dataLabelOptions.separator ?? "default-separator"}
-              onBlur={(event) => updateDataLabelOptions({
-                separator: event.target.value.replace(/\\n/g, "\n"),
-              })}
-              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.labelNumberFormat")}
-            </span>
-            <input
-              type="text"
-              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-              data-testid="chart-editor-label-number-format"
-              defaultValue={activeViewModel.dataLabelOptions.numberFormat ?? ""}
-              key={activeViewModel.dataLabelOptions.numberFormat ?? "automatic"}
-              placeholder={t("chartEditor.automatic")}
-              onBlur={(event) => updateDataLabelOptions({
-                numberFormat: event.target.value.trim() || undefined,
-              })}
-              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-            />
-          </label>
+            </Select>
+          </Field>
+          <ChartTextCommitField label={t("chartEditor.labelSeparator")} testId="chart-editor-label-separator"
+            value={activeViewModel.dataLabelOptions.separator ?? ", "}
+            format={(separator: string) => separator.replace(/\n/g, "\\n")}
+            parse={(text: string) => ({ok: true as const, value: text.replace(/\\n/g, "\n")})}
+            onCommit={(separator) => fieldActions.updateDataLabels(activeViewModel.objectId, { separator })} />
+          <ChartTextCommitField label={t("chartEditor.labelNumberFormat")} testId="chart-editor-label-number-format"
+            value={activeViewModel.dataLabelOptions.numberFormat} {...chartOptionalText} placeholder={t("chartEditor.automatic")}
+            onCommit={(numberFormat) => fieldActions.updateDataLabels(activeViewModel.objectId, { numberFormat })} />
         </ChartEditorDetails>
 
         <ChartEditorDetails
@@ -1294,20 +1175,20 @@ export function ChartEditorPanelView({
               label={t("chartEditor.axisMinimum")}
               testId="chart-editor-axis-minimum"
               value={activeViewModel.axes.primaryValue?.minimum}
-              onCommit={(minimum) => updatePrimaryValueAxis({ minimum })}
+              onCommit={(minimum) => commitPrimaryValueAxis({ minimum })}
             />
             <ChartOptionalNumberField
               label={t("chartEditor.axisMaximum")}
               testId="chart-editor-axis-maximum"
               value={activeViewModel.axes.primaryValue?.maximum}
-              onCommit={(maximum) => updatePrimaryValueAxis({ maximum })}
+              onCommit={(maximum) => commitPrimaryValueAxis({ maximum })}
             />
             <ChartOptionalNumberField
               label={t("chartEditor.axisMajorUnit")}
               min={0}
               testId="chart-editor-axis-major-unit"
               value={activeViewModel.axes.primaryValue?.majorUnit}
-              onCommit={(majorUnit) => updatePrimaryValueAxis({ majorUnit })}
+              onCommit={(majorUnit) => commitPrimaryValueAxis({ majorUnit })}
             />
             <ChartOptionalNumberField
               label={t("chartEditor.labelRotation")}
@@ -1315,13 +1196,14 @@ export function ChartEditorPanelView({
               min={-90}
               testId="chart-editor-axis-label-rotation"
               value={activeViewModel.axes.primaryCategory?.labelRotation}
-              onCommit={(labelRotation) => updatePrimaryCategoryAxis({ labelRotation })}
+              onCommit={(labelRotation) => commitPrimaryCategoryAxis({ labelRotation })}
             />
           </div>
           <ChartValueAxisAdvancedOptions
             axis={activeViewModel.axes.primaryValue}
             testIdPrefix="chart-editor-axis"
             onUpdate={updatePrimaryValueAxis}
+            onCommit={commitPrimaryValueAxis}
           />
           <ChartOptionToggle
             checked={activeViewModel.axes.primaryCategory?.reverse ?? false}
@@ -1330,101 +1212,95 @@ export function ChartEditorPanelView({
             onChange={(checked) => updatePrimaryCategoryAxis({ reverse: checked })}
           />
           {hasNumericPrimaryXAxis ? (
-            <div className="flex flex-col gap-2 border-t border-gray-200 pt-2">
-              <div className="text-[11px] font-semibold text-gray-700">
-                {t("chartEditor.xAxisLabels")}
-              </div>
+            <PanelSection title={t("chartEditor.xAxisLabels")} className="border-t border-border pt-2">
               <div className="grid grid-cols-2 gap-2">
                 <ChartOptionalNumberField
                   label={t("chartEditor.axisMinimum")}
                   testId="chart-editor-primary-x-axis-minimum"
                   value={activeViewModel.axes.primaryCategory?.minimum}
-                  onCommit={(minimum) => updatePrimaryCategoryAxis({ minimum })}
+                  onCommit={(minimum) => commitPrimaryCategoryAxis({ minimum })}
                 />
                 <ChartOptionalNumberField
                   label={t("chartEditor.axisMaximum")}
                   testId="chart-editor-primary-x-axis-maximum"
                   value={activeViewModel.axes.primaryCategory?.maximum}
-                  onCommit={(maximum) => updatePrimaryCategoryAxis({ maximum })}
+                  onCommit={(maximum) => commitPrimaryCategoryAxis({ maximum })}
                 />
                 <ChartOptionalNumberField
                   label={t("chartEditor.axisMajorUnit")}
                   min={0}
                   testId="chart-editor-primary-x-axis-major-unit"
                   value={activeViewModel.axes.primaryCategory?.majorUnit}
-                  onCommit={(majorUnit) => updatePrimaryCategoryAxis({ majorUnit })}
+                  onCommit={(majorUnit) => commitPrimaryCategoryAxis({ majorUnit })}
                 />
               </div>
               <ChartValueAxisAdvancedOptions
                 axis={activeViewModel.axes.primaryCategory}
                 testIdPrefix="chart-editor-primary-x-axis"
                 onUpdate={updatePrimaryCategoryAxis}
+            onCommit={commitPrimaryCategoryAxis}
               />
-            </div>
+            </PanelSection>
           ) : null}
           {hasSecondarySeries ? (
-            <div className="flex flex-col gap-2 border-t border-gray-200 pt-2">
-              <div className="text-[11px] font-semibold text-gray-700">
-                {t("chartEditor.secondaryAxis")} · {t("chartEditor.valueAxis")}
-              </div>
+            <PanelSection title={`${t("chartEditor.secondaryAxis")} · ${t("chartEditor.valueAxis")}`} className="border-t border-border pt-2">
               <div className="grid grid-cols-2 gap-2">
                 <ChartOptionalNumberField
                   label={t("chartEditor.axisMinimum")}
                   testId="chart-editor-secondary-axis-minimum"
                   value={activeViewModel.axes.secondaryValue?.minimum}
-                  onCommit={(minimum) => updateSecondaryValueAxis({ minimum })}
+                  onCommit={(minimum) => commitSecondaryValueAxis({ minimum })}
                 />
                 <ChartOptionalNumberField
                   label={t("chartEditor.axisMaximum")}
                   testId="chart-editor-secondary-axis-maximum"
                   value={activeViewModel.axes.secondaryValue?.maximum}
-                  onCommit={(maximum) => updateSecondaryValueAxis({ maximum })}
+                  onCommit={(maximum) => commitSecondaryValueAxis({ maximum })}
                 />
                 <ChartOptionalNumberField
                   label={t("chartEditor.axisMajorUnit")}
                   min={0}
                   testId="chart-editor-secondary-axis-major-unit"
                   value={activeViewModel.axes.secondaryValue?.majorUnit}
-                  onCommit={(majorUnit) => updateSecondaryValueAxis({ majorUnit })}
+                  onCommit={(majorUnit) => commitSecondaryValueAxis({ majorUnit })}
                 />
               </div>
               <ChartValueAxisAdvancedOptions
                 axis={activeViewModel.axes.secondaryValue}
                 testIdPrefix="chart-editor-secondary-axis"
                 onUpdate={updateSecondaryValueAxis}
+            onCommit={commitSecondaryValueAxis}
               />
               {hasScatterSeries ? (
-                <div className="flex flex-col gap-2 border-l-2 border-gray-200 pl-2">
-                  <div className="text-[11px] font-semibold text-gray-700">
-                    {t("chartEditor.secondaryAxis")} · {t("chartEditor.xAxisLabels")}
-                  </div>
+                <PanelSection title={`${t("chartEditor.secondaryAxis")} · ${t("chartEditor.xAxisLabels")}`} className="border-l-2 border-border pl-2">
                   <div className="grid grid-cols-2 gap-2">
                     <ChartOptionalNumberField
                       label={t("chartEditor.axisMinimum")}
                       testId="chart-editor-secondary-x-axis-minimum"
                       value={activeViewModel.axes.secondaryCategory?.minimum}
-                      onCommit={(minimum) => updateSecondaryCategoryAxis({ minimum })}
+                      onCommit={(minimum) => commitSecondaryCategoryAxis({ minimum })}
                     />
                     <ChartOptionalNumberField
                       label={t("chartEditor.axisMaximum")}
                       testId="chart-editor-secondary-x-axis-maximum"
                       value={activeViewModel.axes.secondaryCategory?.maximum}
-                      onCommit={(maximum) => updateSecondaryCategoryAxis({ maximum })}
+                      onCommit={(maximum) => commitSecondaryCategoryAxis({ maximum })}
                     />
                     <ChartOptionalNumberField
                       label={t("chartEditor.axisMajorUnit")}
                       min={0}
                       testId="chart-editor-secondary-x-axis-major-unit"
                       value={activeViewModel.axes.secondaryCategory?.majorUnit}
-                      onCommit={(majorUnit) => updateSecondaryCategoryAxis({ majorUnit })}
+                      onCommit={(majorUnit) => commitSecondaryCategoryAxis({ majorUnit })}
                     />
                   </div>
                   <ChartValueAxisAdvancedOptions
                     axis={activeViewModel.axes.secondaryCategory}
                     testIdPrefix="chart-editor-secondary-x-axis"
                     onUpdate={updateSecondaryCategoryAxis}
+            onCommit={commitSecondaryCategoryAxis}
                   />
-                </div>
+                </PanelSection>
               ) : (
                 <>
                   <ChartOptionToggle
@@ -1434,14 +1310,14 @@ export function ChartEditorPanelView({
                     onChange={setSecondaryCategoryAxisVisible}
                   />
                   {hasSecondaryCategoryAxis ? (
-                    <div className="flex flex-col gap-2 border-l-2 border-gray-200 pl-2">
+                    <div className="flex flex-col gap-2 border-l-2 border-border pl-2">
                       <ChartOptionalNumberField
                         label={t("chartEditor.labelRotation")}
                         max={90}
                         min={-90}
                         testId="chart-editor-secondary-category-label-rotation"
                         value={activeViewModel.axes.secondaryCategory?.labelRotation}
-                        onCommit={(labelRotation) => updateSecondaryCategoryAxis({ labelRotation })}
+                        onCommit={(labelRotation) => commitSecondaryCategoryAxis({ labelRotation })}
                       />
                       <ChartOptionToggle
                         checked={activeViewModel.axes.secondaryCategory?.reverse ?? false}
@@ -1453,7 +1329,7 @@ export function ChartEditorPanelView({
                   ) : null}
                 </>
               )}
-            </div>
+            </PanelSection>
           ) : null}
         </ChartEditorDetails>
 
@@ -1461,12 +1337,8 @@ export function ChartEditorPanelView({
           label={t("chartEditor.dataAndStyle")}
           testId="chart-editor-data-style-options"
         >
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.blankCells")}
-            </span>
-            <select
-              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+          <Field label={t("chartEditor.blankCells")}>
+            <Select
               data-testid="chart-editor-blank-cell-mode"
               value={activeViewModel.dataOptions.blankCellMode ?? "gap"}
               onChange={(event) => updateDataOptions({
@@ -1476,8 +1348,8 @@ export function ChartEditorPanelView({
               <option value="gap">{t("chartEditor.blankCells.gap")}</option>
               <option value="zero">{t("chartEditor.blankCells.zero")}</option>
               <option value="connect">{t("chartEditor.blankCells.connect")}</option>
-            </select>
-          </label>
+            </Select>
+          </Field>
           <ChartOptionToggle
             checked={activeViewModel.dataOptions.includeHiddenRows ?? true}
             label={t("chartEditor.includeHiddenRows")}
@@ -1496,12 +1368,8 @@ export function ChartEditorPanelView({
             testId="chart-editor-include-filtered-rows"
             onChange={(checked) => updateDataOptions({ includeFilteredRows: checked })}
           />
-          <label className="flex flex-col gap-1 border-t border-gray-200 pt-2">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.palette")}
-            </span>
-            <select
-              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+          <Field label={t("chartEditor.palette")} className="border-t border-border pt-2">
+            <Select
               data-testid="chart-editor-palette"
               value={activePalettePreset}
               onChange={(event) => {
@@ -1520,12 +1388,12 @@ export function ChartEditorPanelView({
               {activePalettePreset === "custom" ? (
                 <option value="custom">{t("chartEditor.palette.custom")}</option>
               ) : null}
-            </select>
-          </label>
+            </Select>
+          </Field>
         </ChartEditorDetails>
         </div>
       </fieldset>
-    </aside></UiLanguageProvider>
+    </PanelShell></UiLanguageProvider>
   );
 }
 

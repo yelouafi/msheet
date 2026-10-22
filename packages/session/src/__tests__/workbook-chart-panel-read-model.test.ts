@@ -14,7 +14,7 @@ async function fixture(bubble = false) {
 it("adapts complete immutable series and split references without a legacy engine or fabricated ranges", async () => {
   const session = await fixture(), snapshot = session.snapshot(), model = getWorkbookChartPanelReadModel(snapshot)!;
   expect(model).toMatchObject({chartType: "pie", sourceRange: null, sourceRangeText: "A1:C2,A4:C4", categoryCount: 2, seriesCount: 2,
-    categoryItems: [{name: "Jan"}, {name: "Mar"}], sourceSheetId: sheetId, activeSheetId: sheetId});
+    categoryItems: [{name: "Jan"}, {name: "Mar"}], sourceSheetId: sheetId, activeSheetId: sheetId, objectName: "Chart", sheetName: "Sheet1"});
   expect(model.series.map(series => [series.index, series.name, series.valuesRangeText, series.nameRangeText])).toEqual([
     [0, "Sales", "B2,B4", "B1"], [1, "Costs", "C2,C4", "C1"]]);
   expect(Object.isFrozen(model.customColors)).toBe(true);

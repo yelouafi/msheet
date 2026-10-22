@@ -45,7 +45,7 @@ import {WorkbookConditionalFormatPanel} from "./WorkbookConditionalFormatPanel";
 import {WorkbookSettingsDialog} from "./WorkbookSettingsDialog";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
-import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore} from "react";
+import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal} from "./surface-state";
 import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
 import {WORKSPACE_SHORTCUTS, getWorkbookShortcutLabel} from "./workbook-shortcuts";
@@ -58,6 +58,9 @@ import {WorkbookGrid} from "./WorkbookGrid";
 import {WorkbookFindDialog} from "./WorkbookFindDialog";
 import {WorkbookFillSeriesDialog} from "./WorkbookFillSeriesDialog";
 import {UiLanguageProvider} from "./kit/ui-language";
+import {CommitFieldScopeProvider} from "./kit/use-commit-field";
+import {useInspectorPanelScope} from "./inspector-panel-scope";
+import {getPanelHistoryCommand} from "./panel-history-shortcuts";
 import {BLOCKING_DIALOG_SELECTOR, DIALOG_SURFACE_SELECTOR} from "./kit/ModalDialog";
 import {SurfaceModalHostProvider, type SurfaceModalHost} from "./surface-modal-host";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
@@ -109,6 +112,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const openModal = (modal: SurfaceModal) => dispatchSurface({type: "openModal", modal});
   const closeModal = (id: SurfaceModal["id"]) => dispatchSurface({type: "closeModal", id});
   const {modal, panel, card} = surface;
+  const panelScope = useInspectorPanelScope(panel, dispatchSurface);
+  // One line after a panel lost its target while holding a draft (the draft is discarded, nothing dispatched).
+  const [panelNotice, setPanelNotice] = useState<string>();
+  if (panelNotice && panel) setPanelNotice(undefined);
   // Every modal lives in this slot. Sheet-tab dialogs, merge confirmations and the CSV/TSV import are rendered by the component that opened them;
   // Paste special and Create Table opened from the toolbar or the grid are rendered below like the rest.
   const modalHost = useMemo<SurfaceModalHost>(() => ({modal, standalone: false, open: modal => dispatchSurface({type: "openModal", modal}),
@@ -163,6 +170,22 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const gridViewport = viewport ?? {...size, scrollLeft: 0, scrollTop: 0};
   const focusGrid = useCallback(() => root.current?.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus(), []);
   const collapseInspector = () => {dispatchSurface({type: "setPanelCollapsed", collapsed: true}); focusGrid();};
+  /** The panel's object is gone (deleted, or removed by undo): close at once, dropping any draft with a notice. */
+  const panelTargetLost = (kind: "chart") => {
+    // The panel's fields may already have unmounted with it; the slot still records the draft it held.
+    const discarded = !!panel?.dirty || (panelScope?.isDirty() ?? false);
+    panelScope?.revertAll();
+    dispatchSurface({type: "closePanel", kind, discard: true});
+    if (discarded) setPanelNotice(t("inspector.draftDiscarded"));
+  };
+  // Workbook undo/redo from panel controls without a draft (the grid's chords, docs/ui-shell.md "Apply semantics").
+  const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
+    const command = getPanelHistoryCommand(toKeyInput(event.nativeEvent), event.target, event.currentTarget, panelScope);
+    if (!command) return;
+    event.preventDefault(); event.stopPropagation();
+    try {void controller.dispatch({kind: command}).then(outcome).catch(onError);} catch (error) {onError(error);}
+  };
   const focusSheet = useCallback(() => {
     if (session.snapshot().editing) root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Cell editor"]')?.focus({preventScroll: true});
     else focusGrid();
@@ -369,12 +392,15 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
     {message ? <div role="alert" className="px-3 py-1 text-sm text-red-700">{message}</div> : null}
+    {panelNotice ? <div role="status" className="px-3 py-1 text-body text-fg-secondary" data-testid="inspector-notice">{panelNotice}</div> : null}
     <div className="flex min-h-0 flex-1">
     <div ref={gridHost} className="min-h-0 flex-1 overflow-hidden" data-testid="workbook-grid-host">
       <WorkbookGrid position={position} editorFocus={!showFormulaBar || !formulaBarFocused} session={session} controller={controller} viewport={gridViewport} options={viewModel.options} view={view} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
     </div>
     {panel ? <InspectorRailView kind={panel.kind} collapsed={panel.collapsed} onCollapsedChange={collapsed => dispatchSurface({type: "setPanelCollapsed", collapsed})} displayLanguage={displayLanguage}>
-      <div className="relative h-full w-full" data-testid={panel.kind === "conditionalFormat" ? "workbook-conditional-format-panel" : panel.kind === "chart" ? "workbook-chart-editor-panel" : undefined}>
+      <CommitFieldScopeProvider value={panelScope}>
+      <div className="relative h-full w-full" onKeyDown={handlePanelKeyDown}
+        data-testid={panel.kind === "conditionalFormat" ? "workbook-conditional-format-panel" : panel.kind === "chart" ? "workbook-chart-editor-panel" : undefined}>
       {panel.kind === "conditionalFormat" ? <WorkbookConditionalFormatPanel session={session} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onCollapse={collapseInspector} onError={onError} />
       : panel.kind === "slicer" && panel.targetId ? <WorkbookSlicerEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
@@ -382,8 +408,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       : panel.kind === "pivotTable" && panel.targetId ? <WorkbookPivotTablePanel session={session} pivotId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "pivotTable"}); focusGrid();}} onCollapse={collapseInspector} />
       : panel.kind === "chart" && panel.targetId ? <WorkbookChartEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
-        onClose={() => dispatchSurface({type: "closePanel", kind: "chart"})} onCollapse={collapseInspector} returnFocusToGrid={focusGrid} /> : null}
+        onClose={() => dispatchSurface({type: "closePanel", kind: "chart"})} onTargetLost={() => panelTargetLost("chart")}
+        onCollapse={collapseInspector} returnFocusToGrid={focusGrid} /> : null}
       </div>
+      </CommitFieldScopeProvider>
     </InspectorRailView> : null}
     </div>
     <WorkbookSheetTabs session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />

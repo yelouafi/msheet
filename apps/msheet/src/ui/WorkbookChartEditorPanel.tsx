@@ -3,14 +3,18 @@ import {createWorkbookChartEditor, type WorkbookSession} from "./spreadsheet-ui-
 import {ChartEditorPanelView, type ChartEditorPanelModel} from "./ChartEditorPanelView";
 import type {DisplayLanguageSetting} from "./display-language";
 
-export function WorkbookChartEditorPanel({session, objectId, displayLanguage, onClose, onCollapse, returnFocusToGrid}: {
+export function WorkbookChartEditorPanel({session, objectId, displayLanguage, onClose, onTargetLost, onCollapse, returnFocusToGrid}: {
   session: WorkbookSession; objectId: string; displayLanguage?: DisplayLanguageSetting;
-  onClose: () => void; onCollapse?: () => void; returnFocusToGrid: () => void;
+  onClose: () => void;
+  /** The chart is gone (deleted, undone, or its sheet hidden). Defaults to `onClose`. */
+  onTargetLost?: () => void;
+  onCollapse?: () => void; returnFocusToGrid: () => void;
 }) {
   useSyncExternalStore(session.subscribe, session.snapshot);
   const [binding, setBinding] = useState<{session: WorkbookSession; editor: ReturnType<typeof createWorkbookChartEditor>}>();
   const editor = binding?.session === session ? binding.editor : undefined;
   const closeRef = useRef(onClose); closeRef.current = onClose;
+  const lostRef = useRef(onTargetLost ?? onClose); lostRef.current = onTargetLost ?? onClose;
   useEffect(() => {
     const next = createWorkbookChartEditor(session, objectId); setBinding({session, editor: next});
     return () => next.dispose();
@@ -24,9 +28,9 @@ export function WorkbookChartEditorPanel({session, objectId, displayLanguage, on
     restore: editor.restoreSelection,
   } : null, [editor]);
   const current = editor?.objectId === objectId, model = current ? editor.read() : null;
-  useEffect(() => {if (current && !model) closeRef.current();}, [current, model === null]);
+  useEffect(() => {if (current && !model) lostRef.current();}, [current, model === null]);
   if (!current || !editor || !commands || !selectionService || !model) return null;
-  return <ChartEditorPanelView model={{actions: commands, viewModel: model, referenceCommands: editor.referenceCommands}}
+  return <ChartEditorPanelView key={objectId} model={{actions: commands, viewModel: model, referenceCommands: editor.referenceCommands}}
     selection={editor.commands.getCurrentSelection()} selectionService={selectionService} displayLanguage={displayLanguage}
     onCollapse={onCollapse ?? (() => {commands.close(); returnFocusToGrid();})} returnFocusToGrid={returnFocusToGrid} />;
 }

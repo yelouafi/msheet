@@ -237,3 +237,58 @@ describe("workspace shortcut guard", () => {
     expect(blocksWorkspaceShortcuts(run(surfaceOpens.findShortcut("find"), {type: "openFinder"}))).toBe(false);
   });
 });
+
+describe("dirty panel", () => {
+  type Kind = "chart" | "pivotTable" | "slicer" | "conditionalFormat";
+  const dirty = (kind: Kind, targetId?: string): SurfaceAction => ({type: "setPanelDirty", kind, targetId, dirty: true});
+  const clean = (kind: Kind, targetId?: string): SurfaceAction => ({type: "setPanelDirty", kind, targetId, dirty: false});
+
+  it("is never replaced by the selection: the switch waits and applies once the panel reports clean", () => {
+    const held = run(select({chartId: "chart-1"}), dirty("chart", "chart-1"), select({chartId: "chart-2"}));
+    expect(held.panel).toEqual({kind: "chart", targetId: "chart-1", collapsed: false, dirty: true,
+      pendingExit: {next: {kind: "chart", targetId: "chart-2"}}});
+    // The latest request wins.
+    const later = surfaceReducer(held, select({chartId: "chart-2", pivotId: "pivot-1", slicerId: "slicer-1"}));
+    expect(later.panel?.pendingExit).toEqual({next: {kind: "slicer", targetId: "slicer-1"}});
+    expect(surfaceReducer(held, clean("chart", "chart-1")).panel).toEqual({kind: "chart", targetId: "chart-2", collapsed: false});
+  });
+
+  it("drops a pending switch when the panel's own target is requested again, staying dirty", () => {
+    const held = run(select({chartId: "chart-1"}), dirty("chart", "chart-1"), {type: "openPivotFields", pivotId: "pivot-1"});
+    expect(held.panel?.pendingExit).toEqual({next: {kind: "pivotTable", targetId: "pivot-1"}});
+    const back = surfaceReducer(surfaceReducer(held, select({})), select({chartId: "chart-1"}));
+    expect(back.panel).toEqual({kind: "chart", targetId: "chart-1", collapsed: false, dirty: true});
+    expect(surfaceReducer(back, clean("chart", "chart-1")).panel).toEqual({kind: "chart", targetId: "chart-1", collapsed: false});
+  });
+
+  it("holds close and close-top back until clean; a lost target closes at once", () => {
+    const open = run(select({chartId: "chart-1"}), dirty("chart", "chart-1"));
+    const closes: SurfaceAction[] = [{type: "closePanel", kind: "chart"}, {type: "closePanel"}, {type: "closeTop"}];
+    expect(closes.map(action => surfaceReducer(open, action).panel?.pendingExit)).toEqual([{}, {}, {}]);
+    expect(closes.map(action => surfaceReducer(surfaceReducer(open, action), clean("chart", "chart-1")).panel)).toEqual([undefined, undefined, undefined]);
+    expect(surfaceReducer(open, {type: "closePanel", kind: "chart", discard: true}).panel).toBeUndefined();
+    expect(surfaceReducer(open, {type: "closePanel", kind: "slicer", discard: true})).toBe(open);
+  });
+
+  it("applies conditional formatting's close to the selection panel only once clean", () => {
+    const held = run(select({pivotId: "pivot-1"}), {type: "openConditionalFormat"}, dirty("conditionalFormat"), {type: "closeTop"});
+    expect(held.panel).toMatchObject({kind: "conditionalFormat", pendingExit: {next: {kind: "pivotTable", targetId: "pivot-1"}}});
+    expect(panelOf(surfaceReducer(held, clean("conditionalFormat")))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+  });
+
+  it("ignores draft reports for another panel or target and repeated reports", () => {
+    const open = run(select({chartId: "chart-1"}));
+    expect(surfaceReducer(open, dirty("chart", "chart-2"))).toBe(open);
+    expect(surfaceReducer(open, dirty("slicer", "chart-1"))).toBe(open);
+    expect(surfaceReducer(open, clean("chart", "chart-1"))).toBe(open);
+    const marked = surfaceReducer(open, dirty("chart", "chart-1"));
+    expect(surfaceReducer(marked, dirty("chart", "chart-1"))).toBe(marked);
+    expect(surfaceReducer(initialSurfaceState, dirty("chart", "chart-1"))).toBe(initialSurfaceState);
+  });
+
+  it("keeps the draft through collapse and clears everything on reset", () => {
+    const held = run(select({chartId: "chart-1"}), dirty("chart", "chart-1"), {type: "setPanelCollapsed", collapsed: true}, select({chartId: "chart-2"}));
+    expect(held.panel).toMatchObject({kind: "chart", targetId: "chart-1", collapsed: true, dirty: true});
+    expect(surfaceReducer(held, {type: "reset"}).panel).toBeUndefined();
+  });
+});

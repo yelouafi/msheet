@@ -17,7 +17,10 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
   const sourceSheetId = source?.kind === "range" ? source.sheetId : table?.sheetId ?? pivot?.sheetId
     ?? (named && named.areas.every(area => area.sheetId === named.areas[0].sheetId) ? named.areas[0].sheetId : model.sheetId);
   const referenceText = (reference: Parameters<typeof formatWorkbookChartReference>[0] | null) => reference ? formatWorkbookChartReference(reference) : "";
+  const object = snapshot.workbook.object(objectId);
   return ownData({activeSheetId: model.sheetId, objectId, enabled: model.enabled, canConvertPivotChart: model.enabled && model.isPivotChart, readErrors: model.readErrors,
+    // The captured target the panel names: the chart object and its sheet.
+    objectName: object?.name ?? "", sheetName: snapshot.workbook.sheets.find(sheet => sheet.id === model.sheetId)?.name ?? "",
     ...presentation, chartType: model.presentation.type, chartTypes: model.chartTypes.map(choice => choice.type),
     customColors: model.customColors, seriesColorPalette: model.seriesColorPalette,
     categoryCount: model.categoryCount, seriesCount: model.seriesCount, categoryItems: model.categories.items.map(({index, name, color}) => ({index, name, color})),

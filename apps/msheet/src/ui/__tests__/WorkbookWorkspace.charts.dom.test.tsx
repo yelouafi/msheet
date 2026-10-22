@@ -192,6 +192,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.change(fillTransparency, {
       target: { value: "35" },
     });
+    // Sliders commit once on release; numeric style fields on blur or Enter.
+    fireEvent.pointerUp(fillTransparency);
     await user.click(within(panel).getByRole("button", { name: "Sales line color" }));
     fireEvent.change(within(container).getByTestId("chart-series-line-color-more-input-0"), {
       target: { value: "#7c3aed" },
@@ -199,6 +201,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.change(within(panel).getByTestId("chart-editor-series-line-width-0"), {
       target: { value: "4" },
     });
+    fireEvent.blur(within(panel).getByTestId("chart-editor-series-line-width-0"));
     await user.selectOptions(
       within(panel).getByTestId("chart-editor-series-line-dash-0"),
       "dashDot",
@@ -209,6 +212,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.change(lineTransparency, {
       target: { value: "25" },
     });
+    fireEvent.pointerUp(lineTransparency);
     await user.selectOptions(
       within(panel).getByTestId("chart-editor-series-marker-shape-0"),
       "diamond",
@@ -216,6 +220,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.change(within(panel).getByTestId("chart-editor-series-marker-size-0"), {
       target: { value: "14" },
     });
+    fireEvent.blur(within(panel).getByTestId("chart-editor-series-marker-size-0"));
     await user.click(within(panel).getByRole("button", { name: "Sales marker fill color" }));
     fireEvent.change(within(container).getByTestId("chart-series-marker-fill-color-more-input-0"), {
       target: { value: "#fbbc04" },
@@ -334,6 +339,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       within(panel).getByTestId("chart-editor-series-line-width-1"),
       { target: { value: "3" } },
     );
+    fireEvent.keyDown(within(panel).getByTestId("chart-editor-series-line-width-1"), {key: "Enter"});
 
     await waitFor(() => {
       expect(

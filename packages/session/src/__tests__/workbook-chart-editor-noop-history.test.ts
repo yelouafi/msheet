@@ -87,6 +87,16 @@ it("a pie slice color and a source reference repeated with the current value add
   editor.dispose(); session.dispose();
 });
 
+it("resolves an equivalent source reference as unchanged and rejects an unusable one", async () => {
+  const {session, editor} = await fixture();
+  const before = session.snapshot();
+  expect(await editor.referenceCommands.submit({objectId, sheetId, text: "$A$1:$C$3", target: {kind: "source"}})).toBe(false);
+  await expect(editor.referenceCommands.submit({objectId, sheetId, text: "A1,,A4", target: {kind: "source"}})).rejects.toThrow("Invalid chart reference");
+  expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth);
+  expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  editor.dispose(); session.dispose();
+});
+
 it("an automatic series name repeated after reverting to automatic adds no history entry", async () => {
   const {session, editor} = await fixture();
   expect(await editor.commands.setSeriesName(objectId, 0, {kind: "text", text: "Revenue"})).toBe(true); editor.read();

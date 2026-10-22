@@ -61,7 +61,9 @@ it("submits exact reference text through the replacement session and retains inv
   const actions = new Proxy(methods, {get: (target, key) => key in target ? Reflect.get(target, key) : fallback}) as unknown as ChartEditorActions;
   const submit = vi.fn(async (draft: WorkbookChartReferenceDraft) => {
     const prepared = prepareWorkbookChartReferenceCommand(session.snapshot(), draft);
-    return prepared.ok && (await session.execute(prepared.command)).status === "committed";
+    // The editor contract: an unusable reference rejects; resolved false means unchanged.
+    if (!prepared.ok) throw new Error(prepared.code);
+    return (await session.execute(prepared.command)).status === "committed";
   });
   const read = getWorkbookChartPanelReadModel(session.snapshot(), objectId)!;
   const highlight = vi.fn(session.setChartReference);
@@ -146,9 +148,11 @@ it.each(["success", "rejected", "false", "revised", "replaced", "referenceReplac
   if (outcome === "unmounted") view.unmount();
   if (outcome === "rejected") reject(new Error("Admission failed")); else resolve(outcome !== "false");
   await result.catch(() => {});
-  if (outcome === "success") {
+  if (outcome === "success" || outcome === "false") {
+    // A resolved false is an unchanged (equivalent) reference: it settles like a success, never as invalid.
     await waitFor(() => expect(restore).toHaveBeenCalledWith(captured));
-  } else if (outcome === "rejected" || outcome === "false") {
+    expect(view.getByTestId("chart-editor-source-range-input").getAttribute("aria-invalid")).not.toBe("true");
+  } else if (outcome === "rejected") {
     await waitFor(() => expect(view.getByTestId("chart-editor-source-range-input").getAttribute("aria-invalid")).toBe("true"));
     expect(restore).not.toHaveBeenCalled();
     submit.mockReturnValue(Promise.resolve(true));
@@ -244,4 +248,21 @@ it("uses the dedicated PivotChart conversion command and honors conversion avail
   view.rerender(<ChartEditorPanelView {...props} model={{...model, viewModel: {...model.viewModel, canConvertPivotChart: false}}} />);
   expect((view.getByTestId("pivot-chart-convert") as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(view.getByTestId("pivot-chart-convert")); expect(convertPivotChart).toHaveBeenCalledOnce();
+});
+
+it("settles a synchronously unchanged reference instead of marking it invalid", async () => {
+  const {sheetId, read, formatSourceRange, parseSourceRangeText} = await chartFixture([["Month", "Sales"], ["Jan", "10"]]);
+  const selection = {activeSheetId: sheetId, selectionRanges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}]};
+  const actions = new Proxy({formatSourceRange, parseSourceRangeText, getCurrentSelection: () => selection}, {get(target, key) {
+    return key in target ? Reflect.get(target, key) : () => true;
+  }}) as unknown as ChartEditorActions;
+  const submitted: string[] = [];
+  const referenceCommands = {submit: (draft: WorkbookChartReferenceDraft) => {submitted.push(draft.text); return false;}, highlight: () => {}};
+  const view = render(<ChartEditorPanelView model={{actions, viewModel: read, referenceCommands}}
+    selection={selection} selectionService={{capture: vi.fn(), restore: vi.fn()}} onCollapse={vi.fn()} returnFocusToGrid={vi.fn()} />);
+  const field = view.getByTestId("chart-editor-source-range-input") as HTMLInputElement;
+  fireEvent.focus(field); fireEvent.change(field, {target: {value: "$A$1:$B$2"}}); fireEvent.keyDown(field, {key: "Enter"});
+  expect(submitted).toEqual(["$A$1:$B$2"]);
+  expect(field.getAttribute("aria-invalid")).not.toBe("true");
+  expect(field.value).toBe(read.sourceRangeText);
 });

@@ -9,6 +9,9 @@ import {Popover} from "./Popover";
 import {PopoverMenu} from "./PopoverMenu";
 import {NumberInput, Select, TextInput} from "./inputs";
 import {RadioGroup} from "./RadioGroup";
+import {ListBox} from "./ListBox";
+import {PanelShell, PanelTabs} from "./PanelShell";
+import {useCommitField} from "./use-commit-field";
 import {CopyIcon} from "../icons";
 
 // Dev-only page (`?kit` in `npm run dev`); main.tsx loads it behind import.meta.env.DEV, so production emits no chunk
@@ -98,6 +101,26 @@ function Menus() {
   </div>;
 }
 
+/** An inspector panel: header, captured target, tabs, a live commit field (Enter commits, Escape reverts) and a list. */
+function Panels() {
+  const [tab, setTab] = useState<"setup" | "customize">("setup"), [title, setTitle] = useState("Sales by month"), [field, setField] = useState<string>("sales");
+  const titleField = useCommitField({value: title, format: text => text, parse: text => text.trim() ? {ok: true, value: text} : {ok: false, error: "Enter a title"},
+    commit: (text: string) => setTitle(text), failureMessage: "Could not apply"});
+  return <div data-testid="kit-panel-demos" className="flex flex-col gap-3 p-4">
+    <h2 className="text-control font-semibold text-fg">panels</h2>
+    <div className="relative h-96 w-80">
+      <PanelShell label="Chart" title="Chart" target="Chart 1 · Sheet1" onCollapse={() => {}} onClose={() => {}}
+        tabs={<PanelTabs<"setup" | "customize"> active={tab} onChange={setTab} tabs={[{id: "setup", label: "Setup"}, {id: "customize", label: "Customize"}]} />}>
+        <div className="flex flex-col gap-3 p-3">
+          <Field label="Chart title" error={titleField.error}><TextInput {...titleField.inputProps} /></Field>
+          <ListBox label="Fields" value={field} onChange={setField}
+            options={[{value: "region", label: "Region"}, {value: "units", label: "Units", disabled: true}, {value: "sales", label: "Sales"}]} />
+        </div>
+      </PanelShell>
+    </div>
+  </div>;
+}
+
 /** Every kit component in default, focus, disabled and error states, for review screenshots. */
 export function KitGallery() {
   return <main aria-label="Kit gallery" className="h-full overflow-auto bg-surface text-fg">
@@ -105,5 +128,6 @@ export function KitGallery() {
     {kitGalleryStates.map(state => <StateRow key={state} state={state} />)}
     <Dialogs />
     <Menus />
+    <Panels />
   </main>;
 }

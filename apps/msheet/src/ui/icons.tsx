@@ -56,6 +56,7 @@ import {
   IconTextWrap,
   IconTextWrapDisabled,
   IconTrash,
+  IconX,
 } from "@tabler/icons-react";
 import type { CellWrapStyle } from "./spreadsheet-ui-session";
 
@@ -265,6 +266,7 @@ export const ColorFilterIcon = ConditionalFormatIcon;
 export const AddIcon = /* @__PURE__ */ toolbarIcon(IconPlus, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
 export const DeleteIcon = /* @__PURE__ */ toolbarIcon(IconTrash, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const CloseIcon = /* @__PURE__ */ toolbarIcon(IconX, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 
 export const MoreIcon = /* @__PURE__ */ toolbarIcon(IconDotsVertical, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
 

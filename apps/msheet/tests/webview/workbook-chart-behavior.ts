@@ -221,7 +221,7 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       })()`,
       JSON.stringify({ typeDisabled: true, axisDisabled: false }),
     );
-    await setTextInputByTestId(view, "chart-editor-series-line-width-1", "3");
+    await setTextInputByTestId(view, "chart-editor-series-line-width-1", "3", {commit: true});
     await setSelectValueByTestId(view, "chart-editor-series-axis-1", "secondary");
     await waitForExpression(
       view,
@@ -938,11 +938,11 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       "January actual revenue with a deliberately long name line color",
     );
     await setColorInputByTestId(view, "chart-series-line-color-more-input-0", "#7c3aed");
-    await setTextInputByTestId(view, "chart-editor-series-line-width-0", "4");
+    await setTextInputByTestId(view, "chart-editor-series-line-width-0", "4", {commit: true});
     await setSelectValueByTestId(view, "chart-editor-series-line-dash-0", "dashDot");
     await setRangeInputByTestId(view, "chart-editor-series-line-transparency-0", "25");
     await setSelectValueByTestId(view, "chart-editor-series-marker-shape-0", "diamond");
-    await setTextInputByTestId(view, "chart-editor-series-marker-size-0", "14");
+    await setTextInputByTestId(view, "chart-editor-series-marker-size-0", "14", {commit: true});
     await clickButtonByLabel(
       view,
       "January actual revenue with a deliberately long name marker fill color",

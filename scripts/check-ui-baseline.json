@@ -5,10 +5,7 @@
     "raw-color": 7
   },
   "apps/msheet/src/ui/ChartEditorPanelView.tsx": {
-    "arbitrary-radius-shadow": 2,
-    "arbitrary-type": 45,
-    "arbitrary-z": 1,
-    "raw-color": 153
+    "raw-color": 19
   },
   "apps/msheet/src/ui/ChartSheetObjectContentView.tsx": {
     "arbitrary-type": 4,
@@ -51,10 +48,6 @@
     "arbitrary-type": 1,
     "arbitrary-z": 1,
     "raw-color": 3
-  },
-  "apps/msheet/src/ui/InspectorPrimitivesView.tsx": {
-    "arbitrary-type": 7,
-    "raw-color": 21
   },
   "apps/msheet/src/ui/InspectorRailView.tsx": {
     "arbitrary-type": 1,
@@ -234,9 +227,7 @@
     "arbitrary-z": 1
   },
   "apps/msheet/src/ui/chart-editor-fields.tsx": {
-    "arbitrary-type": 8,
-    "details-menu": 1,
-    "raw-color": 27
+    "details-menu": 1
   },
   "apps/msheet/src/ui/chart-presentation-primitives.tsx": {
     "arbitrary-radius-shadow": 2,
@@ -246,8 +237,7 @@
   },
   "apps/msheet/src/ui/chart-series-editor.tsx": {
     "arbitrary-radius-shadow": 3,
-    "arbitrary-type": 24,
-    "raw-color": 49
+    "raw-color": 3
   },
   "apps/msheet/src/ui/color-picker-menu.tsx": {
     "arbitrary-type": 3,

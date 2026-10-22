@@ -57,10 +57,12 @@ async function clickByTestId(view: Bun.WebView, testId: string): Promise<void> {
   await view.click(`[data-testid="${testId}"]`);
 }
 
+/** With `commit`, presses Enter afterwards: live panel fields commit on Enter or blur, not on each keystroke. */
 async function setTextInputByTestId(
   view: Bun.WebView,
   testId: string,
   value: string,
+  {commit = false}: {commit?: boolean} = {},
 ): Promise<void> {
   await revealChartEditorControl(view, testId);
   await view.evaluate(`(() => {
@@ -75,9 +77,11 @@ async function setTextInputByTestId(
     const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
     descriptor?.set?.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (${JSON.stringify(commit)}) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   })()`);
 }
 
+/** Sets a slider as a drag would and releases it: sliders commit once on release. */
 async function setRangeInputByTestId(
   view: Bun.WebView,
   testId: string,
@@ -96,6 +100,7 @@ async function setRangeInputByTestId(
     const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
     descriptor?.set?.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
   })()`);
 }
 
