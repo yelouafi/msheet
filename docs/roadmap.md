@@ -186,8 +186,8 @@ baseline. The owner approves this list before slice 1.
 
 The owner approved a temporary bundle allowance for this plan
 (`UI_CLEANUP_ALLOWANCE` in scripts/check-build-budgets.mjs). Each slice reports
-its delta against the base ceilings; the plan ends with the allowance removed
-and the build within the base ceilings.
+its delta against the base ceilings; the plan ends by removing the allowance
+and reporting the final numbers to the owner for approval (owner, 2026-10-22).
 
 Separate features, not part of this cleanup: double-click drill-down on pivot
 values (T3: creates a sheet), data validation "apply to all cells with the same
