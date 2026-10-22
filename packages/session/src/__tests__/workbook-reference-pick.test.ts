@@ -166,6 +166,17 @@ it("projects the defined-name form for an absolute range field, always sheet-qua
   expect(session.snapshot()).toMatchObject(priorSelection);
 });
 
+it("projects the fixed form for a dialog range field: absolute, qualified only off the owner sheet", async () => {
+  const session = await fixture();
+  expect(() => session.beginReferencePick(pick({mode: "formula", style: "fixed"}))).toThrow(TypeError);
+  session.beginReferencePick(pick({style: "fixed", allowMultiple: true}));
+  session.select("sheet-1", {activeCell: {row: 2, col: 3}, ranges: [range(2, 3, 4, 4), range(6, 0, 6, 0)]});
+  expect(projection(session)).toMatchObject({reference: "$D$3:$E$5, $A$7", value: "=$D$3:$E$5, $A$7", cursor: 16});
+  session.select("sheet-2", {activeCell: {row: 0, col: 0}, ranges: [range(0, 0, 1, 1)]});
+  expect(session.commitReferencePick()).toMatchObject({status: "committed", sheetId: "sheet-2", value: "='Other Sheet'!$A$1:$B$2"});
+  expect(session.snapshot()).toMatchObject(priorSelection);
+});
+
 it("names a picked range by its defined name in formula mode", async () => {
   const session = await fixture();
   expect((await session.execute({kind: "name.setRange", name: "Sales", sheetId: "sheet-1", ...range(0, 0, 1, 1)})).status).toBe("committed");

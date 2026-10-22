@@ -106,14 +106,14 @@ async function startSourcePick(view: ReturnType<typeof render>) {
 it("cancels only the pick on Escape while picking, then closes on the next Escape", async () => {
   const props = makeProps(), view = render(<DataValidationDialogView {...props} />);
   const dialog = await startSourcePick(view);
-  expect(dialog.getAttribute("data-picking")).toBe("true");
+  expect(dialog.getAttribute("data-collapsed")).toBe("true");
   pickC3D4(props.picker as WorkbookSession);
   expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("C3:D4");
   fireEvent.keyDown(view.getByTestId("data-validation-source-range"), {key: "Escape"});
   // Escape cancels the pick and restores the selection captured when it began.
   expect((props.picker as WorkbookSession).snapshot()).toMatchObject({referencePick: null, selection: {ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]}});
   expect(view.getByRole("dialog", {name: "Data validation"})).toBe(dialog);
-  expect(dialog.hasAttribute("data-picking")).toBe(false);
+  expect(dialog.hasAttribute("data-collapsed")).toBe(false);
   expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("B1:B4");
   expect(props.onClose).not.toHaveBeenCalled();
   fireEvent.keyDown(view.getByTestId("data-validation-source-range"), {key: "Escape"});

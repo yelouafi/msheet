@@ -146,7 +146,7 @@ export {getWorkbookToolbarFilterReadModel} from "@msheet/session/runtime";
 
 export {getWorkbookCreateTableReadModel} from "@msheet/session/runtime";
 
-export {getWorkbookToolbarTableReadModel, getWorkbookTablePanelReadModel} from "@msheet/session/runtime";
+export {getWorkbookToolbarTableReadModel, getWorkbookTablePanelReadModel, resolveWorkbookTablePanelResize} from "@msheet/session/runtime";
 
 export {executeWorkbookFindCommand} from "@msheet/session/runtime";
 

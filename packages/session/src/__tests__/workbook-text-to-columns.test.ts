@@ -201,3 +201,13 @@ it("detects high-row existing cells and preserves their formats through overwrit
     expect(before.workbook.cell(sheetId, {row, col: 2})?.input).toBe("keep");
   } finally {session.dispose();}
 });
+
+it("keeps the destination on its own sheet: a sheet-qualified starting cell is rejected", async () => {
+  const session = await fixture();
+  try {
+    await session.createSheet("Data 2"); select(session);
+    for (const anchor of ["'Data 2'!A1", "Sheet1!C1"])
+      expect(read(session.snapshot(), {delimiter: ",", quote: "double", allowOverwrite: true, destination: {sheetId, anchor}}))
+        .toMatchObject({canApply: false, errorCode: "invalidDestination", command: null});
+  } finally {session.dispose();}
+});

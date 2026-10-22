@@ -124,6 +124,10 @@ it("expands the inspector again when a different object's panel replaces a colla
     await waitFor(() => expect(shownPanel(view)).toBe("chart"));
     fireEvent.click(view.getByRole("button", {name: "Collapse inspector"}));
     expect(view.getByRole("button", {name: "Expand inspector"})).toBeTruthy();
+    // The new chart's panel armed a source pick; selections made while it picks never switch the inspector, so end it.
+    expect(session.snapshot().referencePick).toMatchObject({targetId: "chart:object-1:source"});
+    fireEvent.keyDown(document.body, {key: "Escape"});
+    expect(session.snapshot().referencePick).toBeNull();
     await selectCell(session, 12, 0);
     await waitFor(() => expect(shownPanel(view)).toBe("pivot"));
     expect(view.getByRole("button", {name: "Collapse inspector"})).toBeTruthy();

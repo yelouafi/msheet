@@ -2,7 +2,7 @@
 import {act, cleanup, fireEvent, render, renderHook, waitFor} from "@testing-library/react";
 import {useRef, useState} from "react";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {ModalDialog, type ModalDialogHandle} from "../kit/ModalDialog";
+import {ModalDialog, ModalPickSurface, PICK_FIELD_ATTRIBUTE, PICK_TARGET_ATTRIBUTE, type ModalDialogHandle} from "../kit/ModalDialog";
 import {useFocusScope} from "../kit/use-focus-scope";
 import {useSessionSubmit} from "../kit/use-session-submit";
 
@@ -10,17 +10,17 @@ afterEach(() => {cleanup(); vi.restoreAllMocks();});
 const nextFrame = () => act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
 const backdropOf = (dialog: HTMLElement) => dialog.parentElement as HTMLElement;
 
-function Host({dismissOnBackdrop, canClose, picking: initialPicking = false, onReturnFocus}: {
-  dismissOnBackdrop?: boolean; canClose?: () => boolean; picking?: boolean; onReturnFocus?: () => void;
+function Host({dismissOnBackdrop, canClose, collapsed: initialCollapsed = false, onReturnFocus}: {
+  dismissOnBackdrop?: boolean; canClose?: () => boolean; collapsed?: boolean; onReturnFocus?: () => void;
 }) {
-  const [open, setOpen] = useState(false), [closes, setCloses] = useState(0), [picking, setPicking] = useState(initialPicking);
+  const [open, setOpen] = useState(false), [closes, setCloses] = useState(0), [collapsed, setCollapsed] = useState(initialCollapsed);
   const dialog = useRef<ModalDialogHandle>(null), name = useRef<HTMLInputElement>(null);
   return <>
     <button type="button" id="opener" onClick={() => setOpen(true)}>Open</button>
-    <button type="button" onClick={() => setPicking(value => !value)}>Toggle picking</button>
+    <button type="button" onClick={() => setCollapsed(value => !value)}>Toggle picking</button>
     <output data-testid="closes">{closes}</output>
     {open ? <ModalDialog ref={dialog} title="Rename range" description="Pick a new name" dismissOnBackdrop={dismissOnBackdrop} canClose={canClose}
-      picking={picking} initialFocusRef={name} onReturnFocus={onReturnFocus} onClose={() => {setCloses(count => count + 1); setOpen(false);}}
+      collapsed={collapsed} initialFocusRef={name} onReturnFocus={onReturnFocus} onClose={() => {setCloses(count => count + 1); setOpen(false);}}
       footer={<><button type="button" onClick={() => dialog.current?.close()}>Cancel</button><button type="button">OK</button></>}>
       <input ref={name} aria-label="Name" />
     </ModalDialog> : null}
@@ -106,16 +106,19 @@ describe("ModalDialog", () => {
     expect(dialog.hasAttribute("aria-modal")).toBe(false);
     expect(backdropOf(dialog).className).not.toContain("bg-backdrop");
     fireEvent.mouseDown(backdropOf(dialog));
-    const ok = view.getByRole("button", {name: "OK"}); ok.focus();
-    const tab = fireEvent.keyDown(ok, {key: "Tab"}), escape = fireEvent.keyDown(ok, {key: "Escape"});
+    // The strip shows only the body: the footer actions are hidden while collapsed.
+    expect(view.queryByRole("button", {name: "OK"})).toBeNull();
+    name.focus();
+    const tab = fireEvent.keyDown(name, {key: "Tab"}), escape = fireEvent.keyDown(name, {key: "Escape"});
     expect([tab, escape]).toEqual([true, true]);
-    expect(document.activeElement).toBe(ok);
+    expect(document.activeElement).toBe(name);
     expect(view.getByTestId("closes").textContent).toBe("0");
     fireEvent.click(view.getByRole("button", {name: "Toggle picking"}));
     expect(view.getByRole("dialog")).toBe(dialog);
     expect(view.getByRole("textbox", {name: "Name"})).toBe(name);
     expect(name.value).toBe("Draft");
     expect(dialog.getAttribute("aria-modal")).toBe("true");
+    const ok = view.getByRole("button", {name: "OK"});
     fireEvent.keyDown(ok, {key: "Escape"});
     expect(view.queryByRole("dialog")).toBeNull();
   });
@@ -362,15 +365,99 @@ describe("ModalDialog header", () => {
 });
 
 describe("ModalDialog picking strip", () => {
-  it("collapses to a narrow strip at the top-left while picking and recentres afterwards", async () => {
+  it("collapses to a narrow strip at the top-right while picking and recentres afterwards", async () => {
     const {view, dialog} = await openHost();
     const placement = () => [...backdropOf(dialog).classList, ...dialog.classList]
-      .filter(name => ["items-center", "justify-center", "items-start", "justify-start", "max-w-sm", "max-w-md"].includes(name)).sort();
+      .filter(name => ["items-center", "justify-center", "items-start", "justify-start", "justify-end", "max-w-sm", "max-w-md"].includes(name)).sort();
     expect(placement()).toEqual(["items-center", "justify-center", "max-w-sm"]);
     fireEvent.click(view.getByRole("button", {name: "Toggle picking"}));
-    expect(placement()).toEqual(["items-start", "justify-start", "max-w-md"]);
+    expect(placement()).toEqual(["items-start", "justify-end", "max-w-md"]);
     fireEvent.click(view.getByRole("button", {name: "Toggle picking"}));
     expect(placement()).toEqual(["items-center", "justify-center", "max-w-sm"]);
+  });
+
+  it("hides the header action with the footer while collapsed", () => {
+    const view = render(<ModalDialog title="Names" collapsed headerAction={<button type="button">Close names</button>} onClose={() => {}}
+      footer={<button type="button">Save</button>}><input aria-label="Refers to" /></ModalDialog>);
+    expect(view.queryByRole("button", {name: "Close names"})).toBeNull();
+    expect(view.queryByRole("button", {name: "Save"})).toBeNull();
+    expect(view.getByRole("textbox", {name: "Refers to"})).toBeTruthy();
+    view.rerender(<ModalDialog title="Names" headerAction={<button type="button">Close names</button>} onClose={() => {}}
+      footer={<button type="button">Save</button>}><input aria-label="Refers to" /></ModalDialog>);
+    expect(view.getByRole("button", {name: "Close names"})).toBeTruthy();
+    expect(view.getByRole("button", {name: "Save"})).toBeTruthy();
+  });
+});
+
+describe("ModalDialog pick surface", () => {
+  // The workspace provides the grid; while a range field in the dialog has focus, the grid's area is open to the pointer.
+  function PickHost({collapsed = false, onControl, onTarget}: {collapsed?: boolean; onControl?: (type: string) => void; onTarget?: (type: string) => void}) {
+    const surface = useRef<HTMLDivElement>(null);
+    return <ModalPickSurface.Provider value={surface}>
+      <div ref={node => {
+        surface.current = node;
+        if (node) node.getBoundingClientRect = () => ({left: 10, top: 40, right: 610, bottom: 440, width: 600, height: 400, x: 10, y: 40, toJSON: () => ({})});
+      }} data-testid="grid">
+        <div data-testid="cells" {...{[PICK_TARGET_ATTRIBUTE]: ""}} onPointerDown={() => onTarget?.("pointerdown")} onClick={() => onTarget?.("click")}
+          onDoubleClick={() => onTarget?.("dblclick")} onContextMenu={() => onTarget?.("contextmenu")} onAuxClick={() => onTarget?.("auxclick")}>
+          <button type="button" onPointerDown={() => onControl?.("pointerdown")} onMouseDown={() => onControl?.("mousedown")} onClick={() => onControl?.("click")}
+            onContextMenu={() => onControl?.("contextmenu")}>Filter</button>
+        </div>
+      </div>
+      <ModalDialog title="Create Table" collapsed={collapsed} dismissOnBackdrop onClose={() => {}}>
+        <input aria-label="Range" {...{[PICK_FIELD_ATTRIBUTE]: ""}} />
+        <input aria-label="Name" />
+      </ModalDialog>
+    </ModalPickSurface.Provider>;
+  }
+  const blocker = (view: ReturnType<typeof render>) => view.container.ownerDocument.querySelector<HTMLElement>("[data-modal-blocker]");
+
+  it("opens the pick surface's rectangle only while a range field has focus, keeping the rest of the page blocked", () => {
+    const view = render(<PickHost />), backdrop = backdropOf(view.getByRole("dialog"));
+    expect(blocker(view)).toBeNull();
+    expect(backdrop.className).not.toContain("pointer-events-none");
+    act(() => view.getByRole("textbox", {name: "Range"}).focus());
+    expect(backdrop.className).toContain("pointer-events-none");
+    expect(backdrop.className).toContain("bg-backdrop");
+    expect(blocker(view)!.style.clipPath).toBe("polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 10px 40px, 610px 40px, 610px 440px, 10px 440px, 10px 40px)");
+    expect(blocker(view)!.className).toContain("pointer-events-auto");
+    act(() => view.getByRole("textbox", {name: "Name"}).focus());
+    expect(blocker(view)).toBeNull();
+    expect(backdrop.className).not.toContain("pointer-events-none");
+    act(() => view.getByRole("textbox", {name: "Range"}).focus());
+    act(() => view.getByRole("textbox", {name: "Range"}).blur());
+    expect(blocker(view)).toBeNull();
+  });
+
+  it("lets only selection gestures on pick targets act while the opening is shown: grid controls stand down", () => {
+    const control: string[] = [], target: string[] = [];
+    const view = render(<PickHost onControl={type => control.push(type)} onTarget={type => target.push(type)} />);
+    const grid = view.getByTestId("grid"), cells = view.getByTestId("cells"), filter = view.getByRole("button", {name: "Filter"});
+    act(() => view.getByRole("textbox", {name: "Range"}).focus());
+    expect(grid.hasAttribute("data-pick-only")).toBe(true);
+    expect([fireEvent.pointerDown(filter), fireEvent.mouseDown(filter), fireEvent.click(filter), fireEvent.contextMenu(filter)]).toEqual([false, false, false, false]);
+    expect(control).toEqual([]);
+    expect(document.activeElement).toBe(view.getByRole("textbox", {name: "Range"}));
+    fireEvent.pointerDown(cells); fireEvent.click(cells);
+    expect(target).toEqual(["pointerdown", "click"]);
+    // Even on a pick target, a double click (edit), a context menu or an auxiliary click never acts.
+    expect([fireEvent.doubleClick(cells), fireEvent.contextMenu(cells), fireEvent(cells, new MouseEvent("auxclick", {bubbles: true, cancelable: true, button: 1}))])
+      .toEqual([false, false, false]);
+    expect(target).toEqual(["pointerdown", "click"]);
+    // Once the field loses focus the grid is itself again.
+    act(() => view.getByRole("textbox", {name: "Name"}).focus());
+    expect(grid.hasAttribute("data-pick-only")).toBe(false);
+    fireEvent.click(filter);
+    expect(control).toEqual(["click"]);
+  });
+
+  it("needs no opening while collapsed: the whole backdrop lets the pointer through", () => {
+    const view = render(<PickHost collapsed />), backdrop = backdropOf(view.getByRole("dialog"));
+    // The strip sits at the top-right corner of the pick surface, clear of the name box and formula bar above it.
+    expect([backdrop.style.paddingTop, backdrop.style.paddingRight]).toEqual(["48px", `${window.innerWidth - 610 + 8}px`]);
+    act(() => view.getByRole("textbox", {name: "Range"}).focus());
+    expect(blocker(view)).toBeNull();
+    expect(backdrop.className).toContain("pointer-events-none");
   });
 });
 

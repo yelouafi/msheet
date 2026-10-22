@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState, useSyncExternalStore} from "react";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
-import {getWorkbookTablePanelReadModel, getWorkbookToolbarTableReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
+import {getWorkbookTablePanelReadModel, getWorkbookToolbarTableReadModel, resolveWorkbookTablePanelResize, type WorkbookSession} from "./spreadsheet-ui-session";
 import {Button, IconButton} from "./kit/Button";
 import {Checkbox} from "./kit/Checkbox";
 import {Field} from "./kit/Field";
@@ -8,7 +8,9 @@ import {InlineError} from "./kit/InlineError";
 import {Select, TextInput} from "./kit/inputs";
 import {PanelSection, PanelShell} from "./kit/PanelShell";
 import {UiLanguageProvider, useUiStrings} from "./kit/ui-language";
-import {useCommitField} from "./kit/use-commit-field";
+import {useCommitField, useOwnedDraft} from "./kit/use-commit-field";
+import {ReferenceField} from "./controls/ReferenceField";
+import {useReferencePickField} from "./controls/use-reference-pick-field";
 import {DeleteIcon} from "./icons";
 import type {UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -24,8 +26,8 @@ const rowLabels: Record<string, UiMessageKey> = {insertBefore: "contextMenu.inse
 
 /**
  * The table design panel (docs/ui-shell.md, "Apply semantics", live): bound to the table it was opened on by its
- * durable id, whatever the selection does. Each option is one command; the name is a commit field; sorting is a
- * one-shot draft with its own Apply. Converting or deleting the table closes the panel (target lost).
+ * durable id, whatever the selection does. Each option is one command; the name is a commit field; sorting and
+ * resizing are one-shot drafts with their own button. Converting or deleting the table closes the panel (target lost).
  */
 export function WorkbookTableDesignPanel({session, tableId, displayLanguage, onClose, onTargetLost = onClose, onCollapse = onClose, onOutcome, onError, returnFocusToGrid}: {
   session: WorkbookSession; tableId: string; displayLanguage?: DisplayLanguageSetting; onClose(): void;
@@ -85,6 +87,7 @@ function TablePanelBody({session, model, structure, onClose, onCollapse, onOutco
           </div>
         </PanelSection>
         <TableSortSection model={model} run={command => run(command, true)} />
+        <TableResizeSection session={session} model={model} run={command => run(command, true)} />
         <PanelSection title={t("tableDesign.rowsAndColumns")}>
           <div className="grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">{(structure?.rowEdits ?? []).map(option => <Button key={option.id} size="sm" className="justify-start"
@@ -112,6 +115,36 @@ function TableNameField({session, model}: {session: WorkbookSession; model: Mode
     },
     failureMessage: t("inspector.commitFailed")});
   return <Field label={t("toolbar.tableName")} error={field.error}><TextInput {...field.inputProps} data-testid="workbook-table-name" /></Field>;
+}
+
+/**
+ * Resize (Excel's Resize Table): the new range, typed or picked on the table's own sheet, applied once with Resize (not
+ * a panel draft). The draft follows the table's current range whenever that changes.
+ */
+function TableResizeSection({session, model, run}: {session: WorkbookSession; model: Model; run(command: Command): Promise<boolean>}) {
+  const {t} = useUiStrings();
+  // Owned by the table's range: a resize (or its undo) drops the draft, so the field shows the new range.
+  const [range, setRange] = useOwnedDraft(model.rangeText, model.rangeText);
+  const [error, setError] = useState<string>();
+  const pick = useReferencePickField({picker: session, targetId: `tableResize:${model.tableId}`, mode: "range", allowMultiple: false,
+    sheetPolicy: "owner", ownerSheetId: model.sheetId, onCommit: result => {setRange(result.value); setError(undefined);}});
+  const submit = () => {
+    if (pick.picking) return;
+    const resolved = resolveWorkbookTablePanelResize(session.snapshot(), model.tableId, range);
+    if (!resolved.ok) {
+      setError(resolved.code === "movedStart" ? t("tableDesign.resizeKeepStart", {cell: resolved.start}) : t("tableDesign.resizeInvalidRange"));
+      return;
+    }
+    void run(resolved.command);
+  };
+  return <PanelSection title={t("tableDesign.resizeTitle")}>
+    <form className="flex flex-col gap-2" onSubmit={event => {event.preventDefault(); submit();}}>
+      <ReferenceField pick={pick} label={t("tableDesign.resizeRange")} inputTestId="workbook-table-resize-range" size="sm" value={range}
+        readOnly={pick.picking} errorMessage={error} invalid={Boolean(error)} pickLabel={t("referenceField.pick")} doneLabel={t("referenceField.done")}
+        onValueChange={value => {setRange(value); setError(undefined);}} />
+      <Button size="sm" variant="primary" type="submit" className="self-start">{t("tableDesign.applyResize")}</Button>
+    </form>
+  </PanelSection>;
 }
 
 /** Multi-level sort: a draft of keys applied once with Apply (not a panel draft: it never commits on a switch). */

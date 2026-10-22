@@ -1426,3 +1426,23 @@ it("starts a focused field's pick from a cell click, not from a table filter but
   expect(field.value).toBe(`B${f.session.snapshot().selection.activeCell.row + 1}`);
   f.dispose();
 });
+
+// While a modal range field shows the grid through its backdrop (`data-pick-only`), only selection gestures act.
+it("in pick-only mode a scrollbar press stands down while a cell press still selects", async () => {
+  const f = fixture(100);
+  f.root.parentElement!.setAttribute("data-pick-only", "");
+  expect(f.root.hasAttribute("data-pick-target")).toBe(true);
+  fireEvent.pointerDown(f.root, {pointerId: 1, button: 0, clientX: 594, clientY: 250});
+  fireEvent.pointerUp(f.root, {pointerId: 1});
+  fireEvent.pointerDown(f.root, {pointerId: 2, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 2, clientX: 160, clientY: 65});
+  // Unscrolled: the press on row 2 selects B2.
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell).toEqual({row: 1, col: 1}));
+  f.root.parentElement!.removeAttribute("data-pick-only");
+  fireEvent.pointerDown(f.root, {pointerId: 3, button: 0, clientX: 594, clientY: 250});
+  fireEvent.pointerUp(f.root, {pointerId: 3});
+  fireEvent.pointerDown(f.root, {pointerId: 4, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 4, clientX: 160, clientY: 65});
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell.row).toBeGreaterThan(1));
+  f.dispose();
+});

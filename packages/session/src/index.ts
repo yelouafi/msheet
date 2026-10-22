@@ -264,7 +264,7 @@ export { getWorkbookToolbarClearReadModel } from "./workbook-toolbar-clear";
 export { getWorkbookToolbarFilterReadModel } from "./workbook-toolbar-filter";
 
 export { getWorkbookToolbarTableReadModel } from "./workbook-toolbar-table";
-export { getWorkbookTablePanelReadModel } from "./workbook-table-panel";
+export { getWorkbookTablePanelReadModel, resolveWorkbookTablePanelResize, type WorkbookTablePanelResizeResult } from "./workbook-table-panel";
 export { getWorkbookTableTotalReadModel } from "./workbook-table-total";
 export { getWorkbookTableFilterHeadersReadModel, type WorkbookTableFilterCommand } from "./workbook-table-filter";
 export { getWorkbookTableFilterMenuReadModel, createWorkbookTableFilterConditionCommand, createWorkbookTableFilterSelectionCommand } from "./workbook-table-filter-menu";

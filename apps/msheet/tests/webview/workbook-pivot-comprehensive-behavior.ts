@@ -7,10 +7,11 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   await ui.goTo("E1"); await ui.paste("Sales\tRegion\tUnits\n50\tEast\t5\n90\tWest\t9"); await ui.goTo("A1:C3");
   await ui.button("Create PivotTable");
   await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-insert-source"]')`);
-  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-insert-source"]').textContent`)).toBe("'Sheet1'!A1:C3");
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-insert-source"]').value`)).toBe("'Sheet1'!A1:C3");
   await ui.wait(`document.activeElement === document.querySelector('[role="dialog"] button[type="submit"]')`);
+  // Tab wraps from Create to the first control, the source range field.
   await ui.key("Tab");
-  expect(await view.evaluate(`document.activeElement === document.querySelector('[role="dialog"] select')`)).toBe(true);
+  expect(await view.evaluate(`document.activeElement === document.querySelector('[data-testid="workbook-pivot-insert-source"]')`)).toBe(true);
   await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}))`);
   expect(await view.evaluate(`document.activeElement === document.querySelector('[role="dialog"] button[type="submit"]')`)).toBe(true);
   await view.click('[role="dialog"] input[type="checkbox"]'); await view.click('[role="dialog"] button[type="submit"]');

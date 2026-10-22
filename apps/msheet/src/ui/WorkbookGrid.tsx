@@ -1,5 +1,7 @@
 import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
 import {announceReferencePickGesture} from "./controls/use-reference-pick-field";
+import {PICK_ONLY_ATTRIBUTE, PICK_TARGET_ATTRIBUTE} from "./kit/ModalDialog";
+const PICK_ONLY_SELECTOR = `[${PICK_ONLY_ATTRIBUTE}]`;
 import {useSurfaceModalHost} from "./surface-modal-host";
 import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {hitTestWorkbookTableSelection, getWorkbookHeaderResizeTarget} from "@msheet/renderer";
@@ -195,7 +197,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
   const sheet = model.frame.renderTransaction.sheetSurfaceRect;
   const focusGrid = () => root.current?.focus({preventScroll: true});
   const observe = (operation: Promise<WorkbookInteractionResult>) => {void operation.then(onOutcome).catch(onError);};
-  return <div ref={root} data-testid="workbook-grid" tabIndex={0} aria-label="Spreadsheet grid" aria-description={getWorkbookNoteReadModel(snapshot).note?t("note.indicator"):undefined}
+  return <div ref={root} data-testid="workbook-grid" {...{[PICK_TARGET_ATTRIBUTE]: ""}} tabIndex={0} aria-label="Spreadsheet grid" aria-description={getWorkbookNoteReadModel(snapshot).note?t("note.indicator"):undefined}
     style={{position: "relative", width: currentViewport.width, height: currentViewport.height, outline: "none",
       cursor: tablePreview || hoverPoint && hitTestWorkbookTableResize(model, hoverPoint) ? "nwse-resize" : fillPreview || hoverPoint && hitTestWorkbookAutofill(model, hoverPoint) ? "crosshair" : resizePreview?.cursor ?? getWorkbookHeaderResizeCursor(model, hoverPoint) ?? hitTestWorkbookTableSelection(model, hoverPoint)?.cursor ?? model.selectionCursor}}
     onContextMenu={event => {
@@ -211,31 +213,34 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       if (autofill.snapshot()) return;
       const rect = event.currentTarget.getBoundingClientRect();
       const point = {x: event.clientX - rect.left, y: event.clientY - rect.top};
-      if (view?.beginSplitDrag(model, event.pointerId, point)) {
+      // Shown through a modal range field's backdrop, the grid only takes selection gestures: no split, scrollbar,
+      // resize or fill handles, and no hyperlinks.
+      const pickOnly = event.currentTarget.closest(PICK_ONLY_SELECTOR) !== null;
+      if (!pickOnly && view?.beginSplitDrag(model, event.pointerId, point)) {
         stopDrag(); controller.cancelPointers(); scroll.cancelPointer(); resize.cancel(); tableResize.cancel(); event.preventDefault();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
       }
       scroll.activatePane(point);
-      if (scroll.beginScrollbarPointer(event.pointerId, point)) {
+      if (!pickOnly && scroll.beginScrollbarPointer(event.pointerId, point)) {
         stopDrag(); controller.cancelPointers(); resize.cancel(); tableResize.cancel(); event.preventDefault();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
       }
-      if (tableResize.begin(model, event.pointerId, point)) {
+      if (!pickOnly && tableResize.begin(model, event.pointerId, point)) {
         stopDrag(); dragPoint.current = {kind: "table", id: event.pointerId, point}; scheduleDrag();
         pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); resize.cancel(); event.preventDefault(); focusGrid();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
       }
       tableResize.cancel();
-      if (autofill.begin(model, event.pointerId, point)) {
+      if (!pickOnly && autofill.begin(model, event.pointerId, point)) {
         stopDrag(); dragPoint.current = {kind: "fill", id: event.pointerId, point}; scheduleDrag();
         pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); resize.cancel(); event.preventDefault(); focusGrid();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
       }
-      if (resize.begin(model, event.pointerId, point)) {
+      if (!pickOnly && resize.begin(model, event.pointerId, point)) {
         stopDrag(); pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); event.preventDefault(); focusGrid();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
@@ -250,8 +255,8 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       }
       const header = hitTestWorkbookGridHeader(model, point);
       const cell = header ? null : hitTestWorkbookGridCell(model, point);
-      if (!header && !cell) return;
-      const hyperlink = cell ? controller.handleHyperlinkPointer(snapshot.activeSheetId, cell, event.ctrlKey || event.metaKey, event.shiftKey) : null;
+      if (!header && !cell) {if (pickOnly) event.preventDefault(); return;}
+      const hyperlink = cell && !pickOnly ? controller.handleHyperlinkPointer(snapshot.activeSheetId, cell, event.ctrlKey || event.metaKey, event.shiftKey) : null;
       if (hyperlink) {
         stopDrag(); pointerEpoch.current++; event.preventDefault();
         if (hyperlink.ok && hyperlink.kind === "external") openSafeHyperlinkUrl(hyperlink.url);

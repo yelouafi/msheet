@@ -303,7 +303,8 @@ export interface WorkbookSession {
   clearSelection(mode: "content" | "formatting" | "all"): Promise<WorkbookCommandOutcome>;
   setBorderStyle(style: Partial<BorderStyle>): void;
   applyBorderPreset(preset: BorderPreset): Promise<WorkbookCommandOutcome>;
-  createTableFromReference(reference: string, hasHeaders: boolean): Promise<WorkbookCreateTableResult>;
+  /** With `sheetId` (the dialog's owner sheet) a reference to another sheet is rejected as `otherSheet`. */
+  createTableFromReference(reference: string, hasHeaders: boolean, sheetId?: string): Promise<WorkbookCreateTableResult>;
   createSheet(name: string, index?: number): Promise<WorkbookCommandOutcome>;
   importRows(name: string, rows: readonly (readonly string[])[], options?: WorkbookRowImportOptions): Promise<WorkbookCommandOutcome>;
   activateSheet(sheetId: string): void;
@@ -1630,9 +1631,9 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         direction, extend, navigationFocus?.selection === selection.selection ? navigationFocus.focus : undefined);
       select(selection.activeSheetId, next.selection, next.focus);
     },
-    createTableFromReference: async (reference: string, hasHeaders: boolean): Promise<WorkbookCreateTableResult> => {
+    createTableFromReference: async (reference: string, hasHeaders: boolean, sheetId?: string): Promise<WorkbookCreateTableResult> => {
       if (disposed) throw new Error("Workbook session is disposed.");
-      const prepared = prepareWorkbookTableCreation(snapshot, {reference, hasHeaders});
+      const prepared = prepareWorkbookTableCreation(snapshot, {reference, hasHeaders, ...(sheetId === undefined ? {} : {sheetId})});
       if (!prepared.ok) return prepared;
       const outcome = await owner.execute({command: prepared.command, selectCreatedTableAtEpoch: navigationEpoch, clipboardDismissalEpoch: clipboardEpoch});
       return ownData(outcome.status === "rejected" ? {ok: false as const, code: outcome.code} : {ok: true as const});

@@ -216,11 +216,11 @@ it.each(dvFields)("data validation $name: Escape cancels and restores the select
   const input = () => view.getByTestId(field.input) as HTMLInputElement, before = input().value;
   const dialog = view.getByRole("dialog", {name: "Data validation"});
   fireEvent.click(view.getByTestId(`${field.input}-pick`));
-  expect(dialog.getAttribute("data-picking")).toBe("true");
+  expect(dialog.getAttribute("data-collapsed")).toBe("true");
   select(session, field.sheet, range(0, 0, 1, 0));
   fireEvent.keyDown(document.body, {key: "Escape"});
   expect(input().value).toBe(before);
-  expect(dialog.hasAttribute("data-picking")).toBe(false);
+  expect(dialog.hasAttribute("data-collapsed")).toBe(false);
   expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
   fireEvent.click(view.getByTestId(`${field.input}-pick`));
   select(session, field.sheet, range(0, 0, 1, 0));

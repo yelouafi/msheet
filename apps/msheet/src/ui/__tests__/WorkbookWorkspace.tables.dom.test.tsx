@@ -1011,9 +1011,9 @@ describe("current workspace table commands", () => {
     const dialog = within(document.body).getByRole("dialog", { name: "Create Table" });
     const input = within(dialog).getByTestId("workbook-create-table-range") as HTMLInputElement;
     expect(input.value).toBe("=$A$1:$B$2");
-    expect(
-      within(dialog).getByRole("button", { name: "Use current selection" }).getAttribute("aria-pressed"),
-    ).toBeNull();
+    // The range field picks from the grid itself: there is no separate "Use current selection" link.
+    expect(within(dialog).queryByRole("button", { name: "Use current selection" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Select range from the sheet" })).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 

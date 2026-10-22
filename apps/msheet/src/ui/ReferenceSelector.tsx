@@ -7,6 +7,8 @@ import {
 } from "react";
 import { CheckIcon, RangeSelectIcon } from "./icons";
 import { Button } from "./kit/Button";
+import { PICK_FIELD_ATTRIBUTE } from "./kit/ModalDialog";
+import { InlineError } from "./kit/InlineError";
 
 type ReferenceSelectorSize = "xs" | "sm" | "md";
 
@@ -36,6 +38,7 @@ export interface ReferenceSelectorProps {
   picking?: boolean;
   placeholder?: string;
   readOnly?: boolean;
+  required?: boolean;
   size?: ReferenceSelectorSize;
   spellCheck?: boolean;
   type?: HTMLInputTypeAttribute;
@@ -89,6 +92,7 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
     picking,
     placeholder,
     readOnly = false,
+    required,
     size = "md",
     spellCheck,
     type = "text",
@@ -104,6 +108,7 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
     onValueChange,
   }, ref) {
     const generatedId = useId();
+    const errorId = `${generatedId}-error`;
     const inputId = id ?? generatedId;
     const styles = SIZE_STYLES[size];
     const isPicking = picking === true;
@@ -135,19 +140,21 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
             data-testid={inputTestId}
             data-formula-only={dataFormulaOnly ? "true" : "false"}
             data-picking={isPicking ? "true" : "false"}
+            {...{[PICK_FIELD_ATTRIBUTE]: ""}}
             className={`min-w-0 flex-1 bg-transparent text-fg outline-none disabled:text-fg-muted ${
               styles.input
             } ${monospace ? "font-mono" : ""} ${inputClassName}`.trim()}
             value={value}
             disabled={disabled}
             readOnly={readOnly}
+            required={required}
             spellCheck={spellCheck}
             autoCapitalize={autoCapitalize}
             autoCorrect={autoCorrect}
             placeholder={placeholder}
             aria-label={ariaLabel}
             aria-invalid={invalid || undefined}
-            aria-describedby={ariaDescribedBy}
+            aria-describedby={[ariaDescribedBy, errorMessage ? errorId : undefined].filter(Boolean).join(" ") || undefined}
             onBlur={onBlur}
             onFocus={onFocus}
             onKeyDown={onKeyDown}
@@ -176,12 +183,9 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
           </button>
         </span>
         {errorMessage ? (
-          <span
-            className="mt-1 block text-caption font-medium text-danger"
-            data-testid={errorTestId}
-          >
+          <InlineError id={errorId} className="mt-1 font-medium" data-testid={errorTestId}>
             {errorMessage}
-          </span>
+          </InlineError>
         ) : hint ? (
           <span className="mt-1 block text-caption text-fg-muted">{hint}</span>
         ) : null}

@@ -2,7 +2,7 @@ import {clickWorkbookButton, openPanelSection, openPivotValueSettings} from "./w
 import {expect, test} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
 import {resolve} from "node:path";
-import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, trackWorkbookWorkers, ROOT_DIR} from "./harness";
+import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, trackWorkbookWorkers, ROOT_DIR, pressKey} from "./harness";
 test("replacement PivotTable panel edits fields and persists its report", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
@@ -130,7 +130,16 @@ test("creates a PivotTable from the toolbar and restores it after reload", async
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await clickWorkbookButton(view, "Create PivotTable");
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-insert-source"]')?.textContent.includes('A1:B3')`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-insert-source"]')?.value.includes('A1:B3')`, "true");
+    // The source picks from the grid: the dialog collapses to the source field's strip until Escape cancels the pick.
+    await view.click('[data-testid="workbook-pivot-insert-source-pick"]');
+    await waitForExpression(view, `!!document.querySelector('[role="dialog"][data-collapsed]') && !document.querySelector('[role="dialog"] button[type="submit"]')`, "true");
+    const [x, y] = await view.evaluate(`(() => {const rect = document.querySelector('[data-testid="workbook-grid"]').getBoundingClientRect(); return [Math.round(rect.left + 300), Math.round(rect.top + 200)];})()`) as [number, number];
+    await view.click(x, y);
+    await waitForExpression(view, `/^[A-Z]+[0-9]+$/.test(document.querySelector('[data-testid="workbook-pivot-insert-source"]')?.value ?? '')`, "true");
+    await Bun.write(new URL('../../../../.tmp/9cd/create-pivot-collapsed-browser.png', import.meta.url), await view.screenshot({format: "png"}));
+    await pressKey(view, "Escape");
+    await waitForExpression(view, `!document.querySelector('[role="dialog"][data-collapsed]') && document.querySelector('[data-testid="workbook-pivot-insert-source"]')?.value === "'Sheet1'!A1:B3"`, "true");
     await view.click('[role="dialog"] input[type="checkbox"]');
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-create-dialog-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.click('[role="dialog"] button[type="submit"]');
@@ -384,7 +393,7 @@ test("changes a report source and preserves it after reload", async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'A16:B18'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
     await view.evaluate(`document.querySelector('${selector} form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `document.querySelector('${selector} input:not([type="checkbox"])')?.value === 'A16:B18'
-      && !document.querySelector('${selector} form button[type="button"]')
+      && !Array.from(document.querySelectorAll('${selector} form button')).some(button => button.textContent === 'Cancel')
       && document.querySelector('${selector} input[type="checkbox"]')?.matches(':enabled')
       && !document.querySelector('[role="alert"]')`, "true");
     await view.evaluate(`document.querySelector('${selector} input[type="checkbox"]').click()`);

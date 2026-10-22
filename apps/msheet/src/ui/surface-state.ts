@@ -44,6 +44,11 @@ export interface InspectorSelection {chartId: string | null; pivotId: string | n
 export interface SurfaceState {
   finder: boolean;
   modal?: SurfaceModal;
+  /**
+   * The open modal is collapsed to its picking strip while one of its range fields picks from the grid
+   * (docs/ui-shell.md, "Which surface a task gets"): no backdrop, no Tab trap, the grid usable. Absent when expanded.
+   */
+  modalCollapsed?: true;
   panel?: SurfacePanel;
   card?: SurfaceCard;
   fullscreen?: SurfaceFullscreen;
@@ -55,6 +60,8 @@ export type SurfaceAction =
   | {type: "openModal"; modal: SurfaceModal; replace?: readonly SurfaceModalId[]; closeCard?: boolean}
   /** With `id`, closes only that modal (a stale close from a replaced modal is ignored). */
   | {type: "closeModal"; id?: SurfaceModalId}
+  /** Collapses or expands the open modal while a field picks; ignored unless `id` is the open modal. */
+  | {type: "setModalCollapsed"; id: SurfaceModalId; collapsed: boolean}
   /** Never rejected; closes the open modal first when its id is in `closeModals`. */
   | {type: "openCard"; card: SurfaceCard; closeModals?: readonly SurfaceModalId[]}
   | {type: "closeCard"}
@@ -72,7 +79,11 @@ export type SurfaceAction =
   /** The open panel's draft state, reported for the target it edits; clean applies a pending exit. */
   | {type: "setPanelDirty"; kind: SurfacePanelKind; targetId?: string; dirty: boolean}
   | {type: "setPanelCollapsed"; collapsed: boolean}
-  | {type: "selectionChanged"; selection: InspectorSelection}
+  /**
+   * With `referencePicking` (a field is picking from the grid) the change is ignored, not recorded: the inspector never
+   * switches away from the panel whose field picks, and the pick restores the selection it began from.
+   */
+  | {type: "selectionChanged"; selection: InspectorSelection; referencePicking?: boolean}
   | {type: "openFinder"}
   | {type: "closeFinder"}
   | {type: "openFullscreen"; fullscreen: SurfaceFullscreen}
@@ -169,14 +180,29 @@ function selectionChanged(state: SurfaceState, next: InspectorSelection): Surfac
 const modalRejected = (state: SurfaceState, {replace}: {replace?: readonly SurfaceModalId[]}) =>
   state.modal !== undefined && !replace?.includes(state.modal.id);
 
+/** Replaces the modal slot; a new or closed modal is never collapsed. */
+function withModal(state: SurfaceState, modal: SurfaceModal | undefined): SurfaceState {
+  const {modalCollapsed: _collapsed, ...rest} = state;
+  return modal ? {...rest, modal} : {...rest, modal: undefined};
+}
+
+function setModalCollapsed(state: SurfaceState, {id, collapsed}: {id: SurfaceModalId; collapsed: boolean}): SurfaceState {
+  if (state.modal?.id !== id || (state.modalCollapsed === true) === collapsed) return state;
+  if (collapsed) return {...state, modalCollapsed: true};
+  const {modalCollapsed: _collapsed, ...expanded} = state;
+  return expanded;
+}
+
 export function surfaceReducer(state: SurfaceState, action: SurfaceAction): SurfaceState {
   switch (action.type) {
     case "openModal":
-      return modalRejected(state, action) ? state : {...state, modal: action.modal, card: action.closeCard ? undefined : state.card};
+      return modalRejected(state, action) ? state : {...withModal(state, action.modal), card: action.closeCard ? undefined : state.card};
     case "closeModal":
-      return state.modal && (!action.id || state.modal.id === action.id) ? {...state, modal: undefined} : state;
+      return state.modal && (!action.id || state.modal.id === action.id) ? withModal(state, undefined) : state;
+    case "setModalCollapsed":
+      return setModalCollapsed(state, action);
     case "openCard":
-      return {...state, modal: state.modal && action.closeModals?.includes(state.modal.id) ? undefined : state.modal, card: action.card};
+      return {...(state.modal && action.closeModals?.includes(state.modal.id) ? withModal(state, undefined) : state), card: action.card};
     case "closeCard":
       return state.card ? {...state, card: undefined} : state;
     case "openConditionalFormat":
@@ -198,7 +224,8 @@ export function surfaceReducer(state: SurfaceState, action: SurfaceAction): Surf
     case "setPanelCollapsed":
       return state.panel && state.panel.collapsed !== action.collapsed ? {...state, panel: {...state.panel, collapsed: action.collapsed}} : state;
     case "selectionChanged":
-      return selectionChanged(state, action.selection);
+      // A pick with no panel open belongs to a modal (or to nothing): only a panel's field is protected from switching.
+      return action.referencePicking && state.panel ? state : selectionChanged(state, action.selection);
     case "openFinder":
     case "closeFinder":
       return state.finder === (action.type === "openFinder") ? state : {...state, finder: !state.finder};
@@ -208,7 +235,7 @@ export function surfaceReducer(state: SurfaceState, action: SurfaceAction): Surf
       return state.fullscreen ? {...state, fullscreen: undefined} : state;
     case "closeTop":
       return state.finder ? {...state, finder: false} : state.fullscreen ? {...state, fullscreen: undefined}
-        : state.modal ? {...state, modal: undefined} : state.card ? {...state, card: undefined} : closePanel(state);
+        : state.modal ? withModal(state, undefined) : state.card ? {...state, card: undefined} : closePanel(state);
     case "reset":
       return initialSurfaceState;
   }

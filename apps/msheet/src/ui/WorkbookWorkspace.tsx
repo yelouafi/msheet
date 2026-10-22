@@ -61,7 +61,7 @@ import {UiLanguageProvider} from "./kit/ui-language";
 import {CommitFieldScopeProvider} from "./kit/use-commit-field";
 import {useInspectorPanelScope} from "./inspector-panel-scope";
 import {getPanelHistoryCommand} from "./panel-history-shortcuts";
-import {BLOCKING_DIALOG_SELECTOR, DIALOG_SURFACE_SELECTOR} from "./kit/ModalDialog";
+import {BLOCKING_DIALOG_SELECTOR, DIALOG_SURFACE_SELECTOR, ModalPickSurface} from "./kit/ModalDialog";
 import {SurfaceModalHostProvider, type SurfaceModalHost} from "./surface-modal-host";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -118,8 +118,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   if (panelNotice && panel) setPanelNotice(undefined);
   // Every modal lives in this slot. Sheet-tab dialogs, merge confirmations and the CSV/TSV import are rendered by the component that opened them;
   // Paste special and Create Table opened from the toolbar or the grid are rendered below like the rest.
-  const modalHost = useMemo<SurfaceModalHost>(() => ({modal, standalone: false, open: modal => dispatchSurface({type: "openModal", modal}),
-    close: id => dispatchSurface({type: "closeModal", id})}), [modal]);
+  const modalCollapsed = surface.modalCollapsed === true;
+  const modalHost = useMemo<SurfaceModalHost>(() => ({modal, collapsed: modalCollapsed, standalone: false, open: modal => dispatchSurface({type: "openModal", modal}),
+    close: id => dispatchSurface({type: "closeModal", id}), setCollapsed: (id, collapsed) => dispatchSurface({type: "setModalCollapsed", id, collapsed})}), [modal, modalCollapsed]);
   const [formulaBarFocused, setFormulaBarFocused] = useState(false);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const {view, model: viewModel, showFormulaBar, setShowFormulaBar} = useWorkbookGridView(onError, snapshot, workbookId);
@@ -128,8 +129,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const selectedSlicerId = getWorkbookSelectedSlicerId(snapshot);
   const selectedPivotId = getWorkbookActivePivotReport(snapshot)?.id ?? null;
   const selectedChartId = getWorkbookChartPanelReadModel(snapshot)?.objectId ?? null;
-  useEffect(() => {dispatchSurface({type: "selectionChanged", selection: {chartId: selectedChartId, pivotId: selectedPivotId, slicerId: selectedSlicerId}});},
-    [session, selectedChartId, selectedPivotId, selectedSlicerId]);
+  // A field picking from the grid keeps its panel: selections made while it picks never switch the inspector.
+  const referencePicking = Boolean(snapshot.referencePick);
+  useEffect(() => {dispatchSurface({type: "selectionChanged", selection: {chartId: selectedChartId, pivotId: selectedPivotId, slicerId: selectedSlicerId}, referencePicking});},
+    // When the pick ends the current selection is recorded again (it may have changed before the pick restored it).
+    [session, selectedChartId, selectedPivotId, selectedSlicerId, referencePicking]);
   const painter = getWorkbookFormatPainterReadModel(snapshot);
   const model = getWorkbookToolbarFillReadModel(snapshot), {t} = getUiStrings(displayLanguage);
   const root = useRef<HTMLDivElement>(null), gridHost = useRef<HTMLDivElement>(null), commandPopoverAnchor = useRef<HTMLElement | null>(null);
@@ -323,7 +327,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("remove-split-panes", "view", "view.removeSplit", viewModel.splitPreference.horizontalRatio !== null || viewModel.splitPreference.verticalRatio !== null,
       () => {view.removeSplit(session.snapshot().activeSheetId);});
   }
-  return <UiLanguageProvider displayLanguage={displayLanguage}><SurfaceModalHostProvider value={modalHost}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
+  return <UiLanguageProvider displayLanguage={displayLanguage}><SurfaceModalHostProvider value={modalHost}><ModalPickSurface.Provider value={gridHost}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
       if (blocksWorkspaceShortcuts(surface) || event.defaultPrevented) return;
       const binding = findShortcut(CAPTURE_SHORTCUTS, toKeyInput(event.nativeEvent));
@@ -438,5 +442,5 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "goTo" ? <WorkbookGoToDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("goTo")} returnFocusToGrid={focusGrid} /> : null}
     {card?.kind === "find" ? <WorkbookFindDialog session={session} initialMode={card.args.mode} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeCard"})} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "series" ? <WorkbookFillSeriesDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("series")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /> : null}
-  </div></SurfaceModalHostProvider></UiLanguageProvider>;
+  </div></ModalPickSurface.Provider></SurfaceModalHostProvider></UiLanguageProvider>;
 }

@@ -10,6 +10,7 @@ import { Button, IconButton } from "./kit/Button";
 import { Field } from "./kit/Field";
 import { Select, TextInput } from "./kit/inputs";
 import { useSessionSubmit } from "./kit/use-session-submit";
+import { useModalPickCollapse } from "./surface-modal-host";
 import type {UiMessageKey} from "./ui-messages";
 import type {NamedRangeCommand} from "./spreadsheet-ui-session";
 
@@ -152,7 +153,8 @@ export function NamedRangeManagerView({onClose, returnFocusToGrid, t, picker, mo
       setReference(result.value);
       setError(null);
     }});
-  const rangePicking = referencePick.picking;
+  // The manager collapses to the Refers to strip while it picks (one collapse mechanism, surface state).
+  const rangePicking = useModalPickCollapse("namedRanges", referencePick.picking);
 
   const loadItem = (item: NamedRangeItemReadModel) => {
     setDraftRevision(viewModel.revision);
@@ -246,7 +248,7 @@ export function NamedRangeManagerView({onClose, returnFocusToGrid, t, picker, mo
       pickLabel={t("namedRanges.pickReference")}
       pickTestId="named-range-reference-pick"
       // The picking strip shows the live reference; typing resumes once the pick ends.
-      readOnly={rangePicking}
+      readOnly={referencePick.picking}
       size="md"
       value={reference}
       onValueChange={(value) => {
@@ -265,10 +267,8 @@ export function NamedRangeManagerView({onClose, returnFocusToGrid, t, picker, mo
       label={t("namedRanges.dialogLabel")}
       title={rangePicking ? t("namedRanges.pickReference") : t("namedRanges.title")}
       description={rangePicking ? t("namedRanges.pickingHint") : t("namedRanges.description")}
-      headerAction={rangePicking ? undefined : (
-        <IconButton label={t("namedRanges.close")} onClick={close}>×</IconButton>
-      )}
-      picking={rangePicking}
+      headerAction={<IconButton label={t("namedRanges.close")} onClick={close}>×</IconButton>}
+      collapsed={rangePicking}
       busy={busy}
       initialFocusRef={nameInputRef}
       onClose={onClose}

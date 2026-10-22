@@ -102,13 +102,13 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
           <Button size="sm" variant="danger-subtle" disabled={!model.deleteCommand} onClick={() => void run(model!.deleteCommand)}>{t("pivotTable.delete")}</Button>
         </div>
         {model.retained?.sourceChanged ? <p role="status" className="text-caption text-warning">{t("pivotTable.sourceChanged")}</p> : null}
-        <WorkbookPivotPlacementControls placement={model.placement} owner={owner} onCommand={run} displayLanguage={displayLanguage} />
-        <WorkbookPivotPlacementControls placement={model.placement} duplicate={{target: model.duplicateTarget, name: model.duplicateName, anchor: model.duplicateAnchor}} owner={owner} onCommand={run} displayLanguage={displayLanguage} />
+        <WorkbookPivotPlacementControls placement={model.placement} owner={owner} picker={session} onCommand={run} displayLanguage={displayLanguage} />
+        <WorkbookPivotPlacementControls placement={model.placement} duplicate={{target: model.duplicateTarget, name: model.duplicateName, anchor: model.duplicateAnchor}} owner={owner} picker={session} onCommand={run} displayLanguage={displayLanguage} />
         <WorkbookInsertChartButton session={session} snapshot={snapshot} pivotId={pivotId} displayLanguage={displayLanguage}
           onOutcome={result => {if (result.status === "rejected") setFailure({owner, key: "pivotTable.error.fieldUpdateFailed"});}}
           onError={() => setFailure({owner, key: "pivotTable.error.fieldUpdateFailed"})} />
         <WorkbookInsertSlicerControls session={session} snapshot={snapshot} pivotId={pivotId} displayLanguage={displayLanguage} />
-        <WorkbookPivotSourceControls settings={model.sourceSettings} pivotId={pivotId} owner={owner} onCommand={run} displayLanguage={displayLanguage} />
+        <WorkbookPivotSourceControls settings={model.sourceSettings} pivotId={pivotId} owner={owner} picker={session} onCommand={run} displayLanguage={displayLanguage} />
         <WorkbookPivotPresentationControls presentation={model.presentation} onCommand={command => void run(command)} displayLanguage={displayLanguage} />
         <Field label={t("pivotTable.searchFields")}><TextInput type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
         <PanelSection title={t("pivotTable.availableFields")}>

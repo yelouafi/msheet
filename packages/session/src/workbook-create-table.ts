@@ -22,12 +22,18 @@ export function getWorkbookCreateTableReadModel(snapshot: WorkbookSessionSnapsho
     hasHeaders: true, enabled: !snapshot.editing && !snapshot.workbook.sheet(snapshot.activeSheetId).protection && !limitReached, limitReached});
 }
 
-/** Resolve the host's draft into a captured command; execution remains session-owned. */
-export function prepareWorkbookTableCreation(snapshot: WorkbookSessionSnapshot, input: {readonly reference: string; readonly hasHeaders: boolean}) {
+/**
+ * Resolve the host's draft into a captured command; execution remains session-owned. With `sheetId` (a dialog's owner
+ * sheet) the reference resolves there and must stay there: another sheet, typed or through a name, is `otherSheet`.
+ */
+export function prepareWorkbookTableCreation(snapshot: WorkbookSessionSnapshot, input: {readonly reference: string; readonly hasHeaders: boolean; readonly sheetId?: string}) {
   if (snapshot.editing) return ownData({ok: false as const, code: "editingUnavailable" as const});
   if (typeof input?.hasHeaders !== "boolean") return ownData({ok: false as const, code: "invalidTableHeaders" as const});
-  const resolved = resolveWorkbookReferenceInput(snapshot.workbook, snapshot.activeSheetId, input.reference);
+  const owner = input.sheetId;
+  if (owner !== undefined && !snapshot.workbook.sheets.some(sheet => sheet.id === owner)) return ownData({ok: false as const, code: "unknownSheet" as const});
+  const resolved = resolveWorkbookReferenceInput(snapshot.workbook, owner ?? snapshot.activeSheetId, input.reference);
   if (!resolved.ok) return ownData(resolved);
+  if (owner !== undefined && resolved.sheetId !== owner) return ownData({ok: false as const, code: "otherSheet" as const});
   if (snapshot.workbook.sheets.find(sheet => sheet.id === resolved.sheetId)?.visibility !== "visible")
     return ownData({ok: false as const, code: "unknownSheet" as const});
   if (snapshot.workbook.sheet(resolved.sheetId).protection) return ownData({ok: false as const, code: "worksheetProtected" as const});

@@ -15,6 +15,7 @@ import { Field } from "./kit/Field";
 import { InlineError } from "./kit/InlineError";
 import { Select, TextInput } from "./kit/inputs";
 import { useSessionSubmit } from "./kit/use-session-submit";
+import { useModalPickCollapse } from "./surface-modal-host";
 import type {
   DataValidationComparisonOperator,
   DataValidationNumericMode,
@@ -192,7 +193,8 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     customFormula: useReferencePickField(formulaPick("customFormula")),
   };
   const rangePickTarget = (["sourceRange", "operand", "operand2", "customFormula"] as const).find(target => picks[target].picking) ?? null;
-  const rangePicking = rangePickTarget !== null;
+  // The dialog collapses to the picking field's strip while it picks (one collapse mechanism, surface state).
+  const rangePicking = useModalPickCollapse("validation", rangePickTarget !== null);
 
   /** ModalDialog's close (Cancel, Escape, a successful commit); the dialog returns focus to the grid afterwards. */
   const handleClose = () => {
@@ -427,13 +429,13 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
       description={rangePicking
         ? sourceRangePicking ? t("dataValidation.pickingHint") : t("dataValidation.formulaPickingHint")
         : t("dataValidation.appliesTo", { range: targetSelectionRef.current.label })}
-      picking={rangePicking}
+      collapsed={rangePicking}
       busy={pending}
       initialFocusRef={initialFocusRef}
       onClose={handleClose}
       onReturnFocus={returnFocusToGrid}
       onSubmit={() => {
-        if (!rangePicking) void submit();
+        if (rangePickTarget === null) void submit();
       }}
     >
       <fieldset disabled={pending} className="min-w-0 border-0 p-0">

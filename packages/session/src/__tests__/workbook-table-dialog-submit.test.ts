@@ -36,3 +36,18 @@ it("rejects a dialog target hidden earlier in the submission queue", async () =>
   expect(Object.keys(session.snapshot().workbook.tables)).toHaveLength(0);
   session.dispose();
 });
+
+it("keeps a dialog's table on its owner sheet: a typed reference to another sheet is rejected unchanged", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  await session.pasteText("Name\tAmount\nA\t1");
+  await session.createSheet("Other");
+  await session.execute({kind: "name.setRange", name: "Elsewhere", sheetId: "sheet-2", start: {row: 0, col: 0}, end: {row: 1, col: 1}});
+  session.select(sheetId, {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]});
+  const before = session.snapshot();
+  for (const reference of ["Other!A1:B2", "'Other'!A1:B2", "Elsewhere"])
+    expect(await session.createTableFromReference(reference, true, sheetId)).toEqual({ok: false, code: "otherSheet"});
+  expect(session.snapshot()).toBe(before);
+  expect(await session.createTableFromReference("Sheet1!A1:B2", true, sheetId)).toEqual({ok: true});
+  expect(Object.values(session.snapshot().workbook.tables).map(table => table.sheetId)).toEqual([sheetId]);
+  session.dispose();
+});

@@ -1,7 +1,7 @@
 import {expect, it} from "vitest";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
 import {createWorkbookSession} from "../workbook-session";
-import {getWorkbookTablePanelReadModel} from "../workbook-table-panel";
+import {getWorkbookTablePanelReadModel, resolveWorkbookTablePanelResize} from "../workbook-table-panel";
 const sheetId = "sheet-1";
 
 async function fixture() {
@@ -58,5 +58,21 @@ it("a live style toggle is one history entry and undo restores the exact table",
   expect(getWorkbookTablePanelReadModel(session.snapshot(), tableId)!.styleOptions.find(option => option.id === "bandedColumns")!.checked).toBe(true);
   await session.undo();
   expect(session.snapshot().workbook.tables[tableId]).toEqual(before.workbook.tables[tableId]);
+  session.dispose();
+});
+
+it("resolves the panel's resize range on the table's sheet, keeping the table's top-left cell", async () => {
+  const {session, tableId} = await fixture();
+  await session.createSheet("Other");
+  const snapshot = session.snapshot(), revision = snapshot.workbook.revision;
+  expect(resolveWorkbookTablePanelResize(snapshot, tableId, "A1:C5")).toEqual({ok: true,
+    command: {kind: "session.resizeTable", tableId, expectedRevision: revision, end: {row: 4, col: 2}}});
+  // Resolved on the table's sheet even while another sheet is active; its own sheet may be named.
+  expect(snapshot.activeSheetId).toBe("sheet-2");
+  expect(resolveWorkbookTablePanelResize(snapshot, tableId, "=Sheet1!$A$1:$B$2")).toMatchObject({ok: true, command: {end: {row: 1, col: 1}}});
+  expect(resolveWorkbookTablePanelResize(snapshot, tableId, "B1:C5")).toEqual({ok: false, code: "movedStart", start: "A1"});
+  for (const reference of ["", "nope", "Other!A1:C5", "'Missing'!A1:B2"])
+    expect(resolveWorkbookTablePanelResize(snapshot, tableId, reference)).toEqual({ok: false, code: "invalidReference"});
+  expect(resolveWorkbookTablePanelResize(snapshot, "missing", "A1:C5")).toEqual({ok: false, code: "invalidReference"});
   session.dispose();
 });

@@ -49,7 +49,8 @@ it("shows asynchronous rejection and permits correcting the range and retrying",
   expect(ui.queryByText("That range cannot be used for a table.")).toBeNull();
   fireEvent.submit(ui.getByRole("dialog"));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-  expect(dispatch).toHaveBeenLastCalledWith("C1:D3", true);
+  // The dialog submits with its owner sheet, so a reference to another sheet is rejected.
+  expect(dispatch).toHaveBeenLastCalledWith("C1:D3", true, "sheet-1");
   await waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
   expect(Object.keys(session.snapshot().workbook.tables)).toHaveLength(1);
   expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 2});

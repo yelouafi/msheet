@@ -54,3 +54,56 @@ it("uses the active table source and does not steal navigation while creation is
   expect(session.snapshot().activeSheetId).toBe("sheet-1"); expect(session.snapshot().selection.activeCell.row).toBe(12);
   insertion.dispose(); session.dispose();
 });
+it("uses a typed or picked source (on any sheet) instead of the captured one, and keeps the captured source when the label is unchanged", async () => {
+  const session = await fixture();
+  await session.createSheet("Data 2");
+  session.select("sheet-2", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]});
+  await session.pasteText("Region\tUnits\tSales\nEast\t2\t20\nWest\t3\t30");
+  session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]});
+  const insertion = createWorkbookPivotInsertion(session), model = insertion.read();
+  if (!model.enabled) throw new Error("Expected source");
+  expect(model.sourceLabel).toBe("'Sheet1'!A1:B3");
+  const history = session.snapshot().history, before = session.snapshot().workbook;
+  // Empty, unresolvable, missing sheet, blank cells, and headers without data rows.
+  for (const source of ["", "nope", "'Missing'!A1:B3", "D1:E5", "'Data 2'!A1:C1"])
+    expect(await insertion.submit({name: "Bad", initialFieldPlacement: "automatic", source, destination: {kind: "newSheet", name: "Pivot 1"}}))
+      .toMatchObject({status: "rejected", code: "invalidPivotSource"});
+  expect(session.snapshot().workbook).toBe(before); expect(session.snapshot().history).toEqual(history);
+  expect((await insertion.submit({name: "Picked", initialFieldPlacement: "automatic", source: "'Data 2'!A1:C3",
+    destination: {kind: "existingSheet", sheetId: "sheet-1", anchor: "F8"}})).status).toBe("committed");
+  const picked = session.snapshot().workbook.pivotEditor("pivot-1")!;
+  expect(picked.source).toMatchObject({kind: "range", sheetId: "sheet-2", range: {start: {row: 0, col: 0}, end: {row: 2, col: 2}}});
+  // Automatic placement reads the picked source's fields: Region in Rows, Units and Sales summed.
+  expect(picked.report.definition.rowFieldIds).toHaveLength(1);
+  expect(picked.report.definition.measures.map(measure => measure.caption)).toEqual(["Sum of Units", "Sum of Sales"]);
+  insertion.dispose();
+  // A table source is labelled by its name, which is not a range reference: the unchanged label keeps the table.
+  expect((await session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 1}, name: "Sales"})).status).toBe("committed");
+  session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]});
+  const again = createWorkbookPivotInsertion(session), current = again.read();
+  if (!current.enabled) throw new Error("Expected source");
+  expect(current.sourceLabel).toBe("Sales");
+  expect((await again.submit({name: "Captured", initialFieldPlacement: "empty", source: " Sales ",
+    destination: {kind: "existingSheet", sheetId: "sheet-1", anchor: "J8"}})).status).toBe("committed");
+  expect(session.snapshot().workbook.pivotEditor("pivot-2")!.source).toMatchObject({kind: "table"});
+  again.dispose(); session.dispose();
+});
+it("drafts a report from a blank cell: no captured source, but a provided source is resolved and created", async () => {
+  const session = await fixture();
+  session.select("sheet-1", {activeCell: {row: 10, col: 10}, ranges: [{start: {row: 10, col: 10}, end: {row: 10, col: 10}}]});
+  const insertion = createWorkbookPivotInsertion(session), model = insertion.read();
+  expect(model).toMatchObject({enabled: false, code: "emptySource", draft: {sourceSheetId: "sheet-1", name: "PivotTable 1", newSheetName: "Pivot 1"}});
+  const history = session.snapshot().history;
+  for (const source of [undefined, "", "K11"])
+    expect(await insertion.submit({name: "PivotTable 1", initialFieldPlacement: "automatic", ...(source === undefined ? {} : {source}),
+      destination: {kind: "newSheet", name: "Pivot 1"}})).toMatchObject({status: "rejected", code: "invalidPivotSource"});
+  expect(session.snapshot().history).toEqual(history);
+  expect((await insertion.submit({name: "PivotTable 1", initialFieldPlacement: "automatic", source: "A1:B3",
+    destination: {kind: "existingSheet", sheetId: "sheet-1", anchor: "F8"}})).status).toBe("committed");
+  expect(session.snapshot().workbook.pivotEditor("pivot-1")!.source).toMatchObject({kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}});
+  insertion.dispose();
+  // While editing nothing can be drafted.
+  session.beginEdit();
+  expect(createWorkbookPivotInsertion(session).read()).toEqual({enabled: false, code: "invalidSelection", draft: null});
+  session.dispose();
+});

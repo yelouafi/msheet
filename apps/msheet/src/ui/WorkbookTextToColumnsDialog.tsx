@@ -1,5 +1,5 @@
 import {useRef, useState, useSyncExternalStore} from "react";
-import {getWorkbookTextToColumnsReadModel, type WorkbookSession, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError,
+import {formatCellRange, getWorkbookTextToColumnsReadModel, type WorkbookSession, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError,
   type SpreadsheetTextToColumnsQuote} from "./spreadsheet-ui-session";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -10,6 +10,9 @@ import {Field} from "./kit/Field";
 import {Select, TextInput} from "./kit/inputs";
 import {InlineError} from "./kit/InlineError";
 import {useSessionSubmit} from "./kit/use-session-submit";
+import {ReferenceField} from "./controls/ReferenceField";
+import {useReferencePickField} from "./controls/use-reference-pick-field";
+import {useModalPickCollapse} from "./surface-modal-host";
 
 interface TextToColumnsDialogProps {
   session: WorkbookSession;
@@ -85,7 +88,16 @@ export function WorkbookTextToColumnsDialog({ session, displayLanguage, onClose,
   );
   const submission = useSessionSubmit({toError: () => t(errorCodeToMessageKey("writeRejected"))});
   const {busy, error: executionError, setError: setExecutionError} = submission;
-  const viewModel = getWorkbookTextToColumnsReadModel(snapshot, draft);
+  // The destination picks on its own sheet only (owner sheet until Excel is probed); a dragged range gives its top-left
+  // starting cell (Excel). The source follows the selection,
+  // which the pick moves until it restores it: while picking the model computed before the pick stands.
+  const pick = useReferencePickField({picker: session, targetId: "textToColumns:destination", mode: "range", allowMultiple: false,
+    sheetPolicy: "owner", ownerSheetId: draft.destination.sheetId, isTopmost: () => dialog.current?.isTopmost() ?? true,
+    onCommit: (result) => updateDraft({destination: {...draft.destination, anchor: formatCellRange({start: result.ranges[0].start, end: result.ranges[0].start})}})});
+  const collapsed = useModalPickCollapse("textToColumns", pick.picking);
+  const lastViewModel = useRef<ReturnType<typeof getWorkbookTextToColumnsReadModel> | null>(null);
+  const viewModel = pick.picking && lastViewModel.current ? lastViewModel.current : getWorkbookTextToColumnsReadModel(snapshot, draft);
+  lastViewModel.current = viewModel;
 
   const updateDraft = (patch: Partial<WorkbookTextToColumnsInput>) => {
     setExecutionError(undefined);
@@ -109,6 +121,21 @@ export function WorkbookTextToColumnsDialog({ session, displayLanguage, onClose,
     else setExecutionError(t(errorCodeToMessageKey("writeRejected")));
   };
 
+  const anchorField = (
+    <ReferenceField
+      pick={pick}
+      label={t("textToColumns.startingCell")}
+      inputTestId="text-to-columns-destination-anchor"
+      inputClassName="uppercase"
+      value={draft.destination.anchor}
+      readOnly={pick.picking}
+      pickLabel={t("referenceField.pick")}
+      doneLabel={t("referenceField.done")}
+      size="sm"
+      onValueChange={(value) => updateDraft({destination: {...draft.destination, anchor: value}})}
+    />
+  );
+
   const visibleColumnCount = viewModel.preview.rows.reduce(
     (count, row) => Math.max(count, row.length),
     0,
@@ -120,11 +147,12 @@ export function WorkbookTextToColumnsDialog({ session, displayLanguage, onClose,
       testId="text-to-columns-dialog"
       size="xl"
       title={t("textToColumns.title")}
-      description={t("textToColumns.description", { range: viewModel.sourceRangeLabel })}
+      description={collapsed ? undefined : t("textToColumns.description", { range: viewModel.sourceRangeLabel })}
+      collapsed={collapsed}
       initialFocusRef={delimiterRef}
       onClose={() => {closed.current = true; onClose();}}
       onReturnFocus={returnFocusToGrid}
-      onSubmit={() => {void submit();}}
+      onSubmit={() => {if (!pick.picking) void submit();}}
       footer={<>
         <Button onClick={() => dialog.current?.close()}>{t("textToColumns.cancel")}</Button>
         <Button data-testid="text-to-columns-apply" type="submit" variant="primary" disabled={busy || !viewModel.canApply}>
@@ -132,6 +160,7 @@ export function WorkbookTextToColumnsDialog({ session, displayLanguage, onClose,
         </Button>
       </>}
     >
+      {collapsed ? <div className="mt-3">{anchorField}</div> : <>
       <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr]">
         <section className="rounded-dialog border border-border p-3">
           <h3 className={sectionHeading}>{t("textToColumns.splitOptions")}</h3>
@@ -190,7 +219,7 @@ export function WorkbookTextToColumnsDialog({ session, displayLanguage, onClose,
 
         <section className="rounded-dialog border border-border p-3">
           <h3 className={sectionHeading}>{t("textToColumns.destination")}</h3>
-          <div className="mt-2 grid grid-cols-[1fr_110px] gap-3">
+          <div className="mt-2 grid grid-cols-[1fr_150px] gap-3">
             <Field label={t("textToColumns.worksheet")}>
               <Select
                 data-testid="text-to-columns-destination-sheet"
@@ -205,16 +234,7 @@ export function WorkbookTextToColumnsDialog({ session, displayLanguage, onClose,
                 ))}
               </Select>
             </Field>
-            <Field label={t("textToColumns.startingCell")}>
-              <TextInput
-                data-testid="text-to-columns-destination-anchor"
-                className="w-full uppercase"
-                value={draft.destination.anchor}
-                onChange={(event) => updateDraft({
-                  destination: { ...draft.destination, anchor: event.target.value },
-                })}
-              />
-            </Field>
+            {anchorField}
           </div>
           <div className="mt-3 rounded-control bg-surface-muted px-3 py-2 text-control text-fg-muted">
             <span className="font-medium text-fg-secondary">{t("textToColumns.outputRange")}:</span>{" "}
@@ -310,6 +330,7 @@ export function WorkbookTextToColumnsDialog({ session, displayLanguage, onClose,
           {executionError}
         </InlineError>
       ) : null}
+      </>}
     </ModalDialog>
   );
 }

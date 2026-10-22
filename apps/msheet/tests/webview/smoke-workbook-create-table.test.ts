@@ -1,6 +1,6 @@
 import {clickWorkbookButton, runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
 import {test} from "bun:test";
-import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
+import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure, pressKey} from "./harness";
 
 test("replacement toolbar creates a table with rendered filter headers", async () => {
   await ensureWebviewTmpDir();
@@ -17,6 +17,19 @@ test("replacement toolbar creates a table with rendered filter headers", async (
     await clickWorkbookButton(view, "Create table");
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-create-table-range"]')?.value === '=$A$1:$B$3'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-create-table-dialog-browser.png', import.meta.url), await view.screenshot({format: "png"}));
+    // Excel's RefEdit: with the range field focused, a real click on a grid cell reaches the grid through the modal's
+    // backdrop, starts the pick and collapses the dialog to the field's strip; Escape cancels it and restores the draft.
+    await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-create-table-range");
+    const [x, y] = await view.evaluate(`(() => {const rect = document.querySelector('[data-testid="workbook-grid"]').getBoundingClientRect(); // A cell the dialog does not cover: the left column, near the bottom of the grid.
+      return [Math.round(rect.left + 80), Math.round(rect.bottom - 40)];})()`) as [number, number];
+    await view.click(x, y);
+    await waitForExpression(view, `(() => {const input = document.querySelector('[data-testid="workbook-create-table-range"]');
+      return String(!!document.querySelector('[role="dialog"][data-collapsed]') && input?.dataset.picking === 'true' && /^=\\$[A-Z]+\\$[0-9]+$/.test(input.value)
+        && !document.querySelector('[role="dialog"] button[type="submit"]'));})()`, "true");
+    await Bun.write(new URL('../../../../.tmp/9cd/create-table-collapsed-browser.png', import.meta.url), await view.screenshot({format: "png"}));
+    await pressKey(view, "Escape");
+    await waitForExpression(view, `!document.querySelector('[role="dialog"][data-collapsed]') && document.querySelector('[data-testid="workbook-create-table-range"]')?.value === '=$A$1:$B$3'
+      && document.activeElement?.getAttribute('data-testid') === 'workbook-create-table-range'`, "true");
     await view.evaluate(`document.querySelector('[role="dialog"] button[type="submit"]').click()`);
     await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2 && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-create-table-browser.png', import.meta.url), await view.screenshot({format: "png"}));

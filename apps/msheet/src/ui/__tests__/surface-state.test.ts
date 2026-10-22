@@ -186,6 +186,53 @@ describe("modal slot", () => {
   });
 });
 
+describe("selection during a reference pick", () => {
+  it("suspends selection-driven panel switching while a field picks, and resumes from the selection recorded before", () => {
+    const pivot = run(select({pivotId: "pivot-1"}));
+    expect(panelOf(pivot)).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+    // Picking cells of another report or a chart neither switches the panel nor records the picked selection.
+    for (const selection of [{pivotId: "pivot-2"}, {chartId: "chart-1"}, {slicerId: "slicer-1"}]) {
+      const picking: SurfaceAction = {type: "selectionChanged", selection: {...none, ...selection}, referencePicking: true};
+      expect(surfaceReducer(pivot, picking)).toBe(pivot);
+    }
+    // The pick restores the prior selection: nothing changes then either.
+    expect(surfaceReducer(pivot, select({pivotId: "pivot-1"}))).toBe(pivot);
+    expect(panelOf(surfaceReducer(pivot, select({pivotId: "pivot-2"})))).toEqual({kind: "pivotTable", targetId: "pivot-2"});
+  });
+
+  it("protects only an open panel: with none open (a modal's pick, or a pick left behind) selection still opens panels", () => {
+    const picking: SurfaceAction = {type: "selectionChanged", selection: {...none, chartId: "chart-1"}, referencePicking: true};
+    expect(panelOf(surfaceReducer(initialSurfaceState, picking))).toEqual({kind: "chart", targetId: "chart-1"});
+  });
+});
+
+describe("collapsed modal (picking strip)", () => {
+  const collapse = (collapsed: boolean, id: SurfaceModal["id"] = "pivotCreation"): SurfaceAction => ({type: "setModalCollapsed", id, collapsed});
+  it("collapses and expands only the open modal, keeping its slot", () => {
+    const open = run({type: "openModal", modal: {id: "pivotCreation"}});
+    const collapsed = surfaceReducer(open, collapse(true));
+    expect(collapsed).toEqual({...open, modalCollapsed: true});
+    expect(surfaceReducer(collapsed, collapse(true))).toBe(collapsed);
+    expect(surfaceReducer(collapsed, collapse(false))).toEqual(open);
+    expect("modalCollapsed" in surfaceReducer(collapsed, collapse(false))).toBe(false);
+    // A stale report from another modal, or with no modal open, changes nothing.
+    expect(surfaceReducer(open, collapse(true, "createTable"))).toBe(open);
+    expect(surfaceReducer(initialSurfaceState, collapse(true))).toBe(initialSurfaceState);
+  });
+
+  it("never carries the collapsed mode to a closed or replacing modal", () => {
+    const collapsed = run({type: "openModal", modal: {id: "goTo"}}, collapse(true, "goTo"));
+    expect(collapsed.modalCollapsed).toBe(true);
+    expect(surfaceReducer(collapsed, {type: "closeModal", id: "goTo"}).modalCollapsed).toBeUndefined();
+    expect(surfaceReducer(collapsed, {type: "closeTop"})).toMatchObject({modal: undefined});
+    expect(surfaceReducer(collapsed, {type: "closeTop"}).modalCollapsed).toBeUndefined();
+    expect(surfaceReducer(collapsed, surfaceOpens.goToShortcut())).toEqual({finder: false, selection: none, modal: {id: "goTo"}, card: undefined});
+    expect(surfaceReducer(collapsed, surfaceOpens.findShortcut("find")).modalCollapsed).toBeUndefined();
+    // A rejected open keeps the collapsed modal as it is.
+    expect(surfaceReducer(collapsed, {type: "openModal", modal: {id: "createTable"}})).toBe(collapsed);
+  });
+});
+
 describe("floating card", () => {
   it("Find shortcuts replace Go To and Fill Series but not other modals", () => {
     for (const id of ["goTo", "series"] as const) {

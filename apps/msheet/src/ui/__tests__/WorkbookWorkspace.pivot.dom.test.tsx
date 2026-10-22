@@ -140,7 +140,7 @@ describe("current workspace Pivot interactions", () => {
     const before = session.snapshot();
     await user.click(within(container).getByRole("button", {name: "Create PivotTable"}));
     const dialog = within(await within(document.body).findByRole("dialog", {name: "Create PivotTable"}));
-    expect(dialog.getByTestId("workbook-pivot-insert-source").textContent).toBe("'Sheet1'!A1:C3");
+    expect((dialog.getByTestId("workbook-pivot-insert-source") as HTMLInputElement).value).toBe("'Sheet1'!A1:C3");
     expect((dialog.getByRole("combobox", {name: "Destination"}) as HTMLSelectElement).value).toBe("newSheet");
     expect((dialog.getByRole("checkbox", {name: "Place fields automatically"}) as HTMLInputElement).checked).toBe(false);
     for (const text of ["Region", "Units", "Sales", "Rows", "Values"]) expect(dialog.queryByText(text)).toBeNull();

@@ -19,11 +19,11 @@ export async function exercisePivotSheetGrowth(view: Bun.WebView, origin: string
   await ui.button("Create PivotTable");
   await ui.wait(`!!document.querySelector('[role="dialog"]')`);
   await ui.select('[role="dialog"] select', 'existingSheet');
-  await ui.input('[role="dialog"] input:not([type="checkbox"])', '');
+  await ui.input('[data-testid="workbook-pivot-insert-anchor"]', '');
   await ui.button('Create', '[role="dialog"]');
   await ui.wait(`document.querySelector('[role="dialog"] [role="alert"]')?.textContent`, 'Choose a worksheet and enter a valid cell, like E1.');
   expect(await ui.document()).toEqual(before);
-  await ui.input('[role="dialog"] input:not([type="checkbox"])', 'Z100');
+  await ui.input('[data-testid="workbook-pivot-insert-anchor"]', 'Z100');
   await view.click('[role="dialog"] input[type="checkbox"]');
   await ui.button('Create', '[role="dialog"]');
   await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[role="dialog"]')`);
