@@ -72,12 +72,15 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // slice reports its delta against them. The allowance is removed by the end of
 // the plan, when the build must fit the base ceilings again (or the owner
 // approves the final numbers). Owner raised it the same day after slices 2-3
-// used 3,876 B raw JS and 2,722 B CSS of the first allowance.
+// used 3,876 B raw JS and 2,722 B CSS of the first allowance. Owner raised the
+// gzip allowances on 2026-10-22 after slice 9a reached +3.2 kB before-grid
+// gzip with feature slices remaining; the plan ends by reporting final numbers
+// to the owner for approval rather than forcing a return to the base.
 const UI_CLEANUP_ALLOWANCE = Object.freeze({
   largestJavaScriptBytes: 16_000,
-  largestJavaScriptGzipBytes: 4_000,
+  largestJavaScriptGzipBytes: 6_000,
   totalJavaScriptBytes: 16_000,
-  beforeGridUsableJavaScriptGzipBytes: 4_000,
+  beforeGridUsableJavaScriptGzipBytes: 10_000,
   totalJavaScriptGzipBytes: 0,
   largestCssBytes: 6_000,
 });
