@@ -23,11 +23,7 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   expect(await view.evaluate(`!!document.querySelector('${header}') && document.querySelector('${panel}').textContent.includes('Sum of Sales')`)).toBe(true);
   expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="pivot-drag-"]')).every(node => {const r=node.getBoundingClientRect(); return r.width >= 24 && r.height >= 24})`)).toBe(true);
   await ui.goTo("C2"); await ui.value("20"); await ui.goTo("A1"); await ui.value("'Region");
-  const openDetails = async (selector: string) => {
-    if (!await view.evaluate(`document.querySelector('${selector}').open`)) {
-      await view.evaluate(`document.querySelector('${selector} summary').scrollIntoView({block:'center'})`); await view.click(`${selector} summary`);
-    }
-  };
+  const openDetails = (selector: string) => ui.section(selector);
   await openDetails('[data-testid="workbook-pivot-presentation"]');
   await ui.select('[data-testid="workbook-pivot-grand-totals"]', 'off');
   expect(await ui.read(snapshot => snapshot.pivotReports()[0].range!.end)).toEqual({row:2,col:2});
@@ -54,12 +50,12 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   await dragPivotField(view,ui,`pivot-drag-item-${region}`,'columns');
   expect((await current()).pivotTables[report.id].definition).toMatchObject({rowFieldIds:[],columnFieldIds:[region]});
   const measure = `[data-testid="workbook-pivot-measure-${sales.id}"]`;
-  await openDetails(measure);
+  await ui.valueSettings(sales.id);
   const beforeInvalidCaption = await current();
-  await ui.input(`${measure} form input`, ''); await ui.button('Apply',`${measure} form`);
+  await ui.commit(`${measure} input[type="text"]`, '');
   await ui.wait(`document.querySelector('${panel} [role="alert"]')?.textContent === 'Enter a value-field name between 1 and 255 characters.'`);
   expect(await current()).toEqual(beforeInvalidCaption);
-  await ui.input(`${measure} form input`, 'Net Sales'); await ui.button('Apply',`${measure} form`); await ui.saved();
+  await ui.commit(`${measure} input[type="text"]`, 'Net Sales'); await ui.saved();
   await ui.select(`${measure} select`, 'average');
   expect((await current()).pivotTables[report.id].definition.measures[1]).toMatchObject({caption:'Net Sales',summarizeBy:'average'});
   await dragPivotField(view,ui,`pivot-drag-field-${region}`,'filters');

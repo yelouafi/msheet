@@ -10,7 +10,7 @@ import {PopoverMenu} from "./PopoverMenu";
 import {NumberInput, Select, TextInput} from "./inputs";
 import {RadioGroup} from "./RadioGroup";
 import {ListBox} from "./ListBox";
-import {PanelShell, PanelTabs} from "./PanelShell";
+import {PanelSection, PanelShell, PanelTabs} from "./PanelShell";
 import {useCommitField} from "./use-commit-field";
 import {CopyIcon} from "../icons";
 
@@ -115,6 +115,8 @@ function Panels() {
           <Field label="Chart title" error={titleField.error}><TextInput {...titleField.inputProps} /></Field>
           <ListBox label="Fields" value={field} onChange={setField}
             options={[{value: "region", label: "Region"}, {value: "units", label: "Units", disabled: true}, {value: "sales", label: "Sales"}]} />
+          <PanelSection title="Layout and style" collapsible defaultOpen><span className="text-control text-fg-muted">Section content</span></PanelSection>
+          <PanelSection title="Group Sales" summary="0 to 30 by 10" collapsible><span>Hidden content</span></PanelSection>
         </div>
       </PanelShell>
     </div>

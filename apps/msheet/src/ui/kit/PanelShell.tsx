@@ -1,4 +1,4 @@
-import {useSyncExternalStore, type KeyboardEvent, type ReactNode} from "react";
+import {useId, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode} from "react";
 import {ChevronRightIcon, CloseIcon} from "../icons";
 import {Button, IconButton} from "./Button";
 import {cx} from "./class-names";
@@ -44,11 +44,29 @@ export function PanelTabs<const Id extends string>({active, onChange, tabs}: {
   </div>;
 }
 
-/** A titled group of panel controls. `className` is for layout only. */
-export function PanelSection({title, children, className}: {title?: string; children: ReactNode; className?: string}) {
-  return <section aria-label={title} className={cx("flex flex-col gap-2", className)}>
+/**
+ * A titled group of panel controls. `collapsible` makes the title a disclosure button (`aria-expanded`); the content
+ * mounts only while open, so a section's read models are not derived until it is shown. `summary` is a line under a
+ * collapsible title (the section's current setting). `className` is for layout only.
+ */
+export function PanelSection({title, summary, children, className, collapsible = false, open, defaultOpen = false, onOpenChange, testId}: {
+  title?: string; summary?: ReactNode; children: ReactNode; className?: string;
+  collapsible?: boolean; open?: boolean; defaultOpen?: boolean; onOpenChange?(open: boolean): void; testId?: string;
+}) {
+  const [own, setOwn] = useState(defaultOpen), contentId = useId();
+  const expanded = open ?? own;
+  if (!collapsible) return <section aria-label={title} data-testid={testId} className={cx("flex flex-col gap-2", className)}>
     {title ? <h3 className="text-control font-medium text-fg-secondary">{title}</h3> : null}
     {children}
+  </section>;
+  return <section aria-label={title} data-testid={testId} data-open={expanded || undefined} className={cx("flex flex-col gap-2", className)}>
+    <button type="button" aria-expanded={expanded} aria-controls={contentId} aria-describedby={summary ? `${contentId}-summary` : undefined} data-panel-section-toggle=""
+      className="flex min-w-0 items-start gap-1 rounded-control text-left text-control font-medium text-fg-secondary outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus/30"
+      onClick={() => {const next = !expanded; setOwn(next); onOpenChange?.(next);}}>
+      <ChevronRightIcon className={cx("mt-0.5 size-3.5 shrink-0 transition-transform", expanded && "rotate-90")} />
+      <span className="min-w-0">{title}{summary ? <span id={`${contentId}-summary`} aria-hidden className="block font-normal text-fg-muted">{summary}</span> : null}</span>
+    </button>
+    {expanded ? <div id={contentId} className="flex flex-col gap-2">{children}</div> : null}
   </section>;
 }
 

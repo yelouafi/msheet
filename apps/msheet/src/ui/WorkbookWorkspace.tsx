@@ -171,7 +171,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const focusGrid = useCallback(() => root.current?.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus(), []);
   const collapseInspector = () => {dispatchSurface({type: "setPanelCollapsed", collapsed: true}); focusGrid();};
   /** The panel's object is gone (deleted, or removed by undo): close at once, dropping any draft with a notice. */
-  const panelTargetLost = (kind: "chart") => {
+  const panelTargetLost = (kind: "chart" | "slicer" | "pivotTable") => {
     // The panel's fields may already have unmounted with it; the slot still records the draft it held.
     const discarded = !!panel?.dirty || (panelScope?.isDirty() ?? false);
     panelScope?.revertAll();
@@ -404,9 +404,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       {panel.kind === "conditionalFormat" ? <WorkbookConditionalFormatPanel session={session} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onCollapse={collapseInspector} onError={onError} />
       : panel.kind === "slicer" && panel.targetId ? <WorkbookSlicerEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
-        onClose={() => {dispatchSurface({type: "closePanel", kind: "slicer"}); focusGrid();}} onCollapse={collapseInspector} />
+        onClose={() => {dispatchSurface({type: "closePanel", kind: "slicer"}); focusGrid();}} onTargetLost={() => panelTargetLost("slicer")}
+        onCollapse={collapseInspector} />
       : panel.kind === "pivotTable" && panel.targetId ? <WorkbookPivotTablePanel session={session} pivotId={panel.targetId} displayLanguage={displayLanguage}
-        onClose={() => {dispatchSurface({type: "closePanel", kind: "pivotTable"}); focusGrid();}} onCollapse={collapseInspector} />
+        onClose={() => {dispatchSurface({type: "closePanel", kind: "pivotTable"}); focusGrid();}} onTargetLost={() => panelTargetLost("pivotTable")}
+        onCollapse={collapseInspector} />
       : panel.kind === "chart" && panel.targetId ? <WorkbookChartEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => dispatchSurface({type: "closePanel", kind: "chart"})} onTargetLost={() => panelTargetLost("chart")}
         onCollapse={collapseInspector} returnFocusToGrid={focusGrid} /> : null}

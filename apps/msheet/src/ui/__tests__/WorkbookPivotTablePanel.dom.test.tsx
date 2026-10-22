@@ -2,6 +2,7 @@
 import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
+import userEvent from "@testing-library/user-event";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement PivotTable panel must not load the legacy store.");});
 import {createWorkbookSession} from "@msheet/session";
 import {WorkbookInteractionController} from "@msheet/interaction";
@@ -18,6 +19,17 @@ async function fixture(name = "Report") {
   session.select(sheetId, {activeCell: {row: 5, col: 5}, ranges: [{start: {row: 5, col: 5}, end: {row: 5, col: 5}}]});
   return session;
 }
+/** Opens a collapsible panel section (its content mounts only while open) and queries inside it. */
+function openSection(root: HTMLElement) {
+  const toggle = root.querySelector<HTMLElement>(":scope > [data-panel-section-toggle]")!;
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+  return within(root);
+}
+/** Opens a value field's settings popover from its chip. */
+function openValueSettings(view: ReturnType<typeof render>, label: string) {
+  fireEvent.click(view.getByRole("button", {name: `Value Field Settings for ${label}`}));
+  return within(view.getByRole("dialog", {name: `Value Field Settings for ${label}`}));
+}
 it("edits, refreshes, deletes and restores a PivotTable through the replacement workspace", async () => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
@@ -26,7 +38,7 @@ it("edits, refreshes, deletes and restores a PivotTable through the replacement 
     viewport={{width: 800, height: 500, scrollLeft: 0, scrollTop: 0}} onError={onError} /></StrictMode>);
   const panel = await view.findByTestId("workbook-pivot-panel"), query = within(panel);
   fireEvent.change(query.getByTestId("workbook-pivot-name"), {target: {value: "Revenue"}});
-  fireEvent.submit(query.getByTestId("workbook-pivot-name").closest("form")!);
+  fireEvent.keyDown(query.getByTestId("workbook-pivot-name"), {key: "Enter"});
   await waitFor(() => expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.name).toBe("Revenue"));
   fireEvent.click(query.getByText("Layout and style"));
   fireEvent.change(query.getByRole("combobox", {name: "PivotTable style"}), {target: {value: "mediumGreen"}});
@@ -54,11 +66,28 @@ it("edits, refreshes, deletes and restores a PivotTable through the replacement 
   expect(view.getByTestId("workbook-pivot-panel")).toBeTruthy();
   expect(onError).not.toHaveBeenCalled(); view.unmount(); controller.dispose(); session.dispose();
 });
+it("runs a Refresh click after the rename its blur committed, against the fresh revision", async () => {
+  const user = userEvent.setup();
+  const session = await fixture();
+  await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "99"}]});
+  const depth = session.snapshot().history.undoDepth;
+  const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
+  expect(session.snapshot().workbook.pivotEditor("pivot-1")!.retained!.sourceChanged).toBe(true);
+  const name = view.getByTestId("workbook-pivot-name");
+  await user.clear(name); await user.type(name, "Revenue");
+  await user.click(view.getByRole("button", {name: "Refresh"}));
+  await waitFor(() => expect(session.snapshot().history.undoDepth).toBe(depth + 2));
+  const editor = session.snapshot().workbook.pivotEditor("pivot-1")!;
+  expect(editor.report.name).toBe("Revenue");
+  expect(editor.retained!.sourceChanged).toBe(false);
+  expect(view.queryByRole("alert")).toBeNull();
+  view.unmount(); session.dispose();
+});
 it("shows localized rejection feedback and keeps the rejected draft", async () => {
   const session = await fixture(), onClose = vi.fn();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" displayLanguage="fr" onClose={onClose} />);
   fireEvent.change(view.getByTestId("workbook-pivot-name"), {target: {value: ""}});
-  fireEvent.submit(view.getByTestId("workbook-pivot-name").closest("form")!);
+  fireEvent.keyDown(view.getByTestId("workbook-pivot-name"), {key: "Enter"});
   await waitFor(() => expect(view.getByRole("alert").textContent).toBeTruthy());
   expect((view.getByTestId("workbook-pivot-name") as HTMLInputElement).value).toBe("");
   expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.name).toBe("Report");
@@ -83,43 +112,48 @@ it("ignores settlements from a replaced workbook and prevents duplicate submissi
 it("edits value aggregation, caption and format and retains rejected drafts", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const controls = within(view.getByTestId("workbook-pivot-measure-sales"));
-  fireEvent.click(controls.getByText("Value Field Settings"));
+  // Live panel: each control commits on its own (no Apply); the format is one picker with an inline custom entry.
+  const controls = openValueSettings(view, "Sales");
   fireEvent.change(controls.getByRole("combobox", {name: "Summarize Sales by"}), {target: {value: "average"}});
   const measure = () => session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition.measures[0]!;
   await waitFor(() => expect(measure().summarizeBy).toBe("average"));
   fireEvent.click(controls.getByTestId("workbook-pivot-measure-format-sales"));
   fireEvent.click(within(view.getByRole("menu", {name: "Number format options"})).getByText("Currency", {exact: true}));
-  expect((controls.getByRole("textbox", {name: "Number format"}) as HTMLInputElement).value).toBe("$#,##0.00");
-  expect(measure().displayFormat).toBeUndefined();
-  fireEvent.change(controls.getByRole("textbox", {name: "Custom name"}), {target: {value: "Revenue"}});
-  fireEvent.change(controls.getByRole("textbox", {name: "Number format"}), {target: {value: "0.00"}});
-  fireEvent.click(controls.getByRole("button", {name: "Apply"}));
+  await waitFor(() => expect(measure().displayFormat).toBe("$#,##0.00"));
+  const caption = () => controls.getByRole("textbox", {name: "Custom name"}) as HTMLInputElement;
+  fireEvent.change(caption(), {target: {value: "Revenue"}});
+  fireEvent.keyDown(caption(), {key: "Enter"});
+  fireEvent.click(controls.getByTestId("workbook-pivot-measure-format-sales"));
+  fireEvent.click(within(view.getByRole("menu", {name: "Number format options"})).getByText("Custom format ...", {exact: true}));
+  fireEvent.change(controls.getByRole("textbox", {name: "Custom format"}), {target: {value: "0.00"}});
+  fireEvent.keyDown(controls.getByRole("textbox", {name: "Custom format"}), {key: "Enter"});
   await waitFor(() => expect(measure()).toMatchObject({caption: "Revenue", displayFormat: "0.00", summarizeBy: "average"}));
-  fireEvent.change(controls.getByRole("textbox", {name: "Custom name"}), {target: {value: ""}});
-  fireEvent.click(controls.getByRole("button", {name: "Apply"}));
+  fireEvent.change(caption(), {target: {value: ""}});
+  fireEvent.keyDown(caption(), {key: "Enter"});
   await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
-  expect((controls.getByRole("textbox", {name: "Custom name"}) as HTMLInputElement).value).toBe("");
+  expect(caption().value).toBe("");
   expect(measure().caption).toBe("Revenue");
-  fireEvent.change(controls.getByRole("textbox", {name: "Custom name"}), {target: {value: "Revenue"}});
-  fireEvent.change(controls.getByRole("textbox", {name: "Number format"}), {target: {value: ""}});
-  fireEvent.click(controls.getByRole("button", {name: "Apply"}));
+  fireEvent.keyDown(caption(), {key: "Escape"});
+  expect(caption().value).toBe("Revenue");
+  fireEvent.click(controls.getByTestId("workbook-pivot-measure-format-sales"));
+  fireEvent.click(within(view.getByRole("menu", {name: "Number format options"})).getByText("Automatic", {exact: true}));
   await waitFor(() => expect(measure().displayFormat).toBeUndefined());
-  fireEvent.change(controls.getByRole("textbox", {name: "Custom name"}), {target: {value: "Stale caption"}});
+  // A draft edited before an unrelated publication is stale: the pivot queue rejects it, the draft stays with its
+  // error, and Escape reverts it to the published caption.
+  fireEvent.change(caption(), {target: {value: "Stale caption"}});
   await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "99"}]});});
-  fireEvent.click(controls.getByRole("button", {name: "Apply"}));
+  fireEvent.keyDown(caption(), {key: "Enter"});
   await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
   expect(measure().caption).toBe("Revenue");
-  fireEvent.click(controls.getByRole("button", {name: "Cancel"}));
-  expect((controls.getByRole("textbox", {name: "Custom name"}) as HTMLInputElement).value).toBe("Revenue");
+  expect(caption().value).toBe("Stale caption");
+  fireEvent.keyDown(caption(), {key: "Escape"});
+  expect(caption().value).toBe("Revenue");
   view.unmount(); session.dispose();
 });
 it("selects value calculations and explicit retained base items", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const details = view.getByTestId("workbook-pivot-measure-sales") as HTMLDetailsElement;
-  fireEvent(details, new Event("toggle"));
-  await act(async () => {details.open = true; details.dispatchEvent(new Event("toggle"));});
+  openValueSettings(view, "Sales");
   const controls = within(await view.findByTestId("workbook-pivot-calculation-sales"));
   fireEvent.change(controls.getByRole("combobox", {name: "Show values as"}), {target: {value: "percentOfGrandTotal"}});
   const measure = () => session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition.measures[0]!;
@@ -139,9 +173,7 @@ it("filters report members through a searchable checklist", async () => {
   const definition = () => session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition;
   await waitFor(() => expect(definition().filters).toHaveLength(1));
   const id = definition().filters[0]!.id;
-  const details = view.getByTestId(`workbook-pivot-filter-${id}`) as HTMLDetailsElement;
-  await act(async () => {details.open = true; details.dispatchEvent(new Event("toggle"));});
-  const controls = within(details);
+  const controls = openSection(view.getByTestId(`workbook-pivot-filter-${id}`));
   const jan = await controls.findByRole("checkbox", {name: "Jan"});
   fireEvent.click(jan);
   await waitFor(() => expect(definition().filters[0]).toMatchObject({mode: "exclude", items: ["Jan"]}));
@@ -159,8 +191,7 @@ it("filters report members through a searchable checklist", async () => {
 it("applies and clears axis label, value and rank conditions", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const open = async (testId: string) => {const details = view.getByTestId(testId) as HTMLDetailsElement;
-    await act(async () => {details.open = true; details.dispatchEvent(new Event("toggle"));}); return within(details);};
+  const open = async (testId: string) => openSection(view.getByTestId(testId));
   await open("workbook-pivot-axis-filter-month");
   const label = await open("workbook-pivot-axis-label-month");
   fireEvent.change(label.getByRole("textbox", {name: "Value"}), {target: {value: "Jan"}});
@@ -188,9 +219,7 @@ it("applies and clears axis label, value and rank conditions", async () => {
 it("sorts axis fields and toggles their subtotals through session descriptors", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const details = view.getByTestId("workbook-pivot-axis-presentation-month") as HTMLDetailsElement;
-  await act(async () => {details.open = true; details.dispatchEvent(new Event("toggle"));});
-  const controls = within(details);
+  const controls = openSection(view.getByTestId("workbook-pivot-axis-presentation-month"));
   const definition = () => session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition;
   fireEvent.change(controls.getByRole("combobox", {name: "Sort Month"}), {target: {value: "label:descending"}});
   await waitFor(() => expect(definition().sort).toEqual([{fieldId: "month", direction: "descending", by: {kind: "label"}}]));
@@ -233,9 +262,8 @@ it("applies, clears and undoes numeric grouping through the field panel", async 
   await session.execute({kind: "session.editPivotField", pivotId: "pivot-1", sheetId: "sheet-1", expectedRevision: session.snapshot().workbook.revision,
     edit: {kind: "add", area: "rows", fieldId: "sales"}});
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const controls = within(view.getByTestId("workbook-pivot-numeric-grouping-sales"));
-  const details = view.getByTestId("workbook-pivot-numeric-grouping-sales") as HTMLDetailsElement;
-  await act(async () => {details.open = true; fireEvent(details, new Event("toggle"));});
+  const controls = openSection(view.getByTestId("workbook-pivot-numeric-grouping-sales"));
+  expect(document.activeElement).toBe(controls.getByRole("textbox", {name: "Starting at"}));
   expect((controls.getByRole("textbox", {name: "Starting at"}) as HTMLInputElement).value).toBe("10");
   expect((controls.getByRole("textbox", {name: "Ending at"}) as HTMLInputElement).value).toBe("20");
   expect((controls.getByRole("textbox", {name: "By"}) as HTMLInputElement).value).toBe("1");
@@ -253,9 +281,7 @@ it("applies, clears and undoes numeric grouping through the field panel", async 
 });
 it("creates, renames and removes a manual member group from the panel", async () => {
   const session = await fixture(), view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const details = view.getByTestId("workbook-pivot-manual-grouping-month") as HTMLDetailsElement;
-  details.open = true; fireEvent(details, new Event("toggle"));
-  const controls = within(details);
+  const controls = openSection(view.getByTestId("workbook-pivot-manual-grouping-month"));
   fireEvent.change(await controls.findByRole("textbox", {name: "Group 1 name"}), {target: {value: "Quarter"}});
   fireEvent.click(controls.getByRole("checkbox", {name: "Jan"})); fireEvent.click(controls.getByRole("checkbox", {name: "Feb"}));
   fireEvent.submit(controls.getByRole("button", {name: /^Group$/}).closest("form")!);
@@ -272,7 +298,7 @@ it("creates, renames and removes a manual member group from the panel", async ()
 });
 it("moves a PivotTable through the placement form and restores its position with undo", async () => {
   const session = await fixture(), view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const controls = within(view.getByTestId("workbook-pivot-placement"));
+  const controls = openSection(view.getByTestId("workbook-pivot-placement"));
   fireEvent.change(controls.getByRole("textbox", {name: "Location"}), {target: {value: "K8"}});
   fireEvent.submit(controls.getByRole("button", {name: "Move"}).closest("form")!);
   await waitFor(() => expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.anchor).toEqual({row: 7, col: 10}));
@@ -282,7 +308,7 @@ it("moves a PivotTable through the placement form and restores its position with
 });
 it("duplicates a report through the placement form", async () => {
   const session = await fixture(), view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const controls = within(view.getByTestId("workbook-pivot-duplicate"));
+  const controls = openSection(view.getByTestId("workbook-pivot-duplicate"));
   fireEvent.change(controls.getByRole("textbox", {name: "Location"}), {target: {value: "K8"}});
   fireEvent.submit(controls.getByRole("button", {name: "Duplicate"}).closest("form")!);
   await waitFor(() => expect(session.snapshot().workbook.pivotReports()).toHaveLength(2));
@@ -295,7 +321,7 @@ it("changes a shared source through the panel and restores it with undo", async 
   await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [["Month", "Sales"], ["Mar", "50"], ["Apr", "60"]]
     .flatMap((row, r) => row.map((input, col) => ({row: r, col: col + 9, input})))});
   await session.execute({kind: "pivot.duplicate", pivotId: "pivot-1", name: "Linked", sheetId: "sheet-1", anchor: {row: 12, col: 5}});
-  const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />), controls = within(view.getByTestId("workbook-pivot-source"));
+  const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />), controls = openSection(view.getByTestId("workbook-pivot-source"));
   expect(controls.getByText("Source changes also update: Linked")).toBeTruthy();
   fireEvent.change(controls.getByRole("textbox", {name: "Source range"}), {target: {value: "J1:K3"}});
   fireEvent.submit(controls.getByRole("button", {name: "Apply"}).closest("form")!);
@@ -351,11 +377,10 @@ it("applies a percentage calculation after renaming an added measure", async () 
   fireEvent.change(view.getByRole('combobox',{name:'Add to… Sales'}),{target:{value:'values'}});
   await waitFor(()=>expect(session.snapshot().workbook.pivotEditor('pivot-1')!.report.definition.measures).toHaveLength(2));
   const id=session.snapshot().workbook.pivotEditor('pivot-1')!.report.definition.measures[1].id;
-  const details=view.getByTestId(`workbook-pivot-measure-${id}`) as HTMLDetailsElement;
-  await act(async()=>{details.open=true;details.dispatchEvent(new Event('toggle'));});
-  const controls=within(details);
+  fireEvent.click(view.getByTestId(`workbook-pivot-measure-toggle-${id}`));
+  const controls=within(view.getByTestId(`workbook-pivot-measure-${id}`));
   fireEvent.change(controls.getByRole('textbox',{name:'Custom name'}),{target:{value:'% of Grand Total'}});
-  fireEvent.click(controls.getByRole('button',{name:'Apply'}));
+  fireEvent.keyDown(controls.getByRole('textbox',{name:'Custom name'}),{key:'Enter'});
   const measure=()=>session.snapshot().workbook.pivotEditor('pivot-1')!.report.definition.measures[1];
   await waitFor(()=>expect(measure().caption).toBe('% of Grand Total'));
   fireEvent.change(controls.getByRole('combobox',{name:'Show values as'}),{target:{value:'percentOfGrandTotal'}});

@@ -187,8 +187,8 @@ export async function exercisePivotAcceptance(view: Bun.WebView, origin: string)
   const afterAdd = (await ui.document()).pivotTables[report.id].definition;
   expect(afterAdd.measures.map(measure=>measure.caption)).toEqual(['Sum of Sales','Sum of Units']);
   const measureRoot = `[data-testid="workbook-pivot-measure-${sales.id}"]`;
-  await view.evaluate(`document.querySelector('${measureRoot} summary').scrollIntoView({block:'center'})`); await view.click(`${measureRoot} summary`);
-  await ui.select(`${measureRoot} > label select`,'average');
+  await ui.valueSettings(sales.id);
+  await ui.select(`${measureRoot} select`,'average');
   await dragPivotField(view,ui,`pivot-drag-item-${product}`,'columns');
   await dragPivotField(view,ui,`pivot-drag-item-${date}`,'filters');
   const reshaped = (await ui.document()).pivotTables[report.id].definition;

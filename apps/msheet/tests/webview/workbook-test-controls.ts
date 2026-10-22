@@ -1,4 +1,28 @@
 import {APP_MENU_DEFINITIONS, type AppMenuNode} from "../../src/ui/app-menu-schema";
+import {waitForExpression} from "./harness";
+
+/**
+ * Opens a collapsible inspector panel section (its content mounts only while open) and waits for its content.
+ * `selector` selects the section (by its data-testid).
+ */
+export async function openPanelSection(view: Bun.WebView, selector: string) {
+  const toggle = `${selector} > [data-panel-section-toggle]`;
+  // The toggle is disabled with the panel while a command is pending.
+  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(toggle)})?.matches(':enabled')`, "true");
+  await view.evaluate(`(() => {const toggle = document.querySelector(${JSON.stringify(toggle)});
+    toggle.scrollIntoView({block: 'center'}); if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();})()`);
+  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(`${toggle} + div`)})`, "true");
+}
+
+/** Opens a PivotTable value field's settings popover from its chip; resolves to the popover's selector. */
+export async function openPivotValueSettings(view: Bun.WebView, measureId: string) {
+  const popover = `[data-testid="workbook-pivot-measure-${measureId}"]`, chip = `[data-testid="workbook-pivot-measure-toggle-${measureId}"]`;
+  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(chip)})?.matches(':enabled')`, "true");
+  await view.evaluate(`(() => {if (!document.querySelector(${JSON.stringify(popover)})) {const chip = document.querySelector(${JSON.stringify(chip)});
+    chip.scrollIntoView({block: 'center'}); chip.click();}})()`);
+  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(`${popover} select`)})`, "true");
+  return popover;
+}
 
 /** Locate the current accessible toolbar control, revealing the overflow when its group collapsed. */
 export async function clickWorkbookButton(view: Bun.WebView, label: string) {

@@ -460,6 +460,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         if (submission.slicerEditor) {
           const prepared = prepareWorkbookSlicerEditor(session.snapshot(), submission.slicerEditor);
           if (prepared.status === "rejected") return prepared;
+          if (prepared.status === "unchanged") return {status: "unchanged", snapshot: runtime.snapshot()};
           command = prepared.command;
         }
         if (submission.slicerAnchor) {

@@ -231,7 +231,10 @@ describe("KitGallery", () => {
   it("shows every kit component in default, focus, disabled and error states", () => {
     const view = render(<KitGallery />);
     const states = ["default", "focus", "disabled", "error"];
-    expect(view.getAllByRole("region").map(region => region.getAttribute("aria-label"))).toEqual(states);
+    // The panel demo's sections are regions of their own (pinned in its own test); the state rows come first.
+    const panelDemo = view.getByTestId("kit-panel-demos");
+    expect(view.getAllByRole("region").filter(region => !panelDemo.contains(region)).map(region => region.getAttribute("aria-label"))).toEqual(states);
+    expect(within(panelDemo).getAllByRole("region").map(region => region.getAttribute("aria-label"))).toEqual(["Layout and style", "Group Sales"]);
     for (const state of states) {
       const section = view.getByTestId(`kit-gallery-${state}`);
       const buttons = [...section.querySelectorAll("button")];

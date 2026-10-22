@@ -231,6 +231,18 @@ export function useCommitOnRelease<T>({value, commit}: {value: T; commit(value: 
 }
 
 /**
+ * `value` as it was when the field's draft began (the captured target and revision the user edited), or the current
+ * `value` while the field is clean. A commit sent against it lets the editor's own rebase and stale guard decide whether
+ * a publication in between invalidates the draft (docs/ui-shell.md, "Apply semantics").
+ */
+export function useDraftBase<T>(dirty: boolean, value: T): T {
+  const base = useRef<{value: T} | null>(null);
+  if (!dirty) base.current = null;
+  else if (!base.current) base.current = {value};
+  return base.current ? base.current.value : value;
+}
+
+/**
  * A draft tied to a captured owner (an object identity, or a panel's target and revision): it is dropped as soon as
  * the owner changes, so a draft never leaks onto another target. Returns the draft or `initial`.
  */

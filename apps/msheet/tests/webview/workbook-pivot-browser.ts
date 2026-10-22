@@ -2,6 +2,7 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {expect} from "bun:test";
 import {loadWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {openPanelSection, openPivotValueSettings} from "./workbook-test-controls";
 export async function openPivotBrowser(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
   const button = async (label: string, root = "body") => {
@@ -52,7 +53,23 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
     await button(tab, '[role="tablist"]');
   };
   const move = async (name: string, area: string) => select(`select[aria-label="Move to… ${name}"]`, area);
-  return {...ui, button, input, select, create, read, history, reload, move};
+  /** Types into a live panel field and commits it with Enter. */
+  const commit = async (selector: string, value: string) => {
+    await input(selector, value);
+    await view.evaluate(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
+  };
+  /** Opens a collapsible panel section; resolves to its selector. */
+  const section = async (selector: string) => {await openPanelSection(view, selector); return selector;};
+  /** Opens a value field's settings popover; resolves to its selector. */
+  const valueSettings = (measureId: string) => openPivotValueSettings(view, measureId);
+  /** Picks "Custom format" in a value field's number format picker and commits `code` there. */
+  const customFormat = async (measureId: string, code: string) => {
+    await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-measure-format-${measureId}"]').click()`);
+    await ui.wait(`Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]')).some(item => item.textContent.includes('Custom format'))`);
+    await view.evaluate(`Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]')).find(item => item.textContent.includes('Custom format')).click()`);
+    await commit(`[data-testid="workbook-pivot-measure-custom-format-${measureId}"]`, code);
+  };
+  return {...ui, button, input, select, create, read, history, reload, move, commit, section, valueSettings, customFormat};
 }
 export const plainPivotValue = (value: unknown) => value && typeof value === "object" && "value" in value ? Number(value.value) : value ?? null;
 

@@ -69,29 +69,32 @@ describe("current workspace Pivot interactions", () => {
     const report = session.snapshot().workbook.pivotReports()[0]!;
     const measure = () => session.snapshot().workbook.pivotEditor(report.id)!.report.definition.measures[0]!;
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    const settings = within(panel).getByTestId(`workbook-pivot-measure-${measure().id}`) as HTMLDetailsElement;
-    expect(settings.open).toBe(false);
-    await user.click(within(settings).getByText("Value Field Settings"));
-    expect(settings.open).toBe(true);
+    // Value field settings are a popover from the chip; its fields apply live (one history entry each).
+    const chip = within(panel).getByTestId(`workbook-pivot-measure-toggle-${measure().id}`);
+    expect(within(panel).queryByTestId(`workbook-pivot-measure-${measure().id}`)).toBeNull();
+    await user.click(chip);
+    const settings = within(panel).getByTestId(`workbook-pivot-measure-${measure().id}`);
+    expect(settings.getAttribute("role")).toBe("dialog");
     const name = within(settings).getByRole("textbox", {name: "Custom name"});
     expect((name as HTMLInputElement).value).toBe("Sum of Sales");
     const before = session.snapshot();
-    await user.clear(name); await user.click(within(settings).getByRole("button", {name: "Apply"}));
+    await user.clear(name); await user.keyboard("{Enter}");
     expect((await within(panel).findByRole("alert")).textContent).toBe("Enter a value-field name between 1 and 255 characters.");
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
-    await user.type(name, "Net Sales");
+    await user.type(name, "Net Sales{Enter}");
+    await waitFor(() => expect(measure().caption).toBe("Net Sales"));
     await user.click(within(settings).getByTestId(`workbook-pivot-measure-format-${measure().id}`));
     await user.click(within(within(document.body).getByRole("menu", {name: "Number format options"})).getByText("Currency", {exact: true}));
-    await user.click(within(settings).getByRole("button", {name: "Apply"}));
-    expect(measure()).toMatchObject({caption: "Net Sales", displayFormat: "$#,##0.00"});
+    await waitFor(() => expect(measure()).toMatchObject({caption: "Net Sales", displayFormat: "$#,##0.00"}));
     expect(within(panel).queryByRole("alert")).toBeNull();
     expect(getCellData(report.sheetId, 1, 1)?.format?.displayFormat).toBe("$#,##0.00");
     await waitFor(() => expect(settings.closest("fieldset")?.disabled).toBe(false));
-    const format = within(settings).getByRole("textbox", {name: "Number format"});
-    await user.clear(format); await user.type(format, "#,##0.000");
-    await user.click(within(settings).getByRole("button", {name: "Apply"}));
-    expect(measure().displayFormat).toBe("#,##0.000");
+    await user.click(within(settings).getByTestId(`workbook-pivot-measure-format-${measure().id}`));
+    await user.click(within(within(document.body).getByRole("menu", {name: "Number format options"})).getByText("Custom format ...", {exact: true}));
+    const format = await within(settings).findByRole("textbox", {name: "Custom format"});
+    await user.clear(format); await user.type(format, "#,##0.000{Enter}");
+    await waitFor(() => expect(measure().displayFormat).toBe("#,##0.000"));
     // The workbook publishes before the panel finishes its pending command.
     await waitFor(() => expect(settings.closest("fieldset")?.disabled).toBe(false));
     await user.selectOptions(within(settings).getByRole("combobox", {name: "Summarize Net Sales by"}), "average");
@@ -99,30 +102,33 @@ describe("current workspace Pivot interactions", () => {
     expect(within(panel).queryByText("Average of Sales")).toBeNull();
     expect(unwrapCellValue(getCellData(report.sheetId, 1, 1)?.value ?? null)).toBe(15);
     expect(getCellData(report.sheetId, 1, 1)?.format?.displayFormat).toBe("#,##0.000");
-    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 3);
+    // Caption, currency, custom code and aggregation: four live commits (the caption no longer shares an Apply).
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 4);
     const after = session.snapshot().workbook.document();
-    await act(async () => {await session.undo(); await session.undo(); await session.undo();});
+    await act(async () => {for (let index = 0; index < 4; index++) await session.undo();});
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
-    await act(async () => {await session.redo(); await session.redo(); await session.redo();});
+    await act(async () => {for (let index = 0; index < 4; index++) await session.redo();});
     expect(session.snapshot().workbook.document()).toEqual(after);
   });
 
-  it("rejects an oversized measure format without publishing its caption change", async () => {
+  // Caption and format now commit separately (live fields), so the rejection is checked on the format field alone.
+  it("rejects an oversized custom measure format inline without publishing, keeping its draft", async () => {
     const user = userEvent.setup();
     const {container} = mount();
     await seedAndCreate(container, [["Region", "Sales"], ["East", "10"], ["West", "30"]]);
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    await user.click(within(panel).getByText("Value Field Settings"));
     const before = session.snapshot();
     const report = before.workbook.pivotReports()[0]!;
     const measure = before.workbook.pivotEditor(report.id)!.report.definition.measures[0]!;
+    await user.click(within(panel).getByTestId(`workbook-pivot-measure-toggle-${measure.id}`));
     const settings = within(panel).getByTestId(`workbook-pivot-measure-${measure.id}`);
-    const name = within(settings).getByRole("textbox", {name: "Custom name"});
-    await user.clear(name); await user.type(name, "Net Sales");
-    const format = within(settings).getByRole("textbox", {name: "Number format"});
-    await user.clear(format); await user.type(format, "x".repeat(256));
-    await user.click(within(settings).getByRole("button", {name: "Apply"}));
+    await user.click(within(settings).getByTestId(`workbook-pivot-measure-format-${measure.id}`));
+    await user.click(within(within(document.body).getByRole("menu", {name: "Number format options"})).getByText("Custom format ...", {exact: true}));
+    const format = await within(settings).findByRole("textbox", {name: "Custom format"}) as HTMLInputElement;
+    fireEvent.change(format, {target: {value: "x".repeat(256)}});
+    fireEvent.keyDown(format, {key: "Enter"});
     expect((await within(panel).findByRole("alert")).textContent).toBe("Enter a number-format pattern no longer than 255 characters.");
+    expect(format.value).toBe("x".repeat(256));
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
   });
@@ -514,20 +520,23 @@ describe("current workspace Pivot interactions", () => {
     expect(unwrapCellValue(getCellData(report.sheetId, 0, 3)?.value ?? null)).toBe("Sum of Sales2");
     expect(unwrapCellValue(getCellData(report.sheetId, 1, 3)?.value ?? null)).toBe(20);
     const added = session.snapshot().workbook.document();
+    await user.click(within(panel).getByTestId(`workbook-pivot-measure-toggle-${measures()[2]!.id}`));
     const settings = within(panel).getByTestId(`workbook-pivot-measure-${measures()[2]!.id}`);
-    await user.click(within(settings).getByText("Value Field Settings"));
-    const customName = within(settings).getByRole("textbox", {name: "Custom name"});
-    await user.clear(customName); await user.type(customName, "Sum of Sales");
-    await user.click(within(settings).getByRole("button", {name: "Apply"}));
+    const customName = within(settings).getByRole("textbox", {name: "Custom name"}) as HTMLInputElement;
+    await user.clear(customName); await user.type(customName, "Sum of Sales{Enter}");
     expect((await within(panel).findByRole("alert")).textContent).toBe("Use a unique value-field name.");
     expect(session.snapshot().workbook.document()).toEqual(added);
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
-    await user.click(within(settings).getByRole("button", {name: "Cancel"}));
+    // Escape reverts the rejected draft (the live field's Cancel).
+    await user.keyboard("{Escape}");
+    expect(customName.value).toBe("Sum of Sales2");
     const calculation = within(settings).getByRole("combobox", {name: "Show values as"}) as HTMLSelectElement;
     expect(calculation.value).toBe("normal");
     for (const label of ["% of Grand Total", "% of Row Total", "% of Column Total", "% of Parent Row Total", "% of Parent Column Total", "Difference From", "% Difference From", "Running Total", "% Running Total", "Rank Smallest to Largest", "Rank Largest to Smallest"])
       expect(within(calculation).getByRole("option", {name: label})).toBeTruthy();
-    const format = () => (within(settings).getByRole("textbox", {name: "Number format"}) as HTMLInputElement).value;
+    // The measure keeps no format of its own (the picker shows Automatic and no custom entry); results carry the
+    // calculation's default.
+    const format = () => measures()[2]!.displayFormat ?? (within(settings).queryByRole("textbox", {name: "Custom format"}) ? "custom" : "");
     for (const kind of ["percentOfRowTotal", "normal", "differenceFrom", "percentDifferenceFrom", "runningTotal", "percentRunningTotal", "rankSmallestToLargest", "rankLargestToSmallest", "percentOfParentRowTotal"]) {
       await user.selectOptions(calculation, kind);
       expect(calculation.value).toBe(kind);
@@ -546,20 +555,22 @@ describe("current workspace Pivot interactions", () => {
         for (const name of ["(previous)", "(next)", "East", "West"]) expect(within(item).getByRole("option", {name})).toBeTruthy();
       }
     }
-    await user.clear(customName); await user.type(customName, "% of Parent Row Total");
-    await user.type(within(settings).getByRole("textbox", {name: "Number format"}), "0.00%");
-    await user.click(within(settings).getByRole("button", {name: "Apply"}));
-    expect(measures()[2]).toMatchObject({caption: "% of Parent Row Total", displayFormat: "0.00%", valueCalculation: {kind: "percentOfParentRowTotal"}});
+    await user.clear(customName); await user.type(customName, "% of Parent Row Total{Enter}");
+    await waitFor(() => expect(measures()[2]!.caption).toBe("% of Parent Row Total"));
+    await user.click(within(settings).getByTestId(`workbook-pivot-measure-format-${measures()[2]!.id}`));
+    await user.click(within(within(document.body).getByRole("menu", {name: "Number format options"})).getByText("Percent", {exact: true}));
+    await waitFor(() => expect(measures()[2]).toMatchObject({caption: "% of Parent Row Total", displayFormat: "0.00%", valueCalculation: {kind: "percentOfParentRowTotal"}}));
     expect(unwrapCellValue(getCellData(report.sheetId, 1, 2)?.value ?? null)).toBe(20);
     expect(unwrapCellValue(getCellData(report.sheetId, 1, 3)?.value ?? null)).toBeCloseTo(0.4);
     expect(getCellData(report.sheetId, 1, 3)?.format?.displayFormat).toBe("0.00%");
-    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 11);
+    // Caption and format are two live commits now (they shared one Apply before): one more entry than before.
+    expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 12);
     const after = session.snapshot().workbook.document();
-    await act(async () => {for (let index = 0; index < 10; index++) await session.undo();});
+    await act(async () => {for (let index = 0; index < 11; index++) await session.undo();});
     expect(session.snapshot().workbook.document()).toEqual(added);
     await act(async () => {await session.undo();});
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
-    await act(async () => {for (let index = 0; index < 11; index++) await session.redo();});
+    await act(async () => {for (let index = 0; index < 12; index++) await session.redo();});
     expect(session.snapshot().workbook.document()).toEqual(after);
   });
 
@@ -879,7 +890,8 @@ describe("current workspace Pivot interactions", () => {
     expect(Object.keys(after.pivotSources)).toEqual([original.sourceId]);
     expect(unwrapCellValue(getCellData(original.sheetId, 6, 2)?.value ?? null)).toBe(20);
     expect(unwrapCellValue(getCellData(sourceSheetId, 1, 2)?.value ?? null)).toBe(25);
-    expect(within(panel).getByText("PivotTable 2")).toBeTruthy();
+    // The report name now shows in the panel's captured-target line ("name · sheet") instead of a subtitle.
+    expect(within(panel).getByTestId("panel-target").textContent?.startsWith("PivotTable 2 · ")).toBe(true);
     expect(session.snapshot().selection.activeCell).toEqual(copy.anchor);
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {await session.undo();});

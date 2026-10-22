@@ -534,6 +534,8 @@ export const FR_UI_MESSAGES = {
     "inspector.revertDraft": "Annuler la modification",
     "inspector.draftDiscarded": "L’objet modifié n’existe plus ; votre modification non appliquée a été abandonnée.",
     "inspector.commitFailed": "La modification n’a pas pu être appliquée.",
+    "inspector.name": "Nom",
+    "inspector.target": "{{name}} · {{sheet}}",
     "workbook.name": "Nom du classeur",
     "workbook.untitled": "Feuille de calcul sans titre",
     "workbook.rename": "Renommer {{name}}",

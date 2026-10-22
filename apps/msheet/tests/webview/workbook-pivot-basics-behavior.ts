@@ -88,7 +88,7 @@ export async function exercisePivotColumnMembers(view: Bun.WebView, origin: stri
 type PivotBrowser = Awaited<ReturnType<typeof openPivotBrowser>>;
 const presentation = '[data-testid="workbook-pivot-presentation"]';
 async function layout(view: Bun.WebView, ui: PivotBrowser, mode: string) {
-  if (!await view.evaluate(`document.querySelector('${presentation}')?.open`)) await view.click(`${presentation} summary`);
+  await ui.section(presentation);
   await ui.select('[data-testid="workbook-pivot-report-layout"]', mode);
   expect(Object.values((await ui.document()).pivotTables)[0]!.definition.reportLayout).toBe(mode);
 }
@@ -113,7 +113,7 @@ export async function exercisePivotLayouts(view: Bun.WebView, origin: string) {
   expect(await ui.read(snapshot => {const report = snapshot.pivotReports()[0]!; return {end:report.range!.end,
     child:plain(snapshot.cell(report.sheetId,{row:1,col:1})?.value),value:plain(snapshot.cell(report.sheetId,{row:1,col:2})?.value)};}))
     .toEqual({end:{row:4,col:2},child:"Boston",value:20});
-  await ui.select(`${presentation} label:nth-of-type(3) select`, "false");
+  await ui.select(`${presentation} > div > div:nth-child(3) select`, "false");
   const doc = await ui.document(), report = Object.values(doc.pivotTables)[0]!;
   expect(report.definition.repeatItemLabels).toBe(false);
   expect(await ui.read(snapshot => [[1,0],[2,0],[2,1],[2,2]].map(([row,col]) => plain(snapshot.cell(report.sheetId,{row:row!,col:col!})?.value))))
@@ -172,7 +172,7 @@ export async function exercisePivotRegionSelection(view: Bun.WebView, origin: st
 export async function exercisePivotDuplicate(view: Bun.WebView, origin: string) {
   const ui = await openPivotBrowser(view,origin); await ui.paste(simple); await ui.goTo('A1:C3'); await ui.create();
   const before = await ui.document(), original = Object.values(before.pivotTables)[0]!;
-  const duplicate = '[data-testid="workbook-pivot-duplicate"]'; await view.click(`${duplicate} summary`);
+  const duplicate = await ui.section('[data-testid="workbook-pivot-duplicate"]');
   expect(await view.evaluate(`Array.from(document.querySelector('${duplicate}').querySelectorAll('input')).at(-1).value`)).toBe('A6');
   await ui.button('Duplicate',duplicate); await ui.saved();
   const after = await ui.document(), reports = Object.values(after.pivotTables), copy = reports.find(report => report.id !== original.id)!;
@@ -181,7 +181,7 @@ export async function exercisePivotDuplicate(view: Bun.WebView, origin: string) 
   await ui.wait(`document.querySelector('[data-testid="workbook-pivot-name"]')?.value`,copy.name);
   await ui.history(before,after);
   await ui.goTo('A6'); await ui.wait(`document.querySelector('[data-testid="workbook-pivot-name"]')?.value`,copy.name);
-  if (!await view.evaluate(`document.querySelector('${presentation}')?.open`)) await view.click(`${presentation} summary`);
+  await ui.section(presentation);
   await ui.select('[data-testid="workbook-pivot-report-layout"]','compact');
   const changed = await ui.document(); expect(changed.pivotTables[original.id]).toEqual(original);
   expect(changed.pivotTables[copy.id]!.definition.reportLayout).toBe('compact'); expect(Object.keys(changed.pivotSources)).toHaveLength(1);
@@ -192,19 +192,19 @@ const calculationLabels = ['No calculation','% of Grand Total','% of Row Total',
 async function measureCalculation(view:Bun.WebView,ui:PivotBrowser,index:number,caption:string,kind:string) {
   const report=Object.values((await ui.document()).pivotTables)[0]!,measure=report.definition.measures[index]!;
   const editor=`[data-testid="workbook-pivot-measure-${measure.id}"]`,calculation=`[data-testid="workbook-pivot-calculation-${measure.id}"] select`;
-  await view.evaluate(`document.querySelector('${editor} summary').scrollIntoView({block:'center'})`);
-  await view.click(`${editor} summary`);await ui.wait(`!!document.querySelector('${calculation}')`);
+  await ui.valueSettings(measure.id);await ui.wait(`!!document.querySelector('${calculation}')`);
   expect(await view.evaluate(`Array.from(document.querySelector('${calculation}').options).map(option=>option.textContent.trim())`)).toEqual(calculationLabels);
-  await ui.input(`${editor} form input`,caption);
-  await ui.button('Apply',`${editor} form`);
+  await ui.commit(`${editor} input[type="text"]`,caption);
   await ui.saved();expect((await ui.document()).pivotTables[report.id]!.definition.measures[index]!.caption).toBe(caption);
   await ui.select(calculation,kind);
   await ui.wait(`document.querySelector('${calculation}')?.value`,kind);
   await ui.wait(`!document.querySelector('[data-testid="workbook-pivot-panel"] fieldset').disabled`);
   const next=(await ui.document()).pivotTables[report.id]!.definition.measures[index]!;
   expect(next).toMatchObject({id:measure.id,sourceFieldId:measure.sourceFieldId,caption,summarizeBy:'sum',valueCalculation:{kind}});
-  await view.click(`${editor} summary`);await view.click(`${editor} summary`);
   await ui.wait(`document.querySelector('${calculation}')?.value`,kind);
+  // Close the popover (Escape returns to its chip) so the next value field opens its own.
+  await view.evaluate(`document.querySelector('${calculation}').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
+  await ui.wait(`!document.querySelector('${editor}')`);
   expect((await ui.document()).results.pivots[report.id]!.result.measures[index]!.displayFormat).toBe('0.00%');
   return measure.id;
 }

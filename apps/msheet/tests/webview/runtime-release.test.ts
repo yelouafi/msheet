@@ -10,7 +10,7 @@ import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
 import {parseXlsxWorkbook, serializeXlsxWorkbook} from "@msheet/workbook-xlsx";
 import {readXlsx} from "@msheet/xlsx";
 import {exerciseWorkbookFileLifecycle} from "./workbook-file-lifecycle";
-import {readMenuCommand, runMenuCommand} from "./workbook-test-controls";
+import {openPivotValueSettings, readMenuCommand, runMenuCommand} from "./workbook-test-controls";
 import {pageShortcutLabel, pageShortcutTitle} from "./workbook-shortcut-labels";
 
 import {exerciseShowFormulas, exerciseWorksheetHeadings, exerciseFormulaBarVisibility} from "./workbook-view-behavior";
@@ -175,7 +175,7 @@ test("compiled XLSX download shares matching retained Pivot caches without refre
   await view.evaluate(`(() => {const files = new DataTransfer(); files.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], 'Pivots.msheet'));
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = files.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-sum"]') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-toggle-sum"]') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   await view.evaluate(`(() => {
     const blobs = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = blob => {const url = create(blob); blobs.set(url, blob); return url;};
@@ -642,13 +642,14 @@ test("compiled replacement starts without a development query, imports, calculat
     input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
   const select = `[data-testid="workbook-pivot-measure-sum"] select`;
-  await wait(view, `!!document.querySelector('${select}')`);
+  await openPivotValueSettings(view, "sum");
   await view.evaluate(`(() => {const select = document.querySelector('${select}'); select.value = 'average'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
   await wait(view, `document.querySelector('${select}')?.value === 'average' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   expect(await view.evaluate(`window.__releaseWorkers.pivots`)).toBeGreaterThan(0);
   expect(await view.evaluate(`window.__releaseWorkers.saves`)).toBeGreaterThan(0);
   expect(await view.evaluate(`window.__releaseWorkers`)).toMatchObject({savers: 1, saveTerminations: 0});
   await view.navigate(origin);
+  await openPivotValueSettings(view, "sum");
   await wait(view, `document.querySelector('${select}')?.value === 'average'`);
   expect(await view.evaluate(`document.querySelector('[role="status"]')?.textContent`)).toBe("Saved locally");
   const savedBeforeFailure = await readRecord(view, "workbook-runtime-v2-autosave");
@@ -684,6 +685,7 @@ test("compiled replacement starts without a development query, imports, calculat
   const xlsxSheet = importedXlsx.document.sheetOrder[0];
   expect(importedXlsx.document.results.cells[xlsxSheet].some(cell => cell.row === 11 && cell.col === 0 && cell.data.value?.kind === "number" && cell.data.value.value === 3)).toBe(true);
   await view.navigate(origin);
+  await openPivotValueSettings(view, "sum");
   await wait(view, `document.querySelector('${select}')?.value === 'sum'`);
   await view.evaluate(`(() => {
     const files = new DataTransfer(); files.items.add(new File([new Uint8Array(${JSON.stringify([...xlsx])})], 'Release.xlsx'));
@@ -734,7 +736,7 @@ test("compiled startup ignores obsolete autosaves and reopens current native sav
   const current = await readNativeTestFile(new Uint8Array(await seedBytes()));
   await writeRecord(view, "workbook-runtime-v2-autosave", current);
   await view.navigate(origin);
-  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-sum"] select')`);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-toggle-sum"]')`);
   expect(await view.evaluate(`document.querySelector('[role="status"]')?.textContent`)).toBe("Saved locally");
   expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBe(current);
   expect(await readRecord(view, "autosave")).toBe(obsolete);

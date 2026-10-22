@@ -534,6 +534,8 @@ export const EN_UI_MESSAGES = {
     "inspector.revertDraft": "Revert",
     "inspector.draftDiscarded": "The edited object no longer exists; your unsaved change was discarded.",
     "inspector.commitFailed": "The change could not be applied.",
+    "inspector.name": "Name",
+    "inspector.target": "{{name}} · {{sheet}}",
     "workbook.name": "Workbook name",
     "workbook.untitled": "Untitled spreadsheet",
     "workbook.rename": "Rename {{name}}",

@@ -43,6 +43,34 @@ describe("PanelShell", () => {
   });
 });
 
+describe("collapsible PanelSection", () => {
+  it("is a disclosure button that mounts its content only while open and reports toggles", () => {
+    const onOpenChange = vi.fn();
+    function Body() {return <span data-testid="body">Content</span>;}
+    const view = render(<PanelSection title="Layout" summary="Compact" collapsible testId="section" onOpenChange={onOpenChange}><Body /></PanelSection>);
+    const toggle = view.getByRole("button", {name: "Layout", description: "Compact"});
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(view.queryByTestId("body")).toBeNull();
+    expect(view.getByTestId("section").hasAttribute("data-open")).toBe(false);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(view.getByTestId("body").textContent).toBe("Content");
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)?.contains(view.getByTestId("body"))).toBe(true);
+    expect(view.getByTestId("section").hasAttribute("data-open")).toBe(true);
+    fireEvent.click(toggle);
+    expect(view.queryByTestId("body")).toBeNull();
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("starts open with defaultOpen and follows a controlled open value", () => {
+    const view = render(<PanelSection title="Sort" collapsible defaultOpen><span data-testid="body" /></PanelSection>);
+    expect(view.getByRole("button", {name: "Sort"}).getAttribute("aria-expanded")).toBe("true");
+    expect(view.getByTestId("body")).toBeTruthy();
+    view.rerender(<PanelSection title="Sort" collapsible open={false}><span data-testid="body" /></PanelSection>);
+    expect(view.queryByTestId("body")).toBeNull();
+  });
+});
+
 describe("invalid kit inputs", () => {
   it("keep the danger border token while invalid, including when focused", async () => {
     const {Field} = await import("../kit/Field");

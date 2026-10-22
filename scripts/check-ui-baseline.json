@@ -127,56 +127,14 @@
     "arbitrary-type": 1,
     "raw-color": 6
   },
-  "apps/msheet/src/ui/WorkbookPivotAxisFilterControls.tsx": {
-    "details-menu": 2,
-    "raw-color": 13
-  },
-  "apps/msheet/src/ui/WorkbookPivotAxisPresentationControls.tsx": {
-    "details-menu": 1,
-    "raw-color": 2
-  },
   "apps/msheet/src/ui/WorkbookPivotFieldOverlay.tsx": {
     "raw-color": 4
-  },
-  "apps/msheet/src/ui/WorkbookPivotItemFilterControls.tsx": {
-    "details-menu": 1,
-    "raw-color": 2
-  },
-  "apps/msheet/src/ui/WorkbookPivotManualGroupingControls.tsx": {
-    "details-menu": 1,
-    "raw-color": 9
-  },
-  "apps/msheet/src/ui/WorkbookPivotMeasureControls.tsx": {
-    "details-menu": 1,
-    "raw-color": 5
   },
   "apps/msheet/src/ui/WorkbookPivotMemberOverlay.tsx": {
     "raw-color": 7
   },
-  "apps/msheet/src/ui/WorkbookPivotNumericGroupingControls.tsx": {
-    "details-menu": 1,
-    "raw-color": 4
-  },
-  "apps/msheet/src/ui/WorkbookPivotPlacementControls.tsx": {
-    "details-menu": 1,
-    "raw-color": 5
-  },
-  "apps/msheet/src/ui/WorkbookPivotPresentationControls.tsx": {
-    "details-menu": 1,
-    "raw-color": 2
-  },
   "apps/msheet/src/ui/WorkbookPivotReportFilterOverlay.tsx": {
     "raw-color": 4
-  },
-  "apps/msheet/src/ui/WorkbookPivotSourceControls.tsx": {
-    "details-menu": 1,
-    "raw-color": 5
-  },
-  "apps/msheet/src/ui/WorkbookPivotTablePanel.tsx": {
-    "raw-color": 14
-  },
-  "apps/msheet/src/ui/WorkbookPivotValueCalculationControls.tsx": {
-    "raw-color": 3
   },
   "apps/msheet/src/ui/WorkbookSheetFeedback.tsx": {
     "arbitrary-z": 1,
@@ -188,9 +146,6 @@
   "apps/msheet/src/ui/WorkbookSheetTabs.tsx": {
     "arbitrary-z": 1,
     "raw-color": 16
-  },
-  "apps/msheet/src/ui/WorkbookSlicerEditorPanel.tsx": {
-    "raw-color": 7
   },
   "apps/msheet/src/ui/WorkbookSlicerOverlay.tsx": {
     "raw-color": 26

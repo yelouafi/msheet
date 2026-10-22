@@ -30,14 +30,14 @@ export async function exercisePivotMeasureFormat(view: Bun.WebView, origin: stri
   await ui.paste("Region\tUnits\tSales\nEast\t2\t20\nWest\t3\t30"); await ui.goTo("A1:C3"); await ui.create();
   const before = await ui.document(), report = Object.values(before.pivotTables)[0]!, measure = report.definition.measures[1]!;
   const root = `[data-testid="workbook-pivot-measure-${measure.id}"]`;
-  await view.evaluate(`document.querySelector('${root} summary').scrollIntoView({block: 'center'})`);
-  await view.click(`${root} summary`);
+  await ui.valueSettings(measure.id);
   const picker = `[data-testid="workbook-pivot-measure-format-${measure.id}"]`;
   await view.evaluate(`document.querySelector('${picker}').scrollIntoView({block: 'center'})`); await view.click(picker);
   await ui.wait(`!!document.querySelector('[role="menu"][aria-label="Number format options"]')`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menu"][aria-label="Number format options"] button')).find(button => button.querySelector('span.min-w-0')?.textContent.trim() === 'Currency').click()`);
-  expect(await ui.document()).toEqual(before);
-  await ui.button("Apply", `${root} form`); await ui.saved();
+  // The picker applies live (one command, one history entry); there is no Apply.
+  await ui.saved();
+  await ui.wait(`document.querySelector('${picker}')?.getAttribute('aria-label')?.includes('Currency')`);
   const after = await ui.document();
   expect(after.pivotTables[report.id]!.definition.measures[1]).toMatchObject({id: measure.id, displayFormat: "$#,##0.00"});
   expect(after.pivotTables[report.id]!.definition.measures[0]).toEqual(report.definition.measures[0]);
@@ -55,8 +55,8 @@ export async function exercisePivotCopyValues(view: Bun.WebView, origin: string)
   await ui.paste("Region\tUnits\tSales\nEast\t2\t20\nWest\t3\t30"); await ui.goTo("A1:C3"); await ui.create();
   const initial = await ui.document(), report = Object.values(initial.pivotTables)[0]!, measure = report.definition.measures[1]!;
   const root = `[data-testid="workbook-pivot-measure-${measure.id}"]`;
-  await view.evaluate(`document.querySelector('${root} summary').scrollIntoView({block: 'center'})`); await view.click(`${root} summary`);
-  await ui.input(`${root} form label:nth-of-type(2) input`, "0.00"); await ui.button("Apply", `${root} form`); await ui.saved();
+  await ui.valueSettings(measure.id);
+  await ui.customFormat(measure.id, "0.00"); await ui.saved();
   const before = await ui.document();
   expect(before.pivotTables[report.id]!.definition.measures[1]!.displayFormat).toBe("0.00");
   await ui.goTo("A1:C4");
@@ -83,7 +83,7 @@ export async function exercisePivotStyles(view: Bun.WebView, origin: string) {
   const ui = await openPivotBrowser(view, origin);
   await ui.paste("Region\tQuarter\tUnits\tSales\nEast\tQ1\t2\t20\nEast\tQ2\t4\t40\nNorth\tQ1\t3\t30\nSouth\tQ1\t5\t50\nWest\tQ2\t6\t60");
   await ui.goTo("A1:D6"); await ui.create(); const before = await ui.document(), report = Object.values(before.pivotTables)[0]!;
-  await view.click('[data-testid="workbook-pivot-presentation"] summary');
+  await ui.section('[data-testid="workbook-pivot-presentation"]');
   await ui.select('[data-testid="workbook-pivot-style"]', "mediumGreen");
   const styled = await ui.document(); await ui.history(before, styled);
   await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-pivot-presentation"] label')).find(label => label.textContent.trim() === 'Banded columns').querySelector('input').click()`);
@@ -108,13 +108,13 @@ export async function exercisePivotEmptyItems(view: Bun.WebView, origin: string)
   await ui.goTo("A1:C4"); await ui.create(); await ui.move("Channel", "filters");
   const initial = await ui.document(), report = Object.values(initial.pivotTables)[0]!, region = report.definition.rowFieldIds[0]!, filter = report.definition.filters[0]!;
   const filterRoot = `[data-testid="workbook-pivot-filter-${filter.id}"]`;
-  await view.evaluate(`document.querySelector('${filterRoot} summary').scrollIntoView({block: 'center'})`); await view.click(`${filterRoot} summary`);
+  await ui.section(filterRoot);
   await ui.wait(`!!document.querySelector('${filterRoot} input[aria-label="Retail"]')`);
   await view.click(`${filterRoot} input[aria-label="Retail"]`); await ui.saved();
   const before = await ui.document();
   expect(before.results.pivots[report.id]!.result.rowTree.map(node => node.displayValue)).toEqual(["East", "North"]);
   const axis = `[data-testid="workbook-pivot-axis-presentation-${region}"]`;
-  await view.evaluate(`document.querySelector('${axis} summary').scrollIntoView({block: 'center'})`); await view.click(`${axis} summary`);
+  await ui.section(axis);
   await ui.wait(`!!document.querySelector('${axis} input[type="checkbox"]')`);
   await view.evaluate(`document.querySelector('${axis} input[type="checkbox"]').scrollIntoView({block: 'center'})`); await view.click(`${axis} input[type="checkbox"]`);
   await ui.saved(); const after = await ui.document();

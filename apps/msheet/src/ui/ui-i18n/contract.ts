@@ -540,6 +540,8 @@ export type UiMessageKey =
   | "inspector.revertDraft"
   | "inspector.draftDiscarded"
   | "inspector.commitFailed"
+  | "inspector.name"
+  | "inspector.target"
   | "workbook.name"
   | "workbook.untitled"
   | "workbook.rename"

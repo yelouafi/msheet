@@ -1,4 +1,5 @@
 import {expect, test} from "bun:test";
+import {openPivotValueSettings} from "./workbook-test-controls";
 import {origin, ROOT_DIR, waitForExpression} from "./harness";
 import {resolve} from "node:path";
 
@@ -115,7 +116,7 @@ test("the replacement app uses a fresh worker pool after opening another workboo
   })()`);
   const select = `[data-testid="workbook-pivot-measure-sum"] select`;
   const edit = async () => {
-    await waitForExpression(view, `!!document.querySelector('${select}')`, "true");
+    await openPivotValueSettings(view, "sum");
     await view.evaluate(`(() => {const select = document.querySelector('${select}'); select.value = 'average'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await waitForExpression(view, `document.querySelector('${select}')?.value === 'average'`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
@@ -124,7 +125,10 @@ test("the replacement app uses a fresh worker pool after opening another workboo
   expect(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__workerLifecycle)`))))
     .toMatchObject({created: 1, terminated: 0, replies: 1});
   await view.evaluate(`window.__openWorkerWorkbook()`);
-  await waitForExpression(view, `window.__workerLifecycle.terminated === 1 && document.querySelector('${select}')?.value === 'sum'`, "true");
+  await waitForExpression(view, `window.__workerLifecycle.terminated === 1`, "true");
+  // The reopened workbook remounts the panel; its value field settings open from the chip again.
+  await openPivotValueSettings(view, "sum");
+  await waitForExpression(view, `document.querySelector('${select}')?.value === 'sum'`, "true");
   await edit();
   expect(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__workerLifecycle)`))))
     .toMatchObject({created: 2, terminated: 1, replies: 2});
@@ -134,8 +138,10 @@ test("the replacement app uses a fresh worker pool after opening another workboo
   expect(await view.evaluate(`document.querySelector('[role="status"]')?.textContent`)).toBe("Saving…");
   expect(await view.evaluate(`(() => {const event = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(event); return event.defaultPrevented;})()`)).toBe(true);
   await view.click('[data-testid="workbook-cancel-calculation"]');
-  await waitForExpression(view, `!document.querySelector('[data-testid="workbook-cancel-calculation"]')
-    && document.querySelector('${select}')?.value === 'average' && !document.querySelector('[role="alert"]')`, "true");
+  await waitForExpression(view, `!document.querySelector('[data-testid="workbook-cancel-calculation"]') && !document.querySelector('[role="alert"]')`, "true");
+  // The click outside closed the value field settings popover; reopen it from the chip.
+  await openPivotValueSettings(view, "sum");
+  await waitForExpression(view, `document.querySelector('${select}')?.value === 'average'`, "true");
   await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
   expect(await view.evaluate(`(() => {const event = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(event); return event.defaultPrevented;})()`)).toBe(false);
   await view.evaluate(`(() => {window.__holdWorkerReply = false; window.__deliverLateWorkerReply();})()`);

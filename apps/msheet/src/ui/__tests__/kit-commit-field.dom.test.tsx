@@ -2,7 +2,7 @@
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {useState} from "react";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {CommitFieldScopeProvider, createCommitFieldScope, useCommitField, useCommitFieldRegistration, useCommitOnRelease, useOwnedDraft,
+import {CommitFieldScopeProvider, createCommitFieldScope, useCommitField, useCommitFieldRegistration, useCommitOnRelease, useDraftBase, useOwnedDraft,
   type CommitFieldScope} from "../kit/use-commit-field";
 
 afterEach(cleanup);
@@ -301,6 +301,34 @@ describe("useOwnedDraft", () => {
     fireEvent.change(view.getByTestId("owned"), {target: {value: "Again"}});
     fireEvent.click(view.getByRole("button", {name: "reset"}));
     expect((view.getByTestId("owned") as HTMLInputElement).value).toBe("Report");
+  });
+});
+
+describe("useDraftBase", () => {
+  function Based({revision, commit}: {revision: number; commit(text: string, revision: number): unknown}) {
+    const field = useCommitField({value: "A", format: text => text, parse: text => ({ok: true, value: text}),
+      commit: (text: string): unknown => commit(text, base), failureMessage: "x"});
+    const base: number = useDraftBase(field.dirty, revision);
+    return <><input data-testid="based" {...field.inputProps} /><span data-testid="base">{base}</span></>;
+  }
+
+  it("keeps the revision the draft began on until the field is clean again", async () => {
+    const commit = vi.fn(() => true);
+    const view = render(<Based revision={1} commit={commit} />);
+    fireEvent.change(view.getByTestId("based"), {target: {value: "B"}});
+    view.rerender(<Based revision={2} commit={commit} />);
+    expect(view.getByTestId("base").textContent).toBe("1");
+    await act(async () => {fireEvent.keyDown(view.getByTestId("based"), {key: "Enter"});});
+    expect(commit.mock.calls).toEqual([["B", 1]]);
+    view.rerender(<Based revision={3} commit={commit} />);
+    expect(view.getByTestId("base").textContent).toBe("3");
+    fireEvent.change(view.getByTestId("based"), {target: {value: "C"}});
+    fireEvent.keyDown(view.getByTestId("based"), {key: "Escape"});
+    view.rerender(<Based revision={4} commit={commit} />);
+    expect(view.getByTestId("base").textContent).toBe("4");
+    fireEvent.change(view.getByTestId("based"), {target: {value: "D"}});
+    await act(async () => {fireEvent.keyDown(view.getByTestId("based"), {key: "Enter"});});
+    expect(commit.mock.calls).toEqual([["B", 1], ["D", 4]]);
   });
 });
 
