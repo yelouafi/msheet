@@ -2,6 +2,7 @@ import {expect} from "bun:test";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {readMenuCommand, runMenuCommand} from "./workbook-test-controls";
 
 export async function exerciseSafeHyperlinks(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
@@ -38,11 +39,11 @@ export async function exerciseSafeHyperlinks(view: Bun.WebView, origin: string) 
     files.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], 'Unsafe links.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
   await ui.wait(`document.querySelector('[data-testid="workbook-name"]')?.textContent`, "Unsafe links"); await ui.value("Documentation");
   expect((await ui.cell(0, 0))?.hyperlink).toMatchObject({kind: "external", target: "javascript:alert(1)"});
-  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-hyperlink-follow"]').disabled`)).toBe(true);
+  expect((await readMenuCommand(view, "activate-hyperlink")).enabled).toBe(false);
   await menu(); expect(await view.evaluate(`document.querySelector('[data-testid="workbook-context-hyperlink.open"]').disabled`)).toBe(true);
   await view.evaluate(`document.querySelector('[data-testid="workbook-context-hyperlink.open"]').click()`);
   expect(await view.evaluate(`window.__safeLinks`)).toEqual(opened);
-  await ui.key("Escape"); await view.evaluate(`document.querySelector('[data-testid="workbook-hyperlink-edit"]').click()`);
+  await ui.key("Escape"); await runMenuCommand(view, "insert-hyperlink");
   await ui.wait(`!!document.querySelector('[data-testid="hyperlink-dialog"]')`);
   expect(await view.evaluate(`document.querySelector('[data-testid="hyperlink-save"]').disabled`)).toBe(true);
   expect(await view.evaluate(`document.querySelector('[data-testid="hyperlink-dialog"] [role="alert"]')?.textContent.includes('Only HTTP, HTTPS, and email links can be opened.')`)).toBe(true);

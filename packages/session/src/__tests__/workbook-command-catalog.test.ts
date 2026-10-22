@@ -82,7 +82,7 @@ it("publishes unique plain command identities and dispatches formatting without 
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.fontSize).toBe(18);
   expect(getWorkbookCommandCatalogReadModel(captured)).toEqual(catalog);
   session.beginEdit("draft");
-  expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history")).toHaveLength(95);
+  expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history")).toHaveLength(103);
   expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history").every(item => !item.enabled)).toBe(true);
   session.dispose();
 });
@@ -136,3 +136,26 @@ it("exposes asynchronous cell-shift preparation and executes structural descript
   expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.input).toBe("Keep");
   session.dispose();
 });
+
+it.each([["row", "rows", "hiddenRows", "rowGroups"], ["column", "columns", "hiddenColumns", "columnGroups"]] as const)(
+  "publishes hide, unhide, group and ungroup for selected %s as undoable descriptors", async (axis, noun, hiddenField, groupField) => {
+    const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+    const item = (id: string) => getWorkbookCommandCatalogReadModel(session.snapshot()).items.find(item => item.id === id)!;
+    await session.selectHeader("sheet-1", {kind: axis, index: 1}); await session.selectHeader("sheet-1", {kind: axis, index: 2}, true);
+    expect(item(`hide-${noun}`)).toMatchObject({category: "format", enabled: true});
+    expect(item(`show-${noun}`).enabled).toBe(false);
+    expect(item(`group-${noun}`)).toMatchObject({category: "data", enabled: true});
+    expect(item(`ungroup-${noun}`).enabled).toBe(false);
+    expect((await session.execute(item(`hide-${noun}`).command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1")[hiddenField]).toEqual({1: true, 2: true});
+    await session.undo();
+    expect(session.snapshot().workbook.sheet("sheet-1")[hiddenField]).toEqual({});
+    expect((await session.execute(item(`group-${noun}`).command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1")[groupField]).toMatchObject([{start: 1, end: 2, collapsed: false}]);
+    expect(item(`ungroup-${noun}`).enabled).toBe(true);
+    expect((await session.execute(item(`ungroup-${noun}`).command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1")[groupField]).toEqual([]);
+    session.beginEdit("draft");
+    for (const id of [`hide-${noun}`, `show-${noun}`, `group-${noun}`, `ungroup-${noun}`]) expect(item(id).enabled).toBe(false);
+    session.dispose();
+  });

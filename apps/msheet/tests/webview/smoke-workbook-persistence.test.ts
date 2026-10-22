@@ -1,4 +1,4 @@
-import {clickWorkbookButton, failNextLibraryOperation} from "./workbook-test-controls";
+import {clickWorkbookButton, failNextLibraryOperation, readMenuCommand, runMenuCommand} from "./workbook-test-controls";
 import {expect, test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 
@@ -96,47 +96,48 @@ test("replacement workspace saves independently and restores after reload", asyn
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ''`, "true");
+    await runMenuCommand(view, "border-style-options");
     await view.evaluate(`(() => {
-      const trigger = document.querySelector('[data-testid="workbook-border-style-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
-      const details = document.querySelector('[data-testid="workbook-border-style-controls"]');
+      const details = document.querySelector('[data-testid="workbook-border-style-controls-panel"]');
       const stroke = details.querySelector('select'); stroke.value = 'double'; stroke.dispatchEvent(new Event('change', {bubbles: true}));
       const input = details.querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#ff0000');
       input.dispatchEvent(new Event('input', {bubbles: true}));
     })()`);
-    await view.evaluate(`document.querySelector('[data-testid="workbook-border-style-controls"] form').requestSubmit()`);
+    await view.evaluate(`document.querySelector('[data-testid="workbook-border-style-controls-panel"] form').requestSubmit()`);
     await Bun.write(new URL('../../../../.tmp/workbook-border-style-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.evaluate(`(() => {
-      const trigger = document.querySelector('[data-testid="workbook-border-style-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') === 'true') trigger.click();
-    })()`);
+    await view.evaluate(`document.querySelector('[data-testid="workbook-border-style-controls-panel"] select').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
+    await waitForExpression(view, `!document.querySelector('[role="dialog"][data-testid="workbook-border-style-controls-panel"]')`, "true");
     await clickWorkbookButton(view, "Borders");
     await clickWorkbookButton(view, "Outside Borders");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))`);
+    await runMenuCommand(view, "text-style-options");
     await view.evaluate(`(() => {
-      const trigger = document.querySelector('[data-testid="workbook-font-color-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
-      const details = document.querySelector('[data-testid="workbook-font-color-controls"]');
+      const details = document.querySelector('[data-testid="workbook-font-color-controls-panel"]');
       const input = details.querySelector('input[aria-label="Background color"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#ffff00');
       input.dispatchEvent(new Event('input', {bubbles: true}));
     })()`);
     await view.evaluate(`document.querySelector('input[aria-label="Background color"]').closest('form').requestSubmit()`);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-font-color-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.evaluate(`(() => {const trigger = document.querySelector('[data-testid="workbook-font-color-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') === 'true') trigger.click();})()`);
+    // Applying a field closed the text style popover.
+    await waitForExpression(view, `!document.querySelector('[role="dialog"][data-testid="workbook-font-color-controls-panel"]')`, "true");
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '1\\t2');
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));
     })()`);
-    await waitForExpression(view, `Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Merge cells' && !button.disabled)`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Merge cells').click()`);
+    await runMenuCommand(view, "merge-all");
     await waitForExpression(view, `document.querySelector('[role="dialog"] h2')?.textContent === 'Merge cells'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-merge-confirmation-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Merge and discard contents').click()`);
-    await waitForExpression(view, `!document.querySelector('[role="dialog"]') && Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Split merged cells in selection')`, "true");
-    await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Freeze panes"]'); select.value = 'freeze-top-row'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-    await waitForExpression(view, `!document.querySelector('select[aria-label="Freeze panes"]').disabled && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('label')).find(label => label.textContent === 'Gridlines').querySelector('input').click()`);
-    await waitForExpression(view, `Array.from(document.querySelectorAll('label')).find(label => label.textContent === 'Gridlines').querySelector('input').checked === false && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `!document.querySelector('[role="dialog"]')`, "true");
+    expect((await readMenuCommand(view, "split-cells")).enabled).toBe(true);
+    await runMenuCommand(view, "view-freeze-top-row");
+    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await runMenuCommand(view, "view-gridlines");
+    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    expect((await readMenuCommand(view, "view-gridlines")).checked).toBe("false");
     await view.evaluate(`(() => {
       const input = document.querySelector('[data-testid="workbook-formula-bar"] input'); input.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'D1'); input.dispatchEvent(new Event('input', {bubbles: true}));
@@ -149,7 +150,7 @@ test("replacement workspace saves independently and restores after reload", asyn
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));
     })()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Name'`, "true");
-    await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Clear options"]'); select.value = 'content'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    await runMenuCommand(view, "clear-content");
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ''`, "true");
     await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Name'`, "true");

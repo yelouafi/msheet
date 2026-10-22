@@ -10,7 +10,7 @@ import {WorkbookCreateTableDialog} from "../WorkbookCreateTableControls";
 import {WorkbookPasteSpecialDialog} from "../WorkbookPasteSpecialControls";
 import {WorkbookMoveCopySheetDialog} from "../WorkbookMoveCopySheetDialog";
 import {WorkbookDeleteSheetDialog} from "../WorkbookDeleteSheetDialog";
-import {WorkbookMergeControls} from "../WorkbookMergeControls";
+import {WorkbookMergeConfirmation} from "../WorkbookMergeControls";
 import {SheetTabColorDialogView} from "../SheetTabColorDialogView";
 import {UnhideSheetDialogView} from "../UnhideSheetDialogView";
 import {WorkbookNoteDialog} from "../WorkbookNoteDialog";
@@ -24,6 +24,7 @@ import {WorkbookTextToColumnsDialog} from "../WorkbookTextToColumnsDialog";
 import {WorkbookColorThemeDialog} from "../WorkbookColorThemeDialog";
 import {WorkbookDelimitedTextImportDialog} from "../WorkbookDelimitedTextImportDialog";
 import {WorkbookLibraryDialog} from "../WorkbookLibraryDialog";
+import {useState} from "react";
 
 afterEach(cleanup);
 const ignore = () => {};
@@ -129,8 +130,14 @@ it("keeps the note dialog open on a backdrop press after switching from view to 
 it("closes the merge confirmation on a backdrop press without merging", async () => {
   const session = createWorkbookSession({}, () => {});
   await session.pasteText("1\t2");
-  const view = render(<WorkbookMergeControls session={session} displayLanguage="en" onOutcome={ignore} onError={ignore} returnFocusToGrid={ignore} />);
-  fireEvent.click(view.getByRole("button", {name: "Merge cells"}));
+  session.goTo("A1:B1");
+  // The confirmation the Format > Merge cells command opens when merging would discard covered content.
+  const command = getWorkbookToolbarMergeReadModel(session.snapshot()).primary.discardCommand!;
+  const Host = () => {
+    const [open, setOpen] = useState(true);
+    return open ? <WorkbookMergeConfirmation session={session} command={command} displayLanguage="en" onOutcome={ignore} onError={ignore} onClose={() => setOpen(false)} /> : null;
+  };
+  const view = render(<Host />);
   expect(view.getByRole("dialog", {name: "Merge cells"})).toBeTruthy();
   act(() => pressBackdrop(view));
   expect(view.queryByRole("dialog")).toBeNull();

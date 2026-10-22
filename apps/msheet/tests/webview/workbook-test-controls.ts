@@ -1,4 +1,6 @@
-/** Locate the current accessible control and reveal its toolbar overflow. */
+import {APP_MENU_DEFINITIONS, type AppMenuNode} from "../../src/ui/app-menu-schema";
+
+/** Locate the current accessible toolbar control, revealing the overflow when its group collapsed. */
 export async function clickWorkbookButton(view: Bun.WebView, label: string) {
   const locate = () => view.evaluate(`(() => {
     const button = Array.from(document.querySelectorAll('button, [role="button"]')).find(button =>
@@ -15,6 +17,63 @@ export async function clickWorkbookButton(view: Bun.WebView, label: string) {
   if (!await view.evaluate(`(() => {const rect = document.querySelector(${JSON.stringify(control.button)}).getBoundingClientRect(); return rect.width > 0 && rect.height > 0;})()`))
     throw Error(`Control is hidden: ${label}`);
   await view.click(control.button);
+}
+
+function menuPath(nodes: readonly AppMenuNode[], commandId: string): string[] | null {
+  for (const node of nodes) {
+    if (node.kind === "command" && node.commandId === commandId) return [];
+    if (node.kind === "submenu") {
+      const path = menuPath(node.items, commandId);
+      if (path) return [node.id, ...path];
+    }
+  }
+  return null;
+}
+
+/**
+ * Runs a menu bar command with real clicks: its category, each submenu, then the item once it is enabled. Commands
+ * that used to sit in the toolbar overflow (file, protection, view, find, table and outline options) live here.
+ */
+export async function runMenuCommand(view: Bun.WebView, commandId: string) {
+  const definition = APP_MENU_DEFINITIONS.find(entry => menuPath(entry.items, commandId));
+  if (!definition) throw Error(`No menu holds ${commandId}`);
+  const category = `[data-testid="app-menu-bar"] button[aria-controls="app-menu-${definition.category}"]`;
+  if (await view.evaluate(`document.querySelector('${category}')?.getAttribute('aria-expanded') !== 'true'`)) await view.click(category);
+  for (const submenu of menuPath(definition.items, commandId)!) {
+    const trigger = `[data-testid="app-menu-submenu-${definition.category}-${submenu}"]`;
+    await waitForMenu(view, `!!document.querySelector('${trigger}')`, trigger);
+    await view.click(trigger);
+  }
+  const item = `[role^="menuitem"][data-command-id="${commandId}"]`;
+  await waitForMenu(view, `(() => {const item = document.querySelector('${item}'); return !!item && !item.disabled && item.getBoundingClientRect().width > 0;})()`, item);
+  await view.click(item);
+}
+/** A menu bar command's availability and checked state ("true"/"false", or null for a plain item); the menu is closed again. */
+export async function readMenuCommand(view: Bun.WebView, commandId: string) {
+  const definition = APP_MENU_DEFINITIONS.find(entry => menuPath(entry.items, commandId));
+  if (!definition) throw Error(`No menu holds ${commandId}`);
+  const category = `[data-testid="app-menu-bar"] button[aria-controls="app-menu-${definition.category}"]`;
+  if (await view.evaluate(`document.querySelector('${category}')?.getAttribute('aria-expanded') !== 'true'`)) await view.click(category);
+  for (const submenu of menuPath(definition.items, commandId)!) {
+    const trigger = `[data-testid="app-menu-submenu-${definition.category}-${submenu}"]`;
+    await waitForMenu(view, `!!document.querySelector('${trigger}')`, trigger);
+    await view.click(trigger);
+  }
+  const item = `[role^="menuitem"][data-command-id="${commandId}"]`;
+  await waitForMenu(view, `!!document.querySelector('${item}')`, item);
+  const state = await view.evaluate(`(() => {const item = document.querySelector('${item}'); return {enabled: !item.disabled, checked: item.getAttribute('aria-checked')};})()`) as {enabled: boolean; checked: string | null};
+  await view.click(category);
+  return state;
+}
+
+/** Waits until a menu bar command has the expected availability (it opens the menu to read it, then closes it). */
+export async function waitForMenuCommandEnabled(view: Bun.WebView, commandId: string, enabled: boolean) {
+  for (const deadline = Date.now() + 6000; Date.now() < deadline; await Bun.sleep(100)) if ((await readMenuCommand(view, commandId)).enabled === enabled) return;
+  throw Error(`Menu command ${commandId} did not become ${enabled ? "enabled" : "disabled"}`);
+}
+async function waitForMenu(view: Bun.WebView, expression: string, label: string) {
+  for (const deadline = Date.now() + 6000; Date.now() < deadline; await Bun.sleep(50)) if (await view.evaluate(expression) === true) return;
+  throw Error(`Menu item not ready: ${label}`);
 }
 
 /** Inject a temporary failure at the repository actually used by the source app. */

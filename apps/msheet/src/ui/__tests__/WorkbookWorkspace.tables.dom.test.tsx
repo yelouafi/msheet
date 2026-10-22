@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools, contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {runAppMenuCommand, contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -68,7 +68,7 @@ describe("current workspace table commands", () => {
     });
 
     const before = session.snapshot();
-    await user.click(within(toolbarTools(container).getByTestId("workbook-table-controls")).getByText("Table1"));
+    runAppMenuCommand(container, "table-options");
 
     const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
     const totalToggle = within(tableMenu).getByRole("checkbox", { name: "Total row" }) as HTMLInputElement;
@@ -813,7 +813,7 @@ describe("current workspace table commands", () => {
     });
 
     const before = session.snapshot();
-    await user.click(within(toolbarTools(container).getByTestId("workbook-table-controls")).getByText("Table1"));
+    runAppMenuCommand(container, "table-options");
     const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
     const headerRow = within(tableMenu).getByRole("checkbox", { name: "Header row" }) as HTMLInputElement;
     const bandedRows = within(tableMenu).getByRole("checkbox", { name: "Banded rows" }) as HTMLInputElement;
@@ -875,14 +875,13 @@ describe("current workspace table commands", () => {
       setActiveCell({row: 1, col: 0});
     });
     const before = session.snapshot();
-    const controls = toolbarTools(container).getByTestId("workbook-table-controls");
-    const trigger = within(controls).getByRole("button", {name: "Table1"});
-    await user.click(trigger);
+    runAppMenuCommand(container, "table-options");
+    const controls = within(container).getByRole("dialog", {name: "Table1"});
     await user.selectOptions(within(controls).getByRole("combobox", {name: "Order 1"}), "desc");
     await user.keyboard("{Escape}");
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    // The popover returns focus to its trigger on the next frame.
-    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(within(container).queryByRole("dialog", {name: "Table1"})).toBeNull();
+    // Opened from the menu, the popover returns focus to the grid on the next frame.
+    await waitFor(() => expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid")));
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
 
@@ -966,8 +965,7 @@ describe("current workspace table commands", () => {
 
     const before = session.snapshot();
     const table = Object.values(before.workbook.tables)[0]!;
-    const controls = toolbarTools(container).getByTestId("workbook-table-controls");
-    await user.click(within(controls).getByText("Table1"));
+    runAppMenuCommand(container, "table-options");
     const panel = within(container).getByTestId("workbook-table-controls-panel");
     await user.click(within(panel).getByRole("button", {name: "Add Level"}));
     await user.selectOptions(within(panel).getByRole("combobox", {name: "Then by 2"}), table.columns[2]!.id);
@@ -988,7 +986,7 @@ describe("current workspace table commands", () => {
     });
     await waitFor(() => {
       expect(within(document.body).getByTestId("workbook-grid")).toBe(document.activeElement);
-      expect(within(controls).getByTestId("workbook-table-controls-trigger").getAttribute("aria-expanded")).toBe("false");
+      expect(within(container).queryByRole("dialog", {name: "Table1"})).toBeNull();
     });
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {await session.undo();});
@@ -1063,8 +1061,7 @@ describe("current workspace table commands", () => {
     });
 
     const before = session.snapshot();
-    const tableControls = toolbarTools(container).getByTestId("workbook-table-controls");
-    await user.click(within(tableControls).getByText("Table1"));
+    runAppMenuCommand(container, "table-options");
     const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
     const nameInput = within(tableMenu).getByRole("textbox", {name: "Table name"}) as HTMLInputElement;
     expect(nameInput.value).toBe("Table1");
@@ -1100,7 +1097,7 @@ describe("current workspace table commands", () => {
       0,
       0,
     )?.input).toBe("Product");
-    expect(within(container).queryByTestId("workbook-table-controls")).toBeNull();
+    expect(within(container).queryByTestId("workbook-table-controls-panel")).toBeNull();
     expect(hasTableResizeHandleCanvas(container)).toBe(false);
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 2);
     await act(async () => {for (let index = 0; index < 2; index++) await session.undo();});

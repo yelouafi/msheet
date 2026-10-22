@@ -1,4 +1,4 @@
-import {clickWorkbookButton} from "./workbook-test-controls";
+import {clickWorkbookButton, runMenuCommand} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 
@@ -52,7 +52,7 @@ test("replacement ordinary editing infers table formulas and grows rows through 
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '6\\t=A6*2\\n7\\t=A7*3');
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await expectInput("B2", "=A2*3"); await expectInput("B6", "=A6*3"); await expectInput("B7", "=A7*3");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Replace').click()`);
+    await runMenuCommand(view, "replace");
     await waitForExpression(view, `!!document.querySelector('[data-testid="find-query-input"]')`, "true");
     await fill('[data-testid="find-query-input"]', "~*3");
     await fill('[data-testid="find-replacement-input"]', "*4");

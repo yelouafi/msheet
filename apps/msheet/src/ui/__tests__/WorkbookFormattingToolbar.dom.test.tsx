@@ -85,23 +85,6 @@ it("applies and clears borders on the selected range with undo", async () => {
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.sheet("sheet-1").borderEdges).toEqual(edges);
   expect(borders.getAttribute("aria-expanded")).toBe("false"); view.unmount(); session.dispose();
 });
-it("clears content and formatting independently and restores both through undo", async () => {
-  const session = createWorkbookSession({}, () => {}); await session.pasteText("1\t2");
-  await session.formatSelection({bold: true, bgColor: "#ffff00"});
-  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
-  fireEvent.click(view.getByRole("button", {name: "More tools"}));
-  const clear = view.getByRole("combobox", {name: "Clear options"});
-  fireEvent.change(clear, {target: {value: "content"}});
-  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe(""));
-  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.bold).toBe(true);
-  await act(async () => {await session.undo();});
-  fireEvent.change(clear, {target: {value: "formatting"}});
-  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format).toBeUndefined());
-  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("2");
-  await act(async () => {await session.undo();});
-  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.bgColor).toBe("#ffff00");
-  view.unmount(); session.dispose();
-});
 it("opens the AutoSum options on the last option with ArrowUp and the first with ArrowDown", async () => {
   const session = createWorkbookSession({}, () => {}); await session.pasteText("10\n20"); session.goTo("A3");
   const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);

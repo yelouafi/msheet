@@ -1,5 +1,6 @@
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
+import {runMenuCommand} from "./workbook-test-controls";
 test("replacement validation dialog persists rules and restores clearing through undo", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
@@ -7,7 +8,7 @@ test("replacement validation dialog persists rules and restores clearing through
     await view.evaluate(`Array.from((document.querySelector('[role=dialog]') ?? document).querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(text)} || button.getAttribute('aria-label') === ${JSON.stringify(text)}).click()`);
   };
   const open = async () => {
-    await click("Data validation");
+    await runMenuCommand(view, "data-validation");
     await waitForExpression(view, `!!document.querySelector('[data-testid="data-validation-values-input"]')`, "true");
   };
   try {

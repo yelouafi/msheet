@@ -4,7 +4,7 @@ import {DelimitedTextParseError, parseDelimitedText, getWorkbookDelimitedTextExp
 import type {WorkbookRowImportOptions} from "./spreadsheet-ui-session";
 import {WorkbookDelimitedTextImportDialog} from "./WorkbookDelimitedTextImportDialog";
 import {ToolbarFloatingContent} from "./WorkbookToolbar";
-import {DelimitedTextToolbarControls} from "./toolbar-delimited-text-controls";
+import {InlineError} from "./kit/InlineError";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import {useSurfaceModalHost, type SurfaceModalHost} from "./surface-modal-host";
@@ -96,15 +96,14 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
       if (file) void importFile(file);
     }} />};
 }
+/** The file input, the import preview and the import/export error; the File menu runs the commands. */
 export function WorkbookDelimitedTextControlsView({controls, displayLanguage}: {
   controls: ReturnType<typeof useWorkbookDelimitedTextControls>; displayLanguage?: DisplayLanguageSetting;
 }) {
-  const {t} = getUiStrings(displayLanguage);
-  return <>{controls.fileInput}<DelimitedTextToolbarControls t={t} disabled={controls.disabled} importError={controls.preview ? null : controls.error} commands={controls.commands} />
+  const error = controls.preview ? null : controls.error;
+  return <>{controls.fileInput}
+    {error ? <InlineError data-testid="delimited-text-import-error" className="px-3 py-1">{error}</InlineError> : null}
     {controls.preview ? <ToolbarFloatingContent><WorkbookDelimitedTextImportDialog key={controls.preview.request} name={controls.preview.name} rows={controls.preview.rows}
       busy={controls.busy} error={controls.error} onImport={options => {void controls.applyImport(options);}} onCancel={controls.cancelImport} displayLanguage={displayLanguage} /></ToolbarFloatingContent> : null}</>;
 }
-export function WorkbookDelimitedTextControls({session, displayLanguage}: {session: WorkbookSession; displayLanguage?: DisplayLanguageSetting}) {
-  const controls = useWorkbookDelimitedTextControls(session, displayLanguage);
-  return <WorkbookDelimitedTextControlsView controls={controls} displayLanguage={displayLanguage} />;
-}
+

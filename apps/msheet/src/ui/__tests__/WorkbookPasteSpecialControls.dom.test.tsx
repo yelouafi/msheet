@@ -2,7 +2,7 @@
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
-import {WorkbookPasteSpecialControls} from "../WorkbookPasteSpecialControls";
+import {PasteSpecialLauncher as WorkbookPasteSpecialControls} from "./popover-test-host";
 afterEach(cleanup);
 const id = "sheet-1";
 async function fixture() {
@@ -112,33 +112,4 @@ it("ignores a pending failure after the controls unmount", async () => {
   expect(onError).not.toHaveBeenCalled(); expect(onOutcome).not.toHaveBeenCalled();
   expect(returnFocusToGrid).not.toHaveBeenCalled(); session.dispose();
 });
-
-it.each(["values", "formula", "formats", "validation", "column-width"] as const)("dispatches the quick %s command without opening the dialog", async mode => {
-  const state = await fixture(), {session, view, onOutcome, returnFocusToGrid} = state;
-  const execute = vi.fn(session.execute);
-  view.rerender(<WorkbookPasteSpecialControls {...state} session={{...session, execute}} displayLanguage="en" />);
-  fireEvent.change(view.getByTestId("workbook-paste-special-quick"), {target: {value: mode}});
-  await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(1));
-  expect(execute).toHaveBeenCalledExactlyOnceWith({kind: "session.pasteSpecial", options: {mode, operation: "none", transpose: false, skipBlanks: false}});
-  expect(onOutcome.mock.calls[0][0].status).not.toBe("rejected");
-  expect(view.queryByRole("dialog")).toBeNull(); expect(returnFocusToGrid).toHaveBeenCalledTimes(1);
-  expect((view.getByTestId("workbook-paste-special-quick") as HTMLSelectElement).value).toBe("");
-  if (mode === "values") expect(session.snapshot().workbook.cell(id, {row: 3, col: 3})?.input).toBe("6");
-  if (mode === "formula") expect(session.snapshot().workbook.cell(id, {row: 3, col: 3})?.input).toBe("=C4*2");
-  view.unmount(); session.dispose();
-});
-
-it("shows quick-paste rejection and allows a later retry", async () => {
-  const {session, view, onOutcome, returnFocusToGrid} = await fixture();
-  await act(async () => {await session.execute({kind: "cells.merge", sheetId: id, range: {start: {row: 3, col: 2}, end: {row: 3, col: 3}}, mode: "all", coveredContent: "discard"});});
-  const before = session.snapshot().workbook;
-  fireEvent.change(view.getByTestId("workbook-paste-special-quick"), {target: {value: "values"}});
-  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("merged"));
-  expect(session.snapshot().workbook).toBe(before); expect(returnFocusToGrid).not.toHaveBeenCalled();
-  act(() => {session.goTo("E6");});
-  fireEvent.change(view.getByTestId("workbook-paste-special-quick"), {target: {value: "values"}});
-  await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(2));
-  expect(view.queryByRole("alert")).toBeNull(); expect(returnFocusToGrid).toHaveBeenCalledTimes(1);
-  expect(session.snapshot().workbook.cell(id, {row: 5, col: 5})?.input).toBe("6");
-  view.unmount(); session.dispose();
-});
+// Quick paste variants are Edit > Paste special menu commands: WorkbookWorkspace.overflow-rule.dom.test.tsx covers them.

@@ -5,12 +5,14 @@ import {createWorkbookSession, loadWorkbookSession} from "@msheet/session/runtim
 import {OFFICE_COLOR_THEME} from "@msheet/core/colors";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS as permissions} from "@msheet/core/protection";
 import {WorkbookFontColorControls} from "../WorkbookFontColorControls";
-import {WorkbookBorderStyleControls} from "../WorkbookBorderStyleControls";
+import {WorkbookBorderStylePopover} from "../WorkbookBorderStyleControls";
+import {TriggeredPopover} from "./popover-test-host";
 afterEach(cleanup);
 const id = "sheet-1", at = {row: 0, col: 0};
 function mount(session: ReturnType<typeof createWorkbookSession>, language: "en" | "fr" = "en") {
   return render(<><WorkbookFontColorControls session={session} displayLanguage={language} onOutcome={() => {}} onError={() => {}} />
-    <WorkbookBorderStyleControls session={session} displayLanguage={language} onError={() => {}} /></>);
+    <TriggeredPopover testId="workbook-border-style-controls" label="Border options">{props =>
+    <WorkbookBorderStylePopover session={session} displayLanguage={language} onError={() => {}} onReturnFocus={() => {}} {...props} />}</TriggeredPopover></>);
 }
 it("authors all three raw theme roles, preserves stroke, refreshes palette previews and keeps explicit RGB twins concrete", async () => {
   const session = createWorkbookSession({}, () => {}), view = mount(session);

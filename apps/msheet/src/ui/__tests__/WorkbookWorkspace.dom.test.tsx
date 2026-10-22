@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement workspace must not load the legacy store.");});
@@ -48,10 +48,10 @@ it("runs fill controls, series submission and undo without a legacy store", asyn
   session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 0}}]});
   const onError = vi.fn(), view = render(<WorkbookWorkspace session={session} controller={controller}
     viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}} displayLanguage="en" onError={onError} />);
-  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill down"}));
+  runAppMenuCommand(view.container, "fill-down");
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 3, col: 0})?.value).toEqual({kind: "number", value: 1}));
   expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
-  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"}));
+  await act(async () => {}); runAppMenuCommand(view.container, "fill-series");
   expect(view.getByRole("dialog")).toBeDefined();
   fireEvent.change(view.getByTestId("fill-series-step"), {target: {value: "2"}});
   fireEvent.submit(view.getByRole("dialog"));
@@ -208,7 +208,7 @@ it("navigates with Go To and Go To Special without loading the legacy store", as
   expect(session.snapshot().selection.activeCell).toEqual({row: 3, col: 2});
   expect(view.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
-  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Go To"}));
+  await act(async () => {}); runAppMenuCommand(view.container, "go-to");
   fireEvent.click(view.getByRole("button", {name: "Special..."}));
   fireEvent.click(within(view.getByRole("dialog", {name: "Go To Special"})).getByRole("button", {name: "OK"}));
   expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 0});
@@ -321,7 +321,7 @@ it("keeps formula completion and reference-insert caret positions when React rep
   view.unmount(); controller.dispose(); session.dispose();
 });
 
-it("returns to the active editor after page-view commands from menus, the finder and toolbar", async () => {
+it("returns to the active editor after page-view commands from menus and the finder", async () => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 30, cols: 12}, () => {}), controller = new WorkbookInteractionController(session, () => {});
@@ -347,14 +347,11 @@ it("returns to the active editor after page-view commands from menus, the finder
   const input = view.getByRole("combobox", {name: "Command finder"});
   fireEvent.change(input, {target: {value: "Page Break Preview"}}); fireEvent.keyDown(input, {key: "Enter"});
   await waitFor(preserved);
-  // The view options popover is opened for the toolbar entry point and closed before Escape reaches the editor.
-  const controls = toolbarTools(view.container).getByTestId("workbook-view-controls"), viewOptions = within(controls).getByTestId("workbook-view-controls-trigger");
-  fireEvent.click(viewOptions);
-  // Opening moves focus into the popover on the next frame; the radio is then focused as a user would.
-  await act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
-  const normal = within(controls).getByRole("radio", {name: "Normal"});
-  normal.focus(); fireEvent.click(normal); await waitFor(preserved);
-  fireEvent.click(viewOptions); await waitFor(preserved);
+  // Normal from the View menu also keeps the draft; Escape then reaches the editor.
+  viewMenu.focus(); fireEvent.click(viewMenu);
+  fireEvent.click(view.getByTestId("app-menu-submenu-view-view-mode"), {detail: 1});
+  fireEvent.click(document.querySelector('[data-command-id="view-normal"]')!);
+  await waitFor(preserved);
   fireEvent.keyDown(editor, {key: "Escape"});
   await waitFor(() => expect(document.activeElement).toBe(grid));
   viewMenu.focus(); fireEvent.click(viewMenu);

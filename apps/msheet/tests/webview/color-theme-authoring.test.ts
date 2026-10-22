@@ -5,6 +5,7 @@ import {nativeWorkbookBrowser} from "./native-browser";
 import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {assertColorThemePdf} from "./color-theme-print-pdf";
 import {readActiveLibraryBytes} from "./workbook-library-storage";
+import {runMenuCommand} from "./workbook-test-controls";
 
 const root = resolve(import.meta.dir, "../../../..");
 const source = resolve(root, "packages/workbook-xlsx/test-data/color-themes/custom-source.xlsx");
@@ -150,8 +151,8 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
     };
     const picker = async (role: "font" | "fill" | "border", rawTint = false, rgb?: string) => {
       if (role === "border") {
-        await ensureVisible('[data-testid="workbook-border-style-controls-trigger"]');
-        await view.click('[data-testid="workbook-border-style-controls-trigger"]');
+        // Border options open from Format > Border options.
+        await runMenuCommand(view, "border-style-options");
       }
       const label = role === "font" ? "Text color" : role === "fill" ? "Background color" : "Border Color";
       const trigger = `button[aria-label="${label}"]`;

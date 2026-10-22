@@ -3,6 +3,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
+import {runMenuCommand} from "./workbook-test-controls";
 const COL_HEADER_HEIGHT = 24, ROW_HEADER_WIDTH = 50;
 type GridViewportScrollTarget = {scrollLeft?: number; scrollTop?: number};
 const sheetId = "sheet-1";
@@ -28,7 +29,7 @@ const border = (row: number, col: number, side: "left" | "right" | "top" | "bott
 const freeze = (rows: number, cols: number): WorkbookCommand => ({kind: "sheet.setFreeze", sheetId, rows, cols});
 async function freezeFromToolbar(view: Bun.WebView, ui: Awaited<ReturnType<typeof fixture>>) {
   await ui.goTo("B3");
-  await view.evaluate(`(() => {const input = document.querySelector('select[aria-label="Freeze panes"]'); input.value = 'freeze-panes'; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "view-freeze-panes");
   await ui.saved();
   expect((await ui.document()).sheets[sheetId]).toMatchObject({frozenRows: 2, frozenColumns: 1});
   await ui.goTo("A1");

@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, within} from "@testing-library/react";
-import {afterEach, expect, it} from "vitest";
+import {afterEach, expect, it, vi} from "vitest";
 import {ToolbarPopover} from "../ToolbarPopover";
-import {WorkbookToolbar} from "../WorkbookToolbar";
+import {ToolbarAdaptiveGroup, WorkbookToolbar} from "../WorkbookToolbar";
 
-afterEach(cleanup);
+afterEach(() => {cleanup(); vi.unstubAllGlobals();});
 const nextFrame = () => act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
 
 function Host({onReturnFocus, inOverflow = false}: {onReturnFocus?: () => void; inOverflow?: boolean}) {
   const popover = <ToolbarPopover testId="options" label="Options" dialogLabel="Cell options" onReturnFocus={onReturnFocus}>
     <label><input type="checkbox" />Wrap</label><button type="button">Apply</button>
   </ToolbarPopover>;
+  // In the overflow: the popover's group collapsed at a narrow toolbar width.
   return <><WorkbookToolbar label="Tools" moreLabel="More tools" testId="tools"
-    primary={<><button type="button">Bold</button>{inOverflow ? null : popover}<button type="button">Italic</button></>}>
-    {inOverflow ? popover : null}
-  </WorkbookToolbar><button type="button">Sheet</button></>;
+    primary={<><button type="button">Bold</button>{inOverflow ? <ToolbarAdaptiveGroup>{popover}</ToolbarAdaptiveGroup> : popover}<button type="button">Italic</button></>} />
+    <button type="button">Sheet</button></>;
 }
 
 it("opens a named dialog that takes focus, and keeps arrow keys from the toolbar's roving focus", async () => {
@@ -60,7 +60,11 @@ it("returns focus to the host's target on Escape when it differs from the trigge
 });
 
 it("in the toolbar overflow, Escape closes only the popover and an outside press closes it", async () => {
+  // Without layout measurement, a narrow viewport starts the toolbar compact.
+  vi.stubGlobal("ResizeObserver", undefined);
+  vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(max-width: 1100px)", media: query, addEventListener() {}, removeEventListener() {}}));
   const view = render(<Host inOverflow />), more = view.getByTestId("tools-more");
+  expect(view.getByTestId("tools").getAttribute("data-layout-mode")).toBe("compact");
   fireEvent.click(more);
   const trigger = view.getByTestId("options-trigger");
   fireEvent.click(trigger); await nextFrame();

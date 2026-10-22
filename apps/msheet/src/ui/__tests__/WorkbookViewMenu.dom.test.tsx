@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
@@ -18,22 +18,34 @@ async function mount(wrap?: (session: Parameters<typeof WorkbookWorkspace>[0]["s
     viewport={{width: 700, height: 300, scrollLeft: 0, scrollTop: 0}} />);
   return {view, session, fillText, dispose() {view.unmount(); controller.dispose(); session.dispose();}};
 }
-/** The open view popover, reopened when an applied option closed it. */
-function viewOptions(host: Awaited<ReturnType<typeof mount>>) {
-  const trigger = toolbarTools(host.view.container).getByTestId("workbook-view-controls-trigger");
-  if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
-  return within(host.view.getByRole("dialog", {name: "View"}));
-}
+// View options are View menu commands (the toolbar has no view popover): View > Show, Split, View mode and Zoom.
+/** Closes the open menu bar menu from its trigger, which leaves focus where it was. */
+const closeMenu = (host: Awaited<ReturnType<typeof mount>>) =>
+  fireEvent.click(host.view.container.querySelector<HTMLElement>('[aria-controls^="app-menu-"][aria-expanded="true"]')!);
+const checked = (host: Awaited<ReturnType<typeof mount>>, id: string) => {
+  const value = appMenuItem(host.view.container, id).getAttribute("aria-checked");
+  closeMenu(host);
+  return value;
+};
+const disabled = (host: Awaited<ReturnType<typeof mount>>, id: string) => {
+  const value = (appMenuItem(host.view.container, id) as HTMLButtonElement).disabled;
+  closeMenu(host);
+  return value;
+};
+/** Runs a View menu command and lets it settle (the menu runs one command at a time). */
+const run = async (host: Awaited<ReturnType<typeof mount>>, id: string) => {runAppMenuCommand(host.view.container, id); await act(async () => {});};
+const zoomLabel = (host: Awaited<ReturnType<typeof mount>>) => within(host.view.getByTestId("status-bar")).getByRole("button", {name: "Reset zoom to 100%"}).textContent;
 it("toggles formula bar and formula display without changing workbook or history", async () => {
   const host = await mount();
   try {
     const before = host.session.snapshot();
-    fireEvent.click(host.view.getByTestId("workbook-view-controls-trigger"));
     expect(host.view.getByRole("textbox", {name: "Formula bar"})).toBeTruthy();
-    fireEvent.click(viewOptions(host).getByRole("checkbox", {name: "Formula bar"}));
+    await run(host, "view-formula-bar");
     expect(host.view.queryByRole("textbox", {name: "Formula bar"})).toBeNull();
-    fireEvent.click(viewOptions(host).getByRole("checkbox", {name: "Show formulas"}));
+    expect(checked(host, "view-formula-bar")).toBe("false");
+    await run(host, "view-formulas");
     await waitFor(() => expect(host.fillText.mock.calls.some(args => args[0] === "=1+2")).toBe(true));
+    expect(checked(host, "view-formulas")).toBe("true");
     expect(host.session.snapshot().workbook).toBe(before.workbook);
     expect(host.session.snapshot().history).toEqual(before.history);
     expect(JSON.parse(localStorage.getItem("msheet-ui-settings")!)).toMatchObject({showFormulaBar: false, showFormulas: true});
@@ -43,27 +55,24 @@ it("loads persisted visibility, bounds zoom, and disables visibility changes dur
   localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: "fr", showHeadings: false, showFormulaBar: false, showFormulas: true}));
   const host = await mount();
   try {
-    fireEvent.click(host.view.getByTestId("workbook-view-controls-trigger"));
-    expect((toolbarTools(host.view.container).getByRole("checkbox", {name: "Headings"}) as HTMLInputElement).checked).toBe(false);
+    expect(checked(host, "view-headings")).toBe("false");
     expect(host.view.queryByRole("textbox", {name: "Formula bar"})).toBeNull();
-    fireEvent.change(within(host.view.getByTestId("workbook-view-controls")).getByRole("slider", {name: "Sheet zoom"}), {target: {value: "200"}});
-    expect((within(host.view.getByTestId("workbook-view-controls")).getByRole("button", {name: "Zoom in"}) as HTMLButtonElement).disabled).toBe(true);
-    expect(within(host.view.getByTestId("workbook-view-controls")).getByRole("button", {name: "Reset zoom to 100%"}).textContent).toBe("200%");
-    fireEvent.click(within(host.view.getByTestId("workbook-view-controls")).getByRole("button", {name: "Reset zoom to 100%"}));
-    expect((within(host.view.getByTestId("workbook-view-controls")).getByRole("slider", {name: "Sheet zoom"}) as HTMLInputElement).value).toBe("100");
+    for (let step = 0; step < 20 && !disabled(host, "zoom-in"); step++) await run(host, "zoom-in");
+    expect(disabled(host, "zoom-in")).toBe(true);
+    expect(zoomLabel(host)).toBe("200%");
+    await run(host, "zoom-reset");
+    expect(zoomLabel(host)).toBe("100%");
     await act(async () => {host.session.beginEdit("draft");});
-    for (const name of ["Formula bar", "Show formulas", "Headings"]) expect((toolbarTools(host.view.container).getByRole("checkbox", {name}) as HTMLInputElement).disabled).toBe(true);
+    for (const id of ["view-formula-bar", "view-formulas", "view-headings"]) expect(disabled(host, id)).toBe(true);
     expect(JSON.parse(localStorage.getItem("msheet-ui-settings")!)).toMatchObject({displayLanguage: "fr", showHeadings: false});
     expect(JSON.parse(localStorage.getItem("msheet-ui-settings")!)).not.toHaveProperty("zoom");
   } finally {host.dispose();}
 });
-
 it("unfreezes before splitting, drags a divider, persists it and removes it on freeze", async () => {
   const host = await mount();
   try {
     await act(async () => {await host.session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 1, cols: 0});});
-    fireEvent.click(host.view.getByTestId("workbook-view-controls-trigger"));
-    fireEvent.click(toolbarTools(host.view.container).getByRole("checkbox", {name: "Split vertically"}));
+    await run(host, "split-vertically");
     const bar = await host.view.findByTestId("grid-vertical-split-bar");
     expect(host.session.snapshot().workbook.sheet("sheet-1").frozenRows).toBe(0);
     const selection = host.session.snapshot().selection, start = parseFloat(bar.style.left);
@@ -79,9 +88,7 @@ it("unfreezes before splitting, drags a divider, persists it and removes it on f
     expect(parseFloat(bar.style.left)).toBeLessThan(start + 60);
     await act(async () => {await host.session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 0, cols: 1});});
     await waitFor(() => expect(host.view.queryByTestId("grid-vertical-split-bar")).toBeNull());
-    // Pressing the split bar closed the view popover; reopen it to read the checkbox.
-    fireEvent.click(host.view.getByTestId("workbook-view-controls-trigger"));
-    expect((toolbarTools(host.view.container).getByRole("checkbox", {name: "Split vertically"}) as HTMLInputElement).checked).toBe(false);
+    expect(checked(host, "split-vertically")).toBe("false");
   } finally {host.dispose();}
 });
 
@@ -94,8 +101,7 @@ it("does not apply a delayed split after the user switches sheets", async () => 
   }}));
   try {
     await act(async () => {await host.session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 1, cols: 0});});
-    fireEvent.click(host.view.getByTestId("workbook-view-controls-trigger"));
-    fireEvent.click(toolbarTools(host.view.container).getByRole("checkbox", {name: "Split vertically"}));
+    runAppMenuCommand(host.view.container, "split-vertically");
     await waitFor(() => expect(finish).toBeDefined());
     await act(async () => {await host.session.createSheet("Other");});
     await act(async () => {finish!();});
@@ -110,54 +116,33 @@ it("paints page numbers in break preview and persists page modes without changin
   try {
     await act(async () => {await host.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 9, col: 3, input: "End"}]});});
     const before = host.session.snapshot();
-    fireEvent.click(host.view.getByTestId("workbook-view-controls-trigger"));
-    fireEvent.click(toolbarTools(host.view.container).getByRole("radio", {name: "Page Break Preview"}));
+    await run(host, "view-page-break-preview");
     await waitFor(() => expect(host.fillText.mock.calls.some(args => args[0] === "Page 1")).toBe(true));
     expect(host.session.snapshot().workbook).toBe(before.workbook);
     expect(host.session.snapshot().history).toEqual(before.history);
     expect(JSON.parse(localStorage.getItem("msheet-ui-settings")!).worksheetViewMode).toBe("page-break-preview");
     host.fillText.mockClear();
-    fireEvent.click(viewOptions(host).getByRole("radio", {name: "Page Layout"}));
+    await run(host, "view-page-layout");
     expect(host.fillText.mock.calls.some(args => args[0] === "Page 1")).toBe(false);
-    fireEvent.click(viewOptions(host).getByRole("radio", {name: "Normal"}));
+    await run(host, "view-normal");
     expect(JSON.parse(localStorage.getItem("msheet-ui-settings")!).worksheetViewMode).toBe("normal");
     await act(async () => {host.session.beginEdit("draft");});
-    const radio = viewOptions(host).getByRole("radio", {name: "Page Layout"}); radio.focus(); fireEvent.click(radio);
+    await run(host, "view-page-layout");
     expect(document.activeElement).toBe(host.view.getByRole("textbox", {name: "Cell editor"}));
     expect(host.session.snapshot().editing?.input).toBe("draft");
   } finally {host.dispose();}
 });
 
-it("keeps workbook shortcuts available from the grid while the view popover is open", async () => {
+it("returns focus to the sheet after a View command, and to the editor while editing so Escape then cancels the edit", async () => {
   const host = await mount();
   try {
-    fireEvent.click(toolbarTools(host.view.container).getByTestId("workbook-view-controls-trigger"));
-    expect(host.view.getByRole("dialog", {name: "View"})).toBeTruthy();
-    const grid = host.view.getByTestId("workbook-grid");
-    act(() => grid.focus()); fireEvent.keyDown(grid, {key: "/", altKey: true});
-    expect(host.view.getByRole("dialog", {name: "Command finder"})).toBeTruthy();
-  } finally {host.dispose();}
-});
-it("closes on Escape and returns focus to the sheet, not to its trigger", async () => {
-  const host = await mount();
-  try {
-    const trigger = toolbarTools(host.view.container).getByTestId("workbook-view-controls-trigger");
-    act(() => trigger.focus()); fireEvent.click(trigger);
-    const headings = within(host.view.getByRole("dialog", {name: "View"})).getByRole("checkbox", {name: "Headings"});
-    act(() => headings.focus());
-    fireEvent.keyDown(headings, {key: "Escape"});
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await run(host, "view-headings");
+    expect(checked(host, "view-headings")).toBe("false");
     await waitFor(() => expect(document.activeElement).toBe(host.view.getByTestId("workbook-grid")));
-  } finally {host.dispose();}
-});
-
-it("closes after applying a page mode while editing, so Escape then cancels the edit", async () => {
-  const host = await mount();
-  try {
     await act(async () => {host.session.beginEdit("draft");});
     const editor = host.view.getByRole("textbox", {name: "Cell editor"});
-    viewOptions(host).getByRole("radio", {name: "Page Layout"}).click();
-    expect(host.view.queryByRole("dialog", {name: "View"})).toBeNull();
+    await run(host, "view-page-layout");
+    expect(host.view.queryByRole("menu", {name: "View"})).toBeNull();
     expect(document.activeElement).toBe(editor);
     fireEvent.keyDown(editor, {key: "Escape"});
     await waitFor(() => expect(host.session.snapshot().editing).toBeNull());

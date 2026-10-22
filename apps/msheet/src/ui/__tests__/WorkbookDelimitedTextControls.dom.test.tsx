@@ -2,7 +2,7 @@
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
-import {WorkbookDelimitedTextControls} from "../WorkbookDelimitedTextControls";
+import {WorkbookDelimitedTextControls} from "./delimited-text-test-host";
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
 const file = (name: string, text: string) => ({name, size: text.length, type: "", text: async () => text}) as File;
 

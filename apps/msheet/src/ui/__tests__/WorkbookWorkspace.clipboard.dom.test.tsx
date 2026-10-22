@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -1301,7 +1301,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       expect(session.snapshot().clipboard?.mode).toBe("cut");
   });
 
-  it("runs paste special values from the toolbar menu", async () => {
+  it("runs paste special values from the Edit menu", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -1318,14 +1318,14 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
 
     clickCell(container, 2, 2);
-    await user.selectOptions(within(container).getByTestId("workbook-paste-special-quick"), "values");
+    await user.click(appMenuItem(container, "paste-special-values"));
 
     await waitFor(() => {
       expect(cell(2, 2)?.input).toBe("20");
     });
   });
 
-  it("runs paste special validation from the toolbar menu without replacing content", async () => {
+  it("runs paste special validation from the Edit menu without replacing content", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -1343,7 +1343,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     clickCell(container, 0, 0);
     await clipboardCommand(container, user, "Copy");
     clickCell(container, 2, 2);
-    await user.selectOptions(within(container).getByTestId("workbook-paste-special-quick"), "validation");
+    await user.click(appMenuItem(container, "paste-special-validation"));
 
     await waitFor(() => {
       expect(cell(2, 2)?.input).toBe("Keep");
@@ -1373,7 +1373,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await clipboardCommand(container, user, "Copy");
 
     clickCell(container, 3, 0);
-    await user.selectOptions(within(container).getByTestId("workbook-paste-special-quick"), "values");
+    await user.click(appMenuItem(container, "paste-special-values"));
 
     await waitFor(() => {
       const pasted = cell(3, 0);

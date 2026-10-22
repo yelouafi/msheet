@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -394,18 +394,20 @@ describe("current workspace number formats and settings", () => {
     await user.click(within(container).getByRole("menuitem", {name: "Édition"}));
     expect(within(container).getByRole("menuitem", {name: /Copier/})).toBeTruthy();
     fireEvent.keyDown(document, {key: "Escape"});
-    await user.click(within(container).getByText("Style du texte et des cellules"));
-    expect(within(container).getByLabelText("Police")).toBeTruthy();
-    fireEvent.keyDown(within(container).getByTestId("workbook-font-color-controls"), {key: "Escape"});
+    expect(runAppMenuCommand(container, "text-style-options").textContent).toBe("Style du texte et des cellules…");
+    const textStyle = within(container).getByRole("dialog", {name: "Style du texte et des cellules"});
+    expect(within(textStyle).getByLabelText("Police (Personnalisé)")).toBeTruthy();
+    fireEvent.keyDown(within(textStyle).getByLabelText("Police (Personnalisé)"), {key: "Escape"});
+    await waitFor(() => expect(within(container).queryByRole("dialog", {name: "Style du texte et des cellules"})).toBeNull());
 
     await act(async () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    expect(toolbarTools(container).getByRole("button", { name: "Fusionner les cellules" })).toBeTruthy();
-    const mergeOptions = within(container).getByRole("combobox", {name: "Options de fusion"});
-    expect(within(mergeOptions).getByRole("option", { name: "Fusionner horizontalement" })).toBeTruthy();
-    expect(within(mergeOptions).getByRole("option", { name: "Fusionner verticalement" })).toBeTruthy();
+    const mergeMenu = within(appMenuItem(container, "merge-horizontal").closest<HTMLElement>('[role="menu"]')!);
+    expect(within(container).getByTestId("app-menu-submenu-format-merge").textContent).toBe("Fusionner les cellules");
+    expect(mergeMenu.getByRole("menuitem", { name: "Fusionner horizontalement" })).toBeTruthy();
+    expect(mergeMenu.getByRole("menuitem", { name: "Fusionner verticalement" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
 
     await user.click(within(container).getByRole("button", { name: "Paramètres" }));

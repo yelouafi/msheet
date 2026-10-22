@@ -1,5 +1,6 @@
 import {expect} from "bun:test";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
+import {runMenuCommand} from "./workbook-test-controls";
 
 /** The same everyday lifecycle runs against development and compiled hosts.
  * All authored changes go through browser controls; downloads supply the oracle. */
@@ -43,7 +44,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "Region"); await saved();
   };
   await view.navigate(origin);
-  await wait(`!!document.querySelector('[data-testid="workbook-new"]')`);
+  await wait(`!!document.querySelector('[data-testid="workbook-open-file"]') && !!document.querySelector('[data-testid="app-menu-bar"]')`);
   await view.evaluate(`(() => {
     window.__lifecycleDownloads = []; const urls = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = blob => {const url = create(blob); urls.set(url, blob); return url;};
@@ -59,7 +60,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await key("o"); expect(await view.evaluate(`window.__lifecyclePicker`)).toBe(true);
   await openCopy(0, "Lifecycle.msheet");
   await goTo("A2");
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Data validation').click()`);
+  await runMenuCommand(view, "data-validation");
   await wait(`!!document.querySelector('[data-testid="data-validation-values-input"]')`);
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="data-validation-values-input"]');
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'North\\nSouth'); input.dispatchEvent(new Event('input', {bubbles: true}));

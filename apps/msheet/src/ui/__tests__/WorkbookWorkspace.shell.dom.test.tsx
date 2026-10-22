@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -31,10 +30,8 @@ describe("current workspace shell and status summaries", () => {
     const grid = within(container).getByTestId("workbook-grid"), point = {pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientX, clientY};
     fireEvent.pointerDown(grid, {...point, buttons: 1}); fireEvent.pointerUp(grid, {...point, buttons: 0});
   };
-  it("toggles localized worksheet gridlines from the View menu and toolbar", async () => {
+  it("toggles localized worksheet gridlines from the View menu", async () => {
     const user = userEvent.setup(), view = mount(), {container} = view;
-    const toolbar = toolbarTools(container).getByRole("checkbox", {name: "Gridlines"}) as HTMLInputElement;
-    expect(toolbar.checked).toBe(true);
     const before = session.snapshot().workbook.document(), history = session.snapshot().history;
     let menu = openAppSubmenu(container, "View", "Show");
     const toggle = within(menu).getByRole("menuitemcheckbox", {name: "Gridlines"});
@@ -42,24 +39,24 @@ describe("current workspace shell and status summaries", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     await user.click(toggle);
     await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").showGridlines).toBe(false));
-    expect(toolbar.checked).toBe(false);
     menu = openAppSubmenu(container, "View", "Show");
     expect(within(menu).getByRole("menuitemcheckbox", {name: "Gridlines"}).getAttribute("aria-checked")).toBe("false");
     fireEvent.click(within(container).getByRole("menuitem", {name: "View"}));
     act(() => {session.beginEdit("draft");});
-    expect(toolbar.disabled).toBe(true);
     menu = openAppSubmenu(container, "View", "Show");
     expect((within(menu).getByRole("menuitemcheckbox", {name: "Gridlines"}) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(container).getByRole("menuitem", {name: "View"}));
     act(() => {session.cancelEdit();});
     view.rerender(element("fr"));
-    const localized = within(container).getByRole("checkbox", {name: "Quadrillage"}) as HTMLInputElement;
-    expect(localized.disabled).toBe(false);
     menu = openAppSubmenu(container, "Affichage", "Afficher");
-    expect((within(menu).getByRole("menuitemcheckbox", {name: "Quadrillage"}) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(within(container).getByRole("menuitem", {name: "Affichage"}));
+    const localized = within(menu).getByRole("menuitemcheckbox", {name: "Quadrillage"}) as HTMLButtonElement;
+    expect(localized.disabled).toBe(false);
+    expect(localized.getAttribute("aria-checked")).toBe("false");
     await user.click(localized);
-    await waitFor(() => expect(localized.checked).toBe(true));
+    await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").showGridlines).toBe(true));
+    menu = openAppSubmenu(container, "Affichage", "Afficher");
+    expect(within(menu).getByRole("menuitemcheckbox", {name: "Quadrillage"}).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(container).getByRole("menuitem", {name: "Affichage"}));
     const after = session.snapshot().workbook.document();
     // Each committed command captures a fresh evaluation context; this fixture has no formulas.
     expect({...after, results: {...after.results, evaluation: before.results.evaluation}}).toEqual(before);
@@ -78,11 +75,10 @@ describe("current workspace shell and status summaries", () => {
     expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(3);
     expect(within(menu).getByRole("menuitemradio", {name: "Normal"}).getAttribute("aria-checked")).toBe("true");
     await user.click(within(menu).getByRole("menuitemradio", {name: "Page Layout"}));
-    // The view options popover shows the same mode; it is opened to read it and closed again.
-    const controls = within(toolbarTools(container).getByTestId("workbook-view-controls")), viewOptions = controls.getByTestId("workbook-view-controls-trigger");
-    fireEvent.click(viewOptions);
-    expect((controls.getByRole("radio", {name: "Page Layout"}) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(viewOptions);
+    // The View menu shows the selected mode when reopened.
+    menu = openAppSubmenu(container, "View", "View mode");
+    expect(within(menu).getByRole("menuitemradio", {name: "Page Layout"}).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(container).getByRole("menuitem", {name: "View"}));
     expect(JSON.parse(localStorage.getItem("msheet-ui-settings") ?? "null")).toMatchObject({worksheetViewMode: "page-layout"});
     act(() => {session.beginEdit("unsaved page draft");});
     const editor = within(container).getByRole("textbox", {name: "Cell editor"});

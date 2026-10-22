@@ -1,5 +1,6 @@
 import {expect, test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
+import {runMenuCommand} from "./workbook-test-controls";
 
 test("replacement name manager creates and renames names with history and reload", async () => {
   await ensureWebviewTmpDir();
@@ -23,7 +24,7 @@ test("replacement name manager creates and renames names with history and reload
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '4\\t=Amount*2');
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, formula, "4");
-    await click('[data-testid="workbook-named-ranges"]');
+    await runMenuCommand(view, "named-range-manager");
     await fill('[data-testid="named-range-name"]', "Amount");
     await fill('[data-testid="named-range-reference"]', "='Sheet1'!$A$1");
     await click('[data-testid="named-range-save"]'); await idle();
@@ -46,7 +47,7 @@ test("replacement name manager creates and renames names with history and reload
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("B1"); await waitForExpression(view, formula, "=Price*2");
-    await click('[data-testid="workbook-named-ranges"]');
+    await runMenuCommand(view, "named-range-manager");
     await waitForExpression(view, `document.querySelector('[data-testid="named-range-comment"]')?.value`, "Unit price");
     await click('[data-testid="named-range-new"]');
     await fill('[data-testid="named-range-name"]', "LocalArea");
@@ -58,7 +59,7 @@ test("replacement name manager creates and renames names with history and reload
     expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="named-range-row"]')).find(row => row.children[0].textContent === 'LocalArea').children[2].textContent.trim()`)).toBe("Sheet1");
     await click('[data-testid="named-range-navigate"]');
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-formula-bar"] input')?.value`, "LocalArea");
-    await click('[data-testid="workbook-named-ranges"]');
+    await runMenuCommand(view, "named-range-manager");
     await view.evaluate(`Array.from(document.querySelectorAll('[role="dialog"] button')).find(button => button.textContent.trim() === 'Delete').click()`);
     await waitForExpression(view, `document.querySelectorAll('[data-testid="named-range-row"]').length`, "1");
     await idle();

@@ -2,6 +2,7 @@ import {expect} from "bun:test";
 import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const tabs = '[data-testid="workbook-sheet-tabs"] [role="tab"]';
 const order = `Array.from(document.querySelectorAll('${tabs}')).map(tab => tab.textContent.trim()).join('|')`;
@@ -194,7 +195,7 @@ export async function exerciseWorksheetOutlines(view: Bun.WebView, origin: strin
 }
 export async function exerciseFrozenOutlines(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("Frozen\tData\n1\t2\n3\t4"); await ui.goTo("C4");
-  await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Freeze panes"]'); select.value = 'freeze-panes'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "view-freeze-panes");
   await ui.saved(); const before = await ui.document(); expect(before.sheets[before.sheetOrder[0]!]).toMatchObject({frozenRows: 3, frozenColumns: 2});
   await group(view, ui, "A1:Z3", "row"); await group(view, ui, "A1:B100", "column");
   const rows = '[data-testid^="workbook-outline-control-row-"]', columns = '[data-testid^="workbook-outline-control-column-"]';

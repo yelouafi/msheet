@@ -3,6 +3,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const goTo = 'form[aria-label="Go To"]', special = 'form[aria-label="Go To Special"]';
@@ -29,7 +30,7 @@ async function clickText(view: Bun.WebView, text: string, root = "document") {
     if (!button) throw Error('Missing button: ' + ${JSON.stringify(text)}); button.click();})()`);
 }
 async function openGoTo(view: Bun.WebView, ui: Browser) {
-  if (!await view.evaluate(`!!document.querySelector('${goTo}')`)) await clickText(view, "Go To");
+  if (!await view.evaluate(`!!document.querySelector('${goTo}')`)) await runMenuCommand(view, "go-to");
   await ui.wait(`!!document.querySelector('${goTo} input')`);
 }
 async function submitTarget(view: Bun.WebView, ui: Browser, target: string) {

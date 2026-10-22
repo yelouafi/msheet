@@ -21,7 +21,6 @@ export async function exerciseBasicWorkbookInteractions(view: Bun.WebView, origi
   await view.type("42"); await ui.value("42"); await ui.key("Enter"); await ui.saved(); await ui.goTo("Sales");
   for (const label of ["Underline (Ctrl+U)", "Strikethrough"]) await view.click(`button[aria-label="${label}"]`);
   if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full'`)) await view.click('[data-testid="workbook-formatting-toolbar"] button[aria-label="More tools"]');
-  await view.click('[data-testid="workbook-font-color-controls-trigger"]');
   await view.click('button[aria-label="Increase font size"]');
   await ui.wait(`document.querySelector('input[aria-label="Font size"]')?.value`, "14");
   expect(await view.evaluate(`Array.from(document.querySelector('select[aria-label="Font family"]').options).find(option => option.textContent === 'Georgia')?.value`)).toBe("Georgia, serif");

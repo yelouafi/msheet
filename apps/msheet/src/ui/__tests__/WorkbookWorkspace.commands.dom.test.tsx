@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools, contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -1026,7 +1026,7 @@ describe("current workspace command entry points", () => {
     expect(session.snapshot().history).toEqual(before.history);
   });
 
-  it("shares specialized toolbar command identities with the command finder", async () => {
+  it("shares the Edit > Clear command identities with the command finder", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -1036,10 +1036,10 @@ describe("current workspace command entry points", () => {
     });
     const before = session.snapshot();
 
-    const clear = toolbarTools(container).getByRole("combobox", {name: "Clear options"});
-    const toolbarCommand = within(clear).getByRole("option", {name: "Clear formatting"});
-    expect((toolbarCommand as HTMLOptionElement).value).toBe("formatting");
-    await user.selectOptions(clear, "formatting");
+    const toolbarCommand = appMenuItem(container, "clear-formatting");
+    expect(toolbarCommand.closest('[role="menu"]')?.getAttribute("data-testid")).toBe("app-menu-submenu-edit-clear-menu");
+    expect(toolbarCommand.textContent).toBe("Clear formatting");
+    await user.click(toolbarCommand);
     await waitFor(() => expect(getCellData(session.snapshot().activeSheetId, 0, 0)?.format).toBeUndefined());
     const toolbarDocument = session.snapshot().workbook.document();
     await act(async () => {await session.undo();});

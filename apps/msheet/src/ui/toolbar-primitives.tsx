@@ -20,6 +20,7 @@ export function ToolButton({
   ariaExpanded,
   ariaHasPopup,
   onKeyDown,
+  hidden,
 }: {
   children: ReactNode;
   onClick: () => void;
@@ -35,10 +36,12 @@ export function ToolButton({
   ariaExpanded?: boolean;
   ariaHasPopup?: AriaAttributes["aria-haspopup"];
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
+  hidden?: boolean;
 }) {
   return (
     <button
       type="button"
+      hidden={hidden}
       ref={buttonRef}
       data-command-id={commandId}
       data-testid={testId}

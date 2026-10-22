@@ -23,6 +23,7 @@ import {getWorkbookHyperlinkReadModel, getWorkbookHyperlinkDestination} from "./
 export type WorkbookCatalogCommand = Extract<WorkbookSessionCommand, {kind:
   | "session.formatSelection" | "session.toggleTextStyle" | "session.stepDecimalPlaces"
   | "session.clearSelection" | "session.fillSelection" | "session.spliceSelection" | "session.shiftSelectionCells"
+  | "session.setSelectedAxisVisibility" | "session.groupSelection"
   | "cells.merge" | "cells.unmerge" | "session.confirmMerge" | "sheet.setFreeze" | "sheet.setGridlines"
   | "session.editProtection" | "session.editNote" | "session.trimWhitespace" | "session.editPrintSettings" | "session.pasteSpecial" | "session.editHyperlink"
 }> | NonNullable<ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]>;
@@ -102,8 +103,17 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
     add(item.id === "decreaseDecimalPlaces" ? "decrease-decimal-places" : "increase-decimal-places", "format", item);
   }
   for (const axis of structure.axes) for (const item of axis.options) {
+    const rows = axis.axis === "row", noun = rows ? "rows" : "columns";
+    if (item.command.kind === "session.setSelectedAxisVisibility") {
+      add(`${item.command.operation}-${noun}`, "format", {enabled: item.enabled, command: item.command});
+      continue;
+    }
+    if (item.command.kind === "session.groupSelection") {
+      add(`${item.command.operation}-${noun}`, "data", {enabled: item.enabled, command: item.command});
+      continue;
+    }
     if (item.command.kind !== "session.spliceSelection") continue;
-    const operation = item.command.operation, rows = axis.axis === "row";
+    const operation = item.command.operation;
     const id = operation === "delete" ? rows ? "delete-rows" : "delete-columns"
       : rows ? operation === "insertBefore" ? "insert-rows-above" : "insert-rows-below"
       : operation === "insertBefore" ? "insert-columns-left" : "insert-columns-right";

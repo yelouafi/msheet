@@ -5,6 +5,7 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {parseDelimitedText} from "@msheet/core/delimited-text";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
@@ -76,14 +77,15 @@ export async function exerciseCreateTable(view: Bun.WebView, origin: string) {
 export async function exerciseTableTotals(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, [["Product", "Qty"], ["Tea", "3"], ["Coffee", "7"]]);
   const before = await ui.document();
-  await clickControl(view, ui, '[data-testid="workbook-table-controls-trigger"]');
+  await runMenuCommand(view, "table-options");
   expect(await view.evaluate(`(() => {const label = Array.from(document.querySelectorAll('[data-testid="workbook-table-controls-panel"] label')).find(node => node.textContent.trim() === 'Total row');
     const text = Array.from(label.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim() === 'Total row');
     const range = document.createRange(); range.selectNodeContents(text); const rects = range.getClientRects(); return rects.length === 1 && rects[0].width > 0;})()`)).toBe(true);
   await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-table-controls-panel"] label')).find(node => node.textContent.trim() === 'Total row').querySelector('input').click()`);
   await ui.saved(); const totals = await read(ui);
   expect(totals.table.showTotals).toBe(true); expect(totals.cells['3:0']?.input).toBe("Total");
-  await view.click('[data-testid="workbook-table-controls-trigger"]');
+  // Close the table options popover (it returns focus to the grid).
+  await ui.key("Escape"); await ui.wait(`!document.querySelector('[data-testid="workbook-table-controls-panel"][role="dialog"]')`);
   await history(view, ui, before, totals.document);
   await ui.goTo("B4");
   const selector = '[data-testid="workbook-table-total-function"]';
@@ -145,8 +147,8 @@ export async function exerciseTableCustomSort(view: Bun.WebView, origin: string)
     [{kind: "cells.write", sheetId, writes: [{row: 2, col: 4, input: "outside"}]}]);
   await ui.goTo("A2"); const before = await ui.document();
   const panel = '[data-testid="workbook-table-controls-panel"]';
-  await clickControl(view, ui, '[data-testid="workbook-table-controls-trigger"]');
-  await ui.wait(`document.querySelector('[data-testid="workbook-table-controls-trigger"]')?.getAttribute('aria-expanded') === 'true'`);
+  await runMenuCommand(view, "table-options");
+  await ui.wait(`!!document.querySelector('[data-testid="workbook-table-controls-panel"][role="dialog"]')`);
   await view.evaluate(`Array.from(document.querySelectorAll('${panel} button')).find(button => button.textContent.trim() === 'Add Level').click()`);
   await ui.wait(`document.querySelectorAll('${panel} select').length`, "4");
   for (const [selector, text, value] of [[`${panel} select[aria-label="Then by 2"]`, "Qty", null], [`${panel} select[aria-label="Order 2"]`, null, "desc"]])
@@ -156,7 +158,7 @@ export async function exerciseTableCustomSort(view: Bun.WebView, origin: string)
   await ui.saved(); const result = await read(ui);
   expect([1, 2, 3].map(row => [0, 1, 2].map(col => result.cells[`${row}:${col}`]?.input))).toEqual([["East", "Banana", "5"], ["East", "Pear", "2"], ["West", "Tea", "1"]]);
   expect(result.cells['2:4']?.input).toBe("outside"); expect(result.table.filter?.sort).toEqual({kind: "value", col: 0, order: "asc"});
-  await ui.key("Escape"); await ui.wait(`document.querySelector('[data-testid="workbook-table-controls-trigger"]').getAttribute('aria-expanded') !== 'true'`);
+  await ui.key("Escape"); await ui.wait(`!document.querySelector('[data-testid="workbook-table-controls-panel"][role="dialog"]')`);
   await history(view, ui, before, result.document);
   // Reload restores the local working position: A2 stays active.
   await view.navigate(origin); await nameBox(ui, "A2"); await ui.value("East"); await ui.goTo("A1"); await ui.value("Region");
@@ -240,7 +242,7 @@ export async function exerciseTableReload(view: Bun.WebView, origin: string) {
   expect([result.cells['1:3']?.input, result.cells['2:3']?.input, result.cells['3:3']?.input]).toEqual(["=[@Qty]*[@Price]", "=[@Qty]*[@Price]", "=SUBTOTAL(109,Table1[Amount])"]);
   expect(result.filteredRows).toEqual({2: true});
   expect(result.cells['3:3']?.value).toEqual({kind: "number", value: 21});
-  await ui.wait(`!!document.querySelector('[data-testid="workbook-table-controls-trigger"]') && !!document.querySelector('[data-testid="workbook-table-filter-0"]')`);
+  await ui.wait(`!!document.querySelector('[data-testid="workbook-table-controls-panel"]') && !!document.querySelector('[data-testid="workbook-table-filter-0"]')`);
   await ui.wait(`document.querySelector('[data-testid="workbook-table-filter-1"]')?.getAttribute('data-sorted')`, "true");
   await view.click('[data-testid="workbook-table-filter-1"]');
   await ui.wait(`document.querySelector('[data-testid="workbook-table-sort-desc"]')?.getAttribute('aria-pressed')`, "true");

@@ -1,6 +1,7 @@
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
 import {createChartBrowserControls} from "./workbook-chart-browser-controls";
+import {runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
 
 export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
@@ -40,11 +41,7 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       `document.querySelector('[data-testid="chart-bar-object-1-0-1"]')?.getAttribute('data-value') ?? ''`,
       "15",
     );
-    await waitForExpression(
-      view,
-      `String(!!document.querySelector('[data-testid="workbook-duplicate-object"]'))`,
-      "true",
-    );
+    await waitForMenuCommandEnabled(view, "duplicate-object", true);
     await waitForExpression(
       view,
       `String(document.querySelectorAll('[data-testid^="workbook-chart-resize-object-1-"]').length)`,
@@ -1185,9 +1182,9 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
     );
 
     await clickCell(view, 14, 8);
-    await ui.wait(`!document.querySelector('[data-testid="workbook-duplicate-object"]')`);
+    await waitForMenuCommandEnabled(view, "duplicate-object", false);
     await pointerDragSheetObjectThroughHitTarget(view, "workbook-chart-object-1");
-    await ui.wait(`!!document.querySelector('[data-testid="workbook-duplicate-object"]')`);
+    await waitForMenuCommandEnabled(view, "duplicate-object", true);
     // Check drag deltas independently of the replacement workspace's default
     // insertion size and placement, then verify exact durable history.
     for (const [handle, dx, dy, dw, dh] of [
@@ -1214,7 +1211,7 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       await clickButtonByLabel(view, "Redo"); expect(await ui.document()).toEqual(after);
     }
     const beforeDuplicate = await ui.document();
-    await clickButtonByLabel(view, "Duplicate object");
+    await runMenuCommand(view, "duplicate-object");
     await ui.wait(`document.querySelectorAll('[data-testid^="workbook-chart-object-"]').length`, "2");
     const duplicated = await ui.document();
     expect(duplicated.sheetObjects['object-2']!.chart).toEqual(beforeDuplicate.sheetObjects['object-1']!.chart);

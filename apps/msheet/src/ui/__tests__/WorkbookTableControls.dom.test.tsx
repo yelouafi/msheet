@@ -3,13 +3,18 @@ import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
-import {WorkbookTableControls} from "../WorkbookTableControls";
+import {WorkbookTablePopover} from "../WorkbookTableControls";
+import {TriggeredPopover} from "./popover-test-host";
 afterEach(cleanup);
+/** The table popover behind a "Table1" trigger, as the workspace opens it from Data > Table > Table options. */
+const tablePopover = (session: ReturnType<typeof createWorkbookSession>, returnFocusToGrid = () => {}) =>
+  <TriggeredPopover testId="workbook-table-controls" label="Table1">{props =>
+    <WorkbookTablePopover session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={returnFocusToGrid} {...props} />}</TriggeredPopover>;
 async function setup() {
   const session = createWorkbookSession({}, () => {});
   await session.pasteText("Name\tAmount\nA\t2\nB\t3"); await session.createTableFromReference("A1:B3", true);
-  const view = render(<WorkbookTableControls session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
-  fireEvent.click(view.getByText("Table1"));
+  const view = render(tablePopover(session));
+  fireEvent.click(view.getByTestId("workbook-table-controls-trigger"));
   return {session, view, tableId: Object.keys(session.snapshot().workbook.tables)[0]};
 }
 /** A visible table control: reopens the table popover through its trigger (a successful edit closes it). */
@@ -44,9 +49,15 @@ it("toggles table options then converts to a range with exact undo", async () =>
   fireEvent.click(options[2]);
   await waitFor(() => expect(session.snapshot().workbook.tables[tableId].style?.bandedRows).toBe(false));
   await waitFor(() => expect((view.getByRole("button", {name: "Convert to range"}) as HTMLButtonElement).disabled).toBe(false));
-  const before = session.snapshot().workbook.document();
+  const before = session.snapshot().workbook.document(), returnFocusToGrid = vi.fn();
+  view.rerender(tablePopover(session, returnFocusToGrid));
+  expect(view.getByRole("dialog", {name: "Table1"})).toBeTruthy();
   fireEvent.click(view.getByRole("button", {name: "Convert to range"}));
-  await waitFor(() => expect(view.queryByTestId("workbook-table-controls")).toBeNull());
+  // The table is gone, so is its options dialog; focus went back to the grid and no popover scope is left to take Escape.
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  expect(view.queryByTestId("workbook-table-controls-panel")).toBeNull();
+  expect(returnFocusToGrid).toHaveBeenCalledTimes(1);
+  expect(fireEvent.keyDown(document.body, {key: "Escape"})).toBe(true);
   expect(Object.keys(session.snapshot().workbook.tables)).toHaveLength(0);
   expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 1})?.input).toBe("2");
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.document()).toEqual(before);
@@ -54,17 +65,17 @@ it("toggles table options then converts to a range with exact undo", async () =>
 });
 it("follows the active table and hides controls outside it or while editing", async () => {
   const {session, view} = await setup();
-  act(() => session.goTo("D5")); expect(view.queryByTestId("workbook-table-controls")).toBeNull();
-  act(() => session.goTo("A2")); expect(view.getByTestId("workbook-table-controls")).toBeTruthy();
-  act(() => session.beginEdit()); expect(view.queryByTestId("workbook-table-controls")).toBeNull();
+  act(() => session.goTo("D5")); expect(view.queryByTestId("workbook-table-controls-panel")).toBeNull();
+  act(() => session.goTo("A2")); expect(view.getByTestId("workbook-table-controls-panel")).toBeTruthy();
+  act(() => session.beginEdit()); expect(view.queryByTestId("workbook-table-controls-panel")).toBeNull();
   view.unmount(); session.dispose();
 });
 
 it("sorts by multiple chosen columns and restores the original rows through undo", async () => {
   const session = createWorkbookSession({}, () => {});
   await session.pasteText("Name\tAmount\nB\t2\nA\t1\nA\t3"); await session.createTableFromReference("A1:B4", true);
-  const view = render(<WorkbookTableControls session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
-  fireEvent.click(view.getByText("Table1"));
+  const view = render(tablePopover(session));
+  fireEvent.click(view.getByTestId("workbook-table-controls-trigger"));
   fireEvent.click(view.getByRole("button", {name: "Add Level"}));
   fireEvent.change(view.getByRole("combobox", {name: "Order 2"}), {target: {value: "desc"}});
   act(() => {session.copySelection();});
@@ -75,7 +86,7 @@ it("sorts by multiple chosen columns and restores the original rows through undo
   expect(session.snapshot().clipboardOverlayVisible).toBe(false);
   expect(session.snapshot().clipboard).toBe(copied);
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.document()).toEqual(before);
-  fireEvent.click(view.getByText("Table1"));
+  fireEvent.click(view.getByTestId("workbook-table-controls-trigger"));
   fireEvent.click(view.getByRole("button", {name: "Delete Level 2"})); expect(view.queryByRole("combobox", {name: "Order 2"})).toBeNull();
   view.unmount(); session.dispose();
 });
@@ -121,7 +132,7 @@ it("appends and deletes body rows through table controls while keeping headers a
 it("keeps sort controls and the draft visible when execution fails", async () => {
   const {session, view} = await setup(), before = session.snapshot();
   const rejected = {...session, execute: vi.fn(session.execute).mockRejectedValueOnce(Error("Sort failed"))};
-  view.rerender(<WorkbookTableControls session={rejected} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  view.rerender(tablePopover(rejected));
   try {
     fireEvent.click(view.getByRole("button", {name: "Sort"}));
     expect(await view.findByRole("alert")).toHaveProperty("textContent", "Error: Sort failed");
@@ -161,7 +172,7 @@ it.each(["row", "column"] as const)("edits every selected table %s through the c
 it("closes after a row edit succeeds, returning focus to the grid and leaving Escape to it", async () => {
   const session = createWorkbookSession({}, () => {}), returnFocusToGrid = vi.fn();
   await session.pasteText("Name\tAmount\nA\t2\nB\t3"); await session.createTableFromReference("A1:B3", true); session.goTo("A2");
-  const view = render(<WorkbookTableControls session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={returnFocusToGrid} />);
+  const view = render(tablePopover(session, returnFocusToGrid));
   try {
     const trigger = view.getByTestId("workbook-table-controls-trigger");
     fireEvent.click(trigger);

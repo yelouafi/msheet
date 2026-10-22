@@ -241,6 +241,11 @@ const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
   "text-to-columns": <TextToColumnsIcon />,
   "remove-duplicates": tabler(IconCopyOff),
   "trim-whitespace": <TrimWhitespaceIcon />,
+  "submenu:edit:clear": <ClearAllIcon />,
+  "clear-all": <ClearAllIcon />,
+  "border-style-options": <GridlinesIcon />,
+  "submenu:data:table": <TableCreateIcon />,
+  "pivot-field-list": <PivotTableIcon />,
 };
 
 export function AppMenuIconSlot({

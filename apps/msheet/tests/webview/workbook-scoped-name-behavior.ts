@@ -1,5 +1,6 @@
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 
 export async function exerciseScopedNamedRange(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
@@ -40,6 +41,6 @@ export async function exerciseScopedNamedRange(view: Bun.WebView, origin: string
   await ui.wait(`document.querySelector('input[aria-label="Apply to range"]')?.value`, "F6:G7");
   await view.click('[role="complementary"] button[aria-label="Close inspector"]'); expect(await ui.document()).toEqual(after);
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); expect(await ui.document()).toEqual(after);
-  await click("workbook-named-ranges"); await reference("='Sheet1'!$F$6:$G$7");
+  await runMenuCommand(view, "named-range-manager"); await reference("='Sheet1'!$F$6:$G$7");
   await ui.wait(`document.querySelector('[data-testid="named-range-scope"]')?.value`, "worksheet:sheet-1");
 }

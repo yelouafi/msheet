@@ -10,6 +10,7 @@ import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
 import {parseXlsxWorkbook, serializeXlsxWorkbook} from "@msheet/workbook-xlsx";
 import {readXlsx} from "@msheet/xlsx";
 import {exerciseWorkbookFileLifecycle} from "./workbook-file-lifecycle";
+import {readMenuCommand, runMenuCommand} from "./workbook-test-controls";
 
 import {exerciseShowFormulas, exerciseWorksheetHeadings, exerciseFormulaBarVisibility} from "./workbook-view-behavior";
 
@@ -181,8 +182,8 @@ test("compiled XLSX download shares matching retained Pivot caches without refre
       if (this.download && blobs.has(this.href)) {blobs.get(this.href).arrayBuffer().then(buffer => {window.__downloadBytes = Array.from(new Uint8Array(buffer));}); return;}
       return click.call(this);
     };
-    Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Download as XLSX').click();
   })()`);
+  await runMenuCommand(view, "file-download-xlsx");
   await wait(view, `!!window.__downloadBytes`);
   const output = new Uint8Array(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__downloadBytes)`))));
   const exported = (await readXlsx(output)).workbook;
@@ -288,8 +289,8 @@ test("compiled view controls scale hit testing and restore display preferences",
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));
   })()`);
   await wait(view, `window.__viewText.includes('3')`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
-  await view.evaluate(`(() => {const slider = document.querySelector('[data-testid="workbook-view-controls"] input[type=range]');
+  // View options are View menu commands; zoom is the status bar slider.
+  await view.evaluate(`(() => {const slider = document.querySelector('[data-testid="status-bar"] input[type=range]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '200');
     slider.dispatchEvent(new Event('input', {bubbles: true})); slider.dispatchEvent(new Event('change', {bubbles: true}));})()`);
   await wait(view, `document.querySelector('[aria-label="Zoom in"]')?.disabled === true`);
@@ -301,7 +302,7 @@ test("compiled view controls scale hit testing and restore display preferences",
   // 200%: headers are 100×48, cells are 200×48. B2's center is (400,120).
   await point(400, 120);
   await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'B2'`);
-  const toggle = async (index: number) => view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-view-controls"] label')).find(label => label.textContent === ${JSON.stringify(['Formula bar', 'Show formulas', 'Headings'][index])}).querySelector('input').click()`);
+  const toggle = async (index: number) => runMenuCommand(view, ["view-formula-bar", "view-formulas", "view-headings"][index]!);
   await toggle(1);
   await wait(view, `window.__viewText.includes('=1+2')`);
   await toggle(2);
@@ -316,19 +317,18 @@ test("compiled view controls scale hit testing and restore display preferences",
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   expect(await view.evaluate(`!!document.querySelector('textarea[aria-label="Formula bar"]')`)).toBe(false);
-  expect(await view.evaluate(`JSON.stringify(Array.from(document.querySelectorAll('[data-testid="workbook-view-controls"] label')).filter(label => ['Formula bar', 'Show formulas', 'Headings'].includes(label.textContent)).map(label => label.querySelector('input').checked))`)).toBe('[false,true,false]');
-  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-view-controls"] input[type=range]').value`)).toBe('100');
+  const shown = [];
+  for (const id of ["view-formula-bar", "view-formulas", "view-headings"]) shown.push((await readMenuCommand(view, id)).checked);
+  expect(shown).toEqual(["false", "true", "false"]);
+  expect(await view.evaluate(`document.querySelector('[data-testid="status-bar"] input[type=range]').value`)).toBe('100');
 }, 30_000);
 
 test("compiled split controls scroll independently, drag dividers and restore preferences", async () => {
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
-  const toggle = async (label: string) => view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-view-controls"] label')).find(label => label.textContent === ${JSON.stringify(label)}).querySelector('input').click()`);
-  await toggle("Split vertically");
+  await runMenuCommand(view, "split-vertically");
   await wait(view, `!!document.querySelector('[data-testid="grid-vertical-split-bar"]')`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   const point = async (right: boolean, wheel = false) => view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     const bar = document.querySelector('[data-testid="grid-vertical-split-bar"]').getBoundingClientRect();
@@ -346,8 +346,7 @@ test("compiled split controls scroll independently, drag dividers and restore pr
   const moved = await label(); expect(column(moved) - column(before)).toBe(2);
   await point(false); await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1'`);
   await point(true); await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === ${JSON.stringify(moved)}`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]'); await toggle("Split horizontally");
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
+  await runMenuCommand(view, "split-horizontally");
   await wait(view, `!!document.querySelector('[data-testid="grid-horizontal-split-bar"]')`);
   const selected = await label();
   await view.evaluate(`(() => {
@@ -361,7 +360,7 @@ test("compiled split controls scroll independently, drag dividers and restore pr
   await Bun.write(resolve(artifacts, "workbook-split-panes-browser.png"), await view.screenshot({format: "png"}));
   await view.navigate(origin);
   await wait(view, `Number(document.querySelector('[data-testid="grid-vertical-split-bar"]')?.getAttribute('aria-valuenow')) === 65 && !!document.querySelector('[data-testid="grid-horizontal-split-bar"]')`);
-  await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Freeze panes"]'); select.value = 'freeze-top-row'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "view-freeze-top-row");
   await wait(view, `!document.querySelector('[data-testid="grid-vertical-split-bar"]') && !document.querySelector('[data-testid="grid-horizontal-split-bar"]')`);
   expect(JSON.parse(String(await view.evaluate(readActiveSplitPreferences)))).toEqual({});
 }, 30_000);
@@ -405,19 +404,17 @@ test("compiled page views paint pagination and restore the selected view", async
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));
   })()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '1'`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
-  const mode = async (label: string) => view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-view-controls"] label')).find(label => label.textContent === ${JSON.stringify(label)}).querySelector('input').click()`);
-  await mode('Page Break Preview');
+  const mode = async (id: string) => runMenuCommand(view, id);
+  await mode('view-page-break-preview');
   await wait(view, `window.__pageLabels.includes('Page 1')`);
   expect(await view.evaluate(`JSON.parse(localStorage.getItem('msheet-ui-settings')).worksheetViewMode`)).toBe('page-break-preview');
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
   await Bun.write(resolve(artifacts, "workbook-page-break-preview-browser.png"), await view.screenshot({format: "png"}));
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]');
-  await view.evaluate(`window.__pageStrokes = []`); await mode('Page Layout');
+  await view.evaluate(`window.__pageStrokes = []`); await mode('view-page-layout');
   await wait(view, `window.__pageStrokes.includes('#64748b') && window.__pageStrokes.includes('#94a3b8')`);
   await view.navigate(origin);
-  await wait(view, `Array.from(document.querySelectorAll('[data-testid="workbook-view-controls"] label')).find(label => label.textContent === 'Page Layout')?.querySelector('input').checked === true`);
-  await clickToolbarControl(view, '[data-testid="workbook-view-controls-trigger"]'); await mode('Normal');
+  await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
+  expect((await readMenuCommand(view, "view-page-layout")).checked).toBe("true");
+  await mode('view-normal');
   expect(await view.evaluate(`JSON.parse(localStorage.getItem('msheet-ui-settings')).worksheetViewMode`)).toBe('normal');
 }, 30_000);
 
@@ -471,10 +468,7 @@ test("compiled default app imports and exports CSV/TSV and cancels a file read o
     input.files = data.files; input.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
   const exportText = async (kind: "csv" | "tsv", count: number) => {
-    await wait(view, `document.querySelector('[data-testid="delimited-text-menu-button"]')?.disabled === false`);
-    await clickToolbarControl(view, '[data-testid="delimited-text-menu-button"]');
-    await view.evaluate(`document.querySelector('[data-testid="delimited-text-export-${kind}"]').scrollIntoView({block: 'nearest'})`);
-    await view.click(`[data-testid="delimited-text-export-${kind}"]`);
+    await runMenuCommand(view, `file-export-${kind}`);
     await wait(view, `window.__textDownloads.length === ${count}`);
   };
   await importText("Sales.csv", '10,=A1*2\n"hello, ""world""","line 1\nline 2"');
@@ -497,8 +491,9 @@ test("compiled default app imports and exports CSV/TSV and cancels a file read o
   };})()`);
   await importText("late.tsv", "obsolete");
   await wait(view, `typeof window.__finishTextRead === 'function'`);
-  await clickToolbarControl(view, '[data-testid="workbook-new"]');
-  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && document.querySelector('[data-testid="delimited-text-menu-button"]')?.disabled === false`);
+  await runMenuCommand(view, "file-new-workbook");
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ''`);
+  expect((await readMenuCommand(view, "file-import-delimited")).enabled).toBe(true);
   await view.evaluate(`window.__finishTextRead()`);
   await importText("Fresh.tsv", "Name\tValue\nNew\t7");
   await wait(view, `document.querySelector('[data-testid="delimited-import-dialog"]')?.textContent.includes('New')`);
@@ -674,13 +669,14 @@ test("compiled replacement starts without a development query, imports, calculat
       if (this.download && blobs.has(this.href)) {blobs.get(this.href).arrayBuffer().then(buffer => {window.__downloadBytes = Array.from(new Uint8Array(buffer));}); return;}
       return click.call(this);
     };
-    Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Save a Copy').click();
   })()`);
+  await runMenuCommand(view, "file-save-copy");
   await wait(view, `!!window.__downloadBytes`);
   const downloaded = new Uint8Array(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__downloadBytes)`))));
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   expect((await adapter.import(downloaded)).document).toEqual((await adapter.import((await readSavedBytes(view))!)).document);
-  await view.evaluate(`(() => {window.__downloadBytes = null; Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Download as XLSX').click();})()`);
+  await view.evaluate(`window.__downloadBytes = null`);
+  await runMenuCommand(view, "file-download-xlsx");
   await wait(view, `!!window.__downloadBytes`);
   const xlsx = new Uint8Array(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__downloadBytes)`))));
   const importedXlsx = await new RuntimeWorkbookXlsxAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(xlsx);
@@ -789,8 +785,7 @@ test("compiled replacement duplicates a selected chart through the workspace con
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-chart-object-1"]')`);
   await view.evaluate(`document.querySelector('[data-testid="workbook-chart-object-1"]').focus()`);
-  await wait(view, `document.querySelector('[data-testid="workbook-duplicate-object"]')?.disabled === false`);
-  await view.evaluate(`document.querySelector('[data-testid="workbook-duplicate-object"]').click()`);
+  await runMenuCommand(view, "duplicate-object");
   await wait(view, `!!document.querySelector('[data-testid="workbook-chart-object-2"]')`);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-chart-object-2"]').getAttribute('aria-label')`)).toBe("Sales chart Copy");
   await wait(view, `document.querySelector('[data-testid="workbook-chart-object-2"]')?.getAttribute('data-selected') === 'true'`);
@@ -864,7 +859,7 @@ test("compiled toolbars traverse visible controls without taking input navigatio
     return allowed && document.activeElement === select;})()`)).toBe(true);
 }, 35_000);
 
-for (const width of [360, 640]) test(`compiled ${width}px toolbars expose overflow controls and keep hidden-owner file failures visible`, async () => {
+for (const width of [360, 640]) test(`compiled ${width}px toolbars expose collapsed groups in the overflow and keep file failures visible`, async () => {
   await using view = new Bun.WebView({width, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);

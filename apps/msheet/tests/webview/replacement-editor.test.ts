@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { captureFailure, ensureWebviewTmpDir, origin, pressKey, waitForExpression } from "./harness";
+import { openWorkbookBrowser } from "./workbook-browser";
+import { runMenuCommand } from "./workbook-test-controls";
 
 test("replacement canvas and editor grow, shrink and align at zoom in a real browser", async () => {
   await ensureWebviewTmpDir();
@@ -636,26 +638,18 @@ test("replacement imported clipboard enables Paste Special without a local captu
   expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
 }, 30_000);
 
+// Quick paste special variants are Edit > Paste special menu commands in the app (no dialog).
 test("replacement quick Paste Special pastes values and formulas without a dialog", async () => {
   await using view = new Bun.WebView({width: 1100, height: 800, dataStore: "ephemeral"});
-  await view.navigate(`${origin}/tests/webview/fixtures/replacement-editor.html?pasteSpecial=1`);
-  await waitForExpression(view, `document.querySelector('textarea')?.value`, "short");
-  await view.click('[data-testid="clipboard-setup"]');
-  await waitForExpression(view, `document.querySelector('[data-testid="undo-depth"]')?.textContent`, "1");
-  await view.evaluate(`(() => {
-    const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
-    grid.dispatchEvent(new ClipboardEvent('copy', {bubbles: true, cancelable: true, clipboardData: new DataTransfer()}));
-  })()`);
-  await view.click('[data-testid="clipboard-target"]');
-  for (const [mode, input] of [["values", "6"], ["formula", "=C4*2"]]) {
-    await view.evaluate(`(() => {
-      const select = document.querySelector('[data-testid="workbook-paste-special-quick"]');
-      select.focus(); select.value = ${JSON.stringify(mode)}; select.dispatchEvent(new Event('change', {bubbles: true}));
-    })()`);
-    await waitForExpression(view, `JSON.parse(document.querySelector('[data-testid="clipboard-result"]').textContent)?.input`, input);
-    await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
-    expect(await view.evaluate(`document.querySelector('[data-testid="workbook-paste-special-quick"]').value`)).toBe("");
+  const ui = await openWorkbookBrowser(view, origin + "/");
+  await ui.paste("3\t=A1*2"); await ui.goTo("B1");
+  await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new ClipboardEvent('copy', {bubbles: true, cancelable: true, clipboardData: new DataTransfer()}))`);
+  for (const [mode, input] of [["values", "6"], ["formula", "=C4*2"]] as const) {
+    await ui.goTo("D4");
+    await runMenuCommand(view, mode === "values" ? "paste-special-values" : "paste-special-formula");
+    await ui.value(input);
+    await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
     expect(await view.evaluate(`document.querySelector('[role="dialog"]') === null`)).toBe(true);
   }
-  expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
+  expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
 }, 30_000);

@@ -93,9 +93,6 @@
   "apps/msheet/src/ui/WorkbookCheckboxOverlay.tsx": {
     "raw-color": 1
   },
-  "apps/msheet/src/ui/WorkbookCreateTableControls.tsx": {
-    "raw-color": 1
-  },
   "apps/msheet/src/ui/WorkbookFileWarnings.tsx": {
     "details-menu": 1,
     "raw-color": 1
@@ -106,9 +103,6 @@
   "apps/msheet/src/ui/WorkbookFontControls.tsx": {
     "arbitrary-type": 2,
     "raw-color": 6
-  },
-  "apps/msheet/src/ui/WorkbookFormattingToolbar.tsx": {
-    "raw-color": 1
   },
   "apps/msheet/src/ui/WorkbookFormulaBar.tsx": {
     "raw-color": 4
@@ -129,25 +123,16 @@
     "details-menu": 1,
     "raw-color": 3
   },
-  "apps/msheet/src/ui/WorkbookMergeControls.tsx": {
-    "raw-color": 2
-  },
   "apps/msheet/src/ui/WorkbookMessageBanner.tsx": {
     "raw-color": 5
   },
   "apps/msheet/src/ui/WorkbookNumberFormatControls.tsx": {
     "raw-color": 4
   },
-  "apps/msheet/src/ui/WorkbookOpenButton.tsx": {
-    "raw-color": 1
-  },
   "apps/msheet/src/ui/WorkbookOutlineOverlay.tsx": {
     "arbitrary-radius-shadow": 1,
     "arbitrary-type": 1,
     "raw-color": 6
-  },
-  "apps/msheet/src/ui/WorkbookPasteSpecialControls.tsx": {
-    "raw-color": 3
   },
   "apps/msheet/src/ui/WorkbookPivotAxisFilterControls.tsx": {
     "details-menu": 2,
@@ -200,9 +185,6 @@
   "apps/msheet/src/ui/WorkbookPivotValueCalculationControls.tsx": {
     "raw-color": 3
   },
-  "apps/msheet/src/ui/WorkbookSaveCopyButton.tsx": {
-    "raw-color": 2
-  },
   "apps/msheet/src/ui/WorkbookSheetFeedback.tsx": {
     "arbitrary-z": 1,
     "raw-color": 3
@@ -214,17 +196,11 @@
     "arbitrary-z": 1,
     "raw-color": 16
   },
-  "apps/msheet/src/ui/WorkbookSheetViewControls.tsx": {
-    "raw-color": 1
-  },
   "apps/msheet/src/ui/WorkbookSlicerEditorPanel.tsx": {
     "raw-color": 7
   },
   "apps/msheet/src/ui/WorkbookSlicerOverlay.tsx": {
     "raw-color": 26
-  },
-  "apps/msheet/src/ui/WorkbookStructuralControls.tsx": {
-    "raw-color": 3
   },
   "apps/msheet/src/ui/WorkbookTableControls.tsx": {
     "raw-color": 11
@@ -238,7 +214,7 @@
   "apps/msheet/src/ui/WorkbookToolbar.tsx": {
     "arbitrary-radius-shadow": 1,
     "arbitrary-z": 2,
-    "raw-color": 6
+    "raw-color": 5
   },
   "apps/msheet/src/ui/WorkbookValidationControlOverlay.tsx": {
     "raw-color": 12
@@ -247,11 +223,8 @@
     "arbitrary-z": 1,
     "raw-color": 7
   },
-  "apps/msheet/src/ui/WorkbookViewControls.tsx": {
-    "raw-color": 3
-  },
   "apps/msheet/src/ui/WorkbookWorkspace.tsx": {
-    "raw-color": 21
+    "raw-color": 6
   },
   "apps/msheet/src/ui/app-menu-icons.tsx": {
     "icon-import": 1,
@@ -409,10 +382,6 @@
     "arbitrary-radius-shadow": 1,
     "arbitrary-type": 2,
     "raw-color": 12
-  },
-  "apps/msheet/src/ui/toolbar-delimited-text-controls.tsx": {
-    "arbitrary-type": 2,
-    "raw-color": 7
   },
   "apps/msheet/src/ui/toolbar-primitives.tsx": {
     "arbitrary-type": 2,

@@ -1,20 +1,22 @@
-import {ToolbarPopover} from "./ToolbarPopover";
+import {DialogPopover} from "./ToolbarPopover";
 import {useMountedRef} from "./use-mounted-ref";
-import {useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {useEffect, useRef, useState, useSyncExternalStore, type RefObject} from "react";
 import {getWorkbookToolbarTableReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
-type Props = {session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void};
+type Props = {session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void;
+  open: boolean; anchorRef: RefObject<HTMLElement | null>; onClose(): void};
 const columnLabels: Record<string, UiMessageKey> = {insertBefore: "contextMenu.insertColumnsLeft", insertAfter: "contextMenu.insertColumnsRight", delete: "contextMenu.deleteColumns"};
 const rowLabels: Record<string, UiMessageKey> = {insertBefore: "contextMenu.insertRowsAbove", insertAfter: "contextMenu.insertRowsBelow", delete: "contextMenu.deleteRows"};
 const labels: Record<string, UiMessageKey> = {headerRow: "toolbar.tableHeaderRow", totalRow: "toolbar.tableTotalRow", bandedRows: "toolbar.tableBandedRows", bandedColumns: "toolbar.tableBandedColumns", firstColumn: "toolbar.tableFirstColumn", lastColumn: "toolbar.tableLastColumn", filterButton: "toolbar.tableFilterButton"};
-export function WorkbookTableControls(props: Props) {
+/** The active table's options (name, style options, sort, rows and columns, convert), opened from Data > Table > Table options. */
+export function WorkbookTablePopover(props: Props) {
   const snapshot = useSyncExternalStore(props.session.subscribe, props.session.snapshot), model = getWorkbookToolbarTableReadModel(snapshot);
   return model.activeTable ? <TableControls key={model.activeTable.id} {...props} model={model} /> : null;
 }
-function TableControls({session, model, displayLanguage, onOutcome, onError, returnFocusToGrid}: Props & {model: ReturnType<typeof getWorkbookToolbarTableReadModel>}) {
+function TableControls({session, model, displayLanguage, onOutcome, onError, returnFocusToGrid, open, anchorRef, onClose}: Props & {model: ReturnType<typeof getWorkbookToolbarTableReadModel>}) {
   const {t} = getUiStrings(displayLanguage), table = model.activeTable!;
   const [name, setName] = useState(table.name), [error, setError] = useState<string>(), [busy, setBusy] = useState(false);
   const [sortKeys, setSortKeys] = useState<{columnId: string; order: "asc" | "desc"}[]>([{columnId: table.columns[0].id, order: "asc"}]);
@@ -32,7 +34,8 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
     } catch (error) {if (mounted.current) {setError(String(error)); onError(error);}}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
-  return <ToolbarPopover testId="workbook-table-controls" label={table.name} dialogLabel={table.name} className="w-80 max-w-[85vw]">{close => <>
+  return <DialogPopover header open={open} anchorRef={anchorRef} onClose={onClose} onReturnFocus={returnFocusToGrid} testId="workbook-table-controls-panel"
+    dialogLabel={table.name} className="w-80 max-w-[85vw]">{close => <>
       <form className="mb-3 flex items-end gap-2" onSubmit={event => {event.preventDefault(); void run({kind: "table.rename", tableId: table.id, name});}}>
         <label className="min-w-0 flex-1 text-sm">{t("toolbar.tableName")}<input className="mt-1 w-full rounded border border-gray-300 p-1" value={name} disabled={busy || !model.enabled}
           onChange={event => {setName(event.target.value); setError(undefined);}} /></label>
@@ -74,5 +77,5 @@ function TableControls({session, model, displayLanguage, onOutcome, onError, ret
       {error ? <p role="alert" className="my-2 text-sm text-red-700">{error}</p> : null}
       <button type="button" className="mt-3 w-full rounded border border-gray-200 px-2 py-1 text-sm disabled:opacity-40" disabled={busy || !model.enabled}
         onClick={() => {if (model.convertToRangeCommand) void run(model.convertToRangeCommand, true);}}>{t("toolbar.convertTableToRange")}</button>
-  </>}</ToolbarPopover>;
+  </>}</DialogPopover>;
 }

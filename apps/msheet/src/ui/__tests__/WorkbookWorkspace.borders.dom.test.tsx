@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -28,7 +28,7 @@ describe("current workspace borders", () => {
     fireEvent.pointerDown(grid, {...event, buttons: 1}); fireEvent.pointerUp(grid, {...event, buttons: 0});
   };
   const chooseBorderStroke = async (container: HTMLElement, user: ReturnType<typeof userEvent.setup>, label: string) => {
-    const root = within(container).getByTestId("workbook-border-style-controls");
+    const root = within(container).getByTestId("workbook-border-style-controls-panel");
     fireEvent.submit(within(root).getByRole("textbox", {name: "Border Color"}).closest("form")!);
     await user.selectOptions(within(root).getByLabelText("Border Thickness"), label);
   };
@@ -38,7 +38,7 @@ describe("current workspace borders", () => {
 
     clickCell(container, 0, 0);
 
-    await user.click(toolbarTools(container).getByText("Border options"));
+    runAppMenuCommand(container, "border-style-options");
     await user.click(within(container).getByRole("button", {name: "Borders"}));
     await user.click(within(container).getByRole("menuitem", {name: "All Borders"}));
 
@@ -62,7 +62,7 @@ describe("current workspace borders", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    await user.click(toolbarTools(container).getByText("Border options"));
+    runAppMenuCommand(container, "border-style-options");
     await user.click(within(container).getByRole("button", {name: "Borders"}));
     await user.click(within(container).getByRole("menuitem", {name: "Inner Horizontal Borders"}));
 
@@ -81,7 +81,7 @@ describe("current workspace borders", () => {
 
     clickCell(container, 0, 0);
 
-    await user.click(toolbarTools(container).getByText("Border options"));
+    runAppMenuCommand(container, "border-style-options");
     fireEvent.change(within(container).getByRole("textbox", {name: "Border Color"}), {
       target: { value: "#ff0000" },
     });
@@ -102,7 +102,7 @@ describe("current workspace borders", () => {
 
     clickCell(container, 1, 1);
 
-    await user.click(toolbarTools(container).getByText("Border options"));
+    runAppMenuCommand(container, "border-style-options");
     fireEvent.change(within(container).getByRole("textbox", {name: "Border Color"}), {
       target: { value: "#ff0000" },
     });
@@ -129,7 +129,7 @@ describe("current workspace borders", () => {
       await applyBorderPreset("all");
     });
 
-    await user.click(toolbarTools(container).getByText("Border options"));
+    runAppMenuCommand(container, "border-style-options");
     fireEvent.change(within(container).getByRole("textbox", {name: "Border Color"}), {
       target: { value: "#ff0000" },
     });
@@ -150,7 +150,7 @@ describe("current workspace borders", () => {
 
     clickCell(container, 1, 1);
 
-    await user.click(toolbarTools(container).getByText("Border options"));
+    runAppMenuCommand(container, "border-style-options");
     fireEvent.change(within(container).getByRole("textbox", {name: "Border Color"}), {
       target: { value: "#ff0000" },
     });

@@ -18,24 +18,26 @@ import {WorkbookCommandFinder, type WorkbookFinderHostCommand} from "./WorkbookC
 import {WorkbookCreateTableDialog} from "./WorkbookCreateTableControls";
 import {WorkbookPasteSpecialDialog} from "./WorkbookPasteSpecialControls";
 import {getWorkbookCreateTableReadModel, getWorkbookPasteSpecialReadModel, getWorkbookToolbarSheetViewReadModel} from "./spreadsheet-ui-session";
-import {createWorkbookChartInsertionViewModel} from "./spreadsheet-ui-renderer";
 import {toggleWorkbookSplit} from "./workbook-split-controls";
-import {WorkbookViewControls} from "./WorkbookViewControls";
 import {useWorkbookGridView} from "./use-workbook-grid-view";
 import {WorkbookTextToColumnsDialog} from "./WorkbookTextToColumnsDialog";
 import {useWorkbookDelimitedTextControls, WorkbookDelimitedTextControlsView} from "./WorkbookDelimitedTextControls";
+import {WorkbookBorderStylePopover} from "./WorkbookBorderStyleControls";
+import {WorkbookTextStylePopover} from "./WorkbookFontColorControls";
+import {WorkbookTablePopover} from "./WorkbookTableControls";
+import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
+import {useWorkbookOpenFile, useWorkbookSaveCopy} from "./workbook-file-commands";
 import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
 import {getWorkbookTextToColumnsAvailability, getWorkbookObjectDuplicationReadModel} from "./spreadsheet-ui-session";
 import {WorkbookNamedRangeManagerDialog} from "./WorkbookNamedRangeManagerDialog";
 import {WorkbookPrintPreview} from "./WorkbookPrintPreview";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
-import {getWorkbookHyperlinkReadModel, getWorkbookHyperlinkDestination} from "./spreadsheet-ui-session";
-import {openSafeHyperlinkUrl} from "./hyperlink-browser";
+import {getWorkbookHyperlinkReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, getWorkbookToolbarTableReadModel, getWorkbookOutlineReadModel} from "./spreadsheet-ui-session";
 import {WorkbookSlicerEditorPanel} from "./WorkbookSlicerEditorPanel";
 import {getWorkbookSelectedSlicerId} from "./spreadsheet-ui-session";
 import {WorkbookCreatePivotDialog} from "./WorkbookCreatePivotDialog";
 import {WorkbookPivotTablePanel} from "./WorkbookPivotTablePanel";
-import {WorkbookInsertChartButton} from "./WorkbookInsertChartButton";
+import {useWorkbookChartInsertion} from "./WorkbookInsertChartButton";
 import {WorkbookChartEditorPanel} from "./WorkbookChartEditorPanel";
 import {WorkbookValidationFeedback} from "./WorkbookValidationFeedback";
 import {WorkbookDataValidationDialog} from "./WorkbookDataValidationDialog";
@@ -47,8 +49,6 @@ import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, us
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal} from "./surface-state";
 import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
 import {canInsertWorkbookPivot, getWorkbookActivePivotReport, getWorkbookChartPanelReadModel, getWorkbookDataValidationReadModel, getWorkbookToolbarFillReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
-import {WorkbookOpenButton} from "./WorkbookOpenButton";
-import {WorkbookSaveCopyButton} from "./WorkbookSaveCopyButton";
 import {WorkbookFormattingToolbar} from "./WorkbookFormattingToolbar";
 import {WorkbookStatusBar} from "./WorkbookStatusBar";
 import {WorkbookSheetTabs} from "./WorkbookSheetTabs";
@@ -65,7 +65,9 @@ import type {DisplayLanguageSetting} from "./display-language";
 import type {WorkbookPersistenceState} from "../browser-persistence/workbook-session-persistence";
 import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
 
-const directionLabels = {down: "fill.down", up: "fill.up", left: "fill.left", right: "fill.right"} as const satisfies Record<string, UiMessageKey>;
+/** A popover opened by a menu command, anchored below the toolbar (it has no toolbar trigger). */
+type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "table"; tableId: string} | {kind: "outline"; axis: "row" | "column"};
+const noFileOperation = async () => {};
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
 export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
@@ -97,7 +99,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [surface, dispatchSurface] = useReducer(surfaceReducer, initialSurfaceState);
   // A session change clears every surface before anything renders against the new session.
   const [surfaceSession, setSurfaceSession] = useState(session);
-  if (surfaceSession !== session) {setSurfaceSession(session); dispatchSurface({type: "reset"});}
+  const [commandPopover, setCommandPopover] = useState<CommandPopover | null>(null);
+  if (surfaceSession !== session) {setSurfaceSession(session); dispatchSurface({type: "reset"}); setCommandPopover(null);}
   const openModal = (modal: SurfaceModal) => dispatchSurface({type: "openModal", modal});
   const closeModal = (id: SurfaceModal["id"]) => dispatchSurface({type: "closeModal", id});
   const {modal, panel, card} = surface;
@@ -117,11 +120,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     [session, selectedChartId, selectedPivotId, selectedSlicerId]);
   const painter = getWorkbookFormatPainterReadModel(snapshot);
   const model = getWorkbookToolbarFillReadModel(snapshot), {t} = getUiStrings(displayLanguage);
-  const root = useRef<HTMLDivElement>(null), gridHost = useRef<HTMLDivElement>(null);
-  const newButton = useRef<HTMLButtonElement>(null), openButton = useRef<HTMLButtonElement>(null);
-  const finderButton = useRef<HTMLButtonElement>(null), downloadButton = useRef<HTMLButtonElement>(null), chartButton = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null), gridHost = useRef<HTMLDivElement>(null), commandPopoverAnchor = useRef<HTMLElement | null>(null);
+  const finderButton = useRef<HTMLButtonElement>(null);
   const workspaceSession = useRef(session); workspaceSession.current = session;
-  const saveButton = useRef<HTMLButtonElement>(null), printButton = useRef<HTMLButtonElement>(null);
+  // File shortcuts run the same host commands as the File menu; the document listener reads the latest ones.
+  const fileShortcuts = useRef<Partial<Record<"n" | "o" | "p" | "shift+s", {enabled: boolean; run(): void}>>>({});
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || snapshot.editing) return;
@@ -137,9 +140,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       if (formulaShortcut) {if (workspaceSession.current.startFormulaSuggestion("sum")) event.preventDefault(); return;}
       if (finderShortcut) {event.preventDefault(); finderButton.current?.click(); return;}
       const key = event.key.toLowerCase();
-      const button = event.shiftKey ? key === "s" ? saveButton.current : null
-        : key === "n" ? newButton.current : key === "o" ? openButton.current : key === "p" ? printButton.current : null;
-      if (button && !button.disabled) {event.preventDefault(); button.click();}
+      const command = event.shiftKey ? key === "s" ? fileShortcuts.current["shift+s"] : undefined
+        : key === "n" || key === "o" || key === "p" ? fileShortcuts.current[key] : undefined;
+      // Synchronous inside the key press: opening the file picker needs this user gesture.
+      if (command?.enabled) {event.preventDefault(); command.run();}
     };
     document.addEventListener("keydown", handle);
     return () => document.removeEventListener("keydown", handle);
@@ -182,6 +186,32 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         && current.workbook.revision === captured.workbook.revision && current.editing === captured.editing;
     }, focusGrid).then(result => {if (result) outcome(result);}).catch(onError);
   };
+  const editing = !!snapshot.editing;
+  const openFile = useWorkbookOpenFile({openFile: onOpenFile ?? noFileOperation, disabled: editing, displayLanguage, returnFocusToGrid: focusGrid, messageHost});
+  const saveCopy = useWorkbookSaveCopy({saveCopy: onSaveCopy ?? noFileOperation, disabled: editing, displayLanguage});
+  const downloadXlsx = useWorkbookSaveCopy({saveCopy: onDownloadXlsx ?? noFileOperation, disabled: editing, displayLanguage});
+  const chart = useWorkbookChartInsertion({session, snapshot, onOutcome: outcome, onError});
+  const newWorkbook = {enabled: !editing && snapshot.pendingCommandCount === 0, run: () => {
+    if (onNewWorkbook) void (async () => {try {await onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}})();
+  }};
+  const openPrint = () => dispatchSurface({type: "openFullscreen", fullscreen: {kind: "print"}});
+  fileShortcuts.current = {n: onNewWorkbook ? newWorkbook : undefined, o: onOpenFile ? openFile : undefined,
+    p: {enabled: !editing, run: openPrint}, "shift+s": onSaveCopy ? saveCopy : undefined};
+  const activeTable = getWorkbookToolbarTableReadModel(snapshot).activeTable, outlineAxes = getWorkbookOutlineReadModel(snapshot).axes;
+  // A table options popover belongs to the table it opened for; selecting elsewhere closes it.
+  if (commandPopover?.kind === "table" && commandPopover.tableId !== activeTable?.id) setCommandPopover(null);
+  // An outline popover exists only while its axis has groups (ungrouping the last one closes it).
+  const outlinedAxes = outlineAxes.filter(axis => axis.groups.length > 0).map(axis => axis.axis);
+  if (commandPopover?.kind === "outline" && !outlinedAxes.includes(commandPopover.axis)) setCommandPopover(null);
+  const closeCommandPopover = useCallback(() => setCommandPopover(null), []);
+  // A command popover is anchored to its toolbar control while that is visible, else to the menu bar menu holding it.
+  const openCommandPopover = (next: CommandPopover, category: "format" | "data", owner?: string) => {
+    const control = owner ? root.current?.querySelector<HTMLElement>(`[data-testid="${owner}"]`) : null;
+    const visible = !!control && control.getClientRects().length > 0 && !control.closest("[hidden]");
+    commandPopoverAnchor.current = visible ? control : root.current?.querySelector<HTMLElement>(`[aria-controls="app-menu-${category}"]`) ?? null;
+    setCommandPopover(next);
+  };
+  const tableOptions = getWorkbookToolbarTableReadModel(snapshot), formatting = getWorkbookToolbarFormattingReadModel(snapshot);
   const hostCommands: WorkbookFinderHostCommand[] = [];
   const checkedHostCommands: Partial<Record<string, boolean>> = {
     "view-formula-bar": showFormulaBar, "view-formulas": viewModel.showFormulas, "view-headings": viewModel.showHeadings,
@@ -203,18 +233,20 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       // Reopen after the selection closes the finder so its query and focus reset.
       requestAnimationFrame(() => {if (root.current && workspaceSession.current === session) dispatchSurface({type: "openFinder"});});
     }, "Alt+/");
-    if (onNewWorkbook) add("file-new-workbook", "file", "file.newWorkbook", editable, () => newButton.current?.click(), "Ctrl+N");
+    if (onNewWorkbook) add("file-new-workbook", "file", "file.newWorkbook", newWorkbook.enabled, newWorkbook.run, "Ctrl+N");
     if (library) add("file-workbooks", "file", "library.title", editable, () => openModal({id: "library"}));
-    if (onOpenFile) add("file-open-workbook", "file", "file.openWorkbook", editable, () => openButton.current?.click(), "Ctrl+O");
-    if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", editable, () => saveButton.current?.click(), "Ctrl+Shift+S");
-    if (onDownloadXlsx) add("file-download-xlsx", "file", "file.downloadXlsx", editable, () => downloadButton.current?.click());
+    if (onOpenFile) add("file-open-workbook", "file", "file.openWorkbook", openFile.enabled, openFile.run, "Ctrl+O");
+    if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", saveCopy.enabled, saveCopy.run, "Ctrl+Shift+S");
+    if (onDownloadXlsx) add("file-download-xlsx", "file", "file.downloadXlsx", downloadXlsx.enabled, downloadXlsx.run);
     for (const command of delimitedText.commands) add(command.id, "file", command.id === "file-import-delimited" ? "toolbar.importDelimitedText"
       : command.id === "file-export-csv" ? "toolbar.exportCsv" : "toolbar.exportTsv", command.enabled, command.run);
-    add("print", "file", "print.command", editable, () => dispatchSurface({type: "openFullscreen", fullscreen: {kind: "print"}}), "Ctrl+P");
+    add("print", "file", "print.command", editable, openPrint, "Ctrl+P");
     if (onDisplayLanguageChange) add("settings", "file", "toolbar.settings", true, () => openModal({id: "settings"}));
-    add("find", "edit", "find.title", editable, () => dispatchSurface({type: "openCard", card: {kind: "find", args: {mode: "find"}}}), "Ctrl+F");
-    add("replace", "edit", "find.replaceTitle", editable, () => dispatchSurface({type: "openCard", card: {kind: "find", args: {mode: "replace"}}}), "Ctrl+H");
-    add("go-to", "edit", "goTo.title", editable, () => openModal({id: "goTo"}), "Ctrl+G");
+    // Menu and finder entries open these surfaces as the former toolbar buttons did (Find/Replace close Go To, and Go To
+    // closes the Find card).
+    add("find", "edit", "find.title", editable, () => dispatchSurface(surfaceOpens.findButton("find")), "Ctrl+F");
+    add("replace", "edit", "find.replaceTitle", editable, () => dispatchSurface(surfaceOpens.findButton("replace")), "Ctrl+H");
+    add("go-to", "edit", "goTo.title", editable, () => dispatchSurface(surfaceOpens.goToButton()), "Ctrl+G");
     add("fill-series", "edit", "fill.series", model.series.enabled, () => openModal({id: "series"}));
     for (const mode of ["insert", "delete"] as const) add(`${mode}-cells`, mode === "insert" ? "insert" : "edit",
       mode === "insert" ? "cellShift.insertCells" : "cellShift.deleteCells", getWorkbookCellShiftDialogReadModel(snapshot, mode).enabled, () => openModal({id: "cellShift", args: {mode}}));
@@ -227,13 +259,25 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     for (const item of note.options) if (item.effect) hostCommands.push({id:item.id,categoryLabel:t("menu.insert"),
       label:t(item.id as UiMessageKey)+(note.reason === "threaded" ? ` — ${t("note.threaded")}` : ""),enabled:item.enabled,run:()=>openModal({id: "note", args: {mode: item.effect!.mode}})});
     add("insert-hyperlink", "insert", "hyperlink.insert", getWorkbookHyperlinkReadModel(snapshot).enabled, () => openModal({id: "hyperlink"}), "Ctrl+K");
-    add("insert-chart", "insert", "toolbar.insertChart", createWorkbookChartInsertionViewModel(snapshot).enabled, () => chartButton.current?.click());
+    add("insert-chart", "insert", "toolbar.insertChart", chart.enabled, chart.run);
     add("insert-pivot-table", "insert", "toolbar.insertPivotTable", canInsertWorkbookPivot(snapshot), () => openModal({id: "pivotCreation"}));
     add("conditional-formatting", "format", "toolbar.conditionalFormatting", editable, () => dispatchSurface({type: "toggleConditionalFormat"}));
+    add("border-style-options", "format", "menu.borderOptions", getWorkbookToolbarBordersReadModel(snapshot).enabled,
+      () => openCommandPopover({kind: "borderStyle"}, "format", "workbook-toolbar-borders"));
+    add("text-style-options", "format", "menu.textStyleOptions", formatting.enabled,
+      () => openCommandPopover({kind: "textStyle"}, "format", "workbook-font-color-pickers"));
+    add("duplicate-object", "edit", "object.duplicate", !!objectDuplication?.command, () => {
+      const command = getWorkbookObjectDuplicationReadModel(session.snapshot())?.command; if (command) run(() => session.execute(command));
+    });
     add("remove-duplicates", "data", "toolbar.removeDuplicates", editable, () => openModal({id: "removeDuplicates"}));
     add("text-to-columns", "data", "textToColumns.title", getWorkbookTextToColumnsAvailability(snapshot), () => openModal({id: "textToColumns"}));
     add("named-range-manager", "data", "namedRanges.title", editable, () => openModal({id: "namedRanges"}));
-    add("data-validation", "data", "dataValidation.title", getWorkbookDataValidationReadModel(snapshot).enabled, () => openModal({id: "validation"}));
+    add("data-validation", "data", "dataValidation.title", getWorkbookDataValidationReadModel(snapshot).enabled, () => dispatchSurface(surfaceOpens.dataValidationButton()));
+    add("table-options", "data", "menu.tableOptions", editable && tableOptions.enabled && !!activeTable,
+      () => {if (activeTable) openCommandPopover({kind: "table", tableId: activeTable.id}, "data");});
+    for (const axis of outlineAxes) add(axis.axis === "row" ? "outline-rows" : "outline-columns", "data", axis.axis === "row" ? "menu.rowOutline" : "menu.columnOutline",
+      axis.groups.length > 0 && axis.levels.some(level => level.enabled), () => openCommandPopover({kind: "outline", axis: axis.axis}, "data"));
+    add("pivot-field-list", "data", "pivotTable.fieldListTitle", !!selectedPivotId, () => {if (selectedPivotId) dispatchSurface({type: "openPivotFields", pivotId: selectedPivotId});});
     add("zoom-in", "view", "status.zoomIn", viewModel.canZoomIn, () => {view.stepZoom(1);});
     add("zoom-out", "view", "status.zoomOut", viewModel.canZoomOut, () => {view.stepZoom(-1);});
     add("zoom-reset", "view", "status.resetZoom", viewModel.canResetZoom, () => {view.setZoom(100);});
@@ -275,7 +319,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         <ToolButton testId="workbook-text-to-columns" title={t("textToColumns.title")} disabled={!getWorkbookTextToColumnsAvailability(snapshot)} onClick={() => openModal({id: "textToColumns"})}><TextToColumnsIcon /></ToolButton>
         <ToolButton title={t("toolbar.createTable")} disabled={!getWorkbookCreateTableReadModel(snapshot).enabled} onClick={() => openModal({id: "createTable"})}><TableCreateIcon /></ToolButton>
         <Separator />
-        <ToolButton title={t("toolbar.insertChart")} disabled={!createWorkbookChartInsertionViewModel(snapshot).enabled} onClick={() => chartButton.current?.click()}><ChartIcon /></ToolButton>
+        <ToolButton title={t("toolbar.insertChart")} disabled={!chart.enabled} onClick={chart.run}><ChartIcon /></ToolButton>
         <ToolButton title={t("pivotTable.title")} disabled={!canInsertWorkbookPivot(snapshot)} onClick={() => openModal({id: "pivotCreation"})}><PivotTableIcon /></ToolButton>
         <ToolButton title={t("find.tabFind")} onClick={() => dispatchSurface(surfaceOpens.findButton("find"))}><SearchIcon /></ToolButton>
         {onDisplayLanguageChange ? <ToolButton title={t("settings.title")} onClick={() => openModal({id: "settings"})}><GearIcon /></ToolButton> : null}
@@ -294,51 +338,18 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         </ToolbarAdaptiveGroup>
         {snapshot.pendingCommandCount > 0 ? <ToolButton testId="workbook-cancel-calculation" title={t("workbook.cancelCalculation")} onClick={() => session.cancelPendingCommands()}>×</ToolButton> : null}
         <Separator />
-      </>}>
-      {library ? <button type="button" data-testid="workbook-library-button" disabled={!!snapshot.editing || snapshot.pendingCommandCount > 0}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => openModal({id: "library"})}>{t("library.title")}</button> : null}
-      {onNewWorkbook ? <button ref={newButton} type="button" data-testid="workbook-new" disabled={!!snapshot.editing || snapshot.pendingCommandCount > 0}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={async () => {
-          try {await onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}
-        }}>{t("file.newWorkbook")}</button> : null}
-      {onOpenFile ? <WorkbookOpenButton buttonRef={openButton} disabled={!!snapshot.editing} openFile={onOpenFile} messageHost={messageHost} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid} /> : null}
-      {onSaveCopy ? <WorkbookSaveCopyButton buttonRef={saveButton} disabled={!!snapshot.editing} saveCopy={onSaveCopy} displayLanguage={displayLanguage} /> : null}
-      {onDownloadXlsx ? <WorkbookSaveCopyButton buttonRef={downloadButton} disabled={!!snapshot.editing} saveCopy={onDownloadXlsx} displayLanguage={displayLanguage} label={t("file.downloadXlsx")} /> : null}
-      <WorkbookDelimitedTextControlsView controls={delimitedText} displayLanguage={displayLanguage} />
-      <button type="button" data-testid="workbook-sheet-protection" disabled={!getWorkbookProtectionReadModel(snapshot).canOpen} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={()=>openModal({id: "protection", args: {mode: "sheet"}})}>{t(getWorkbookProtectionReadModel(snapshot).protected?"protection.unprotect":"protection.protect")}</button>
-      <button type="button" data-testid="workbook-cell-locking" disabled={!getWorkbookProtectionReadModel(snapshot).canOpen} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={()=>openModal({id: "protection", args: {mode: "cells"}})}>{t("protection.cells")}</button>
-      <WorkbookViewControls session={session} onOutcome={outcome} onError={onError} view={view} showFormulaBar={showFormulaBar} setShowFormulaBar={setShowFormulaBar}
-        editing={!!snapshot.editing} displayLanguage={displayLanguage} returnFocusToSheet={focusSheet} />
-      <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => dispatchSurface(surfaceOpens.findButton("replace"))}>{t("find.tabReplace")}</button>
-      <button type="button" className="rounded px-3 py-1 text-sm hover:bg-gray-100" onClick={() => dispatchSurface(surfaceOpens.goToButton())}>{t("goTo.dialogLabel")}</button>
-      <button type="button" data-testid="workbook-named-ranges" disabled={!!snapshot.editing}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => openModal({id: "namedRanges"})}>{t("namedRanges.title")}</button>
-      <button ref={printButton} type="button" data-testid="workbook-print-preview" disabled={!!snapshot.editing} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => dispatchSurface({type: "openFullscreen", fullscreen: {kind: "print"}})}>{t("print.title")}</button>
-      <button type="button" data-testid="workbook-hyperlink-edit" disabled={!getWorkbookHyperlinkReadModel(snapshot).enabled}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => openModal({id: "hyperlink"})}>{t("hyperlink.createTitle")}</button>
-      <button type="button" data-testid="workbook-hyperlink-follow" disabled={!getWorkbookHyperlinkDestination(snapshot).ok}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={() => {
-          const destination = getWorkbookHyperlinkDestination(session.snapshot());
-          if (!destination.ok) return;
-          if (destination.kind === "external") openSafeHyperlinkUrl(destination.url);
-          else {session.select(destination.sheetId, destination.selection); focusGrid();}
-        }}>{t("hyperlink.open")}</button>
-
-      <button type="button" disabled={!getWorkbookDataValidationReadModel(snapshot).enabled} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
-        onClick={() => dispatchSurface(surfaceOpens.dataValidationButton())}>{t("dataValidation.title")}</button>
-      <button type="button" disabled={!selectedPivotId} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
-        onClick={() => {if (selectedPivotId) dispatchSurface({type: "openPivotFields", pivotId: selectedPivotId});}}>{t("pivotTable.fieldListTitle")}</button>
-
-      <div hidden><WorkbookInsertChartButton buttonRef={chartButton} session={session} snapshot={snapshot} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} /></div>
-      {objectDuplication ? <button type="button" data-testid="workbook-duplicate-object" disabled={!objectDuplication.command}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
-        onClick={() => {const command = objectDuplication.command; if (command) run(() => session.execute(command));}}>{t("object.duplicate")}</button> : null}
-      {model.directions.map(option => <button key={option.direction} type="button" disabled={!option.enabled}
-        className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
-        onClick={() => run(() => session.execute(option.command))}>{t(directionLabels[option.direction])}</button>)}
-      <button type="button" disabled={!model.series.enabled} className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40"
-        onClick={() => openModal({id: "series"})}>{t("fill.series")}</button>
-    </WorkbookFormattingToolbar>
+      </>} />
+    {onOpenFile ? openFile.view : null}{saveCopy.view}{downloadXlsx.view}
+    <WorkbookDelimitedTextControlsView controls={delimitedText} displayLanguage={displayLanguage} />
+    <WorkbookBorderStylePopover session={session} displayLanguage={displayLanguage} onError={onError} open={commandPopover?.kind === "borderStyle"}
+      anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} onReturnFocus={focusGrid} />
+    <WorkbookTextStylePopover session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
+      open={commandPopover?.kind === "textStyle"} anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} />
+    <WorkbookTablePopover session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
+      open={commandPopover?.kind === "table"} anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} />
+    {outlinedAxes.map(axis => <WorkbookOutlinePopover key={axis} session={session} axis={axis} displayLanguage={displayLanguage} onOutcome={outcome}
+      onError={onError} returnFocusToGrid={focusGrid} open={commandPopover?.kind === "outline" && commandPopover.axis === axis}
+      anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} testId={`workbook-outline-popover-${axis}-panel`} />)}
     {persistenceState && persistenceState !== "idle" ? <div role={persistenceState === "error" ? "alert" : "status"} className="px-3 py-1 text-sm">
       {t(persistenceState === "saving" ? "workbook.saving" : persistenceState === "saved" ? "workbook.savedLocally" : "feedback.saveFailed")}
       {persistenceState === "error" && onRetrySave ? <button type="button" className="ml-3 rounded px-3 py-1 underline hover:bg-gray-100"
@@ -382,7 +393,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "pasteSpecial" ? <WorkbookPasteSpecialDialog session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("pasteSpecial")} /> : null}
     {modal?.id === "pivotCreation" ? <WorkbookCreatePivotDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("pivotCreation")} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "validation" ? <WorkbookDataValidationDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("validation")} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "library" && library && onNewWorkbook ? <WorkbookLibraryDialog library={library} displayLanguage={displayLanguage} onClose={() => closeModal("library")} onNewWorkbook={onNewWorkbook} onImport={() => openButton.current?.click()} onRetrySave={onRetrySave} /> : null}
+    {modal?.id === "library" && library && onNewWorkbook ? <WorkbookLibraryDialog library={library} displayLanguage={displayLanguage} onClose={() => closeModal("library")} onNewWorkbook={onNewWorkbook} onImport={openFile.run} onRetrySave={onRetrySave} /> : null}
     {modal?.id === "colorTheme" ? <WorkbookColorThemeDialog session={session} onClose={() => closeModal("colorTheme")} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /> : null}
     {modal?.id === "settings" && onDisplayLanguageChange ? <WorkbookSettingsDialog session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => closeModal("settings")} returnFocusToGrid={focusSheet} onError={onError} /> : null}
     {surface.fullscreen?.kind === "print" ? <WorkbookPrintPreview returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeFullscreen"})} /> : null}

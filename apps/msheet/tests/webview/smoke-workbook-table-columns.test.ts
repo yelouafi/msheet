@@ -1,4 +1,4 @@
-import {clickWorkbookButton} from "./workbook-test-controls";
+import {clickWorkbookButton, runMenuCommand} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 test("replacement table column controls include boundary columns through undo and persisted reload", async () => {
@@ -14,7 +14,7 @@ test("replacement table column controls include boundary columns through undo an
   };
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, value);};
   const editColumn = async (id: string) => {
-    await view.evaluate(`(() => {const trigger = document.querySelector('[data-testid="workbook-table-controls-trigger"]'); if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();})()`);
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-controls-panel"][role="dialog"]')`)) await runMenuCommand(view, "table-options");
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)}).click()`);
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)})?.disabled`, "true");
   };

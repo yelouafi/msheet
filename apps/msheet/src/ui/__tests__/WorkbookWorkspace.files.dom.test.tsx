@@ -2,7 +2,7 @@
 import {formulaResultFixture, legacyResultCells} from "../../../../../packages/workbook-xlsx/src/__tests__/fixtures/formula-result-ooxml";
 import {gzipNativeTestFile} from "../../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {installIndexedDb} from "../../browser-persistence/__tests__/indexeddb-test-storage";
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, fireEvent, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -191,7 +191,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(cell(0, 0)?.input).toBe("old workbook");
   });
 
-  it("imports CSV files through the toolbar and reports invalid delimited text", async () => {
+  it("imports CSV files through the File menu and reports invalid delimited text", async () => {
     const user = userEvent.setup();
     const { container } = await mount();
     const input = within(container).getByTestId("delimited-text-file-input") as HTMLInputElement;
@@ -202,10 +202,12 @@ describe("current workspace files and hyperlinks", () => {
       `Name,Note\n\"Ada\",\"hello, \"\"world\"\"\"\nLinus,\"line 1\nline 2\"\n${extraRows}`,
     ], "sales.csv", { type: "text/csv" });
 
-    await user.click(toolbarTools(container).getByRole("button", { name: "CSV/TSV import/export" }));
-    expect(within(container).getByRole("menu", { name: "CSV/TSV options" })).toBeDefined();
-    await user.click(within(container).getByRole("menuitem", { name: "Import CSV/TSV" }));
-    expect(within(container).queryByTestId("delimited-text-menu")).toBeNull();
+    const pick = vi.spyOn(input, "click").mockImplementation(() => {});
+    const importItem = appMenuItem(container, "file-import-delimited");
+    expect(importItem.textContent).toBe("Import CSV/TSV");
+    await user.click(importItem);
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(within(container).queryByRole("menu", { name: "File" })).toBeNull();
 
     fireEvent.change(input, { target: { files: [csvFile] } });
     await waitFor(() => expect(within(container).getByRole("dialog", {name: "Import CSV/TSV"})).toBeTruthy());
@@ -271,10 +273,8 @@ describe("current workspace files and hyperlinks", () => {
         await setCellInput(1, 0, "hello, \"world\"");
       });
 
-      await user.click(toolbarTools(container).getByRole("button", { name: "CSV/TSV import/export" }));
-      await user.click(within(container).getByRole("menuitem", { name: "Export CSV" }));
-      await user.click(toolbarTools(container).getByRole("button", { name: "CSV/TSV import/export" }));
-      await user.click(within(container).getByRole("menuitem", { name: "Export TSV" }));
+      await user.click(appMenuItem(container, "file-export-csv"));
+      await user.click(appMenuItem(container, "file-export-tsv"));
 
       expect(clickedDownloads).toEqual([
         { download: "Sheet1.csv", href: "blob:test-0" },
@@ -378,7 +378,9 @@ describe("current workspace files and hyperlinks", () => {
       expect(within(container).getByTestId("workbook-name").textContent).toBe("Untitled spreadsheet");
 
       act(() => setDisplayLanguage("fr"));
-      await user.click(toolbarTools(container).getByRole("button", {name: "Enregistrer une copie"}));
+      const saveCopy = appMenuItem(container, "file-save-copy");
+      expect(saveCopy.textContent).toMatch(/^Enregistrer une copie/);
+      await user.click(saveCopy);
       await waitFor(() => expect(clickedDownloads[1]?.download).toBe("Feuille de calcul sans titre.msheet"));
       fireEvent.change(within(container).getByTestId("workbook-open-file"), {
         target: {

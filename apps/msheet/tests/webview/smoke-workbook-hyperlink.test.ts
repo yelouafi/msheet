@@ -1,5 +1,6 @@
 import {expect, test} from "bun:test";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir} from "./harness";
+import {runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
 test("replacement hyperlinks edit, follow, undo, remove and persist", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1200, height: 850, dataStore: "ephemeral"});
@@ -8,7 +9,7 @@ test("replacement hyperlinks edit, follow, undo, remove and persist", async () =
   try {
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
-    await click("workbook-hyperlink-edit");
+    await runMenuCommand(view, "insert-hyperlink");
     await waitForExpression(view, `!!document.querySelector('[data-testid="hyperlink-dialog"]')`, "true");
     await input("hyperlink-target", "javascript:alert(1)");
     expect(await view.evaluate(`document.querySelector('[data-testid="hyperlink-save"]').disabled`)).toBe(true);
@@ -18,14 +19,14 @@ test("replacement hyperlinks edit, follow, undo, remove and persist", async () =
     await click("hyperlink-save");
     await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Visit site'`, "true");
     await view.evaluate(`(() => {window.__openedLinks = []; window.open = (...args) => {window.__openedLinks.push(args); return null;};})()`);
-    await click("workbook-hyperlink-follow");
+    await runMenuCommand(view, "activate-hyperlink");
     expect(await view.evaluate(`window.__openedLinks`)).toEqual([["https://example.com/", "_blank", "noopener,noreferrer"]]);
-    await click("workbook-hyperlink-edit");
+    await runMenuCommand(view, "insert-hyperlink");
     await waitForExpression(view, `!!document.querySelector('[data-testid="hyperlink-dialog"]')`, "true");
     await view.evaluate(`(() => {const node = document.querySelector('[data-testid="hyperlink-target-kind"]'); node.value = 'range'; node.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await input("hyperlink-target", "C4"); await click("hyperlink-save");
     await waitForExpression(view, `!document.querySelector('[role="dialog"]')`, "true");
-    await click("workbook-hyperlink-follow");
+    await runMenuCommand(view, "activate-hyperlink");
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C4'`, "true");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.navigate(origin + "/");
@@ -34,13 +35,14 @@ test("replacement hyperlinks edit, follow, undo, remove and persist", async () =
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]');
       for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowUp']) grid.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));})()`);
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1' && document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Visit site'`, "true");
-    await click("workbook-hyperlink-edit");
+    await runMenuCommand(view, "insert-hyperlink");
     await waitForExpression(view, `document.querySelector('[data-testid="hyperlink-target"]')?.value === 'C4'`, "true");
     await click("hyperlink-remove");
-    await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.querySelector('[data-testid="workbook-hyperlink-follow"]')?.disabled`, "true");
+    await waitForExpression(view, `!document.querySelector('[role="dialog"]')`, "true");
+    await waitForMenuCommandEnabled(view, "activate-hyperlink", false);
     expect(await view.evaluate(`document.querySelector('textarea[aria-label="Formula bar"]').value`)).toBe("Visit site");
     await view.click('button[aria-label="Undo"]');
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-hyperlink-follow"]').disabled`, "true");
+    await waitForMenuCommandEnabled(view, "activate-hyperlink", true);
     expect(await view.evaluate(`performance.getEntriesByType('resource').filter(entry => entry.name.includes('/store/spreadsheet-store')).length`)).toBe(0);
   } catch (error) {await captureFailure(view, "workbook-hyperlink"); throw error;}
 }, 60_000);
@@ -74,7 +76,7 @@ test("replacement cell menus open the hyperlink dialog and trim literal text", a
     await openMenu(); await clickMenu('hyperlink.open');
     expect(await view.evaluate(`window.__menuOpenedLinks`)).toEqual([["https://example.com/", "_blank", "noopener,noreferrer"]]);
     await openMenu(); await clickMenu('hyperlink.remove');
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-hyperlink-follow"]').disabled`, "true");
+    await waitForMenuCommandEnabled(view, "activate-hyperlink", false);
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', '  tea   house  '); grid.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}));})()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "  tea   house  ");

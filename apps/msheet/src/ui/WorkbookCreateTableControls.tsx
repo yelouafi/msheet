@@ -1,4 +1,3 @@
-import {ToolbarFloatingContent} from "./WorkbookToolbar";
 import {useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookCreateTableReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
@@ -9,20 +8,7 @@ import {Checkbox} from "./kit/Checkbox";
 import {Field} from "./kit/Field";
 import {TextInput} from "./kit/inputs";
 import {useSessionSubmit} from "./kit/use-session-submit";
-import {useSurfaceModalHost} from "./surface-modal-host";
 
-export function WorkbookCreateTableControls({session, displayLanguage, onError, returnFocusToGrid}: {
-  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onError: (error: unknown) => void; returnFocusToGrid: () => void;
-}) {
-  const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookCreateTableReadModel(snapshot);
-  const host = useSurfaceModalHost(), {t} = getUiStrings(displayLanguage);
-  return <>
-    <button type="button" className="rounded px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" disabled={!model.enabled}
-      onClick={() => host.open({id: "createTable"})}>{t("toolbar.createTable")}</button>
-    {host.modal?.id === "createTable" && host.standalone ? <ToolbarFloatingContent><WorkbookCreateTableDialog session={session} displayLanguage={displayLanguage}
-      onError={onError} returnFocusToGrid={returnFocusToGrid} onClose={() => host.close("createTable")} /></ToolbarFloatingContent> : null}
-  </>;
-}
 
 export function WorkbookCreateTableDialog({session, displayLanguage, onError, returnFocusToGrid, onClose}: {
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onError: (error: unknown) => void; returnFocusToGrid: () => void; onClose: () => void;

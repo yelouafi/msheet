@@ -1,5 +1,6 @@
 import {expect, test} from "bun:test";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir} from "./harness";
+import {runMenuCommand} from "./workbook-test-controls";
 test("replacement print preview edits settings, prints, undoes and persists", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1250, height: 950, dataStore: "ephemeral"});
@@ -10,10 +11,10 @@ test("replacement print preview edits settings, prints, undoes and persists", as
   try {
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
-    await click("workbook-hyperlink-edit");
+    await runMenuCommand(view, "insert-hyperlink");
     await input("hyperlink-target", "example.com"); await input("hyperlink-display-text", "Print report"); await click("hyperlink-save");
     await waitForExpression(view, `!document.querySelector('[role="dialog"]')`, "true");
-    await click("workbook-print-preview"); await ready();
+    await runMenuCommand(view, "print"); await ready();
     expect(await view.evaluate(`document.querySelector('[data-testid="print-cell-text"]')?.textContent`)).toBe("Print report");
     await select("print-orientation", "landscape"); await ready();
     await click("print-area-set"); await ready();
@@ -29,14 +30,14 @@ test("replacement print preview edits settings, prints, undoes and persists", as
     await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
     await waitForExpression(view, `!document.querySelector('[data-testid="print-preview"]')`, "true");
     await view.click('button[aria-label="Undo"]');
-    await click("workbook-print-preview"); await ready();
+    await runMenuCommand(view, "print"); await ready();
     expect(await view.evaluate(`document.querySelector('[data-testid="print-gridlines"]')?.checked`)).toBe(false);
     expect(await view.evaluate(`document.querySelector('[data-testid="print-scope"]')?.value`)).toBe("selection");
     await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
-    await click("workbook-print-preview"); await ready();
+    await runMenuCommand(view, "print"); await ready();
     expect(await view.evaluate(`document.querySelector('[data-testid="print-orientation"]')?.value`)).toBe("landscape");
     expect(await view.evaluate(`document.querySelector('[data-testid="print-area-reference"]')?.textContent`)).toBe("A1");
     expect(await view.evaluate(`document.querySelector('[data-testid="print-scope"]')?.value`)).toBe("active-sheet");

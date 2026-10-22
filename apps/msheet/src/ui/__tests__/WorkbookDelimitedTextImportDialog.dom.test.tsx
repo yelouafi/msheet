@@ -5,7 +5,7 @@ import {afterEach, expect, it} from "vitest";
 import userEvent from "@testing-library/user-event";
 import {createWorkbookSession, loadWorkbookSession, getWorkbookDelimitedTextExportReadModel} from "@msheet/session/runtime";
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
-import {WorkbookDelimitedTextControls} from "../WorkbookDelimitedTextControls";
+import {WorkbookDelimitedTextControls} from "./delimited-text-test-host";
 
 afterEach(cleanup);
 const file = (name: string, text: string) => ({name, size: text.length, type: "", text: async () => text}) as File;

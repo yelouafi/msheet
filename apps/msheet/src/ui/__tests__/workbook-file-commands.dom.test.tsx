@@ -3,8 +3,42 @@ import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {workbookOpenErrorMessage} from "../../workbook-open-error";
 import {getUiStrings} from "../ui-messages";
-import {WorkbookOpenButton} from "../WorkbookOpenButton";
+import {useWorkbookOpenFile, useWorkbookSaveCopy} from "../workbook-file-commands";
+import type {DisplayLanguageSetting} from "../display-language";
 afterEach(cleanup);
+
+/** A menu item stand-in: the File menu entries run these host commands and show their availability. */
+function WorkbookOpenButton({openFile, displayLanguage}: {openFile: (file: File) => Promise<void>; displayLanguage?: DisplayLanguageSetting}) {
+  const command = useWorkbookOpenFile({openFile, displayLanguage});
+  return <><button type="button" disabled={!command.enabled} onClick={command.run}>Open workbook</button>{command.view}</>;
+}
+function WorkbookSaveCopyButton({saveCopy}: {saveCopy: () => Promise<void>}) {
+  const command = useWorkbookSaveCopy({saveCopy, displayLanguage: "en"});
+  return <><button type="button" disabled={!command.enabled} onClick={command.run}>Save a Copy</button>{command.view}</>;
+}
+it("prevents duplicate downloads and permits retry after failure", async () => {
+  let reject!: (error: Error) => void;
+  const save = vi.fn(() => new Promise<void>((_, fail) => {reject = fail;}));
+  const view = render(<WorkbookSaveCopyButton saveCopy={save} />);
+  const button = view.getByRole("button", {name: "Save a Copy"}); fireEvent.click(button); fireEvent.click(button); expect(save).toHaveBeenCalledTimes(1);
+  await act(async () => {reject(new Error("blocked"));}); await waitFor(() => expect(view.getByRole("alert").textContent).toBe("Could not save a copy. Please try again."));
+  save.mockImplementation(async () => {}); fireEvent.click(button); await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  expect(view.queryByRole("alert")).toBeNull(); expect(save).toHaveBeenCalledTimes(2);
+});
+it("opens the file picker synchronously from the command and not while an open is pending", async () => {
+  let resolve!: () => void;
+  const open = vi.fn(() => new Promise<void>(done => {resolve = done;}));
+  const view = render(<WorkbookOpenButton openFile={open} displayLanguage="en" />), input = view.getByTestId("workbook-open-file");
+  const pick = vi.spyOn(input, "click").mockImplementation(() => {});
+  fireEvent.click(view.getByRole("button", {name: "Open workbook"}));
+  expect(pick).toHaveBeenCalledTimes(1);
+  fireEvent.change(input, {target: {files: [new File(["x"], "Workbook.msheet")]}});
+  await waitFor(() => expect((view.getByRole("button", {name: "Open workbook"}) as HTMLButtonElement).disabled).toBe(true));
+  fireEvent.click(view.getByRole("button", {name: "Open workbook"}));
+  expect(pick).toHaveBeenCalledTimes(1);
+  await act(async () => {resolve();});
+  await waitFor(() => expect((view.getByRole("button", {name: "Open workbook"}) as HTMLButtonElement).disabled).toBe(false));
+});
 it("blocks duplicate opens and permits selecting the same file after failure", async () => {
   let reject!: (error: Error) => void;
   const open = vi.fn(() => new Promise<void>((_, fail) => {reject = fail;}));

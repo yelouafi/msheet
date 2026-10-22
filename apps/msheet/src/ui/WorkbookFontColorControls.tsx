@@ -1,9 +1,9 @@
-import {ToolbarOverflowContent} from "./WorkbookToolbar";
 import {ColorPickerButton} from "./ColorPickerButton";
 import {TextColorIcon, FillColorIcon} from "./icons";
-import {ToolbarPopover} from "./ToolbarPopover";
+import {DialogPopover, ToolbarPopover} from "./ToolbarPopover";
+import {InlineError} from "./kit/InlineError";
 import {useMountedRef} from "./use-mounted-ref";
-import {useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode} from "react";
+import {useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject} from "react";
 import {FONT_FAMILY_OPTIONS} from "./font-family-options";
 import {getWorkbookToolbarFormattingReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
@@ -33,16 +33,14 @@ function FieldForm({label, value, disabled, applyLabel, onSubmit, children, list
   </form>;
 }
 
-export function WorkbookFontColorControls({session, displayLanguage, onOutcome, onError, returnFocusToGrid, inlineFonts = false}: {
-  inlineFonts?: boolean;
-  returnFocusToGrid?: () => void;
-  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void;
-}) {
-  const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarFormattingReadModel(snapshot), {t} = getUiStrings(displayLanguage);
-  const pending = useRef(false), mounted = useMountedRef(), fontListId = useId();
+type FormatSubmit = (command: Parameters<WorkbookSession["execute"]>[0], propagateRejection?: boolean) => Promise<boolean>;
+
+/** One format command at a time; a rejection shows its message. `propagateRejection` lets a color picker keep its draft. */
+function useFormatSubmit(session: WorkbookSession, enabled: boolean, onOutcome: (result: WorkbookInteractionResult) => void, onError: (error: unknown) => void) {
+  const pending = useRef(false), mounted = useMountedRef();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
-  const submit = async (command: Parameters<WorkbookSession["execute"]>[0], propagateRejection = false) => {
-    if (pending.current || !model.enabled) return false;
+  const submit: FormatSubmit = async (command, propagateRejection = false) => {
+    if (pending.current || !enabled) return false;
     pending.current = true; setBusy(true); setError(undefined);
     try {
       const result = await session.execute(command);
@@ -52,7 +50,46 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
     } catch (error) {if (mounted.current) {setError(String(error)); if (!propagateRejection) onError(error);} if (propagateRejection) throw error; return false;}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
-  return <><fieldset className="flex gap-1" disabled={!model.enabled || busy}>
+  return {busy, error, submit};
+}
+
+/** Custom font family (and font size unless the toolbar shows it inline), text color and fill color as typed values. */
+function TextStyleFields({session, displayLanguage, inlineFonts, busy, submit, close, returnFocusToGrid}: {
+  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; inlineFonts: boolean; busy: boolean; submit: FormatSubmit;
+  close(): void; returnFocusToGrid?: () => void;
+}) {
+  const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarFormattingReadModel(snapshot), {t} = getUiStrings(displayLanguage);
+  const fontListId = useId();
+  return <div className="flex flex-col gap-3">
+    <datalist id={fontListId}>{FONT_FAMILY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</datalist>
+    {fields.filter(([field]) => !inlineFonts || field !== "fontSize").map(([field, label]) => <FieldForm key={`${snapshot.activeSheetId}:${model.activeCellLabel}:${field}`} label={inlineFonts && field === "fontFamily" ? `${t(label)} (${t("toolbar.fontFamily.custom")})` : t(label)}
+      value={String((field === "textColor" || field === "bgColor" ? (typeof model.activeCellFormat?.[field] === "string" ? model.activeCellFormat[field] : "") : model.activeCellFormat?.[field]) ?? (field === "fontSize" ? model.currentFontSize : ""))}
+      list={field === "fontFamily" ? fontListId : undefined} disabled={!model.enabled || busy} applyLabel={t("sheet.tabColorApply")}
+      onSubmit={async value => {
+        // Only an applied value closes the popover and returns to the grid; a rejected draft stays visible.
+        const applied = await submit({kind: "session.formatSelection", format: {[field]: value === "" ? null : field === "fontSize" ? Number(value) : value}});
+        if (applied) {close(); returnFocusToGrid?.();}
+        return applied;
+      }}>
+      {field === "fontSize" && model.fontSizeSteps.map(option => <button key={option.delta} type="button" disabled={!option.enabled || busy}
+        className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" aria-label={t(option.delta < 0 ? "toolbar.fontSize.decrease" : "toolbar.fontSize.increase")}
+        onClick={() => {void submit(option.command);}}>{option.delta < 0 ? "−" : "+"}</button>)}
+    </FieldForm>)}
+  </div>;
+}
+
+/**
+ * Text and fill color pickers. Standalone, they also carry the text style popover's trigger; in the workspace toolbar
+ * (`inlineFonts`) font controls are inline and the text style fields open from Format > Text and cell style.
+ */
+export function WorkbookFontColorControls({session, displayLanguage, onOutcome, onError, returnFocusToGrid, inlineFonts = false}: {
+  inlineFonts?: boolean;
+  returnFocusToGrid?: () => void;
+  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void;
+}) {
+  const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarFormattingReadModel(snapshot), {t} = getUiStrings(displayLanguage);
+  const {busy, error, submit} = useFormatSubmit(session, model.enabled, onOutcome, onError);
+  return <><fieldset data-testid="workbook-font-color-pickers" className="flex gap-1" disabled={!model.enabled || busy}>
     {(["textColor", "bgColor"] as const).map(field => {
       const text = field === "textColor", format = model.colors;
       return <ColorPickerButton key={field} title={t(text ? "toolbar.textColor" : "toolbar.backgroundColor")}
@@ -68,23 +105,22 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
         onChange={color => submit({kind: "session.formatSelection", format: {[field]: color ?? null}}, true)}
         onRememberCustomColor={color => submit({kind: "workbook.rememberColor", color}, true)} />;
     })}
-  </fieldset><ToolbarOverflowContent><ToolbarPopover testId="workbook-font-color-controls" label={t("toolbar.group.textStyle")} dialogLabel={t("toolbar.group.textStyle")}>
+  </fieldset>{inlineFonts ? null : <ToolbarPopover testId="workbook-font-color-controls" label={t("toolbar.group.textStyle")} dialogLabel={t("toolbar.group.textStyle")}>
     {/* Applying a field returns focus to the grid and closes the popover. */}
-    {close => <div className="flex flex-col gap-3">
-      <datalist id={fontListId}>{FONT_FAMILY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</datalist>
-      {fields.filter(([field]) => !inlineFonts || field !== "fontSize").map(([field, label]) => <FieldForm key={`${snapshot.activeSheetId}:${model.activeCellLabel}:${field}`} label={inlineFonts && field === "fontFamily" ? `${t(label)} (${t("toolbar.fontFamily.custom")})` : t(label)}
-        value={String((field === "textColor" || field === "bgColor" ? (typeof model.activeCellFormat?.[field] === "string" ? model.activeCellFormat[field] : "") : model.activeCellFormat?.[field]) ?? (field === "fontSize" ? model.currentFontSize : ""))}
-        list={field === "fontFamily" ? fontListId : undefined} disabled={!model.enabled || busy} applyLabel={t("sheet.tabColorApply")}
-        onSubmit={async value => {
-          // Only an applied value closes the popover and returns to the grid; a rejected draft stays visible.
-          const applied = await submit({kind: "session.formatSelection", format: {[field]: value === "" ? null : field === "fontSize" ? Number(value) : value}});
-          if (applied) {close(); returnFocusToGrid?.();}
-          return applied;
-        }}>
-        {field === "fontSize" && model.fontSizeSteps.map(option => <button key={option.delta} type="button" disabled={!option.enabled || busy}
-          className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" aria-label={t(option.delta < 0 ? "toolbar.fontSize.decrease" : "toolbar.fontSize.increase")}
-          onClick={() => {void submit(option.command);}}>{option.delta < 0 ? "−" : "+"}</button>)}
-      </FieldForm>)}
-    </div>}
-  </ToolbarPopover></ToolbarOverflowContent>{error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}</>;
+    {close => <TextStyleFields session={session} displayLanguage={displayLanguage} inlineFonts={false} busy={busy} submit={submit} close={close} returnFocusToGrid={returnFocusToGrid} />}
+  </ToolbarPopover>}{error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}</>;
+}
+
+/** The text style fields for the workspace, opened from Format > Text and cell style and anchored below the toolbar. */
+export function WorkbookTextStylePopover({session, displayLanguage, onOutcome, onError, returnFocusToGrid, open, anchorRef, onClose}: {
+  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void;
+  returnFocusToGrid(): void; open: boolean; anchorRef: RefObject<HTMLElement | null>; onClose(): void;
+}) {
+  const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarFormattingReadModel(snapshot), {t} = getUiStrings(displayLanguage);
+  const {busy, error, submit} = useFormatSubmit(session, model.enabled, onOutcome, onError);
+  return <DialogPopover header open={open} anchorRef={anchorRef} onClose={onClose} onReturnFocus={returnFocusToGrid} testId="workbook-font-color-controls-panel"
+    dialogLabel={t("toolbar.group.textStyle")}>
+    {close => <><TextStyleFields session={session} displayLanguage={displayLanguage} inlineFonts busy={busy} submit={submit} close={close} returnFocusToGrid={returnFocusToGrid} />
+      {error ? <InlineError className="mt-2">{error}</InlineError> : null}</>}
+  </DialogPopover>;
 }

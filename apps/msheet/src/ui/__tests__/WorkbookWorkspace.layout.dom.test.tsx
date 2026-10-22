@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -81,7 +81,7 @@ describe("current workspace layout and text rendering", () => {
     expect(Number(bar.getAttribute("aria-valuenow"))).toBe(Math.round(ratio * 100));
   });
 
-  it("freezes and unfreezes panes from the toolbar", async () => {
+  it("freezes and unfreezes panes from View > Freeze", async () => {
     const user = userEvent.setup();
     const { container } = mount();
     const before = session.snapshot();
@@ -90,7 +90,7 @@ describe("current workspace layout and text rendering", () => {
       setSelection({row: 2, col: 1}, {row: 2, col: 1});
     });
 
-    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "freeze-panes");
+    await user.click(appMenuItem(container, "view-freeze-panes"));
 
     expect(getActiveSheet()).toMatchObject({
       frozenRows: 2,
@@ -98,7 +98,7 @@ describe("current workspace layout and text rendering", () => {
     });
     expect(getOverlayCanvasFillRects(container, "freeze-pane-divider-canvas")).toHaveLength(2);
 
-    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "unfreeze");
+    await user.click(appMenuItem(container, "view-unfreeze"));
 
     expect(getActiveSheet()).toMatchObject({
       frozenRows: 0,
@@ -166,7 +166,7 @@ describe("current workspace layout and text rendering", () => {
     }));
     expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
 
-    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "freeze-top-row");
+    await user.click(appMenuItem(container, "view-freeze-top-row"));
 
     await waitFor(() => {
       expect(within(container).queryByTestId("grid-horizontal-split-bar")).toBeNull();
@@ -202,7 +202,7 @@ describe("current workspace layout and text rendering", () => {
     expect(within(container).getByTestId("grid-horizontal-split-bar")).toBeTruthy();
   });
 
-it("clears selected formatting from the toolbar", async () => {
+it("clears selected formatting from Edit > Clear", async () => {
     const user = userEvent.setup();
     const { container } = mount();
     const canvas = getGridCanvas(container);
@@ -219,11 +219,10 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    const clearOptions = toolbarTools(container).getByRole("combobox", {name: "Clear options"});
-    expect(within(clearOptions).getByRole("option", {name: "Clear content"})).toBeTruthy();
-    expect(within(clearOptions).getByRole("option", {name: "Clear formatting"})).toBeTruthy();
-    expect(within(clearOptions).getByRole("option", {name: "Clear all"})).toBeTruthy();
-    await user.selectOptions(clearOptions, "formatting");
+    const clearFormatting = appMenuItem(container, "clear-formatting");
+    const clearMenu = within(clearFormatting.closest<HTMLElement>('[role="menu"]')!);
+    expect(clearMenu.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Clear content", "Clear formatting", "Clear all"]);
+    await user.click(clearFormatting);
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -237,7 +236,7 @@ it("clears selected formatting from the toolbar", async () => {
     });
   });
 
-  it("clears selected content and formatting from the toolbar menu", async () => {
+  it("clears selected content and formatting from Edit > Clear", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -252,7 +251,7 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Clear options"}), "all");
+    await user.click(appMenuItem(container, "clear-all"));
 
     await waitFor(() => {
       const sheet = getActiveSheet();

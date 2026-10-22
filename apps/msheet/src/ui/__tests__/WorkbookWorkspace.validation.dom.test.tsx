@@ -2,6 +2,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import {appMenuItem} from "./workbook-toolbar-test-helpers";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
@@ -772,7 +773,7 @@ describe("current workspace validation", () => {
       setActiveCell({ row: 3, col: 0 });
     });
     const beforePaste = session.snapshot(), clipboard = session.exportClipboardDocuments();
-    await user.selectOptions(within(container).getByTestId("workbook-paste-special-quick"), "values");
+    await user.click(appMenuItem(container, "paste-special-values"));
     expect(getCellData(sheetId, 3, 0)).toBeUndefined();
 
     await act(async () => {

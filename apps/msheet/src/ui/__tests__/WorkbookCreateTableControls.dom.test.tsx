@@ -2,8 +2,7 @@
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession, type WorkbookCreateTableResult} from "@msheet/session";
-import {WorkbookCreateTableControls} from "../WorkbookCreateTableControls";
-import {SurfaceModalHostProvider} from "../surface-modal-host";
+import {CreateTableLauncher as WorkbookCreateTableControls} from "./popover-test-host";
 afterEach(cleanup);
 it("creates a table from the current region and undoes it without losing cell data", async () => {
   const session = createWorkbookSession({}, () => {});
@@ -48,17 +47,4 @@ it("submits once and ignores completion after Escape", async () => {
   await waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
   view.unmount(); real.dispose();
 });
-it("opens through the workspace modal slot instead of its own state", async () => {
-  const session = createWorkbookSession({}, () => {});
-  await session.pasteText("Name\tAmount\nA\t2");
-  const opened: unknown[] = [];
-  const host = {modal: {id: "createTable" as const}, standalone: false, open: (modal: unknown) => {opened.push(modal);}, close: () => {}};
-  const view = render(<SurfaceModalHostProvider value={host}>
-    <WorkbookCreateTableControls session={session} displayLanguage="en" onError={() => {}} returnFocusToGrid={() => {}} />
-  </SurfaceModalHostProvider>);
-  fireEvent.click(view.getByRole("button", {name: "Create table"}));
-  expect(opened).toEqual([{id: "createTable"}]);
-  // The workspace renders the slot's dialog; the toolbar control does not render a second one.
-  expect(view.queryAllByRole("dialog")).toHaveLength(0);
-  view.unmount(); session.dispose();
-});
+// The workspace opens Create Table in its one modal slot (WorkbookWorkspace.surfaces.dom.test.tsx).

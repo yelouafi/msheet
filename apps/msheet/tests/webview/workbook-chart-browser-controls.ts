@@ -1,5 +1,6 @@
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 
 export function createChartBrowserControls(view: Bun.WebView, ui: Browser) {
@@ -28,10 +29,8 @@ export function createChartBrowserControls(view: Bun.WebView, ui: Browser) {
   };
   const visibility = async (axis: "row" | "column", operation: "hide" | "show", start: number, count: number) => {
     await ui.goTo(axis === "row" ? `A${start + 1}:Z${start + count}` : `${ref(0, start)}:${ref(99, start + count - 1)}`);
-    await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-structure-${axis}"]');
-      const option = Array.from(select.options).find(option => option.value === '${operation}');
-      if (!option || option.disabled) throw Error('Unavailable ${axis} ${operation}');
-      select.value = '${operation}'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    // Format > Hide and unhide; runMenuCommand waits for the command to be enabled.
+    await runMenuCommand(view, `${operation}-${axis === "row" ? "rows" : "columns"}`);
     await ui.saved();
   };
 async function revealChartEditorControl(view: Bun.WebView, testId: string): Promise<void> {

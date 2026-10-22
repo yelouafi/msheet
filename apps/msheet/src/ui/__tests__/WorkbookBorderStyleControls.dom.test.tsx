@@ -2,12 +2,14 @@
 import {act, cleanup, fireEvent, render} from "@testing-library/react";
 import {afterEach, expect, it} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
-import {WorkbookBorderStyleControls} from "../WorkbookBorderStyleControls";
+import {WorkbookBorderStylePopover} from "../WorkbookBorderStyleControls";
+import {TriggeredPopover} from "./popover-test-host";
 afterEach(cleanup);
 it("changes future border style without rewriting committed edges or history", async () => {
   const session = createWorkbookSession({}, () => {}); await session.applyBorderPreset("outer");
   const before = session.snapshot();
-  const view = render(<WorkbookBorderStyleControls session={session} displayLanguage="en" onError={() => {}} />);
+  const view = render(<TriggeredPopover testId="workbook-border-style-controls" label="Border options">{props =>
+    <WorkbookBorderStylePopover session={session} displayLanguage={"en"} onError={() => {}} onReturnFocus={() => {}} {...props} />}</TriggeredPopover>);
   fireEvent.click(view.getByRole("button", {name: "Border options"}));
   fireEvent.change(view.getByRole("combobox", {name: "Border Thickness"}), {target: {value: "double"}});
   const color = view.getByRole("textbox", {name: "Border Color"});

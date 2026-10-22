@@ -1,4 +1,4 @@
-import {createContext, useContext, useEffect, useId, useRef, useState, type ReactNode} from "react";
+import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import {handleToolbarKeyDown} from "./toolbar-keyboard";
 import {POPUP_SURFACE_SELECTOR} from "./kit/Popover";
@@ -15,29 +15,47 @@ export function ToolbarFloatingContent({children}: {children: ReactNode}) {
   return host ? createPortal(children, host) : children;
 }
 
-/** Advanced controls share the toolbar overflow without duplicating command owners. */
-export function ToolbarOverflowContent({children}: {children: ReactNode}) {
-  const {overflow} = useContext(ToolbarLayout);
-  return overflow ? createPortal(children, overflow) : children;
-}
-
-/** Presentation only: less frequent controls move into the same overflow panel. */
+/**
+ * Presentation only: a toolbar group that moves into the overflow ("More tools") when the toolbar is too narrow for it,
+ * keeping its place in the order. The overflow holds nothing else (docs/ui-shell.md, "Toolbar").
+ */
 export function ToolbarAdaptiveGroup({children, priority = "full", label}: {children: ReactNode; priority?: "full" | "compact"; label?: string}) {
   const {mode, overflow} = useContext(ToolbarLayout);
   const collapsed = priority === "full" ? mode !== "full" : mode === "condensed";
-  const group = <div role={label ? "group" : undefined} aria-label={label} className="flex items-center gap-1">{children}</div>;
-  return collapsed && overflow ? createPortal(group, overflow) : group;
+  // The group's place in the toolbar: its overflow slot is kept in the same document order as these markers, so groups
+  // that collapse at different widths still appear in toolbar order (portals alone append in collapse order).
+  const marker = useRef<HTMLSpanElement>(null), [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const place = marker.current;
+    if (!overflow || !place) return;
+    const element = document.createElement("div");
+    element.className = "contents";
+    overflowSlotMarkers.set(element, place);
+    const next = Array.from(overflow.children).find(child => {
+      const other = overflowSlotMarkers.get(child);
+      return other !== undefined && (place.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    });
+    overflow.insertBefore(element, next ?? null);
+    setSlot(element);
+    return () => {element.remove(); setSlot(null);};
+  }, [overflow]);
+  const group = <div data-toolbar-group="" role={label ? "group" : undefined} aria-label={label} className="flex items-center gap-1">{children}</div>;
+  // A collapsed group never renders inline, even before its slot exists: the toolbar measures its width in that commit.
+  return <>{collapsed ? slot ? createPortal(group, slot) : null : group}<span ref={marker} hidden /></>;
 }
+const overflowSlotMarkers = new WeakMap<Element, Element>();
 
 /** App chrome only; commands and availability remain owned by session. */
-export function WorkbookToolbar({label, moreLabel, primary, children, testId, trailing, aliasTestId}: {
-  label: string; moreLabel: string; primary: ReactNode; children: ReactNode; testId: string; trailing?: ReactNode; aliasTestId?: string;
+export function WorkbookToolbar({label, moreLabel, primary, testId, trailing, aliasTestId}: {
+  label: string; moreLabel: string; primary: ReactNode; testId: string; trailing?: ReactNode; aliasTestId?: string;
 }) {
   const content = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
-  const mode = useToolbarLayoutMode(content, primary);
+  const mode = useToolbarLayoutMode(content, primary, trigger);
   const [expanded, setExpanded] = useState(false), [floatingHost, setFloatingHost] = useState<HTMLDivElement | null>(null);
   const [overflowHost, setOverflowHost] = useState<HTMLDivElement | null>(null);
-  const id = useId();
+  const id = useId(), collapsed = mode !== "full";
+  // Every group fits: the overflow has nothing to show, so its trigger is hidden and the panel closes.
+  if (!collapsed && expanded) setExpanded(false);
   useEffect(() => {
     if (!expanded) return;
     const dismiss = (event: PointerEvent) => {
@@ -63,13 +81,12 @@ export function WorkbookToolbar({label, moreLabel, primary, children, testId, tr
           <div className="flex shrink-0 items-center gap-1">{primary}</div>
         </div>
         <ToolButton testId={`${testId}-more`} buttonRef={trigger} title={moreLabel} ariaExpanded={expanded} ariaControls={id} className="shrink-0"
-          onClick={() => setExpanded(value => !value)}><MoreIcon /></ToolButton>
+          hidden={!collapsed} onClick={() => setExpanded(value => !value)}><MoreIcon /></ToolButton>
         {trailing}
       </div>
       <div id={id} hidden={!expanded} role="group" aria-label={moreLabel} data-testid={`${testId}-overflow`}
         className="absolute right-2 top-full z-50 mt-1 w-[min(720px,calc(100vw-16px))] max-h-[calc(100dvh-140px)] overflow-auto overscroll-contain rounded-lg border border-gray-200 bg-white p-3 shadow-[0_12px_36px_rgba(15,23,42,0.18)]">
-        <div ref={setOverflowHost} className="flex flex-wrap items-center gap-2 empty:hidden [&:not(:empty)]:mb-2 [&:not(:empty)]:border-b [&:not(:empty)]:border-gray-100 [&:not(:empty)]:pb-2" />
-        <div className="flex flex-wrap items-center gap-2">{children}</div>
+        <div ref={setOverflowHost} className="flex flex-wrap items-center gap-2" />
       </div>
       </div>
     </div>

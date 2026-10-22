@@ -24,9 +24,14 @@ function getInitialLayoutMode(): ToolbarLayoutMode {
   return "full";
 }
 
+/**
+ * `triggerRef` is the overflow trigger beside the content: it shows only while groups are collapsed, so returning to the
+ * full layout also gains its width (and the row gap before it).
+ */
 export function useToolbarLayoutMode(
   contentRef: RefObject<HTMLDivElement | null>,
   contentVersion?: unknown,
+  triggerRef?: RefObject<HTMLElement | null>,
 ): ToolbarLayoutMode {
   const [mode, setMode] = useState<ToolbarLayoutMode>(getInitialLayoutMode);
   const requiredWidthsRef = useRef<Partial<Record<ToolbarLayoutMode, number>>>({});
@@ -49,16 +54,19 @@ export function useToolbarLayoutMode(
 
     const fullWidth = requiredWidthsRef.current.full;
     const compactWidth = requiredWidthsRef.current.compact;
+    const trigger = triggerRef?.current, row = content.parentElement;
+    const triggerRoom = trigger && trigger.offsetWidth > 0
+      ? trigger.offsetWidth + (row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0) : 0;
     if (mode !== "full"
       && fullWidth !== undefined
-      && fullWidth <= availableWidth + OVERFLOW_TOLERANCE) {
+      && fullWidth <= availableWidth + triggerRoom + OVERFLOW_TOLERANCE) {
       setMode("full");
     } else if (mode === "condensed"
       && compactWidth !== undefined
       && compactWidth <= availableWidth + OVERFLOW_TOLERANCE) {
       setMode("compact");
     }
-  }, [contentRef, mode]);
+  }, [contentRef, mode, triggerRef]);
 
   useLayoutEffect(() => {
     measure();

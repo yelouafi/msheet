@@ -2,6 +2,7 @@ import {expect} from "bun:test";
 import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 let fixtureIndex = 0;
 async function fixture(view: Bun.WebView, origin: string, commands: readonly WorkbookCommand[]) {
   const ui = await openWorkbookBrowser(view, origin), name = `Print controls ${++fixtureIndex}`;
@@ -72,7 +73,7 @@ export async function exercisePrintSetup(view: Bun.WebView, origin: string) {
 export async function exerciseFrozenPrintFocus(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, [{kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Frozen header"}, {row: 1, col: 1, input: "Printable body"}]}]);
   await ui.goTo("B2");
-  await view.evaluate(`(() => {const input = document.querySelector('select[aria-label="Freeze panes"]'); input.value = 'freeze-panes'; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "view-freeze-panes");
   const before = await ui.document(); expect(before.sheets["sheet-1"]).toMatchObject({frozenRows: 1, frozenColumns: 1});
   await ui.open(); await ui.wait(`document.activeElement?.getAttribute('aria-label')`, "Close print preview");
   for (const value of ["Frozen header", "Printable body"]) await ui.wait(`Array.from(document.querySelectorAll('[data-testid="print-cell-text"] span')).filter(entry => entry.textContent.trim() === ${JSON.stringify(value)}).length`, "1");

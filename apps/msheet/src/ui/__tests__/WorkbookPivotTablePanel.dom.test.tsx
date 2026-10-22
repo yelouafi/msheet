@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement PivotTable panel must not load the legacy store.");});
@@ -50,7 +50,7 @@ it("edits, refreshes, deletes and restores a PivotTable through the replacement 
   expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.name).toBe("Revenue");
   fireEvent.click(within(view.getByTestId("workbook-pivot-panel")).getByRole("button", {name: "Close inspector"}));
   await waitFor(() => expect(view.queryByTestId("workbook-pivot-panel")).toBeNull());
-  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "PivotTable fields"}));
+  runAppMenuCommand(view.container, "pivot-field-list");
   expect(view.getByTestId("workbook-pivot-panel")).toBeTruthy();
   expect(onError).not.toHaveBeenCalled(); view.unmount(); controller.dispose(); session.dispose();
 });

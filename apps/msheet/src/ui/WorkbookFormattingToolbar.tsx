@@ -9,17 +9,10 @@ import {MenuItem} from "./kit/Menu";
 import {BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, AlignIcon, VerticalAlignIcon, WrapStyleIcon, GridlinesIcon, FilterIcon, ClearFilterIcon, ConditionalFormatIcon, TrimWhitespaceIcon} from "./icons";
 import {WorkbookNumberFormatControls} from "./WorkbookNumberFormatControls";
 import {getWorkbookTrimWhitespaceReadModel} from "./spreadsheet-ui-session";
-import {WorkbookPasteSpecialControls} from "./WorkbookPasteSpecialControls";
-import {WorkbookStructuralControls} from "./WorkbookStructuralControls";
 import {useSyncExternalStore, type ReactNode} from "react";
-import {getWorkbookToolbarFilterReadModel, getWorkbookToolbarClearReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
+import {getWorkbookToolbarFilterReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
-import {WorkbookTableControls} from "./WorkbookTableControls";
-import {WorkbookCreateTableControls} from "./WorkbookCreateTableControls";
-import {WorkbookSheetViewControls} from "./WorkbookSheetViewControls";
-import {WorkbookMergeControls} from "./WorkbookMergeControls";
 import {WorkbookFontColorControls} from "./WorkbookFontColorControls";
-import {WorkbookBorderStyleControls} from "./WorkbookBorderStyleControls";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
@@ -30,14 +23,13 @@ const verticalLabels = {top: "toolbar.alignTop", middle: "toolbar.alignMiddle", 
 const formatLabels = {currency: "toolbar.currencyFormat", percent: "toolbar.percentFormat", decreaseDecimalPlaces: "toolbar.decreaseDecimalPlaces", increaseDecimalPlaces: "toolbar.increaseDecimalPlaces"} as const;
 
 /** Presentation over semantic formatting descriptors; session owns the selection. */
-export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat, leading, trailing, quickTools, children}: {
-  leading?: ReactNode; trailing?: ReactNode; quickTools?: ReactNode; children?: ReactNode;
+export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat, leading, trailing, quickTools}: {
+  leading?: ReactNode; trailing?: ReactNode; quickTools?: ReactNode;
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOpenConditionalFormat?: () => void;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarFormattingReadModel(snapshot);
   const filter = getWorkbookToolbarFilterReadModel(snapshot), trim = getWorkbookTrimWhitespaceReadModel(snapshot);
-  const clear = getWorkbookToolbarClearReadModel(snapshot);
   const borders = getWorkbookToolbarBordersReadModel(snapshot);
   const {t} = getUiStrings(displayLanguage), mounted = useMountedRef();
   const run = (command: Parameters<WorkbookSession["execute"]>[0]) => {
@@ -46,21 +38,6 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
   };
   const commandButton = (key: string | number, label: UiMessageKey, option: {active?: boolean; enabled: boolean; command: Parameters<WorkbookSession["execute"]>[0]}, content: ReactNode) =>
     <ToolButton key={key} title={t(label)} active={option.active} disabled={!option.enabled} onClick={() => run(option.command)}>{content}</ToolButton>;
-  const advanced = <>
-    <WorkbookBorderStyleControls session={session} displayLanguage={displayLanguage} onError={onError} />
-    <WorkbookPasteSpecialControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-    <WorkbookStructuralControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-    <WorkbookMergeControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-    <select aria-label={t("toolbar.clearOptions")} className="w-32 rounded border border-gray-200 p-1 text-sm disabled:opacity-40" value="" disabled={!clear.enabled}
-      onChange={event => {const option = clear.options.find(option => option.id === event.target.value); if (option?.enabled) run(option.command);}}>
-      <option value="" disabled>{t("toolbar.clearOptions")}</option>
-      {clear.options.map(option => <option key={option.id} value={option.id} disabled={!option.enabled}>{t(option.id === "content" ? "toolbar.clearContent" : option.id === "formatting" ? "toolbar.clearFormatting" : "toolbar.clearAll")}</option>)}
-    </select>
-    <WorkbookTableControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-    {!leading ? <WorkbookCreateTableControls session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={returnFocusToGrid} /> : null}
-    <WorkbookSheetViewControls session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToGrid} />
-    {children}
-  </>;
   return <WorkbookToolbar label={t(leading ? "toolbar.main" : "toolbar.group.numberFont")}
     moreLabel={t("toolbar.moreTools")} testId={leading ? "workbook-command-toolbar" : "workbook-formatting-toolbar"} trailing={trailing} aliasTestId={leading ? "workbook-formatting-toolbar" : undefined} primary={<>
       {leading ? <div role="group" aria-label={t("toolbar.group.historyClipboard")} className="flex items-center gap-1">{leading}</div> : null}
@@ -77,7 +54,7 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
         <ToolbarAdaptiveGroup priority="compact">
           <WorkbookFontColorControls inlineFonts returnFocusToGrid={returnFocusToGrid} session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
           {onOpenConditionalFormat ? <ToolButton testId="workbook-conditional-format-open" title={t("conditionalFormat.title")} disabled={!model.enabled} onClick={onOpenConditionalFormat}><ConditionalFormatIcon /></ToolButton> : null}
-          <WorkbookToolbarMenu label={t("toolbar.borders.label")} icon={<GridlinesIcon />} disabled={!borders.enabled}>
+          <WorkbookToolbarMenu testId="workbook-toolbar-borders" label={t("toolbar.borders.label")} icon={<GridlinesIcon />} disabled={!borders.enabled}>
             {borders.presets.map(option => <MenuItem key={option.preset} disabled={!option.enabled}
               onClick={() => run(option.command)}>{t(`toolbar.border.${option.preset}`)}</MenuItem>)}
           </WorkbookToolbarMenu>
@@ -108,5 +85,5 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
           {quickTools}
         </ToolbarAdaptiveGroup>
       </div>
-    </>}>{advanced}</WorkbookToolbar>;
+    </>} />;
 }

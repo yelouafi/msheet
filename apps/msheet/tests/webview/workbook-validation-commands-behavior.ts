@@ -3,6 +3,7 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
 import {cellMenu} from "./workbook-context-menu-behavior";
+import {runMenuCommand} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const menu = (category: string) => `[data-menu-category="${category}"]`;
 async function openMenu(view: Bun.WebView, ui: Browser, category: string) {
@@ -61,8 +62,7 @@ export async function exerciseGridlineVisibility(view: Bun.WebView, origin: stri
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); await ui.wait(pixels, "false"); expect(await ui.document()).toEqual(hidden);
   await open(); await ui.wait(`document.querySelector('[data-command-id="view-gridlines"]')?.getAttribute('aria-checked')`, "false");
   await ui.key("Escape"); await ui.key("Escape");
-  if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full'`)) await view.click('[data-testid="workbook-formatting-toolbar"] button[aria-label="More tools"]');
-  await view.evaluate(`Array.from(document.querySelectorAll('label')).find(label => label.textContent.trim() === 'Gridlines').querySelector('input').click()`);
+  await runMenuCommand(view, "view-gridlines");
   await ui.wait(pixels); expect((await ui.document()).sheets[before.sheetOrder[0]].showGridlines).toBe(true);
   const shown = await ui.document(); await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); await ui.wait(pixels); expect(await ui.document()).toEqual(shown);
 }
@@ -123,8 +123,7 @@ export async function exerciseValidationPaste(view: Bun.WebView, origin: string)
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("Allowed"); await ui.goTo("C3"); await ui.paste("Keep"); await ui.goTo("A1");
   await openValidation(view, ui); await input(view, "data-validation-values-input", "Allowed"); await view.click('[data-testid="data-validation-allow-blank"]'); await applyValidation(view, ui);
   const source = (await rules(ui))[0]; await copy(view, ui); await ui.goTo("C3"); const before = await ui.document();
-  if (await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"]').dataset.layoutMode !== 'full'`)) await view.click('[data-testid="workbook-command-toolbar"] button[aria-label="More tools"]');
-  await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-paste-special-quick"]'); select.value = 'validation'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "paste-special-validation");
   expect(await ui.cell(2, 2)).toMatchObject({input: "Keep"});
   const pasted = await rules(ui); expect(pasted).toContainEqual(expect.objectContaining({...source, id: expect.any(String), ranges: [{start: {row: 2, col: 2}, end: {row: 2, col: 2}}]}));
   const after = await ui.document(); await historyKey(view, ui, false); expect(await ui.document()).toEqual(before); await historyKey(view, ui, true); expect(await ui.document()).toEqual(after);

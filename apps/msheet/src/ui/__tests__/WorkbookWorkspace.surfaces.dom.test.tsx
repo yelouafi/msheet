@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {contextSubmenu, toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, contextSubmenu, runAppMenuCommand, toolbarTools} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within, type RenderResult} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement workspace must not load the legacy store.");});
@@ -94,7 +94,7 @@ it("keeps the slicer panel when the PivotTable fields button is used, and shows 
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
   try {
     await waitFor(() => expect(shownPanel(view)).toBe("slicer"));
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "PivotTable fields"}));
+    runAppMenuCommand(view.container, "pivot-field-list");
     expect(shownPanel(view)).toBe("slicer");
     closeInspector(view);
     await waitFor(() => expect(shownPanel(view)).toBe("pivot"));
@@ -149,29 +149,31 @@ it("replaces Go To, Find and Fill Series with each other from the keyboard", asy
     expect(dialogNames(view)).toEqual(["Find"]);
     fireEvent.keyDown(document, {key: "Escape"});
     expect(dialogNames(view)).toEqual([]);
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"}));
+    runAppMenuCommand(view.container, "fill-series");
     expect(dialogNames(view)).toEqual(["Fill series"]);
     fireEvent.keyDown(grid, {key: "f", ctrlKey: true});
     expect(dialogNames(view)).toEqual(["Find"]);
     fireEvent.keyDown(document, {key: "Escape"});
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"}));
+    runAppMenuCommand(view.container, "fill-series");
     fireEvent.keyDown(grid, {key: "g", ctrlKey: true});
     expect(dialogNames(view)).toEqual(["Go To"]);
   } finally {await dispose(view, session, controller);}
 });
 
-it("replaces Go To and Find from the toolbar buttons", async () => {
+it("replaces Go To and Find from the menu and toolbar", async () => {
   mockCanvas();
   const {session, controller} = await workbook();
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
   try {
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Go To"}));
+    // A menu command settles before the next user action (the finder runs one command at a time).
+    const menu = async (id: string) => {runAppMenuCommand(view.container, id); await act(async () => {});};
+    await menu("go-to");
     expect(dialogNames(view)).toEqual(["Go To"]);
     fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Find"}));
     expect(dialogNames(view)).toEqual(["Find"]);
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Go To"}));
+    await menu("go-to");
     expect(dialogNames(view)).toEqual(["Go To"]);
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Replace"}));
+    await menu("replace");
     expect(dialogNames(view)).toEqual(["Replace"]);
   } finally {await dispose(view, session, controller);}
 });
@@ -182,18 +184,19 @@ it("opens data validation in place of Go To, Find, Fill Series and Settings", as
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}}
     onDisplayLanguageChange={() => {}} />);
   const grid = view.getByTestId("workbook-grid");
-  const validation = () => fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Data validation"}));
+  // A menu command settles before the next user action (the finder runs one command at a time).
+  const validation = async () => {runAppMenuCommand(view.container, "data-validation"); await act(async () => {});};
   const cancelValidation = () => fireEvent.click(within(view.getByRole("dialog", {name: "Data validation"})).getByRole("button", {name: "Cancel"}));
   try {
     for (const open of [
       () => fireEvent.keyDown(grid, {key: "g", ctrlKey: true}),
       () => fireEvent.keyDown(grid, {key: "f", ctrlKey: true}),
-      () => fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"})),
+      async () => {runAppMenuCommand(view.container, "fill-series"); await act(async () => {});},
       () => fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Settings"})),
     ]) {
-      open();
+      await open();
       expect(dialogNames(view)).toHaveLength(1);
-      validation();
+      await validation();
       expect(dialogNames(view)).toEqual(["Data validation"]);
       cancelValidation();
       await waitFor(() => expect(dialogNames(view)).toEqual([]));
@@ -217,7 +220,7 @@ it("ignores workspace shortcuts while a guarded modal is open", async () => {
   const {session, controller} = await workbook();
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
   try {
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Protect Sheet"}));
+    runAppMenuCommand(view.container, "protect-sheet");
     expect(view.getByTestId("protection-dialog")).toBeTruthy();
     fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "f", ctrlKey: true});
     fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "g", ctrlKey: true});
@@ -266,7 +269,7 @@ it("does not open a second modal while one is open", async () => {
     fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
     expect(dialogNames(view)).toEqual(["Create Table"]);
     fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Remove Duplicates"}));
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"}));
+    runAppMenuCommand(view.container, "fill-series");
     expect(dialogNames(view)).toEqual(["Create Table"]);
   } finally {await dispose(view, session, controller);}
 });
@@ -299,7 +302,7 @@ it("clears every open surface when the workspace switches to another session", a
     view.rerender(render1(second));
     expect(dialogNames(view)).toEqual([]);
     expect(shownPanel(view)).toBeNull();
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Print settings"}));
+    runAppMenuCommand(view.container, "print");
     expect(view.getByTestId("print-preview")).toBeTruthy();
     fireEvent.click(view.getByTestId("workbook-command-finder-open"));
     expect(view.getByRole("combobox", {name: "Command finder"})).toBeTruthy();
@@ -342,7 +345,7 @@ it("opens Find and Replace from the grid while the named-range manager is pickin
   const {session, controller} = await workbook();
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
   try {
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Named Range Manager"}));
+    runAppMenuCommand(view.container, "named-range-manager");
     const manager = view.getByRole("dialog", {name: "Named Range Manager"});
     fireEvent.click(within(manager).getByTestId("named-range-new"));
     const name = within(manager).getByTestId("named-range-name") as HTMLInputElement;
@@ -367,7 +370,7 @@ it("opens Find and Replace from the grid while the named-range manager is pickin
 
 const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
 async function pickingManager(view: RenderResult) {
-  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Named Range Manager"}));
+  runAppMenuCommand(view.container, "named-range-manager");
   const manager = view.getByRole("dialog", {name: "Named Range Manager"});
   fireEvent.click(within(manager).getByTestId("named-range-new"));
   fireEvent.change(within(manager).getByTestId("named-range-name"), {target: {value: "Draft_Name"}});
@@ -425,8 +428,9 @@ it("returns focus to the print preview's opener when a session switch closes it"
   const props = {displayLanguage: "en" as const, viewport, onError: () => {}};
   const view = render(<WorkbookWorkspace session={first.session} controller={first.controller} {...props} />);
   try {
-    const opener = view.getByTestId("workbook-print-preview");
-    opener.focus(); fireEvent.click(opener);
+    // File > Print returns focus to the sheet before it opens, so the sheet is the preview's opener.
+    const opener = view.getByTestId("workbook-grid");
+    opener.focus(); runAppMenuCommand(view.container, "print");
     await nextFrame();
     expect(view.getByRole("dialog", {name: "Print preview"}).contains(document.activeElement)).toBe(true);
     view.rerender(<WorkbookWorkspace session={second.session} controller={second.controller} {...props} />);
@@ -464,26 +468,26 @@ it("keeps sheet-tab dialogs in the one modal slot", async () => {
   } finally {await dispose(view, session, controller);}
 });
 
-it("keeps the toolbar merge confirmation in the one modal slot", async () => {
+it("keeps the menu merge confirmation in the one modal slot", async () => {
   mockCanvas();
   const {session, controller} = await workbook();
   act(() => {session.goTo("A1:B1");});
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
   try {
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Merge cells"}));
+    runAppMenuCommand(view.container, "merge-all");
     expect(dialogNames(view)).toEqual(["Merge cells"]);
     fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
     expect(dialogNames(view)).toEqual(["Merge cells"]);
     fireEvent.keyDown(document, {key: "Escape"});
     expect(dialogNames(view)).toEqual([]);
     fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Create table"}));
-    fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Merge cells"}));
+    runAppMenuCommand(view.container, "merge-all");
     expect(dialogNames(view)).toEqual(["Create Table"]);
     expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("Sales");
   } finally {await dispose(view, session, controller);}
 });
 
-const openToolbarPasteSpecial = (view: RenderResult) => fireEvent.click(toolbarTools(view.container).getByTestId("workbook-paste-special-open"));
+const openMenuPasteSpecial = (view: RenderResult) => {runAppMenuCommand(view.container, "paste-special");};
 async function openContextPasteSpecial(view: RenderResult) {
   fireEvent.contextMenu(view.getByTestId("workbook-grid"), {clientX: 60, clientY: 34});
   const menu = await within(document.body).findByRole("menu", {name: "Cell actions"});
@@ -491,7 +495,7 @@ async function openContextPasteSpecial(view: RenderResult) {
   fireEvent.click(within(submenu).getByTestId("workbook-context-pasteSpecial.dialog"));
 }
 
-it.each([["toolbar", openToolbarPasteSpecial], ["context menu", openContextPasteSpecial]] as const)(
+it.each([["Edit menu", openMenuPasteSpecial], ["context menu", openContextPasteSpecial]] as const)(
   "routes the %s Paste special through the one modal slot", async (_entry, openPasteSpecial) => {
     mockCanvas();
     const {session, controller} = await workbook();
@@ -536,14 +540,14 @@ it("drops an open Paste special draft when the workspace switches to another ses
   const render1 = (target: typeof first) => <WorkbookWorkspace session={target.session} controller={target.controller} displayLanguage="en" viewport={viewport} onError={() => {}} />;
   const view = render(render1(first));
   try {
-    openToolbarPasteSpecial(view);
+    openMenuPasteSpecial(view);
     fireEvent.click(view.getByTestId("workbook-paste-transpose"));
     expect((view.getByTestId("workbook-paste-transpose") as HTMLInputElement).checked).toBe(true);
     view.rerender(render1(second));
     expect(dialogNames(view)).toEqual([]);
     view.rerender(render1(first));
     expect(dialogNames(view)).toEqual([]);
-    openToolbarPasteSpecial(view);
+    openMenuPasteSpecial(view);
     expect((view.getByTestId("workbook-paste-transpose") as HTMLInputElement).checked).toBe(false);
   } finally {
     await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
@@ -585,7 +589,7 @@ it("keeps the CSV/TSV import preview in the one modal slot", async () => {
     expect(dialogNames(view)).toEqual(["Create Table"]);
     chooseCsv(view, csv("later.csv", "1,2"));
     // The parsed file is dropped while another modal holds the slot; the import controls stay usable.
-    await waitFor(() => expect((view.getByTestId("delimited-text-menu-button") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((appMenuItem(view.container, "file-import-delimited") as HTMLButtonElement).disabled).toBe(false));
     expect(dialogNames(view)).toEqual(["Create Table"]);
     expect(session.snapshot().workbook.sheets).toHaveLength(1);
   } finally {await dispose(view, session, controller);}
@@ -601,7 +605,7 @@ it("clears an open CSV/TSV import preview when the workspace switches to another
     await waitFor(() => expect(dialogNames(view)).toEqual(["Import CSV/TSV"]));
     view.rerender(render1(second));
     expect(dialogNames(view)).toEqual([]);
-    expect((view.getByTestId("delimited-text-menu-button") as HTMLButtonElement).disabled).toBe(false);
+    expect((appMenuItem(view.container, "file-import-delimited") as HTMLButtonElement).disabled).toBe(false);
     expect(first.session.snapshot().workbook.sheets).toHaveLength(1);
     expect(second.session.snapshot().workbook.sheets).toHaveLength(1);
   } finally {
