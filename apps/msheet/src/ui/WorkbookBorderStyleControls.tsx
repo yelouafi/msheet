@@ -3,8 +3,8 @@ import {useEffect, useId, useState, useSyncExternalStore, type RefObject} from "
 import {getWorkbookToolbarBordersReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
-import {ColorPickerButton} from "./ColorPickerButton";
-import {cellColorPickerTheme} from "./color-picker-theme";
+import {ColorPicker} from "./controls/ColorPicker";
+import {cellColorPickerTheme} from "./controls/color-picker-theme";
 
 /** Border line style and color for the next border preset, opened from the Format menu ("Border options…"). */
 export function WorkbookBorderStylePopover({session, displayLanguage, onError, open, anchorRef, onClose, onReturnFocus}: {
@@ -31,7 +31,7 @@ export function WorkbookBorderStylePopover({session, displayLanguage, onError, o
       <div role="group" aria-labelledby={colorLabelId} className="flex flex-col gap-1">
         <span id={colorLabelId} className="text-sm">{t("toolbar.borders.color")}</span>
         <div className="flex items-center gap-2">
-        <ColorPickerButton title={t("toolbar.borders.color")} menuLabel={t("toolbar.borders.color")}
+        <ColorPicker title={t("toolbar.borders.color")} menuLabel={t("toolbar.borders.color")}
           color={model.color} defaultColor={model.color} customColors={snapshot.workbook.customColors}
           getSwatchAriaLabel={color => `${t("colorPicker.rgb")}: ${color}`}
           moreColorsLabel={t("toolbar.moreColors")} moreColorsInputLabel={`${t("toolbar.borders.color")} (${t("toolbar.moreColors")})`}

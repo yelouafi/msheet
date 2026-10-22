@@ -1,10 +1,10 @@
+import {getWorkbookNumberFormatSettings} from "./workbook-format-options";
 import {
   readWorkbookPivotSourceSettings,
   prepareWorkbookPivotSourceEdit,
   type WorkbookPivotSourceEdit,
 } from "./workbook-pivot-source-edit";
 import {coordToLabel} from "@msheet/core/cell-address";
-import {resolveCurrencySymbol} from "@msheet/core/locale-settings";
 import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
 import {
   prepareWorkbookPivotManualGrouping,
@@ -171,10 +171,7 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
       ? {...target, kind: "session.patchPivotMeasure" as const, measureId: measure.id, patch: {summarizeBy}} : null})),
   }));
   return ownData({...target, enabled, ...data, fields, areas, presentation, measures, axisFields: getWorkbookPivotAxisFields(data),
-    numberFormatSettings: {locale: workbook.settings.locale, functionLanguage: workbook.settings.functionLanguage,
-      dateOrderPreference: workbook.settings.dateOrderPreference,
-      currencySymbol: resolveCurrencySymbol(workbook.settings.locale, workbook.settings.currencySymbol),
-      ...resolveNumericSeparators(workbook.settings)},
+    numberFormatSettings: getWorkbookNumberFormatSettings(workbook.settings),
     sourceSettings: readWorkbookPivotSourceSettings(snapshot, data, enabled),
     duplicateTarget: enabled ? {...target, kind: "session.duplicatePivotReport" as const} : null, duplicateName, duplicateAnchor: duplicateAnchor ? coordToLabel(duplicateAnchor) : "",
     placement: {sheetId: report.sheetId, anchor: coordToLabel(report.anchor),

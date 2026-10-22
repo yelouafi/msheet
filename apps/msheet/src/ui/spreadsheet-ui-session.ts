@@ -16,8 +16,6 @@ export {
   DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS,
   DISPLAY_FORMAT_PERCENT_VALUE,
   EMPTY_CELL_DISPLAY,
-  MAX_CELL_FONT_SIZE,
-  MIN_CELL_FONT_SIZE,
   MIN_ROW_HEIGHT,
   buildDateSerial,
   createBorderEdgeKey,
@@ -138,6 +136,7 @@ export {getWorkbookSheetTabsReadModel} from "@msheet/session/runtime";
 export {getWorkbookSheetManagementReadModel} from "@msheet/session/runtime";
 export {getWorkbookMoveCopySheetReadModel} from "@msheet/session/runtime";
 export {getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel} from "@msheet/session/runtime";
+export {getWorkbookFormatOptionsReadModel, getWorkbookFontSizeSteps, parseWorkbookFontSizeDraft, stepWorkbookFontSize, type WorkbookFontSizeDraft} from "@msheet/session/runtime";
 export {getWorkbookToolbarBordersReadModel} from "@msheet/session/runtime";
 export {getWorkbookToolbarMergeReadModel, type WorkbookConfirmedMergeCommand} from "@msheet/session/runtime";
 export {getWorkbookToolbarSheetViewReadModel} from "@msheet/session/runtime";

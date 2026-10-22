@@ -1,5 +1,3 @@
-import { normalizeDocumentColor } from "./spreadsheet-ui-session";
-
 const COLOR_PRESET_ROWS: string[][] = [
   ["#ffffff", "#d7e3fc", "#fce8e6", "#feefe3", "#fff4c2", "#d7f4df", "#d7f0f8", "#e7e3fd", "#fce7f3"],
   ["#d0d4dc", "#a8c7fa", "#f6aea9", "#fbc28b", "#fdd663", "#a8e6c3", "#9adbe8", "#c5b8ff", "#f6b8da"],
@@ -10,42 +8,6 @@ const COLOR_PRESET_ROWS: string[][] = [
 
 export const COLOR_PRESETS = COLOR_PRESET_ROWS.flat();
 export const COLOR_PRESET_SET = new Set(COLOR_PRESETS);
-
-export function ColorSwatchGrid({
-  colors,
-  selectedColor,
-  getSwatchAriaLabel,
-  onSelect,
-}: {
-  colors: readonly string[];
-  selectedColor: string | undefined;
-  getSwatchAriaLabel: (color: string) => string;
-  onSelect: (color: string) => void;
-}) {
-  return (
-    <div className="grid grid-cols-9 gap-[5px]">
-      {colors.map((value) => {
-        const color = normalizeDocumentColor(value);
-        if (!color) return null;
-        const selected = color === selectedColor;
-        return (
-          <button
-            key={color}
-            type="button"
-            role="menuitemradio"
-            aria-checked={selected}
-            aria-label={getSwatchAriaLabel(color)}
-            className={`h-[26px] w-[26px] rounded-full transition-transform hover:scale-[1.04] ${
-              selected ? "ring-2 ring-blue-300 ring-offset-2" : ""
-            } ${color === "#ffffff" ? "border border-gray-200" : ""}`}
-            style={{ backgroundColor: color }}
-            onClick={() => onSelect(color)}
-          />
-        );
-      })}
-    </div>
-  );
-}
 
 export function ResetColorIcon() {
   return (

@@ -1,7 +1,7 @@
-import type {ColorSpec, WorkbookColorPickerReadModel} from "./spreadsheet-ui-session";
+import type {ColorSpec, WorkbookColorPickerReadModel} from "../spreadsheet-ui-session";
 import type {ColorPickerChangeResult} from "./color-picker-menu";
-import {getUiStrings} from "./ui-messages";
-import type {DisplayLanguageSetting} from "./display-language";
+import {getUiStrings} from "../ui-messages";
+import type {DisplayLanguageSetting} from "../display-language";
 
 export interface ColorPickerTheme {
   model: WorkbookColorPickerReadModel;

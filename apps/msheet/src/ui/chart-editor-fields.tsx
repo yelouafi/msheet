@@ -6,6 +6,7 @@ import {Checkbox} from "./kit/Checkbox";
 import {Field} from "./kit/Field";
 import {NumberInput, Select, TextInput} from "./kit/inputs";
 import {useCommitField, type CommitParse} from "./kit/use-commit-field";
+import {NUMERIC_FORMAT_OPTION_IDS, NumberFormatField, type NumberFormatSettings} from "./controls/NumberFormatPicker";
 
 export function ChartOptionToggle({
   checked,
@@ -82,6 +83,21 @@ export function ChartOptionalNumberField(props: {
 }
 
 export const chartOptionalText = {format: (value: string | undefined) => value ?? "", parse: (text: string) => ({ok: true as const, value: text.trim() || undefined})};
+
+/** A live number format (picker plus custom code), as the pivot measure format: picking or committing a code applies it. */
+export function ChartNumberFormatField({label, testId, value, settings, onCommit}: {
+  label: string; testId: string; value: string | undefined; settings: NumberFormatSettings; onCommit(value: string | undefined): unknown;
+}) {
+  const {t} = useUiStrings();
+  const field = useCommitField({value, ...chartOptionalText, commit: onCommit, failureMessage: t("inspector.commitFailed")});
+  return <div role="group" aria-label={label} className="flex flex-col gap-1">
+    <span aria-hidden="true" className="text-control font-medium text-fg-secondary">{label}</span>
+    <NumberFormatField settings={settings} value={value} field={field} allowedOptionIds={NUMERIC_FORMAT_OPTION_IDS}
+      pickerTestId={`${testId}-picker`} customTestId={testId}
+      // A picked format commits through the field, so a rejection shows inline like a typed code's and can be retried.
+      onSelect={format => {field.setText(format ?? ""); void field.commit();}} />
+  </div>;
+}
 
 export function ChartValueAxisAdvancedOptions({
   axis,

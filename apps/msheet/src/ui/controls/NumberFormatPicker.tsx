@@ -10,15 +10,16 @@ import {
   getDisplayFormatUiLabel,
   isCustomDisplayFormatValue,
   type SpreadsheetSettings,
-} from "./spreadsheet-ui-session";
-import { CheckIcon, ChevronDownIcon } from "./icons";
-import { MenuGroup, MenuItem } from "./kit/Menu";
-import { PopoverMenu } from "./kit/PopoverMenu";
-import {getUiStrings} from "./ui-messages";
-import type {DisplayLanguageSetting} from "./display-language";
+} from "../spreadsheet-ui-session";
+import { CheckIcon, ChevronDownIcon } from "../icons";
+import { MenuGroup, MenuItem } from "../kit/Menu";
+import { PopoverMenu } from "../kit/PopoverMenu";
+import {useUiStrings} from "../kit/ui-language";
+import {Field} from "../kit/Field";
+import {TextInput} from "../kit/inputs";
+import type {CommitField} from "../kit/use-commit-field";
 
-export interface DisplayFormatPickerProps {
-  displayLanguage?: DisplayLanguageSetting;
+export interface NumberFormatPickerProps {
   value: string | undefined;
   currencySymbol: string;
   locale: string | undefined;
@@ -35,8 +36,8 @@ export interface DisplayFormatPickerProps {
   onCustomFormat?: () => void;
 }
 
-export function DisplayFormatPickerView({
-  displayLanguage,
+/** Number (display) format choice with previews in the workbook locale; shared by the toolbar, the rule editor, pivot and chart panels. */
+export function NumberFormatPicker({
   value,
   currencySymbol,
   locale,
@@ -51,8 +52,8 @@ export function DisplayFormatPickerView({
   testId = "display-format-picker-button",
   onChange,
   onCustomFormat,
-}: DisplayFormatPickerProps) {
-  const { t } = getUiStrings(displayLanguage);
+}: NumberFormatPickerProps) {
+  const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const currentLabel = getDisplayFormatUiLabel(value, currencySymbol, locale, dateOrderPreference, t);
@@ -128,4 +129,40 @@ export function DisplayFormatPickerView({
       </PopoverMenu>
     </div>
   );
+}
+
+/** Formats for a numeric value (pivot measures, chart data labels); "custom-format" opens the custom code entry. */
+export const NUMERIC_FORMAT_OPTION_IDS = ["automatic", "number", "percent", "scientific", "currency", "currency-rounded", "custom-format"] as const;
+
+export type NumberFormatSettings = Pick<NumberFormatPickerProps, "currencySymbol" | "locale" | "functionLanguage" | "dateOrderPreference"
+  | "decimalSeparator" | "thousandsSeparator">;
+
+/**
+ * A live number format setting: the picker, plus a custom format code field shown when "Custom format" is chosen or
+ * the current code is custom. The code field is the caller's commit field (its draft, commit and errors).
+ */
+export function NumberFormatField({settings, value, field, allowedOptionIds, pickerTestId, customTestId, disabled = false, customInputProps, onSelect}: {
+  settings: NumberFormatSettings; value: string | undefined; field: CommitField; allowedOptionIds?: readonly string[];
+  pickerTestId: string; customTestId: string; disabled?: boolean;
+  /** Extra attributes for the code input (e.g. a popover's own-Escape marker while it holds a draft). */
+  customInputProps?: Record<string, string | undefined>;
+  /** A format picked from the menu; the code field's draft is dropped first. */
+  onSelect(format: string | undefined): void;
+}) {
+  const { t } = useUiStrings();
+  const [customRequested, setCustomRequested] = useState(false);
+  const input = useRef<HTMLInputElement | null>(null);
+  const showCustom = customRequested || field.dirty
+    || isCustomDisplayFormatValue(value, settings.currencySymbol, settings.locale, settings.dateOrderPreference);
+  return <>
+    {/* The picker button names itself ("Number format: …"). */}
+    <NumberFormatPicker {...settings} value={value} includeCustom allowedOptionIds={allowedOptionIds} testId={pickerTestId}
+      rootClassName="w-full" buttonClassName="w-full justify-between px-2"
+      onChange={(format) => {setCustomRequested(false); field.revert(); onSelect(format);}}
+      onCustomFormat={() => {setCustomRequested(true); requestAnimationFrame(() => input.current?.focus());}} />
+    {showCustom ? <Field label={t("toolbar.customFormat.title")} error={field.error}>
+      <TextInput {...field.inputProps} {...customInputProps} ref={(node) => {field.inputProps.ref.current = node; input.current = node;}}
+        data-testid={customTestId} maxLength={255} disabled={disabled} />
+    </Field> : null}
+  </>;
 }

@@ -3,6 +3,7 @@ import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {getWorkbookChartEditorReadModel} from "./workbook-chart-editor-read-model";
 import {formatWorkbookChartReference} from "./workbook-chart-reference-input";
 import {formatCellRange} from "./conditional-format-ranges";
+import {getWorkbookNumberFormatSettings} from "./workbook-format-options";
 
 /** Immutable panel contract derived from the current session read models. */
 export type WorkbookChartPanelReadModel = NonNullable<ReturnType<typeof derive>>;
@@ -23,6 +24,7 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
     objectName: object?.name ?? "", sheetName: snapshot.workbook.sheets.find(sheet => sheet.id === model.sheetId)?.name ?? "",
     ...presentation, chartType: model.presentation.type, chartTypes: model.chartTypes.map(choice => choice.type),
     customColors: model.customColors, seriesColorPalette: model.seriesColorPalette,
+    numberFormatSettings: getWorkbookNumberFormatSettings(snapshot.workbook.settings),
     categoryCount: model.categoryCount, seriesCount: model.seriesCount, categoryItems: model.categories.items.map(({index, name, color}) => ({index, name, color})),
     categoryRange: category?.range ?? null, categoryRangeText: category ? referenceText(category) : "",
     categorySheetId: category?.sheetId ?? sourceSheetId, isPivotChart: model.isPivotChart,

@@ -1,7 +1,7 @@
 import {WorkbookPivotValueCalculationControls} from "./WorkbookPivotValueCalculationControls";
-import {DisplayFormatPickerView} from "./DisplayFormatPickerView";
+import {NUMERIC_FORMAT_OPTION_IDS, NumberFormatField} from "./controls/NumberFormatPicker";
 import {useRef, useState} from "react";
-import {isCustomDisplayFormatValue, type WorkbookPivotEditorCommand, type WorkbookPivotEditorReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
+import {type WorkbookPivotEditorCommand, type WorkbookPivotEditorReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import {GearIcon} from "./icons";
 import {IconButton} from "./kit/Button";
 import {Field} from "./kit/Field";
@@ -14,8 +14,6 @@ import type {DisplayLanguageSetting} from "./display-language";
 type Measure = WorkbookPivotEditorReadModel["measures"][number];
 type Target = NonNullable<Measure["target"]>;
 type MeasurePatch = Extract<WorkbookPivotEditorCommand, {kind: "session.patchPivotMeasure"}>["patch"];
-/** The measure number formats offered in the picker; "Custom format" opens the inline custom code entry below it. */
-const FORMAT_OPTIONS = ["automatic", "number", "percent", "scientific", "currency", "currency-rounded", "custom-format"] as const;
 
 /** While a field holds a draft its Escape reverts the draft; the popover around it closes only on an Escape after that. */
 const ownEscape = (field: CommitField) => field.dirty ? {[OWN_ESCAPE_ATTRIBUTE]: ""} : {};
@@ -42,15 +40,13 @@ export function WorkbookPivotMeasureControls({measure, label, numberFormatSettin
   displayLanguage?: DisplayLanguageSetting;
 }) {
   const {t} = getUiStrings(displayLanguage);
-  const [open, setOpen] = useState(false), [customRequested, setCustomRequested] = useState(false);
-  const chip = useRef<HTMLButtonElement>(null), customInput = useRef<HTMLInputElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const chip = useRef<HTMLButtonElement>(null);
   const failure = t("pivotTable.error.fieldUpdateFailed");
   const caption = useMeasureField(measure, measure.caption, text => ({caption: text}), onFieldCommand, failure);
   const format = useMeasureField(measure, measure.displayFormat ?? "", text => ({displayFormat: text.trim() || null}), onFieldCommand, failure);
-  const {currencySymbol, locale, dateOrderPreference} = numberFormatSettings;
-  const showCustom = customRequested || format.dirty || isCustomDisplayFormatValue(measure.displayFormat, currencySymbol, locale, dateOrderPreference);
   const close = () => {
-    void Promise.all([caption.commit(), format.commit()]).then(clean => {if (clean.every(Boolean)) {setOpen(false); setCustomRequested(false);}});
+    void Promise.all([caption.commit(), format.commit()]).then(clean => {if (clean.every(Boolean)) setOpen(false);});
   };
   const title = t("pivotTable.valueFieldSettingsFor", {label});
   return <>
@@ -67,18 +63,10 @@ export function WorkbookPivotMeasureControls({measure, label, numberFormatSettin
         </Field>
         <WorkbookPivotValueCalculationControls session={session} pivotId={pivotId} measureId={measure.id} onCommand={onCommand} displayLanguage={displayLanguage} />
         <Field label={t("pivotTable.customName")} error={caption.error}><TextInput {...caption.inputProps} {...ownEscape(caption)} maxLength={255} disabled={!measure.target} /></Field>
-        {/* The picker button names itself ("Number format: …"). */}
-        <DisplayFormatPickerView {...numberFormatSettings} displayLanguage={displayLanguage} value={measure.displayFormat}
-            includeCustom allowedOptionIds={FORMAT_OPTIONS} testId={`workbook-pivot-measure-format-${measure.id}`} rootClassName="w-full" buttonClassName="w-full justify-between px-2"
-            onChange={displayFormat => {
-              setCustomRequested(false); format.revert();
-              if (measure.target) void onCommand({...measure.target, patch: {displayFormat: displayFormat ?? null}});
-            }}
-            onCustomFormat={() => {setCustomRequested(true); requestAnimationFrame(() => customInput.current?.focus());}} />
-        {showCustom ? <Field label={t("toolbar.customFormat.title")} error={format.error}>
-          <TextInput {...format.inputProps} {...ownEscape(format)} ref={node => {format.inputProps.ref.current = node; customInput.current = node;}}
-            data-testid={`workbook-pivot-measure-custom-format-${measure.id}`} maxLength={255} disabled={!measure.target} />
-        </Field> : null}
+        <NumberFormatField settings={numberFormatSettings} value={measure.displayFormat} field={format} allowedOptionIds={NUMERIC_FORMAT_OPTION_IDS}
+          pickerTestId={`workbook-pivot-measure-format-${measure.id}`} customTestId={`workbook-pivot-measure-custom-format-${measure.id}`}
+          disabled={!measure.target} customInputProps={ownEscape(format)}
+          onSelect={displayFormat => {if (measure.target) void onCommand({...measure.target, patch: {displayFormat: displayFormat ?? null}});}} />
       </div>
     </Popover>
   </>;

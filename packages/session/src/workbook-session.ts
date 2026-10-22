@@ -4,7 +4,7 @@ import {WorkbookPivotCommandQueue} from "./workbook-pivot-command-queue";
 import {getWorkbookHeaderResizeReadModel, type WorkbookHeaderAutoFitResolver} from "./workbook-header-resize";
 import type {WorkbookRowHeightResolver, WorkbookCommandSubmission} from "@msheet/workbook-runtime";
 import {resolveWorkbookPivotSelection, type WorkbookPivotSelectionCommand} from "./workbook-pivot-selection";
-import {DEFAULT_CELL_FONT_SIZE, MIN_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE} from "@msheet/core/cell-format";
+import {stepWorkbookFontSize} from "./workbook-format-options";
 import {getWorkbookSheetCommandFeedback, type WorkbookSheetCommandFeedbackReadModel} from "./workbook-sheet-command-feedback";
 import {getWorkbookFormulaSuggestionsReadModel, WORKBOOK_FORMULA_SUGGESTION_FUNCTIONS, type WorkbookFormulaSuggestionFunction} from "./workbook-formula-suggestions";
 import {prepareWorkbookTextToColumns, type WorkbookTextToColumnsCommand} from "./workbook-text-to-columns";
@@ -707,7 +707,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
             const anchor = resolveMergeAnchor(workbook.sheet(sheetId), intent.cell);
             const format = workbook.cell(sheetId, anchor)?.format;
             command = {...command, format: intent.kind === "session.toggleTextStyle" ? {[intent.style]: !format?.[intent.style]}
-              : intent.kind === "session.stepFontSize" ? {fontSize: Math.max(MIN_CELL_FONT_SIZE, Math.min(MAX_CELL_FONT_SIZE, (format?.fontSize ?? DEFAULT_CELL_FONT_SIZE) + intent.delta))}
+              : intent.kind === "session.stepFontSize" ? {fontSize: stepWorkbookFontSize(format?.fontSize, intent.delta)}
               : {displayFormat: stepDisplayFormatFractionDigits(format?.displayFormat, intent.delta)}};
           }
         }

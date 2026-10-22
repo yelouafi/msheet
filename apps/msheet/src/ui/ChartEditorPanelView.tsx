@@ -23,14 +23,14 @@ import type {
 } from "./spreadsheet-ui-session";
 import {getWorkbookReferencePickReadModel} from "./spreadsheet-ui-session";
 import type {ReferencePickCommit, ReferencePickFieldOptions, ReferencePicker} from "./controls/use-reference-pick-field";
-import { ColorPickerButton } from "./ColorPickerButton";
+import { ColorPicker } from "./controls/ColorPicker";
 import {
   ChartEditorDetails,
   ChartOptionalNumberField,
   ChartOptionToggle,
+  ChartNumberFormatField,
   ChartTextCommitField,
   ChartValueAxisAdvancedOptions,
-  chartOptionalText,
 } from "./chart-editor-fields";
 import {PanelSection, PanelShell, PanelTabs} from "./kit/PanelShell";
 import {Button} from "./kit/Button";
@@ -893,7 +893,7 @@ export function ChartEditorPanelView({
                   >
                     {category.name}
                   </span>
-                  <ColorPickerButton
+                  <ColorPicker
                     title={t("chartEditor.sliceColor", { category: category.name })}
                     menuLabel={t("chartEditor.sliceColorOptions", { category: category.name })}
                     getSwatchAriaLabel={(color) =>
@@ -1040,8 +1040,8 @@ export function ChartEditorPanelView({
             format={(separator: string) => separator.replace(/\n/g, "\\n")}
             parse={(text: string) => ({ok: true as const, value: text.replace(/\\n/g, "\n")})}
             onCommit={(separator) => fieldActions.updateDataLabels(activeViewModel.objectId, { separator })} />
-          <ChartTextCommitField label={t("chartEditor.labelNumberFormat")} testId="chart-editor-label-number-format"
-            value={activeViewModel.dataLabelOptions.numberFormat} {...chartOptionalText} placeholder={t("chartEditor.automatic")}
+          <ChartNumberFormatField label={t("chartEditor.labelNumberFormat")} testId="chart-editor-label-number-format"
+            value={activeViewModel.dataLabelOptions.numberFormat} settings={activeViewModel.numberFormatSettings}
             onCommit={(numberFormat) => fieldActions.updateDataLabels(activeViewModel.objectId, { numberFormat })} />
         </ChartEditorDetails>
 

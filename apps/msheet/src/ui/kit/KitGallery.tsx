@@ -10,6 +10,7 @@ import {PopoverMenu} from "./PopoverMenu";
 import {NumberInput, Select, TextInput} from "./inputs";
 import {RadioGroup} from "./RadioGroup";
 import {ListBox} from "./ListBox";
+import {SwatchGrid} from "./SwatchGrid";
 import {PanelSection, PanelShell, PanelTabs} from "./PanelShell";
 import {useCommitField} from "./use-commit-field";
 import {CopyIcon} from "../icons";
@@ -102,8 +103,11 @@ function Menus() {
 }
 
 /** An inspector panel: header, captured target, tabs, a live commit field (Enter commits, Escape reverts) and a list. */
+const swatches = ["#ffffff", "#d7e3fc", "#fce8e6", "#4285f4", "#ea4335", "#0f9d58", "#000000", "#fbbc04", "#7e57c2"];
+
 function Panels() {
   const [tab, setTab] = useState<"setup" | "customize">("setup"), [title, setTitle] = useState("Sales by month"), [field, setField] = useState<string>("sales");
+  const [swatch, setSwatch] = useState<string | undefined>("#4285f4");
   const titleField = useCommitField({value: title, format: text => text, parse: text => text.trim() ? {ok: true, value: text} : {ok: false, error: "Enter a title"},
     commit: (text: string) => setTitle(text), failureMessage: "Could not apply"});
   return <div data-testid="kit-panel-demos" className="flex flex-col gap-3 p-4">
@@ -115,6 +119,7 @@ function Panels() {
           <Field label="Chart title" error={titleField.error}><TextInput {...titleField.inputProps} /></Field>
           <ListBox label="Fields" value={field} onChange={setField}
             options={[{value: "region", label: "Region"}, {value: "units", label: "Units", disabled: true}, {value: "sales", label: "Sales"}]} />
+          <SwatchGrid colors={swatches} selected={swatch} onSelect={setSwatch} label={color => `Color ${color}`} none={{label: "No color"}} />
           <PanelSection title="Layout and style" collapsible defaultOpen><span className="text-control text-fg-muted">Section content</span></PanelSection>
           <PanelSection title="Group Sales" summary="0 to 30 by 10" collapsible><span>Hidden content</span></PanelSection>
         </div>

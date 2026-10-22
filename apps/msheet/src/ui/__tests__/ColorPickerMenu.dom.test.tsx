@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
-import {ColorPickerMenu} from "../color-picker-menu";
-import {ColorPickerButton} from "../ColorPickerButton";
+import {ColorPickerMenu} from "../controls/color-picker-menu";
+import {ColorPicker} from "../controls/ColorPicker";
 afterEach(cleanup);
 it("keeps a failed custom-color edit retryable without remembering an unapplied color", async () => {
   let reject!: (error: Error) => void;
@@ -53,7 +53,7 @@ it.each(["apply", "remember"] as const)("ignores completion after unmount during
 
 it("returns focus to the trigger after a swatch is chosen in a picker without a theme", async () => {
   const onChange = vi.fn().mockResolvedValue(true);
-  const view = render(<ColorPickerButton title="Fill color" menuLabel="Fill colors" getSwatchAriaLabel={color => color}
+  const view = render(<ColorPicker title="Fill color" menuLabel="Fill colors" getSwatchAriaLabel={color => color}
     moreColorsInputLabel="Custom fill" moreColorsLabel="More colors" customColorsLabel="Custom colors" resetLabel="Reset"
     moreColorsInputTestId="custom-fill" color={undefined} defaultColor="#ffffff" customColors={[]} icon={null}
     onChange={onChange} onRememberCustomColor={vi.fn()} />);

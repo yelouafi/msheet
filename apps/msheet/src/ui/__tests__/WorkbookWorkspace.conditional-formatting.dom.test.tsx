@@ -4,6 +4,8 @@ import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library
 import userEvent from "@testing-library/user-event";
 import {createWorkbookSession, createWorkbookPivotInsertion, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
+import {loadWorkbookSession} from "@msheet/session/runtime";
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import {getWorkbookCellReadModel} from "@msheet/session/runtime";
@@ -2180,6 +2182,88 @@ it("keeps color and border controls next to font styling", () => {
       expect(sheet.conditionalFormats?.[1]?.condition).toEqual(sheet.conditionalFormats?.[0]?.condition);
       expect(sheet.conditionalFormats?.[1]?.format).toEqual(sheet.conditionalFormats?.[0]?.format);
       expect(sheet.conditionalFormats?.[1]?.stopIfTrue).toBeUndefined();
+    });
+  });
+  describe("shared style controls in the rule editor", () => {
+    const ruleFormat = () => getActiveSheet().conditionalFormats?.[0]?.format;
+    const effective = () => getEffectiveCellFormat(undefined, {row: 0, col: 0});
+    /** A new "greater than 5" rule over A1 (holding 8) in the open panel. */
+    const newRule = async (user: ReturnType<typeof userEvent.setup>, panel: ReturnType<typeof within>) => {
+      await user.click(panel.getByRole("button", {name: "New rule"}));
+      const threshold = panel.getByRole("textbox", {name: "Threshold"});
+      await user.clear(threshold); await user.type(threshold, "5");
+    };
+    const typeSize = async (user: ReturnType<typeof userEvent.setup>, panel: ReturnType<typeof within>, text: string) => {
+      const input = panel.getByLabelText("Font size"); await user.clear(input); await user.type(input, `${text}{enter}`);
+    };
+    const open = async (user: ReturnType<typeof userEvent.setup>, container: HTMLElement, format: Partial<CellFormat>) => {
+      await act(async () => {await setCellInput(0, 0, "8"); setActiveCell({row: 0, col: 0}); await session.formatSelection(format);});
+      await user.click(within(container).getByRole("button", {name: "Conditional formatting"}));
+      return within(within(container).getByRole("complementary", {name: "Conditional formatting"}));
+    };
+
+    it("keeps an explicit default size as an override, and an empty size inherits the cell's", async () => {
+      const user = userEvent.setup(), {container} = mount(), panel = await open(user, container, {fontSize: 20});
+      const depth = session.snapshot().history.undoDepth;
+      await newRule(user, panel); await typeSize(user, panel, "13");
+      await user.click(panel.getByRole("button", {name: "Add rule"}));
+      await waitFor(() => expect(ruleFormat()?.fontSize).toBe(13));
+      expect(effective()?.fontSize).toBe(13);
+      // Native save and reload keep the explicit 13.
+      const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
+      const reloaded = loadWorkbookSession((await adapter.import((await adapter.export(session.snapshot().workbook.document())).bytes)).document,
+        {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError);
+      if (reloaded.status !== "loaded") throw Error(reloaded.message);
+      expect(reloaded.session.snapshot().workbook.sheet("sheet-1").conditionalFormats?.[0]?.format.fontSize).toBe(13);
+      expect(getWorkbookCellReadModel(reloaded.session.snapshot(), {row: 0, col: 0}).cell?.format?.fontSize).toBe(13);
+      reloaded.session.dispose();
+      await act(async () => {await session.undo();});
+      expect(session.snapshot().history.undoDepth).toBe(depth);
+      expect(getActiveSheet().conditionalFormats ?? []).toHaveLength(0);
+      expect(effective()?.fontSize).toBe(20);
+
+      // Stepping down from 14 lands on an explicit 13.
+      await newRule(user, panel); await typeSize(user, panel, "14");
+      await user.click(panel.getByRole("button", {name: "Decrease font size"}));
+      expect((panel.getByLabelText("Font size") as HTMLInputElement).value).toBe("13");
+      await user.click(panel.getByRole("button", {name: "Add rule"}));
+      await waitFor(() => expect(ruleFormat()?.fontSize).toBe(13));
+      expect(effective()?.fontSize).toBe(13);
+      await act(async () => {await session.undo();});
+
+      // Clearing the size leaves the cell's own 20.
+      await newRule(user, panel); await typeSize(user, panel, "13"); await typeSize(user, panel, "");
+      await user.click(panel.getByRole("button", {name: "Add rule"}));
+      await waitFor(() => expect(getActiveSheet().conditionalFormats ?? []).toHaveLength(1));
+      expect(ruleFormat()).not.toHaveProperty("fontSize");
+      expect(effective()?.fontSize).toBe(20);
+    });
+
+    it("lets Automatic wrapping inherit the cell's own wrap after choosing Clip", async () => {
+      const user = userEvent.setup(), {container} = mount(), panel = await open(user, container, {wrapStyle: "wrap"});
+      await newRule(user, panel);
+      await chooseConditionalFormatTextWrapping(user, within(container).getByRole("complementary", {name: "Conditional formatting"}), "Clip");
+      await chooseConditionalFormatTextWrapping(user, within(container).getByRole("complementary", {name: "Conditional formatting"}), "Automatic");
+      await user.click(panel.getByRole("button", {name: "Add rule"}));
+      await waitFor(() => expect(getActiveSheet().conditionalFormats ?? []).toHaveLength(1));
+      expect(ruleFormat()).not.toHaveProperty("wrapStyle");
+      expect(effective()?.wrapStyle).toBe("wrap");
+    });
+
+    it("toggles alignment overrides off when pressed again", async () => {
+      const user = userEvent.setup(), {container} = mount(), panel = await open(user, container, {align: "right", verticalAlign: "top"});
+      await newRule(user, panel);
+      for (const name of ["Align Center", "Align Bottom"]) {
+        await user.click(panel.getByRole("button", {name}));
+        expect(panel.getByRole("button", {name}).getAttribute("aria-pressed")).toBe("true");
+        await user.click(panel.getByRole("button", {name}));
+        expect(panel.getByRole("button", {name}).getAttribute("aria-pressed")).toBe("false");
+      }
+      await user.click(panel.getByRole("button", {name: "Add rule"}));
+      await waitFor(() => expect(getActiveSheet().conditionalFormats ?? []).toHaveLength(1));
+      expect(ruleFormat()).not.toHaveProperty("align");
+      expect(ruleFormat()).not.toHaveProperty("verticalAlign");
+      expect(effective()).toMatchObject({align: "right", verticalAlign: "top"});
     });
   });
 });

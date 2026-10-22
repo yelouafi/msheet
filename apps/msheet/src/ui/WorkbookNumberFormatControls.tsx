@@ -1,5 +1,5 @@
 import {useCallback, useRef, useState} from "react";
-import {DisplayFormatPickerView} from "./DisplayFormatPickerView";
+import {NumberFormatPicker} from "./controls/NumberFormatPicker";
 import {Popover} from "./kit/Popover";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -20,7 +20,7 @@ export function WorkbookNumberFormatControls({snapshot, model, displayLanguage, 
   };
   return <fieldset disabled={!model.enabled} className="flex min-w-0 items-center gap-1">
     {/* The custom format dialog is anchored to the picker; Escape and Cancel return focus to the picker's button. */}
-    <div ref={picker}><DisplayFormatPickerView {...model.numberFormatSettings} displayLanguage={displayLanguage} value={model.currentDisplayFormat}
+    <div ref={picker}><NumberFormatPicker {...model.numberFormatSettings} value={model.currentDisplayFormat}
       includeCustom onCustomFormat={() => {setDraft(model.currentDisplayFormat ?? ""); setOpen(true);}}
       testId="workbook-number-format" onChange={apply} /></div>
     <div data-testid="workbook-custom-number-format" className="relative">

@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   COLOR_PRESET_SET,
   COLOR_PRESETS,
-  ColorSwatchGrid,
   ResetColorIcon,
 } from "./color-picker-primitives";
-import { normalizeDocumentColor } from "./spreadsheet-ui-session";
+import { normalizeDocumentColor } from "../spreadsheet-ui-session";
 import {ThemeColorSwatches, type ColorPickerTheme} from "./color-picker-theme";
-import type {ColorSpec} from "./spreadsheet-ui-session";
+import type {ColorSpec} from "../spreadsheet-ui-session";
+import {SwatchGrid} from "../kit/SwatchGrid";
+
+const normalizedColors = (colors: readonly string[]) => colors.flatMap(color => {const normalized = normalizeDocumentColor(color); return normalized ? [normalized] : [];});
 
 export type ColorPickerChangeResult = void | boolean | Promise<void | boolean>;
 
@@ -113,22 +115,14 @@ export function ColorPickerMenu({
     >
       {error ? <p role="alert" className="mb-2 text-xs text-red-700">{error}</p> : null}
       {theme ? <ThemeColorSwatches theme={theme} select={color => void selectColor(color)} /> : null}
-      <ColorSwatchGrid
-        colors={COLOR_PRESETS}
-        selectedColor={normalizedColor}
-        getSwatchAriaLabel={getSwatchAriaLabel}
-        onSelect={selectColor}
-      />
+      <SwatchGrid role="menuitemradio" colors={normalizedColors(COLOR_PRESETS)} selected={normalizedColor}
+        label={getSwatchAriaLabel} onSelect={color => void selectColor(color)} />
       {customColors.length > 0 ? (
         <>
           <div className="mt-2.5 text-[12px] font-medium text-gray-700">{customColorsLabel}</div>
           <div className="mt-1.5">
-            <ColorSwatchGrid
-              colors={customColors}
-              selectedColor={normalizedColor}
-              getSwatchAriaLabel={getSwatchAriaLabel}
-              onSelect={selectColor}
-            />
+            <SwatchGrid role="menuitemradio" colors={normalizedColors(customColors)} selected={normalizedColor}
+              label={getSwatchAriaLabel} onSelect={color => void selectColor(color)} />
           </div>
         </>
       ) : null}

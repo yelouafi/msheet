@@ -1,32 +1,32 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import {
+  getWorkbookFontSizeSteps,
+  getWorkbookFormatOptionsReadModel,
+  stepWorkbookFontSize,
   type CellFormat,
   type CellWrapStyle,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
-import { ColorPickerButton } from "./ColorPickerButton";
-import { ConditionalDisplayFormatPicker } from "./conditional-format-display-format-picker";
-import {
-  ConditionalFontFamilyPicker,
-  ConditionalFontSizeControls,
-} from "./conditional-format-font-controls";
+import { ColorPicker } from "./controls/ColorPicker";
+import { NumberFormatPicker } from "./controls/NumberFormatPicker";
+import { AlignmentButtons } from "./controls/AlignmentButtons";
+import { FontFamilyPicker } from "./controls/FontFamilyPicker";
+import { FontSizeInput } from "./controls/FontSizeInput";
+import { WrapPicker } from "./controls/WrapPicker";
 import {
   DEFAULT_FILL_COLOR,
   DEFAULT_TEXT_COLOR,
 } from "./conditional-format-style-model";
-import { FormatToolbarButton } from "./conditional-format-toolbar-button";
-import { ConditionalWrapPicker } from "./conditional-format-wrap-picker";
 import {
-  AlignIcon,
   BoldIcon,
   FillColorIcon,
   ItalicIcon,
   StrikethroughIcon,
   TextColorIcon,
   UnderlineIcon,
-  VerticalAlignIcon,
 } from "./icons";
 import {useUiStrings} from "./kit/ui-language";
+import { ToolButton } from "./toolbar-primitives";
 
 interface ConditionalFormatRegularStyleToolbarProps {
   currencySymbol: string;
@@ -101,6 +101,10 @@ export function ConditionalFormatRegularStyleToolbar({
 }: ConditionalFormatRegularStyleToolbarProps) {
   const { t } = useUiStrings();
 
+  const fontSizeRules = getWorkbookFormatOptionsReadModel({locale, decimalSeparator, thousandsSeparator}).fontSize;
+  const styleButton = (title: string, active: boolean, toggle: Dispatch<SetStateAction<boolean>>, icon: ReactNode) =>
+    <ToolButton title={title} active={active} onClick={() => toggle((value) => !value)}>{icon}</ToolButton>;
+
   return (
     <div
       className="space-y-2"
@@ -108,8 +112,9 @@ export function ConditionalFormatRegularStyleToolbar({
       aria-label={t("conditionalFormat.formatToolbar")}
       onFocus={clearReferenceTarget}
     >
-      <div className="flex min-w-0 items-center gap-1">
-        <ConditionalDisplayFormatPicker
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <NumberFormatPicker
+          testId="conditional-format-display-format-button"
           value={displayFormat}
           currencySymbol={currencySymbol}
           locale={locale}
@@ -119,47 +124,19 @@ export function ConditionalFormatRegularStyleToolbar({
           thousandsSeparator={thousandsSeparator}
           onChange={setDisplayFormat}
         />
-        <ConditionalFontFamilyPicker
-          value={fontFamily}
-          onChange={setFontFamily}
-        />
-        <ConditionalFontSizeControls
-          value={fontSize}
-          onChange={setFontSize}
-        />
+        <FontFamilyPicker className="w-24" value={fontFamily} onChange={setFontFamily} />
+        <FontSizeInput value={fontSize ?? fontSizeRules.default} defaultSize={fontSizeRules.default} decimalSeparator={fontSizeRules.decimalSeparator}
+          steps={getWorkbookFontSizeSteps(fontSize)} highlighted={fontSize !== undefined}
+          onCommit={(size) => setFontSize(size ?? undefined)} onStep={(delta) => setFontSize(stepWorkbookFontSize(fontSize, delta))} />
       </div>
       <div className="flex min-w-0 items-center gap-1">
-        <FormatToolbarButton
-          title={t("conditionalFormat.bold")}
-          active={styleBold}
-          onClick={() => setStyleBold((value) => !value)}
-        >
-          <BoldIcon />
-        </FormatToolbarButton>
-        <FormatToolbarButton
-          title={t("conditionalFormat.italic")}
-          active={styleItalic}
-          onClick={() => setStyleItalic((value) => !value)}
-        >
-          <ItalicIcon />
-        </FormatToolbarButton>
-        <FormatToolbarButton
-          title={t("conditionalFormat.underline")}
-          active={styleUnderline}
-          onClick={() => setStyleUnderline((value) => !value)}
-        >
-          <UnderlineIcon />
-        </FormatToolbarButton>
-        <FormatToolbarButton
-          title={t("conditionalFormat.strikethrough")}
-          active={styleStrikethrough}
-          onClick={() => setStyleStrikethrough((value) => !value)}
-        >
-          <StrikethroughIcon />
-        </FormatToolbarButton>
+        {styleButton(t("conditionalFormat.bold"), styleBold, setStyleBold, <BoldIcon />)}
+        {styleButton(t("conditionalFormat.italic"), styleItalic, setStyleItalic, <ItalicIcon />)}
+        {styleButton(t("conditionalFormat.underline"), styleUnderline, setStyleUnderline, <UnderlineIcon />)}
+        {styleButton(t("conditionalFormat.strikethrough"), styleStrikethrough, setStyleStrikethrough, <StrikethroughIcon />)}
         <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
         <div onFocus={clearReferenceTarget}>
-          <ColorPickerButton
+          <ColorPicker
             title={t("conditionalFormat.fillColor")}
             menuLabel={t("toolbar.backgroundColorOptions")}
             getSwatchAriaLabel={(color) => t("toolbar.useBackgroundColor", { color })}
@@ -178,7 +155,7 @@ export function ConditionalFormatRegularStyleToolbar({
           />
         </div>
         <div onFocus={clearReferenceTarget}>
-          <ColorPickerButton
+          <ColorPicker
             title={t("conditionalFormat.textColor")}
             menuLabel={t("toolbar.textColorOptions")}
             getSwatchAriaLabel={(color) => t("toolbar.useTextColor", { color })}
@@ -198,54 +175,11 @@ export function ConditionalFormatRegularStyleToolbar({
         </div>
       </div>
       <div className="flex min-w-0 items-center gap-1">
-        <FormatToolbarButton
-          title={t("toolbar.alignLeft")}
-          active={horizontalAlign === "left"}
-          onClick={() => toggleHorizontalAlign("left")}
-        >
-          <AlignIcon type="left" />
-        </FormatToolbarButton>
-        <FormatToolbarButton
-          title={t("toolbar.alignCenter")}
-          active={horizontalAlign === "center"}
-          onClick={() => toggleHorizontalAlign("center")}
-        >
-          <AlignIcon type="center" />
-        </FormatToolbarButton>
-        <FormatToolbarButton
-          title={t("toolbar.alignRight")}
-          active={horizontalAlign === "right"}
-          onClick={() => toggleHorizontalAlign("right")}
-        >
-          <AlignIcon type="right" />
-        </FormatToolbarButton>
+        <AlignmentButtons axis="horizontal" value={horizontalAlign} onSelect={toggleHorizontalAlign} />
         <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-        <FormatToolbarButton
-          title={t("toolbar.alignTop")}
-          active={verticalAlign === "top"}
-          onClick={() => toggleVerticalAlign("top")}
-        >
-          <VerticalAlignIcon type="top" />
-        </FormatToolbarButton>
-        <FormatToolbarButton
-          title={t("toolbar.alignMiddle")}
-          active={verticalAlign === "middle"}
-          onClick={() => toggleVerticalAlign("middle")}
-        >
-          <VerticalAlignIcon type="middle" />
-        </FormatToolbarButton>
-        <FormatToolbarButton
-          title={t("toolbar.alignBottom")}
-          active={verticalAlign === "bottom"}
-          onClick={() => toggleVerticalAlign("bottom")}
-        >
-          <VerticalAlignIcon type="bottom" />
-        </FormatToolbarButton>
+        <AlignmentButtons axis="vertical" value={verticalAlign} onSelect={toggleVerticalAlign} />
         <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
-        <ConditionalWrapPicker
-          value={wrapStyle}
-          onChange={setWrapStyle}
-        />
+        <WrapPicker inherit value={wrapStyle} onChange={setWrapStyle} />
       </div>
     </div>
   );

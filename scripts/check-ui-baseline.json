@@ -12,20 +12,12 @@
     "arbitrary-z": 2,
     "raw-color": 48
   },
-  "apps/msheet/src/ui/ColorPickerButton.tsx": {
-    "arbitrary-type": 1,
-    "raw-color": 5
-  },
   "apps/msheet/src/ui/CommandFinder.tsx": {
     "arbitrary-radius-shadow": 1,
     "arbitrary-type": 7,
     "backdrop": 1,
     "dialog-role": 2,
     "raw-color": 19
-  },
-  "apps/msheet/src/ui/DisplayFormatPickerView.tsx": {
-    "arbitrary-type": 2,
-    "raw-color": 8
   },
   "apps/msheet/src/ui/FindDialogView.tsx": {
     "arbitrary-radius-shadow": 1,
@@ -82,10 +74,6 @@
     "raw-color": 1
   },
   "apps/msheet/src/ui/WorkbookFontColorControls.tsx": {
-    "raw-color": 8
-  },
-  "apps/msheet/src/ui/WorkbookFontControls.tsx": {
-    "arbitrary-type": 2,
     "raw-color": 6
   },
   "apps/msheet/src/ui/WorkbookFormulaBar.tsx": {
@@ -182,16 +170,6 @@
     "arbitrary-radius-shadow": 3,
     "raw-color": 3
   },
-  "apps/msheet/src/ui/color-picker-menu.tsx": {
-    "arbitrary-type": 3,
-    "raw-color": 8
-  },
-  "apps/msheet/src/ui/color-picker-primitives.tsx": {
-    "raw-color": 53
-  },
-  "apps/msheet/src/ui/color-picker-theme.tsx": {
-    "raw-color": 4
-  },
   "apps/msheet/src/ui/conditional-format-color-scale-fields.tsx": {
     "arbitrary-type": 5,
     "raw-color": 17
@@ -204,10 +182,6 @@
   "apps/msheet/src/ui/conditional-format-dropdown.tsx": {
     "arbitrary-type": 1,
     "raw-color": 6
-  },
-  "apps/msheet/src/ui/conditional-format-font-controls.tsx": {
-    "arbitrary-type": 4,
-    "raw-color": 19
   },
   "apps/msheet/src/ui/conditional-format-icon-set-fields.tsx": {
     "arbitrary-type": 8,
@@ -248,15 +222,8 @@
   "apps/msheet/src/ui/conditional-format-style-model.ts": {
     "raw-color": 2
   },
-  "apps/msheet/src/ui/conditional-format-toolbar-button.tsx": {
-    "raw-color": 7
-  },
   "apps/msheet/src/ui/conditional-format-visual-model.ts": {
     "raw-color": 6
-  },
-  "apps/msheet/src/ui/conditional-format-wrap-picker.tsx": {
-    "arbitrary-type": 1,
-    "raw-color": 8
   },
   "apps/msheet/src/ui/filter-value-checklist.tsx": {
     "arbitrary-type": 6,

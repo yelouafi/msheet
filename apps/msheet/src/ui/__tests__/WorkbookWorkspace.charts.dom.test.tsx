@@ -1100,6 +1100,10 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.clear(separator);
     await user.type(separator, "\\n");
     fireEvent.blur(separator);
+    // Number format is the shared picker; "Custom format" opens the code entry.
+    expect(within(panel).queryByTestId("chart-editor-label-number-format")).toBeNull();
+    await user.click(within(panel).getByTestId("chart-editor-label-number-format-picker"));
+    await user.click(within(document.body).getByRole("menuitem", { name: /^Custom format/ }));
     const numberFormat = within(panel).getByTestId("chart-editor-label-number-format");
     await user.type(numberFormat, "$0.0");
     fireEvent.blur(numberFormat);

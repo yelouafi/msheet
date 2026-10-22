@@ -1,7 +1,8 @@
 import { ownData } from "@msheet/core/owned-data";
 import { resolveMergeAnchor } from "@msheet/core/merges";
 import { coordToLabel } from "@msheet/core/cell-address";
-import { DEFAULT_CELL_FONT_SIZE, DEFAULT_CELL_HYPERLINK_TEXT_COLOR, MIN_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE } from "@msheet/core/cell-format";
+import { DEFAULT_CELL_FONT_SIZE, DEFAULT_CELL_HYPERLINK_TEXT_COLOR } from "@msheet/core/cell-format";
+import { getWorkbookFontSizeSteps, getWorkbookFormatOptionsReadModel, getWorkbookNumberFormatSettings } from "./workbook-format-options";
 import { resolveCurrencySymbol } from "@msheet/core/locale-settings";
 import { resolveNumericSeparators } from "@msheet/core/numeric";
 import { buildCurrencyDisplayFormat, DISPLAY_FORMAT_PERCENT } from "@msheet/formula/display-format";
@@ -39,6 +40,7 @@ export function getWorkbookToolbarFormattingReadModel(snapshot: WorkbookSessionS
   const resolvedCurrencySymbol = resolveCurrencySymbol(settings.locale, settings.currencySymbol);
   const currencyFormat = buildCurrencyDisplayFormat(resolvedCurrencySymbol);
   const currentDisplayFormat = activeCellFormat?.displayFormat, currentFontSize = activeCellFormat?.fontSize ?? DEFAULT_CELL_FONT_SIZE;
+  const options = getWorkbookFormatOptionsReadModel(settings);
   const hyperlink = !!activeCellData?.hyperlink || activeCellData?.formulaHyperlinkTarget !== undefined;
   const colorPickers = {
     textColor: getWorkbookColorPickerReadModel(workbook.colorTheme,
@@ -53,21 +55,19 @@ export function getWorkbookToolbarFormattingReadModel(snapshot: WorkbookSessionS
     }, activeCellLabel: coordToLabel(selection.activeCell), enabled,
     currencySymbol: settings.currencySymbol, resolvedCurrencySymbol,
     currentDisplayFormat,
-    numberFormatSettings: {locale: settings.locale, functionLanguage: settings.functionLanguage,
-      currencySymbol: resolvedCurrencySymbol, dateOrderPreference: settings.dateOrderPreference,
-      ...resolveNumericSeparators(settings)},
-    currentFontSize,
-    fontSizeSteps: ([-1, 1] as const).map(delta => ({delta, enabled: enabled && (delta < 0 ? currentFontSize > MIN_CELL_FONT_SIZE : currentFontSize < MAX_CELL_FONT_SIZE),
+    numberFormatSettings: getWorkbookNumberFormatSettings(settings),
+    currentFontSize, fontSizeRules: options.fontSize,
+    fontSizeSteps: getWorkbookFontSizeSteps(currentFontSize, enabled).map(({delta, enabled}) => ({delta, enabled,
       command: {kind: "session.stepFontSize" as const, delta}})),
     currentWrapStyle: activeCellFormat?.wrapStyle ?? "overflow",
     locale: settings.locale, dateOrderPreference: settings.dateOrderPreference,
     textStyles: (["bold", "italic", "underline", "strikethrough"] as const).map(style => ({style, enabled,
       active: !!activeCellFormat?.[style], command: {kind: "session.toggleTextStyle" as const, style}})),
-    horizontalAligns: (["left", "center", "right"] as const).map(align => ({align, enabled,
+    horizontalAligns: options.horizontalAligns.map(align => ({align, enabled,
       active: activeCellFormat?.align === align, command: command({align})})),
-    verticalAligns: (["top", "middle", "bottom"] as const).map(verticalAlign => ({verticalAlign, enabled,
+    verticalAligns: options.verticalAligns.map(verticalAlign => ({verticalAlign, enabled,
       active: activeCellFormat?.verticalAlign === verticalAlign, command: command({verticalAlign})})),
-    wrapStyles: (["overflow", "wrap", "clip"] as const).map(wrapStyle => ({wrapStyle, enabled,
+    wrapStyles: options.wrapStyles.map(wrapStyle => ({wrapStyle, enabled,
       active: (activeCellFormat?.wrapStyle ?? "overflow") === wrapStyle, command: command({wrapStyle})})),
     displayFormatShortcuts: [
       {id: "currency" as const, enabled, active: currentDisplayFormat === currencyFormat || currentDisplayFormat === buildCurrencyDisplayFormat(resolvedCurrencySymbol, true), command: command({displayFormat: currencyFormat})},

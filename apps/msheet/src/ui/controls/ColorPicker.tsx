@@ -6,12 +6,13 @@ import {
   type ReactNode,
 } from "react";
 import { ColorPickerMenu, type ColorPickerChangeResult } from "./color-picker-menu";
-import { ChevronDownIcon } from "./icons";
-import { normalizeDocumentColor } from "./spreadsheet-ui-session";
+import { ChevronDownIcon } from "../icons";
+import { normalizeDocumentColor } from "../spreadsheet-ui-session";
 import type {ColorPickerTheme} from "./color-picker-theme";
-import { Popover } from "./kit/Popover";
+import { Popover } from "../kit/Popover";
 
-export function ColorPickerButton({
+/** A color picker button (preset, custom and optionally theme colors) shared by the toolbar, panels and editors. */
+export function ColorPicker({
   title,
   menuLabel,
   getSwatchAriaLabel,

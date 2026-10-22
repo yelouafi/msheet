@@ -1059,6 +1059,10 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       `JSON.stringify(workbook.sheetObjects?.['object-1']?.chart?.dataLabelOptions?.separator ?? '')`,
       JSON.stringify("\n"),
     );
+    // The number format picker's "Custom format" opens the code entry.
+    await clickByTestId(view, "chart-editor-label-number-format-picker");
+    await waitForExpression(view, `String(Array.from(document.querySelectorAll('[role="menuitem"]')).some(item => item.textContent.startsWith('Custom format')))`, "true");
+    await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.startsWith('Custom format')).click()`);
     await setTextInputByTestId(view, "chart-editor-label-number-format", "$0.0");
     await pressKey(view, "Enter");
     await assertSaved(

@@ -250,6 +250,7 @@ export { getWorkbookStatusBarReadModel } from "./workbook-status-bar";
 export { getWorkbookSheetTabsReadModel, getWorkbookSheetTabColorReadModel, getWorkbookMoveCopySheetReadModel } from "./workbook-sheet-read-models";
 
 export { getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel } from "./workbook-toolbar-formatting";
+export { getWorkbookFormatOptionsReadModel, getWorkbookFontSizeSteps, parseWorkbookFontSizeDraft, stepWorkbookFontSize, type WorkbookFontSizeDraft } from "./workbook-format-options";
 export type {WorkbookColorPickerReadModel} from "./workbook-color-picker";
 export type {ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/core/colors";
 

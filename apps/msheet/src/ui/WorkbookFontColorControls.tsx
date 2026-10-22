@@ -1,21 +1,22 @@
-import {ColorPickerButton} from "./ColorPickerButton";
+import {ColorPicker} from "./controls/ColorPicker";
 import {TextColorIcon, FillColorIcon} from "./icons";
 import {DialogPopover, ToolbarPopover} from "./ToolbarPopover";
 import {InlineError} from "./kit/InlineError";
 import {useMountedRef} from "./use-mounted-ref";
-import {useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject} from "react";
+import {useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject} from "react";
 import {FONT_FAMILY_OPTIONS} from "./font-family-options";
 import {getWorkbookToolbarFormattingReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
-import {cellColorPickerTheme} from "./color-picker-theme";
+import {cellColorPickerTheme} from "./controls/color-picker-theme";
 
-const fields = [["fontFamily", "toolbar.fontFamily.label"], ["fontSize", "toolbar.fontSize.label"], ["textColor", "toolbar.textColor"], ["bgColor", "toolbar.backgroundColor"]] as const;
+// Font size is not typed here: the toolbar's shared FontSizeInput owns size entry and its rules.
+const fields = [["fontFamily", "toolbar.fontFamily.label"], ["textColor", "toolbar.textColor"], ["bgColor", "toolbar.backgroundColor"]] as const;
 
-function FieldForm({label, value, disabled, applyLabel, onSubmit, children, list}: {
+function FieldForm({label, value, disabled, applyLabel, onSubmit, list}: {
   label: string; value: string; disabled: boolean; applyLabel: string; /** Resolves whether the value applied; a rejected draft keeps its field focused for correction. */
-  onSubmit: (value: string) => Promise<boolean>; children?: ReactNode; list?: string;
+  onSubmit: (value: string) => Promise<boolean>; list?: string;
 }) {
   const [draft, setDraft] = useState(value), input = useRef<HTMLInputElement>(null);
   // Bumped on a rejected submit: focus returns to the field once it is enabled again (it is disabled while busy).
@@ -29,7 +30,6 @@ function FieldForm({label, value, disabled, applyLabel, onSubmit, children, list
     <label className="text-sm">{label}<input ref={input} aria-label={label} disabled={disabled} value={draft} list={list}
       className="mt-1 w-full rounded border border-gray-300 p-1" onChange={event => setDraft(event.target.value)} /></label>
     <button type="submit" aria-label={`${applyLabel}: ${label}`} disabled={disabled} className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40">{applyLabel}</button>
-    {children}
   </form>;
 }
 
@@ -53,7 +53,7 @@ function useFormatSubmit(session: WorkbookSession, enabled: boolean, onOutcome: 
   return {busy, error, submit};
 }
 
-/** Custom font family (and font size unless the toolbar shows it inline), text color and fill color as typed values. */
+/** Custom font family, text color and fill color as typed values. */
 function TextStyleFields({session, displayLanguage, inlineFonts, busy, submit, close, returnFocusToGrid}: {
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; inlineFonts: boolean; busy: boolean; submit: FormatSubmit;
   close(): void; returnFocusToGrid?: () => void;
@@ -62,19 +62,15 @@ function TextStyleFields({session, displayLanguage, inlineFonts, busy, submit, c
   const fontListId = useId();
   return <div className="flex flex-col gap-3">
     <datalist id={fontListId}>{FONT_FAMILY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</datalist>
-    {fields.filter(([field]) => !inlineFonts || field !== "fontSize").map(([field, label]) => <FieldForm key={`${snapshot.activeSheetId}:${model.activeCellLabel}:${field}`} label={inlineFonts && field === "fontFamily" ? `${t(label)} (${t("toolbar.fontFamily.custom")})` : t(label)}
-      value={String((field === "textColor" || field === "bgColor" ? (typeof model.activeCellFormat?.[field] === "string" ? model.activeCellFormat[field] : "") : model.activeCellFormat?.[field]) ?? (field === "fontSize" ? model.currentFontSize : ""))}
+    {fields.map(([field, label]) => <FieldForm key={`${snapshot.activeSheetId}:${model.activeCellLabel}:${field}`} label={inlineFonts && field === "fontFamily" ? `${t(label)} (${t("toolbar.fontFamily.custom")})` : t(label)}
+      value={String((field === "textColor" || field === "bgColor" ? (typeof model.activeCellFormat?.[field] === "string" ? model.activeCellFormat[field] : "") : model.activeCellFormat?.[field]) ?? "")}
       list={field === "fontFamily" ? fontListId : undefined} disabled={!model.enabled || busy} applyLabel={t("sheet.tabColorApply")}
       onSubmit={async value => {
         // Only an applied value closes the popover and returns to the grid; a rejected draft stays visible.
-        const applied = await submit({kind: "session.formatSelection", format: {[field]: value === "" ? null : field === "fontSize" ? Number(value) : value}});
+        const applied = await submit({kind: "session.formatSelection", format: {[field]: value === "" ? null : value}});
         if (applied) {close(); returnFocusToGrid?.();}
         return applied;
-      }}>
-      {field === "fontSize" && model.fontSizeSteps.map(option => <button key={option.delta} type="button" disabled={!option.enabled || busy}
-        className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" aria-label={t(option.delta < 0 ? "toolbar.fontSize.decrease" : "toolbar.fontSize.increase")}
-        onClick={() => {void submit(option.command);}}>{option.delta < 0 ? "−" : "+"}</button>)}
-    </FieldForm>)}
+      }} />)}
   </div>;
 }
 
@@ -92,7 +88,7 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
   return <><fieldset data-testid="workbook-font-color-pickers" className="flex gap-1" disabled={!model.enabled || busy}>
     {(["textColor", "bgColor"] as const).map(field => {
       const text = field === "textColor", format = model.colors;
-      return <ColorPickerButton key={field} title={t(text ? "toolbar.textColor" : "toolbar.backgroundColor")}
+      return <ColorPicker key={field} title={t(text ? "toolbar.textColor" : "toolbar.backgroundColor")}
         menuLabel={t(text ? "toolbar.textColorOptions" : "toolbar.backgroundColorOptions")}
         getSwatchAriaLabel={color => t(text ? "toolbar.useTextColor" : "toolbar.useBackgroundColor", {color})}
         moreColorsInputLabel={t(text ? "toolbar.textColorMoreColors" : "toolbar.backgroundColorMoreColors")}

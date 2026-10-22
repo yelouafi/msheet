@@ -9,9 +9,9 @@ it("applies only the submitted field across a range, clears it, and supports und
   session.goTo("A1"); await session.formatSelection({textColor: "#0000ff"}); session.goTo("A1:B1");
   const view = render(<WorkbookFontColorControls session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} />);
   fireEvent.click(view.getByTestId("workbook-font-color-controls-trigger"));
-  fireEvent.change(view.getByRole("textbox", {name: "Font size"}), {target: {value: "18"}});
-  fireEvent.click(view.getByRole("button", {name: "Apply: Font size"}));
-  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.fontSize).toBe(18));
+  fireEvent.change(view.getByRole("combobox", {name: "Font family"}), {target: {value: "Georgia, serif"}});
+  fireEvent.click(view.getByRole("button", {name: "Apply: Font family"}));
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.fontFamily).toBe("Georgia, serif"));
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.textColor).toBe("#0000ff");
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.textColor).toBeUndefined();
   // Applying a field closes the popover; it is reopened for the next one.
@@ -57,14 +57,14 @@ it("closes after applying a field and returns focus to the grid, leaving Escape 
   const view = render(<WorkbookFontColorControls session={session} displayLanguage="en" returnFocusToGrid={returnFocusToGrid} onOutcome={() => {}} onError={() => {}} />);
   const trigger = view.getByTestId("workbook-font-color-controls-trigger");
   fireEvent.click(trigger);
-  fireEvent.change(view.getByRole("textbox", {name: "Font size"}), {target: {value: "14"}});
-  fireEvent.click(view.getByRole("button", {name: "Apply: Font size"}));
+  fireEvent.change(view.getByRole("combobox", {name: "Font family"}), {target: {value: "Georgia, serif"}});
+  fireEvent.click(view.getByRole("button", {name: "Apply: Font family"}));
   // The popover closes once the value has applied.
   await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false")); expect(view.queryByRole("dialog")).toBeNull();
   expect(returnFocusToGrid).toHaveBeenCalledTimes(1);
   // No popover scope is left to take Escape: it reaches the page unhandled.
   expect(fireEvent.keyDown(document.body, {key: "Escape"})).toBe(true);
-  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.fontSize).toBe(14));
+  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.fontFamily).toBe("Georgia, serif"));
   view.unmount(); session.dispose();
 });
 

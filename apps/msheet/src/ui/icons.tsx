@@ -337,6 +337,25 @@ export function WrapStyleIcon({ value }: { value: CellWrapStyle }) {
   );
 }
 
+// Border presets, drawn to Tabler's grid (as its border icons): the preset's edges solid, the others dotted.
+const BORDER_LINES = {top: "M4 4h16", bottom: "M4 20h16", left: "M4 4v16", right: "M20 4v16", horizontal: "M4 12h16", vertical: "M12 4v16"};
+type BorderLine = keyof typeof BORDER_LINES;
+const BORDER_PRESET_LINES: Record<"all" | "outer" | "inner" | "horizontal" | "vertical" | "top" | "right" | "bottom" | "left" | "none", readonly BorderLine[]> = {
+  all: ["top", "bottom", "left", "right", "horizontal", "vertical"], outer: ["top", "bottom", "left", "right"], inner: ["horizontal", "vertical"],
+  horizontal: ["horizontal"], vertical: ["vertical"], top: ["top"], right: ["right"], bottom: ["bottom"], left: ["left"], none: [],
+};
+
+export function BorderPresetIcon({ preset }: { preset: keyof typeof BORDER_PRESET_LINES }) {
+  const solid = BORDER_PRESET_LINES[preset];
+  return (
+    <svg width={COMPACT_ICON_SIZE} height={COMPACT_ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={COMPACT_ICON_STROKE}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      {(Object.keys(BORDER_LINES) as BorderLine[]).map(line => <path key={line} d={BORDER_LINES[line]}
+        {...(solid.includes(line) ? {} : {strokeDasharray: "0 4", opacity: 0.6})} />)}
+    </svg>
+  );
+}
+
 export const ChevronDownIcon = /* @__PURE__ */ toolbarIcon(IconChevronDown, CHEVRON_ICON_SIZE, CHEVRON_ICON_STROKE);
 
 export const ChevronRightIcon = /* @__PURE__ */ toolbarIcon(IconChevronRight, CHEVRON_ICON_SIZE, CHEVRON_ICON_STROKE);

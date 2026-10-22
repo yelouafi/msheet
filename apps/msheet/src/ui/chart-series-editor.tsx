@@ -10,7 +10,7 @@ import type {
   ChartType,
   WorkbookChartPanelReadModel,
 } from "./spreadsheet-ui-session";
-import { ColorPickerButton } from "./ColorPickerButton";
+import { ColorPicker } from "./controls/ColorPicker";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -226,7 +226,7 @@ export function ChartSeriesRow({
             {series.name}
           </span>
         </button>
-        <ColorPickerButton
+        <ColorPicker
           title={t("chartEditor.seriesColor", { series: series.name })}
           menuLabel={t("chartEditor.seriesColorOptions", { series: series.name })}
           getSwatchAriaLabel={(color) => t("chartEditor.useSeriesColor", { color, series: series.name })}
@@ -576,7 +576,7 @@ function ChartSeriesStyleColorField({
       <span className="min-w-0 truncate text-control font-medium text-fg-secondary">
         {label}
       </span>
-      <ColorPickerButton
+      <ColorPicker
         title={title}
         menuLabel={t("chartEditor.styleColorOptions", { label })}
         getSwatchAriaLabel={(nextColor) =>
