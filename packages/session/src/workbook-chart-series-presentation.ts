@@ -14,6 +14,14 @@ export interface WorkbookChartSeriesPresentationCommand {
   readonly patch: WorkbookChartSeriesPresentationPatch;
 }
 const fields = new Set(["name", "color", "style", "axisGroup", "chartType"]);
+/** Structural equality of owned plain data (series specs). */
+export function equalChartSeriesData(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object" || Array.isArray(left) !== Array.isArray(right)) return false;
+  const leftKeys = Object.keys(left), rightKeys = Object.keys(right);
+  return leftKeys.length === rightKeys.length && leftKeys.every(key => Object.hasOwn(right, key)
+    && equalChartSeriesData((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
+}
 export function prepareWorkbookChartSeriesPresentation(workbook: WorkbookSessionSnapshot["workbook"], command: WorkbookChartSeriesPresentationCommand) {
   const rejected = (message: string) => ({status: "rejected" as const, code: "invalidChartSeries", message});
   const object = workbook.object(command.objectId);
@@ -23,14 +31,14 @@ export function prepareWorkbookChartSeriesPresentation(workbook: WorkbookSession
   if (!command.patch || typeof command.patch !== "object" || Array.isArray(command.patch)) return rejected("Expected a series presentation patch.");
   const chart = object.chart ?? {}, definitions = workbook.chartSeriesDefinitions(object.id)!;
   const series = [...definitions.series];
-  let index: number;
+  let index: number, appended = false;
   if (definitions.kind === "pivot") {
     if (command.target?.kind !== "pivot" || !command.target.semanticKey) return rejected("Pivot series require a semantic identity.");
     const key = command.target.semanticKey;
     index = series.findIndex(spec => spec.semanticKey === key);
     if (index < 0) {
       if (!workbook.chartData(object.id, "unfiltered")?.series.some(spec => spec.semanticKey === key)) return rejected("The Pivot series is no longer available.");
-      index = series.length; series.push({semanticKey: key});
+      index = series.length; series.push({semanticKey: key}); appended = true;
     }
   } else {
     if (command.target?.kind !== "series" || !Number.isSafeInteger(command.target.index)) return rejected("Expected a chart series index.");
@@ -67,6 +75,12 @@ export function prepareWorkbookChartSeriesPresentation(workbook: WorkbookSession
     const {chartType: _type, axisGroup: _axis, ...rest} = next;
     next = {...rest, ...(combination.chartType ? {chartType: combination.chartType} : {}), ...(combination.axisGroup ? {axisGroup: combination.axisGroup} : {})};
   }
+  // A patch that leaves the authored series as it is changes nothing: it must not materialize implicit series or add
+  // an empty Pivot presentation entry (a real edit materializes them as a side effect).
+  // Exception: a new Pivot entry also re-indexes legacy `seriesStyles` (the Reset button relies on it), so it is a real
+  // edit while any legacy style exists.
+  const legacyStyles = chart.seriesStyles?.some(style => style && Object.keys(style).length > 0);
+  if (equalChartSeriesData(next, series[index]) && !(appended && legacyStyles)) return {status: "unchanged" as const};
   series[index] = next;
   return ownData({status: "prepared" as const, command: {kind: "chart.update" as const, objectId: object.id,
     definition: {sheetId: object.sheetId, name: object.name, zIndex: object.zIndex, anchor: object.anchor, chart: {...chart, series}}}});

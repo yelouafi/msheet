@@ -77,6 +77,14 @@ its separate concrete-blue policy.
 Full Office theme fonts/effects, named styles, `.thmx`, dark mode, passwords and
 performance work are outside this color-theme scope.
 
+## Chart series
+
+A chart without a `series` array has implicit series derived from its source, so
+palette changes and source growth reach every series. As in Excel, a real series
+edit (name, type, color, style, range) materializes explicit series as its side
+effect; a session edit that leaves the series unchanged reports `unchanged` and
+never materializes them.
+
 ## Loading and published state
 
 `loadWorkbookRuntime(document, options, onListenerError)` validates unknown

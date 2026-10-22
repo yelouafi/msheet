@@ -1,6 +1,7 @@
 import {normalizeChartSeriesCombination} from "@msheet/charts";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {materializeWorkbookChartSeriesStyles} from "./workbook-chart-series-style";
+import {equalChartSeriesData} from "./workbook-chart-series-presentation";
 import type {ChartRangeReference, ChartSeriesSpec} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 type Target = {readonly objectId: string; readonly sheetId: string; readonly expectedRevision: number};
@@ -108,13 +109,19 @@ export function prepareWorkbookChartSeriesEdit(workbook: WorkbookSessionSnapshot
     case "session.setChartSeriesName": {
       const {name: _name, nameSource: _nameSource, ...rest} = series[index];
       const input = command.input;
-      if (input?.kind === "automatic") series[index] = rest;
-      else if (input?.kind === "text" && typeof input.text === "string") series[index] = {...rest, ...(input.text.trim() ? {name: input.text.trim()} : {})};
+      let name: string | undefined, nameSource: Immutable<NonNullable<ChartSeriesSpec["nameSource"]>> | undefined;
+      if (input?.kind === "automatic") {/* Neither name nor cell. */}
+      else if (input?.kind === "text" && typeof input.text === "string") name = input.text.trim() || undefined;
       else if (input?.kind === "cell") {
         if (!input.source?.cell || typeof input.source.sheetId !== "string") return rejected("Expected a series name cell.");
-        series[index] = {...rest, nameSource: input.source};
+        nameSource = input.source;
       }
       else return rejected("Expected a series name or cell reference.");
+      // Compared with the authored series before style/color materialization: an unchanged name never materializes
+      // implicit series.
+      const authored = definitions.series[index];
+      if (authored?.name === name && equalChartSeriesData(authored?.nameSource, nameSource)) return {status: "unchanged" as const};
+      series[index] = {...rest, ...(name !== undefined ? {name} : {}), ...(nameSource ? {nameSource} : {})};
       break;
     }
   }

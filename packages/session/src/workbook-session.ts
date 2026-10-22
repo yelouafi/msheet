@@ -484,12 +484,14 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before editing a chart."};
           const prepared = prepareWorkbookChartSeriesEdit(runtime.snapshot(), submission.chartSeriesEdit);
           if (prepared.status === "rejected") return prepared;
+          if (prepared.status === "unchanged") return {status: "unchanged", snapshot: runtime.snapshot()};
           command = prepared.command as WorkbookCommand;
         }
         if (submission.chartSeriesPresentation) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before editing a chart."};
           const prepared = prepareWorkbookChartSeriesPresentation(runtime.snapshot(), submission.chartSeriesPresentation);
           if (prepared.status === "rejected") return prepared;
+          if (prepared.status === "unchanged") return {status: "unchanged", snapshot: runtime.snapshot()};
           command = prepared.command as WorkbookCommand;
         }
         if (submission.chartSource) {
