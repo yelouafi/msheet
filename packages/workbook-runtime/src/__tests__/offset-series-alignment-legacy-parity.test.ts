@@ -35,7 +35,7 @@ it("keeps multiple series aligned with categories when an offset row is hidden",
       await commit({kind: "cells.write", sheetId, writes: [{row, col, input}]});
     const definition: ChartDefinition = {sheetId, name: "Chart 1", zIndex: 1,
       anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 360, height: 240}, chart: {
-        dataOptions: {includeHiddenRows: false}, series: [{sourceIndex: 0},
+        dataOptions: {includeHiddenRows: false}, series: [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 3, col: 1}}}},
           {nameSource: {cell: {row: 4, col: 3}, sheetId}, valuesSource: {range: {start: {row: 5, col: 3}, end: {row: 7, col: 3}}, sheetId}}],
         source: {kind: "range", orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 3, col: 1}}, sheetId},
       }};

@@ -1229,7 +1229,13 @@ export function stateChartsToCore(
     for (let index = 0; index < specs.length; index += 1) {
       const spec = specs[index]!;
       const combination = combinations[index]!;
-      const sourceIndex = spec.sourceIndex ?? index;
+      const sourceIndex = spec.sourceLine ? mapping?.valueCells.findIndex(cells => cells.length > 0 && cells.every(cell =>
+        cell[rangeSource?.orientation === "rows" ? "row" : "col"] === spec.sourceLine!.range.start[rangeSource?.orientation === "rows" ? "row" : "col"])
+        && rangeSource?.sheetId === spec.sourceLine!.sheetId) ?? -1 : spec.sourceIndex ?? index;
+      if (sourceIndex < 0) {
+        warnings.add("charts", "An unresolved chart source line was not exported.", hostSheet.name);
+        continue;
+      }
       const valuesSource = spec.valuesSource
         ? stateChartRangeToCore(spec.valuesSource, state)
         : chartCellsToCoreRange(

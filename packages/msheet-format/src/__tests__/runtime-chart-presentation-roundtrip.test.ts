@@ -30,7 +30,7 @@ it("round-trips populated nested chart presentation fields", async () => {
       anchor: {cell: {row: 5, col: 3}, offsetX: 4, offsetY: 6, width: 420, height: 260},
       chart: {type: "line", source: {kind: "range", sheetId, orientation: "columns",
         range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}},
-        ...presentation, series: [{sourceIndex: 0, style: seriesStyle}]}}});
+        ...presentation, series: [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, style: seriesStyle}]}}});
     const before = runtime.snapshot(), source = before.document(), adapter = new RuntimeMsheetFormatAdapter({});
     const exported = await adapter.export(source), imported = await adapter.import(exported.bytes);
     expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);

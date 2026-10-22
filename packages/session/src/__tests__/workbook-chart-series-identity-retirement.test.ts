@@ -14,8 +14,8 @@ async function fixture(type: typeof types[number]) {
       chart: {type, dataOptions: {includeHiddenColumns: false},
         source: {kind: "range", sheetId, orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 3, col: 2}}},
         series: [
-          {color: "#aa0000", name: "Hidden", sourceIndex: 0, style: {line: {color: "#bb0000", width: 2}}, ...(type === "scatter" ? {xValuesSource} : {})},
-          {color: "#0000aa", name: "Visible", sourceIndex: 1, style: {line: {color: "#0000bb", width: 4}}, ...(type === "scatter" ? {xValuesSource} : {})},
+          {color: "#aa0000", name: "Hidden", sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 3, col: 1}}}, style: {line: {color: "#bb0000", width: 2}}, ...(type === "scatter" ? {xValuesSource} : {})},
+          {color: "#0000aa", name: "Visible", sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 3, col: 2}}}, style: {line: {color: "#0000bb", width: 4}}, ...(type === "scatter" ? {xValuesSource} : {})},
         ]}}})).toMatchObject({status: "committed"});
     const editor = createWorkbookChartEditor(s, objectId);
     const render = () => {
@@ -85,7 +85,7 @@ it("preserves the original sourceful user-authored Bubble/Pie semantic key throu
     expect(await s.execute({kind: "chart.update", objectId, definition: {sheetId, name: object.name,
       anchor: object.anchor, zIndex: object.zIndex, chart: {type: "pie", dataOptions: {...object.chart?.dataOptions},
         source: {kind: "range", sheetId: originalSource.sheetId, orientation: originalSource.orientation, range: {start: {...originalSource.range.start}, end: {...originalSource.range.end}}},
-        series: [{semanticKey, sourceIndex: 0}, {sourceIndex: 1}]}}}))
+        series: [{semanticKey, sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 3, col: 1}}}}, {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 3, col: 2}}}}]}}}))
       .toMatchObject({status: "committed"});
     const before = s.snapshot().workbook.document(); editor.read();
     expect(await editor.commands.setType(objectId, "bubble")).toBe(true);
@@ -95,7 +95,7 @@ it("preserves the original sourceful user-authored Bubble/Pie semantic key throu
     const after = s.snapshot().workbook.document();
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before);
     expect(s.snapshot().workbook.object(objectId)?.chart).toMatchObject({type: "pie",
-      series: [{semanticKey, sourceIndex: 0}, {sourceIndex: 1}], source: originalSource});
+      series: [{semanticKey, sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 3, col: 1}}}}, {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 3, col: 2}}}}], source: originalSource});
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after);
     expect(s.snapshot().workbook.object(objectId)?.chart?.series?.[0].semanticKey).toBe(semanticKey);
   } finally {editor.dispose(); s.dispose();}

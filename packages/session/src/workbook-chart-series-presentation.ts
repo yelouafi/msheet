@@ -1,3 +1,4 @@
+import {materializeWorkbookChartSeriesIdentity} from "./workbook-chart-series-style";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {normalizeChartSeriesCombination, getChartSeriesCapabilities} from "@msheet/charts";
 import type {ChartSeriesSpec} from "@msheet/workbook-runtime";
@@ -83,5 +84,5 @@ export function prepareWorkbookChartSeriesPresentation(workbook: WorkbookSession
   if (equalChartSeriesData(next, series[index]) && !(appended && legacyStyles)) return {status: "unchanged" as const};
   series[index] = next;
   return ownData({status: "prepared" as const, command: {kind: "chart.update" as const, objectId: object.id,
-    definition: {sheetId: object.sheetId, name: object.name, zIndex: object.zIndex, anchor: object.anchor, chart: {...chart, series}}}});
+    definition: {sheetId: object.sheetId, name: object.name, zIndex: object.zIndex, anchor: object.anchor, chart: {...chart, series: materializeWorkbookChartSeriesIdentity(chart, series, definitions.sourceSeries)}}}});
 }

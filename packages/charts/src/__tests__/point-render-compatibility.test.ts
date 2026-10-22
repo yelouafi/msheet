@@ -16,7 +16,7 @@ const examples: {name: string; chart: ChartSheetObjectSpec; data: ResolvedChartD
   {name: "bubble sizes and missing samples", chart: {type: "bubble"}, data: {source,
     categories: ["A", "B"], series: [{name: "S", values: [10, 20], xValues: [1, 2], bubbleSizes: [5, null]}]}},
   {name: "stable semantic presentation", chart: {type: "column", series: [
-    {semanticKey: "pear", name: "Pears", style: {fill: {color: "#abcdef"}}},
+    {semanticKey: "pear", sourceIndex: 4, name: "Pears", style: {fill: {color: "#abcdef"}}},
   ]}, data: {source, categories: ["East"], series: [
     {name: "Pears", semanticKey: "pear", sourceIndex: 4, presentationIndex: 0, values: [20]},
   ]}},
@@ -56,7 +56,11 @@ for (const [index, {name, chart, data}] of examples.entries()) it(`preserves pri
       series.pointIndexes ??= series.values.map((_, index) => index);
     }
   }
-  expect(createChartPointRenderViewModel({chart, data: points, fallbackTitle: "Chart"})).toEqual(expected);
+  const actual = createChartPointRenderViewModel({chart, data: points, fallbackTitle: "Chart"});
+  expect(actual).toEqual(expected);
+  if (name === "stable semantic presentation") {
+    expect(actual.series.map(series => series.color)).toEqual(["#abcdef"]);
+  }
   expect(JSON.stringify({data, points})).toBe(before);
 });
 

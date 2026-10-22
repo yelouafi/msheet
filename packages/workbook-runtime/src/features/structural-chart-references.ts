@@ -1,3 +1,4 @@
+import {chartSourceLineIdentity} from "../chart-series-source";
 import { prepareChartReferenceProjection } from "./chart-reference-projection";
 import type { ChartRangeReference, SheetObject } from "../model/chart";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
@@ -43,5 +44,12 @@ export function prepareStructuralChartReferences(current: Readonly<Record<string
     const value = source.cell[axis], projected = reference.mapReferenceInterval(value, value);
     return projected === null ? undefined : projected[0] === value ? source : {...source, cell: {...source.cell, [axis]: projected[0]}};
   };
-  return prepareChartReferenceProjection(current, {range, cell}, budget);
+  const reanchorLine = (source: Immutable<ChartRangeReference>, orientation: "rows" | "columns" | undefined) => {
+    if (source.sheetId !== sheetId || splice.kind !== "delete") return undefined;
+    const identity = chartSourceLineIdentity(source, orientation);
+    if (identity.axis === axis) return undefined;
+    const point = {row: 0, col: 0, [identity.axis]: identity.coordinate, [axis]: Math.min(splice.index, splice.size - 1)};
+    return {sheetId: source.sheetId, range: {start: point, end: point}};
+  };
+  return prepareChartReferenceProjection(current, {range, cell, reanchorLine}, budget);
 }

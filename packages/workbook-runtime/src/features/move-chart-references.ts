@@ -1,3 +1,4 @@
+import {chartSeriesRangeReferenceKeys} from "../chart-series-source";
 import {RangeMoveReferenceError} from "./move-reference-error";
 import type {RangeMoveReferenceOwner} from "../command-rejection";
 import type {ChartCellReference} from "@msheet/core/types";
@@ -58,7 +59,7 @@ export function moveChartReferences(current: Readonly<Record<string, Immutable<S
       budget.charge("maxMaterializedCells", chart.series.length);
       chart.series = chart.series.map((original, index) => {
         const series = {...original};
-        for (const key of ["valuesSource", "xValuesSource", "bubbleSizeSource"] as const)
+        for (const key of chartSeriesRangeReferenceKeys)
           if (series[key]) series[key] = range(series[key], owner(`series[${index}].${key}`));
         if (series.nameSource) series.nameSource = cell(series.nameSource);
         return series;

@@ -42,7 +42,7 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
     }),
     series: model.series.items.map(item => ({index: item.index, name: item.name ?? `Series ${item.index + 1}`, color: item.color,
       allowedAxisGroups: item.allowedAxisGroups, axisGroup: item.axisGroup, compatibleChartTypes: item.compatibleChartTypes,
-      chartTypeOverride: item.chartTypeOverride, sourceIndex: item.authored.sourceIndex ?? null,
+      chartTypeOverride: item.chartTypeOverride, sourceIndex: item.sourceIndex,
       nameMode: item.authored.name !== undefined ? "text" as const : item.nameSource ? "cell" as const : "text" as const,
       ...(item.authored.name === undefined ? {} : {nameOverride: item.authored.name}),
       ...(item.target?.kind === "pivot" ? {semanticKey: item.target.semanticKey} : {}),

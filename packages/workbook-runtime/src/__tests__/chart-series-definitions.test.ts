@@ -64,10 +64,10 @@ it.each(["columns", "rows"] as const)("retains exact ordinary source metadata an
   const range = (row: number, col: number, endRow = row, endCol = col) => ({start: {row, col}, end: {row: endRow, col: endCol}});
   const areas = orientation === "columns" ? [range(0, 0, 1, 2), range(3, 0, 3, 2)] : [range(0, 0, 2, 1), range(0, 3, 2, 3)];
   await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 8, col: 8, input: "Dormant label"}]});
-  await runtime.execute({kind: "chart.create", definition: definition({type: "pie", source: {kind: "range", sheetId, orientation, areas},
-    series: [{sourceIndex: 1}, {sourceIndex: 0, nameSource: {sheetId, cell: {row: 8, col: 8}}}]})});
-  const snapshot = runtime.snapshot(), metadata = snapshot.chartSeriesDefinitions("object-1")!;
   const vector = (index: number) => ({sheetId, areas: orientation === "columns" ? [range(1, index), range(3, index)] : [range(index, 1), range(index, 3)]});
+  await runtime.execute({kind: "chart.create", definition: definition({type: "pie", source: {kind: "range", sheetId, orientation, areas},
+    series: [{sourceLine: vector(2)}, {sourceLine: vector(1), nameSource: {sheetId, cell: {row: 8, col: 8}}}]})});
+  const snapshot = runtime.snapshot(), metadata = snapshot.chartSeriesDefinitions("object-1")!;
   expect(metadata.seriesNames).toEqual(["Costs", "Dormant label"]);
   expect(metadata.sourceSeries?.map(series => series.valuesSource)).toEqual([vector(1), vector(2)]);
   expect(metadata.sourceCategorySource).toEqual(vector(0));

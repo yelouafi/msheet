@@ -59,8 +59,8 @@ it("edits the original visible Area and Scatter identities while preserving the 
   const firstStyle = {line: {color: "#111111", width: 2}}, areaStyle = {fill: {color: "#222222"}}, scatterStyle = {marker: {shape: "diamond" as const, size: 8}};
   const {session: s, editor, edit} = await fixture({type: "line", dataOptions: {includeHiddenColumns: false},
     source: {kind: "range", sheetId, orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 2, col: 3}}},
-    series: [{name: "First", sourceIndex: 0, style: firstStyle}, {axisGroup: "secondary", chartType: "area", name: "Area", sourceIndex: 1, style: areaStyle},
-      {axisGroup: "secondary", chartType: "scatter", name: "Scatter", sourceIndex: 2, style: scatterStyle, xValuesSource: range(4)}]},
+    series: [{name: "First", sourceLine: range(1), style: firstStyle}, {axisGroup: "secondary", chartType: "area", name: "Area", sourceLine: range(2), style: areaStyle},
+      {axisGroup: "secondary", chartType: "scatter", name: "Scatter", sourceLine: range(3), style: scatterStyle, xValuesSource: range(4)}]},
     "Label\tFirst\tArea\tScatter\tX\tNew X\nA\t10\t100\t1000\t1\t11\nB\t20\t200\t2000\t2\t12");
   try {
     expect(await s.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "column", writes: [{index: 1, hidden: true}]})).toMatchObject({status: "committed"});
@@ -78,8 +78,8 @@ it("edits the original visible Area and Scatter identities while preserving the 
     const beforeStyle = s.snapshot().workbook.document(), updatedScatterStyle = {marker: {shape: "square" as const, size: 10}};
     await edit(() => editor.commands.setSeriesStyle(objectId, 2, updatedScatterStyle));
     expect(s.snapshot().workbook.object(objectId)?.chart?.series).toMatchObject([
-      {name: "First", sourceIndex: 0, style: firstStyle}, {chartType: "line", name: "Updated area", sourceIndex: 1},
-      {axisGroup: "secondary", chartType: "scatter", name: "Scatter", sourceIndex: 2, style: updatedScatterStyle, xValuesSource: range(5)},
+      {name: "First", sourceLine: range(1), style: firstStyle}, {chartType: "line", name: "Updated area", sourceLine: range(2)},
+      {axisGroup: "secondary", chartType: "scatter", name: "Scatter", sourceLine: range(3), style: updatedScatterStyle, xValuesSource: range(5)},
     ]);
     // Materialization stores the already-resolved color alongside the original style.
     expect(s.snapshot().workbook.object(objectId)?.chart?.series?.[0]).toEqual({...first, color: firstStyle.line.color});

@@ -1,3 +1,4 @@
+import {detachChartSource} from "../chart-series-source";
 import type { SheetObject } from "../model/chart";
 
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -27,8 +28,8 @@ export function prepareChartTableColumnRemoval(objects: Readonly<Record<string, 
         next[key] = objects[key];
       }
     }
-    const {source: _source, ...chart} = object.chart;
-    next[id] = ownData({...object, chart: {...chart, ...(columnIds.length ? {source: {...source, columnIds}} : {})}});
+    next[id] = ownData({...object, chart: columnIds.length
+      ? {...object.chart, source: {...source, columnIds}} : detachChartSource(object.chart)});
   }
   return next ? ownData(next) : objects;
 }

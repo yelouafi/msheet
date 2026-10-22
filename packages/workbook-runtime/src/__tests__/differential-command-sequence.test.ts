@@ -66,3 +66,22 @@ it.each([17, 29])("edge-growth seed %i survives native reload after every insert
   expect(await runSequence(steps, {rows: 4, cols: 4, sheets: 1, length: 9}, rejections)).toBeNull();
   expect(rejections).toEqual([]);
 });
+
+it.each(seeds)("indexed range seed %i preserves chart reads, strict reload and exact history", async seed => {
+  const {runSequence, EXPECTED_REJECTION_CODES} = await import("./helpers/differential-sequence");
+  const config = configFor(seed), rows = seed % 2 === 0, sheetId = "sheet-1";
+  const matrix = [["Month", "Sales", "Costs", "Profit"], ["Jan", "10", "4", "6"], ["Feb", "20", "6", "14"], ["Mar", "30", "8", "22"]];
+  const steps: import("./helpers/differential-sequence").HarnessStep[] = [
+    {kind: "cells.write", sheetId, writes: matrix.flatMap((row, r) => row.map((input, c) => ({row: rows ? c : r, col: rows ? r : c, input})))},
+    {kind: "chart.create", definition: {sheetId, name: "Indexed", zIndex: 0,
+      anchor: {cell: {row: 20, col: 8}, offsetX: 0, offsetY: 0, width: 300, height: 200},
+      chart: {type: "column", source: {kind: "range", sheetId, orientation: rows ? "rows" : "columns", range: {start: {row: 0, col: 0}, end: {row: 3, col: 3}}},
+        series: [1, 3, 2].map((coordinate, i) => ({name: ["Revenue", "Profit", "Costs"][i], sourceLine: {sheetId,
+          range: rows ? {start: {row: coordinate, col: 1}, end: {row: coordinate, col: 3}} : {start: {row: 1, col: coordinate}, end: {row: 3, col: coordinate}}}}))}}},
+    ...generateSteps(seed, config),
+  ];
+  expect(steps).toHaveLength(config.length + 2);
+  const rejections: string[] = [];
+  expect(await runSequence(steps, config, rejections)).toBeNull();
+  expect(rejections.filter(entry => !EXPECTED_REJECTION_CODES.includes(entry.slice(entry.indexOf(":") + 1)))).toEqual([]);
+}, 120_000);

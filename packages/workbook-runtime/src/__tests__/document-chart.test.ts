@@ -29,7 +29,7 @@ it("owns a complete authored chart without trimming text or adding defaults", ()
 it("enforces PivotChart source ownership while retaining ordinary unresolved sources", () => {
   expect(decode({source: {kind: "pivotTableResult", orientation: "columns", pivotTableId: "retired"}})).toMatchObject({source: {pivotTableId: "retired"}});
   expect(decode({pivotChart: true, source: {kind: "pivotTableResult", orientation: "columns", pivotTableId: "p"}})).toMatchObject({pivotChart: true});
-  expect(() => decode({pivotChart: true})).toThrow("requires");
+  expect(decode({pivotChart: true, series: [{sourceIndex: 0}]})).toEqual({pivotChart: true, series: [{sourceIndex: 0}]});
   expect(() => decode({pivotChart: true, source: {kind: "pivotTableResult", orientation: "columns", pivotTableId: "retired"}})).toThrow("Missing");
 });
 

@@ -26,7 +26,7 @@ it("replaces original series and categories atomically with live labels and exac
   const f = await fixture("Month\tRevenue\tCost\t\tForecast\nJan\t10\t4\tNorth\t12\nFeb\t15\t6\tSouth\t18", 2);
   try {
     const before = f.session.snapshot().workbook.document();
-    const series = [{color: "#EA4335", name: "Expenses", sourceIndex: 1}, {color: "#4285F4", sourceIndex: 0}, {color: "#7E57C2", nameSource: {cell: {row: 0, col: 4}, sheetId}, valuesSource: range(4)}];
+    const series = [{color: "#EA4335", name: "Expenses", sourceLine: range(2)}, {color: "#4285F4", sourceLine: range(1)}, {color: "#7E57C2", nameSource: {cell: {row: 0, col: 4}, sheetId}, valuesSource: range(4)}];
     expect(await f.configure(series, range(3))).toMatchObject({status: "committed"});
     expect(f.chart()).toMatchObject({categorySource: range(3), series: series.map(s => ({...s, color: s.color.toLowerCase()}))});
     expect(f.data()?.categories.map(c => c.text)).toEqual(["North", "South"]);
@@ -58,7 +58,7 @@ it("accepts original unequal series/category lengths without truncating independ
   const f = await fixture("Month\tRevenue\t\t\t\nJan\t10\t\tNorth\t12\nFeb\t15\t\t\t18\n\t\t\t\t25", 1);
   try {
     const before = f.session.snapshot().workbook.document();
-    expect(await f.configure([{sourceIndex: 0}, {valuesSource: range(4, 1, 3)}], range(3, 1, 1))).toMatchObject({status: "committed"});
+    expect(await f.configure([{sourceLine: range(1)}, {valuesSource: range(4, 1, 3)}], range(3, 1, 1))).toMatchObject({status: "committed"});
     expect(f.data()?.categories.map(c => c.text)).toEqual(["North", "2"]);
     expect(f.data()?.series.map(s => s.points.map(p => p.y.numericValue))).toEqual([[10, 15], [12, 18, 25]]);
     const after = f.session.snapshot().workbook.document();
@@ -94,15 +94,15 @@ it("rejects invalid bulk configurations and stale or editing submissions without
   const f = await fixture("Month\tRevenue\tCost\nJan\t10\t4\nFeb\t15\t6", 2);
   try {
     const before = f.session.snapshot();
-    for (const series of [[], [{sourceIndex: 0}, {sourceIndex: 0}], [{sourceIndex: 5}], [{sourceIndex: 0, valuesSource: range(1)}], [{valuesSource: range(1, 1, 2, 2)}], [{valuesSource: range(1), nameSource: {sheetId: "missing", cell: {row: 0, col: 0}}}]]) {
+    for (const series of [[], [{sourceLine: range(1)}, {sourceLine: range(1)}], [{sourceLine: range(6)}], [{sourceLine: range(1), valuesSource: range(1)}], [{valuesSource: range(1, 1, 2, 2)}], [{valuesSource: range(1), nameSource: {sheetId: "missing", cell: {row: 0, col: 0}}}]]) {
       expect(await f.configure(series)).toMatchObject({status: "rejected"});
       expect(f.session.snapshot()).toBe(before);
     }
-    const stale = {kind: "session.setChartDataConfiguration" as const, objectId: id, sheetId, expectedRevision: before.workbook.revision, series: [{sourceIndex: 0}], categorySource: null};
+    const stale = {kind: "session.setChartDataConfiguration" as const, objectId: id, sheetId, expectedRevision: before.workbook.revision, series: [{sourceLine: range(1)}], categorySource: null};
     await f.session.execute({kind: "cells.write", sheetId, writes: [{row: 9, col: 0, input: "1"}]});
     const changed = f.session.snapshot();
     expect(await f.session.execute(stale)).toMatchObject({status: "rejected", code: "staleRevision"}); expect(f.session.snapshot()).toBe(changed);
     f.session.beginEdit("draft"); const editing = f.session.snapshot();
-    expect(await f.configure([{sourceIndex: 0}])).toMatchObject({status: "rejected", code: "editing"}); expect(f.session.snapshot()).toBe(editing);
+    expect(await f.configure([{sourceLine: range(1)}])).toMatchObject({status: "rejected", code: "editing"}); expect(f.session.snapshot()).toBe(editing);
   } finally {f.dispose();}
 });

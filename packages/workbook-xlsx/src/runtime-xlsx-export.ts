@@ -1,3 +1,4 @@
+import {resolveChartSeriesSource} from "@msheet/workbook-runtime";
 import {mapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
 import {serializeSpreadsheetFormula} from "@msheet/xlsx";
 import {exportBoundConditionalFormat, exportBoundValidation, hasIndependentFormulaCondition} from "./runtime-xlsx-rule-instances";
@@ -183,6 +184,23 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
           chart = {...chart, source: {kind: "range", sheetId: area.sheetId, range: area.range, orientation: source.orientation}};
           warnings.add("charts", "A named chart source was exported as its current cell range; its defined-name binding was not preserved.", sheets[object.sheetId].name);
         }
+      }
+      if (chart.series?.some(series => series.sourceLine)) {
+        const definitions = snapshot.chartSeriesDefinitions(id)!;
+        const series = chart.series.flatMap((spec, index) => {
+          // Pie selects its authored first slot before reference resolution.
+          if (chart.type === "pie" && index > 0) return [];
+          if (!spec.sourceLine) return [spec];
+          const source = resolveChartSeriesSource(spec, definitions.sourceSeries, chart.source?.orientation);
+          if (!source?.valuesSource) {
+            warnings.add("charts", "An unresolved chart source line was not exported.", sheets[object.sheetId].name);
+            return [];
+          }
+          const {sourceLine: _line, ...presentation} = spec;
+          return [{...presentation, valuesSource: source.valuesSource,
+            ...(!spec.name && !spec.nameSource ? source.nameSource ? {nameSource: source.nameSource} : {name: source.name} : {})}];
+        });
+        chart = {...chart, series};
       }
       const references = [chart.source, chart.categorySource, ...(chart.series ?? []).flatMap(series => [series.valuesSource, series.xValuesSource, series.bubbleSizeSource])];
       if (references.some(reference => reference && "areas" in reference && reference.areas)) {

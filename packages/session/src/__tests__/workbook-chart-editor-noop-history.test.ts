@@ -153,7 +153,7 @@ describe.each(noOps)("no-op %s on a fresh chart", (_name, noOp) => {
     const renamed = await fixture();
     expect(await renamed.editor.commands.setSeriesName(objectId, 0, {kind: "text", text: "Revenue"})).toBe(true);
     expect((await renamed.session.execute(insert)).status).toBe("committed");
-    expect(getWorkbookChartSeriesReadModel(renamed.session.snapshot(), objectId)!.items.map(item => item.name)).toEqual(["Revenue", "Series 2"]);
+    expect(getWorkbookChartSeriesReadModel(renamed.session.snapshot(), objectId)!.items.map(item => item.name)).toEqual(["Revenue", "Costs"]);
     renamed.editor.dispose(); renamed.session.dispose();
   });
 
@@ -181,9 +181,9 @@ describe.each(noOps)("no-op %s on a fresh chart", (_name, noOp) => {
 
 it.each([
   ["name", (c: Commands) => c.setSeriesName(objectId, 0, {kind: "text", text: "Revenue"}),
-    [{sourceIndex: 0, color: "#4285f4", name: "Revenue"}, {sourceIndex: 1, color: "#34a853"}]],
-  ["type", (c: Commands) => c.setSeriesType(objectId, 0, "line"), [{sourceIndex: 0, chartType: "line"}, {sourceIndex: 1}]],
-  ["color", (c: Commands) => c.setSeriesColor(objectId, 0, "#ff8800"), [{sourceIndex: 0, color: "#ff8800"}, {sourceIndex: 1}]],
+    [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, color: "#4285f4", name: "Revenue"}, {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}, color: "#34a853"}]],
+  ["type", (c: Commands) => c.setSeriesType(objectId, 0, "line"), [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, chartType: "line"}, {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}}]],
+  ["color", (c: Commands) => c.setSeriesColor(objectId, 0, "#ff8800"), [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, color: "#ff8800"}, {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}}]],
 ] as const)("a real series %s change materializes explicit series in one undoable step", async (_name, run, expected) => {
   const {session, editor} = await fixture();
   const original = session.snapshot();

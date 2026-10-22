@@ -1,3 +1,4 @@
+import {chartUsesSourceIndex, chartSourceLineIdentity} from "../chart-series-source";
 import type { ChartSheetObjectSpec } from "../model/chart";
 import type { ChartType } from "@msheet/core/types";
 import { readDocumentRecord } from "../model/document-record";
@@ -18,7 +19,7 @@ export function decodeDocumentChart(input: unknown,
   const captured = readDocumentRecord(input, Object.keys(fields));
   const boolean = (input: unknown) => {if (typeof input !== "boolean") throw new TypeError("Invalid chart flag."); return input;};
   const pivotChart = captured.pivotChart === undefined ? false : boolean(captured.pivotChart);
-  if (pivotChart && captured.source === undefined) throw new TypeError("PivotChart requires a source.");
+  // Detached PivotCharts retain their presentation identities, including sourceIndex.
   function styles(input: unknown, budget: CalculationBudget) {
     if (!Array.isArray(input)) throw new TypeError("Invalid chart style list.");
     budget.charge("maxMaterializedCells", input.length);
@@ -30,7 +31,7 @@ export function decodeDocumentChart(input: unknown,
     }
     return result;
   }
-  return decodeDocumentChartRecord<ChartSheetObjectSpec>(captured, {
+  const chart = decodeDocumentChartRecord<ChartSheetObjectSpec>(captured, {
     axes: (value, budget) => decodeDocumentChartAnnotations({axes: value}, context.sheets, budget).axes!,
     legend: (value, budget) => decodeDocumentChartAnnotations({legend: value}, context.sheets, budget).legend!,
     titleOptions: (value, budget) => decodeDocumentChartAnnotations({titleOptions: value}, context.sheets, budget).titleOptions!,
@@ -44,4 +45,16 @@ export function decodeDocumentChart(input: unknown,
     title: value => {if (typeof value !== "string") throw new TypeError("Invalid chart title."); return value;},
     type: value => {if (typeof value !== "string" || !documentChartTypes.includes(value as ChartType)) throw new TypeError("Invalid chart type."); return value as ChartType;},
   }, budget);
+  const ordinal = chartUsesSourceIndex(chart), seen = new Set<string>();
+  for (const series of chart.series ?? []) {
+    if (ordinal ? series.sourceLine !== undefined : series.sourceIndex !== undefined)
+      throw new TypeError("Invalid chart series source identity class.");
+    if (series.sourceLine) {
+      const identity = chartSourceLineIdentity(series.sourceLine, chart.source?.orientation);
+      const key = JSON.stringify([identity.sheetId, identity.axis, identity.coordinate]);
+      if (seen.has(key)) throw new TypeError("Duplicate chart source line.");
+      seen.add(key);
+    }
+  }
+  return chart;
 }

@@ -108,7 +108,7 @@ it("keeps inferred Bubble editable with every original data row hidden", async (
   } finally {f.dispose();}
 });
 it.each(["inferred", "indexed"] as const)("keeps %s Bubble editable with its original Y column hidden", async mode => {
-  const f = await fixture(bank, "A1:D4", mode === "indexed" ? [{sourceIndex: 1, xValuesSource: reference(1), bubbleSizeSource: reference(3)}] : undefined);
+  const f = await fixture(bank, "A1:D4", mode === "indexed" ? [{sourceLine: reference(2), xValuesSource: reference(1), bubbleSizeSource: reference(3)}] : undefined);
   try {
     await f.type("bubble"); await f.edit(() => f.editor.commands.setSeriesRange(f.id, 0, "xValues", reference(1)));
     await f.edit(() => f.editor.commands.updateDataOptions(f.id, {includeHiddenColumns: false})); await f.visibility("column", [2], true);
@@ -123,7 +123,7 @@ it.each(["inferred", "indexed"] as const)("keeps %s Bubble editable with its ori
   } finally {f.dispose();}
 });
 it("adds the explicit Bubble size range with every original data row hidden", async () => {
-  const f = await fixture(bank, "A1:D4", [{sourceIndex: 1, xValuesSource: reference(1)}]);
+  const f = await fixture(bank, "A1:D4", [{sourceLine: reference(2), xValuesSource: reference(1)}]);
   try {
     await f.type("bubble"); await f.edit(() => f.editor.commands.updateDataOptions(f.id, {includeHiddenRows: false})); await f.visibility("row", [1, 2, 3], true);
     expect(f.editor.read()).toMatchObject({series: [{...fullRanges, bubbleSizeRangeText: "", sourceIndex: 1}], seriesCount: 1});
