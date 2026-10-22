@@ -30,7 +30,7 @@ it("pads and truncates chart category and series overrides of mismatched length"
     const definition: ChartDefinition = {sheetId, name: "Chart 1", zIndex: 1,
       anchor: {cell: {row: 0, col: 6}, offsetX: 0, offsetY: 0, width: 360, height: 240}, chart: {
         categorySource: {range: {start: {row: 1, col: 3}, end: {row: 1, col: 3}}, sheetId},
-        series: [{sourceIndex: 0}, {valuesSource: {range: {start: {row: 1, col: 4}, end: {row: 4, col: 4}}, sheetId}}],
+        series: [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 4, col: 1}}}}, {valuesSource: {range: {start: {row: 1, col: 4}, end: {row: 4, col: 4}}, sheetId}}],
         source: {kind: "range", orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 3, col: 1}}, sheetId},
       }};
     await commit({kind: "chart.create", definition});

@@ -1,3 +1,4 @@
+import {resolveChartSeriesSource} from "./chart-series-source";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {readCandidateChartSeriesName} from "./read-candidate-chart-series-name";
 import {prepareTableConversionFormulaBases} from "./prepare-table-conversion-formula-bases";
@@ -47,17 +48,17 @@ export function prepareTableConversion(state: Immutable<WorkbookState>, tableId:
     if (object.kind !== "chart" || object.chart?.source?.kind !== "table" || object.chart.source.tableId !== tableId) continue;
     const chart = object.chart, definitions = readChartSeriesDefinitions(state, object.sheetId, chart, limits, budget, {includeSource: true});
     const series = definitions.series.map(spec => {
-      if (spec.sourceIndex === undefined) return spec;
-      const source = definitions.sourceSeries?.find(candidate => candidate.sourceIndex === spec.sourceIndex);
+      if (spec.sourceIndex === undefined && !spec.sourceLine) return spec;
+      const source = resolveChartSeriesSource(spec, definitions.sourceSeries, chart.source?.orientation);
       if (!source?.valuesSource) throw new TypeError("A chart has an unresolved table series.");
-      const {sourceIndex: _index, ...presentation} = spec;
+      const {sourceIndex: _index, sourceLine: _line, ...presentation} = spec;
       // A generated/disambiguated source label may differ from its header cell.
       // Preserve that display name explicitly; ordinary header labels stay live.
       const inheritedName = source.nameSource && readCandidateChartSeriesName(state, {nameSource: source.nameSource}, budget) === source.name
         ? {nameSource: source.nameSource} : {name: source.name};
       return {...presentation, valuesSource: source.valuesSource,
         ...(!spec.name && !spec.nameSource ? inheritedName : {}),
-        ...(spec.style || !chart.seriesStyles?.[spec.sourceIndex] ? {} : {style: chart.seriesStyles[spec.sourceIndex]})};
+        ...(spec.style || !chart.seriesStyles?.[source.sourceIndex!] ? {} : {style: chart.seriesStyles[source.sourceIndex!]})};
     });
     const {source: _source, ...rest} = chart;
     objects[id] = ownData({...object, chart: {...rest, series,

@@ -8,7 +8,7 @@ import {
 } from "@msheet/charts";
 import type {ChartSeriesSpec} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
-import {materializeWorkbookChartSeriesStyles} from "./workbook-chart-series-style";
+import {materializeWorkbookChartSeriesStyles, materializeWorkbookChartSeriesIdentity} from "./workbook-chart-series-style";
 export interface WorkbookChartTypeCommand {
   readonly kind: "session.setChartType";
   readonly objectId: string;
@@ -24,7 +24,7 @@ export function prepareWorkbookChartType(workbook: WorkbookSessionSnapshot["work
     return rejected("The chart is no longer available on this worksheet.");
   if (!isSupportedChartRenderType(command.chartType)) return rejected("Unknown chart type.");
   const chart = object.chart ?? {}, type = command.chartType;
-  const definitions = type === "pie" ? workbook.chartSeriesDefinitions(object.id) : null;
+  const definitions = workbook.chartSeriesDefinitions(object.id);
   const source = chart.source?.kind === "range" && (type === "bubble" || chart.type === "bubble")
     ? {...chart.source, layout: "bubble" as const} : chart.source;
   let series: readonly Immutable<ChartSeriesSpec>[] | undefined = chart.series;
@@ -50,6 +50,7 @@ export function prepareWorkbookChartType(workbook: WorkbookSessionSnapshot["work
     if (preferred < 0 || preferred >= retained.length) preferred = 0;
     series = retained.length ? [retained[preferred], ...retained.filter((_, index) => index !== preferred)] : chart.series;
   }
+  if (series) series = materializeWorkbookChartSeriesIdentity({...chart, type, ...(source ? {source} : {})}, series, definitions?.sourceSeries);
   if (type === "bubble" && chart.type === "pie" && source?.kind === "range" && series?.length === 3
     && series.every(spec => spec.sourceIndex !== undefined && spec.sourceIndex >= 0 && spec.sourceIndex < 3
       && !spec.valuesSource && !spec.xValuesSource && !spec.bubbleSizeSource)

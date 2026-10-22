@@ -80,3 +80,5 @@ export {packAuthoredCellPages, authoredPageFormulaCoordinates} from "./authored-
 export type {AuthoredCellPages, AuthoredGraphPage, AuthoredRecordPage} from "./authored-cell-pages";
 
 export {concreteEffectiveFormat} from "./model/resolved-format";
+
+export {chartUsesSourceIndex, chartSourceLineIdentity, chartSourceLineMatchesPoints, resolveChartSeriesSource} from "./chart-series-source";

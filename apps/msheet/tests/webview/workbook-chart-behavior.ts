@@ -318,8 +318,8 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
         return JSON.stringify(workbook.sheetObjects?.['object-1']?.chart?.series ?? null);
       })()`,
       JSON.stringify([
-        { color: "#4285f4", sourceIndex: 0 },
-        { color: "#ea4335", sourceIndex: 1 },
+        { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { color: "#ea4335", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
       ]),
     );
     await setCellInput(view, 1, 3, "North");
@@ -339,8 +339,8 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
         return JSON.stringify(workbook.sheetObjects?.['object-1']?.chart?.series ?? null);
       })()`,
       JSON.stringify([
-        { color: "#4285f4", sourceIndex: 0 },
-        { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
+        { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { color: "#ea4335", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
       ]),
     );
 
@@ -524,8 +524,8 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
         return JSON.stringify(workbook.sheetObjects?.['object-1']?.chart?.series ?? null);
       })()`,
       JSON.stringify([
-        { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
-        { color: "#4285f4", sourceIndex: 0 },
+        { color: "#ea4335", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
+        { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
       ]),
     );
 
@@ -604,8 +604,8 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
           sheetId: "sheet-1",
         },
         series: [
-          { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
-          { color: "#4285f4", sourceIndex: 0 },
+          { color: "#ea4335", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
+          { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
           {
             color: "#fbbc04",
             nameSource: { cell: { row: 0, col: 4 }, sheetId: "sheet-1" },
@@ -1604,8 +1604,8 @@ export async function exerciseChartIdentity(view: Bun.WebView, origin: string) {
     );
     await view.click('button[aria-label="Use Cost color #ea4335"]');
     const durableSeries = JSON.stringify([
-      { sourceIndex: 0 },
-      { color: "#ea4335", sourceIndex: 1 },
+      { sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+      { color: "#ea4335", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
     ]);
     await assertSaved(
       view,
@@ -1640,8 +1640,8 @@ export async function exerciseChartIdentity(view: Bun.WebView, origin: string) {
       JSON.stringify({
         type: "pie",
         series: [
-          { color: "#ea4335", sourceIndex: 1 },
-          { color: "#4285f4", sourceIndex: 0 },
+          { color: "#ea4335", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
+          { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
         ],
       }),
     );

@@ -139,8 +139,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.series).toEqual([
-        { sourceIndex: 0 },
-        { color: "#ea4335", sourceIndex: 1 },
+        { sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { color: "#ea4335", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
       ]);
       expect(within(container).getByTestId("chart-bar-object-1-1-0").style.backgroundColor)
         .toBe("rgb(234, 67, 53)");
@@ -153,8 +153,8 @@ it("applies preset text and background colors from the toolbar and can reset the
       const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.seriesStyles).toBeUndefined();
       expect(chart?.series).toEqual([
-        { sourceIndex: 0 },
-        { sourceIndex: 1 },
+        { sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
       ]);
       expect(within(container).getByTestId("chart-bar-object-1-1-0").style.backgroundColor)
         .toBe("rgb(52, 168, 83)");
@@ -663,8 +663,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
         .toEqual([
-          { color: "#4285f4", sourceIndex: 0 },
-          { color: "#34a853", name: "Expenses", sourceIndex: 1 },
+          { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+          { color: "#34a853", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
         ]);
       expect(within(panel).getByTestId("chart-editor-series-row-1").textContent)
         .toContain("Expenses");
@@ -675,8 +675,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
         .toEqual([
-          { color: "#34a853", name: "Expenses", sourceIndex: 1 },
-          { color: "#4285f4", sourceIndex: 0 },
+          { color: "#34a853", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
+          { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
         ]);
       expect(within(panel).getByTestId("chart-editor-series-row-0").textContent)
         .toContain("Expenses");
@@ -720,7 +720,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByTestId("chart-editor-series-remove-1"));
     await waitFor(() => {
       expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
-        .toEqual([{ color: "#34a853", name: "Expenses", sourceIndex: 1 }]);
+        .toEqual([{ color: "#34a853", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} }]);
       expect(within(panel).queryByTestId("chart-editor-series-row-1")).toBeNull();
     });
   });
@@ -1672,8 +1672,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.series).toEqual([
-        { color: "#4285f4", sourceIndex: 0 },
-        { color: "#34a853", sourceIndex: 1 },
+        { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { color: "#34a853", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
         {
           color: "#fbbc04",
           name: "Series 3",

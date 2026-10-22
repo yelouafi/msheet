@@ -1,6 +1,7 @@
+import {chartUsesSourceIndex, chartSourceLineIdentity, resolveChartSeriesSource} from "@msheet/workbook-runtime";
 import {normalizeChartSeriesCombination} from "@msheet/charts";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
-import {materializeWorkbookChartSeriesStyles} from "./workbook-chart-series-style";
+import {materializeWorkbookChartSeriesStyles, materializeWorkbookChartSeriesIdentity} from "./workbook-chart-series-style";
 import {equalChartSeriesData} from "./workbook-chart-series-presentation";
 import type {ChartRangeReference, ChartSeriesSpec} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
@@ -35,11 +36,22 @@ export function prepareWorkbookChartSeriesEdit(workbook: WorkbookSessionSnapshot
     if (command.categorySource !== null && !isVector(command.categorySource))
       return rejected("Categories require one-dimensional ranges.");
     const available = new Set(definitions.sourceSeries?.map(source => source.sourceIndex));
-    const seen = new Set<number>();
+    const seen = new Set<string | number>();
     for (const spec of command.series) {
       if (!spec || typeof spec !== "object" || Array.isArray(spec)) return rejected("Expected a chart series.");
       const explicit = Boolean(spec.valuesSource || spec.xValuesSource || spec.bubbleSizeSource);
-      if (spec.sourceIndex !== undefined) {
+      if (chartUsesSourceIndex(chart) ? spec.sourceLine !== undefined : spec.sourceIndex !== undefined)
+        return rejected("Invalid chart series source identity class.");
+      if (spec.sourceLine) {
+        const source = resolveChartSeriesSource(spec, definitions.sourceSeries, chart.source?.orientation);
+        if (!source) return rejected("Unknown source series.");
+        if (!chart.source) return rejected("Unknown source series.");
+        const identity = chartSourceLineIdentity(spec.sourceLine, chart.source.orientation);
+        if (!identity) return rejected("Invalid chart source line.");
+        const key = JSON.stringify([identity.sheetId, identity.coordinate]);
+        if (seen.has(key) || spec.valuesSource) return rejected("Choose distinct source series.");
+        seen.add(key);
+      } else if (spec.sourceIndex !== undefined) {
         if (!Number.isSafeInteger(spec.sourceIndex) || !available.has(spec.sourceIndex)) return rejected("Unknown source series.");
         if (chart.type !== "bubble" || !explicit) {
           if (seen.has(spec.sourceIndex) || spec.valuesSource) return rejected("Choose distinct source series.");
@@ -55,7 +67,7 @@ export function prepareWorkbookChartSeriesEdit(workbook: WorkbookSessionSnapshot
         chart: {...rest, series: command.series.map(spec => normalizeChartSeriesCombination(chart.type ?? "column", spec)),
           ...(command.categorySource ? {categorySource: command.categorySource} : {})}}}});
   }
-  let series: Immutable<ChartSeriesSpec>[] = materializeWorkbookChartSeriesStyles(chart, definitions.series);
+  let series: Immutable<ChartSeriesSpec>[] = materializeWorkbookChartSeriesStyles(chart, materializeWorkbookChartSeriesIdentity(chart, definitions.series, definitions.sourceSeries));
   let index = "seriesIndex" in command ? command.seriesIndex : -1;
   const bubbleIndex = definitions.implicitBubblePresentationIndex;
   if (bubbleIndex !== null) {
@@ -94,14 +106,14 @@ export function prepareWorkbookChartSeriesEdit(workbook: WorkbookSessionSnapshot
       let next = Object.fromEntries(Object.entries(series[index]).filter(([name]) => name !== key));
       if (command.role === "values") {
         const previous = series[index];
-        const source = definitions.sourceSeries?.find(source => source.sourceIndex === previous.sourceIndex);
+        const source = resolveChartSeriesSource(previous, definitions.sourceSeries, chart.source?.orientation);
         // Bubble source indexes may supply only the label while explicit ranges supply Y.
         // Preserve that label before detaching the source index.
         if (chart.type === "bubble" && previous.sourceIndex !== undefined
           && previous.name === undefined && previous.nameSource === undefined && source) {
           next = {...next, ...(source.nameSource ? {nameSource: source.nameSource} : {name: source.name})};
         }
-        next = Object.fromEntries(Object.entries(next).filter(([name]) => name !== "sourceIndex"));
+        next = Object.fromEntries(Object.entries(next).filter(([name]) => name !== "sourceIndex" && name !== "sourceLine"));
       }
       series[index] = {...next, ...(command.source ? {[key]: command.source} : {})};
       break;

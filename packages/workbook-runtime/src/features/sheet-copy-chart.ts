@@ -1,3 +1,4 @@
+import {chartSeriesRangeReferenceKeys} from "../chart-series-source";
 import { remapPivotMemberFieldIds } from "@msheet/pivot";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { ChartDataSource, ChartRangeReference, ChartSheetObjectSpec } from "../model/chart";
@@ -34,10 +35,8 @@ export function copySheetChart(chart: Immutable<ChartSheetObjectSpec>, mapping: 
   return ownData({...chart, ...(source ? {source} : {}),
     ...(chart.categorySource ? {categorySource: range(chart.categorySource)} : {}),
     ...(chart.series ? {series: chart.series.map(series => ({...series,
+      ...Object.fromEntries(chartSeriesRangeReferenceKeys.flatMap(key => series[key] ? [[key, range(series[key])]] : [])),
       ...(series.nameSource ? {nameSource: {...series.nameSource, sheetId: mapped("sheets", series.nameSource.sheetId)}} : {}),
-      ...(series.valuesSource ? {valuesSource: range(series.valuesSource)} : {}),
-      ...(series.xValuesSource ? {xValuesSource: range(series.xValuesSource)} : {}),
-      ...(series.bubbleSizeSource ? {bubbleSizeSource: range(series.bubbleSizeSource)} : {}),
       ...(fields && series.semanticKey !== undefined ? {semanticKey: copyPivotSeriesKey(series.semanticKey, fields, budget)} : {}),
     }))} : {}),
   });

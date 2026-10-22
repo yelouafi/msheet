@@ -21,7 +21,7 @@ it("selects the visible identity for Pie, retains dormant series, and restores c
   const before = session.snapshot().workbook.document();
   expect((await session.execute(command(session, "pie"))).status).toBe("committed");
   expect(session.snapshot().workbook.chartSeriesDefinitions(objectId)?.series).toMatchObject([
-    {sourceIndex: 1, color: "#00ff00"}, {sourceIndex: 0, color: "#ff0000"}, {sourceIndex: 2, color: "#0000ff"},
+    {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}, color: "#00ff00"}, {sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, color: "#ff0000"}, {sourceLine: {sheetId, range: {start: {row: 1, col: 3}, end: {row: 2, col: 3}}}, color: "#0000ff"},
   ]);
   expect(session.snapshot().workbook.chartData(objectId)?.series[0].points.map(point => point.y.numericValue)).toEqual([10, 20]);
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before); await session.redo();

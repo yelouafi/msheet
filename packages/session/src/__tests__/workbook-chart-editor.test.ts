@@ -104,6 +104,6 @@ it("does not redirect a captured series style after an earlier queued series reo
   const styled = editor.commands.patchSeriesStyle(objectId, 0, {fill: {color: "#abcdef"}});
   const rejected = expect(styled).rejects.toThrow("workbook changed");
   expect(await moved).toBe(true); await rejected;
-  expect(session.snapshot().workbook.object(objectId)?.chart?.series).toEqual([{sourceIndex: 1, color: "#34a853"}, {sourceIndex: 0, color: "#4285f4"}]);
+  expect(session.snapshot().workbook.object(objectId)?.chart?.series).toEqual([{sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}, color: "#34a853"}, {sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, color: "#4285f4"}]);
   editor.dispose(); session.dispose();
 });

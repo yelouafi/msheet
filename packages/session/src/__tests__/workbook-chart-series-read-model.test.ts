@@ -43,10 +43,10 @@ it("represents an implicit Bubble as one logical editable series with all raw ro
   expect((await session.execute(model.items[0].resetPresentationCommand!)).status).toBe("unchanged"); session.dispose();
 });
 it("keeps authored roles and source indexes separate after series reorder", async () => {
-  const session = await fixture({series: [{sourceIndex: 1, name: "Custom", color: "#abcdef", valuesSource: {sheetId, range: range(1, 1)}},
+  const session = await fixture({series: [{sourceLine: {sheetId, range: range(1, 2, 3, 2)}, name: "Custom", color: "#abcdef", valuesSource: {sheetId, range: range(1, 1)}},
     {valuesSource: {sheetId, areas: [range(1, 1), range(3, 1)]}}]});
   const model = getWorkbookChartSeriesReadModel(session.snapshot(), objectId)!;
-  expect(model.items[0]).toMatchObject({index: 0, name: "Custom", authored: {sourceIndex: 1}, valuesSource: {sheetId, areas: [range(1, 2), range(3, 2)]}});
+  expect(model.items[0]).toMatchObject({index: 0, name: "Custom", authored: {sourceLine: {sheetId, range: range(1, 2, 3, 2)}}, valuesSource: {sheetId, areas: [range(1, 2), range(3, 2)]}});
   expect(model.items[1].valuesSource).toEqual({sheetId, areas: [range(1, 1), range(3, 1)]});
   expect(model.items[1].authored.color).toBeUndefined();
   session.beginEdit("draft");

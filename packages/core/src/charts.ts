@@ -287,6 +287,7 @@ export function normalizeChartSeriesSpec(
     && series.sourceIndex >= 0
     ? series.sourceIndex
     : undefined;
+  const sourceLine = normalizeChartRangeReference(series.sourceLine);
   const valuesSource = normalizeChartRangeReference(series.valuesSource);
   const bubbleSizeSource = normalizeChartRangeReference(series.bubbleSizeSource);
   const xValuesSource = normalizeChartRangeReference(series.xValuesSource);
@@ -299,7 +300,7 @@ export function normalizeChartSeriesSpec(
     ) {
       return undefined;
     }
-  } else if ((sourceIndex === undefined) === (valuesSource === undefined)) {
+  } else if ((sourceIndex === undefined && !sourceLine) === (valuesSource === undefined)) {
     return undefined;
   }
   const axisGroup = series.axisGroup && AXIS_GROUPS.has(series.axisGroup)
@@ -326,6 +327,7 @@ export function normalizeChartSeriesSpec(
       : nameSource ? { nameSource } : name ? { name } : {}),
     ...(semanticKey ? { semanticKey } : {}),
     ...(sourceIndex === undefined ? {} : { sourceIndex }),
+    ...(sourceLine ? {sourceLine} : {}),
     ...(style ? { style } : {}),
     ...(valuesSource ? { valuesSource } : {}),
     ...(xValuesSource ? { xValuesSource } : {}),

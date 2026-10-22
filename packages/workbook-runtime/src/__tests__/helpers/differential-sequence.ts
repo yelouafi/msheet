@@ -138,6 +138,13 @@ function strictRoundTrip(runtime: WorkbookRuntime, config: HarnessConfig, stats?
   if (outcome.status !== "loaded") return `load rejected the exported document: ${JSON.stringify(outcome).slice(0, 300)}`;
   try {
     if (stats && outcome.report.resourceErrors > 0) stats.committedWithResourceError++;
+    for (const object of Object.values(runtime.snapshot().document().sheetObjects)) {
+      if (object.kind !== "chart") continue;
+      const chartDiff = firstDifference(json(runtime.snapshot().chartData(object.id)), json(outcome.runtime.snapshot().chartData(object.id)));
+      if (chartDiff) return `reloaded chart data differs: ${chartDiff}`;
+      const definitionsDiff = firstDifference(json(runtime.snapshot().chartSeriesDefinitions(object.id)), json(outcome.runtime.snapshot().chartSeriesDefinitions(object.id)));
+      if (definitionsDiff) return `reloaded chart definitions differ: ${definitionsDiff}`;
+    }
     const diff = firstDifference(live, json(outcome.runtime.snapshot().document()));
     return diff ? `reloaded document differs from live (incremental vs rebuild): ${diff}` : null;
   } finally { outcome.runtime.dispose(); }

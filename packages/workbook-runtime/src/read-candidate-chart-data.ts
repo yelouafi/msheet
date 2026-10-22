@@ -1,3 +1,4 @@
+import {resolveChartMatrixSeries} from "./features/resolve-chart-matrix-series";
 import {chartVectorFixedAxesIncluded} from "./features/chart-vector-fixed-axes";
 import {readChartSourceMatrix} from "./read-chart-source-matrix";
 import { inferBubbleSourceRoles } from "./features/infer-bubble-source-roles";
@@ -33,7 +34,6 @@ export function readCandidateChartData(input: Immutable<WorkbookState>, chartShe
   const reader = createCandidateChartReader(state, limits, budget);
   const original = readChartSourceMatrix(state, chartSheetId, chart, limits, budget, reader);
   const visible = projectChartMatrixVisibility(original, options, reader.visibility, budget);
-  const indexed = new Map((original?.series ?? []).map(series => {budget.charge("maxMaterializedCells", 1); return [series.sourceIndex, series] as const;}));
   const included = new Map((visible?.series ?? []).map(series => {budget.charge("maxMaterializedCells", 1); return [series.sourceIndex, series] as const;}));
   const inferred = inferBubbleSourceRoles(chart, original, budget);
   const specs: readonly Immutable<ChartSeriesSpec>[] = inferred ? [inferred.spec] : chart.series ?? (original?.series ?? []).map(series => {
@@ -51,9 +51,9 @@ export function readCandidateChartData(input: Immutable<WorkbookState>, chartShe
   for (let specIndex = 0; specIndex < representedCount; specIndex++) {
     const presentationIndex = inferred?.presentationIndex ?? specIndex;
     budget.charge("maxCellReads", 1);
-    const spec = specs[specIndex], source = spec.sourceIndex === undefined ? undefined : indexed.get(spec.sourceIndex);
-    const retained = spec.sourceIndex === undefined ? undefined : included.get(spec.sourceIndex);
-    if (spec.sourceIndex !== undefined && (!source || !retained)) continue;
+    const spec = specs[specIndex], source = resolveChartMatrixSeries(spec, original, budget);
+    const retained = source ? included.get(source.sourceIndex) : undefined;
+    if ((spec.sourceIndex !== undefined || spec.sourceLine) && (!source || !retained)) continue;
     if (!source && !spec.valuesSource) continue;
     // Bubble allows an explicit Y role alongside an indexed source label.
     const y = source && !(chartType === "bubble" && spec.valuesSource) ? add(source.values) : read(spec.valuesSource!);
@@ -94,7 +94,7 @@ export function readCandidateChartData(input: Immutable<WorkbookState>, chartShe
       {values, ...(entry.x === undefined ? {} : {xValues: projected.get(entry.x)!}), ...(entry.size === undefined ? {} : {bubbleSizes: projected.get(entry.size)!})},
       readCandidateChartSeriesName(state, entry.spec, budget) ?? entry.source?.name, budget);
     if (chartType === "bubble" && !item.points.length) continue;
-    series.push({...item, ...(entry.spec.sourceIndex === undefined ? {} : {sourceIndex: entry.spec.sourceIndex})});
+    series.push({...item, ...(entry.source ? {sourceIndex: entry.source.sourceIndex} : {})});
     if (chartType === "pie") break;
   }
   // A valid inferred Bubble definition survives an entirely hidden source.

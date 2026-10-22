@@ -1,3 +1,4 @@
+import {detachChartSource} from "../chart-series-source";
 import { isStaticReferenceName } from "./static-reference-name";
 import type { SheetObject } from "../model/chart";
 import type { NamedRange } from "@msheet/core/types";
@@ -28,8 +29,7 @@ export function prepareChartNameSources(objects: Readonly<Record<string, Immutab
         next[key] = objects[key];
       }
     }
-    const {source: _source, ...chart} = object.chart;
-    next[id] = ownData({...object, chart});
+    next[id] = ownData({...object, chart: detachChartSource(object.chart)});
   }
   return next ? ownData(next) : objects;
 }

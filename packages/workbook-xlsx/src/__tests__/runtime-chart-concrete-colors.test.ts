@@ -41,7 +41,7 @@ it("exports default columns and RGB controls concretely, wraps the seventh serie
   const runtime = await fixture();
   try {
     await chart(runtime, {type: "column", source: source(7)});
-    await chart(runtime, {type: "column", source: source(1), series: [{sourceIndex: 0, color: "#4285f4"}]}, "RGB control", 1);
+    await chart(runtime, {type: "column", source: source(1), series: [{sourceLine: range(1), color: "#4285f4"}]}, "RGB control", 1);
     const before = runtime.snapshot(), document = before.document(), original = JSON.stringify(document);
     const exported = await adapter.export(document), xml = await chartXml(exported.bytes);
     expect(exported.diagnostics).toEqual([]);
@@ -102,8 +102,8 @@ it("uses presentation indexes for reordered and hidden source series and colors 
   try {
     await commit(runtime, {kind: "sheet.setAxisRangeVisibility", sheetId, axis: "column", ranges: [{start: 1, end: 1}], hidden: true});
     await chart(runtime, {type: "column", source: source(7), dataOptions: {includeHiddenColumns: false},
-      series: [{sourceIndex: 6}, {sourceIndex: 0}, {sourceIndex: 2}], seriesStyles: [{fill: {color: "#112233"}}, {}, {line: {color: "#778899"}}]});
-    await chart(runtime, {type: "column", source: source(), series: [{sourceIndex: 0}, {sourceIndex: 1, chartType: "line", axisGroup: "secondary"}]}, "Combo", 1);
+      series: [{sourceLine: range(7)}, {sourceLine: range(1)}, {sourceLine: range(3)}], seriesStyles: [{fill: {color: "#112233"}}, {}, {line: {color: "#778899"}}]});
+    await chart(runtime, {type: "column", source: source(), series: [{sourceLine: range(1)}, {sourceLine: range(2), chartType: "line", axisGroup: "secondary"}]}, "Combo", 1);
     const exported = await adapter.export(runtime.snapshot().document()), xml = await chartXml(exported.bytes);
     expect(xml).toHaveLength(2);
     expect(seriesXml(xml[0]).map(rgb)).toEqual([["112233"], ["34A853"], ["778899", "778899"]]);

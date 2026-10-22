@@ -44,7 +44,7 @@ it.each(["series", "column"] as const)("guards unresolved table-chart %s referen
     const created = await runtime.execute({kind: "chart.create", definition: {sheetId, name: "Broken", zIndex: 0,
       anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200},
       chart: {source: {kind: "table", tableId: "table-1", orientation: "columns", ...(kind === "column" ? {columnIds: ["missing"]} : {})},
-        ...(kind === "series" ? {series: [{sourceIndex: 99}]} : {})}}});
+        ...(kind === "series" ? {series: [{sourceLine: {sheetId, range: {start: {row: 1, col: 9}, end: {row: 2, col: 9}}}}]} : {})}}});
     if (kind === "column") {
       expect(created).toMatchObject({status: "rejected"});
       expect(runtime.snapshot()).toBe(beforeCreate);

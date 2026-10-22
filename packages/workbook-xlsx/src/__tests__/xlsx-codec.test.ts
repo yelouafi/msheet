@@ -2427,11 +2427,11 @@ describe("XLSX workbook mapping", () => {
           orientation: "columns",
         },
         series: [
-          { sourceIndex: 0 },
+          { sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
           {
             axisGroup: "secondary",
             chartType: "line",
-            sourceIndex: 1,
+            sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}},
             style: {
               line: { color: "#7c3aed", dash: "dash", width: 2 },
               marker: { shape: "circle", size: 8 },

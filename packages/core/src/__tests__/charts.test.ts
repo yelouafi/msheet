@@ -265,3 +265,10 @@ describe("chart domain normalization", () => {
     });
   });
 });
+
+it("normalizes and owns ordinary sourceLine identities alongside presentation", () => {
+  const reference = {sheetId: "sheet-1", range: {start: {row: 1, col: 3}, end: {row: 3, col: 3}}};
+  const result = normalizeChartSpec({type: "column", series: [{sourceLine: reference, name: " Revenue ", color: "#ABCDEF"}]});
+  reference.range.start.col = 9;
+  expect(result.series).toEqual([{sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 3}, end: {row: 3, col: 3}}}, name: "Revenue", color: "#abcdef"}]);
+});

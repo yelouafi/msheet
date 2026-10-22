@@ -1,3 +1,4 @@
+import {chartSourceLineIdentity} from "../chart-series-source";
 import type { ChartRangeReference, SheetObject } from "../model/chart";
 import type { ChartCellReference } from "@msheet/core/types";
 import type { CellShift } from "../internal/cell-shift";
@@ -44,5 +45,14 @@ export function prepareCellShiftChartReferences(current: Readonly<Record<string,
     if (!projected && shift.kind === "insert") throw new TypeError("Cell insertion would discard a chart cell reference.");
     return !projected ? undefined : equalData(projected, source.cell) ? source : {...source, cell: projected};
   };
-  return prepareChartReferenceProjection(current, {range, cell}, budget);
+  const reanchorLine = (source: Immutable<ChartRangeReference>, orientation: "rows" | "columns" | undefined) => {
+    if (source.sheetId !== sheetId || shift.kind !== "delete") return undefined;
+    if (!orientation) return undefined;
+    const identity = chartSourceLineIdentity(source, orientation);
+    if (!identity) return undefined;
+    if (identity.axis === shift.axis) return undefined;
+    const point = {row: 0, col: 0, [identity.axis]: identity.coordinate, [shift.axis]: Math.min(shift.index, shift.size - 1)};
+    return {sheetId: source.sheetId, range: {start: point, end: point}};
+  };
+  return prepareChartReferenceProjection(current, {range, cell, reanchorLine}, budget);
 }

@@ -15,7 +15,7 @@ it("renders retained runtime chart snapshots with split references and readonly 
     anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200},
     chart: {type: "line", title: "Retained sales", showLegend: false,
       style: {palette: ["#123456", "#654321"]},
-      series: [{sourceIndex: 0, style: {line: {color: "#abcdef"}}}, {sourceIndex: 1}],
+      series: [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, style: {line: {color: "#abcdef"}}}, {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 1, col: 2}}}}],
       source: {kind: "range", sheetId, orientation: "columns", areas: [
         {start: {row: 0, col: 0}, end: {row: 1, col: 2}},
         {start: {row: 2, col: 0}, end: {row: 2, col: 1}},

@@ -85,6 +85,24 @@ edit (name, type, color, style, range) materializes explicit series as its side
 effect; a session edit that leaves the series unchanged reports `unchanged` and
 never materializes them.
 
+Ordinary source-generated entries persist `sourceLine` as one contiguous range,
+spanning the first to last real point on its sheet at authoring time. Identity
+lines never use `areas`; the document decoder rejects that form. Projection and
+move retire an entry whose line can no longer remain one range on one series-axis
+coordinate. Only its sheet and series-axis coordinate identify the
+series; category extents transport the reference through edits and never supply
+data. Lines outside the current source remain dormant and resolve again when the
+source expands over them. Sparse vectors ignore missing intersections and need
+at least one real point. Repeated physical lines in an areas union resolve to the
+first series in matrix order; duplicate authored coordinates are rejected even
+when their category extents differ.
+
+PivotCharts retain `sourceIndex` and semantic keys. Bubble charts and range
+sources with `layout: "bubble"` also retain their existing ordinal behavior,
+including content-dependent role inference. This is a known gap: bubble ordinals
+are not structural-edit safe. Session type changes across this identity boundary
+convert resolvable entries and drop unresolved entries.
+
 ## Loading and published state
 
 `loadWorkbookRuntime(document, options, onListenerError)` validates unknown

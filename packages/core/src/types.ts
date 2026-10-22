@@ -377,6 +377,8 @@ export interface ChartSeriesSpec {
   /** Stable semantic identity for source-generated series presentation. */
   semanticKey?: string;
   sourceIndex?: number;
+  /** Projected values line identifying an ordinary source-generated series. */
+  sourceLine?: ChartRangeReference;
   style?: ChartSeriesStyle;
   valuesSource?: ChartRangeReference;
   xValuesSource?: ChartRangeReference;

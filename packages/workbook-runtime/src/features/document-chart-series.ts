@@ -9,7 +9,7 @@ import { decodeDocumentChartSeriesStyle } from "./document-chart-style";
 
 export const documentChartTypes: readonly ChartType[] = Object.freeze(["column", "bar", "line", "area", "pie", "doughnut", "scatter", "bubble"]);
 const fields = {axisGroup: true, bubbleSizeSource: true, chartType: true, color: true, name: true, nameSource: true,
-  semanticKey: true, sourceIndex: true, style: true, valuesSource: true, xValuesSource: true} satisfies Record<keyof ChartSeriesSpec, true>;
+  semanticKey: true, sourceIndex: true, sourceLine: true, style: true, valuesSource: true, xValuesSource: true} satisfies Record<keyof ChartSeriesSpec, true>;
 
 /** Series metadata stays in authored order, including repeated references and
  * presentation keys. Source-driven category/series mapping is derived later. */
@@ -43,8 +43,11 @@ export function decodeDocumentChartSeries(input: unknown,
       if (!color) throw new TypeError("Invalid chart series color.");
       item.color = color;
     }
-    for (const field of ["bubbleSizeSource", "valuesSource", "xValuesSource"] as const) {
-      if (value[field] !== undefined) item[field] = decodeDocumentChartRange(value[field], sheets, budget);
+    for (const field of ["sourceLine", "bubbleSizeSource", "valuesSource", "xValuesSource"] as const) {
+      if (value[field] !== undefined) {
+        if (field === "sourceLine") readDocumentRecord(value[field], ["sheetId", "range"]);
+        item[field] = decodeDocumentChartRange(value[field], sheets, budget);
+      }
     }
     if (value.nameSource !== undefined) item.nameSource = decodeDocumentChartCell(value.nameSource, sheets);
     if (value.style !== undefined) item.style = decodeDocumentChartSeriesStyle(value.style, budget);

@@ -24,7 +24,7 @@ type MutableData<T> = T extends object ? {-readonly [K in keyof T]: MutableData<
 /** Presentation only: reference resolution is exclusively the workbook's job. */
 export type ChartPointPresentation = ReadonlyData<
   Omit<ChartSheetObjectSpec, "source" | "categorySource" | "series" | "pivotChart"> & {
-    series?: Omit<ChartSeriesSpec, "valuesSource" | "xValuesSource" | "bubbleSizeSource" | "nameSource">[];
+    series?: Omit<ChartSeriesSpec, "sourceLine" | "valuesSource" | "xValuesSource" | "bubbleSizeSource" | "nameSource">[];
   }
 >;
 export interface ChartPointRenderViewModelInput extends Omit<ChartRenderViewModelInput, "data" | "chart"> {
@@ -48,9 +48,11 @@ function presentationSpec(chart: ChartPointPresentation | undefined): ChartSheet
     axes: chart.axes, categoryStyles: chart.categoryStyles,
     dataLabelOptions: chart.dataLabelOptions, dataLabels: chart.dataLabels,
     dataOptions: chart.dataOptions, legend: chart.legend,
-    series: chart.series?.map(series => ({axisGroup: series.axisGroup,
+    series: chart.series?.map((series, index) => ({axisGroup: series.axisGroup,
       chartType: series.chartType, color: series.color, name: series.name,
-      semanticKey: series.semanticKey, sourceIndex: series.sourceIndex, style: series.style})),
+      // The legacy renderer normalizes series with an ordinal. This local slot only
+      // transports presentation; workbook data already supplies the resolved identity.
+      semanticKey: series.semanticKey, sourceIndex: series.sourceIndex ?? index, style: series.style})),
     seriesStyles: chart.seriesStyles, showCategoryAxis: chart.showCategoryAxis,
     showGridlines: chart.showGridlines, showLegend: chart.showLegend,
     showTitle: chart.showTitle, showValueAxis: chart.showValueAxis,

@@ -1,3 +1,5 @@
+import {doBoundsIntersect, isBoundsContained, normalizeBounds} from "@msheet/core/bounds";
+import {chartSourceLineIdentity, chartSeriesRangeReferenceKeys} from "../chart-series-source";
 import {RangeMoveReferenceError} from "./move-reference-error";
 import type {RangeMoveReferenceOwner} from "../command-rejection";
 import type {ChartCellReference} from "@msheet/core/types";
@@ -56,12 +58,21 @@ export function moveChartReferences(current: Readonly<Record<string, Immutable<S
     if (chart.categorySource) chart.categorySource = range(chart.categorySource, owner("categorySource"));
     if (chart.series) {
       budget.charge("maxMaterializedCells", chart.series.length);
-      chart.series = chart.series.map((original, index) => {
+      chart.series = chart.series.flatMap((original, index) => {
         const series = {...original};
-        for (const key of ["valuesSource", "xValuesSource", "bubbleSizeSource"] as const)
-          if (series[key]) series[key] = range(series[key], owner(`series[${index}].${key}`));
+        for (const key of chartSeriesRangeReferenceKeys) {
+          if (!series[key]) continue;
+          // A partial move cannot transport this identity as one direct range.
+          if (key === "sourceLine" && series[key].range && series[key].sheetId === move.sourceSheetId) {
+            const bounds = normalizeBounds(series[key].range);
+            if (doBoundsIntersect(move.bounds, bounds) && !isBoundsContained(move.bounds, bounds)) return [];
+          }
+          const projected = range(series[key], owner(`series[${index}].${key}`));
+          if (key === "sourceLine" && (!chart.source || !chartSourceLineIdentity(projected, chart.source.orientation))) return [];
+          series[key] = projected;
+        }
         if (series.nameSource) series.nameSource = cell(series.nameSource);
-        return series;
+        return [series];
       });
     }
     if (chart.titleOptions) chart.titleOptions = text(chart.titleOptions);

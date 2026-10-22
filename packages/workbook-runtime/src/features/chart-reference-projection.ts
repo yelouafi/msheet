@@ -1,3 +1,4 @@
+import {chartSourceLineIdentity, chartSeriesRangeReferenceKeys, detachChartSource} from "../chart-series-source";
 import type { ChartRangeReference, SheetObject } from "../model/chart";
 import type { ChartCellReference } from "@msheet/core/types";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -8,6 +9,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
  * the coordinate transform used for its explicit references. */
 export function prepareChartReferenceProjection(current: Readonly<Record<string, Immutable<SheetObject>>>, projection: {
   readonly range: <T extends Immutable<ChartRangeReference>>(source: T | undefined) => (Omit<T, "range" | "areas"> & Immutable<ChartRangeReference>) | undefined;
+  readonly reanchorLine?: (source: Immutable<ChartRangeReference>, orientation: "rows" | "columns" | undefined) => Immutable<ChartRangeReference> | undefined;
   readonly cell: (source: Immutable<ChartCellReference> | undefined) => Immutable<ChartCellReference> | undefined;
 }, budget: CalculationBudget) {
   const {range, cell} = projection;
@@ -24,10 +26,10 @@ export function prepareChartReferenceProjection(current: Readonly<Record<string,
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
     const object = current[id]; objects[id] = object;
     if (object.kind !== "chart" || !object.chart) continue;
-    const chart = {...object.chart};
+    let chart = {...object.chart};
     if (chart.source?.kind === "range") {
       const source = range(chart.source);
-      if (source) chart.source = source; else delete chart.source;
+      if (source) chart.source = source; else chart = detachChartSource(chart);
     }
     if (chart.categorySource) {
       const source = range(chart.categorySource);
@@ -36,11 +38,12 @@ export function prepareChartReferenceProjection(current: Readonly<Record<string,
     if (chart.series) {
       budget.charge("maxMaterializedCells", chart.series.length);
       chart.series = chart.series.flatMap(original => {
-        const item = {...original}, values = range(item.valuesSource);
-        if (item.valuesSource && !values) return [];
-        if (values) item.valuesSource = values;
-        for (const key of ["xValuesSource", "bubbleSizeSource"] as const) {
-          const source = range(item[key]);
+        const item = {...original};
+        for (const key of chartSeriesRangeReferenceKeys) {
+          let source = range(item[key]);
+          if (key === "sourceLine" && item[key] && !source) source = projection.reanchorLine?.(item[key], object.chart?.source?.orientation);
+          if (key === "sourceLine" && source && (!object.chart?.source || !chartSourceLineIdentity(source, object.chart.source.orientation))) return [];
+          if (item[key] && !source && (key === "sourceLine" || key === "valuesSource")) return [];
           if (source) item[key] = source; else delete item[key];
         }
         const source = cell(item.nameSource);
