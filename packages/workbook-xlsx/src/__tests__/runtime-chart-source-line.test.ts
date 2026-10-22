@@ -86,3 +86,24 @@ it("does not promote a later resolved Pie line into a dormant first slot", async
   ]);
   runtime.dispose();
 });
+
+it("direct codec skips a line with no points on its sheet beside a resolved candidate", async () => {
+  const state = createEmptyCodecDocument(), host = state.sheetOrder[0];
+  state.sheets.other = {...structuredClone(state.sheets[host]), id: "other", name: "Other"};
+  state.sheetOrder.push("other");
+  const matrix = [["Month", "Sales", "Costs"], ["Jan", "10", "4"], ["Feb", "20", "6"]];
+  for (const [row, cells] of matrix.entries()) for (const [col, input] of cells.entries())
+    state.sheets[host].cells[`${row},${col}`] = {input, value: row && col ? numberBackend.fromNumber(Number(input)) : input};
+  state.sheetObjects = {"object-1": {id: "object-1", kind: "chart", sheetId: host, name: "Chart", zIndex: 0,
+    anchor: {cell: {row: 8, col: 8}, offsetX: 0, offsetY: 0, width: 300, height: 200}, chart: {type: "column",
+      source: {kind: "range", sheetId: host, orientation: "columns", range: range(0, 0, 2, 2)}, series: [
+        {sourceLine: {sheetId: "other", range: range(1, 1, 2, 1)}, name: "Dormant"},
+        {sourceLine: {sheetId: host, range: range(1, 2, 2, 2)}},
+      ]}}};
+  const result = await serializeXlsxWorkbook(state), chart = await xml(result.bytes);
+  expect(result.warnings).toEqual([{code: "charts", sheetName: "Sheet1", message: "An unresolved chart source line was not exported."}]);
+  const series = [...chart.matchAll(/<c:ser>([\s\S]*?)<\/c:ser>/g)];
+  expect(series).toHaveLength(1);
+  expect(series[0][1]).toContain("<c:f>'Sheet1'!$C$2:$C$3</c:f>");
+  expect(chart).not.toContain("Dormant");
+});

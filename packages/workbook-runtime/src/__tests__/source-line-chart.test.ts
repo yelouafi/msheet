@@ -1,6 +1,12 @@
+import {prepareCellShiftChartReferences} from "../features/cell-shift-chart-references";
+import {moveChartReferences} from "../features/move-chart-references";
+import {CellShift} from "../internal/cell-shift";
+import {createUnmeteredBudget} from "../model/calculation-limits";
+import {chartSourceLineIdentity} from "../chart-series-source";
+import {resolveChartMatrixSeries} from "../features/resolve-chart-matrix-series";
 import {detachData} from "../internal/detach-data";
 import {expect, it} from "vitest";
-import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type ChartDefinition} from "../index";
+import {createWorkbookRuntime, loadWorkbookRuntime, resolveChartSeriesSource, type WorkbookCommand, type ChartDefinition} from "../index";
 const sheetId = "sheet-1", objectId = "object-1";
 const range = (r: number, c: number, er = r, ec = c) => ({start: {row: r, col: c}, end: {row: er, col: ec}});
 const line = (c: number, rows = false, r = 1, end = 3) => ({sheetId, range: rows ? range(c, r, c, end) : range(r, c, end, c)});
@@ -430,3 +436,57 @@ for (const removal of ["name", "table column", "table"] as const) {
     runtime.dispose();
   });
 }
+
+it.each([{areas: [range(1, 1)]}, {areas: [range(1, 1), range(3, 1)]}])("rejects sourceLine areas at the document boundary (%j)", async ({areas}) => {
+  const runtime = await fixture(), document = JSON.parse(JSON.stringify(runtime.snapshot().document()));
+  document.sheetObjects[objectId].chart.series = [{sourceLine: {sheetId, areas}}];
+  expect(loadWorkbookRuntime(document, {}, () => {}).status).toBe("rejected");
+  runtime.dispose();
+});
+it("does not resolve a cross-sheet candidate with no real point on the identity sheet", async () => {
+  const runtime = await fixture();
+  expect((await runtime.execute({kind: "sheet.create", name: "Other"})).status).toBe("committed");
+  expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: 0, col: 0, input: "Apr"}, {row: 0, col: 1, input: "40"}]})).status).toBe("committed");
+  expect((await runtime.execute({kind: "name.setFormula", sheetId, name: "AcrossSheets", baseCell: {row: 0, col: 0},
+    refersTo: "=('Sheet1'!$A$1:$C$2,'Other'!$A$1:$B$1)"})).status).toBe("committed");
+  const object = runtime.snapshot().object(objectId)!;
+  await edit(runtime, {kind: "chart.update", objectId, definition: {sheetId, name: object.name, zIndex: object.zIndex, anchor: object.anchor,
+    chart: {type: "column", source: {kind: "namedRange", name: "AcrossSheets", orientation: "columns"}, series: [
+      {sourceLine: {sheetId: "sheet-2", range: range(0, 2)}, name: "Dormant"},
+      {sourceLine: {sheetId: "sheet-2", range: range(0, 1)}},
+    ]}}});
+  expect(runtime.snapshot().chartSeriesDefinitions(objectId)?.sourceSeries?.map(series => [series.sourceIndex, series.name, series.sourceLines]))
+    .toEqual([[0, "Sales", [line(1, false, 1, 1), {sheetId: "sheet-2", range: range(0, 1)}]], [1, "Costs", [line(2, false, 1, 1)]]]);
+  expect(runtime.snapshot().chartSeriesDefinitions(objectId)?.seriesNames).toEqual(["Dormant", "Sales"]);
+  expect(runtime.snapshot().chartData(objectId)?.series.map(series => [series.name, series.points.map(point => point.y.numericValue)]))
+    .toEqual([["Sales", [10, 40]]]);
+  const definitions = runtime.snapshot().chartSeriesDefinitions(objectId)!;
+  expect(resolveChartSeriesSource({sourceLine: {sheetId: "sheet-2", range: range(0, 2)}}, definitions.sourceSeries, "columns")).toBeUndefined();
+  expect(resolveChartSeriesSource({sourceLine: {sheetId: "sheet-2", range: range(0, 1)}}, definitions.sourceSeries, "columns")?.sourceIndex).toBe(0);
+  runtime.dispose();
+});
+
+it.each(["projection", "move"] as const)("shared %s walker retires multi-area source lines after they split", walker => {
+  const objects = {"object-1": {id: objectId, kind: "chart" as const, sheetId, name: "Chart", zIndex: 1,
+    anchor: {cell: {row: 8, col: 8}, offsetX: 0, offsetY: 0, width: 360, height: 240}, chart: {type: "column" as const,
+      source: {kind: "range" as const, sheetId, orientation: "columns" as const, areas: [range(0, 0, 3, 1), range(0, 3, 1, 3), range(3, 3)]},
+      series: [{sourceLine: line(1), name: "Revenue"}, {sourceLine: {sheetId, areas: [range(1, 3), range(3, 3)]}}]}}};
+  const result = walker === "projection"
+    ? prepareCellShiftChartReferences(objects, sheetId, new CellShift("insert", "col", 20, 3, 1, 3, 3), createUnmeteredBudget())
+    : moveChartReferences(objects, {sourceSheetId: sheetId, targetSheetId: sheetId, targetSheetName: "Sheet1",
+      bounds: {topLeft: {row: 3, col: 3}, bottomRight: {row: 3, col: 3}}, start: {row: 3, col: 6}}, createUnmeteredBudget());
+  expect(Object.keys(result)).toEqual([objectId]);
+  expect(result[objectId].chart).toEqual({type: "column",
+    source: {kind: "range", sheetId, orientation: "columns", areas: [range(0, 0, 3, 1), range(0, 3, 1, 3), range(3, walker === "projection" ? 4 : 6)]},
+    series: [{sourceLine: line(1), name: "Revenue"}],
+  });
+});
+it("leaves source lines unresolved without orientation and reads malformed lines without throwing", () => {
+  const sources = [{sourceIndex: 0, sourceLines: [line(1)]}];
+  expect(resolveChartSeriesSource({sourceLine: line(1)}, sources)).toBeUndefined();
+  expect(resolveChartMatrixSeries({sourceLine: line(1)}, null, createUnmeteredBudget())).toBeUndefined();
+  expect(chartSourceLineIdentity({sheetId, areas: []}, "columns")).toBeUndefined();
+  expect(chartSourceLineIdentity({sheetId, range: range(1, 1, 3, 2)}, "columns")).toBeUndefined();
+  expect(resolveChartSeriesSource({sourceLine: {sheetId, areas: [range(1, 1), range(3, 2)]}}, sources, "columns")).toBeUndefined();
+  expect(resolveChartSeriesSource({sourceLine: line(1)}, [{sourceIndex: 0, sourceLines: [{sheetId, areas: []}]}], "columns")).toBeUndefined();
+});

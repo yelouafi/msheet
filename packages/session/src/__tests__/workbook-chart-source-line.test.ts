@@ -171,3 +171,28 @@ it("renders semantic-key source lines with their own styles through type convers
   await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after); assertStyles();
   await historyAndReload(s, before); s.dispose();
 });
+
+it.each(["cell shift", "move"] as const)("retires a sparse source line split by %s with exact history and native reload", async operation => {
+  const s = createWorkbookSession({rows: 20, cols: 20}, () => {});
+  await s.pasteText("Month\tSales\tx\tCosts\nJan\t10\tx\t4\nFeb\t20\tx\t6\nMar\t30\tx\t8");
+  expect((await s.execute({kind: "chart.create", definition: {sheetId, name: "Chart", zIndex: 1,
+    anchor: {cell: {row: 8, col: 8}, offsetX: 0, offsetY: 0, width: 360, height: 240}, chart: {type: "column",
+      source: {kind: "range", sheetId, orientation: "columns", areas: [range(0, 0, 3, 1), range(0, 3, 1, 3), range(3, 3)]}}}})).status).toBe("committed");
+  expect((await s.execute({kind: "session.setChartSeriesName", ...target(s), seriesIndex: 0, input: {kind: "text", text: "Revenue"}})).status).toBe("committed");
+  const before = s.snapshot().workbook;
+  expect((await s.execute(operation === "cell shift"
+    ? {kind: "range.shiftCells", sheetId, axis: "column", operation: "insert", range: range(3, 3)}
+    : {kind: "range.move", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: range(3, 3), targetStart: {row: 3, col: 6}})).status).toBe("committed");
+  const after = s.snapshot().workbook;
+  expect(() => after.chartData(objectId)).not.toThrow();
+  expect(after.chartData(objectId)?.series.map(series => [series.name, series.points.map(point => point.y.numericValue)]))
+    .toEqual([["Revenue", [10, 20, 30]]]);
+  expect(before.object(objectId)?.chart?.series).toEqual([
+    {sourceLine: line(1, 1, 3), color: "#4285f4", name: "Revenue"}, {sourceLine: line(3, 1, 3), color: "#34a853"},
+  ]);
+  expect(after.document().sheetObjects[objectId].chart).toEqual({type: "column",
+    source: {kind: "range", sheetId, orientation: "columns", areas: [range(0, 0, 3, 1), range(0, 3, 1, 3), range(3, operation === "cell shift" ? 4 : 6)]},
+    series: [{sourceLine: line(1, 1, 3), color: "#4285f4", name: "Revenue"}],
+  });
+  await historyAndReload(s, before); s.dispose();
+});

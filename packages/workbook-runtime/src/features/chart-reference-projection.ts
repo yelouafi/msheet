@@ -1,4 +1,4 @@
-import {chartSeriesRangeReferenceKeys, detachChartSource} from "../chart-series-source";
+import {chartSourceLineIdentity, chartSeriesRangeReferenceKeys, detachChartSource} from "../chart-series-source";
 import type { ChartRangeReference, SheetObject } from "../model/chart";
 import type { ChartCellReference } from "@msheet/core/types";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -42,6 +42,7 @@ export function prepareChartReferenceProjection(current: Readonly<Record<string,
         for (const key of chartSeriesRangeReferenceKeys) {
           let source = range(item[key]);
           if (key === "sourceLine" && item[key] && !source) source = projection.reanchorLine?.(item[key], object.chart?.source?.orientation);
+          if (key === "sourceLine" && source && (!object.chart?.source || !chartSourceLineIdentity(source, object.chart.source.orientation))) return [];
           if (item[key] && !source && (key === "sourceLine" || key === "valuesSource")) return [];
           if (source) item[key] = source; else delete item[key];
         }

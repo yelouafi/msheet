@@ -18,7 +18,7 @@ export function materializeWorkbookChartSeriesIdentity(chart: Immutable<ChartShe
   return series.flatMap(spec => {
     if (ordinal ? !spec.sourceLine : spec.sourceIndex === undefined) return [spec];
     const source = resolveChartSeriesSource(spec, sources, chart.source?.orientation);
-    const reference = source?.sourceLines?.[0] ?? source?.valuesSource;
+    const reference = source?.sourceLines?.[0];
     if (!source || !ordinal && !reference) return [];
     const {sourceIndex: _index, sourceLine: _line, ...rest} = spec;
     return [{...rest, ...(ordinal ? {sourceIndex: source.sourceIndex} : {sourceLine: reference})}];

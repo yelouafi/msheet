@@ -85,8 +85,11 @@ edit (name, type, color, style, range) materializes explicit series as its side
 effect; a session edit that leaves the series unchanged reports `unchanged` and
 never materializes them.
 
-Ordinary source-generated entries persist `sourceLine`, the projected values
-vector at authoring time. Only its sheet and series-axis coordinate identify the
+Ordinary source-generated entries persist `sourceLine` as one contiguous range,
+spanning the first to last real point on its sheet at authoring time. Identity
+lines never use `areas`; the document decoder rejects that form. Projection and
+move retire an entry whose line can no longer remain one range on one series-axis
+coordinate. Only its sheet and series-axis coordinate identify the
 series; category extents transport the reference through edits and never supply
 data. Lines outside the current source remain dormant and resolve again when the
 source expands over them. Sparse vectors ignore missing intersections and need

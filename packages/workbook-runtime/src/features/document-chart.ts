@@ -49,8 +49,9 @@ export function decodeDocumentChart(input: unknown,
   for (const series of chart.series ?? []) {
     if (ordinal ? series.sourceLine !== undefined : series.sourceIndex !== undefined)
       throw new TypeError("Invalid chart series source identity class.");
-    if (series.sourceLine) {
-      const identity = chartSourceLineIdentity(series.sourceLine, chart.source?.orientation);
+    if (series.sourceLine && chart.source) {
+      const identity = chartSourceLineIdentity(series.sourceLine, chart.source.orientation);
+      if (!identity) throw new TypeError("A chart source line must occupy one series-axis coordinate.");
       const key = JSON.stringify([identity.sheetId, identity.axis, identity.coordinate]);
       if (seen.has(key)) throw new TypeError("Duplicate chart source line.");
       seen.add(key);

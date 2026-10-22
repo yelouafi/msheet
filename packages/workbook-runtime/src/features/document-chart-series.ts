@@ -44,7 +44,10 @@ export function decodeDocumentChartSeries(input: unknown,
       item.color = color;
     }
     for (const field of ["sourceLine", "bubbleSizeSource", "valuesSource", "xValuesSource"] as const) {
-      if (value[field] !== undefined) item[field] = decodeDocumentChartRange(value[field], sheets, budget);
+      if (value[field] !== undefined) {
+        if (field === "sourceLine") readDocumentRecord(value[field], ["sheetId", "range"]);
+        item[field] = decodeDocumentChartRange(value[field], sheets, budget);
+      }
     }
     if (value.nameSource !== undefined) item.nameSource = decodeDocumentChartCell(value.nameSource, sheets);
     if (value.style !== undefined) item.style = decodeDocumentChartSeriesStyle(value.style, budget);

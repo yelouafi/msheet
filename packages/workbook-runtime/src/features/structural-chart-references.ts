@@ -46,7 +46,9 @@ export function prepareStructuralChartReferences(current: Readonly<Record<string
   };
   const reanchorLine = (source: Immutable<ChartRangeReference>, orientation: "rows" | "columns" | undefined) => {
     if (source.sheetId !== sheetId || splice.kind !== "delete") return undefined;
+    if (!orientation) return undefined;
     const identity = chartSourceLineIdentity(source, orientation);
+    if (!identity) return undefined;
     if (identity.axis === axis) return undefined;
     const point = {row: 0, col: 0, [identity.axis]: identity.coordinate, [axis]: Math.min(splice.index, splice.size - 1)};
     return {sheetId: source.sheetId, range: {start: point, end: point}};

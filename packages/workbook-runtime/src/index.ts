@@ -81,4 +81,4 @@ export type {AuthoredCellPages, AuthoredGraphPage, AuthoredRecordPage} from "./a
 
 export {concreteEffectiveFormat} from "./model/resolved-format";
 
-export {chartUsesSourceIndex, chartSourceLineIdentity, resolveChartSeriesSource} from "./chart-series-source";
+export {chartUsesSourceIndex, chartSourceLineIdentity, chartSourceLineMatchesPoints, resolveChartSeriesSource} from "./chart-series-source";

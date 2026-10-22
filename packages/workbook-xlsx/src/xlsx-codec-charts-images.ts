@@ -1,3 +1,4 @@
+import {chartSourceLineIdentity, chartSourceLineMatchesPoints} from "@msheet/workbook-runtime";
 import {createPivotGeneratedRegion, resolvePivotChartData} from "@msheet/pivot";
 import { normalizeChartSpec } from "@msheet/core/charts";
 import {OFFICE_COLOR_THEME} from "@msheet/core/colors";
@@ -1229,9 +1230,12 @@ export function stateChartsToCore(
     for (let index = 0; index < specs.length; index += 1) {
       const spec = specs[index]!;
       const combination = combinations[index]!;
-      const sourceIndex = spec.sourceLine ? mapping?.valueCells.findIndex(cells => cells.length > 0 && cells.every(cell =>
-        cell[rangeSource?.orientation === "rows" ? "row" : "col"] === spec.sourceLine!.range.start[rangeSource?.orientation === "rows" ? "row" : "col"])
-        && rangeSource?.sheetId === spec.sourceLine!.sheetId) ?? -1 : spec.sourceIndex ?? index;
+      let sourceIndex = spec.sourceIndex ?? index;
+      if (spec.sourceLine) {
+        const identity = rangeSource ? chartSourceLineIdentity(spec.sourceLine, rangeSource.orientation) : undefined;
+        sourceIndex = identity && rangeSource ? mapping?.valueCells.findIndex(cells =>
+          chartSourceLineMatchesPoints(identity, cells.map(cell => ({...cell, sheetId: rangeSource.sheetId})))) ?? -1 : -1;
+      }
       if (sourceIndex < 0) {
         warnings.add("charts", "An unresolved chart source line was not exported.", hostSheet.name);
         continue;

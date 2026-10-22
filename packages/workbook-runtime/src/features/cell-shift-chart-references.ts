@@ -47,7 +47,9 @@ export function prepareCellShiftChartReferences(current: Readonly<Record<string,
   };
   const reanchorLine = (source: Immutable<ChartRangeReference>, orientation: "rows" | "columns" | undefined) => {
     if (source.sheetId !== sheetId || shift.kind !== "delete") return undefined;
+    if (!orientation) return undefined;
     const identity = chartSourceLineIdentity(source, orientation);
+    if (!identity) return undefined;
     if (identity.axis === shift.axis) return undefined;
     const point = {row: 0, col: 0, [identity.axis]: identity.coordinate, [shift.axis]: Math.min(shift.index, shift.size - 1)};
     return {sheetId: source.sheetId, range: {start: point, end: point}};

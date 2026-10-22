@@ -1,4 +1,4 @@
-import {resolveChartSeriesSource} from "./chart-series-source";
+import {chartSourceLineIdentity, resolveChartSeriesSource} from "./chart-series-source";
 import {chartVectorReference} from "./features/chart-vector-reference";
 import {readCandidateChartSeriesName} from "./read-candidate-chart-series-name";
 import {ownData, type Immutable} from "./internal/owned-data";
@@ -48,7 +48,17 @@ export function readChartSeriesDefinitions(state: Immutable<WorkbookState>, shee
       points.push(point); sheets.set(point.sheetId!, points);
     }
     return {sourceIndex: series.sourceIndex, name: series.name,
-      sourceLines: [...sheets.values()].map(points => chartVectorReference(points, budget)),
+      sourceLines: [...sheets.values()].flatMap(points => {
+        const first = points[0], start = {row: first.row!, col: first.col!}, end = {...start};
+        for (const point of points) {
+          budget.charge("maxCellReads", 1);
+          start.row = Math.min(start.row, point.row!); start.col = Math.min(start.col, point.col!);
+          end.row = Math.max(end.row, point.row!); end.col = Math.max(end.col, point.col!);
+        }
+        budget.charge("maxMaterializedCells", 1);
+        const reference = {sheetId: first.sheetId!, range: {start, end}};
+        return chart.source && chartSourceLineIdentity(reference, chart.source.orientation) ? [reference] : [];
+      }),
       ...(real.length && real.every(value => value.sheetId === real[0].sheetId)
         ? {valuesSource: chartVectorReference(real, budget)} : {}),
       ...(series.label.source ? {nameSource: {sheetId: series.label.source.sheetId,

@@ -45,7 +45,9 @@ export function prepareWorkbookChartSeriesEdit(workbook: WorkbookSessionSnapshot
       if (spec.sourceLine) {
         const source = resolveChartSeriesSource(spec, definitions.sourceSeries, chart.source?.orientation);
         if (!source) return rejected("Unknown source series.");
-        const identity = chartSourceLineIdentity(spec.sourceLine, chart.source?.orientation);
+        if (!chart.source) return rejected("Unknown source series.");
+        const identity = chartSourceLineIdentity(spec.sourceLine, chart.source.orientation);
+        if (!identity) return rejected("Invalid chart source line.");
         const key = JSON.stringify([identity.sheetId, identity.coordinate]);
         if (seen.has(key) || spec.valuesSource) return rejected("Choose distinct source series.");
         seen.add(key);
