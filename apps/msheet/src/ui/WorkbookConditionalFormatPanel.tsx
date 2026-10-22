@@ -4,12 +4,16 @@ import {createWorkbookConditionalFormatEditor, type WorkbookSession} from "./spr
 import type {DisplayLanguageSetting} from "./display-language";
 import {ConditionalFormatPanelContent, type ConditionalFormatPanelContentProps} from "./ConditionalFormatPanelContent";
 
-export function WorkbookConditionalFormatPanel({session, displayLanguage, onClose, onCollapse = onClose, onError}: {
-  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose: () => void; onCollapse?: () => void; onError: (error: unknown) => void;
+export function WorkbookConditionalFormatPanel({session, displayLanguage, onClose, onTargetLost = onClose, onCollapse = onClose, onError}: {
+  session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose: () => void;
+  /** The panel's worksheet is gone (deleted, hidden, or removed by undo). Defaults to `onClose`. */
+  onTargetLost?: () => void;
+  onCollapse?: () => void; onError: (error: unknown) => void;
 }) {
   const [editor, setEditor] = useState<ReturnType<typeof createWorkbookConditionalFormatEditor>>();
   const [pending, setPending] = useState(false), [error, setError] = useState<string>();
-  const busy = useRef(false), active = useRef(true), lifetime = useRef(0);
+  const busy = useRef(false), active = useRef(true), lifetime = useRef(0), lost = useRef(onTargetLost);
+  lost.current = onTargetLost;
   useEffect(() => {
     active.current = true; lifetime.current++; busy.current = false; setPending(false); setError(undefined);
     const next = createWorkbookConditionalFormatEditor(session); setEditor(next);
@@ -17,7 +21,7 @@ export function WorkbookConditionalFormatPanel({session, displayLanguage, onClos
   }, [session]);
   const model = useFocusedExternalModel(session.subscribe, () => editor?.readPanel() ?? null);
   const unavailable = editor && !model;
-  useEffect(() => {if (unavailable) onClose();}, [unavailable, onClose]);
+  useEffect(() => {if (unavailable) lost.current();}, [unavailable]);
   if (!editor || unavailable) return null;
   if (!model) return null;
   const run = async (operation: () => Promise<boolean>) => {
@@ -42,7 +46,7 @@ export function WorkbookConditionalFormatPanel({session, displayLanguage, onClos
     clearSelectedConditionalFormatRules: () => dispatch({kind: "clearSelectedConditionalFormatRules"}),
   };
   return <ConditionalFormatPanelContent onClose={onClose} onCollapse={onCollapse} displayLanguage={displayLanguage}
-    enabled={model.enabled} pending={pending} error={error}
+    enabled={model.enabled} pending={pending} error={error} owner={{sheetId: editor.sheetId, sheetName: model.sheetName}}
     panelModel={{readModel: {allRules: model.allRules, customColors: [...model.customColors],
       formatSettings: model.formatSettings, pivotScopeOption: model.pivotScopeOption, rangeSeparator: model.rangeSeparator}}}
     selectionStore={editor}

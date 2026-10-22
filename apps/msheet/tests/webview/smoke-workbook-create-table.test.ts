@@ -1,4 +1,4 @@
-import {clickWorkbookButton, runMenuCommand} from "./workbook-test-controls";
+import {clickWorkbookButton, runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 
@@ -23,25 +23,29 @@ test("replacement toolbar creates a table with rendered filter headers", async (
     await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 0 && document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Name'`, "true");
     await view.click('button[aria-label="Redo"]');
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls-panel"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
     await runMenuCommand(view, "table-options");
+    const panel = '[data-testid="workbook-table-design-panel"]';
+    await waitForExpression(view, `!!document.querySelector('${panel}')`, "true");
     await view.evaluate(`(() => {
-      const root = document.querySelector('[data-testid="workbook-table-controls-panel"]'), input = root.querySelector('input');
+      const input = document.querySelector('${panel} [data-testid="workbook-table-name"]'); input.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Sales'); input.dispatchEvent(new Event('input', {bubbles: true}));
+      input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
     })()`);
-    await view.evaluate(`document.querySelector('[data-testid="workbook-table-controls-panel"] button[type="submit"]').click()`);
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-table-controls-panel"]')?.getAttribute('aria-label') === 'Sales' && !document.querySelector('[data-testid="workbook-table-controls-panel"] input[type="checkbox"]').disabled`, "true");
-    await view.evaluate(`document.querySelectorAll('[data-testid="workbook-table-controls-panel"] input[type="checkbox"]')[1].click()`);
-    await waitForExpression(view, `document.querySelectorAll('[data-testid="workbook-table-controls-panel"] input[type="checkbox"]')[1]?.checked && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
-    await view.evaluate(`(() => {const order = document.querySelector('[data-testid="workbook-table-controls-panel"] select[aria-label="Order 1"]'); order.value = 'desc'; order.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-    await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-table-controls-panel"] button')).find(button => button.textContent === 'Sort').click()`);
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls-panel"] select').disabled && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('${panel} [data-testid="panel-target"]')?.textContent.startsWith('Sales ·') && !document.querySelector('${panel} input[type="checkbox"]').disabled`, "true");
+    await view.evaluate(`document.querySelectorAll('${panel} input[type="checkbox"]')[1].click()`);
+    await waitForExpression(view, `document.querySelectorAll('${panel} input[type="checkbox"]')[1]?.checked && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await view.evaluate(`(() => {const order = document.querySelector('${panel} select[aria-label="Order 1"]'); order.value = 'desc'; order.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    await view.evaluate(`Array.from(document.querySelectorAll('${panel} button')).find(button => button.textContent === 'Apply').click()`);
+    await waitForExpression(view, `!document.querySelector('${panel} select').disabled && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));})()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'B'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-table-controls-browser.png', import.meta.url), await view.screenshot({format: "png"}));
-    await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-table-controls-panel"] button')).find(button => button.textContent === 'Convert to range').click()`);
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls-panel"]') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2 && document.querySelector('[data-testid="workbook-table-filter-0"]')?.dataset.sorted === 'true'`, "true");
+    await view.evaluate(`Array.from(document.querySelectorAll('${panel} button')).find(button => button.textContent === 'Convert to range').click()`);
+    await waitForExpression(view, `!document.querySelector('${panel}') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2 && document.querySelector('[data-testid="workbook-table-filter-0"]')?.dataset.sorted === 'true'`, "true");
     await view.click('button[aria-label="Undo"]');
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-table-controls-panel"] input')?.value === 'Sales' && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
+    await runMenuCommand(view, "table-options");
+    await waitForExpression(view, `document.querySelector('${panel} [data-testid="workbook-table-name"]')?.value === 'Sales' && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2`, "true");
   } catch (error) {await captureFailure(view, "workbook-create-table"); throw error;}
 }, 30_000);

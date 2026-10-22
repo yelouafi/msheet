@@ -206,7 +206,7 @@ const inventory: InventoryEntry[] = [
   ["Clear: Content", "Edit > Clear", "clear-content"],
   ["Clear: Formatting", "Edit > Clear", "clear-formatting"],
   ["Clear: All", "Edit > Clear", "clear-all"],
-  ["Table options popover", "Data > Table", "table-options", async session => {await session.createTableFromReference("A1:B3", true); session.goTo("A2");}],
+  ["Table design panel", "Data > Table", "table-options", async session => {await session.createTableFromReference("A1:B3", true); session.goTo("A2");}],
   ["Freeze panes", "View > Freeze", "view-freeze-panes", session => session.goTo("B2")],
   ["Freeze top row", "View > Freeze", "view-freeze-top-row"],
   ["Freeze first column", "View > Freeze", "view-freeze-first-column"],
@@ -335,7 +335,7 @@ it("clears content and formatting independently from Edit > Clear and restores b
   } finally {await host.dispose();}
 });
 
-it("closes Table options when the selection moves to another table", async () => {
+it("keeps Table options bound to its table when the selection moves to another table", async () => {
   const host = await mount(async session => {
     await session.createTableFromReference("A1:B3", true);
     await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 4, input: "Item"}, {row: 1, col: 4, input: "X"}]});
@@ -343,13 +343,14 @@ it("closes Table options when the selection moves to another table", async () =>
     session.goTo("A2");
   });
   try {
+    const target = () => within(host.view.getByTestId("workbook-table-design-panel")).getByTestId("panel-target").textContent;
     runAppMenuCommand(host.view.container, "table-options"); await settle();
-    expect(within(document.body).getByRole("dialog", {name: "Table1"})).toBeTruthy();
+    expect(target()).toBe("Table1 · Sheet1 · A1:B3");
     act(() => {host.session.goTo("E2");});
-    expect(within(document.body).queryByRole("dialog", {name: "Table1"})).toBeNull();
-    expect(within(document.body).queryByRole("dialog", {name: "Table2"})).toBeNull();
+    expect(target()).toBe("Table1 · Sheet1 · A1:B3");
+    // Running the command again over the other table rebinds the panel explicitly.
     runAppMenuCommand(host.view.container, "table-options"); await settle();
-    expect(within(document.body).getByRole("dialog", {name: "Table2"})).toBeTruthy();
+    expect(target()).toBe("Table2 · Sheet1 · E1:E2");
   } finally {await host.dispose();}
 });
 

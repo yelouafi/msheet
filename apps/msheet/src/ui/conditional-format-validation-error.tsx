@@ -12,7 +12,7 @@ export function ConditionalFormatValidationError({
   if (!invalid) return null;
 
   return (
-    <span id={id} className="mt-1 block text-[12px] text-red-600">
+    <span id={id} className="mt-1 block text-caption text-danger">
       {message}
     </span>
   );

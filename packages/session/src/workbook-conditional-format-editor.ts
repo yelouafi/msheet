@@ -51,7 +51,8 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
   return {
     sheetId,
     read,
-    readPanel: (): (ConditionalFormatPanelReadModel & {enabled: boolean}) | null => {const model = read(); return model ? {
+    readPanel: (): (ConditionalFormatPanelReadModel & {enabled: boolean; sheetName: string}) | null => {const model = read(); return model ? {
+      sheetName: captured().workbook.sheets.find(sheet => sheet.id === sheetId)?.name ?? sheetId,
       enabled: model.enabled, allRules: model.rules.map(row => row.rule), customColors: model.customColors,
       formatSettings: model.formatSettings, pivotScopeOption: model.pivotScopeOption, rangeSeparator: model.rangeSeparator,
     } : null;},

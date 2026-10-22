@@ -70,7 +70,7 @@ describe("current workspace table commands", () => {
     const before = session.snapshot();
     runAppMenuCommand(container, "table-options");
 
-    const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
+    const tableMenu = within(container).getByTestId("workbook-table-design-panel");
     const totalToggle = within(tableMenu).getByRole("checkbox", { name: "Total row" }) as HTMLInputElement;
     expect(totalToggle.checked).toBe(false);
 
@@ -814,7 +814,7 @@ describe("current workspace table commands", () => {
 
     const before = session.snapshot();
     runAppMenuCommand(container, "table-options");
-    const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
+    const tableMenu = within(container).getByTestId("workbook-table-design-panel");
     const headerRow = within(tableMenu).getByRole("checkbox", { name: "Header row" }) as HTMLInputElement;
     const bandedRows = within(tableMenu).getByRole("checkbox", { name: "Banded rows" }) as HTMLInputElement;
     const bandedColumns = within(tableMenu).getByRole("checkbox", { name: "Banded columns" }) as HTMLInputElement;
@@ -876,11 +876,11 @@ describe("current workspace table commands", () => {
     });
     const before = session.snapshot();
     runAppMenuCommand(container, "table-options");
-    const controls = within(container).getByRole("dialog", {name: "Table1"});
+    const controls = within(container).getByTestId("workbook-table-design-panel");
     await user.selectOptions(within(controls).getByRole("combobox", {name: "Order 1"}), "desc");
-    await user.keyboard("{Escape}");
-    expect(within(container).queryByRole("dialog", {name: "Table1"})).toBeNull();
-    // Opened from the menu, the popover returns focus to the grid on the next frame.
+    // The sort draft is one-shot: closing the panel discards it without sorting.
+    await user.click(within(controls).getByRole("button", {name: "Close inspector"}));
+    expect(within(container).queryByTestId("workbook-table-design-panel")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid")));
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
@@ -966,11 +966,11 @@ describe("current workspace table commands", () => {
     const before = session.snapshot();
     const table = Object.values(before.workbook.tables)[0]!;
     runAppMenuCommand(container, "table-options");
-    const panel = within(container).getByTestId("workbook-table-controls-panel");
+    const panel = within(container).getByTestId("workbook-table-design-panel");
     await user.click(within(panel).getByRole("button", {name: "Add Level"}));
     await user.selectOptions(within(panel).getByRole("combobox", {name: "Then by 2"}), table.columns[2]!.id);
     await user.selectOptions(within(panel).getByRole("combobox", {name: "Order 2"}), "desc");
-    await user.click(within(panel).getByRole("button", {name: "Sort"}));
+    await user.click(within(panel).getByRole("button", {name: "Apply"}));
 
     await waitFor(() => {
       const state = session.snapshot();
@@ -986,7 +986,8 @@ describe("current workspace table commands", () => {
     });
     await waitFor(() => {
       expect(within(document.body).getByTestId("workbook-grid")).toBe(document.activeElement);
-      expect(within(container).queryByRole("dialog", {name: "Table1"})).toBeNull();
+      // The panel stays open on its table after sorting.
+      expect(within(container).getByTestId("workbook-table-design-panel")).toBe(panel);
     });
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {await session.undo();});
@@ -1062,7 +1063,7 @@ describe("current workspace table commands", () => {
 
     const before = session.snapshot();
     runAppMenuCommand(container, "table-options");
-    const tableMenu = within(container).getByTestId("workbook-table-controls-panel");
+    const tableMenu = within(container).getByTestId("workbook-table-design-panel");
     const nameInput = within(tableMenu).getByRole("textbox", {name: "Table name"}) as HTMLInputElement;
     expect(nameInput.value).toBe("Table1");
 
@@ -1097,7 +1098,7 @@ describe("current workspace table commands", () => {
       0,
       0,
     )?.input).toBe("Product");
-    expect(within(container).queryByTestId("workbook-table-controls-panel")).toBeNull();
+    expect(within(container).queryByTestId("workbook-table-design-panel")).toBeNull();
     expect(hasTableResizeHandleCanvas(container)).toBe(false);
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 2);
     await act(async () => {for (let index = 0; index < 2; index++) await session.undo();});

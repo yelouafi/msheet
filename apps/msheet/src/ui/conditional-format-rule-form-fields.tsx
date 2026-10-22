@@ -10,6 +10,7 @@ import type {
   ConditionalFormatRuleFormValues,
 } from "./conditional-format-rule-form-contract";
 import type { ConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
+import {Checkbox} from "./kit/Checkbox";
 import {useUiStrings} from "./kit/ui-language";
 
 interface ConditionalFormatRuleFormFieldsProps {
@@ -36,7 +37,7 @@ export function ConditionalFormatRuleFormFields({
   const { t } = useUiStrings();
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <ConditionalFormatRuleConditionFields
         actions={actions}
         derived={derived}
@@ -54,17 +55,12 @@ export function ConditionalFormatRuleFormFields({
         validation={validation}
         values={values}
       />
-      <label className="flex items-center gap-2 text-[13px] font-medium text-gray-700">
-        <input
-          type="checkbox"
-          className="h-4 w-4 rounded border-gray-300 text-blue-600"
-          checked={values.stopIfTrue}
-          onFocus={referenceEditing.clearReferenceTarget}
-          onChange={(event) => actions.setStopIfTrue(event.target.checked)}
-          aria-label={t("conditionalFormat.stopIfTrue")}
-        />
-        <span>{t("conditionalFormat.stopIfTrue")}</span>
-      </label>
+      <Checkbox
+        label={t("conditionalFormat.stopIfTrue")}
+        checked={values.stopIfTrue}
+        onFocus={referenceEditing.clearReferenceTarget}
+        onChange={(event) => actions.setStopIfTrue(event.target.checked)}
+      />
     </div>
   );
 }

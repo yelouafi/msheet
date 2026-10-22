@@ -281,7 +281,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
       command("create-filter"),
       command("clear-filter"),
       separator(),
-      // Interim: the table design inspector panel replaces this submenu's options popover (docs/ui-shell.md).
+      // "Table options" opens the table design inspector panel for the active cell's table (docs/ui-shell.md).
       submenu("table", "menu.table", [
         command("create-table"),
         command("table-options"),

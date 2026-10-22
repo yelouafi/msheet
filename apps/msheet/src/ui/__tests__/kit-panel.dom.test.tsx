@@ -41,6 +41,20 @@ describe("PanelShell", () => {
     expect((view.getByTestId("field") as HTMLInputElement).value).toBe("A");
     expect(view.queryByTestId("panel-draft-blocked")).toBeNull();
   });
+
+  it("shows the panel's own blocked message when it gives one (Draft + Save panels)", () => {
+    const scope = createCommitFieldScope();
+    function Body() {
+      const field = useCommitField({value: "A", format: text => text, parse: () => ({ok: false, error: "Invalid"}), commit: () => true, failureMessage: "x"});
+      return <input data-testid="field" {...field.inputProps} />;
+    }
+    const view = render(<CommitFieldScopeProvider value={scope}>
+      <PanelShell label="Panel" title="Panel" blockedMessage="Save or revert to continue." onCollapse={() => {}}><Body /></PanelShell>
+    </CommitFieldScopeProvider>);
+    fireEvent.change(view.getByTestId("field"), {target: {value: "B"}});
+    act(() => scope.setBlocked(true));
+    expect(view.getByTestId("panel-draft-blocked").textContent).toBe("Save or revert to continue.Revert");
+  });
 });
 
 describe("collapsible PanelSection", () => {

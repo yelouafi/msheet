@@ -71,12 +71,12 @@ export function PanelSection({title, summary, children, className, collapsible =
 }
 
 const noScope = () => () => {};
-function BlockedDraftLine({scope}: {scope: CommitFieldScope | null}) {
+function BlockedDraftLine({scope, message}: {scope: CommitFieldScope | null; message?: string}) {
   const {t} = useUiStrings();
   const blocked = useSyncExternalStore(scope?.subscribe ?? noScope, () => scope?.blocked() ?? false);
   if (!scope || !blocked) return null;
   return <div className="flex shrink-0 items-center gap-2 border-b border-border bg-danger-subtle px-3 py-2" data-testid="panel-draft-blocked">
-    <InlineError className="min-w-0 flex-1">{t("inspector.draftBlocked")}</InlineError>
+    <InlineError className="min-w-0 flex-1">{message ?? t("inspector.draftBlocked")}</InlineError>
     <Button size="sm" onClick={() => scope.revertAll()}>{t("inspector.revertDraft")}</Button>
   </div>;
 }
@@ -86,7 +86,7 @@ function BlockedDraftLine({scope}: {scope: CommitFieldScope | null}) {
  * tabs and alerts, then a scrolling body. While a requested switch waits on a draft that cannot commit, it shows that
  * with a Revert button (from the enclosing commit-field scope).
  */
-export function PanelShell({label, title, subtitle, target, status, actions, tabs, alerts, busy, testId, onCollapse, onClose, children}: {
+export function PanelShell({label, title, subtitle, target, status, actions, tabs, alerts, busy, testId, blockedMessage, onCollapse, onClose, children}: {
   /** Accessible name of the panel landmark. */
   label: string;
   title: ReactNode;
@@ -99,6 +99,8 @@ export function PanelShell({label, title, subtitle, target, status, actions, tab
   alerts?: ReactNode;
   busy?: boolean;
   testId?: string;
+  /** The line shown while a switch waits on the panel's draft (Draft + Save panels: "Save or revert"). */
+  blockedMessage?: string;
   onCollapse(): void;
   onClose?(): void;
   children: ReactNode;
@@ -108,7 +110,7 @@ export function PanelShell({label, title, subtitle, target, status, actions, tab
     className="absolute inset-0 z-(--layer-rail) flex h-full w-full min-w-0 flex-col border-l border-border-strong bg-surface">
     <PanelHeader title={title} subtitle={subtitle} status={status} actions={actions} onCollapse={onCollapse} onClose={onClose} />
     {target ? <p className="shrink-0 truncate border-b border-border px-3 py-1.5 text-caption text-fg-muted" data-testid="panel-target">{target}</p> : null}
-    <BlockedDraftLine scope={scope} />
+    <BlockedDraftLine scope={scope} message={blockedMessage} />
     {alerts}
     {tabs}
     {children}

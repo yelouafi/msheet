@@ -43,3 +43,13 @@ it("authors new rules at highest priority and exposes only panel-relevant select
   await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
   editor.dispose(); session.dispose();
 });
+
+it("names its owner sheet for the panel's target line while another sheet is active", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), editor = createWorkbookConditionalFormatEditor(session);
+  expect(editor.readPanel()?.sheetName).toBe("Sheet1");
+  await session.execute({kind: "sheet.rename", sheetId: "sheet-1", name: "Budget"});
+  await session.createSheet("Other");
+  expect(session.snapshot().activeSheetId).toBe("sheet-2");
+  expect(editor.readPanel()?.sheetName).toBe("Budget");
+  editor.dispose(); session.dispose();
+});

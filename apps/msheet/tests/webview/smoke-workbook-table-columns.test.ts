@@ -14,8 +14,11 @@ test("replacement table column controls include boundary columns through undo an
   };
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, value);};
   const editColumn = async (id: string) => {
-    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-controls-panel"][role="dialog"]')`)) await runMenuCommand(view, "table-options");
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options");
+    const selected = await view.evaluate(`document.querySelector(${JSON.stringify(nameBox)}).value`);
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)}).click()`);
+    // The edit selects the edited column band; the panel stays open, so wait for that selection before navigating.
+    await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)}).value !== ${JSON.stringify(selected)}`, "true");
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)})?.disabled`, "true");
   };
   try {

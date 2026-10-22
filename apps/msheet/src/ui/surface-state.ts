@@ -20,7 +20,7 @@ export type SurfaceModal =
   | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "validation" | "settings"
     | "library" | "hyperlink" | "namedRanges" | "goTo" | "series" | "colorTheme"};
 export type SurfaceModalId = SurfaceModal["id"];
-export type SurfacePanelKind = "conditionalFormat" | "chart" | "pivotTable" | "slicer";
+export type SurfacePanelKind = "conditionalFormat" | "chart" | "pivotTable" | "slicer" | "table";
 export interface SurfacePanel {
   kind: SurfacePanelKind;
   targetId?: string;
@@ -60,6 +60,8 @@ export type SurfaceAction =
   | {type: "closeCard"}
   | {type: "openConditionalFormat"}
   | {type: "toggleConditionalFormat"}
+  /** The table design panel for one table (Data > Table > Table options); never opened from the selection. */
+  | {type: "openTableDesign"; tableId: string}
   /** The "PivotTable fields" command. */
   | {type: "openPivotFields"; pivotId: string}
   /**
@@ -181,6 +183,8 @@ export function surfaceReducer(state: SurfaceState, action: SurfaceAction): Surf
       return withPanel(state, {kind: "conditionalFormat"});
     case "toggleConditionalFormat":
       return state.panel?.kind === "conditionalFormat" ? closePanel(state) : withPanel(state, {kind: "conditionalFormat"});
+    case "openTableDesign":
+      return withPanel(state, {kind: "table", targetId: action.tableId});
     case "openPivotFields": {
       const base = state.panel?.kind === "conditionalFormat" ? closePanel(state) : state;
       return withPanel(base, base.panel?.kind === "slicer" ? {kind: "slicer", targetId: base.panel.targetId, thenPivotId: action.pivotId}

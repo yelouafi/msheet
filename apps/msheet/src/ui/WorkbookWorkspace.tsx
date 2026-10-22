@@ -24,7 +24,7 @@ import {WorkbookTextToColumnsDialog} from "./WorkbookTextToColumnsDialog";
 import {useWorkbookDelimitedTextControls, WorkbookDelimitedTextControlsView} from "./WorkbookDelimitedTextControls";
 import {WorkbookBorderStylePopover} from "./WorkbookBorderStyleControls";
 import {WorkbookTextStylePopover} from "./WorkbookFontColorControls";
-import {WorkbookTablePopover} from "./WorkbookTableControls";
+import {WorkbookTableDesignPanel} from "./WorkbookTableDesignPanel";
 import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
 import {useWorkbookOpenFile, useWorkbookSaveCopy} from "./workbook-file-commands";
 import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
@@ -46,7 +46,7 @@ import {WorkbookSettingsDialog} from "./WorkbookSettingsDialog";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent} from "react";
-import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal} from "./surface-state";
+import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal, type SurfacePanelKind} from "./surface-state";
 import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
 import {WORKSPACE_SHORTCUTS, getWorkbookShortcutLabel} from "./workbook-shortcuts";
 import {canInsertWorkbookPivot, getWorkbookActivePivotReport, getWorkbookChartPanelReadModel, getWorkbookDataValidationReadModel, getWorkbookToolbarFillReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
@@ -70,7 +70,7 @@ import type {WorkbookPersistenceState} from "../browser-persistence/workbook-ses
 import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
 
 /** A popover opened by a menu command, anchored below the toolbar (it has no toolbar trigger). */
-type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "table"; tableId: string} | {kind: "outline"; axis: "row" | "column"};
+type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "outline"; axis: "row" | "column"};
 const noFileOperation = async () => {};
 const DOCUMENT_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "document");
 const CAPTURE_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "workspace");
@@ -171,7 +171,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const focusGrid = useCallback(() => root.current?.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus(), []);
   const collapseInspector = () => {dispatchSurface({type: "setPanelCollapsed", collapsed: true}); focusGrid();};
   /** The panel's object is gone (deleted, or removed by undo): close at once, dropping any draft with a notice. */
-  const panelTargetLost = (kind: "chart" | "slicer" | "pivotTable") => {
+  const panelTargetLost = (kind: SurfacePanelKind) => {
     // The panel's fields may already have unmounted with it; the slot still records the draft it held.
     const discarded = !!panel?.dirty || (panelScope?.isDirty() ?? false);
     panelScope?.revertAll();
@@ -231,8 +231,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     "create-table": openIfEnabled(() => getWorkbookCreateTableReadModel(session.snapshot()).enabled, () => openModal({id: "createTable"})),
   };
   const activeTable = getWorkbookToolbarTableReadModel(snapshot).activeTable, outlineAxes = getWorkbookOutlineReadModel(snapshot).axes;
-  // A table options popover belongs to the table it opened for; selecting elsewhere closes it.
-  if (commandPopover?.kind === "table" && commandPopover.tableId !== activeTable?.id) setCommandPopover(null);
   // An outline popover exists only while its axis has groups (ungrouping the last one closes it).
   const outlinedAxes = outlineAxes.filter(axis => axis.groups.length > 0).map(axis => axis.axis);
   if (commandPopover?.kind === "outline" && !outlinedAxes.includes(commandPopover.axis)) setCommandPopover(null);
@@ -307,7 +305,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("named-range-manager", "data", "namedRanges.title", editable, () => openModal({id: "namedRanges"}));
     add("data-validation", "data", "dataValidation.title", getWorkbookDataValidationReadModel(snapshot).enabled, () => dispatchSurface(surfaceOpens.dataValidationButton()));
     add("table-options", "data", "menu.tableOptions", editable && tableOptions.enabled && !!activeTable,
-      () => {if (activeTable) openCommandPopover({kind: "table", tableId: activeTable.id}, "data");});
+      () => {if (activeTable) dispatchSurface({type: "openTableDesign", tableId: activeTable.id});});
     for (const axis of outlineAxes) add(axis.axis === "row" ? "outline-rows" : "outline-columns", "data", axis.axis === "row" ? "menu.rowOutline" : "menu.columnOutline",
       axis.groups.length > 0 && axis.levels.some(level => level.enabled), () => openCommandPopover({kind: "outline", axis: axis.axis}, "data"));
     add("pivot-field-list", "data", "pivotTable.fieldListTitle", !!selectedPivotId, () => {if (selectedPivotId) dispatchSurface({type: "openPivotFields", pivotId: selectedPivotId});});
@@ -370,8 +368,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} onReturnFocus={focusGrid} />
     <WorkbookTextStylePopover session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
       open={commandPopover?.kind === "textStyle"} anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} />
-    <WorkbookTablePopover session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
-      open={commandPopover?.kind === "table"} anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} />
     {outlinedAxes.map(axis => <WorkbookOutlinePopover key={axis} session={session} axis={axis} displayLanguage={displayLanguage} onOutcome={outcome}
       onError={onError} returnFocusToGrid={focusGrid} open={commandPopover?.kind === "outline" && commandPopover.axis === axis}
       anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} testId={`workbook-outline-popover-${axis}-panel`} />)}
@@ -402,7 +398,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       <div className="relative h-full w-full" onKeyDown={handlePanelKeyDown}
         data-testid={panel.kind === "conditionalFormat" ? "workbook-conditional-format-panel" : panel.kind === "chart" ? "workbook-chart-editor-panel" : undefined}>
       {panel.kind === "conditionalFormat" ? <WorkbookConditionalFormatPanel session={session} displayLanguage={displayLanguage}
-        onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onCollapse={collapseInspector} onError={onError} />
+        onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onTargetLost={() => panelTargetLost("conditionalFormat")}
+        onCollapse={collapseInspector} onError={onError} />
       : panel.kind === "slicer" && panel.targetId ? <WorkbookSlicerEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "slicer"}); focusGrid();}} onTargetLost={() => panelTargetLost("slicer")}
         onCollapse={collapseInspector} />
@@ -411,7 +408,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         onCollapse={collapseInspector} />
       : panel.kind === "chart" && panel.targetId ? <WorkbookChartEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => dispatchSurface({type: "closePanel", kind: "chart"})} onTargetLost={() => panelTargetLost("chart")}
-        onCollapse={collapseInspector} returnFocusToGrid={focusGrid} /> : null}
+        onCollapse={collapseInspector} returnFocusToGrid={focusGrid} />
+      : panel.kind === "table" && panel.targetId ? <WorkbookTableDesignPanel session={session} tableId={panel.targetId} displayLanguage={displayLanguage}
+        onClose={() => {dispatchSurface({type: "closePanel", kind: "table"}); focusGrid();}} onTargetLost={() => panelTargetLost("table")}
+        onCollapse={collapseInspector} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} /> : null}
       </div>
       </CommitFieldScopeProvider>
     </InspectorRailView> : null}

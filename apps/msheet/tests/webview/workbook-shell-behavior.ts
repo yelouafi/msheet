@@ -138,6 +138,9 @@ export async function exerciseWorkbookChrome(view: Bun.WebView, origin: string) 
   await ui.wait(`!!document.querySelector('button[aria-label="Expand inspector"]')`); await button(view, "Expand inspector");
   await ui.wait(`document.querySelector('input[aria-label="Threshold"]')?.value`, "42");
   expect(await ui.document()).toEqual(draftDocument); await button(view, "Close inspector");
+  // The rule draft is Draft + Save: closing waits on it (nothing is dispatched) until it is reverted.
+  await ui.wait(`!!document.querySelector('[data-testid="panel-draft-blocked"]')`); await button(view, "Revert");
+  await ui.wait(`!document.querySelector('button[aria-label="Collapse inspector"]')`); expect(await ui.document()).toEqual(draftDocument);
   await ui.goTo("A1:B2"); await button(view, "Insert chart");
   await ui.wait(`document.querySelector('[data-inspector-tab="setup"]')?.getAttribute('aria-selected')`, "true");
   await view.click('[data-inspector-tab="customize"]'); await ui.wait(`document.querySelector('[data-inspector-tab="customize"]')?.getAttribute('aria-selected')`, "true");

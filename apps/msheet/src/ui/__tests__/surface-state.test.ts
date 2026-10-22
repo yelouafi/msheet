@@ -93,6 +93,27 @@ describe("closing conditional formatting", () => {
   });
 });
 
+describe("table design panel", () => {
+  it("opens only explicitly, for the table it was opened on, and closes the rail", () => {
+    const open = run({type: "openTableDesign", tableId: "table-1"});
+    expect(open.panel).toEqual({kind: "table", targetId: "table-1", collapsed: false});
+    // Object selection changes that select nothing leave it bound.
+    expect(surfaceReducer(open, select({}))).toEqual({...open, selection: none});
+    expect(surfaceReducer(open, {type: "openTableDesign", tableId: "table-2"}).panel).toEqual({kind: "table", targetId: "table-2", collapsed: false});
+    expect(surfaceReducer(open, {type: "closePanel", kind: "table"}).panel).toBeUndefined();
+  });
+
+  it("is not replaced by an object selection or another table while it holds a draft", () => {
+    const dirty = run({type: "openTableDesign", tableId: "table-1"}, {type: "setPanelDirty", kind: "table", targetId: "table-1", dirty: true});
+    const waiting = surfaceReducer(dirty, {type: "openTableDesign", tableId: "table-2"});
+    expect(waiting.panel).toEqual({kind: "table", targetId: "table-1", collapsed: false, dirty: true, pendingExit: {next: {kind: "table", targetId: "table-2"}}});
+    const clean = surfaceReducer(waiting, {type: "setPanelDirty", kind: "table", targetId: "table-1", dirty: false});
+    expect(clean.panel).toEqual({kind: "table", targetId: "table-2", collapsed: false});
+    // A lost target discards the draft and closes at once.
+    expect(surfaceReducer(dirty, {type: "closePanel", kind: "table", discard: true}).panel).toBeUndefined();
+  });
+});
+
 describe("panel collapse", () => {
   it("resets when the panel kind or target changes and survives reopening the same panel", () => {
     const collapsed = run(select({chartId: "chart-1"}), {type: "setPanelCollapsed", collapsed: true});

@@ -23,11 +23,6 @@
     "dialog-role": 2,
     "raw-color": 19
   },
-  "apps/msheet/src/ui/ConditionalFormatPanelContent.tsx": {
-    "arbitrary-type": 4,
-    "arbitrary-z": 1,
-    "raw-color": 18
-  },
   "apps/msheet/src/ui/DisplayFormatPickerView.tsx": {
     "arbitrary-type": 2,
     "raw-color": 8
@@ -150,9 +145,6 @@
   "apps/msheet/src/ui/WorkbookSlicerOverlay.tsx": {
     "raw-color": 26
   },
-  "apps/msheet/src/ui/WorkbookTableControls.tsx": {
-    "raw-color": 11
-  },
   "apps/msheet/src/ui/WorkbookTableFilterOverlay.tsx": {
     "raw-color": 2
   },
@@ -253,14 +245,6 @@
     "arbitrary-type": 4,
     "raw-color": 10
   },
-  "apps/msheet/src/ui/conditional-format-rule-form-fields.tsx": {
-    "arbitrary-type": 1,
-    "raw-color": 3
-  },
-  "apps/msheet/src/ui/conditional-format-rule-list-item.tsx": {
-    "arbitrary-type": 2,
-    "raw-color": 18
-  },
   "apps/msheet/src/ui/conditional-format-rule-output-fields.tsx": {
     "arbitrary-radius-shadow": 1,
     "raw-color": 2
@@ -268,15 +252,6 @@
   "apps/msheet/src/ui/conditional-format-rule-preview.tsx": {
     "arbitrary-type": 1,
     "raw-color": 5
-  },
-  "apps/msheet/src/ui/conditional-format-rules-actions-menu.tsx": {
-    "arbitrary-type": 2,
-    "arbitrary-z": 1,
-    "raw-color": 13
-  },
-  "apps/msheet/src/ui/conditional-format-rules-list.tsx": {
-    "arbitrary-type": 4,
-    "raw-color": 9
   },
   "apps/msheet/src/ui/conditional-format-single-reference-condition-field.tsx": {
     "arbitrary-type": 1,
@@ -291,10 +266,6 @@
   },
   "apps/msheet/src/ui/conditional-format-toolbar-button.tsx": {
     "raw-color": 7
-  },
-  "apps/msheet/src/ui/conditional-format-validation-error.tsx": {
-    "arbitrary-type": 1,
-    "raw-color": 1
   },
   "apps/msheet/src/ui/conditional-format-visual-model.ts": {
     "raw-color": 6

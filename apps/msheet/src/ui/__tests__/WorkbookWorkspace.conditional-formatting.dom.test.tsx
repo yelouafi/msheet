@@ -1985,11 +1985,9 @@ it("keeps color and border controls next to font styling", () => {
     });
   });
 
-  it("confirms before clearing all conditional format rules from the side panel", async () => {
+  it("confirms inline before clearing all conditional format rules from the side panel", async () => {
     const user = userEvent.setup();
-    const confirm = vi.spyOn(window, "confirm")
-      .mockReturnValueOnce(false)
-      .mockReturnValueOnce(true);
+    const confirm = vi.spyOn(window, "confirm");
     const { container } = mount();
 
     await act(async () => {
@@ -2010,11 +2008,18 @@ it("keeps color and border controls next to font styling", () => {
 
     await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
     await user.click(within(panel).getByRole("menuitem", { name: "Clear all rules on this sheet" }));
-    expect(confirm).toHaveBeenCalledWith("Clear all conditional format rules on this sheet?");
+    // The confirmation is inline in the panel, never a browser modal.
+    let confirmation = within(panel).getByRole("group", { name: "Clear all rules on this sheet" });
+    expect(confirmation.textContent).toContain("Clear all conditional format rules on this sheet?");
+    await user.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+    expect(within(panel).queryByRole("group", { name: "Clear all rules on this sheet" })).toBeNull();
     expect(getActiveSheet().conditionalFormats).toHaveLength(2);
 
     await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
     await user.click(within(panel).getByRole("menuitem", { name: "Clear all rules on this sheet" }));
+    confirmation = within(panel).getByRole("group", { name: "Clear all rules on this sheet" });
+    await user.click(within(confirmation).getByRole("button", { name: "Clear all" }));
+    expect(confirm).not.toHaveBeenCalled();
 
     await waitFor(() => {
       expect(getActiveSheet().conditionalFormats ?? []).toEqual([]);

@@ -3,6 +3,9 @@ import {
   AddIcon,
   ChevronDownIcon,
 } from "./icons";
+import {IconButton} from "./kit/Button";
+import {MenuItem} from "./kit/Menu";
+import {PopoverMenu} from "./kit/PopoverMenu";
 import {useUiStrings} from "./kit/ui-language";
 
 interface ConditionalFormatRulesActionsMenuProps {
@@ -12,9 +15,10 @@ interface ConditionalFormatRulesActionsMenuProps {
     clearAll: boolean;
   };
   rulesMenuOpen: boolean;
-  rulesMenuRef: RefObject<HTMLDivElement | null>;
+  rulesMenuAnchorRef: RefObject<HTMLButtonElement | null>;
   onClearAllRules: () => void;
   onClearSelectedRules: () => void;
+  onCloseRulesMenu: () => void;
   onNewRule: () => void;
   onToggleRulesMenu: () => void;
 }
@@ -23,9 +27,10 @@ export function ConditionalFormatRulesActionsMenu({
   rulesCount,
   rulesMenuAvailability,
   rulesMenuOpen,
-  rulesMenuRef,
+  rulesMenuAnchorRef,
   onClearAllRules,
   onClearSelectedRules,
+  onCloseRulesMenu,
   onNewRule,
   onToggleRulesMenu,
 }: ConditionalFormatRulesActionsMenuProps) {
@@ -33,55 +38,16 @@ export function ConditionalFormatRulesActionsMenu({
 
   return (
     <div className="flex items-center gap-1">
-      <button
-        type="button"
-        className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
-        onClick={onNewRule}
-        aria-label={t("conditionalFormat.newRule")}
-        title={t("conditionalFormat.newRule")}
-      >
-        <AddIcon />
-      </button>
-      <div ref={rulesMenuRef} className="relative">
-        <button
-          type="button"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300"
-          onClick={onToggleRulesMenu}
-          disabled={rulesCount === 0}
-          aria-label={t("conditionalFormat.ruleActions")}
-          title={t("conditionalFormat.ruleActions")}
-          aria-haspopup="menu"
-          aria-expanded={rulesMenuOpen}
-        >
-          <ChevronDownIcon className={rulesMenuOpen ? "rotate-180" : ""} />
-        </button>
-        {rulesMenuOpen ? (
-          <div
-            role="menu"
-            aria-label={t("conditionalFormat.ruleActions")}
-            className="absolute right-0 top-full z-40 mt-1 w-[220px] rounded-md border border-gray-200 bg-white p-1 shadow-lg"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent"
-              disabled={!rulesMenuAvailability.clearSelected}
-              onClick={onClearSelectedRules}
-            >
-              {t("conditionalFormat.clearSelectedRules")}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent"
-              disabled={!rulesMenuAvailability.clearAll}
-              onClick={onClearAllRules}
-            >
-              {t("conditionalFormat.clearAllRules")}
-            </button>
-          </div>
-        ) : null}
-      </div>
+      <IconButton size="sm" label={t("conditionalFormat.newRule")} onClick={onNewRule}><AddIcon /></IconButton>
+      <IconButton ref={rulesMenuAnchorRef} size="sm" label={t("conditionalFormat.ruleActions")} disabled={rulesCount === 0}
+        aria-haspopup="menu" aria-expanded={rulesMenuOpen} onClick={onToggleRulesMenu}>
+        <ChevronDownIcon className={rulesMenuOpen ? "rotate-180" : ""} />
+      </IconButton>
+      <PopoverMenu open={rulesMenuOpen} anchorRef={rulesMenuAnchorRef} onClose={onCloseRulesMenu} align="end" initialFocus="first"
+        label={t("conditionalFormat.ruleActions")} popoverClassName="w-56">
+        <MenuItem disabled={!rulesMenuAvailability.clearSelected} onClick={onClearSelectedRules}>{t("conditionalFormat.clearSelectedRules")}</MenuItem>
+        <MenuItem destructive disabled={!rulesMenuAvailability.clearAll} onClick={onClearAllRules}>{t("conditionalFormat.clearAllRules")}</MenuItem>
+      </PopoverMenu>
     </div>
   );
 }

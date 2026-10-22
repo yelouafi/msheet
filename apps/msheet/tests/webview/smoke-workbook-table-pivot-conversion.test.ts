@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, ROOT_DIR} from "./harness";
-import {runMenuCommand} from "./workbook-test-controls";
+import {runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
 
 test("Pivot-backed table conversion retains the report through toolbar history, native reopening and refresh", async () => {
   await ensureWebviewTmpDir();
@@ -59,19 +59,20 @@ test("Pivot-backed table conversion retains the report through toolbar history, 
       URL.createObjectURL = blob => {window.__conversionDownload = blob; return create(blob);};
       HTMLAnchorElement.prototype.click = function() {};
     })()`);
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls-panel"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
     const before = await savedDocument();
     expect(before).toMatchObject({tables: 1, sourceKind: "table", sourceValue: 99, reportValue: 10});
     await runMenuCommand(view, "table-options");
+    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-design-panel"]')`, "true");
     await clickButton("Convert to range");
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls-panel"]')`, "true");
+    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-design-panel"]')`, "true");
     const converted = await savedDocument();
     expect(converted).toMatchObject({tables: 0, sourceKind: "region", sourceValue: 99, reportValue: 10});
     await clickButton("Undo");
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls-panel"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
     expect((await savedDocument()).document).toBe(before.document);
     await clickButton("Redo");
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls-panel"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", false);
     expect((await savedDocument()).document).toBe(converted.document);
     await view.evaluate(`(() => {
       const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();

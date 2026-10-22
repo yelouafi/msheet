@@ -31,7 +31,7 @@ export function InspectorRailView({
   children: ReactNode;
   displayLanguage?: DisplayLanguageSetting;
   collapsed: boolean;
-  kind: "chart" | "conditionalFormat" | "pivotTable" | "slicer" | null;
+  kind: "chart" | "conditionalFormat" | "pivotTable" | "slicer" | "table" | null;
   onCollapsedChange: (collapsed: boolean) => void;
 }) {
   const { t } = getUiStrings(displayLanguage);

@@ -147,6 +147,8 @@ export async function exerciseConditionalIconSets(view: Bun.WebView, origin: str
   await ui.wait(`document.activeElement === document.querySelector('${picker}')`);
   await ui.key("ArrowDown"); await focused("3Arrows"); await ui.key("Enter");
   await view.click('[data-testid="conditional-format-icon-set-reverse"]'); await view.click('[data-testid="conditional-format-icon-set-show-icon-only"]');
+  // The rule form scrolls inside the panel: bring the stop's picker into view before clicking it.
+  await view.evaluate(`document.querySelector('[data-testid="conditional-format-max-stop-reference"]').scrollIntoView({block: 'nearest'})`);
   await view.click('[data-testid="conditional-format-max-stop-reference"]'); await clickWorkbookCell(view, 0, 1);
   await ui.wait(`document.querySelector('[data-testid="conditional-format-max-stop-value"]').value`, "=B1");
   expect(await view.evaluate(`document.querySelector('select[aria-label="High threshold type"]').value`)).toBe("percent");
