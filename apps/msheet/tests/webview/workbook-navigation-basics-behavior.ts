@@ -2,6 +2,7 @@ import {cellMenu} from "./workbook-context-menu-behavior";
 import {expect} from "bun:test";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {pageShortcutLabel, pageShortcutTitle} from "./workbook-shortcut-labels";
 
 async function pointerCell(view: Bun.WebView, row: number, col: number) {
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
@@ -19,7 +20,7 @@ export async function exerciseBasicWorkbookInteractions(view: Bun.WebView, origi
   await pointerCell(view, 2, 2); await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "C3");
   await ui.goTo("Sales"); await view.click(ui.formula); await ui.wait(`document.activeElement?.getAttribute('aria-label')`, "Formula bar");
   await view.type("42"); await ui.value("42"); await ui.key("Enter"); await ui.saved(); await ui.goTo("Sales");
-  for (const label of ["Underline (Ctrl+U)", "Strikethrough"]) await view.click(`button[aria-label="${label}"]`);
+  for (const label of [await pageShortcutTitle(view, "Underline", "format-underline"), "Strikethrough"]) await view.click(`button[aria-label="${label}"]`);
   if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full'`)) await view.click('[data-testid="workbook-formatting-toolbar"] button[aria-label="More tools"]');
   await view.click('button[aria-label="Increase font size"]');
   await ui.wait(`document.querySelector('input[aria-label="Font size"]')?.value`, "14");
@@ -51,7 +52,7 @@ export async function exerciseAutoSumSuggestions(view: Bun.WebView, origin: stri
   await ui.paste("10\n20"); await ui.goTo("A3"); const before = await ui.document();
   if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full'`)) await view.click('[data-testid="workbook-formatting-toolbar"] button[aria-label="More tools"]');
   await view.click('button[aria-label="AutoSum options"]');
-  await ui.wait(`document.activeElement?.textContent.trim()`, "AutoSumAlt+=");
+  await ui.wait(`document.activeElement?.textContent.trim()`, `AutoSum${await pageShortcutLabel(view, "formula-suggestion-sum")}`);
   await ui.wait(`(() => {const rect = document.querySelector('[data-testid="toolbar-formula-suggestion-menu"]').getBoundingClientRect(); return rect.left >= 8 && rect.right <= innerWidth - 8;})()`);
   await Bun.write(new URL("../../../../.tmp/autosum-picker-preview.png", import.meta.url), await view.screenshot({format: "png"}));
   await ui.key("End"); await ui.wait(`document.activeElement?.textContent.trim()`, "Max");

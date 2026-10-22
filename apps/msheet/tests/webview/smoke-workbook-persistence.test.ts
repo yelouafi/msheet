@@ -1,6 +1,7 @@
 import {clickWorkbookButton, failNextLibraryOperation, readMenuCommand, runMenuCommand} from "./workbook-test-controls";
 import {expect, test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
+import {pageShortcutTitle} from "./workbook-shortcut-labels";
 
 test("replacement workspace saves independently and restores after reload", async () => {
   await ensureWebviewTmpDir();
@@ -87,8 +88,9 @@ test("replacement workspace saves independently and restores after reload", asyn
     await Bun.write(new URL('../../../../.tmp/workbook-move-copy-dialog-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`document.querySelector('[role="dialog"]').requestSubmit()`);
     await waitForExpression(view, `document.querySelector('[role="tab"]')?.textContent === 'Budget'`, "true");
-    await view.evaluate(`document.querySelector('button[aria-label="Bold (Ctrl+B)"]').click()`);
-    await waitForExpression(view, `document.querySelector('button[aria-label="Bold (Ctrl+B)"]')?.getAttribute('aria-pressed') === 'true'`, "true");
+    const bold = await pageShortcutTitle(view, "Bold", "format-bold");
+    await view.evaluate(`document.querySelector('button[aria-label="${bold}"]').click()`);
+    await waitForExpression(view, `document.querySelector('button[aria-label="${bold}"]')?.getAttribute('aria-pressed') === 'true'`, "true");
     await view.evaluate(`document.querySelector('button[aria-label="Align Center"]').click()`);
     await waitForExpression(view, `document.querySelector('button[aria-label="Align Center"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
     await clickWorkbookButton(view, "Borders");

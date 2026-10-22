@@ -11,6 +11,7 @@ import {parseXlsxWorkbook, serializeXlsxWorkbook} from "@msheet/workbook-xlsx";
 import {readXlsx} from "@msheet/xlsx";
 import {exerciseWorkbookFileLifecycle} from "./workbook-file-lifecycle";
 import {readMenuCommand, runMenuCommand} from "./workbook-test-controls";
+import {pageShortcutLabel, pageShortcutTitle} from "./workbook-shortcut-labels";
 
 import {exerciseShowFormulas, exerciseWorksheetHeadings, exerciseFormulaBarVisibility} from "./workbook-view-behavior";
 
@@ -216,11 +217,11 @@ test("compiled command finder dispatches session edits, split controls and host 
     await wait(view, `!document.querySelector('[data-testid="command-finder-layer"]')`);
   };
   await search("fill down");
-  expect(await view.evaluate(`document.querySelector('[data-testid="command-finder-layer"] [role=option]')?.textContent`)).toContain("Ctrl+D");
+  expect(await view.evaluate(`document.querySelector('[data-testid="command-finder-layer"] [role=option]')?.textContent`)).toContain(await pageShortcutLabel(view, "fill-down"));
   await search("fill right");
-  expect(await view.evaluate(`document.querySelector('[data-testid="command-finder-layer"] [role=option]')?.textContent`)).toContain("Ctrl+R");
+  expect(await view.evaluate(`document.querySelector('[data-testid="command-finder-layer"] [role=option]')?.textContent`)).toContain(await pageShortcutLabel(view, "fill-right"));
   await search("command finder");
-  expect(await view.evaluate(`document.querySelector('[data-testid="command-finder-layer"] [role=option]')?.textContent`)).toContain("Alt+/");
+  expect(await view.evaluate(`document.querySelector('[data-testid="command-finder-layer"] [role=option]')?.textContent`)).toContain(await pageShortcutLabel(view, "command-finder"));
   await view.evaluate(`document.querySelector('[data-testid="command-finder-input"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
   await wait(view, `document.activeElement?.getAttribute('data-testid') === 'command-finder-input' && document.activeElement.value === ''`);
   await search("format bold"); await execute();
@@ -850,9 +851,9 @@ test("compiled toolbars traverse visible controls without taking input navigatio
   expect(await view.evaluate(`document.activeElement.getAttribute('aria-label')`)).toBe("Copy");
   await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Home', bubbles:true}))`);
   expect(await view.evaluate(`document.activeElement.getAttribute('aria-label')`)).toBe("Copy");
-  await view.evaluate(`(() => {const bold = document.querySelector('[data-testid="workbook-formatting-toolbar"] button[aria-label="Bold (Ctrl+B)"]'); bold.focus();
+  await view.evaluate(`(() => {const bold = document.querySelector('[data-testid="workbook-formatting-toolbar"] button[aria-label="${await pageShortcutTitle(view, "Bold", "format-bold")}"]'); bold.focus();
     bold.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}));})()`);
-  expect(await view.evaluate(`document.activeElement.getAttribute('aria-label')`)).toBe("Italic (Ctrl+I)");
+  expect(await view.evaluate(`document.activeElement.getAttribute('aria-label')`)).toBe(await pageShortcutTitle(view, "Italic", "format-italic"));
   await revealToolbarControl(view, 'select[aria-label="Font family"]');
   expect(await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Font family"]'); select.focus();
     const allowed = select.dispatchEvent(new KeyboardEvent('keydown', {key:'Home', bubbles:true, cancelable:true}));
@@ -1336,7 +1337,7 @@ test("compiled Ctrl and Command drags preserve disjoint cell and header ranges t
   await gesture([460, 12], [460, 12], "metaKey"); // Add column E.
   await gesture([25, 178], [25, 178], "ctrlKey"); // Add row 7.
   await Bun.write(resolve(artifacts, "workbook-disjoint-selection.png"), await view.screenshot({format: "png"}));
-  await clickToolbarControl(view, 'button[aria-label="Bold (Ctrl+B)"]');
+  await clickToolbarControl(view, `button[aria-label="${await pageShortcutTitle(view, "Bold", "format-bold")}"]`);
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const after = await saved(), expected = new Set(["0,0", "2,2", "2,3", "3,2", "3,3"]);
@@ -1456,7 +1457,7 @@ test("compiled rapid off-grid selection and formula autofill preserve validation
         grid.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 8, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: rect.left + point[0], clientY: rect.top + point[1]}));})()`);
   };
   await drag([60, 30], [1600, 1000]); // All events precede the next animation frame.
-  await clickToolbarControl(view, 'button[aria-label="Bold (Ctrl+B)"]');
+  await clickToolbarControl(view, `button[aria-label="${await pageShortcutTitle(view, "Bold", "format-bold")}"]`);
   await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const selected = loadWorkbookRuntime(await saved(), {}, () => {});
   expect(selected.status).toBe("loaded"); if (selected.status !== "loaded") throw Error(selected.message);

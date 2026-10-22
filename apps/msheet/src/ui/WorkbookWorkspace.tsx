@@ -47,7 +47,8 @@ import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore} from "react";
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal} from "./surface-state";
-import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
+import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
+import {WORKSPACE_SHORTCUTS, getWorkbookShortcutLabel} from "./workbook-shortcuts";
 import {canInsertWorkbookPivot, getWorkbookActivePivotReport, getWorkbookChartPanelReadModel, getWorkbookDataValidationReadModel, getWorkbookToolbarFillReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import {WorkbookFormattingToolbar} from "./WorkbookFormattingToolbar";
 import {WorkbookStatusBar} from "./WorkbookStatusBar";
@@ -68,6 +69,10 @@ import type {WorkbookPositionBinding} from "../browser-persistence/workbook-posi
 /** A popover opened by a menu command, anchored below the toolbar (it has no toolbar trigger). */
 type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "table"; tableId: string} | {kind: "outline"; axis: "row" | "column"};
 const noFileOperation = async () => {};
+const DOCUMENT_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "document");
+const CAPTURE_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "workspace");
+const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
+  shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
 export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
@@ -123,27 +128,19 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const root = useRef<HTMLDivElement>(null), gridHost = useRef<HTMLDivElement>(null), commandPopoverAnchor = useRef<HTMLElement | null>(null);
   const finderButton = useRef<HTMLButtonElement>(null);
   const workspaceSession = useRef(session); workspaceSession.current = session;
-  // File shortcuts run the same host commands as the File menu; the document listener reads the latest ones.
-  const fileShortcuts = useRef<Partial<Record<"n" | "o" | "p" | "shift+s", {enabled: boolean; run(): void}>>>({});
+  // Host shortcuts (WORKSPACE_SHORTCUTS) run synchronously inside the key press, which opening the file picker needs;
+  // each returns whether it handled the key. The document listener reads the latest ones.
+  const shortcutRuns = useRef<Partial<Record<string, () => boolean>>>({});
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || snapshot.editing) return;
-      const primary = event.ctrlKey || event.metaKey;
-      const finderShortcut = event.altKey && !primary && !event.shiftKey && event.key === "/"
-        || primary && event.shiftKey && !event.altKey && event.key.toLowerCase() === "p";
-      const formulaShortcut = event.altKey && !primary && !event.shiftKey && (event.key === "=" || event.code === "Equal");
-      if (!finderShortcut && !formulaShortcut && (event.altKey || !primary)) return;
+      if (event.defaultPrevented || snapshot.editing) return;
+      const binding = findShortcut(DOCUMENT_SHORTCUTS, toKeyInput(event));
+      if (!binding) return;
       if (root.current?.querySelector(`${BLOCKING_DIALOG_SELECTOR}, [data-testid="print-preview"]`)) return;
       const target = event.target;
       if (target instanceof Element && target.closest(`input, textarea, select, [contenteditable="true"], ${DIALOG_SURFACE_SELECTOR}`)) return;
       if (target instanceof Node && target !== document && target !== document.body && target !== document.documentElement && !root.current?.contains(target)) return;
-      if (formulaShortcut) {if (workspaceSession.current.startFormulaSuggestion("sum")) event.preventDefault(); return;}
-      if (finderShortcut) {event.preventDefault(); finderButton.current?.click(); return;}
-      const key = event.key.toLowerCase();
-      const command = event.shiftKey ? key === "s" ? fileShortcuts.current["shift+s"] : undefined
-        : key === "n" || key === "o" || key === "p" ? fileShortcuts.current[key] : undefined;
-      // Synchronous inside the key press: opening the file picker needs this user gesture.
-      if (command?.enabled) {event.preventDefault(); command.run();}
+      if (shortcutRuns.current[binding.commandId]?.()) event.preventDefault();
     };
     document.addEventListener("keydown", handle);
     return () => document.removeEventListener("keydown", handle);
@@ -195,8 +192,21 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (onNewWorkbook) void (async () => {try {await onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}})();
   }};
   const openPrint = () => dispatchSurface({type: "openFullscreen", fullscreen: {kind: "print"}});
-  fileShortcuts.current = {n: onNewWorkbook ? newWorkbook : undefined, o: onOpenFile ? openFile : undefined,
-    p: {enabled: !editing, run: openPrint}, "shift+s": onSaveCopy ? saveCopy : undefined};
+  const runIfEnabled = (command: {enabled: boolean; run(): void}) => () => {if (command.enabled) command.run(); return command.enabled;};
+  const openIfEnabled = (enabled: () => boolean, open: () => void) => () => {const run = enabled(); if (run) open(); return run;};
+  shortcutRuns.current = {
+    "command-finder": () => {finderButton.current?.click(); return true;},
+    "formula-suggestion-sum": () => workspaceSession.current.startFormulaSuggestion("sum"),
+    ...onNewWorkbook ? {"file-new-workbook": runIfEnabled(newWorkbook)} : {},
+    ...onOpenFile ? {"file-open-workbook": runIfEnabled(openFile)} : {},
+    ...onSaveCopy ? {"file-save-copy": runIfEnabled(saveCopy)} : {},
+    print: runIfEnabled({enabled: !editing, run: openPrint}),
+    find: () => {dispatchSurface(surfaceOpens.findShortcut("find")); return true;},
+    replace: () => {dispatchSurface(surfaceOpens.findShortcut("replace")); return true;},
+    "go-to": () => {dispatchSurface(surfaceOpens.goToShortcut()); return true;},
+    "insert-hyperlink": openIfEnabled(() => getWorkbookHyperlinkReadModel(session.snapshot()).enabled, () => openModal({id: "hyperlink"})),
+    "create-table": openIfEnabled(() => getWorkbookCreateTableReadModel(session.snapshot()).enabled, () => openModal({id: "createTable"})),
+  };
   const activeTable = getWorkbookToolbarTableReadModel(snapshot).activeTable, outlineAxes = getWorkbookOutlineReadModel(snapshot).axes;
   // A table options popover belongs to the table it opened for; selecting elsewhere closes it.
   if (commandPopover?.kind === "table" && commandPopover.tableId !== activeTable?.id) setCommandPopover(null);
@@ -222,43 +232,43 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   };
   {
     const add = (id: string, category: "file" | "edit" | "format" | "insert" | "data" | "view" | "tools", label: UiMessageKey,
-      enabled: boolean, handler: () => void | Promise<void>, shortcut?: string) => {
+      enabled: boolean, handler: () => void | Promise<void>) => {
       const checked = checkedHostCommands[id];
       const radioGroup = ["view-normal", "view-page-layout", "view-page-break-preview"].includes(id) ? "worksheet-view-mode" : undefined;
       hostCommands.push({id, checked, radioGroup, categoryLabel: t(category === "tools" ? "commandFinder.category.tools" : `menu.${category}`), label: t(label), enabled, run: handler,
-        keywords: getWorkbookCommandFinderKeywords(id), ...(shortcut ? {shortcut} : {})});
+        keywords: getWorkbookCommandFinderKeywords(id)});
     };
     const editable = !snapshot.editing;
     add("command-finder", "tools", "commandFinder.open", true, () => {
       // Reopen after the selection closes the finder so its query and focus reset.
       requestAnimationFrame(() => {if (root.current && workspaceSession.current === session) dispatchSurface({type: "openFinder"});});
-    }, "Alt+/");
-    if (onNewWorkbook) add("file-new-workbook", "file", "file.newWorkbook", newWorkbook.enabled, newWorkbook.run, "Ctrl+N");
+    });
+    if (onNewWorkbook) add("file-new-workbook", "file", "file.newWorkbook", newWorkbook.enabled, newWorkbook.run);
     if (library) add("file-workbooks", "file", "library.title", editable, () => openModal({id: "library"}));
-    if (onOpenFile) add("file-open-workbook", "file", "file.openWorkbook", openFile.enabled, openFile.run, "Ctrl+O");
-    if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", saveCopy.enabled, saveCopy.run, "Ctrl+Shift+S");
+    if (onOpenFile) add("file-open-workbook", "file", "file.openWorkbook", openFile.enabled, openFile.run);
+    if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", saveCopy.enabled, saveCopy.run);
     if (onDownloadXlsx) add("file-download-xlsx", "file", "file.downloadXlsx", downloadXlsx.enabled, downloadXlsx.run);
     for (const command of delimitedText.commands) add(command.id, "file", command.id === "file-import-delimited" ? "toolbar.importDelimitedText"
       : command.id === "file-export-csv" ? "toolbar.exportCsv" : "toolbar.exportTsv", command.enabled, command.run);
-    add("print", "file", "print.command", editable, openPrint, "Ctrl+P");
+    add("print", "file", "print.command", editable, openPrint);
     if (onDisplayLanguageChange) add("settings", "file", "toolbar.settings", true, () => openModal({id: "settings"}));
     // Menu and finder entries open these surfaces as the former toolbar buttons did (Find/Replace close Go To, and Go To
     // closes the Find card).
-    add("find", "edit", "find.title", editable, () => dispatchSurface(surfaceOpens.findButton("find")), "Ctrl+F");
-    add("replace", "edit", "find.replaceTitle", editable, () => dispatchSurface(surfaceOpens.findButton("replace")), "Ctrl+H");
-    add("go-to", "edit", "goTo.title", editable, () => dispatchSurface(surfaceOpens.goToButton()), "Ctrl+G");
+    add("find", "edit", "find.title", editable, () => dispatchSurface(surfaceOpens.findButton("find")));
+    add("replace", "edit", "find.replaceTitle", editable, () => dispatchSurface(surfaceOpens.findButton("replace")));
+    add("go-to", "edit", "goTo.title", editable, () => dispatchSurface(surfaceOpens.goToButton()));
     add("fill-series", "edit", "fill.series", model.series.enabled, () => openModal({id: "series"}));
     for (const mode of ["insert", "delete"] as const) add(`${mode}-cells`, mode === "insert" ? "insert" : "edit",
       mode === "insert" ? "cellShift.insertCells" : "cellShift.deleteCells", getWorkbookCellShiftDialogReadModel(snapshot, mode).enabled, () => openModal({id: "cellShift", args: {mode}}));
     add("paste-special", "edit", "pasteSpecial.title", getWorkbookPasteSpecialReadModel(snapshot).enabled, () => openModal({id: "pasteSpecial"}));
-    add("create-table", "insert", "createTable.title", getWorkbookCreateTableReadModel(snapshot).enabled, () => openModal({id: "createTable"}), "Ctrl+T");
+    add("create-table", "insert", "createTable.title", getWorkbookCreateTableReadModel(snapshot).enabled, () => openModal({id: "createTable"}));
     const protection = getWorkbookProtectionReadModel(snapshot);
     add(protection.protected?"unprotect-sheet":"protect-sheet","tools",protection.protected?"protection.unprotect":"protection.protect",protection.canOpen,()=>openModal({id: "protection", args: {mode: "sheet"}}));
     add("cell-locking","format","protection.cells",protection.canOpen,()=>openModal({id: "protection", args: {mode: "cells"}}));
     const note = getWorkbookNoteReadModel(snapshot);
     for (const item of note.options) if (item.effect) hostCommands.push({id:item.id,categoryLabel:t("menu.insert"),
       label:t(item.id as UiMessageKey)+(note.reason === "threaded" ? ` — ${t("note.threaded")}` : ""),enabled:item.enabled,run:()=>openModal({id: "note", args: {mode: item.effect!.mode}})});
-    add("insert-hyperlink", "insert", "hyperlink.insert", getWorkbookHyperlinkReadModel(snapshot).enabled, () => openModal({id: "hyperlink"}), "Ctrl+K");
+    add("insert-hyperlink", "insert", "hyperlink.insert", getWorkbookHyperlinkReadModel(snapshot).enabled, () => openModal({id: "hyperlink"}));
     add("insert-chart", "insert", "toolbar.insertChart", chart.enabled, chart.run);
     add("insert-pivot-table", "insert", "toolbar.insertPivotTable", canInsertWorkbookPivot(snapshot), () => openModal({id: "pivotCreation"}));
     add("conditional-formatting", "format", "toolbar.conditionalFormatting", editable, () => dispatchSurface({type: "toggleConditionalFormat"}));
@@ -294,19 +304,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }
   return <UiLanguageProvider displayLanguage={displayLanguage}><SurfaceModalHostProvider value={modalHost}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
-      if (blocksWorkspaceShortcuts(surface) || event.defaultPrevented || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
+      if (blocksWorkspaceShortcuts(surface) || event.defaultPrevented) return;
+      const binding = findShortcut(CAPTURE_SHORTCUTS, toKeyInput(event.nativeEvent));
       const target = event.target;
-      if (target instanceof Element && target.closest(`input, textarea, select, [contenteditable="true"], ${DIALOG_SURFACE_SELECTOR}`)) return;
-      const key = event.key.toLowerCase(), modifier = event.ctrlKey || event.metaKey;
-      if (modifier && (key === "f" || key === "h")) {
-        event.preventDefault(); event.stopPropagation(); dispatchSurface(surfaceOpens.findShortcut(key === "f" ? "find" : "replace"));
-      } else if ((modifier && key === "g") || (!modifier && key === "f5")) {
-        event.preventDefault(); event.stopPropagation(); dispatchSurface(surfaceOpens.goToShortcut());
-      } else if (modifier && key === "k" && getWorkbookHyperlinkReadModel(session.snapshot()).enabled) {
-        event.preventDefault(); event.stopPropagation(); openModal({id: "hyperlink"});
-      } else if (modifier && key === "t" && getWorkbookCreateTableReadModel(session.snapshot()).enabled) {
-        event.preventDefault(); event.stopPropagation(); openModal({id: "createTable"});
-      }
+      if (!binding || target instanceof Element && target.closest(`input, textarea, select, [contenteditable="true"], ${DIALOG_SURFACE_SELECTOR}`)) return;
+      if (shortcutRuns.current[binding.commandId]?.()) {event.preventDefault(); event.stopPropagation();}
     }}>
     <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError} />
     <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} showMenuBar session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
@@ -325,8 +327,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         {onDisplayLanguageChange ? <ToolButton title={t("settings.title")} onClick={() => openModal({id: "settings"})}><GearIcon /></ToolButton> : null}
       </>}
       leading={<>
-        <ToolButton title={t("toolbar.undo")} disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))}><UndoIcon /></ToolButton>
-        <ToolButton title={t("toolbar.redo")} disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))}><RedoIcon /></ToolButton>
+        <ToolButton title={t("toolbar.undo")} shortcut={getWorkbookShortcutLabel("undo")} disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))}><UndoIcon /></ToolButton>
+        <ToolButton title={t("toolbar.redo")} shortcut={getWorkbookShortcutLabel("redo")} disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))}><RedoIcon /></ToolButton>
         <Separator />
         <ToolbarAdaptiveGroup priority="compact">
           <ToolButton title={t("toolbar.copy")} disabled={!!snapshot.editing} onClick={() => clipboard("copy")}><CopyIcon /></ToolButton>

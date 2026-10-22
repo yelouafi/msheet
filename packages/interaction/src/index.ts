@@ -1,5 +1,19 @@
 export type {EditorSurface, KeyboardTarget, KeyInput} from "./input-types";
 export {
+  WORKBOOK_GRID_SHORTCUTS,
+  findShortcut,
+  formatKeyChord,
+  getKeyChordIdentities,
+  getShortcutLabel,
+  matchKeyChord,
+  matchesKeyChord,
+  shortcutContextsOverlap,
+  type KeyChord,
+  type KeyboardPlatform,
+  type ShortcutBinding,
+  type ShortcutContext,
+} from "./keyboard-shortcuts";
+export {
   WorkbookInteractionController,
   type WorkbookInteractionIntent,
   type WorkbookInteractionState,

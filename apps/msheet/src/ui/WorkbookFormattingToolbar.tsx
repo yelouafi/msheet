@@ -14,6 +14,7 @@ import {getWorkbookToolbarFilterReadModel, getWorkbookToolbarBordersReadModel, g
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {WorkbookFontColorControls} from "./WorkbookFontColorControls";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
+import {detectKeyboardPlatform, getWorkbookShortcutLabel} from "./workbook-shortcuts";
 import type {DisplayLanguageSetting} from "./display-language";
 
 const styleLabels = {bold: "toolbar.bold", italic: "toolbar.italic", underline: "toolbar.underline", strikethrough: "toolbar.strikethrough"} as const satisfies Record<string, UiMessageKey>;
@@ -36,8 +37,11 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
     void session.execute(command).then(result => {if (mounted.current) onOutcome(result);}).catch(error => {if (mounted.current) onError(error);});
     returnFocusToGrid();
   };
-  const commandButton = (key: string | number, label: UiMessageKey, option: {active?: boolean; enabled: boolean; command: Parameters<WorkbookSession["execute"]>[0]}, content: ReactNode) =>
-    <ToolButton key={key} title={t(label)} active={option.active} disabled={!option.enabled} onClick={() => run(option.command)}>{content}</ToolButton>;
+  const platform = detectKeyboardPlatform();
+  /** A tooltip names the command's shortcut from the shortcut tables, as `Bold (Ctrl+B)`. */
+  const titled = (label: string, commandId: string) => {const shortcut = getWorkbookShortcutLabel(commandId, platform); return shortcut ? `${label} (${shortcut})` : label;};
+  const commandButton = (key: string | number, label: UiMessageKey, option: {active?: boolean; enabled: boolean; command: Parameters<WorkbookSession["execute"]>[0]}, content: ReactNode, commandId?: string) =>
+    <ToolButton key={key} title={commandId ? titled(t(label), commandId) : t(label)} active={option.active} disabled={!option.enabled} onClick={() => run(option.command)}>{content}</ToolButton>;
   return <WorkbookToolbar label={t(leading ? "toolbar.main" : "toolbar.group.numberFont")}
     moreLabel={t("toolbar.moreTools")} testId={leading ? "workbook-command-toolbar" : "workbook-formatting-toolbar"} trailing={trailing} aliasTestId={leading ? "workbook-formatting-toolbar" : undefined} primary={<>
       {leading ? <div role="group" aria-label={t("toolbar.group.historyClipboard")} className="flex items-center gap-1">{leading}</div> : null}
@@ -50,7 +54,7 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
         </div>
         <Separator />
         <div role="group" aria-label={t("toolbar.group.textStyle")} className="flex items-center gap-1">
-        {model.textStyles.map(option => {const Icon = styleIcons[option.style], button = commandButton(option.style, styleLabels[option.style], option, <Icon />); return option.style === "underline" || option.style === "strikethrough" ? <ToolbarAdaptiveGroup key={option.style} priority="compact">{button}</ToolbarAdaptiveGroup> : button;})}
+        {model.textStyles.map(option => {const Icon = styleIcons[option.style], button = commandButton(option.style, styleLabels[option.style], option, <Icon />, `format-${option.style}`); return option.style === "underline" || option.style === "strikethrough" ? <ToolbarAdaptiveGroup key={option.style} priority="compact">{button}</ToolbarAdaptiveGroup> : button;})}
         <ToolbarAdaptiveGroup priority="compact">
           <WorkbookFontColorControls inlineFonts returnFocusToGrid={returnFocusToGrid} session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
           {onOpenConditionalFormat ? <ToolButton testId="workbook-conditional-format-open" title={t("conditionalFormat.title")} disabled={!model.enabled} onClick={onOpenConditionalFormat}><ConditionalFormatIcon /></ToolButton> : null}
@@ -75,7 +79,7 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
     <FormulaSuggestionPicker displayLanguage={displayLanguage}
       commands={getWorkbookFormulaSuggestionsReadModel(snapshot).options.map(option => ({id: `formula-suggestion-${option.function}`,
         label: t(option.function === "sum" ? "formulaSuggestions.autoSum" : `formulaSuggestions.${option.function}`), enabled: option.enabled,
-        shortcut: option.function === "sum" ? "Alt+=" : undefined, command: option.function}))}
+        shortcut: getWorkbookShortcutLabel(`formula-suggestion-${option.function}`, platform), command: option.function}))}
       onCommand={command => {session.startFormulaSuggestion(command);}} />
         </ToolbarAdaptiveGroup>
         <ToolbarAdaptiveGroup label={t("toolbar.group.dataInsert")}>

@@ -5,6 +5,7 @@ import {getWorkbookCommandCatalogReadModel, type WorkbookSession} from "./spread
 import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
 import {CommandFinder, type CommandFinderItem} from "./CommandFinder";
 import {getWorkbookCommandFinderItems} from "./workbook-command-finder-items";
+import {detectKeyboardPlatform, getWorkbookShortcutLabel} from "./workbook-shortcuts";
 import {WorkbookMergeConfirmation} from "./WorkbookMergeControls";
 import {useSurfaceModalHost} from "./surface-modal-host";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
@@ -27,7 +28,7 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const [menuOpen, setMenuOpen] = useState(false);
-  const {t} = getUiStrings(displayLanguage);
+  const {t} = getUiStrings(displayLanguage), platform = detectKeyboardPlatform();
   const catalog = useMemo(() => open || menuOpen ? getWorkbookCommandCatalogReadModel(snapshot) : null, [open, menuOpen, snapshot]);
   const host = useSurfaceModalHost(), latestHost = useRef(host); latestHost.current = host;
   const confirmation = host.modal?.id === "mergeConfirmation" && host.modal.args.origin === "finder" ? host.modal.args.command : null;
@@ -85,7 +86,9 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
     } catch (error) {if (alive()) onError(error);}
     finally {if (alive()) pending.current = false;}
   };
-  const commands = catalog ? [...getWorkbookCommandFinderItems(catalog.items, displayLanguage), ...hostCommands.map(({run: _run, ...item}) => item)] : [];
+  // Menu and finder shortcut labels come from the shortcut tables (one chord per command).
+  const commands = catalog ? [...getWorkbookCommandFinderItems(catalog.items, displayLanguage), ...hostCommands.map(({run: _run, ...item}) => item)]
+    .map(item => {const shortcut = getWorkbookShortcutLabel(item.id, platform); return shortcut ? {...item, shortcut} : item;}) : [];
   const menuCommands: AppMenuCommand[] = commands.map(command => {
     const semantic = catalog?.items.find(item => item.id === command.id);
     const host = hostCommands.find(item => item.id === command.id);

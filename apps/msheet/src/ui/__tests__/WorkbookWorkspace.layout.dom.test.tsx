@@ -221,7 +221,7 @@ it("clears selected formatting from Edit > Clear", async () => {
     clickCell(container, 0, 0);
     const clearFormatting = appMenuItem(container, "clear-formatting");
     const clearMenu = within(clearFormatting.closest<HTMLElement>('[role="menu"]')!);
-    expect(clearMenu.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Clear content", "Clear formatting", "Clear all"]);
+    expect(clearMenu.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Clear contentDelete", "Clear formatting", "Clear all"]);
     await user.click(clearFormatting);
 
     await waitFor(() => {

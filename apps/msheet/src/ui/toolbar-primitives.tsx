@@ -21,6 +21,7 @@ export function ToolButton({
   ariaHasPopup,
   onKeyDown,
   hidden,
+  shortcut,
 }: {
   children: ReactNode;
   onClick: () => void;
@@ -37,6 +38,8 @@ export function ToolButton({
   ariaHasPopup?: AriaAttributes["aria-haspopup"];
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
   hidden?: boolean;
+  /** A shortcut label shown in the tooltip only; the accessible name stays the bare title. */
+  shortcut?: string;
 }) {
   return (
     <button
@@ -53,7 +56,7 @@ export function ToolButton({
             : "hover:bg-gray-200 active:bg-gray-300"
       } ${className ?? ""}`}
       onClick={onClick}
-      title={title}
+      title={shortcut ? `${title} (${shortcut})` : title}
       aria-label={title}
       aria-pressed={pressed ?? (active === undefined ? undefined : active)}
       aria-controls={ariaControls}

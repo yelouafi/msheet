@@ -4,6 +4,7 @@ import type { CellRange, SelectionState } from "@msheet/core/types";
 import type { WorkbookSession, WorkbookNavigationDirection, WorkbookClipboardReadModel } from "@msheet/session/runtime";
 import { getWorkbookHyperlinkDestination, getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel } from "@msheet/session/runtime";
 import type { KeyboardTarget, KeyInput, EditorSurface } from "./input-types";
+import { findShortcut, WORKBOOK_GRID_SHORTCUTS } from "./keyboard-shortcuts";
 
 export type WorkbookInteractionIntent =
   | {readonly kind: "selectTable"; readonly sheetId: string; readonly data: Immutable<CellRange>; readonly full: Immutable<CellRange>; readonly add?: boolean; readonly detail?: number}
@@ -317,16 +318,15 @@ export class WorkbookInteractionController {
    * immediately, then observe the asynchronous command outcome. */
   handleGridKey(input: KeyInput): Promise<WorkbookInteractionResult> | null {
     this.assertLive();
-    if (this.session.snapshot().editing || input.alt) return null;
+    if (this.session.snapshot().editing || input.alt || input.composing) return null;
     if (input.meta || input.ctrl) {
-      if (input.key.toLowerCase() === "z") return this.dispatch({ kind: input.shift ? "redo" : "undo" });
-      const key = input.key.toLowerCase();
-      if (!input.shift && this.state.keyboardTarget === "grid") {
-        const style = key === "b" ? "bold" : key === "i" ? "italic" : key === "u" ? "underline" : null;
-        if (style) return this.session.execute({kind: "session.toggleTextStyle", style});
-      }
-      if (!input.shift && this.state.keyboardTarget === "grid" && (key === "d" || key === "r"))
-        return this.session.fillSelection({kind: "copy", direction: key === "d" ? "down" : "right"});
+      const command = findShortcut(WORKBOOK_GRID_SHORTCUTS, input)?.commandId;
+      if (command === "undo" || command === "redo") return this.dispatch({kind: command});
+      if (this.state.keyboardTarget !== "grid") return null;
+      const style = command === "format-bold" ? "bold" : command === "format-italic" ? "italic" : command === "format-underline" ? "underline" : null;
+      if (style) return this.session.execute({kind: "session.toggleTextStyle", style});
+      if (command === "fill-down" || command === "fill-right")
+        return this.session.fillSelection({kind: "copy", direction: command === "fill-down" ? "down" : "right"});
       return null;
     }
     const directions: Record<string, WorkbookNavigationDirection> = {
@@ -342,7 +342,8 @@ export class WorkbookInteractionController {
     if (input.key === "Tab") return this.dispatch({ kind: "tab", backwards: input.shift });
     if (input.key === "F2" || (input.key === "Enter" && !input.shift)) return this.dispatch({ kind: "beginEdit" });
     if (input.key === "Escape") return this.dispatch({kind: "clearClipboard"});
-    if (input.key === "Delete" || input.key === "Backspace") return this.session.clearSelection("content");
+    // Shift does not change clearing.
+    if (findShortcut(WORKBOOK_GRID_SHORTCUTS, {...input, shift: false})?.commandId === "clear-content") return this.session.clearSelection("content");
     if (input.key.length === 1 && input.key !== " ") return this.dispatch({ kind: "beginEdit", input: input.key });
     return null;
   }

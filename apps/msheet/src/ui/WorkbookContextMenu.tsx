@@ -8,6 +8,7 @@ import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import {PasteSpecialIcon, RangeSelectIcon} from "./icons";
 import {WorkbookContextMenuIcon} from "./workbook-context-menu-icons";
+import {detectKeyboardPlatform, getWorkbookShortcutLabel} from "./workbook-shortcuts";
 const labels: Partial<Record<string, UiMessageKey>> = {
   "note.view":"note.view", "note.edit":"note.edit", "note.add":"note.add", "note.delete":"note.delete",
   "pasteSpecial.dialog": "pasteSpecial.moreOptions",
@@ -27,18 +28,20 @@ const labels: Partial<Record<string, UiMessageKey>> = {
   createFilter: "contextMenu.createFilter", clearFilter: "contextMenu.clearFilter",
   "pasteSpecial.values": "toolbar.pasteSpecial.values", "pasteSpecial.formula": "toolbar.pasteSpecial.formulas", "pasteSpecial.formats": "toolbar.pasteSpecial.formats", "pasteSpecial.validation": "toolbar.pasteSpecial.validation", "pasteSpecial.column-width": "toolbar.pasteSpecial.columnWidths",
 };
+/** Context menu items whose label shows a shortcut, by the command id the shortcut tables use. */
+const contextMenuCommandIds: Partial<Record<string, string>> = {cut: "cut", copy: "copy", paste: "paste", "clear.content": "clear-content", "fill.down": "fill-down", "fill.right": "fill-right"};
 export function WorkbookContextMenu({frame, anchor, model, displayLanguage, run, close}: {
   frame: Parameters<typeof getWorkbookContextMenuPlacement>[0]; anchor: {x: number; y: number}; model: WorkbookContextMenuReadModel;
   displayLanguage?: DisplayLanguageSetting; run(item: WorkbookContextMenuItem): Promise<boolean | void>; close(restoreFocus: boolean): void;
 }) {
-  const {t} = getUiStrings(displayLanguage), root = useRef<HTMLDivElement>(null), pending = useRef(false), mounted = useMountedRef();
+  const {t} = getUiStrings(displayLanguage), platform = detectKeyboardPlatform(), root = useRef<HTMLDivElement>(null), pending = useRef(false), mounted = useMountedRef();
   const [size, setSize] = useState<{width: number; height: number}>(), [error, setError] = useState<string>(), [busy, setBusy] = useState(false);
   useLayoutEffect(() => {const rect = root.current!.getBoundingClientRect(); setSize({width: rect.width, height: rect.height});
     root.current!.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({preventScroll: true});}, []);
   // Submenus render inside the menu, so one containment check covers them.
   useOutsidePointerDown(target => Boolean(root.current?.contains(target)), () => close(false));
   const itemButton = (item: WorkbookContextMenuItem) => {
-    const shortcut = ({cut: "Ctrl+X", copy: "Ctrl+C", paste: "Ctrl+V", "clear.content": "Delete", "fill.down": "Ctrl+D", "fill.right": "Ctrl+R"} as Record<string, string>)[item.id];
+    const commandId = contextMenuCommandIds[item.id], shortcut = commandId ? getWorkbookShortcutLabel(commandId, platform) : undefined;
     return <MenuItem key={item.id} testId={`workbook-context-${item.id}`} disabled={busy || !item.enabled} icon={<WorkbookContextMenuIcon id={item.id} />} shortcut={shortcut}
       onClick={() => {
         if (pending.current || !item.enabled) return; pending.current = true; setBusy(true); setError(undefined);

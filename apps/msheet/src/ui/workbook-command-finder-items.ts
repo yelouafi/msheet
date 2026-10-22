@@ -44,9 +44,6 @@ const labels: Record<string, UiMessageKey> = {
   "set-repeat-title-rows": "print.titles.setRows", "set-repeat-title-columns": "print.titles.setColumns",
   "clear-repeat-titles": "print.titles.clear", "clear-headers-footers": "print.headerFooter.clear",
 };
-const shortcuts: Record<string, string> = {"formula-suggestion-sum": "Alt+=",undo: "Ctrl+Z", redo: "Ctrl+Shift+Z", cut: "Ctrl+X", copy: "Ctrl+C", paste: "Ctrl+V",
-  "fill-down": "Ctrl+D", "fill-right": "Ctrl+R",
-  "format-bold": "Ctrl+B", "format-italic": "Ctrl+I", "format-underline": "Ctrl+U"};
 
 const searchKeywords: Record<string, string> = {
   "format-painter": "copy formatting paint styles number format borders conditional formatting",
@@ -116,7 +113,6 @@ export function getWorkbookCommandFinderItems(items: readonly WorkbookCommandCat
     if (!key && !fontSize) throw new Error(`Missing command finder label: ${item.id}`);
     return {id: item.id, enabled: item.enabled, ...(item.disabledReason ? {disabledReason: t(`colorThemes.${item.disabledReason}`)} : {}), categoryLabel: t(`menu.${item.category}`),
       label: fontSize ?? t(key).replace(/\s+\([^)]*\)$/, ""),
-      keywords: fontSize ? `${t("toolbar.fontSize.label")} ${fontSize}` : getWorkbookCommandFinderKeywords(item.id),
-      ...(shortcuts[item.id] ? {shortcut: shortcuts[item.id]} : {})};
+      keywords: fontSize ? `${t("toolbar.fontSize.label")} ${fontSize}` : getWorkbookCommandFinderKeywords(item.id)};
   });
 }

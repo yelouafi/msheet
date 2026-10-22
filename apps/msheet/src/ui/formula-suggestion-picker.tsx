@@ -46,7 +46,7 @@ export function FormulaSuggestionPicker<T>({commands, displayLanguage, onCommand
       <ToolButton
         commandId={primary.id}
         disabled={!primary.enabled}
-        title={`${primary.label} (Alt+=)`}
+        title={primary.shortcut ? `${primary.label} (${primary.shortcut})` : primary.label}
         onClick={() => select(primary)}
         className="rounded-r-none px-1.5"
       >
