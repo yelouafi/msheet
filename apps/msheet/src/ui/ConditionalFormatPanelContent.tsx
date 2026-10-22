@@ -1,4 +1,4 @@
-import {useRef} from "react";
+import {useEffect, useRef, useState} from "react";
 import {UiLanguageProvider} from "./kit/ui-language";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -12,6 +12,7 @@ import { useConditionalFormatRuleEditor } from "./use-conditional-format-rule-ed
 import { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-options";
 import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
+import type { ReferencePicker } from "./controls/use-reference-pick-field";
 import type { ConditionalFormatSelectionModel } from "./conditional-format-panel-contract";
 import {Button} from "./kit/Button";
 import {InlineError} from "./kit/InlineError";
@@ -30,6 +31,8 @@ export interface ConditionalFormatPanelContentProps extends ConditionalFormatPan
   conditionalFormatSession: ConditionalFormatSessionBridge;
   ruleCommandModel: {actions: PanelCommands; customColorCommands: ConditionalFormatRuleCommandModel["customColorCommands"]};
   selectionStore: ConditionalFormatSelectionModel;
+  /** The session's reference pick, for the rule form's reference fields. */
+  picker: ReferencePicker;
   /** The worksheet whose rules the panel edits (its captured target). */
   owner: {sheetId: string; sheetName: string};
   enabled?: boolean; pending?: boolean; error?: string;
@@ -41,7 +44,7 @@ export interface ConditionalFormatPanelContentProps extends ConditionalFormatPan
  * waits while it holds changes (Save, or Revert to discard them); it never commits on a switch.
  */
 export function ConditionalFormatPanelContent({
-  displayLanguage, panelModel, conditionalFormatSession, ruleCommandModel, selectionStore, owner,
+  displayLanguage, panelModel, conditionalFormatSession, ruleCommandModel, selectionStore, picker, owner,
   enabled = true, pending = false, error,
   onClose,
   onCollapse = () => undefined,
@@ -112,31 +115,20 @@ export function ConditionalFormatPanelContent({
     ownerSheetId: owner.sheetId,
     frozen: ruleForm.formMode !== null,
   });
-  const {
-    clearReferenceTarget,
-    focusReferenceTarget,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    referenceInputClass,
-    registerReferenceInput,
-    pickingReferenceTarget,
-    toggleReferencePicking,
-  } = useConditionalFormatReferenceEditing({
+  const referenceEditing = useConditionalFormatReferenceEditing({
     conditionalFormatSession,
+    picker,
+    ownerSheetId: owner.sheetId,
     formMode: ruleForm.formMode,
-    getActiveSheetId: selectionStore.getActiveSheetId,
-    getCurrentSelectionRanges: selectionStore.getCurrentSelectionRanges,
     getReferenceTargetValue: ruleForm.getReferenceTargetValue,
     parsedRanges: ruleForm.parsedRanges,
-    rangeSeparator,
-    setRangeText: formFields.actions.setRangeText,
     setReferenceTargetValue: ruleForm.setReferenceTargetValue,
-    subscribeSelectionRanges: selectionStore.subscribeSelectionRanges,
   });
   const ruleEditor = useConditionalFormatRuleEditor({
     displayLanguage,
     addConditionalFormatRule,
-    clearReferenceTarget,
+    clearReferenceTarget: referenceEditing.clearReferenceTarget,
+    cancelReferencePick: referenceEditing.cancelActivePick,
     closeRulesMenu,
     customColorCommands: ruleCommandModel.customColorCommands,
     resolveRuleFamilyOperator,
@@ -164,16 +156,19 @@ export function ConditionalFormatPanelContent({
     ...formFields.values,
     customColors,
   };
-  const referenceEditing = {
-    clearReferenceTarget,
-    focusReferenceTarget,
-    getReferenceInputClass: referenceInputClass,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    registerReferenceInput,
-    pickingReferenceTarget,
-    toggleReferencePicking,
+  // Save while a field picks from the grid saves what the field shows: the pick commits into its draft first, and the
+  // rule is submitted once that draft has rendered. A refused pick (a cross-sheet Applies to) keeps picking instead.
+  const [submitAfterPick, setSubmitAfterPick] = useState(false);
+  const submit = () => {
+    const pick = referenceEditing.commitActivePick();
+    if (pick === "committed") setSubmitAfterPick(true);
+    else if (pick === "none") ruleEditor.submitRule();
   };
+  useEffect(() => {
+    if (!submitAfterPick) return;
+    setSubmitAfterPick(false);
+    ruleEditor.submitRule();
+  }, [submitAfterPick, ruleEditor]);
   const title = t("conditionalFormat.title");
   const target = ruleScope === "selection"
     ? t("conditionalFormat.targetSelection", {range: conditionalFormatSession.formatRanges(ruleScopeSelectionRanges, rangeSeparator), sheet: owner.sheetName})
@@ -237,7 +232,7 @@ export function ConditionalFormatPanelContent({
             }}
             onSubmit={(event) => {
               event.preventDefault();
-              ruleEditor.submitRule();
+              submit();
             }}
           >
             <PanelSection title={ruleEditor.formTitle}>
@@ -259,7 +254,7 @@ export function ConditionalFormatPanelContent({
               <Button variant="ghost" onClick={ruleEditor.closeForm}>
                 {ruleForm.formMode === "edit" ? t("conditionalFormat.cancelEdit") : t("conditionalFormat.cancel")}
               </Button>
-              <Button type="submit" variant="primary" disabled={ruleEditor.pending || !ruleForm.canApply}>
+              <Button type="submit" variant="primary" disabled={ruleEditor.pending || !ruleForm.canApply && !referenceEditing.picking}>
                 {ruleForm.formMode === "edit" ? t("conditionalFormat.saveRule") : t("conditionalFormat.addRule")}
               </Button>
             </div>

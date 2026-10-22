@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import type {
   NamedRangeErrorCode,
   NamedRangeItemReadModel,
 } from "./spreadsheet-ui-session";
-import { ReferenceSelector } from "./ReferenceSelector";
-import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
+import { ReferenceField } from "./controls/ReferenceField";
+import { useReferencePickField, type ReferencePicker } from "./controls/use-reference-pick-field";
 import { ModalDialog, type ModalDialogHandle } from "./kit/ModalDialog";
 import { Button, IconButton } from "./kit/Button";
 import { Field } from "./kit/Field";
@@ -14,17 +14,18 @@ import type {UiMessageKey} from "./ui-messages";
 import type {NamedRangeCommand} from "./spreadsheet-ui-session";
 
 type CommandResult = {readonly ok: true; readonly id?: string; readonly revision?: number} | {readonly ok: false; readonly code: string};
-export interface NamedRangeManagerViewProps<TSelection> {
+export interface NamedRangeManagerViewProps {
   onClose: () => void;
   returnFocusToGrid: () => void;
   t: (key: UiMessageKey) => string;
+  /** The session's reference pick: the Refers to field picks from the grid on any sheet. */
+  picker: ReferencePicker;
   model: {
     actions: {
-      captureSelection: () => TSelection;
-      restoreSelection: (snapshot: TSelection) => void;
       dispatchCommand: (command: NamedRangeCommand, expectedRevision?: number) => CommandResult | Promise<CommandResult>;
     };
     viewModel: {
+      activeSheetId: string;
       enabled?: boolean;
       revision?: number;
       items: readonly NamedRangeItemReadModel[];
@@ -58,7 +59,7 @@ function getScopeDraft(item: NamedRangeItemReadModel): ScopeDraft {
     : "workbook";
 }
 
-export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t, model}: NamedRangeManagerViewProps<TSelection>) {
+export function NamedRangeManagerView({onClose, returnFocusToGrid, t, picker, model}: NamedRangeManagerViewProps) {
   const {actions, viewModel} = model;
   const [draftRevision, setDraftRevision] = useState(viewModel.revision);
   const dialog = useRef<ModalDialogHandle>(null);
@@ -93,12 +94,6 @@ export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t
     selected ? getScopeDraft(selected) : "workbook",
   );
 
-  const [rangePicking, setRangePicking] = useState(false);
-  const selectionBeforePickRef = useRef<ReturnType<typeof actions.captureSelection> | null>(null);
-  const referenceBeforePickRef = useRef<string | null>(null);
-  const selectionBaselineRef = useRef<string | null>(null);
-  const selectionChangedDuringPickRef = useRef(false);
-  const rangePickingRef = useRef(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const definitionEditable = selected ? selected.definitionEditable : true;
   const visibleItems = useMemo(() => viewModel.items
@@ -147,76 +142,17 @@ export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t
   /** Cancel, Escape and a successful Go to close through ModalDialog, which returns focus to the grid afterwards. */
   const close = () => dialog.current?.close();
 
-  const restoreSelectionBeforePick = useCallback(() => {
-    const snapshot = selectionBeforePickRef.current;
-    selectionBeforePickRef.current = null;
-    if (snapshot) actions.restoreSelection(snapshot);
-  }, [actions]);
-
-  const stopRangePicking = useCallback(() => {
-    rangePickingRef.current = false;
-    referenceBeforePickRef.current = null;
-    selectionBaselineRef.current = null;
-    selectionChangedDuringPickRef.current = false;
-    setRangePicking(false);
-  }, []);
-
-  const cancelRangePicking = useCallback(() => {
-    if (referenceBeforePickRef.current !== null) {
-      setReference(referenceBeforePickRef.current);
-    }
-    stopRangePicking();
-    restoreSelectionBeforePick();
-  }, [restoreSelectionBeforePick, stopRangePicking]);
-
-  const commitRangePicking = useCallback(() => {
-    if (!rangePickingRef.current) return;
-    if (
-      viewModel.selectionReference
-      && selectionChangedDuringPickRef.current
-    ) {
-      setReference(viewModel.selectionReference);
-      setError(null);
-    }
-    stopRangePicking();
-    restoreSelectionBeforePick();
-  }, [restoreSelectionBeforePick, setError, stopRangePicking, viewModel.selectionReference]);
-
-  const startRangePicking = useCallback(() => {
-    selectionBeforePickRef.current = actions.captureSelection();
-    referenceBeforePickRef.current = reference;
-    selectionBaselineRef.current = viewModel.selectionReference;
-    selectionChangedDuringPickRef.current = false;
-    rangePickingRef.current = true;
-    setError(null);
-    setRangePicking(true);
-  }, [actions, reference, setError, viewModel.selectionReference]);
-
-  useReferencePickerInteractions({
-    active: rangePicking,
-    onCancel: cancelRangePicking,
+  // The Refers to field picks on any sheet in the defined-name form (`='Sheet1'!$A$1:$B$2`); the pick restores the
+  // selection it began from, and the dialog stays open (Escape cancels only the pick).
+  const pickId = useId();
+  const referencePick = useReferencePickField({picker, targetId: `${pickId}:reference`, mode: "range", allowMultiple: false,
+    sheetPolicy: "any", ownerSheetId: viewModel.activeSheetId, style: "absolute",
     isTopmost: () => dialog.current?.isTopmost() ?? true,
-  });
-
-  useEffect(() => () => {
-    if (!rangePickingRef.current) return;
-    rangePickingRef.current = false;
-    restoreSelectionBeforePick();
-  }, [restoreSelectionBeforePick]);
-
-
-  useEffect(() => {
-    if (
-      !rangePicking
-      || !viewModel.selectionReference
-    ) return;
-    if (viewModel.selectionReference !== selectionBaselineRef.current) {
-      selectionChangedDuringPickRef.current = true;
-    }
-    if (!selectionChangedDuringPickRef.current) return;
-    setReference(viewModel.selectionReference);
-    setError(null);
-  }, [rangePicking, setError, viewModel.selectionReference]);
+    onCommit: (result) => {
+      setReference(result.value);
+      setError(null);
+    }});
+  const rangePicking = referencePick.picking;
 
   const loadItem = (item: NamedRangeItemReadModel) => {
     setDraftRevision(viewModel.revision);
@@ -298,7 +234,8 @@ export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t
   };
 
   const referenceField = (
-    <ReferenceSelector
+    <ReferenceField
+      pick={referencePick}
       disabled={!definitionEditable}
       cancelLabel={t("namedRanges.cancelPicking")}
       doneLabel={t("namedRanges.donePicking")}
@@ -308,15 +245,10 @@ export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t
       monospace
       pickLabel={t("namedRanges.pickReference")}
       pickTestId="named-range-reference-pick"
-      picking={rangePicking}
+      // The picking strip shows the live reference; typing resumes once the pick ends.
       readOnly={rangePicking}
       size="md"
       value={reference}
-      onCancelPicking={cancelRangePicking}
-      onPick={() => {
-        if (rangePicking) commitRangePicking();
-        else startRangePicking();
-      }}
       onValueChange={(value) => {
         setReference(value);
         setError(null);

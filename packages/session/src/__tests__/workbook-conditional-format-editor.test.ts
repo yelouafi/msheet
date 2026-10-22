@@ -7,8 +7,6 @@ it("retains rule ownership while formula picking visits another worksheet", asyn
   await session.createSheet("Other Sheet");
   expect(editor.getActiveSheetId()).toBe("sheet-2");
   expect(editor.read()?.sheetId).toBe("sheet-1");
-  expect(editor.formatFormulaReferenceRanges([{start: {row: 0, col: 0}, end: {row: 1, col: 1}}], "sheet-2")).toBe("'Other Sheet'!A1:B2");
-  expect(editor.formatFormulaReferenceRanges([{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], "sheet-2", ",", "sheet-2")).toBe("'Other Sheet'!A1");
   expect(await editor.dispatchRuleCommand({kind: "addConditionalFormatRule",
     condition: {type: "formula", formula: "='Other Sheet'!A1>2"}, format: {bold: true}})).toBe(true);
   expect(session.snapshot().workbook.sheet("sheet-1").conditionalFormats).toHaveLength(1);
@@ -42,6 +40,30 @@ it("authors new rules at highest priority and exposes only panel-relevant select
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
   await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
   editor.dispose(); session.dispose();
+});
+
+it("works from the selection captured before a reference pick while the pick moves the selection", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), editor = createWorkbookConditionalFormatEditor(session);
+  await session.pasteText("9\t9");
+  await editor.dispatchRuleCommand({kind: "addConditionalFormatRule", condition: {type: "cellValue", operator: "greaterThan", value: 5},
+    format: {bold: true}, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]});
+  session.goTo("A1");
+  const seen: string[] = [];
+  const unsubscribe = editor.subscribeSelectionRanges((ranges, sheetId) => seen.push(`${sheetId}:${ranges.length}:${ranges[0]?.start.col}`));
+  expect(session.beginReferencePick({targetId: "applyRange", mode: "range", allowMultiple: true, sheetPolicy: "owner", ownerSheetId: "sheet-1"})).toBe(true);
+  session.goTo("C3:D4");
+  expect(editor.getActiveSheetId()).toBe("sheet-1");
+  expect(editor.getCurrentSelectionRanges()).toEqual([{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]);
+  expect(editor.getCurrentSelectionRangeText()).toBe("A1");
+  expect(editor.getRulesMenuAvailability()).toEqual({clearAll: true, clearSelected: true});
+  expect(seen).toEqual([]);
+  expect(session.commitReferencePick()).toMatchObject({status: "committed", value: "C3:D4"});
+  expect(editor.getCurrentSelectionRangeText()).toBe("A1");
+  expect(seen).toEqual([]);
+  session.goTo("B1");
+  expect(seen).toEqual(["sheet-1:1:1"]);
+  expect(editor.getRulesMenuAvailability()).toEqual({clearAll: true, clearSelected: false});
+  unsubscribe(); editor.dispose(); session.dispose();
 });
 
 it("names its owner sheet for the panel's target line while another sheet is active", async () => {

@@ -33,9 +33,6 @@ function rangeLabel(selectionRange: Pick<SelectionRange, "start" | "end">): stri
 
 const conditionalFormatSession: ConditionalFormatSessionBridge = {
   getPivotScopeReadModel: () => null,
-  formatFormulaReferenceRanges: (ranges, _refSheetId, separator = ",") => (
-    ranges.map(rangeLabel).join(`${separator} `)
-  ),
   formatRanges: (ranges, separator = ",") => ranges.map(rangeLabel).join(`${separator} `),
   isFormulaOperandInput: (value) => {
     const trimmed = value.trim();
@@ -54,17 +51,6 @@ const conditionalFormatSession: ConditionalFormatSessionBridge = {
   parseRangeText: (text) => (text.trim() === "A1:B2" ? [range] : null),
   rulesIntersectRanges: (rules, ranges) => rules.length > 0 && ranges.length > 0,
   setReferenceHighlight: () => {},
-  startFormulaReferenceEdit: (input) => ({
-    value: input.value,
-    cursor: input.selectionEnd,
-    referenceState: {
-      anchor: input.target,
-      current: input.current,
-      sheetId: input.sheetId,
-      refStart: input.selectionStart,
-      refLength: input.selectionEnd - input.selectionStart,
-    },
-  }),
 };
 
 function values(overrides: Partial<ReturnType<typeof createDefaultConditionalFormatRuleFormValues>> = {}) {

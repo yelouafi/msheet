@@ -1,9 +1,6 @@
 import { ConditionalDropdown } from "./conditional-format-dropdown";
 import { ConditionalFormatNumberConditionFields } from "./conditional-format-number-condition-fields";
-import {
-  ConditionalFormatReferenceInput,
-  type ConditionalFormatReferenceInputBridge,
-} from "./conditional-format-reference-input";
+import { ConditionalFormatReferenceInput } from "./conditional-format-reference-input";
 import { ConditionalFormatRankedConditionFields } from "./conditional-format-ranked-condition-fields";
 import type {
   ConditionalFormatRuleFormActions,
@@ -69,14 +66,7 @@ export function ConditionalFormatRuleConditionFields({
     ruleFamilyOptions,
     ruleOptionChoices,
   } = ruleOptions;
-  const {
-    clearReferenceTarget,
-    focusReferenceTarget,
-    getReferenceInputClass,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    registerReferenceInput,
-  } = referenceEditing;
+  const { clearReferenceTarget } = referenceEditing;
   const {
     selectRuleFamily,
     selectRuleOperator,
@@ -90,13 +80,7 @@ export function ConditionalFormatRuleConditionFields({
     setThreshold,
     setThreshold2,
   } = actions;
-  const referenceInputBridge: ConditionalFormatReferenceInputBridge = {
-    focusReferenceTarget,
-    getReferenceInputClass,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    registerReferenceInput,
-  };
+  const referenceInputBridge = referenceEditing;
 
   return (
     <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-3 shadow-[inset_3px_0_0_rgba(100,116,139,0.28)]">
@@ -131,8 +115,7 @@ export function ConditionalFormatRuleConditionFields({
       ) : null}
       <ConditionalFormatReferenceInput
         ariaLabel={t("conditionalFormat.applyToRange")}
-        baseClassName="h-[32px] w-full rounded-md border px-2 text-[13px] text-gray-800"
-        bridge={referenceInputBridge}
+        editing={referenceInputBridge}
         errorId="conditional-format-range-error"
         errorMessage={t("conditionalFormat.invalidRange")}
         invalid={rangeInvalid}

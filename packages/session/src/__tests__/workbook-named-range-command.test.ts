@@ -93,17 +93,21 @@ it("checks the revision of an open draft and returns the committed revision for 
   session.dispose();
 });
 
-it("restores picker selections within fixed bounds after axis deletion or sheet removal", async () => {
+it("restores the manager's picked-from selection within fixed bounds after axis deletion or sheet removal", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  const pick = {targetId: "named-range-reference", mode: "range", allowMultiple: false, sheetPolicy: "any", ownerSheetId: sheetId, style: "absolute"} as const;
   session.goTo("I9:J10");
   const saved = session.snapshot().selection;
+  expect(session.beginReferencePick(pick)).toBe(true);
+  session.goTo("A1");
   await session.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 5, count: 5});
-  session.restoreSelection(sheetId, saved);
+  expect(session.cancelReferencePick()).toBe(true);
   expect(session.snapshot().selection.ranges).toEqual(saved.ranges);
   expect(session.snapshot().workbook.sheet(sheetId)).toMatchObject({rows: 10, columns: 10});
+  expect(session.beginReferencePick(pick)).toBe(true);
   await session.execute({kind: "sheet.create", name: "Other"});
   await session.execute({kind: "sheet.delete", sheetId});
-  expect(() => session.restoreSelection(sheetId, saved)).not.toThrow();
-  expect(session.snapshot().activeSheetId).toBe("sheet-2");
+  expect(session.cancelReferencePick()).toBe(true);
+  expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-2", referencePick: null});
   session.dispose();
 });

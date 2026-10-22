@@ -461,6 +461,8 @@ describe("current workspace named range manager", () => {
     });
 
     unmount();
+    // The pick field cancels after a microtask (it ignores StrictMode's synchronous effect replay).
+    await act(async () => {});
 
     expect(session.snapshot()).toMatchObject({
       activeSheetId: originalSheetId,

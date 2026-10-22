@@ -1,15 +1,13 @@
-import type { Dispatch, FocusEvent, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import {
   MAX_COLOR_SCALE_STOP_OPTIONS,
   MID_COLOR_SCALE_STOP_OPTIONS,
   MIN_COLOR_SCALE_STOP_OPTIONS,
   type ColorScaleStopType,
 } from "./conditional-format-visual-model";
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { ConditionalFormatStopControl } from "./conditional-format-stop-control";
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 import {useUiStrings} from "./kit/ui-language";
-
-type ReferenceInputTarget = ConditionalFormatReferenceTarget;
 
 interface ConditionalFormatColorScaleFieldsProps {
   colorScaleStops: "2" | "3";
@@ -26,25 +24,7 @@ interface ConditionalFormatColorScaleFieldsProps {
   minStopType: ColorScaleStopType;
   minStopValue: string;
   clearReferenceTarget: () => void;
-  focusReferenceTarget: (
-    target: ReferenceInputTarget,
-    event: FocusEvent<HTMLInputElement>,
-  ) => void;
-  getReferenceInputClass: (
-    target: ReferenceInputTarget,
-    baseClassName: string,
-    options?: { invalid?: boolean },
-  ) => string;
-  handleReferenceInputActivity: (
-    target: ReferenceInputTarget,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  handleReferenceInputChange: (
-    target: ReferenceInputTarget,
-    setter: (value: string) => void,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  registerReferenceInput: (
-    target: ReferenceInputTarget,
-  ) => (node: HTMLInputElement | null) => void;
+  referenceEditing: ConditionalFormatReferenceEditing;
   selectColorScaleStopType: (
     target: "min" | "mid" | "max",
     stopType: ColorScaleStopType,
@@ -73,11 +53,7 @@ export function ConditionalFormatColorScaleFields({
   minStopType,
   minStopValue,
   clearReferenceTarget,
-  focusReferenceTarget,
-  getReferenceInputClass,
-  handleReferenceInputActivity,
-  handleReferenceInputChange,
-  registerReferenceInput,
+  referenceEditing,
   selectColorScaleStopType,
   setColorScaleStops,
   setMaxColor,
@@ -128,11 +104,7 @@ export function ConditionalFormatColorScaleFields({
           options={MIN_COLOR_SCALE_STOP_OPTIONS}
           setValue={setMinStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
         />
         {colorScaleStops === "3" ? (
@@ -146,11 +118,7 @@ export function ConditionalFormatColorScaleFields({
             options={MID_COLOR_SCALE_STOP_OPTIONS}
             setValue={setMidStopValue}
             clearReferenceTarget={clearReferenceTarget}
-            focusReferenceTarget={focusReferenceTarget}
-            getReferenceInputClass={getReferenceInputClass}
-            handleReferenceInputActivity={handleReferenceInputActivity}
-            handleReferenceInputChange={handleReferenceInputChange}
-            registerReferenceInput={registerReferenceInput}
+            referenceEditing={referenceEditing}
             selectColorScaleStopType={selectColorScaleStopType}
           />
         ) : null}
@@ -164,11 +132,7 @@ export function ConditionalFormatColorScaleFields({
           options={MAX_COLOR_SCALE_STOP_OPTIONS}
           setValue={setMaxStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
         />
       </div>

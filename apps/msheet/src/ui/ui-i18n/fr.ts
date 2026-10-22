@@ -1570,6 +1570,8 @@ export const FR_UI_MESSAGES = {
     "conditionalFormat.iconSetWhenBelow": "si < {{value}}",
     "conditionalFormat.pickFormulaReference": "Sélectionner une référence de formule dans la feuille",
     "conditionalFormat.donePickingReference": "Terminer la sélection de la référence de formule",
+    "conditionalFormat.pickRange": "Sélectionner la plage dans la feuille",
+    "conditionalFormat.donePickingRange": "Terminer la sélection de la plage",
     "conditionalFormat.reverseIconOrder": "Inverser l’ordre des icônes",
     "conditionalFormat.minValue": "Valeur min.",
     "conditionalFormat.midValue": "Valeur milieu",

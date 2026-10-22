@@ -1,6 +1,5 @@
-import type { FocusEvent } from "react";
 import type { ConditionalFormatIconSetId } from "./spreadsheet-ui-session";
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 import {
   ICON_SET_THRESHOLD_OPTIONS,
   type ColorScaleStopType,
@@ -21,19 +20,13 @@ interface Props {
   highType: ColorScaleStopType;
   highValue: string;
   clearReferenceTarget: () => void;
-  focusReferenceTarget: (target: ConditionalFormatReferenceTarget, event: FocusEvent<HTMLInputElement>) => void;
-  getReferenceInputClass: (target: ConditionalFormatReferenceTarget, base: string, options?: { invalid?: boolean }) => string;
-  handleReferenceInputActivity: (target: ConditionalFormatReferenceTarget) => (event: { currentTarget: HTMLInputElement }) => void;
-  handleReferenceInputChange: (target: ConditionalFormatReferenceTarget, setter: (value: string) => void) => (event: { currentTarget: HTMLInputElement }) => void;
-  registerReferenceInput: (target: ConditionalFormatReferenceTarget) => (node: HTMLInputElement | null) => void;
+  referenceEditing: ConditionalFormatReferenceEditing;
   selectColorScaleStopType: (target: "min" | "mid" | "max", stopType: ColorScaleStopType) => void;
   setIconSet: (value: ConditionalFormatIconSetId) => void;
   setIconSetReverse: (value: boolean) => void;
   setIconSetShowValue: (value: boolean) => void;
   setLowValue: (value: string) => void;
   setHighValue: (value: string) => void;
-  pickingReferenceTarget: ConditionalFormatReferenceTarget | null;
-  toggleReferencePicking: (target: ConditionalFormatReferenceTarget) => void;
 }
 
 export function ConditionalFormatIconSetFields(props: Props) {
@@ -105,14 +98,8 @@ export function ConditionalFormatIconSetFields(props: Props) {
                 options={ICON_SET_THRESHOLD_OPTIONS}
                 setValue={props.setHighValue}
                 clearReferenceTarget={props.clearReferenceTarget}
-                focusReferenceTarget={props.focusReferenceTarget}
-                getReferenceInputClass={props.getReferenceInputClass}
-                handleReferenceInputActivity={props.handleReferenceInputActivity}
-                handleReferenceInputChange={props.handleReferenceInputChange}
-                registerReferenceInput={props.registerReferenceInput}
+                referenceEditing={props.referenceEditing}
                 selectColorScaleStopType={props.selectColorScaleStopType}
-                pickingReferenceTarget={props.pickingReferenceTarget}
-                toggleReferencePicking={props.toggleReferencePicking}
               />
             </div>
           </div>
@@ -135,14 +122,8 @@ export function ConditionalFormatIconSetFields(props: Props) {
                 options={ICON_SET_THRESHOLD_OPTIONS}
                 setValue={props.setLowValue}
                 clearReferenceTarget={props.clearReferenceTarget}
-                focusReferenceTarget={props.focusReferenceTarget}
-                getReferenceInputClass={props.getReferenceInputClass}
-                handleReferenceInputActivity={props.handleReferenceInputActivity}
-                handleReferenceInputChange={props.handleReferenceInputChange}
-                registerReferenceInput={props.registerReferenceInput}
+                referenceEditing={props.referenceEditing}
                 selectColorScaleStopType={props.selectColorScaleStopType}
-                pickingReferenceTarget={props.pickingReferenceTarget}
-                toggleReferencePicking={props.toggleReferencePicking}
               />
             </div>
           </div>

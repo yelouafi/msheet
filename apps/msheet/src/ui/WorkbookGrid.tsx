@@ -1,4 +1,5 @@
 import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
+import {announceReferencePickGesture} from "./controls/use-reference-pick-field";
 import {useSurfaceModalHost} from "./surface-modal-host";
 import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {hitTestWorkbookTableSelection, getWorkbookHeaderResizeTarget} from "@msheet/renderer";
@@ -242,7 +243,8 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       resize.cancel();
       const tableSelection = hitTestWorkbookTableSelection(model, point);
       if (tableSelection) {
-        stopDrag(); pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); event.preventDefault(); focusGrid();
+        stopDrag(); pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); event.preventDefault();
+        announceReferencePickGesture(event.currentTarget); focusGrid();
         observe(controller.dispatch({kind: "selectTable", ...tableSelection, detail: event.detail, add: event.ctrlKey || event.metaKey}));
         return;
       }
@@ -256,6 +258,8 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
         focusGrid(); return;
       }
       event.preventDefault();
+      // A cell or header selection begins: a focused reference field starts picking before the selection moves.
+      announceReferencePickGesture(event.currentTarget);
       const epoch = ++pointerEpoch.current, priorFocus = document.activeElement;
       const operation = header ? controller.beginHeaderPointer(event.pointerId, snapshot.activeSheetId, header, event.shiftKey, event.ctrlKey || event.metaKey)
         : controller.beginCellPointer(event.pointerId, snapshot.activeSheetId, cell!, event.shiftKey, event.ctrlKey || event.metaKey);

@@ -134,3 +134,32 @@ it("leaves Tab to the page while picking and keeps the draft and the dialog acro
   expect(returnFocusToGrid).toHaveBeenCalledTimes(1);
   view.unmount(); session.dispose();
 });
+
+it("picks Refers to on another sheet with the sheet prefix: Escape cancels, Enter commits, the dialog stays open", async () => {
+  const {session, view, onClose} = await fixture();
+  await act(async () => {await session.createSheet("Data 2");});
+  const prior = {activeCell: {row: 1, col: 1}, ranges: [{start: {row: 1, col: 1}, end: {row: 1, col: 1}}]};
+  act(() => {session.select("sheet-1", prior);});
+  await nextFrame();
+  const dialog = view.getByRole("dialog", {name: "Named Range Manager"});
+  const reference = () => view.getByTestId("named-range-reference") as HTMLInputElement, before = reference().value;
+  const pickC3 = () => act(() => {session.select("sheet-2", {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 2, col: 2}, end: {row: 3, col: 3}}]});});
+  fireEvent.click(view.getByTestId("named-range-reference-pick"));
+  pickC3();
+  expect(reference().value).toBe("='Data 2'!$C$3:$D$4");
+  fireEvent.keyDown(document.body, {key: "Escape"});
+  expect(reference().value).toBe(before);
+  expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
+  fireEvent.click(view.getByTestId("named-range-reference-pick"));
+  pickC3();
+  // An IME composing Enter is not a commit.
+  fireEvent.keyDown(document.body, {key: "Enter", keyCode: 229});
+  expect(reference().getAttribute("data-picking")).toBe("true");
+  fireEvent.keyDown(document.body, {key: "Enter"});
+  expect(reference()).toMatchObject({value: "='Data 2'!$C$3:$D$4"});
+  expect(reference().getAttribute("data-picking")).toBe("false");
+  expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
+  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBe(dialog);
+  expect(onClose).not.toHaveBeenCalled();
+  view.unmount(); session.dispose();
+});

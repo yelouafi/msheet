@@ -1,9 +1,5 @@
-import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
-import {
-  buildFormulaRangeReferenceLabel,
-  buildFormulaReferenceLabel,
-  isFormulaReferenceInput,
-} from "@msheet/formula-language";
+import {reconcileWorkbookSessionSelection, sameWorkbookSessionSelection, type WorkbookSessionSelection} from "./workbook-session-selection";
+import {isFormulaReferenceInput} from "@msheet/formula-language";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import type {CellRange, SelectionRange, ConditionalFormatPivotScope} from "@msheet/core/types";
 import {
@@ -15,10 +11,15 @@ import {
   conditionalFormatRulesIntersectRanges,
   formatConditionalFormatRanges,
 } from "./conditional-format-ranges";
-import {startConditionalFormulaReferenceEdit} from "./conditional-format-formulas";
 import type {ConditionalFormatRuleCommand, ConditionalFormatPanelReadModel} from "./conditional-format-types";
 import type {WorkbookConditionalFormatReferenceDraft} from "./workbook-reference-highlights";
 import type {WorkbookSession, WorkbookSessionSnapshot} from "./workbook-session";
+
+/** The selection the panel works from: while a field picks a reference from the grid, the one captured when the pick
+ * began (the pick restores it when it ends), so the panel's scope and new-rule range do not follow the picking. */
+function panelSelection(snapshot: WorkbookSessionSnapshot): WorkbookSessionSelection {
+  return snapshot.referencePick?.prior ?? snapshot;
+}
 
 /** A panel retains its rule-owning worksheet while selection visits other sheets
  * for formula-reference picking. Lifetime is controlled by its app host. */
@@ -26,8 +27,8 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
   const sheetId = session.snapshot().activeSheetId;
   let selection = session.snapshot().selection, disposed = false;
   const unsubscribe = session.subscribe(() => {
-    const snapshot = session.snapshot();
-    if (snapshot.activeSheetId === sheetId) selection = snapshot.selection;
+    const current = panelSelection(session.snapshot());
+    if (current.activeSheetId === sheetId) selection = current.selection;
   });
   const captured = (): WorkbookSessionSnapshot => {
     if (disposed) throw new Error("Conditional-format editor is disposed.");
@@ -58,15 +59,17 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
     } : null;},
     snapshot: captured,
     dispose: () => {if (disposed) return; disposed = true; unsubscribe(); try {session.setConditionalFormatReference(null);} catch {/* The host may already have disposed its session. */}},
-    getActiveSheetId: () => session.snapshot().activeSheetId,
-    getCurrentSelectionRanges: () => mutableRanges(session.snapshot().selection.ranges),
+    getActiveSheetId: () => panelSelection(session.snapshot()).activeSheetId,
+    getCurrentSelectionRanges: () => mutableRanges(panelSelection(session.snapshot()).selection.ranges),
     getCurrentSelectionRangeText: () => read()?.selectionRangeText ?? "",
     getRulesMenuAvailability: () => {const model = read(); return {clearAll: model?.clearAll.enabled ?? false, clearSelected: model?.clearSelected.enabled ?? false};},
     subscribeSelectionRanges: (listener: (ranges: SelectionRange[], sheetId: string) => void) => {
-      let previous = session.snapshot();
+      let previous = panelSelection(session.snapshot());
       return session.subscribe(() => {
-        const next = session.snapshot();
-        if (next.selection.ranges === previous.selection.ranges && next.activeSheetId === previous.activeSheetId) return;
+        const next = panelSelection(session.snapshot());
+        // By value: ending a pick restores an equal selection, which is no change for the panel.
+        if (next.selection.ranges === previous.selection.ranges && next.activeSheetId === previous.activeSheetId
+          || sameWorkbookSessionSelection(next, previous)) return;
         previous = next; listener(mutableRanges(next.selection.ranges), next.activeSheetId);
       });
     },
@@ -78,15 +81,6 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
     isValidFormulaOperandInput: (value: string) => isFormulaReferenceInput(value) && captured().workbook.conditionalFormatFormulaInput(value).canonical !== null,
     normalizeFormulaInputForUi: (value: string) => captured().workbook.conditionalFormatFormulaInput(value).canonical,
     localizeFormulaForUi: (value: string) => captured().workbook.conditionalFormatFormulaInput(value, "authored").localized,
-    startFormulaReferenceEdit: startConditionalFormulaReferenceEdit,
-    formatFormulaReferenceRanges: (ranges: readonly Readonly<CellRange>[], refSheetId: string,
-      separator: string = read()?.rangeSeparator ?? ",", _editingSheetId: string | null = sheetId) => {
-      const workbook = captured().workbook, context = {sheets: Object.fromEntries(workbook.sheets.map(sheet => [sheet.id, {name: sheet.name}])),
-        namedRanges: workbook.namedRanges, editingSheetId: sheetId};
-      return ranges.map(range => range.start.row === range.end.row && range.start.col === range.end.col
-        ? buildFormulaReferenceLabel(range.start, refSheetId, context)
-        : buildFormulaRangeReferenceLabel(range.start, range.end, refSheetId, context)).join(separator + " ");
-    },
     setReferenceHighlight: (draft: WorkbookConditionalFormatReferenceDraft | null) => {
       if (disposed) return;
       if (draft === null) {session.setConditionalFormatReference(null); return;}

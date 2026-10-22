@@ -48,6 +48,7 @@ describe("current workspace conditional formatting interactions", () => {
     await act(async () => {fireEvent.pointerUp(grid, {...event, buttons: 0, clientX: 60 + endCol * 100, clientY: 34 + endRow * 24});});
   };
   const clickCell = (container: HTMLElement, row: number, col: number) => dragCells(container, row, col, row, col);
+  const commitPick = () => act(async () => {fireEvent.keyDown(document.body, {key: "Enter"});});
 it("keeps color and border controls next to font styling", () => {
     const { container } = mount();
     const toolbar = within(container).getByTestId("workbook-formatting-toolbar");
@@ -570,6 +571,7 @@ it("keeps color and border controls next to font styling", () => {
     const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
     await user.click(textValue);
     await clickCell(container, 0, 1);
+    await commitPick();
 
     await waitFor(() => {
       expect(textValue.value).toBe("=B1");
@@ -613,6 +615,7 @@ it("keeps color and border controls next to font styling", () => {
     const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
     await user.click(textValue);
     await clickCell(container, 0, 1);
+    await commitPick();
 
     await waitFor(() => {
       expect(textValue.value).toBe("=Needle");
@@ -1246,6 +1249,7 @@ it("keeps color and border controls next to font styling", () => {
       name: "Select a formula reference from the sheet",
     }));
     await clickCell(container, 0, 1);
+    await commitPick();
 
     await waitFor(() => {
       expect(highValue.value).toBe("=B1");
@@ -1584,13 +1588,17 @@ it("keeps color and border controls next to font styling", () => {
     await dragCells(container, 0, 1, 1, 2);
     await waitFor(() => {
       expect(formula.value).toBe("=B1:C2");
-      expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
 
     await dragCells(container, 0, 0, 1, 0);
     await waitFor(() => {
       expect(formula.value).toBe("=A1:A2");
+    });
+    await commitPick();
+    await waitFor(() => {
+      expect(formula.value).toBe("=A1:A2");
+      expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
   });
@@ -1680,6 +1688,7 @@ it("keeps color and border controls next to font styling", () => {
     const dateValue = within(panel).getByRole("textbox", { name: "Date" }) as HTMLInputElement;
     await user.click(dateValue);
     await clickCell(container, 0, 1);
+    await commitPick();
 
     await waitFor(() => {
       expect(dateValue.value).toBe("=B1");
@@ -1802,15 +1811,40 @@ it("keeps color and border controls next to font styling", () => {
 
     await waitFor(() => {
       expect(threshold.value).toBe("=A1");
-      expectFormulaReferenceCanvas(container);
     });
     expect(applyRange.value).toBe("A1");
+    // The click on the grid started the pick before it moved the selection: the pick restores B1, not A1.
+    expect(session.snapshot().referencePick?.prior.selection.activeCell).toEqual({ row: 0, col: 1 });
 
+    // B1 was selected before the pick: once the pick has moved, coming back to it still picks it.
     await clickCell(container, 0, 1);
     await waitFor(() => {
       expect(threshold.value).toBe("=B1");
     });
+    await commitPick();
+    await waitFor(() => {
+      expect(threshold.value).toBe("=B1");
+      expectFormulaReferenceCanvas(container);
+    });
     expect(applyRange.value).toBe("A1");
+    expect(session.snapshot()).toMatchObject({ referencePick: null, selection: { activeCell: { row: 0, col: 1 } } });
+  });
+
+  it("picks the already-selected cell when the focused field's grid click lands on it", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await act(async () => {setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });});
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "0");
+    await clickCell(container, 0, 0);
+    await waitFor(() => expect(threshold.value).toBe("=A1"));
+    await commitPick();
+    expect(threshold.value).toBe("=A1");
+    expect(session.snapshot()).toMatchObject({ referencePick: null, selection: { activeCell: { row: 0, col: 0 } } });
   });
 
   it("edits the apply range for a conditional format rule", async () => {
@@ -1842,6 +1876,8 @@ it("keeps color and border controls next to font styling", () => {
     await waitFor(() => {
       expect(applyRange.value).toBe("A1");
     });
+    await commitPick();
+    expect(applyRange.value).toBe("A1");
     await user.clear(applyRange);
     await user.type(applyRange, "A0");
     const saveButton = within(panel).getByRole("button", { name: "Save rule" }) as HTMLButtonElement;

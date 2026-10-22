@@ -132,3 +132,44 @@ it("refuses to begin while a cell edit is open and validates the request", async
   expect(session.beginReferencePick(pick())).toBe(false);
   expect(session.snapshot().referencePick).toBeNull();
 });
+
+it("keeps projecting once the selection has moved, including back to the captured selection", async () => {
+  const session = await fixture();
+  session.beginReferencePick(pick());
+  session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [range(0, 0, 0, 0)]});
+  session.select("sheet-1", priorSelection.selection);
+  expect(projection(session)).toMatchObject({reference: "B2:C3"});
+  expect(session.commitReferencePick()).toMatchObject({status: "committed", value: "B2:C3"});
+  // A field that starts while the selection is already elsewhere projects it at once.
+  session.beginReferencePick(pick());
+  session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [range(0, 0, 0, 0)]});
+  session.beginReferencePick(pick({targetId: "second"}));
+  expect(projection(session)).toMatchObject({reference: "A1"});
+  session.cancelReferencePick();
+  session.beginReferencePick(pick({targetId: "third"}));
+  expect(projection(session)).toBeNull();
+  // A grid gesture on the selected cells picks them although the selection never moved.
+  expect(session.markReferencePickGesture()).toBe(true);
+  expect(projection(session)).toMatchObject({reference: "B2:C3"});
+  expect(session.commitReferencePick()).toMatchObject({status: "committed", value: "B2:C3"});
+  expect(session.markReferencePickGesture()).toBe(false);
+});
+
+it("projects the defined-name form for an absolute range field, always sheet-qualified", async () => {
+  const session = await fixture();
+  expect(() => session.beginReferencePick(pick({mode: "formula", style: "absolute"}))).toThrow(TypeError);
+  session.beginReferencePick(pick({style: "absolute"}));
+  session.select("sheet-1", {activeCell: {row: 2, col: 3}, ranges: [range(2, 3, 4, 4)]});
+  expect(projection(session)).toMatchObject({reference: "='Sheet1'!$D$3:$E$5", value: "='Sheet1'!$D$3:$E$5"});
+  session.select("sheet-2", {activeCell: {row: 0, col: 0}, ranges: [range(0, 0, 0, 0)]});
+  expect(session.commitReferencePick()).toMatchObject({status: "committed", sheetId: "sheet-2", value: "='Other Sheet'!$A$1"});
+  expect(session.snapshot()).toMatchObject(priorSelection);
+});
+
+it("names a picked range by its defined name in formula mode", async () => {
+  const session = await fixture();
+  expect((await session.execute({kind: "name.setRange", name: "Sales", sheetId: "sheet-1", ...range(0, 0, 1, 1)})).status).toBe("committed");
+  session.beginReferencePick(pick({mode: "formula", input: {value: "=", selectionStart: 1, selectionEnd: 1}}));
+  session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [range(0, 0, 1, 1)]});
+  expect(projection(session)).toMatchObject({reference: "Sales", value: "=Sales"});
+});

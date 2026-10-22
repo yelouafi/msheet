@@ -7,6 +7,7 @@ import {resolveFormulaDialect} from "@msheet/formula/dialect";
 import type {WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {formatCellRange} from "./conditional-format-ranges";
 import {startConditionalFormulaReferenceEdit} from "./conditional-format-formulas";
+import {formatWorkbookNamedRangeReference} from "./workbook-named-range-manager";
 import {sameWorkbookSessionSelection, type WorkbookSessionSelection} from "./workbook-session-selection";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
@@ -14,6 +15,9 @@ import type {WorkbookSessionSnapshot} from "./workbook-session";
 export type WorkbookReferencePickMode = "range" | "formula";
 /** `owner` fields only accept ranges on their owner sheet; `any` fields accept a sheet-qualified reference. */
 export type WorkbookReferencePickSheetPolicy = "owner" | "any";
+/** Range mode: `relative` (default) is `A1:B2`, sheet-qualified off the owner sheet; `absolute` is the defined-name
+ * form `='Sheet1'!$A$1:$B$2`, always sheet-qualified. */
+export type WorkbookReferencePickStyle = "relative" | "absolute";
 export interface WorkbookReferencePickRequest {
   /** The field being filled; one pick is active at a time. */
   readonly targetId: string;
@@ -23,12 +27,16 @@ export interface WorkbookReferencePickRequest {
   readonly sheetPolicy: WorkbookReferencePickSheetPolicy;
   /** References on this sheet are unqualified; others carry a sheet prefix. */
   readonly ownerSheetId: string;
+  readonly style?: WorkbookReferencePickStyle;
   /** Formula mode: the field text and caret the reference is inserted at. */
   readonly input?: {readonly value: string; readonly selectionStart: number; readonly selectionEnd: number};
 }
 export interface WorkbookReferencePickState extends WorkbookReferencePickRequest {
   /** The selection before the pick, restored when it ends (commit or cancel). */
   readonly prior: WorkbookSessionSelection & {readonly selectedSheetObjectId: string | null};
+  /** The selection has left the captured one, or a grid gesture selected cells, during the pick: from then on it is
+   * projected even when it is the captured one (picking the cell that was selected before the pick). */
+  readonly moved: boolean;
 }
 export interface WorkbookReferencePickProjection {
   readonly sheetId: string;
@@ -44,7 +52,7 @@ export interface WorkbookReferencePickReadModel {
   readonly mode: WorkbookReferencePickMode;
   readonly sheetPolicy: WorkbookReferencePickSheetPolicy;
   readonly ownerSheetId: string;
-  /** Null while the live selection is still the one captured when the pick began. */
+  /** Null until the live selection first leaves the one captured when the pick began. */
   readonly projection: WorkbookReferencePickProjection | null;
   /** `crossSheet`: an owner-only field is picking on another sheet; commit is rejected. */
   readonly error: "crossSheet" | null;
@@ -59,10 +67,12 @@ export type WorkbookReferencePickCommitResult =
 export function formatWorkbookReferenceLabel(workbook: WorkbookSnapshot, options: {
   readonly mode: WorkbookReferencePickMode; readonly ownerSheetId: string; readonly sheetId: string;
   readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>; readonly editingCell?: Readonly<CellCoord>;
+  readonly style?: WorkbookReferencePickStyle;
 }): string {
   const {sheetId, ownerSheetId, start, end, editingCell} = options;
   if (options.mode === "range") {
     const sheet = workbook.sheets.find(sheet => sheet.id === sheetId);
+    if (options.style === "absolute" && sheet) return formatWorkbookNamedRangeReference(sheet.name, start, end);
     return `${sheet && sheetId !== ownerSheetId ? `${serializeSheetName(sheet.name)}!` : ""}${formatCellRange({start, end})}`;
   }
   // Formula-language label builders are read-only; their option types predate immutable snapshots.
@@ -79,6 +89,7 @@ export function captureWorkbookReferencePickRequest(workbook: WorkbookSnapshot, 
   const request = ownData(input);
   if (!request || typeof request.targetId !== "string" || !request.targetId || !["range", "formula"].includes(request.mode)
     || typeof request.allowMultiple !== "boolean" || !["owner", "any"].includes(request.sheetPolicy)
+    || request.style !== undefined && (request.mode !== "range" || !["relative", "absolute"].includes(request.style))
     || !workbook.sheets.some(sheet => sheet.id === request.ownerSheetId)) throw new TypeError("Invalid reference pick.");
   const text = request.input;
   if (text !== undefined && (request.mode !== "formula" || typeof text.value !== "string"
@@ -92,12 +103,12 @@ export function getWorkbookReferencePickReadModel(snapshot: WorkbookSessionSnaps
   const pick = snapshot.referencePick;
   if (!pick) return null;
   const common = {targetId: pick.targetId, mode: pick.mode, sheetPolicy: pick.sheetPolicy, ownerSheetId: pick.ownerSheetId};
-  if (sameWorkbookSessionSelection(pick.prior, snapshot)) return ownData({...common, projection: null, error: null});
+  if (!pick.moved && sameWorkbookSessionSelection(pick.prior, snapshot)) return ownData({...common, projection: null, error: null});
   const sheetId = snapshot.activeSheetId, workbook = snapshot.workbook;
   const selected = pick.allowMultiple ? snapshot.selection.ranges : snapshot.selection.ranges.slice(-1);
   const ranges = selected.map(range => {const bounds = normalizeBounds(range); return {start: bounds.topLeft, end: bounds.bottomRight};});
   const separator = `${resolveFormulaDialect(workbook.settings).argumentSeparator} `;
-  const reference = ranges.map(range => formatWorkbookReferenceLabel(workbook, {mode: pick.mode, ownerSheetId: pick.ownerSheetId, sheetId, ...range}))
+  const reference = ranges.map(range => formatWorkbookReferenceLabel(workbook, {mode: pick.mode, ownerSheetId: pick.ownerSheetId, sheetId, style: pick.style, ...range}))
     .join(separator);
   let value = reference, cursor = reference.length;
   if (pick.mode === "formula") {

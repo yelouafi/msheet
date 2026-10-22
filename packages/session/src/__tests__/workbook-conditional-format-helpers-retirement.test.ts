@@ -21,13 +21,8 @@ it("preserves localized range, formula and named-reference editing contracts", a
     expect(editor.isFormulaOperandInput("A1")).toBe(false);
     expect(editor.isValidFormulaOperandInput("=A1")).toBe(true);
     expect((await session.execute({kind: "name.setRange", name: "Sales", sheetId: "sheet-1", ...ranges![0]})).status).toBe("committed");
-    expect(editor.formatFormulaReferenceRanges(ranges!.slice(0, 1), "sheet-1")).toBe("Sales");
     editor.setReferenceHighlight({target: "formulaInput", input: "=Sales"});
     expect(getWorkbookReferenceHighlightsReadModel(session.snapshot())).toMatchObject({refs: [{label: "Sales", cells: [{row: 0, col: 0}, {row: 1, col: 1}]}]});
-    const inserted = editor.startFormulaReferenceEdit({value: "7", label: "B2", selectionStart: 1, selectionEnd: 1, target: {row: 1, col: 1}, current: {row: 1, col: 1}, sheetId: "sheet-1", replaceNonFormulaValue: true});
-    expect(inserted.value).toBe("=B2");
-    const replaced = editor.startFormulaReferenceEdit({value: inserted.value, label: "B2:C3", selectionStart: inserted.cursor, selectionEnd: inserted.cursor, target: {row: 1, col: 1}, current: {row: 2, col: 2}, sheetId: "sheet-1", activeState: inserted.referenceState});
-    expect(replaced.value).toBe("=B2:C3");
   } finally {editor.dispose(); session.dispose();}
 });
 

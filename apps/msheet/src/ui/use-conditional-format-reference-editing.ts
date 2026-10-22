@@ -1,307 +1,105 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FocusEvent,
-} from "react";
-import {
-  type CellCoord,
-  type FormulaReferenceEditState,
-  type SelectionRange,
-  type WorkbookConditionalFormatReferenceDraft,
-} from "./spreadsheet-ui-session";
-import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
-import {
-  isFormulaOperandInput,
-} from "./conditional-format-operand-input";
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
-import type { ConditionalFormatFormMode } from "./use-conditional-format-rule-form";
+import {useEffect, useId, useMemo, useRef, useState, useSyncExternalStore} from "react";
+import type {SelectionRange, WorkbookConditionalFormatReferenceDraft} from "./spreadsheet-ui-session";
+import type {ConditionalFormatSessionBridge} from "./conditional-format-session-bridge";
+import type {ConditionalFormatReferenceTarget} from "./conditional-format-reference-target";
+import type {ConditionalFormatFormMode} from "./use-conditional-format-rule-form";
+import type {ReferencePicker, ReferencePickFieldOptions} from "./controls/use-reference-pick-field";
+import {BLOCKING_DIALOG_SELECTOR} from "./kit/ModalDialog";
 
-type SelectionRangesListener = (
-  nextRanges: SelectionRange[],
-  activeSheetId: string,
-) => void;
+/** The rule form's reference fields: each picks from the grid through the session's one pick API. */
+export interface ConditionalFormatReferenceEditing {
+  /** One of the form's fields is picking from the grid (Save then commits the pick and validates the result). */
+  readonly picking: boolean;
+  /** The grid pick for a field. Applies to only takes ranges on the panel's sheet; operands, formulas and stop values
+   * take a formula reference (sheet-qualified off the panel's sheet) inserted at the caret. A commit replaces the
+   * field's draft. */
+  pickOptions(target: ConditionalFormatReferenceTarget): ReferencePickFieldOptions;
+  /** A reference field took focus: the grid highlights the references in its draft. */
+  focusReferenceTarget(target: ConditionalFormatReferenceTarget): void;
+  /** Focus moved to a control without references: the highlight ends (an active pick continues). */
+  clearReferenceTarget(): void;
+  /** Save while a field picks: the pick commits into its field first. `rejected` keeps picking (a cross-sheet pick into
+   * Applies to); `none` when no field of this form picks. */
+  commitActivePick(): "none" | "committed" | "rejected";
+  /** The form starts over (new, edit, close): an active pick ends without a reference and restores the selection. */
+  cancelActivePick(): void;
+}
 
 interface UseConditionalFormatReferenceEditingArgs {
   conditionalFormatSession: ConditionalFormatSessionBridge;
+  picker: ReferencePicker;
+  ownerSheetId: string;
   formMode: ConditionalFormatFormMode;
-  getActiveSheetId: () => string;
-  getCurrentSelectionRanges: () => SelectionRange[];
   getReferenceTargetValue: (target: ConditionalFormatReferenceTarget) => string;
   parsedRanges: SelectionRange[] | null;
-  rangeSeparator: string;
-  setRangeText: (value: string) => void;
-  setReferenceTargetValue: (
-    target: ConditionalFormatReferenceTarget,
-    value: string,
-  ) => void;
-  subscribeSelectionRanges: (listener: SelectionRangesListener) => () => void;
+  setReferenceTargetValue: (target: ConditionalFormatReferenceTarget, value: string) => void;
 }
+
+/** A pick's keys belong to the topmost surface: a finder or modal opened over the panel takes them. */
+const isTopmost = () => !document.querySelector(BLOCKING_DIALOG_SELECTOR);
 
 export function useConditionalFormatReferenceEditing({
   conditionalFormatSession,
+  picker,
+  ownerSheetId,
   formMode,
-  getActiveSheetId,
-  getCurrentSelectionRanges,
   getReferenceTargetValue,
   parsedRanges,
-  rangeSeparator,
-  setRangeText,
   setReferenceTargetValue,
-  subscribeSelectionRanges,
-}: UseConditionalFormatReferenceEditingArgs) {
-  const [activeReferenceTarget, setActiveReferenceTarget] =
-    useState<ConditionalFormatReferenceTarget | null>(null);
-  const [pickingReferenceTarget, setPickingReferenceTarget] =
-    useState<ConditionalFormatReferenceTarget | null>(null);
-  const inputRefs = useRef<Partial<Record<ConditionalFormatReferenceTarget, HTMLInputElement>>>({});
-  const inputSelectionRef = useRef<Partial<Record<
-    ConditionalFormatReferenceTarget,
-    { start: number; end: number }
-  >>>({});
-  const selectionCaptureBaselineRef = useRef<SelectionRange[] | null>(null);
-  const formulaReferenceEditRef = useRef<{
-    target: ConditionalFormatReferenceTarget;
-    state: FormulaReferenceEditState;
-    value: string;
-  } | null>(null);
-  const replaceOnNextReferenceRef = useRef<Partial<
-    Record<ConditionalFormatReferenceTarget, boolean>
-  >>({});
-  const referenceEditingSheetIdRef = useRef(getActiveSheetId());
+}: UseConditionalFormatReferenceEditingArgs): ConditionalFormatReferenceEditing {
+  const [activeReferenceTarget, setActiveReferenceTarget] = useState<ConditionalFormatReferenceTarget | null>(null);
+  const pickId = useId();
+  const latest = useRef({picker, ownerSheetId, setReferenceTargetValue});
+  latest.current = {picker, ownerSheetId, setReferenceTargetValue};
 
-  const rememberInputSelection = (
-    target: ConditionalFormatReferenceTarget,
-    input: HTMLInputElement,
-  ) => {
-    inputSelectionRef.current[target] = {
-      start: input.selectionStart ?? input.value.length,
-      end: input.selectionEnd ?? input.value.length,
+  const editing = useMemo<Omit<ConditionalFormatReferenceEditing, "picking">>(() => {
+    const prefix = `${pickId}:`;
+    const activeTarget = () => {
+      const targetId = latest.current.picker.snapshot().referencePick?.targetId;
+      return targetId?.startsWith(prefix) ? targetId.slice(prefix.length) as ConditionalFormatReferenceTarget : null;
     };
-  };
-
-  const focusReferenceTarget = (
-    target: ConditionalFormatReferenceTarget,
-    event: FocusEvent<HTMLInputElement>,
-  ) => {
-    if (activeReferenceTarget !== target) {
-      formulaReferenceEditRef.current = null;
-    }
-    if (pickingReferenceTarget && pickingReferenceTarget !== target) {
-      setPickingReferenceTarget(null);
-    }
-    referenceEditingSheetIdRef.current = getActiveSheetId();
-    setActiveReferenceTarget(target);
-    selectionCaptureBaselineRef.current = getCurrentSelectionRanges();
-    rememberInputSelection(target, event.currentTarget);
-  };
-
-  const registerReferenceInput = (target: ConditionalFormatReferenceTarget) =>
-    (node: HTMLInputElement | null) => {
-      if (node) {
-        inputRefs.current[target] = node;
-      } else {
-        delete inputRefs.current[target];
-      }
+    return {
+      pickOptions: (target) => ({
+        picker: latest.current.picker, targetId: `${prefix}${target}`, isTopmost,
+        ...(target === "applyRange"
+          ? {mode: "range" as const, allowMultiple: true, sheetPolicy: "owner" as const}
+          : {mode: "formula" as const, allowMultiple: true, sheetPolicy: "any" as const}),
+        ownerSheetId: latest.current.ownerSheetId,
+        onCommit: (result) => latest.current.setReferenceTargetValue(target, result.value),
+      }),
+      focusReferenceTarget: setActiveReferenceTarget,
+      clearReferenceTarget: () => setActiveReferenceTarget(null),
+      commitActivePick: () => {
+        const target = activeTarget();
+        if (!target) return "none";
+        const result = latest.current.picker.commitReferencePick();
+        if (result.status === "rejected") return "rejected";
+        if (result.status === "committed") latest.current.setReferenceTargetValue(target, result.value);
+        return "committed";
+      },
+      cancelActivePick: () => {
+        setActiveReferenceTarget(null);
+        if (activeTarget()) latest.current.picker.cancelReferencePick({reselectObject: false});
+      },
     };
+  }, [pickId]);
 
-  const handleReferenceInputActivity = (target: ConditionalFormatReferenceTarget) =>
-    (event: { currentTarget: HTMLInputElement }) => {
-      rememberInputSelection(target, event.currentTarget);
-    };
-
-  const handleReferenceInputChange = (
-    target: ConditionalFormatReferenceTarget,
-    setter: (value: string) => void,
-  ) => (event: { currentTarget: HTMLInputElement }) => {
-    formulaReferenceEditRef.current = null;
-    delete replaceOnNextReferenceRef.current[target];
-    setter(event.currentTarget.value);
-    rememberInputSelection(target, event.currentTarget);
-  };
-
-  const restoreReferenceInputFocus = (
-    target: ConditionalFormatReferenceTarget,
-    cursor: number,
-  ) => {
-    window.requestAnimationFrame(() => {
-      const input = inputRefs.current[target];
-      if (!input) return;
-      input.focus();
-      input.setSelectionRange(cursor, cursor);
-      rememberInputSelection(target, input);
-    });
-  };
-
-  const insertReferenceIntoFormulaTarget = (
-    target: ConditionalFormatReferenceTarget,
-    label: string,
-    referenceAnchor: CellCoord,
-    referenceCurrent: CellCoord,
-    referenceSheetId: string,
-  ) => {
-    const activeEdit = formulaReferenceEditRef.current?.target === target
-      ? formulaReferenceEditRef.current
-      : null;
-    const currentValue = activeEdit?.value ?? getReferenceTargetValue(target);
-    const activeState = activeEdit?.state ?? null;
-    const storedSelection = inputSelectionRef.current[target] ?? {
-      start: currentValue.length,
-      end: currentValue.length,
-    };
-    const replaceOnNextReference = replaceOnNextReferenceRef.current[target] === true;
-    const edit = conditionalFormatSession.startFormulaReferenceEdit({
-      value: currentValue,
-      label,
-      selectionStart: storedSelection.start,
-      selectionEnd: storedSelection.end,
-      target: referenceAnchor,
-      current: referenceCurrent,
-      sheetId: referenceSheetId,
-      activeState,
-      replaceNonFormulaValue: replaceOnNextReference || (
-        target !== "formulaValue"
-        && !isFormulaOperandInput(currentValue, conditionalFormatSession)
-      ),
-    });
-
-    delete replaceOnNextReferenceRef.current[target];
-    formulaReferenceEditRef.current = {
-      target,
-      state: edit.referenceState,
-      value: edit.value,
-    };
-    setReferenceTargetValue(target, edit.value);
-    restoreReferenceInputFocus(target, edit.cursor);
-  };
-
-  const referenceInputClass = (
-    target: ConditionalFormatReferenceTarget,
-    baseClassName: string,
-    options: { invalid?: boolean } = {},
-  ) => {
-    const borderClass = options.invalid
-      ? "border-red-400"
-      : activeReferenceTarget === target
-        ? "border-blue-500 ring-2 ring-blue-100"
-        : "border-gray-300";
-    return `${baseClassName} ${borderClass}`;
-  };
-
-  const clearReferenceTarget = () => {
-    setActiveReferenceTarget(null);
-    setPickingReferenceTarget(null);
-    selectionCaptureBaselineRef.current = null;
-    formulaReferenceEditRef.current = null;
-    replaceOnNextReferenceRef.current = {};
-  };
-
-  const toggleReferencePicking = (target: ConditionalFormatReferenceTarget) => {
-    if (pickingReferenceTarget === target) {
-      clearReferenceTarget();
-      return;
-    }
-
-    const input = inputRefs.current[target];
-    if (!input) return;
-    formulaReferenceEditRef.current = null;
-    referenceEditingSheetIdRef.current = getActiveSheetId();
-    selectionCaptureBaselineRef.current = getCurrentSelectionRanges();
-    setActiveReferenceTarget(target);
-    setPickingReferenceTarget(target);
-    const isStopValue = target === "minStopValue"
-      || target === "midStopValue"
-      || target === "maxStopValue";
-    const replaceLiteral = isStopValue && !/^[=+]/.test(input.value.trimStart());
-    replaceOnNextReferenceRef.current[target] = replaceLiteral;
-    const selection = replaceLiteral
-      ? { start: 0, end: input.value.length }
-      : inputSelectionRef.current[target] ?? {
-        start: input.value.length,
-        end: input.value.length,
-      };
-    input.setSelectionRange(selection.start, selection.end);
-    input.focus();
-    input.setSelectionRange(selection.start, selection.end);
-    rememberInputSelection(target, input);
-  };
-
-  const activeReferenceTargetValue = activeReferenceTarget
-    && activeReferenceTarget !== "applyRange"
+  const picking = useSyncExternalStore(picker.subscribe, () => picker.snapshot().referencePick?.targetId.startsWith(`${pickId}:`) ?? false);
+  const activeReferenceTargetValue = activeReferenceTarget && activeReferenceTarget !== "applyRange"
     ? getReferenceTargetValue(activeReferenceTarget)
     : "";
-
-  const activeReferenceHighlightSource = useMemo<
-    WorkbookConditionalFormatReferenceDraft | null
-  >(() => {
+  const activeReferenceHighlightSource = useMemo<WorkbookConditionalFormatReferenceDraft | null>(() => {
     if (!formMode || !activeReferenceTarget) return null;
-    if (activeReferenceTarget === "applyRange") {
-      return {
-        target: "applyRange",
-        ranges: parsedRanges ?? [],
-      };
-    }
-
-    return {
-      target: "formulaInput",
-      input: activeReferenceTargetValue,
-    };
-  }, [
-    activeReferenceTarget,
-    activeReferenceTargetValue,
-    formMode,
-    parsedRanges,
-  ]);
+    if (activeReferenceTarget === "applyRange") return {target: "applyRange", ranges: parsedRanges ?? []};
+    return {target: "formulaInput", input: activeReferenceTargetValue};
+  }, [activeReferenceTarget, activeReferenceTargetValue, formMode, parsedRanges]);
 
   useEffect(() => {
     conditionalFormatSession.setReferenceHighlight(activeReferenceHighlightSource);
   }, [activeReferenceHighlightSource, conditionalFormatSession]);
-
   useEffect(() => () => {
     conditionalFormatSession.setReferenceHighlight(null);
   }, [conditionalFormatSession]);
 
-  useEffect(() => {
-    if (!formMode || !activeReferenceTarget) return undefined;
-
-    return subscribeSelectionRanges((nextRanges, activeSheetId) => {
-      if (selectionCaptureBaselineRef.current === nextRanges) return;
-
-      selectionCaptureBaselineRef.current = nextRanges;
-      const nextRangeText = conditionalFormatSession.formatRanges(nextRanges, rangeSeparator);
-
-      if (activeReferenceTarget === "applyRange") {
-        setRangeText(nextRangeText);
-        return;
-      }
-
-      const referenceRange = nextRanges[0];
-      if (!referenceRange) return;
-      const nextFormulaReferenceText = conditionalFormatSession.formatFormulaReferenceRanges(
-        nextRanges,
-        activeSheetId,
-        rangeSeparator,
-        referenceEditingSheetIdRef.current,
-      );
-      insertReferenceIntoFormulaTarget(
-        activeReferenceTarget,
-        nextFormulaReferenceText,
-        referenceRange.start,
-        referenceRange.end,
-        activeSheetId,
-      );
-    });
-  });
-
-  return {
-    clearReferenceTarget,
-    focusReferenceTarget,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    referenceInputClass,
-    registerReferenceInput,
-    pickingReferenceTarget,
-    toggleReferencePicking,
-  };
+  return useMemo(() => ({...editing, picking}), [editing, picking]);
 }

@@ -11,14 +11,7 @@ export function WorkbookNamedRangeManagerDialog({session, displayLanguage, onClo
   returnFocusToGrid: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
-  const actions = useMemo(() => ({
-    dispatchCommand: session.dispatchNamedRangeCommand,
-    captureSelection: () => {
-      const snapshot = session.snapshot();
-      return {sheetId: snapshot.activeSheetId, selection: snapshot.selection};
-    },
-    restoreSelection: (saved: {sheetId: string; selection: ReturnType<WorkbookSession["snapshot"]>["selection"]}) => session.restoreSelection(saved.sheetId, saved.selection),
-  }), [session]);
-  return <NamedRangeManagerView model={{actions, viewModel: getWorkbookNamedRangeManagerReadModel(snapshot)}}
+  const actions = useMemo(() => ({dispatchCommand: session.dispatchNamedRangeCommand}), [session]);
+  return <NamedRangeManagerView picker={session} model={{actions, viewModel: getWorkbookNamedRangeManagerReadModel(snapshot)}}
     t={getUiStrings(displayLanguage).t} onClose={onClose} returnFocusToGrid={returnFocusToGrid} />;
 }

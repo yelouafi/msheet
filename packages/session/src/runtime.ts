@@ -252,7 +252,8 @@ export {type WorkbookHeaderAutoFitResolver, getWorkbookHeaderResizeReadModel} fr
 
 export {canPickWorkbookFormulaReference} from "./workbook-reference-picking";
 export {getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult, type WorkbookReferencePickMode, type WorkbookReferencePickProjection,
-  type WorkbookReferencePickReadModel, type WorkbookReferencePickRequest, type WorkbookReferencePickSheetPolicy, type WorkbookReferencePickState} from "./workbook-reference-pick";
+  type WorkbookReferencePickReadModel, type WorkbookReferencePickRequest, type WorkbookReferencePickSheetPolicy, type WorkbookReferencePickState,
+  type WorkbookReferencePickStyle} from "./workbook-reference-pick";
 
 export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel} from "./named-range-types";
 

@@ -50,6 +50,7 @@ export function WorkbookConditionalFormatPanel({session, displayLanguage, onClos
     panelModel={{readModel: {allRules: model.allRules, customColors: [...model.customColors],
       formatSettings: model.formatSettings, pivotScopeOption: model.pivotScopeOption, rangeSeparator: model.rangeSeparator}}}
     selectionStore={editor}
+    picker={session}
     conditionalFormatSession={editor}
     ruleCommandModel={{actions, customColorCommands:{
       createRememberCustomColorCommand: color => ({kind: "rememberCustomColor", color}),

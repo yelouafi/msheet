@@ -1,4 +1,4 @@
-import type { Dispatch, FocusEvent, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import {
   type CellFormat,
   type CellWrapStyle,
@@ -11,9 +11,7 @@ import {
   type RulePickerGroupId,
 } from "./conditional-format-rule-options";
 import type { ColorScaleStopType } from "./conditional-format-visual-model";
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
-
-type ReferenceInputTarget = ConditionalFormatReferenceTarget;
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 
 export interface ConditionalFormatRuleFormValues {
   colorScaleStops: "2" | "3";
@@ -99,30 +97,7 @@ export interface ConditionalFormatRuleFormFormatSettings {
   thousandsSeparator: string;
 }
 
-export interface ConditionalFormatRuleFormReferenceEditing {
-  clearReferenceTarget: () => void;
-  focusReferenceTarget: (
-    target: ReferenceInputTarget,
-    event: FocusEvent<HTMLInputElement>,
-  ) => void;
-  getReferenceInputClass: (
-    target: ReferenceInputTarget,
-    baseClassName: string,
-    options?: { invalid?: boolean },
-  ) => string;
-  handleReferenceInputActivity: (
-    target: ReferenceInputTarget,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  handleReferenceInputChange: (
-    target: ReferenceInputTarget,
-    setter: (value: string) => void,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  registerReferenceInput: (
-    target: ReferenceInputTarget,
-  ) => (node: HTMLInputElement | null) => void;
-  pickingReferenceTarget: ConditionalFormatReferenceTarget | null;
-  toggleReferencePicking: (target: ReferenceInputTarget) => void;
-}
+export type ConditionalFormatRuleFormReferenceEditing = ConditionalFormatReferenceEditing;
 
 export interface ConditionalFormatRuleFormActions {
   onRememberCustomColor: (color: string) => void;

@@ -8,10 +8,11 @@ import {afterEach, expect, it, vi} from "vitest";
 vi.mock("@msheet/session", () => {throw new Error("Reference fields must use the current session entry point.");});
 import {createWorkbookSession, getWorkbookChartPanelReadModel, type WorkbookChartReferenceDraft, type WorkbookSession} from "@msheet/session/runtime";
 import {ReferenceField} from "../controls/ReferenceField";
-import {useReferencePickField, type ReferencePickFieldOptions} from "../controls/use-reference-pick-field";
+import {announceReferencePickGesture, useReferencePickField, type ReferencePickFieldOptions} from "../controls/use-reference-pick-field";
 import {ChartEditorPanelView} from "../ChartEditorPanelView";
 import {DataValidationDialogView, type DataValidationDialogViewProps} from "../DataValidationDialogView";
 import type {ChartEditorActions} from "../chart-editor-contract";
+import {WorkbookNamedRangeManagerDialog} from "../WorkbookNamedRangeManagerDialog";
 
 const sessions: WorkbookSession[] = [];
 afterEach(() => {cleanup(); for (const session of sessions.splice(0)) session.dispose();});
@@ -261,4 +262,85 @@ it("ignores Enter while an IME composes (keyCode 229): no commit, the pick and d
   expect((view.getByTestId("field") as HTMLInputElement).value).toBe("A3:A4");
   fireEvent.keyDown(document.body, {key: "Enter"});
   expect(onCommit).toHaveBeenCalledOnce();
+});
+
+// Excel's RefEdit: with the field focused, a selection gesture on the grid starts the pick; the pick captures the
+// selection from before the click (the stand-in grid announces the gesture before it selects, as WorkbookGrid does).
+function Grid({session, sheetId, cells}: {session: WorkbookSession; sheetId: string; cells: ReturnType<typeof range>}) {
+  return <div data-testid="workbook-grid" onPointerDown={event => {
+    announceReferencePickGesture(event.currentTarget);
+    session.select(sheetId, {activeCell: cells.start, ranges: [cells]});
+  }} />;
+}
+const clickGrid = (grid: HTMLElement) => act(() => {fireEvent.pointerDown(grid, {button: 0});});
+
+it("starts a pick from the grid only while the field has focus, capturing the selection before the click", async () => {
+  const session = await workbook(), onCommit = vi.fn();
+  const view = render(<><button data-testid="other">Other</button><Grid session={session} sheetId="sheet-1" cells={range(3, 0, 4, 0)} />
+    <Field options={fieldOptions(session, {onCommit})} initial="A1" /></>);
+  const input = view.getByTestId("field") as HTMLInputElement, grid = view.getByTestId("workbook-grid");
+  input.focus();
+  expect(session.snapshot().referencePick).toBeNull();
+  // A pointer on a control outside the grid is not a pick gesture.
+  act(() => {fireEvent.pointerDown(view.getByTestId("other"), {button: 0});});
+  expect(session.snapshot().referencePick).toBeNull();
+  view.getByTestId("other").focus();
+  clickGrid(grid);
+  expect(session.snapshot().referencePick).toBeNull();
+  expect(input.value).toBe("A1");
+  act(() => session.select("sheet-1", prior));
+  input.focus();
+  clickGrid(grid);
+  expect(session.snapshot().referencePick).toMatchObject({targetId: "field", prior: {activeSheetId: "sheet-1", selection: prior}});
+  expect(input).toMatchObject({value: "A4:A5"});
+  fireEvent.keyDown(document.body, {key: "Enter"});
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({value: "A4:A5"}));
+  expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
+});
+
+it("chart data range: focus then a grid click picks; Escape cancels and restores, Enter commits", async () => {
+  const {session, view, submitted} = await chart();
+  const grid = render(<Grid session={session} sheetId="sheet-1" cells={range(0, 4, 2, 4)} />).getByTestId("workbook-grid");
+  const input = () => view.getByTestId("chart-editor-source-range-input") as HTMLInputElement, before = input().value;
+  input().focus();
+  clickGrid(grid);
+  expect(input().value).toBe("E1:E3");
+  fireEvent.keyDown(document.body, {key: "Escape"});
+  expect(input().value).toBe(before);
+  expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
+  input().focus();
+  clickGrid(grid);
+  fireEvent.keyDown(document.body, {key: "Enter"});
+  expect(submitted).toEqual([{objectId: "object-1", sheetId: "sheet-1", text: "E1:E3", target: {kind: "source"}}]);
+  expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
+});
+
+it("data validation custom formula: focus then a grid click picks; Enter commits and the dialog stays open", async () => {
+  const session = await workbook(), {props, view} = dataValidation(session);
+  await nextFrame();
+  fireEvent.change(view.getByTestId("data-validation-source-kind"), {target: {value: "customFormula"}});
+  const grid = render(<Grid session={session} sheetId="sheet-1" cells={range(0, 0, 1, 0)} />).getByTestId("workbook-grid");
+  const input = () => view.getByTestId("data-validation-custom-formula") as HTMLInputElement;
+  input().focus();
+  clickGrid(grid);
+  expect(session.snapshot().referencePick).toMatchObject({mode: "formula", prior: {activeSheetId: "sheet-1", selection: prior}});
+  fireEvent.keyDown(document.body, {key: "Enter"});
+  expect(input().value).toBe("=A1:A2");
+  expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
+  expect(props.onClose).not.toHaveBeenCalled();
+});
+
+it("named range Refers to: focus then a grid click picks in the defined-name form", async () => {
+  const session = await workbook();
+  const view = render(<WorkbookNamedRangeManagerDialog session={session} displayLanguage="en" onClose={vi.fn()} returnFocusToGrid={vi.fn()} />);
+  await nextFrame();
+  const grid = render(<Grid session={session} sheetId="sheet-2" cells={range(2, 2, 3, 3)} />).getByTestId("workbook-grid");
+  const input = () => view.getByTestId("named-range-reference") as HTMLInputElement;
+  input().focus();
+  clickGrid(grid);
+  expect(input().value).toBe("='Data 2'!$C$3:$D$4");
+  fireEvent.keyDown(document.body, {key: "Enter"});
+  expect(input().value).toBe("='Data 2'!$C$3:$D$4");
+  expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
+  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBeTruthy();
 });

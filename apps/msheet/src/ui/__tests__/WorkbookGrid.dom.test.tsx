@@ -6,6 +6,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createWorkbookSession } from "@msheet/session";
 import { WorkbookInteractionController } from "@msheet/interaction";
 import { WorkbookGrid } from "../WorkbookGrid";
+import { useState } from "react";
+import { ReferenceField } from "../controls/ReferenceField";
+import { useReferencePickField } from "../controls/use-reference-pick-field";
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
 function fixture(rows = 10, options?: Parameters<typeof WorkbookGrid>[0]["options"]) {
   vi.stubGlobal("PointerEvent", class extends MouseEvent {
@@ -1386,4 +1389,40 @@ it("separates protected header filtering from value/color sorting and prevents s
     }
     f.view.unmount();f.dispose();
   }
+});
+
+// A focused reference field picks only from cell-selection gestures: the grid's own controls keep working.
+function PickField({session}: {session: ReturnType<typeof createWorkbookSession>}) {
+  const [value, setValue] = useState("A1");
+  const pick = useReferencePickField({picker: session, targetId: "field", mode: "range", allowMultiple: false, sheetPolicy: "any",
+    ownerSheetId: "sheet-1", onCommit: result => setValue(result.value)});
+  return <ReferenceField pick={pick} value={value} onValueChange={setValue} inputTestId="pick-field" pickLabel="Pick" doneLabel="Done" />;
+}
+it("starts a focused field's pick from a cell click, not from a table filter button or a scrollbar drag", async () => {
+  const f = fixture(100);
+  await act(async () => {
+    await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: ["Status", "Closed", "Open"].map((input, row) => ({row, col: 0, input}))});
+    await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 0}});
+  });
+  const field = render(<PickField session={f.session} />).getByTestId("pick-field") as HTMLInputElement;
+  const prior = f.session.snapshot().selection;
+  field.focus();
+  const filter = f.view.getByTestId("workbook-table-filter-0");
+  fireEvent.pointerDown(filter, {pointerId: 1, button: 0});
+  fireEvent.click(filter);
+  expect(f.session.snapshot().referencePick).toBeNull();
+  expect(f.view.getByTestId("workbook-table-filter-menu")).toBeTruthy();
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  field.focus();
+  // Clicking the vertical track below the thumb pages down instead of picking.
+  fireEvent.pointerDown(f.root, {pointerId: 2, button: 0, clientX: 594, clientY: 250});
+  fireEvent.pointerUp(f.root, {pointerId: 2});
+  expect(f.session.snapshot().referencePick).toBeNull();
+  expect(field.value).toBe("A1");
+  fireEvent.pointerDown(f.root, {pointerId: 3, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 3, clientX: 160, clientY: 65});
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell.row).toBeGreaterThan(1));
+  expect(f.session.snapshot().referencePick).toMatchObject({targetId: "field", prior: {activeSheetId: "sheet-1", selection: prior}});
+  expect(field.value).toBe(`B${f.session.snapshot().selection.activeCell.row + 1}`);
+  f.dispose();
 });

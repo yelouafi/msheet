@@ -1,10 +1,8 @@
-import {
-  ConditionalFormatReferenceInput,
-  type ConditionalFormatReferenceInputBridge,
-} from "./conditional-format-reference-input";
+import { ConditionalFormatReferenceInput } from "./conditional-format-reference-input";
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 
 interface ConditionalFormatNumberConditionFieldsProps {
-  bridge: ConditionalFormatReferenceInputBridge;
+  bridge: ConditionalFormatReferenceEditing;
   invalidMessage: string;
   needsSecondThreshold: boolean;
   threshold: string;
@@ -35,8 +33,7 @@ export function ConditionalFormatNumberConditionFields({
       <div className="min-w-0">
         <ConditionalFormatReferenceInput
           ariaLabel={thresholdLabel}
-          baseClassName="h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800"
-          bridge={bridge}
+          editing={bridge}
           errorId="conditional-format-threshold-error"
           errorMessage={invalidMessage}
           inputMode="decimal"
@@ -50,8 +47,7 @@ export function ConditionalFormatNumberConditionFields({
         <div className="min-w-0">
           <ConditionalFormatReferenceInput
             ariaLabel={threshold2Label}
-            baseClassName="h-[32px] w-full min-w-0 rounded-md border px-2 text-[13px] text-gray-800"
-            bridge={bridge}
+            editing={bridge}
             errorId="conditional-format-threshold2-error"
             errorMessage={invalidMessage}
             inputMode="decimal"

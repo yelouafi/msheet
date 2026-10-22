@@ -265,6 +265,7 @@ test("compiled conditional formatting retains drag references and persists new-r
   await view.click('[data-testid="conditional-format-rule-option-select"]');
   await clickText("Custom formula is", '[data-testid="conditional-format-rule-option-menu"]');
   await view.click(panel + ' input[aria-label="Formula"]');
+  // With the field focused, dragging on the grid picks (Excel's RefEdit); the live reference shows until Enter.
   const drag = async (start: [number, number], end: [number, number]) => {
     for (const [type, point] of [["pointerdown", start], ["pointermove", end], ["pointerup", end]] as const) {
       await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect(); grid.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, buttons: ${type === "pointerup" ? 0 : 1}, clientX: rect.left + ${60 + point[1] * 100}, clientY: rect.top + ${34 + point[0] * 24}}));})()`);
@@ -275,6 +276,11 @@ test("compiled conditional formatting retains drag references and persists new-r
   expect(await view.evaluate(`document.querySelector(${JSON.stringify(panel + ' input[aria-label="Apply to range"]')}).value`)).toBe("A1");
   await drag([0, 0], [1, 0]);
   await wait(view, `document.querySelector(${JSON.stringify(panel + ' input[aria-label="Formula"]')})?.value === '=A1:A2'`);
+  await view.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
+  await wait(view, `document.querySelector(${JSON.stringify(panel + ' input[aria-label="Formula"]')})?.getAttribute('data-picking') === 'false'`);
+  expect(await view.evaluate(`document.querySelector(${JSON.stringify(panel + ' input[aria-label="Formula"]')}).value`)).toBe("=A1:A2");
+  // The pick restores the selection it began from.
+  await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1'`);
   await Bun.write(resolve(artifacts, "workbook-conditional-format-reference.png"), await view.screenshot({format: "png"}));
 }, 30_000);
 

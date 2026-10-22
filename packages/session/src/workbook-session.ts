@@ -259,6 +259,9 @@ export interface WorkbookSession {
   /** End the pick without a reference and restore the captured selection. A field abandoned because its surface
    * closed passes `reselectObject: false`: the cells are restored but a selected object is not, so its panel stays closed. */
   cancelReferencePick(options?: {readonly reselectObject?: boolean}): boolean;
+  /** A selection gesture on the grid during the pick: the selection is picked from now on, even the captured one (the
+   * user clicked the cell that was already selected). False when no pick is active. */
+  markReferencePickGesture(): boolean;
   copySelection(): WorkbookCopyResult;
   cutSelection(): WorkbookCutResult;
   pasteClipboard(): Promise<WorkbookCommandOutcome>;
@@ -311,7 +314,6 @@ export interface WorkbookSession {
   selectCell(sheetId: string, cell: {readonly row: number; readonly col: number}, extend?: boolean, add?: boolean): Promise<WorkbookCommandOutcome | null>;
   selectSheetObject(objectId: string | null): boolean;
   select(sheetId: string, selection: Immutable<SelectionState>): void;
-  restoreSelection(sheetId: string, selection: Immutable<SelectionState>): void;
   navigate(direction: WorkbookNavigationDirection, extend?: boolean): void;
   tab(backwards?: boolean): Promise<WorkbookCommandOutcome | null>;
   selectCellsByKind(kind: WorkbookSpecialCellKind, options?: WorkbookSpecialCellOptions): {readonly ok: true} | {readonly ok: false; readonly code: "noMatchingCells" | "calculationLimit"};
@@ -802,6 +804,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     slicerCommandFeedback.reconcile();
     if (cellShiftCheck && (cellShiftCheck.workbook !== runtime.snapshot() || cellShiftCheck.epoch !== navigationEpoch || cellShiftCheck.edit !== editing)) cellShiftCheck = null;
     if (selectedSheetObjectId !== null && (editing || runtime.snapshot().object(selectedSheetObjectId)?.sheetId !== selection.activeSheetId)) selectedSheetObjectId = null;
+    if (referencePick && !referencePick.moved && !sameWorkbookSessionSelection(referencePick.prior, selection)) referencePick = ownData({...referencePick, moved: true});
     snapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: cellShiftCheck?.model ?? null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, referencePick, clipboardOverlayVisible: clipboard !== null && clipboardOverlayVisible, formatPainter: formatPainter?.readModel ?? null, clipboard: clipboard?.readModel ?? null, pasteSpecialClipboard: retainedPasteSpecialSource === undefined ? clipboard?.readModel ?? null : retainedPasteSpecialSource?.readModel ?? null, selectionFocus: navigationFocus?.selection === selection.selection ? navigationFocus.focus : selection.selection.activeCell, workbook: runtime.snapshot(), history: owner.history(), ...selection, borderStyle, recentGoToTargets, editing: editing?.view ?? null});
     notifications.push(snapshot);
     if (notifying) return;
@@ -1034,7 +1037,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (!unchanged || objectChanged || focusChanged || forcePublish) publish();
   };
   /** Restore the selection captured when the pick began: a hidden or deleted sheet falls back to its nearest visible
-   * neighbor (as `restoreSelection`), coordinates clamp to the sheet, and a still-present selected object is reselected. */
+   * neighbor (`reconcileWorkbookSessionSelection`), coordinates clamp to the sheet, and a still-present selected object is reselected. */
   const endReferencePick = (reselectObject = true) => {
     const prior = referencePick!.prior, sheets = runtime.snapshot().sheets;
     referencePick = null;
@@ -1334,8 +1337,8 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (disposed) throw new Error("Workbook session is disposed.");
       const captured = captureWorkbookReferencePickRequest(runtime.snapshot(), request);
       if (editing) return false;
-      referencePick = ownData({...captured, prior: referencePick?.prior
-        ?? {activeSheetId: selection.activeSheetId, selection: selection.selection, selectedSheetObjectId}});
+      const prior = referencePick?.prior ?? {activeSheetId: selection.activeSheetId, selection: selection.selection, selectedSheetObjectId};
+      referencePick = ownData({...captured, prior, moved: !sameWorkbookSessionSelection(prior, selection)});
       publish(); return true;
     },
     commitReferencePick: (): WorkbookReferencePickCommitResult => {
@@ -1350,6 +1353,12 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (disposed) throw new Error("Workbook session is disposed.");
       if (!referencePick) return false;
       endReferencePick(options?.reselectObject !== false); return true;
+    },
+    markReferencePickGesture: () => {
+      if (disposed) throw new Error("Workbook session is disposed.");
+      if (!referencePick) return false;
+      if (!referencePick.moved) {referencePick = ownData({...referencePick, moved: true}); publish();}
+      return true;
     },
     setConditionalFormatReference: (source: WorkbookConditionalFormatReference | null) => {
       if (disposed) throw new Error("Workbook session is disposed.");
@@ -1605,12 +1614,6 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     },
     activateSheet: (sheetId: string) => select(sheetId, memory[sheetId] ?? createSelection({row: 0, col: 0})),
     select,
-    restoreSelection: (sheetId: string, input: Immutable<SelectionState>) => {
-      if (disposed) throw new Error("Workbook session is disposed.");
-      const sheets = runtime.snapshot().sheets;
-      const restored = reconcileWorkbookSessionSelection(sheets, {activeSheetId: sheetId, selection: ownData(input)});
-      applySelection(selectWorkbookSessionRange(sheets, restored.activeSheetId, restored.selection));
-    },
     tab: async (backwards = false) => {
       if (disposed) throw new Error("Workbook session is disposed.");
       if (editing) return null;

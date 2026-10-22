@@ -1,10 +1,19 @@
 import {useCallback, useEffect, useMemo, useRef, useSyncExternalStore} from "react";
 import {resolveReferencePickKey} from "@msheet/interaction";
 import {getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult, type WorkbookReferencePickMode,
-  type WorkbookReferencePickSheetPolicy, type WorkbookSession} from "../spreadsheet-ui-session";
+  type WorkbookReferencePickSheetPolicy, type WorkbookReferencePickStyle, type WorkbookSession} from "../spreadsheet-ui-session";
+
+const REFERENCE_PICK_GESTURE_EVENT = "msheet:reference-pick-gesture";
+
+/** The grid calls this when a pointer begins selecting cells (its hit test found a cell, header or table selection),
+ * before the selection changes: the focused reference field starts its pick from the selection before the gesture. */
+export function announceReferencePickGesture(grid: Element): void {
+  grid.dispatchEvent(new CustomEvent(REFERENCE_PICK_GESTURE_EVENT, {bubbles: true}));
+}
 
 /** The session's one reference-pick API (docs/ui-shell.md, "ReferenceField"). */
-export type ReferencePicker = Pick<WorkbookSession, "subscribe" | "snapshot" | "beginReferencePick" | "commitReferencePick" | "cancelReferencePick">;
+export type ReferencePicker = Pick<WorkbookSession, "subscribe" | "snapshot" | "beginReferencePick" | "commitReferencePick"
+  | "cancelReferencePick" | "markReferencePickGesture">;
 export type ReferencePickCommit = Extract<WorkbookReferencePickCommitResult, {status: "committed"}>;
 
 export interface ReferencePickFieldOptions {
@@ -15,6 +24,8 @@ export interface ReferencePickFieldOptions {
   allowMultiple: boolean;
   sheetPolicy: WorkbookReferencePickSheetPolicy;
   ownerSheetId: string;
+  /** Range mode only: `absolute` picks the defined-name form (`='Sheet1'!$A$1`). */
+  style?: WorkbookReferencePickStyle;
   /** The picked reference: `result.value` is the field's new text. The field may commit it asynchronously. */
   onCommit(result: ReferencePickCommit): void;
   /** False while a surface above the field's own owns the keyboard (the command finder). */
@@ -61,10 +72,10 @@ export function useReferencePickField(options: ReferencePickFieldOptions): Refer
   const field = useMemo(() => {
     const active = () => latest.current.picker.snapshot().referencePick?.targetId === targetId;
     const begin = () => {
-      const {picker, mode, allowMultiple, sheetPolicy, ownerSheetId} = latest.current, element = input.current;
+      const {picker, mode, allowMultiple, sheetPolicy, ownerSheetId, style} = latest.current, element = input.current;
       const value = element?.value ?? "", clamp = (index: number | null | undefined) => Math.min(index ?? value.length, value.length);
       const selection = caret.current ?? {start: clamp(element?.selectionStart), end: clamp(element?.selectionEnd)};
-      picker.beginReferencePick({targetId, mode, allowMultiple, sheetPolicy, ownerSheetId,
+      picker.beginReferencePick({targetId, mode, allowMultiple, sheetPolicy, ownerSheetId, ...(style ? {style} : {}),
         ...(mode === "formula" ? {input: {value, selectionStart: clamp(selection.start), selectionEnd: clamp(selection.end)}} : {})});
     };
     const commit = () => {
@@ -111,6 +122,24 @@ export function useReferencePickField(options: ReferencePickFieldOptions): Refer
     document.addEventListener("keydown", handleKeyDown, true);
     return () => document.removeEventListener("keydown", handleKeyDown, true);
   }, [picking, targetId, field]);
+  // Excel's RefEdit: while the field has focus, a cell-selection gesture on the grid starts the pick. The grid announces
+  // the gesture (`announceReferencePickGesture`) after its own hit test and before it moves the selection, so the pick
+  // captures the selection from before the click, and grid controls (filter buttons, scrollbars, resize handles) never
+  // start one. Focus alone changes nothing; keyboard selection does not start a pick. A gesture during the field's pick
+  // picks the cells it ends on even when they are the ones selected before the pick.
+  useEffect(() => {
+    const handleGesture = () => {
+      const {picker} = latest.current, element = input.current;
+      if (picker.snapshot().referencePick?.targetId === targetId) {picker.markReferencePickGesture(); return;}
+      if (!element || document.activeElement !== element || element.readOnly || element.disabled
+        || latest.current.isTopmost?.() === false) return;
+      field.rememberCaret(element);
+      field.begin();
+      picker.markReferencePickGesture();
+    };
+    document.addEventListener(REFERENCE_PICK_GESTURE_EVENT, handleGesture);
+    return () => document.removeEventListener(REFERENCE_PICK_GESTURE_EVENT, handleGesture);
+  }, [targetId, field]);
   // Nothing commits on unmount. StrictMode re-runs effects synchronously, so the check waits for a microtask.
   const mounted = useRef(false);
   useEffect(() => {

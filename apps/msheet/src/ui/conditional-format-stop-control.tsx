@@ -1,17 +1,10 @@
-import type { FocusEvent } from "react";
 import {
   colorScaleStopNeedsValue,
   type ColorScaleStopType,
 } from "./conditional-format-visual-model";
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
-import { ReferenceSelector } from "./ReferenceSelector";
+import { ConditionalFormatReferenceInput } from "./conditional-format-reference-input";
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 import {useUiStrings} from "./kit/ui-language";
-
-type ReferenceInputTarget = ConditionalFormatReferenceTarget;
-type StopReferenceInputTarget = Extract<
-  ConditionalFormatReferenceTarget,
-  "minStopValue" | "midStopValue" | "maxStopValue"
->;
 
 interface ConditionalFormatStopControlProps {
   invalid: boolean;
@@ -23,34 +16,19 @@ interface ConditionalFormatStopControlProps {
   typeLabel: string;
   value: string;
   clearReferenceTarget: () => void;
-  focusReferenceTarget: (
-    target: ReferenceInputTarget,
-    event: FocusEvent<HTMLInputElement>,
-  ) => void;
-  getReferenceInputClass: (
-    target: ReferenceInputTarget,
-    baseClassName: string,
-    options?: { invalid?: boolean },
-  ) => string;
-  handleReferenceInputActivity: (
-    target: ReferenceInputTarget,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  handleReferenceInputChange: (
-    target: ReferenceInputTarget,
-    setter: (value: string) => void,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  registerReferenceInput: (
-    target: ReferenceInputTarget,
-  ) => (node: HTMLInputElement | null) => void;
+  referenceEditing: ConditionalFormatReferenceEditing;
   selectColorScaleStopType: (
     target: "min" | "mid" | "max",
     stopType: ColorScaleStopType,
   ) => void;
   setValue: (value: string) => void;
-  pickingReferenceTarget?: ConditionalFormatReferenceTarget | null;
-  toggleReferencePicking?: (target: ConditionalFormatReferenceTarget) => void;
 }
 
+/**
+ * A color-scale, data-bar or icon-set stop: its type, and a value field that picks a formula reference from the grid.
+ * A picked reference replaces a literal stop value (a number or percent) instead of extending it; a stop already
+ * holding a formula gets the reference at its caret.
+ */
 export function ConditionalFormatStopControl({
   invalid,
   label,
@@ -61,18 +39,12 @@ export function ConditionalFormatStopControl({
   typeLabel,
   value,
   clearReferenceTarget,
-  focusReferenceTarget,
-  getReferenceInputClass,
-  handleReferenceInputActivity,
-  handleReferenceInputChange,
-  registerReferenceInput,
+  referenceEditing,
   selectColorScaleStopType,
   setValue,
-  pickingReferenceTarget,
-  toggleReferencePicking,
 }: ConditionalFormatStopControlProps) {
   const { t } = useUiStrings();
-  const inputTarget: StopReferenceInputTarget = target === "min"
+  const inputTarget = target === "min"
     ? "minStopValue"
     : target === "mid"
       ? "midStopValue"
@@ -112,56 +84,23 @@ export function ConditionalFormatStopControl({
       ))}
     </select>
   );
-  const plainValueControl = (
-    <input
-      type="text"
-      ref={registerReferenceInput(inputTarget)}
-      className={getReferenceInputClass(
-        inputTarget,
-        `${layout === "stacked" ? "mt-1 h-[32px] px-2 text-[13px]" : "h-7 px-1.5 text-[12px]"} w-full rounded-md border text-gray-800`,
-        { invalid },
-      )}
-      value={value}
-      onFocus={(event) => focusReferenceTarget(inputTarget, event)}
-      onSelect={handleReferenceInputActivity(inputTarget)}
-      onKeyUp={handleReferenceInputActivity(inputTarget)}
-      onMouseUp={handleReferenceInputActivity(inputTarget)}
-      onChange={handleReferenceInputChange(inputTarget, setValue)}
-      aria-label={label}
-      aria-invalid={invalid}
-      aria-describedby={invalid ? errorId : undefined}
-    />
-  );
-  const referenceValueControl = toggleReferencePicking ? (
-    <ReferenceSelector
-      ref={registerReferenceInput(inputTarget)}
-      ariaDescribedBy={invalid ? errorId : undefined}
+  const valueControl = colorScaleStopNeedsValue(stopType) ? (
+    <ConditionalFormatReferenceInput
       ariaLabel={label}
-      className="min-w-0"
-      doneLabel={t("conditionalFormat.donePickingReference")}
-      inputTestId={`conditional-format-${target}-stop-value`}
-      invalid={invalid}
-      monospace={stopType === "formula" || value.trimStart().startsWith("=")}
-      pickLabel={t("conditionalFormat.pickFormulaReference")}
-      pickTestId={`conditional-format-${target}-stop-reference`}
-      picking={pickingReferenceTarget === inputTarget}
+      className={layout === "stacked" ? "mt-1" : undefined}
+      editing={referenceEditing}
+      monospace={stopType === "formula"}
       placeholder={stopType === "formula" ? "=" : undefined}
-      size="xs"
-      spellCheck={false}
+      size={layout === "inline" ? "xs" : "sm"}
+      target={inputTarget}
+      testId={`conditional-format-${target}-stop-value`}
+      pickTestId={`conditional-format-${target}-stop-reference`}
+      invalid={invalid}
+      errorId={errorId}
       value={value}
-      onFocus={(event) => focusReferenceTarget(inputTarget, event)}
-      onKeyUp={handleReferenceInputActivity(inputTarget)}
-      onMouseUp={handleReferenceInputActivity(inputTarget)}
-      onPick={() => toggleReferencePicking(inputTarget)}
-      onSelect={handleReferenceInputActivity(inputTarget)}
-      onValueChange={(_nextValue, input) => {
-        handleReferenceInputChange(inputTarget, setValue)({ currentTarget: input });
-      }}
+      onValueChange={setValue}
     />
   ) : null;
-  const valueControl = colorScaleStopNeedsValue(stopType)
-    ? referenceValueControl ?? plainValueControl
-    : null;
 
   return (
     <div className="block">
