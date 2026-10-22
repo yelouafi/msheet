@@ -16,8 +16,12 @@ export interface KeyChord {
   readonly alt?: boolean;
 }
 
-/** Where a binding is live: grid focus (interaction) or anywhere in the workspace (app host commands). */
-export type ShortcutContext = "grid" | "workspace";
+/**
+ * Where a binding is live: grid focus (interaction), anywhere in the workspace (app host commands), or while a field
+ * picks a reference from the grid (`referencePick`, wherever focus is: it ranks above closing the top surface and above
+ * grid keys).
+ */
+export type ShortcutContext = "grid" | "workspace" | "referencePick";
 
 /** Shortcuts keyed by command id. The first chord is the one labels show. */
 export interface ShortcutBinding {
@@ -41,6 +45,12 @@ export const WORKBOOK_GRID_SHORTCUTS: readonly ShortcutBinding[] = [
   {commandId: "fill-down", context: "grid", chords: [{key: "d", primary: true}]},
   {commandId: "fill-right", context: "grid", chords: [{key: "r", primary: true}]},
   {commandId: "clear-content", context: "grid", chords: [{key: "Delete"}, {key: "Backspace"}]},
+];
+
+/** Keys owned by an active reference pick (`resolveReferencePickKey`); they win over every other use of the key. */
+export const WORKBOOK_REFERENCE_PICK_SHORTCUTS: readonly ShortcutBinding[] = [
+  {commandId: "reference-pick-commit", context: "referencePick", chords: [{key: "Enter"}]},
+  {commandId: "reference-pick-cancel", context: "referencePick", chords: [{key: "Escape"}]},
 ];
 
 function normalizedKey(key: string) {

@@ -148,7 +148,6 @@ export function ConditionalFormatStopControl({
       placeholder={stopType === "formula" ? "=" : undefined}
       size="xs"
       spellCheck={false}
-      tone="blue"
       value={value}
       onFocus={(event) => focusReferenceTarget(inputTarget, event)}
       onKeyUp={handleReferenceInputActivity(inputTarget)}

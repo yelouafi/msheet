@@ -360,7 +360,7 @@ export {resolveWorkbookChartReferenceInput, formatWorkbookChartReference, type W
 export {prepareWorkbookChartReferenceCommand, type WorkbookChartReferenceDraft, type WorkbookChartEditorReferenceTarget, type WorkbookChartReferenceCommandResult} from "./workbook-chart-reference-command";
 export type {WorkbookChartReferenceHighlightSource} from "./workbook-chart-reference-highlights";
 export {getWorkbookChartPanelReadModel, type WorkbookChartPanelReadModel} from "./workbook-chart-panel-read-model";
-export {createWorkbookChartEditor, type WorkbookChartSelectionCapture} from "./workbook-chart-editor";
+export {createWorkbookChartEditor} from "./workbook-chart-editor";
 
 export {getWorkbookActivePivotReport, getWorkbookPivotEditorReadModel, type WorkbookPivotEditorReadModel, type WorkbookPivotEditorCommand} from "./workbook-pivot-editor";
 

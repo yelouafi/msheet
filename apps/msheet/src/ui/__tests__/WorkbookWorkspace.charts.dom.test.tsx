@@ -785,7 +785,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     });
     await waitFor(() => {
       expect((within(panel).getByTestId("chart-editor-source-range-input") as HTMLInputElement).value)
-        .toBe("A1:C2");
+        .toBe("Sheet2!A1:C2"); // Picked off the chart's sheet: sheet-qualified.
     });
     fireEvent.mouseUp(document.body);
     expect(within(panel).getByTestId("chart-editor-source-range-input").getAttribute("data-picking"))
@@ -864,10 +864,15 @@ it("applies preset text and background colors from the toolbar and can reset the
     const beforeCancel = documentSnapshot(), grid = within(container).getByTestId("workbook-grid");
     act(() => grid.focus());
     fireEvent.keyDown(grid, { key: "Escape" });
+    // Focus returns to the field (Excel's RefEdit), which keeps its own range highlighted until it is left.
+    const valuesField = within(panel).getByTestId("chart-editor-series-values-1");
     await waitFor(() => {
-      expect(getActiveReferenceHighlights()).toHaveLength(5);
+      expect(document.activeElement).toBe(valuesField);
+      expect(getActiveReferenceHighlights().map(highlight => highlight.label)).toEqual(["C2:C3"]);
       expect(documentSnapshot()).toEqual(beforeCancel);
     });
+    fireEvent.blur(valuesField);
+    await waitFor(() => expect(getActiveReferenceHighlights()).toHaveLength(5));
   });
 
   it("arms data-range picking when inserting a chart with no data around the selection", async () => {

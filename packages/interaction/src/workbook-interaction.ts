@@ -5,6 +5,7 @@ import type { WorkbookSession, WorkbookNavigationDirection, WorkbookClipboardRea
 import { getWorkbookHyperlinkDestination, getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel } from "@msheet/session/runtime";
 import type { KeyboardTarget, KeyInput, EditorSurface } from "./input-types";
 import { findShortcut, WORKBOOK_GRID_SHORTCUTS } from "./keyboard-shortcuts";
+import { resolveReferencePickKey } from "./reference-pick-keys";
 
 export type WorkbookInteractionIntent =
   | {readonly kind: "selectTable"; readonly sheetId: string; readonly data: Immutable<CellRange>; readonly full: Immutable<CellRange>; readonly add?: boolean; readonly detail?: number}
@@ -319,6 +320,8 @@ export class WorkbookInteractionController {
   handleGridKey(input: KeyInput): Promise<WorkbookInteractionResult> | null {
     this.assertLive();
     if (this.session.snapshot().editing || input.alt || input.composing) return null;
+    // An active pick owns Enter and Escape (`resolveReferencePickKey`): no edit begins and the clipboard stays.
+    if (resolveReferencePickKey(this.session.snapshot(), input)) return null;
     if (input.meta || input.ctrl) {
       const command = findShortcut(WORKBOOK_GRID_SHORTCUTS, input)?.commandId;
       if (command === "undo" || command === "redo") return this.dispatch({kind: command});

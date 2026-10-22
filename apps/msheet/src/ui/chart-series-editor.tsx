@@ -18,7 +18,9 @@ import {
   MoveDownIcon,
   MoveUpIcon,
 } from "./icons";
-import { ReferenceSelector } from "./ReferenceSelector";
+import {ReferenceField} from "./controls/ReferenceField";
+import {useReferencePickField, type ReferencePickFieldOptions} from "./controls/use-reference-pick-field";
+import type {WorkbookReferencePickRequest} from "./spreadsheet-ui-session";
 import {useUiStrings} from "./kit/ui-language";
 import {Button, IconButton} from "./kit/Button";
 import {Field} from "./kit/Field";
@@ -59,9 +61,35 @@ export type RangeEditTarget =
 export interface RangeEdit {
   invalid: boolean;
   pickedSheetId: string | null;
-  picking: boolean;
   target: RangeEditTarget;
   text: string;
+}
+
+export interface ChartRangeFieldHandlers {
+  onBlur: () => void;
+  onChangeText: (text: string) => void;
+  onEnter: () => void;
+  onEscape: () => void;
+  onFocus: () => void;
+  pick: ReferencePickFieldOptions;
+}
+
+const PICK_TARGET_PREFIX = "chart:";
+/** One pick target per chart field. Chart ranges may be on any sheet; the chart's sheet leaves them unqualified. */
+export function chartPickRequest(objectId: string, chartSheetId: string, target: RangeEditTarget): WorkbookReferencePickRequest {
+  return {targetId: `${PICK_TARGET_PREFIX}${objectId}:${target.kind}${"seriesIndex" in target ? `:${target.seriesIndex}` : ""}`,
+    mode: "range", allowMultiple: target.kind !== "nameCell", sheetPolicy: "any", ownerSheetId: chartSheetId};
+}
+/** The chart field a pick target names, if it is one of this chart's. */
+export function parseChartPickTargetId(objectId: string, targetId: string): RangeEditTarget | null {
+  const prefix = `${PICK_TARGET_PREFIX}${objectId}:`;
+  if (!targetId.startsWith(prefix)) return null;
+  const [kind, position] = targetId.slice(prefix.length).split(":");
+  if (kind === "source" || kind === "category") return position === undefined ? {kind} : null;
+  if (kind === "values" && position === "new") return {kind, seriesIndex: "new"};
+  const seriesIndex = Number(position);
+  return (kind === "values" || kind === "xValues" || kind === "bubbleSizes" || kind === "nameCell") && Number.isSafeInteger(seriesIndex)
+    ? {kind, seriesIndex} : null;
 }
 
 export function targetsEqual(a: RangeEditTarget, b: RangeEditTarget): boolean {
@@ -85,7 +113,7 @@ export function ChartSeriesRow({
   isFirst,
   isLast,
   pickingHint,
-  rangeEdit,
+  rangeEditFor,
   rangeFieldHandlers,
   removable,
   series,
@@ -112,15 +140,8 @@ export function ChartSeriesRow({
   isFirst: boolean;
   isLast: boolean;
   pickingHint: string;
-  rangeEdit: RangeEdit | null;
-  rangeFieldHandlers: (target: RangeEditTarget) => {
-    onBlur: () => void;
-    onChangeText: (text: string) => void;
-    onEnter: () => void;
-    onEscape: () => void;
-    onFocus: () => void;
-    onPickToggle: () => void;
-  };
+  rangeEditFor: (target: RangeEditTarget) => RangeEdit | null;
+  rangeFieldHandlers: (target: RangeEditTarget) => ChartRangeFieldHandlers;
   removable: boolean;
   series: WorkbookChartPanelReadModel["series"][number];
   viewModel: WorkbookChartPanelReadModel;
@@ -150,12 +171,10 @@ export function ChartSeriesRow({
   const xValuesTarget: RangeEditTarget = { kind: "xValues", seriesIndex: index };
   const bubbleSizesTarget: RangeEditTarget = { kind: "bubbleSizes", seriesIndex: index };
   const nameTarget: RangeEditTarget = { kind: "nameCell", seriesIndex: index };
-  const valuesEdit = rangeEdit && targetsEqual(rangeEdit.target, valuesTarget) ? rangeEdit : null;
-  const xValuesEdit = rangeEdit && targetsEqual(rangeEdit.target, xValuesTarget) ? rangeEdit : null;
-  const bubbleSizesEdit = rangeEdit && targetsEqual(rangeEdit.target, bubbleSizesTarget)
-    ? rangeEdit
-    : null;
-  const nameCellEdit = rangeEdit && targetsEqual(rangeEdit.target, nameTarget) ? rangeEdit : null;
+  const valuesEdit = rangeEditFor(valuesTarget);
+  const xValuesEdit = rangeEditFor(xValuesTarget);
+  const bubbleSizesEdit = rangeEditFor(bubbleSizesTarget);
+  const namePick = useReferencePickField(rangeFieldHandlers(nameTarget).pick);
   const nameOverridden = Boolean(series.nameOverride) || series.nameSourceOverridden;
   const compatibleSeriesTypes = series.compatibleChartTypes;
   const seriesTypeEditable = compatibleSeriesTypes.some(
@@ -267,8 +286,9 @@ export function ChartSeriesRow({
                 </Button>
               ) : null}
             </div>
-            <ReferenceSelector
-              ref={nameField.inputProps.ref}
+            <ReferenceField
+              pick={namePick}
+              inputRef={nameField.inputProps.ref}
               ariaLabel={t("chartEditor.seriesNameLabel")}
               cancelLabel={cancelLabel}
               doneLabel={doneLabel}
@@ -278,23 +298,19 @@ export function ChartSeriesRow({
               inputTestId={`chart-editor-series-name-${index}`}
               pickLabel={t("chartEditor.pickSeriesNameCell", { series: series.name })}
               pickTestId={`chart-editor-series-name-pick-${index}`}
-              picking={Boolean(nameCellEdit?.picking)}
               size="sm"
-              tone="blue"
               value={nameField.text}
-              onCancelPicking={rangeFieldHandlers(nameTarget).onEscape}
               onBlur={nameField.inputProps.onBlur}
               onKeyDown={nameField.inputProps.onKeyDown}
-              onPick={rangeFieldHandlers(nameTarget).onPickToggle}
               onValueChange={nameField.setText}
             />
             {series.nameMode === "cell" && series.nameRangeText ? (
               <span className="text-caption text-fg-muted">
-                {nameCellEdit?.picking
+                {namePick.picking
                   ? pickingHint
                   : t("chartEditor.linkedNameCell", { cell: series.nameRangeText })}
               </span>
-            ) : nameCellEdit?.picking ? (
+            ) : namePick.picking ? (
               <span className="text-caption text-fg-muted">{pickingHint}</span>
             ) : null}
           </div>
@@ -306,12 +322,12 @@ export function ChartSeriesRow({
               ariaLabel={t("chartEditor.seriesValues")}
               cancelLabel={cancelLabel}
               errorMessage={valuesEdit?.invalid ? invalidRangeMessage : null}
-              hint={valuesEdit?.picking ? pickingHint : countMismatchHint}
+              hint={countMismatchHint}
+              pickingHint={pickingHint}
               inputTestId={`chart-editor-series-values-${index}`}
               invalid={Boolean(valuesEdit?.invalid)}
               pickLabel={t("chartEditor.pickSeriesValues", { series: series.name })}
               pickTestId={`chart-editor-series-values-pick-${index}`}
-              picking={Boolean(valuesEdit?.picking)}
               value={valuesEdit?.text ?? series.valuesRangeText}
               doneLabel={doneLabel}
               {...rangeFieldHandlers(valuesTarget)}
@@ -495,12 +511,11 @@ export function ChartSeriesRow({
               ariaLabel={t("chartEditor.seriesXValues")}
               cancelLabel={cancelLabel}
               errorMessage={xValuesEdit?.invalid ? invalidRangeMessage : null}
-              hint={xValuesEdit?.picking ? pickingHint : null}
+              pickingHint={pickingHint}
               inputTestId={`chart-editor-series-x-values-${index}`}
               invalid={Boolean(xValuesEdit?.invalid)}
               pickLabel={t("chartEditor.pickSeriesXValues", { series: series.name })}
               pickTestId={`chart-editor-series-x-values-pick-${index}`}
-              picking={Boolean(xValuesEdit?.picking)}
               placeholder={t("chartEditor.optionalRange")}
               value={xValuesEdit?.text ?? series.xValuesRangeText}
               doneLabel={doneLabel}
@@ -516,12 +531,11 @@ export function ChartSeriesRow({
                 ariaLabel={t("chartEditor.bubbleSizes")}
                 cancelLabel={cancelLabel}
                 errorMessage={bubbleSizesEdit?.invalid ? invalidRangeMessage : null}
-                hint={bubbleSizesEdit?.picking ? pickingHint : null}
+                pickingHint={pickingHint}
                 inputTestId={`chart-editor-series-bubble-sizes-${index}`}
                 invalid={Boolean(bubbleSizesEdit?.invalid)}
                 pickLabel={t("chartEditor.pickBubbleSizes", { series: series.name })}
                 pickTestId={`chart-editor-series-bubble-sizes-pick-${index}`}
-                picking={Boolean(bubbleSizesEdit?.picking)}
                 placeholder={t("chartEditor.optionalRange")}
                 value={bubbleSizesEdit?.text ?? series.bubbleSizeRangeText}
                 doneLabel={doneLabel}
@@ -668,7 +682,7 @@ export function ChartRangeField({
   invalid,
   pickLabel,
   pickTestId,
-  picking,
+  pickingHint,
   placeholder,
   value,
   onBlur,
@@ -676,8 +690,8 @@ export function ChartRangeField({
   onEnter,
   onEscape,
   onFocus,
-  onPickToggle,
-}: {
+  pick: pickOptions,
+}: ChartRangeFieldHandlers & {
   ariaLabel: string;
   cancelLabel: string;
   doneLabel: string;
@@ -687,34 +701,27 @@ export function ChartRangeField({
   invalid: boolean;
   pickLabel: string;
   pickTestId: string;
-  picking: boolean;
+  pickingHint: string;
   placeholder?: string;
   value: string;
-  onBlur: () => void;
-  onChangeText: (text: string) => void;
-  onEnter: () => void;
-  onEscape: () => void;
-  onFocus: () => void;
-  onPickToggle: () => void;
 }) {
+  const pick = useReferencePickField(pickOptions);
   return (
-    <ReferenceSelector
+    <ReferenceField
+      pick={pick}
       ariaLabel={ariaLabel}
       cancelLabel={cancelLabel}
       doneLabel={doneLabel}
       errorMessage={errorMessage}
       errorTestId={`${inputTestId}-error`}
-      hint={hint}
+      hint={pick.picking ? pickingHint : hint}
       inputTestId={inputTestId}
       invalid={invalid}
       pickLabel={pickLabel}
       pickTestId={pickTestId}
-      picking={picking}
       placeholder={placeholder}
       size="sm"
-      tone="blue"
       value={value}
-      onCancelPicking={onEscape}
       onBlur={onBlur}
       onFocus={onFocus}
       onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -726,7 +733,6 @@ export function ChartRangeField({
           onEscape();
         }
       }}
-      onPick={onPickToggle}
       onValueChange={onChangeText}
     />
   );

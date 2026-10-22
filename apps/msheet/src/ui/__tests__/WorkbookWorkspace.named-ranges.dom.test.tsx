@@ -532,8 +532,8 @@ describe("current workspace named range manager", () => {
     expect(referenceInput.disabled).toBe(true);
     expect(referencePickButton.disabled).toBe(true);
     expect(referencePickButton.getAttribute("aria-pressed")).toBe("false");
-    expect(referenceInput.parentElement?.className).toContain("bg-gray-100");
-    expect(referenceInput.parentElement?.className).not.toContain("bg-white");
+    expect(referenceInput.parentElement?.className).toContain("bg-surface-muted");
+    expect(referenceInput.parentElement?.className).not.toMatch(/\bbg-surface\b(?!-)/);
     expect(deleteButton.disabled).toBe(true);
     expect(saveButton.disabled).toBe(true);
     expect(navigateButton.disabled).toBe(false);

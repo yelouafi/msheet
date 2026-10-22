@@ -1340,6 +1340,7 @@ export const FR_UI_MESSAGES = {
     "chartEditor.donePicking": "Terminé",
     "chartEditor.cancelPicking": "Annuler",
     "chartEditor.pickingHint": "Sélectionnez des cellules dans n’importe quelle feuille, puis choisissez Terminé. Appuyez sur Échap pour annuler.",
+    "referenceField.ownerSheetOnly": "Sélectionnez des cellules dans la feuille de ce champ.",
     "chartEditor.pendingSeriesHint": "Sélectionnez les valeurs de cette série dans la feuille, ou saisissez une plage.",
     "chartEditor.linkedNameCell": "Utilise la cellule {{cell}}",
     "chartEditor.resetSeriesName": "Rétablir automatique",

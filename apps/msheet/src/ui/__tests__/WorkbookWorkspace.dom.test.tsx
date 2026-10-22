@@ -29,11 +29,13 @@ it("edits a chart in the workspace and restores cross-sheet picking under Strict
   fireEvent.click(view.getByTestId("chart-editor-source-pick"));
   await act(async () => {session.select("sheet-2", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}]});});
   expect(view.getByTestId("chart-editor-panel")).toBeTruthy();
-  await waitFor(() => expect((view.getByTestId("chart-editor-source-range-input") as HTMLInputElement).value).toBe("A1:B2"));
+  // A pick on another sheet than the chart's carries the sheet prefix.
+  await waitFor(() => expect((view.getByTestId("chart-editor-source-range-input") as HTMLInputElement).value).toBe("Other!A1:B2"));
   fireEvent.click(view.getByTestId("chart-editor-source-pick"));
   await waitFor(() => expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selectedSheetObjectId: "object-1",
     selection: {activeCell: {row: 1, col: 1}}}));
-  expect(session.snapshot().workbook.object("object-1")).toMatchObject({chart: {source: {sheetId: "sheet-2"}}});
+  // The pick ends (restoring the selection) before the picked range's command settles.
+  await waitFor(() => expect(session.snapshot().workbook.object("object-1")).toMatchObject({chart: {source: {sheetId: "sheet-2"}}}));
   expect(session.snapshot().workbook.chartData("object-1")!.series[0].points[0].y.numericValue).toBe(99);
   fireEvent.click(within(view.getByTestId("chart-editor-panel")).getByRole("button", {name: "Close inspector"}));
   await waitFor(() => expect(view.queryByTestId("chart-editor-panel")).toBeNull());

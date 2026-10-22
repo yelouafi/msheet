@@ -22,15 +22,10 @@ export function WorkbookChartEditorPanel({session, objectId, displayLanguage, on
   const commands = useMemo(() => editor ? {...editor.commands,
     close: () => {if (!editor.commands.close()) return false; closeRef.current(); return true;},
   } satisfies ChartEditorPanelModel["actions"] : null, [editor]);
-  const selectionService = useMemo(() => editor ? {
-    capture: () => {const capture = editor.captureSelection(); return {...capture,
-      ranges: capture.ranges.map(range => ({start: {...range.start}, end: {...range.end}}))};},
-    restore: editor.restoreSelection,
-  } : null, [editor]);
   const current = editor?.objectId === objectId, model = current ? editor.read() : null;
   useEffect(() => {if (current && !model) lostRef.current();}, [current, model === null]);
-  if (!current || !editor || !commands || !selectionService || !model) return null;
+  if (!current || !editor || !commands || !model) return null;
   return <ChartEditorPanelView key={objectId} model={{actions: commands, viewModel: model, referenceCommands: editor.referenceCommands}}
-    selection={editor.commands.getCurrentSelection()} selectionService={selectionService} displayLanguage={displayLanguage}
+    picker={session} displayLanguage={displayLanguage}
     onCollapse={onCollapse ?? (() => {commands.close(); returnFocusToGrid();})} returnFocusToGrid={returnFocusToGrid} />;
 }

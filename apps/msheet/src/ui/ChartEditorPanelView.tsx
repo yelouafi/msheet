@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type {
   ChartAxisGroup,
@@ -18,9 +19,10 @@ import type {
   ChartEditorAxisKey,
   ChartType,
   ChartSourceOrientation,
-  SelectionRange,
   WorkbookChartPanelReadModel,
 } from "./spreadsheet-ui-session";
+import {getWorkbookReferencePickReadModel} from "./spreadsheet-ui-session";
+import type {ReferencePickCommit, ReferencePickFieldOptions, ReferencePicker} from "./controls/use-reference-pick-field";
 import { ColorPickerButton } from "./ColorPickerButton";
 import {
   ChartEditorDetails,
@@ -36,16 +38,20 @@ import {Field} from "./kit/Field";
 import {InlineError} from "./kit/InlineError";
 import {Select, TextInput} from "./kit/inputs";
 import {cx} from "./kit/class-names";
+import {BLOCKING_DIALOG_SELECTOR} from "./kit/ModalDialog";
 import {useCommitFieldRegistration, useCommitFieldScope} from "./kit/use-commit-field";
 import {
   ChartDataIconButton,
   ChartRangeField,
   ChartSeriesColorIcon,
   ChartSeriesRow,
+  chartPickRequest,
   getChartTypeLabel,
+  parseChartPickTargetId,
   targetsEqual,
 } from "./chart-series-editor";
 import type {
+  ChartRangeFieldHandlers,
   RangeEdit,
   RangeEditTarget,
 } from "./chart-series-editor";
@@ -53,9 +59,6 @@ import {
   AddIcon,
   DeleteIcon,
 } from "./icons";
-import type {ChartEditorSelectionSnapshot} from "./chart-editor-contract";
-import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
-import type {SpreadsheetSelectionSnapshot} from "./chart-editor-contract";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
@@ -91,15 +94,14 @@ function getOrientationButtonClass(active: boolean): string {
 export function ChartEditorPanelView({
   model,
   onCollapse,
-  selection,
-  selectionService,
+  picker,
   returnFocusToGrid,
   displayLanguage,
 }: {
   model: ChartEditorPanelModel;
   onCollapse: () => void;
-  selection: ChartEditorSelectionSnapshot;
-  selectionService: {capture(): SpreadsheetSelectionSnapshot; restore(snapshot: SpreadsheetSelectionSnapshot): void};
+  /** The session's reference-pick API: range fields pick from the grid through it. */
+  picker: ReferencePicker;
   returnFocusToGrid: () => void;
   displayLanguage?: DisplayLanguageSetting;
 }) {
@@ -107,25 +109,30 @@ export function ChartEditorPanelView({
   const { viewModel } = model;
   const [lastViewModel, setLastViewModel] =
     useState<WorkbookChartPanelReadModel | null>(null);
-  const [rangeEdit, setRangeEdit] = useState<RangeEdit | null>(null);
+  // One draft per range field, most recently edited last: a field's pending command or failure never touches another's.
+  const [rangeEdits, setRangeEdits] = useState<readonly RangeEdit[]>([]);
+  const rangeEdit = rangeEdits.at(-1) ?? null;
   const [pending, setPending] = useState<PendingSeries | null>(null);
   const [expandedSeries, setExpandedSeries] = useState<number | "new" | null>(null);
   const [activeEditorTab, setActiveEditorTab] = useState<"customize" | "setup">("setup");
-  const selectionBaselineRef = useRef<string | null>(null);
-  const draftSelectionRef = useRef<typeof selection | null>(null);
-  const selectionBeforePickRef = useRef<SpreadsheetSelectionSnapshot | null>(null);
-  const cancelRangeEditRef = useRef<(() => void) | null>(null);
-  const startRangeEditRef = useRef<((target: RangeEditTarget, picking: boolean) => void) | null>(null);
   const autoArmedObjectIdRef = useRef<string | null>(null);
-  const activeViewModel = viewModel ?? (rangeEdit ? lastViewModel : null);
+  const pickSnapshot = useSyncExternalStore(picker.subscribe, picker.snapshot);
+  const pick = getWorkbookReferencePickReadModel(pickSnapshot);
+  const objectId = (viewModel ?? lastViewModel)?.objectId;
+  const pickingTarget = pick && objectId ? parseChartPickTargetId(objectId, pick.targetId) : null;
+  const activeViewModel = viewModel ?? (rangeEdits.length || pickingTarget ? lastViewModel : null);
   const commandState = useChartEditorCommands(model.actions, activeViewModel?.objectId);
   const actions = commandState.commands, fieldActions = commandState.fieldCommands;
-  const rangeCommitRef = useRef<object | null>(null);
-  const [rangeCommitPending, setRangeCommitPending] = useState(false);
+  // The running command of each field, by target key; a settlement whose token was replaced is ignored.
+  const rangeCommitsRef = useRef(new Map<string, object>());
+  const [rangeCommitPending, setRangeCommitPending] = useState(0);
+  const releaseRangeCommit = (key: string) => {
+    if (rangeCommitsRef.current.delete(key)) setRangeCommitPending(rangeCommitsRef.current.size);
+  };
+  const releaseRangeCommits = () => {rangeCommitsRef.current.clear(); setRangeCommitPending(0);};
   useEffect(() => {
-    rangeCommitRef.current = null;
-    setRangeCommitPending(false);
-    return () => { rangeCommitRef.current = null; };
+    releaseRangeCommits();
+    return () => { rangeCommitsRef.current.clear(); };
   }, [actions, model.referenceCommands, activeViewModel?.objectId]);
 
 
@@ -140,59 +147,25 @@ export function ChartEditorPanelView({
     if (!viewModel || viewModel.enabled === false || viewModel.sourceSheetId) return;
     if (autoArmedObjectIdRef.current === viewModel.objectId) return;
     autoArmedObjectIdRef.current = viewModel.objectId;
-    startRangeEditRef.current?.({ kind: "source" }, true);
-  }, [viewModel]);
+    picker.beginReferencePick(chartPickRequest(viewModel.objectId, viewModel.activeSheetId, { kind: "source" }));
+  }, [picker, viewModel]);
 
-  // Highlight the range being edited (dashed, in the color of what it feeds),
-  // or every chart range at once: series values in the series color, labels in
-  // grey.
+  // Highlight the range being edited or picked (dashed, in the color of what it feeds), or every chart range at
+  // once: series values in the series color, labels in grey.
+  const highlightTarget = pickingTarget ?? rangeEdit?.target;
+  const highlightDraft = !activeViewModel || !highlightTarget ? null : pickingTarget
+    ? {text: pick?.projection?.value ?? modelRangeTextFor(pickingTarget, activeViewModel, pending),
+      sheetId: pick?.projection ? activeViewModel.activeSheetId : getRangeEditTargetSheetId(pickingTarget, activeViewModel) ?? activeViewModel.activeSheetId}
+    : rangeEdit ? {text: rangeEdit.text,
+      sheetId: rangeEdit.pickedSheetId ?? getRangeEditTargetSheetId(rangeEdit.target, activeViewModel) ?? activeViewModel.activeSheetId} : null;
+  const highlight = activeViewModel ? {objectId: activeViewModel.objectId, ...(highlightDraft && highlightTarget ? {draft: {...highlightDraft,
+    target: highlightTarget.kind === "values" ? {kind: highlightTarget.kind, seriesPosition: highlightTarget.seriesIndex}
+      : "seriesIndex" in highlightTarget ? {kind: highlightTarget.kind, seriesPosition: highlightTarget.seriesIndex} : highlightTarget}} : {})} : null;
+  const highlightKey = JSON.stringify(highlight);
   useEffect(() => () => {model.referenceCommands.highlight(null);}, [model.referenceCommands]);
-  useEffect(() => {
-    const target = rangeEdit?.target;
-    model.referenceCommands.highlight(activeViewModel ? {objectId: activeViewModel.objectId,
-      ...(rangeEdit && target ? {draft: {text: rangeEdit.text,
-        sheetId: rangeEdit.pickedSheetId ?? getRangeEditTargetSheetId(target, activeViewModel) ?? activeViewModel.activeSheetId,
-        target: target.kind === "values" ? {kind: target.kind, seriesPosition: target.seriesIndex}
-          : "seriesIndex" in target ? {kind: target.kind, seriesPosition: target.seriesIndex} : target}} : {})} : null);
-  }, [activeViewModel, model.referenceCommands, rangeEdit]);
+  useEffect(() => {model.referenceCommands.highlight(highlight);}, [model.referenceCommands, highlightKey]);
 
-  // While picking, mirror the live grid selection into the edited field.
-  useEffect(() => {
-    if (!rangeEdit?.picking) return;
-    if (selection.selectionRanges.length !== 1) return;
-
-    const selectionKey = getSelectionSnapshotKey(selection.activeSheetId, selection.selectionRanges);
-    if (!draftSelectionRef.current && selectionBaselineRef.current === selectionKey) return;
-
-    const range = selection.selectionRanges[0];
-    if (!range) return;
-    draftSelectionRef.current = {
-      activeSheetId: selection.activeSheetId,
-      selectionRanges: selection.selectionRanges.map((selectedRange) => ({
-        start: { ...selectedRange.start },
-        end: { ...selectedRange.end },
-      })),
-    };
-
-    const text = actions.formatSourceRange(range);
-    setRangeEdit((current) => (
-      current?.picking && (current.text !== text || current.pickedSheetId !== selection.activeSheetId)
-        ? { ...current, invalid: false, pickedSheetId: selection.activeSheetId, text }
-        : current
-    ));
-  }, [
-    actions,
-    rangeEdit?.picking,
-    selection,
-  ]);
-
-  useReferencePickerInteractions({
-    active: Boolean(rangeEdit?.picking),
-    onCancel: () => cancelRangeEditRef.current?.(),
-  });
-
-  // A typed range that differs from the chart is a draft of the panel: a switch or close commits it first (picking
-  // stays with the picker until slice 9's pick API).
+  // A typed range that differs from the chart is a draft of the panel: a switch or close commits it first.
   // A tab change is like a switch: drafts commit first; one that cannot keeps its tab open with the Fix-or-revert line.
   const draftScope = useCommitFieldScope();
   const changeTab = (tab: "customize" | "setup") => {
@@ -201,69 +174,50 @@ export function ChartEditorPanelView({
   };
   const rangeDraftRef = useRef<{isDirty(): boolean; commit(): Promise<boolean>; revert(): void}>({isDirty: () => false, commit: async () => true, revert: () => {}});
   useCommitFieldRegistration({element: () => null, isDirty: () => rangeDraftRef.current.isDirty(),
-    commit: () => rangeDraftRef.current.commit(), revert: () => rangeDraftRef.current.revert()}, rangeEdit);
+    commit: () => rangeDraftRef.current.commit(), revert: () => rangeDraftRef.current.revert()}, rangeEdits);
 
   if (!activeViewModel) return null;
 
-  const modelRangeText = (target: RangeEditTarget): string => {
-    switch (target.kind) {
-      case "source":
-        return activeViewModel.sourceRangeText;
-      case "category":
-        return activeViewModel.categoryRangeText;
-      case "values":
-        return target.seriesIndex === "new"
-          ? pending?.valuesText ?? ""
-          : activeViewModel.series[target.seriesIndex]?.valuesRangeText ?? "";
-      case "xValues":
-        return activeViewModel.series[target.seriesIndex]?.xValuesRangeText ?? "";
-      case "bubbleSizes":
-        return activeViewModel.series[target.seriesIndex]?.bubbleSizeRangeText ?? "";
-      case "nameCell":
-        return activeViewModel.series[target.seriesIndex]?.nameRangeText ?? "";
-    }
-  };
+  const modelRangeText = (target: RangeEditTarget): string => modelRangeTextFor(target, activeViewModel, pending);
+
+  // Re-putting the current draft is a no-op: a render here would let a waiting panel switch see the draft as settled.
+  const putRangeEdit = (edit: RangeEdit) => setRangeEdits(current => current.includes(edit) ? current
+    : [...current.filter(other => !targetsEqual(other.target, edit.target)), edit]);
+  const dropRangeEdit = (target: RangeEditTarget) => setRangeEdits(current => current.filter(other => !targetsEqual(other.target, target)));
+  const getRangeEditFor = (target: RangeEditTarget): RangeEdit | null =>
+    rangeEdits.find(edit => targetsEqual(edit.target, target)) ?? null;
 
   const commitRangeEdit = (edit: RangeEdit): boolean | Promise<boolean> => {
-    if (rangeCommitRef.current) return false;
+    const key = rangeEditKey(edit.target), commits = rangeCommitsRef.current;
+    if (commits.has(key)) return false;
     const token = {};
     const settle = (command: () => boolean | Promise<boolean>, onSuccess = succeed): boolean | Promise<boolean> => {
       let result: boolean | Promise<boolean>;
       try { result = command(); } catch { return fail(); }
       // Only a throw or rejection is invalid; a resolved false is an unchanged (equivalent) reference: settled.
       if (typeof result === "boolean") return onSuccess();
-      rangeCommitRef.current = token;
-      setRangeCommitPending(true);
+      commits.set(key, token);
+      setRangeCommitPending(commits.size);
       return Promise.resolve(result).then(() => {
-        if (rangeCommitRef.current !== token) return false;
+        if (commits.get(key) !== token) return false;
         return onSuccess();
-      }, () => rangeCommitRef.current === token ? fail() : false).finally(() => {
-        if (rangeCommitRef.current === token) {
-          rangeCommitRef.current = null;
-          setRangeCommitPending(false);
-        }
+      }, () => commits.get(key) === token ? fail() : false).finally(() => {
+        if (commits.get(key) === token) releaseRangeCommit(key);
       });
     };
     const fail = () => {
-      setRangeEdit({ ...edit, invalid: true });
+      putRangeEdit({ ...edit, invalid: true });
       return false;
     };
     const succeed = () => {
-      selectionBaselineRef.current = null;
-      draftSelectionRef.current = null;
-      const selectionBeforePick = selectionBeforePickRef.current;
-      selectionBeforePickRef.current = null;
-      setRangeEdit(null);
-      if (selectionBeforePick) {
-        selectionService.restore(selectionBeforePick);
-        actions.selectObject(activeViewModel.objectId);
-      }
+      dropRangeEdit(edit.target);
       return true;
     };
 
     const raw = edit.text.trim();
     const target = edit.target;
     const adding = target.kind === "values" && target.seriesIndex === "new";
+    putRangeEdit(edit);
     return settle(() => model.referenceCommands.submit({objectId: activeViewModel.objectId,
       sheetId: edit.pickedSheetId ?? getRangeEditTargetSheetId(target, activeViewModel) ?? activeViewModel.activeSheetId,
       text: raw, target: target.kind === "values" ? {kind: target.kind, seriesPosition: target.seriesIndex}
@@ -275,113 +229,56 @@ export function ChartEditorPanelView({
       });
   };
 
-  const cancelRangeEdit = () => {
-    rangeCommitRef.current = null;
-    setRangeCommitPending(false);
-    selectionBaselineRef.current = null;
-    draftSelectionRef.current = null;
-    const selectionBeforePick = selectionBeforePickRef.current;
-    selectionBeforePickRef.current = null;
-    setRangeEdit(null);
-    if (selectionBeforePick) {
-      selectionService.restore(selectionBeforePick);
-      actions.selectObject(activeViewModel.objectId);
-    } else if (!viewModel && lastViewModel) {
-      actions.selectObject(lastViewModel.objectId);
-    }
+  /** Revert one field's draft (Escape), dropping its running command's settlement. */
+  const cancelRangeEdit = (target: RangeEditTarget) => {
+    releaseRangeCommit(rangeEditKey(target));
+    dropRangeEdit(target);
+    if (!viewModel && lastViewModel) actions.selectObject(lastViewModel.objectId);
   };
 
-  const startRangeEdit = (target: RangeEditTarget, picking: boolean) => {
-    if (rangeCommitRef.current) return;
-    if (rangeEdit && !targetsEqual(rangeEdit.target, target)
-      && rangeEdit.text !== modelRangeText(rangeEdit.target)) {
-      if (commitRangeEdit(rangeEdit) !== true) return;
-    }
+  const startRangeEdit = (target: RangeEditTarget) => {
+    if (rangeCommitsRef.current.has(rangeEditKey(target)) || getRangeEditFor(target)) return;
     setLastViewModel(activeViewModel);
-    selectionBeforePickRef.current = picking ? selectionService.capture() : null;
-    selectionBaselineRef.current = getSelectionSnapshotKey(
-      selection.activeSheetId,
-      selection.selectionRanges,
-    );
-    draftSelectionRef.current = null;
-    setRangeEdit({
-      invalid: false,
-      pickedSheetId: null,
-      picking,
-      target,
-      text: modelRangeText(target),
-    });
+    putRangeEdit({invalid: false, pickedSheetId: null, target, text: modelRangeText(target)});
   };
 
-  const commitPickedSelection = () => {
-    if (!rangeEdit?.picking) return;
-    const draftSelection = draftSelectionRef.current;
-    const range = draftSelection?.selectionRanges[0];
-    if (!draftSelection || !range) {
-      cancelRangeEdit();
-      return;
-    }
-    commitRangeEdit({
-      ...rangeEdit,
-      pickedSheetId: draftSelection.activeSheetId,
-      text: actions.formatSourceRange(range),
-    });
+  /** A grid pick replaces the field's text with the picked reference and commits it like a typed draft. */
+  const commitPickedReference = (target: RangeEditTarget, result: ReferencePickCommit) => {
+    releaseRangeCommit(rangeEditKey(target));
+    void commitRangeEdit({invalid: false, pickedSheetId: result.sheetId, target, text: result.value});
   };
-
-  const togglePicking = (target: RangeEditTarget) => {
-    if (rangeEdit && targetsEqual(rangeEdit.target, target)) {
-      if (rangeEdit.picking) {
-        commitPickedSelection();
-        return;
-      }
-      selectionBeforePickRef.current = selectionService.capture();
-      selectionBaselineRef.current = getSelectionSnapshotKey(
-        selection.activeSheetId,
-        selection.selectionRanges,
-      );
-      draftSelectionRef.current = null;
-      setRangeEdit({ ...rangeEdit, picking: true });
-      return;
-    }
-    startRangeEdit(target, true);
-  };
+  const pickFor = (target: RangeEditTarget): ReferencePickFieldOptions => ({picker,
+    ...chartPickRequest(activeViewModel.objectId, activeViewModel.activeSheetId, target), isTopmost,
+    onCommit: (result) => {setLastViewModel(activeViewModel); commitPickedReference(target, result);}});
 
   const changeRangeText = (target: RangeEditTarget, text: string) => {
-    rangeCommitRef.current = null;
-    setRangeCommitPending(false);
-    setRangeEdit((current) => (
-      current && targetsEqual(current.target, target)
-        ? { ...current, invalid: false, text }
-        : { invalid: false, pickedSheetId: null, picking: false, target, text }
-    ));
+    releaseRangeCommit(rangeEditKey(target));
+    const current = getRangeEditFor(target);
+    putRangeEdit(current ? { ...current, invalid: false, text } : { invalid: false, pickedSheetId: null, target, text });
     if (target.kind === "values" && target.seriesIndex === "new") {
       setPending((current) => (current ? { ...current, valuesText: text } : current));
     }
   };
 
-  const getRangeEditFor = (target: RangeEditTarget): RangeEdit | null =>
-    rangeEdit && targetsEqual(rangeEdit.target, target) ? rangeEdit : null;
-
   const handleRangeBlur = (target: RangeEditTarget) => {
     const edit = getRangeEditFor(target);
-    if (!edit || edit.picking) return;
+    if (!edit || rangeCommitsRef.current.has(rangeEditKey(target))) return;
     if (edit.text !== modelRangeText(target)) {
       commitRangeEdit(edit);
     } else {
-      cancelRangeEdit();
+      dropRangeEdit(target);
     }
   };
 
-  cancelRangeEditRef.current = cancelRangeEdit;
-  startRangeEditRef.current = startRangeEdit;
+  const dirtyRangeEdits = () => rangeEdits.filter(edit => !rangeCommitsRef.current.has(rangeEditKey(edit.target))
+    && edit.text !== modelRangeText(edit.target));
   rangeDraftRef.current = {
-    isDirty: () => !!rangeEdit && !rangeEdit.picking && rangeEdit.text !== modelRangeText(rangeEdit.target),
-    commit: async () => !rangeEdit || await commitRangeEdit(rangeEdit) === true,
-    revert: cancelRangeEdit,
+    isDirty: () => dirtyRangeEdits().length > 0,
+    commit: async () => (await Promise.all(dirtyRangeEdits().map(commitRangeEdit))).every(result => result === true),
+    revert: () => {releaseRangeCommits(); setRangeEdits([]);},
   };
   const closePanel = () => {
-    rangeCommitRef.current = null;
-    setRangeCommitPending(false);
+    releaseRangeCommits();
     model.referenceCommands.highlight(null);
     actions.close();
     returnFocusToGrid();
@@ -421,31 +318,31 @@ export function ChartEditorPanelView({
       valuesText: "",
     });
     setExpandedSeries("new");
-    startRangeEdit({ kind: "values", seriesIndex: "new" }, true);
+    setLastViewModel(activeViewModel);
+    picker.beginReferencePick(chartPickRequest(activeViewModel.objectId, activeViewModel.activeSheetId, { kind: "values", seriesIndex: "new" }));
   };
   const removePendingSeries = () => {
     setPending(null);
     if (expandedSeries === "new") setExpandedSeries(null);
-    if (rangeEdit?.target.kind === "values" && rangeEdit.target.seriesIndex === "new") {
-      cancelRangeEdit();
-    }
+    if (getRangeEditFor({ kind: "values", seriesIndex: "new" })) cancelRangeEdit({ kind: "values", seriesIndex: "new" });
   };
 
-  const rangeFieldHandlers = (target: RangeEditTarget) => ({
+  const rangeFieldHandlers = (target: RangeEditTarget): ChartRangeFieldHandlers => ({
     onBlur: () => handleRangeBlur(target),
     onChangeText: (text: string) => changeRangeText(target, text),
     onEnter: () => {
       const edit = getRangeEditFor(target);
       if (edit) commitRangeEdit(edit);
     },
-    onEscape: cancelRangeEdit,
+    onEscape: () => cancelRangeEdit(target),
     onFocus: () => {
-      if (!getRangeEditFor(target)) startRangeEdit(target, false);
+      if (!getRangeEditFor(target)) startRangeEdit(target);
     },
-    onPickToggle: () => togglePicking(target),
+    pick: pickFor(target),
   });
 
   const sourceEdit = getRangeEditFor({ kind: "source" });
+  const pendingValuesEdit = getRangeEditFor({ kind: "values", seriesIndex: "new" });
   const categoryEdit = getRangeEditFor({ kind: "category" });
   const invalidRangeMessage = t("chartEditor.invalidSeriesValues");
   const rangeTextLength = (text: string): number | null => {
@@ -605,7 +502,7 @@ export function ChartEditorPanelView({
     <UiLanguageProvider displayLanguage={displayLanguage}><PanelShell
       label={editorTitle}
       testId="chart-editor-panel"
-      busy={rangeCommitPending || commandState.pending > 0}
+      busy={rangeCommitPending > 0 || commandState.pending > 0}
       title={editorTitle}
       subtitle={activeViewModel.isPivotChart ? t("chartEditor.pivotDataManaged") : undefined}
       target={activeViewModel.objectName ? t("chartEditor.target", {name: activeViewModel.objectName, sheet: activeViewModel.sheetName}) : undefined}
@@ -784,12 +681,11 @@ export function ChartEditorPanelView({
               ariaLabel={t("chartEditor.dataRange")}
               cancelLabel={t("chartEditor.cancelPicking")}
               errorMessage={sourceEdit?.invalid ? t("chartEditor.invalidDataRange") : null}
-              hint={sourceEdit?.picking ? t("chartEditor.pickingHint") : null}
+              pickingHint={t("chartEditor.pickingHint")}
               inputTestId="chart-editor-source-range-input"
               invalid={Boolean(sourceEdit?.invalid)}
               pickLabel={t("chartEditor.pickSourceRange")}
               pickTestId="chart-editor-source-pick"
-              picking={Boolean(sourceEdit?.picking)}
               value={sourceEdit?.text ?? activeViewModel.sourceRangeText}
               doneLabel={t("chartEditor.donePicking")}
               {...rangeFieldHandlers({ kind: "source" })}
@@ -847,14 +743,12 @@ export function ChartEditorPanelView({
               errorMessage={categoryEdit?.invalid
                 ? t("chartEditor.invalidCategoryRange")
                 : null}
-              hint={categoryEdit?.picking
-                ? t("chartEditor.pickingHint")
-                : countMismatchHint(activeViewModel.categoryRangeText)}
+              hint={countMismatchHint(activeViewModel.categoryRangeText)}
+              pickingHint={t("chartEditor.pickingHint")}
               inputTestId="chart-editor-category-range-input"
               invalid={Boolean(categoryEdit?.invalid)}
               pickLabel={t("chartEditor.pickCategoryRange")}
               pickTestId="chart-editor-category-pick"
-              picking={Boolean(categoryEdit?.picking)}
               placeholder={t("chartEditor.automaticCategories")}
               value={categoryEdit?.text ?? activeViewModel.categoryRangeText}
               doneLabel={t("chartEditor.donePicking")}
@@ -890,7 +784,7 @@ export function ChartEditorPanelView({
                   invalidRangeMessage={invalidRangeMessage}
                   isFirst={index === 0}
                   isLast={index === activeViewModel.series.length - 1}
-                  rangeEdit={rangeEdit}
+                  rangeEditFor={getRangeEditFor}
                   removable={activeViewModel.series.length > 1}
                   series={series}
                   viewModel={activeViewModel}
@@ -955,29 +849,14 @@ export function ChartEditorPanelView({
                       <ChartRangeField
                         ariaLabel={t("chartEditor.seriesValues")}
                         cancelLabel={t("chartEditor.cancelPicking")}
-                        errorMessage={rangeEdit?.invalid
-                          && rangeEdit.target.kind === "values"
-                          && rangeEdit.target.seriesIndex === "new"
-                          ? invalidRangeMessage
-                          : null}
-                        hint={rangeEdit?.picking
-                          && rangeEdit.target.kind === "values"
-                          && rangeEdit.target.seriesIndex === "new"
-                          ? t("chartEditor.pickingHint")
-                          : t("chartEditor.pendingSeriesHint")}
+                        errorMessage={pendingValuesEdit?.invalid ? invalidRangeMessage : null}
+                        hint={t("chartEditor.pendingSeriesHint")}
+                        pickingHint={t("chartEditor.pickingHint")}
                         inputTestId="chart-editor-series-values-new"
-                        invalid={Boolean(rangeEdit?.invalid
-                          && rangeEdit.target.kind === "values"
-                          && rangeEdit.target.seriesIndex === "new")}
+                        invalid={Boolean(pendingValuesEdit?.invalid)}
                         pickLabel={t("chartEditor.pickSeriesValues", { series: pending.name })}
                         pickTestId="chart-editor-series-values-pick-new"
-                        picking={Boolean(rangeEdit?.picking
-                          && rangeEdit.target.kind === "values"
-                          && rangeEdit.target.seriesIndex === "new")}
-                        value={rangeEdit?.target.kind === "values"
-                          && rangeEdit.target.seriesIndex === "new"
-                          ? rangeEdit.text
-                          : pending.valuesText}
+                        value={pendingValuesEdit?.text ?? pending.valuesText}
                         doneLabel={t("chartEditor.donePicking")}
                         {...rangeFieldHandlers({ kind: "values", seriesIndex: "new" })}
                       />
@@ -1397,14 +1276,32 @@ export function ChartEditorPanelView({
   );
 }
 
-function getSelectionSnapshotKey(
-  activeSheetId: string,
-  ranges: readonly Pick<SelectionRange, "start" | "end">[],
-): string {
-  return JSON.stringify({
-    activeSheetId,
-    ranges,
-  });
+function rangeEditKey(target: RangeEditTarget): string {
+  return "seriesIndex" in target ? `${target.kind}:${target.seriesIndex}` : target.kind;
+}
+
+/** A pick's keys belong to the topmost surface: a finder or modal opened over the panel takes them. */
+function isTopmost(): boolean {
+  return !document.querySelector(BLOCKING_DIALOG_SELECTOR);
+}
+
+function modelRangeTextFor(target: RangeEditTarget, model: WorkbookChartPanelReadModel, pending: PendingSeries | null): string {
+  switch (target.kind) {
+    case "source":
+      return model.sourceRangeText;
+    case "category":
+      return model.categoryRangeText;
+    case "values":
+      return target.seriesIndex === "new"
+        ? pending?.valuesText ?? ""
+        : model.series[target.seriesIndex]?.valuesRangeText ?? "";
+    case "xValues":
+      return model.series[target.seriesIndex]?.xValuesRangeText ?? "";
+    case "bubbleSizes":
+      return model.series[target.seriesIndex]?.bubbleSizeRangeText ?? "";
+    case "nameCell":
+      return model.series[target.seriesIndex]?.nameRangeText ?? "";
+  }
 }
 
 function getRangeEditTargetSheetId(

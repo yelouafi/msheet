@@ -118,6 +118,8 @@ import { normalizeWorkbookEditSelection, type WorkbookEditReadModel } from "./wo
 import { navigateWorkbookSelection, resolveWorkbookHeaderActiveCell, type WorkbookNavigationDirection } from "./workbook-navigation";
 import { prepareWorkbookTabNavigation } from "./workbook-tab-navigation";
 import { canPickWorkbookFormulaReference, prepareWorkbookReferencePick } from "./workbook-reference-picking";
+import { captureWorkbookReferencePickRequest, getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult,
+  type WorkbookReferencePickRequest, type WorkbookReferencePickState } from "./workbook-reference-pick";
 import { getWorkbookFormulaAssistReadModel } from "./workbook-formula-assist";
 import { getWorkbookCheckboxReadModel, type WorkbookCheckboxCommand } from "./workbook-checkbox";
 import { prepareWorkbookTableFilterCommand, type WorkbookTableFilterCommand } from "./workbook-table-filter";
@@ -169,6 +171,8 @@ export interface WorkbookSessionSnapshot extends WorkbookSessionSelection {
   readonly validationFeedback: WorkbookValidationFeedbackReadModel | null;
   readonly sheetCommandFeedback: WorkbookSheetCommandFeedbackReadModel | null;
   readonly conditionalFormatReference: Immutable<WorkbookConditionalFormatReference> | null;
+  /** The field picking a reference from the grid, if any (read it through `getWorkbookReferencePickReadModel`). */
+  readonly referencePick: Immutable<WorkbookReferencePickState> | null;
   readonly selectionFocus: WorkbookSelectionFocus;
   readonly workbook: WorkbookSnapshot;
   readonly history: WorkbookHistoryReadModel;
@@ -246,6 +250,15 @@ export interface WorkbookSession {
   setChartReference(source: WorkbookChartReferenceHighlightSource | null): void;
   clearValidationFeedback(id?: number): void;
   setConditionalFormatReference(source: WorkbookConditionalFormatReference | null): void;
+  /** Start picking a reference for a field, capturing the selection to restore when the pick ends. Starting another
+   * field's pick while one is active keeps the first captured selection. False while a cell edit is open. */
+  beginReferencePick(request: WorkbookReferencePickRequest): boolean;
+  /** End the pick with the projected reference and restore the captured selection; an owner-only field picking on
+   * another sheet is rejected and keeps picking. */
+  commitReferencePick(): WorkbookReferencePickCommitResult;
+  /** End the pick without a reference and restore the captured selection. A field abandoned because its surface
+   * closed passes `reselectObject: false`: the cells are restored but a selected object is not, so its panel stays closed. */
+  cancelReferencePick(options?: {readonly reselectObject?: boolean}): boolean;
   copySelection(): WorkbookCopyResult;
   cutSelection(): WorkbookCutResult;
   pasteClipboard(): Promise<WorkbookCommandOutcome>;
@@ -754,6 +767,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   let selectedSheetObjectId: string | null = null;
   let conditionalFormatReference: Immutable<WorkbookConditionalFormatReference> | null = null;
   let chartReference: Immutable<WorkbookChartReferenceHighlightSource> | null = null;
+  let referencePick: Immutable<WorkbookReferencePickState> | null = null;
   let cellShiftCheck: {workbook: WorkbookSnapshot; epoch: number; edit: Immutable<EditDraft> | null;
     model: WorkbookCellShiftAvailabilityReadModel; request: Promise<void>} | null = null;
   const pendingSlicerSourceIds = (): readonly string[] => {
@@ -777,7 +791,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (next.length !== previous.length || next.some((id, index) => id !== previous[index])) publish();
   });
   const slicerCommandFeedback = new WorkbookSlicerCommandFeedback(id => !disposed && runtime.snapshot().object(id)?.kind === "slicer", () => {if (!disposed) publish();});
-  let snapshot: WorkbookSessionSnapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference,editing: null, clipboardOverlayVisible: false, formatPainter: null, clipboard: null, pasteSpecialClipboard: null, selectionFocus: selection.selection.activeCell, borderStyle, recentGoToTargets, workbook: runtime.snapshot(), history: owner.history(), ...selection});
+  let snapshot: WorkbookSessionSnapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, referencePick, editing: null, clipboardOverlayVisible: false, formatPainter: null, clipboard: null, pasteSpecialClipboard: null, selectionFocus: selection.selection.activeCell, borderStyle, recentGoToTargets, workbook: runtime.snapshot(), history: owner.history(), ...selection});
   let disposed = false;
   let navigationEpoch = 0;
   let autoFitRequest = 0;
@@ -788,7 +802,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     slicerCommandFeedback.reconcile();
     if (cellShiftCheck && (cellShiftCheck.workbook !== runtime.snapshot() || cellShiftCheck.epoch !== navigationEpoch || cellShiftCheck.edit !== editing)) cellShiftCheck = null;
     if (selectedSheetObjectId !== null && (editing || runtime.snapshot().object(selectedSheetObjectId)?.sheetId !== selection.activeSheetId)) selectedSheetObjectId = null;
-    snapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: cellShiftCheck?.model ?? null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, clipboardOverlayVisible: clipboard !== null && clipboardOverlayVisible, formatPainter: formatPainter?.readModel ?? null, clipboard: clipboard?.readModel ?? null, pasteSpecialClipboard: retainedPasteSpecialSource === undefined ? clipboard?.readModel ?? null : retainedPasteSpecialSource?.readModel ?? null, selectionFocus: navigationFocus?.selection === selection.selection ? navigationFocus.focus : selection.selection.activeCell, workbook: runtime.snapshot(), history: owner.history(), ...selection, borderStyle, recentGoToTargets, editing: editing?.view ?? null});
+    snapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: cellShiftCheck?.model ?? null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, referencePick, clipboardOverlayVisible: clipboard !== null && clipboardOverlayVisible, formatPainter: formatPainter?.readModel ?? null, clipboard: clipboard?.readModel ?? null, pasteSpecialClipboard: retainedPasteSpecialSource === undefined ? clipboard?.readModel ?? null : retainedPasteSpecialSource?.readModel ?? null, selectionFocus: navigationFocus?.selection === selection.selection ? navigationFocus.focus : selection.selection.activeCell, workbook: runtime.snapshot(), history: owner.history(), ...selection, borderStyle, recentGoToTargets, editing: editing?.view ?? null});
     notifications.push(snapshot);
     if (notifying) return;
     notifying = true;
@@ -1004,10 +1018,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (commit.origin.kind === "command") selectionHistory.set(commit.history, {before, after: {selection, memory}});
     publish();
   });
-  const applySelection = (next: WorkbookSessionSelection, forcePublish = false, focus?: WorkbookSelectionFocus) => {
+  const applySelection = (next: WorkbookSessionSelection, forcePublish = false, focus?: WorkbookSelectionFocus, objectId: string | null = null) => {
     // Even an unchanged selection supersedes navigation waiting on an edit.
     navigationEpoch++;
-    const objectChanged = selectedSheetObjectId !== null; selectedSheetObjectId = null;
+    const objectChanged = selectedSheetObjectId !== objectId; selectedSheetObjectId = objectId;
     const unchanged = sameWorkbookSessionSelection(selection, next);
     const previousFocus = snapshot.selectionFocus;
     // A no-op selection must retain its identity through later overlay-only
@@ -1018,6 +1032,16 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     const focusChanged = previousFocus.row !== nextFocus.row || previousFocus.col !== nextFocus.col || previousFocus.axis !== (nextFocus as WorkbookSelectionFocus).axis;
     memory = ownData({...memory, [next.activeSheetId]: selection.selection});
     if (!unchanged || objectChanged || focusChanged || forcePublish) publish();
+  };
+  /** Restore the selection captured when the pick began: a hidden or deleted sheet falls back to its nearest visible
+   * neighbor (as `restoreSelection`), coordinates clamp to the sheet, and a still-present selected object is reselected. */
+  const endReferencePick = (reselectObject = true) => {
+    const prior = referencePick!.prior, sheets = runtime.snapshot().sheets;
+    referencePick = null;
+    const restored = reconcileWorkbookSessionSelection(sheets, prior);
+    const objectId = reselectObject && prior.selectedSheetObjectId !== null && restored.activeSheetId === prior.activeSheetId && !editing
+      && runtime.snapshot().object(prior.selectedSheetObjectId)?.sheetId === prior.activeSheetId ? prior.selectedSheetObjectId : null;
+    applySelection(selectWorkbookSessionRange(sheets, restored.activeSheetId, restored.selection), true, undefined, objectId);
   };
   const select = (sheetId: string, input: Immutable<SelectionState>, focus?: WorkbookSelectionFocus) => {
     if (disposed) throw new Error("Workbook session is disposed.");
@@ -1305,6 +1329,27 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (editing || objectId !== null && runtime.snapshot().object(objectId)?.sheetId !== selection.activeSheetId) return false;
       if (selectedSheetObjectId === objectId) return false;
       navigationEpoch++; selectedSheetObjectId = objectId; publish(); return true;
+    },
+    beginReferencePick: (request: WorkbookReferencePickRequest) => {
+      if (disposed) throw new Error("Workbook session is disposed.");
+      const captured = captureWorkbookReferencePickRequest(runtime.snapshot(), request);
+      if (editing) return false;
+      referencePick = ownData({...captured, prior: referencePick?.prior
+        ?? {activeSheetId: selection.activeSheetId, selection: selection.selection, selectedSheetObjectId}});
+      publish(); return true;
+    },
+    commitReferencePick: (): WorkbookReferencePickCommitResult => {
+      if (disposed) throw new Error("Workbook session is disposed.");
+      const model = getWorkbookReferencePickReadModel(snapshot);
+      if (!model) return Object.freeze({status: "rejected", code: "notPicking"});
+      if (model.error) return Object.freeze({status: "rejected", code: model.error});
+      endReferencePick();
+      return ownData(model.projection ? {status: "committed", targetId: model.targetId, ...model.projection} : {status: "unchanged", targetId: model.targetId});
+    },
+    cancelReferencePick: (options?: {readonly reselectObject?: boolean}) => {
+      if (disposed) throw new Error("Workbook session is disposed.");
+      if (!referencePick) return false;
+      endReferencePick(options?.reselectObject !== false); return true;
     },
     setConditionalFormatReference: (source: WorkbookConditionalFormatReference | null) => {
       if (disposed) throw new Error("Workbook session is disposed.");

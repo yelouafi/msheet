@@ -1,13 +1,17 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
 import {createWorkbookDataValidationEditor} from "../workbook-data-validation-editor";
-const range = {start: {row: 0, col: 0}, end: {row: 0, col: 0}};
+import {getWorkbookReferencePickReadModel} from "../workbook-reference-pick";
 it("keeps a dialog's target while picking another worksheet and clearing after navigation", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   const editor = createWorkbookDataValidationEditor(session);
+  session.beginReferencePick({targetId: "dv-formula", mode: "formula", allowMultiple: true, sheetPolicy: "any", ownerSheetId: editor.sheetId,
+    input: {value: "", selectionStart: 0, selectionEnd: 0}});
   await session.createSheet("Other Sheet");
   expect(editor.read()?.activeSheetId).toBe("sheet-2");
-  expect(editor.formatFormulaReferenceRanges([range], "sheet-2", "sheet-2")).toBe("'Other Sheet'!A1");
+  expect(getWorkbookReferencePickReadModel(session.snapshot())?.projection?.value).toBe("='Other Sheet'!A1");
+  expect(session.commitReferencePick()).toMatchObject({status: "committed", sheetId: "sheet-2", reference: "'Other Sheet'!A1"});
+  expect(session.snapshot().activeSheetId).toBe("sheet-1");
   expect(await editor.dispatchCommand({kind: "applyCustomFormulaRule", formula: "='Other Sheet'!A1>0"})).toEqual({ok: true, changed: true});
   expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1);
   expect(session.snapshot().workbook.sheet("sheet-2").dataValidationRules).toHaveLength(0);
@@ -16,7 +20,6 @@ it("keeps a dialog's target while picking another worksheet and clearing after n
   expect(await editor.dispatchCommand({kind: "clearSelectedRules"})).toEqual({ok: true, changed: true});
   expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(0);
   await session.undo();
-  editor.restoreSelection("sheet-1", [range]); expect(session.snapshot().activeSheetId).toBe("sheet-1");
   await session.execute({kind: "sheet.delete", sheetId: "sheet-1"});
   expect(editor.read()).toBeNull();
   expect(await editor.dispatchCommand({kind: "applyCheckboxRule"})).toEqual({ok: false, code: "writeFailed"});

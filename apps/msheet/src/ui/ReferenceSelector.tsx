@@ -6,11 +6,11 @@ import {
   type ReactNode,
 } from "react";
 import { CheckIcon, RangeSelectIcon } from "./icons";
+import { Button } from "./kit/Button";
 
-type ReferenceSelectorSize = "xs" | "sm" | "md" | "lg";
-type ReferenceSelectorTone = "blue" | "green";
+type ReferenceSelectorSize = "xs" | "sm" | "md";
 
-interface ReferenceSelectorProps {
+export interface ReferenceSelectorProps {
   ariaDescribedBy?: string;
   ariaLabel?: string;
   autoCapitalize?: string;
@@ -38,7 +38,6 @@ interface ReferenceSelectorProps {
   readOnly?: boolean;
   size?: ReferenceSelectorSize;
   spellCheck?: boolean;
-  tone?: ReferenceSelectorTone;
   type?: HTMLInputTypeAttribute;
   value: string;
   onBlur?: InputHTMLAttributes<HTMLInputElement>["onBlur"];
@@ -58,30 +57,9 @@ const SIZE_STYLES: Record<ReferenceSelectorSize, {
   input: string;
   label: string;
 }> = {
-  xs: {
-    button: "h-5 w-5",
-    field: "h-7 rounded-md pl-2 pr-1",
-    input: "text-[12px]",
-    label: "text-[11px]",
-  },
-  sm: {
-    button: "h-6 w-6",
-    field: "h-8 rounded-md pl-2 pr-1",
-    input: "text-[12px]",
-    label: "text-[11px]",
-  },
-  md: {
-    button: "h-7 w-7",
-    field: "h-9 rounded-lg pl-3 pr-1.5",
-    input: "text-[13px]",
-    label: "text-[13px]",
-  },
-  lg: {
-    button: "h-7 w-7",
-    field: "h-[38px] rounded-lg pl-3 pr-1.5",
-    input: "text-[14px]",
-    label: "text-[14px]",
-  },
+  xs: {button: "size-5", field: "h-7 pl-2 pr-1", input: "text-control", label: "text-caption"},
+  sm: {button: "size-6", field: "h-8 pl-2 pr-1", input: "text-control", label: "text-caption"},
+  md: {button: "size-7", field: "h-9 pl-3 pr-1.5", input: "text-body", label: "text-body"},
 };
 
 export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorProps>(
@@ -113,7 +91,6 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
     readOnly = false,
     size = "md",
     spellCheck,
-    tone = "green",
     type = "text",
     value,
     onBlur,
@@ -132,28 +109,24 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
     const isPicking = picking === true;
     const activeLabel = isPicking ? doneLabel : pickLabel;
     const fieldStateClass = invalid
-      ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/20"
+      ? "border-danger focus-within:ring-danger/20"
       : isPicking
-        ? "border-blue-500 focus-within:border-blue-600 focus-within:ring-blue-500/20"
-        : tone === "blue"
-          ? "border-gray-300 focus-within:border-blue-600 focus-within:ring-blue-600/20"
-          : "border-gray-300 focus-within:border-green-700 focus-within:ring-green-700/25";
+        ? "border-accent focus-within:ring-focus/20"
+        : "border-border-strong focus-within:border-accent focus-within:ring-focus/20";
 
     return (
       <div className={`min-w-0 ${className}`.trim()}>
         {label ? (
           <label
             htmlFor={inputId}
-            className={`mb-1 block font-medium ${
-              tone === "blue" ? "text-gray-600" : "text-gray-900"
-            } ${styles.label} ${labelClassName}`.trim()}
+            className={`mb-1 block font-medium text-fg-secondary ${styles.label} ${labelClassName}`.trim()}
           >
             {label}
           </label>
         ) : null}
-        <span className={`flex w-full items-center border focus-within:ring-2 ${
+        <span className={`flex w-full items-center rounded-control border focus-within:ring-2 ${
           styles.field
-        } ${fieldStateClass} ${disabled ? "bg-gray-100" : "bg-white"}`}>
+        } ${fieldStateClass} ${disabled ? "bg-surface-muted" : "bg-surface"}`}>
           <input
             id={inputId}
             ref={ref}
@@ -162,7 +135,7 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
             data-testid={inputTestId}
             data-formula-only={dataFormulaOnly ? "true" : "false"}
             data-picking={isPicking ? "true" : "false"}
-            className={`min-w-0 flex-1 bg-transparent text-gray-900 outline-none disabled:text-gray-500 ${
+            className={`min-w-0 flex-1 bg-transparent text-fg outline-none disabled:text-fg-muted ${
               styles.input
             } ${monospace ? "font-mono" : ""} ${inputClassName}`.trim()}
             value={value}
@@ -190,12 +163,12 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
             aria-pressed={picking === undefined ? undefined : isPicking}
             title={activeLabel}
             disabled={disabled}
-            className={`ml-2 flex shrink-0 items-center justify-center rounded-md border disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`ml-2 flex shrink-0 items-center justify-center rounded-control border disabled:cursor-not-allowed disabled:opacity-40 ${
               styles.button
             } ${
               isPicking
-                ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
-                : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+                ? "border-accent bg-accent text-accent-fg hover:bg-accent-hover"
+                : "border-border-strong bg-surface text-fg-muted hover:bg-surface-hover"
             }`}
             onClick={onPick}
           >
@@ -204,37 +177,25 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
         </span>
         {errorMessage ? (
           <span
-            className="mt-1 block text-[11px] font-medium text-red-600"
+            className="mt-1 block text-caption font-medium text-danger"
             data-testid={errorTestId}
           >
             {errorMessage}
           </span>
         ) : hint ? (
-          <span className="mt-1 block text-[11px] text-gray-500">{hint}</span>
+          <span className="mt-1 block text-caption text-fg-muted">{hint}</span>
         ) : null}
         {isPicking && cancelLabel && onCancelPicking ? (
           <div
             className="mt-2 flex justify-end gap-2"
             data-testid={`${inputTestId}-picker-actions`}
           >
-            <button
-              type="button"
-              className="rounded-md bg-gray-100 px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-200"
-              data-testid={`${inputTestId}-cancel`}
-              onClick={onCancelPicking}
-            >
+            <Button size="sm" data-testid={`${inputTestId}-cancel`} onClick={onCancelPicking}>
               {cancelLabel}
-            </button>
-            <button
-              type="button"
-              className={`rounded-md px-3 py-1.5 text-[12px] font-medium text-white ${
-                tone === "blue" ? "bg-blue-600 hover:bg-blue-700" : "bg-green-700 hover:bg-green-800"
-              }`}
-              data-testid={`${inputTestId}-done`}
-              onClick={onPick}
-            >
+            </Button>
+            <Button size="sm" variant="primary" data-testid={`${inputTestId}-done`} onClick={onPick}>
               {doneLabel}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>

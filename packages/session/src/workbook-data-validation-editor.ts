@@ -2,16 +2,9 @@ import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {getVisibleNamedRanges} from "@msheet/core/named-ranges";
 import {resolveNumericSeparators} from "@msheet/core/numeric";
 import {formatTemporalInput} from "@msheet/core/temporal";
-import {
-  buildFormulaRangeReferenceLabel,
-  buildFormulaReferenceLabel,
-  isFormulaReferenceInput,
-} from "@msheet/formula-language";
-import {resolveFormulaDialect} from "@msheet/formula/dialect";
-import type {DataValidationOperand, DataValidationNumericMode, SelectionRange} from "@msheet/core/types";
+import type {DataValidationOperand, DataValidationNumericMode} from "@msheet/core/types";
 import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
 import {createWorkbookDataValidationDraftCommand} from "./workbook-data-validation-draft";
-import {startConditionalFormulaReferenceEdit} from "./conditional-format-formulas";
 import {parseCellRangeText} from "./conditional-format-ranges";
 import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
 import type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
@@ -57,25 +50,9 @@ export function createWorkbookDataValidationEditor(session: WorkbookSession) {
   };
   return {
     sheetId, read,
-    formatFormulaReferenceRanges: (ranges: readonly SelectionRange[], refSheetId: string, _editingSheetId: string) => {
-      const workbook = session.snapshot().workbook;
-      const context = {sheets: Object.fromEntries(workbook.sheets.map(sheet => [sheet.id, {name: sheet.name}])), namedRanges: workbook.namedRanges, editingSheetId: sheetId};
-      return ranges.map(range => range.start.row === range.end.row && range.start.col === range.end.col
-        ? buildFormulaReferenceLabel(range.start, refSheetId, context)
-        : buildFormulaRangeReferenceLabel(range.start, range.end, refSheetId, context)).join(resolveFormulaDialect(workbook.settings).argumentSeparator + " ");
-    },
-    isFormulaOperandInput: isFormulaReferenceInput,
-    startFormulaReferenceEdit: startConditionalFormulaReferenceEdit,
     parseRangeText: (ownerId: string, text: string) => {
       const owner = session.snapshot().workbook.sheets.find(sheet => sheet.id === ownerId);
       return owner ? parseCellRangeText(text, {rows: owner.rows, cols: owner.columns}) : null;
-    },
-    restoreSelection: (ownerId: string, ranges: readonly SelectionRange[]) => {
-      if (!ranges.length) return;
-      const owner = session.snapshot().workbook.sheets.find(sheet => sheet.id === ownerId && sheet.visibility === "visible");
-      if (!owner) return;
-      const restored = reconcileWorkbookSessionSelection([owner], {activeSheetId: ownerId, selection: {activeCell: ranges[0].start, ranges}});
-      session.select(ownerId, restored.selection);
     },
     dispatchCommand: async (command: DataValidationCommand): Promise<WorkbookDataValidationEditorResult> => {
       const snapshot = captured();

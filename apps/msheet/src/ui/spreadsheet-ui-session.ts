@@ -127,6 +127,8 @@ export type { WorkbookFindCommand, WorkbookFindCommandResult, WorkbookFindMatch,
 
 export type { WorkbookNameBoxCommitResult } from "@msheet/session/runtime";
 export type { WorkbookSession, WorkbookSessionSnapshot } from "@msheet/session/runtime";
+export {getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult, type WorkbookReferencePickMode,
+  type WorkbookReferencePickRequest, type WorkbookReferencePickSheetPolicy} from "@msheet/session/runtime";
 export { getWorkbookTableFilterColorsReadModel, getWorkbookTableFilterMenuReadModel, createWorkbookTableFilterConditionCommand, createWorkbookTableFilterSelectionCommand, type WorkbookTableFilterCommand } from "@msheet/session/runtime";
 
 export {getWorkbookFilterMenuReadModel, getWorkbookFilterColorsReadModel, type WorkbookFilterCommand} from "@msheet/session/runtime";

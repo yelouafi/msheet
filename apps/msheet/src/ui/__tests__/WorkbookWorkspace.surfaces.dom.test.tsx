@@ -612,3 +612,59 @@ it("clears an open CSV/TSV import preview when the workspace switches to another
     await act(async () => {view.unmount(); for (const {session, controller} of [first, second]) {controller.dispose(); session.dispose();}});
   }
 });
+
+// A chart without a source opens its panel with the data range picking (auto-armed).
+async function pickingChart(view: RenderResult, session: WorkbookSession) {
+  await selectObject(session, "object-1");
+  const panel = await view.findByTestId("chart-editor-panel");
+  const source = () => within(panel).getByTestId("chart-editor-source-range-input") as HTMLInputElement;
+  await waitFor(() => expect(source().getAttribute("data-picking")).toBe("true"));
+  return {panel, source};
+}
+const selectD1E3 = (session: WorkbookSession) =>
+  act(() => session.select("sheet-1", {activeCell: {row: 0, col: 3}, ranges: [{start: {row: 0, col: 3}, end: {row: 2, col: 4}}]}));
+
+it("gives Escape to the command finder opened over an active chart pick, keeping the pick and live selection", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({chart: true});
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    const {source} = await pickingChart(view, session);
+    selectD1E3(session);
+    expect(source().value).toBe("D1:E3");
+    fireEvent.click(view.getByTestId("workbook-command-finder-open"));
+    await nextFrame();
+    fireEvent.keyDown(view.getByTestId("command-finder-input"), {key: "Escape"});
+    expect(dialogNames(view)).toEqual([]);
+    expect(source().getAttribute("data-picking")).toBe("true");
+    expect(source().value).toBe("D1:E3");
+    expect(session.snapshot()).toMatchObject({referencePick: {targetId: "chart:object-1:source"},
+      selection: {ranges: [{start: {row: 0, col: 3}, end: {row: 2, col: 4}}]}});
+  } finally {await dispose(view, session, controller);}
+});
+
+it("hands the grid's Escape and Enter to an active pick: the clipboard survives a cancel and no edit begins on commit", async () => {
+  mockCanvas();
+  const {session, controller} = await workbook({chart: true});
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
+  try {
+    act(() => {expect(session.copySelection().status).toBe("copied");});
+    const clipboard = session.snapshot().clipboard;
+    expect(clipboard).not.toBeNull();
+    const {panel, source} = await pickingChart(view, session);
+    const grid = view.getByTestId("workbook-grid");
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, {key: "Escape"});
+    expect(session.snapshot().referencePick).toBeNull();
+    expect(session.snapshot().clipboard).toBe(clipboard);
+    fireEvent.click(within(panel).getByTestId("chart-editor-source-pick"));
+    selectD1E3(session);
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, {key: "Enter"});
+    expect(session.snapshot().referencePick).toBeNull();
+    expect(session.snapshot().editing).toBeNull();
+    await waitFor(() => expect(session.snapshot().workbook.object("object-1")).toMatchObject({chart: {source: {kind: "range",
+      range: {start: {row: 0, col: 3}, end: {row: 2, col: 4}}}}}));
+    expect(source().getAttribute("data-picking")).toBe("false");
+  } finally {await dispose(view, session, controller);}
+});

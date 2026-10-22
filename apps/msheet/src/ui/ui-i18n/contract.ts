@@ -1345,6 +1345,7 @@ export type UiMessageKey =
   | "chartEditor.donePicking"
   | "chartEditor.cancelPicking"
   | "chartEditor.pickingHint"
+  | "referenceField.ownerSheetOnly"
   | "chartEditor.pendingSeriesHint"
   | "chartEditor.linkedNameCell"
   | "chartEditor.resetSeriesName"

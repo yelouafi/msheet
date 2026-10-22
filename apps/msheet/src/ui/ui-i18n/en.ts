@@ -1340,6 +1340,7 @@ export const EN_UI_MESSAGES = {
     "chartEditor.donePicking": "Done",
     "chartEditor.cancelPicking": "Cancel",
     "chartEditor.pickingHint": "Select cells on any sheet, then choose Done. Press Esc to cancel.",
+    "referenceField.ownerSheetOnly": "Select cells on this field’s own sheet.",
     "chartEditor.pendingSeriesHint": "Select this series' values in the sheet, or type a range.",
     "chartEditor.linkedNameCell": "Uses cell {{cell}}",
     "chartEditor.resetSeriesName": "Reset to automatic",

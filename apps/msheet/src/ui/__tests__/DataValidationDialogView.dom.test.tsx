@@ -4,11 +4,14 @@ import {StrictMode, startTransition, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Shared validation dialog must not load the legacy store.");});
+import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {DataValidationDialogView, type DataValidationDialogViewProps} from "../DataValidationDialogView";
-afterEach(cleanup);
-const makeProps = (): DataValidationDialogViewProps => ({displayLanguage: "en", onClose: vi.fn(), returnFocusToGrid: vi.fn(),
+const sessions: WorkbookSession[] = [];
+afterEach(() => {cleanup(); for (const session of sessions.splice(0)) session.dispose();});
+const makeSession = () => {const session = createWorkbookSession({rows: 20, cols: 10}, () => {}); sessions.push(session); return session;};
+const makeProps = (picker: WorkbookSession = makeSession()): DataValidationDialogViewProps => ({displayLanguage: "en", onClose: vi.fn(), returnFocusToGrid: vi.fn(), picker,
   viewModel: {activeCell: {row: 0, col: 0}, activeSheetId: "sheet-1", activeRule: null, rules: [], selectionRangeText: "A1", selectionRanges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], sourceSheets: [{id: "sheet-1", name: "Sheet1"}], namedRangeNames: []},
-  actions: {dispatchCommand: vi.fn(() => ({ok: true as const, changed: true})), formatFormulaReferenceRanges: () => "A1", isFormulaOperandInput: () => false, parseRangeText: () => null, restoreSelection: vi.fn(), startFormulaReferenceEdit: vi.fn()},
+  actions: {dispatchCommand: vi.fn(() => ({ok: true as const, changed: true})), parseRangeText: () => null},
 });
 it("awaits one submission, retains rejected drafts and closes after a successful retry", async () => {
   const props = makeProps(); let resolve!: (result: {ok: false; code: "writeFailed"}) => void;
@@ -92,7 +95,7 @@ it.each([["plain", false], ["StrictMode", true]] as const)("keeps grid focus whe
 
 // Picking a source range collapses the dialog to a strip without unmounting it (docs/ui-shell.md, "Which surface").
 const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
-const pickedC3D4 = [{start: {row: 2, col: 2}, end: {row: 3, col: 3}}];
+const pickC3D4 = (session: WorkbookSession) => act(() => session.select("sheet-1", {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 2, col: 2}, end: {row: 3, col: 3}}]}));
 async function startSourcePick(view: ReturnType<typeof render>) {
   await nextFrame();
   fireEvent.change(view.getByTestId("data-validation-source-kind"), {target: {value: "range"}});
@@ -104,9 +107,11 @@ it("cancels only the pick on Escape while picking, then closes on the next Escap
   const props = makeProps(), view = render(<DataValidationDialogView {...props} />);
   const dialog = await startSourcePick(view);
   expect(dialog.getAttribute("data-picking")).toBe("true");
-  view.rerender(<DataValidationDialogView {...props} viewModel={{...props.viewModel, selectionRanges: pickedC3D4}} />);
+  pickC3D4(props.picker as WorkbookSession);
   expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("C3:D4");
   fireEvent.keyDown(view.getByTestId("data-validation-source-range"), {key: "Escape"});
+  // Escape cancels the pick and restores the selection captured when it began.
+  expect((props.picker as WorkbookSession).snapshot()).toMatchObject({referencePick: null, selection: {ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]}});
   expect(view.getByRole("dialog", {name: "Data validation"})).toBe(dialog);
   expect(dialog.hasAttribute("data-picking")).toBe(false);
   expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("B1:B4");
@@ -132,7 +137,7 @@ it("keeps the dialog, its draft and its focus-return target across a pick", asyn
   await nextFrame();
   fireEvent.change(view.getByTestId("data-validation-input-message"), {target: {value: "Pick a colour"}});
   const dialog = await startSourcePick(view);
-  view.rerender(<DataValidationDialogView {...props} viewModel={{...props.viewModel, selectionRanges: pickedC3D4}} />);
+  pickC3D4(props.picker as WorkbookSession);
   fireEvent.click(view.getByTestId("data-validation-source-range-done"));
   expect(view.getByRole("dialog", {name: "Data validation"})).toBe(dialog);
   expect((view.getByTestId("data-validation-input-message") as HTMLInputElement).value).toBe("Pick a colour");

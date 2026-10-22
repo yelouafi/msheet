@@ -14,6 +14,6 @@ export function WorkbookDataValidationDialog({session, displayLanguage = "", onC
   useEffect(() => {if (unavailable) {onClose(); returnFocusToGrid();}}, [unavailable, onClose, returnFocusToGrid]);
   if (!editor || unavailable) return null;
   const model = editor.read();
-  return model ? <DataValidationDialogView actions={editor} viewModel={model} displayLanguage={displayLanguage}
+  return model ? <DataValidationDialogView actions={editor} picker={session} viewModel={model} displayLanguage={displayLanguage}
     readError={model.sourceReadError} onClose={onClose} returnFocusToGrid={returnFocusToGrid} /> : null;
 }

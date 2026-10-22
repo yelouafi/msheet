@@ -138,7 +138,7 @@ export {resolveWorkbookChartReferenceInput, formatWorkbookChartReference, type W
 export {prepareWorkbookChartReferenceCommand, type WorkbookChartReferenceDraft, type WorkbookChartEditorReferenceTarget, type WorkbookChartReferenceCommandResult} from "./workbook-chart-reference-command";
 export type {WorkbookChartReferenceHighlightSource} from "./workbook-chart-reference-highlights";
 export {getWorkbookChartPanelReadModel, type WorkbookChartPanelReadModel} from "./workbook-chart-panel-read-model";
-export {createWorkbookChartEditor, type WorkbookChartSelectionCapture} from "./workbook-chart-editor";
+export {createWorkbookChartEditor} from "./workbook-chart-editor";
 
 export {getWorkbookActivePivotReport, getWorkbookPivotEditorReadModel, type WorkbookPivotEditorReadModel, type WorkbookPivotEditorCommand} from "./workbook-pivot-editor";
 
@@ -251,6 +251,8 @@ export {getWorkbookCellTextReadModel} from "./workbook-cell-read-model";
 export {type WorkbookHeaderAutoFitResolver, getWorkbookHeaderResizeReadModel} from "./workbook-header-resize";
 
 export {canPickWorkbookFormulaReference} from "./workbook-reference-picking";
+export {getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult, type WorkbookReferencePickMode, type WorkbookReferencePickProjection,
+  type WorkbookReferencePickReadModel, type WorkbookReferencePickRequest, type WorkbookReferencePickSheetPolicy, type WorkbookReferencePickState} from "./workbook-reference-pick";
 
 export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel} from "./named-range-types";
 

@@ -311,7 +311,6 @@ export function NamedRangeManagerView<TSelection>({onClose, returnFocusToGrid, t
       picking={rangePicking}
       readOnly={rangePicking}
       size="md"
-      tone="green"
       value={reference}
       onCancelPicking={cancelRangePicking}
       onPick={() => {

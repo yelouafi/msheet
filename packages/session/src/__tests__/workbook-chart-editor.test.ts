@@ -42,21 +42,22 @@ it("maps displayed Bubble series controls to the retained Y slot", async () => {
   expect(session.snapshot().workbook.chartData(objectId)!.series[0].points.map(point => point.x?.numericValue)).toEqual([1, 2]);
   editor.dispose(); session.dispose();
 });
-it("preserves active-cell selection through reference picking and ignores disposed callbacks", async () => {
+it("restores the active cell and the selected chart when a reference pick that visited another sheet ends", async () => {
   const session = await fixture();
   session.select(sheetId, {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 3}}]});
   session.selectSheetObject(objectId);
-  const editor = createWorkbookChartEditor(session, objectId), capture = editor.captureSelection();
+  const editor = createWorkbookChartEditor(session, objectId);
+  expect(session.beginReferencePick({targetId: "chart-source", mode: "range", allowMultiple: true, sheetPolicy: "any", ownerSheetId: sheetId})).toBe(true);
   editor.read(); await session.createSheet("Other"); editor.read();
+  expect(session.snapshot().activeSheetId).toBe("sheet-2");
   expect(editor.read()?.activeSheetId).toBe(sheetId);
-  editor.restoreSelection(capture); editor.commands.selectObject(objectId);
-  expect(session.snapshot()).toMatchObject({activeSheetId: sheetId, selectedSheetObjectId: objectId,
-    selection: {activeCell: {row: 2, col: 2}, ranges: capture.ranges}});
+  expect(session.cancelReferencePick()).toBe(true);
+  expect(session.snapshot()).toMatchObject({activeSheetId: sheetId, selectedSheetObjectId: objectId, referencePick: null,
+    selection: {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 3}}]}});
   session.selectSheetObject(null);
   expect(editor.commands.close()).toBe(true);
-  editor.dispose(); const before = session.snapshot();
-  expect(editor.commands.close()).toBe(false); editor.restoreSelection(capture);
-  expect(session.snapshot()).toBe(before); session.dispose();
+  editor.dispose();
+  expect(editor.commands.close()).toBe(false); session.dispose();
 });
 
 it("serializes rapid independent style controls without losing fields and preserves exact history", async () => {

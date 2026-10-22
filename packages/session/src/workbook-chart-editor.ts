@@ -1,6 +1,6 @@
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import type {ChartAxisGroup, ChartAxisSpec, ChartDataLabelsSpec, ChartDataOptions, ChartLegendSpec, ChartSeriesStyle, ChartStyleSpec,
-  ChartType, ChartSourceOrientation, CellCoord, SelectionRange} from "@msheet/core/types";
+  ChartType, ChartSourceOrientation, SelectionRange} from "@msheet/core/types";
 import type {ChartDataSource, ChartRangeReference} from "@msheet/workbook-runtime";
 import type {WorkbookSession, WorkbookSessionCommand} from "./workbook-session";
 import type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "./chart-editor-command-types";
@@ -17,13 +17,7 @@ import {
   formatWorkbookChartReference,
   resolveWorkbookChartReferenceInput,
 } from "./workbook-chart-reference-input";
-import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
 
-export interface WorkbookChartSelectionCapture {
-  readonly sheetId: string;
-  readonly ranges: readonly Immutable<SelectionRange>[];
-  readonly activeCell?: Readonly<CellCoord>;
-}
 /** One editor owner and stable command ports; reads capture the version shown to the user. */
 export function createWorkbookChartEditor(session: WorkbookSession, objectId: string) {
   let displayed = session.snapshot(), disposed = false;
@@ -177,14 +171,6 @@ export function createWorkbookChartEditor(session: WorkbookSession, objectId: st
     },
   };
   return {objectId, commands, referenceCommands, read,
-    captureSelection: (): WorkbookChartSelectionCapture => {const snapshot = session.snapshot(); return ownData({sheetId: snapshot.activeSheetId,
-      ranges: snapshot.selection.ranges, activeCell: snapshot.selection.activeCell});},
-    restoreSelection: (capture: WorkbookChartSelectionCapture) => {
-      if (disposed || !capture.ranges.length) return;
-      const restored = reconcileWorkbookSessionSelection(session.snapshot().workbook.sheets, {activeSheetId: capture.sheetId,
-        selection: {activeCell: capture.activeCell ?? capture.ranges[0].start, ranges: capture.ranges}});
-      session.select(restored.activeSheetId, restored.selection);
-    },
     dispose: () => {if (disposed) return; try {clearHighlight();} catch {/* Host may already have disposed its session. */} disposed = true;},
   };
 }

@@ -57,10 +57,6 @@
     "dialog-role": 2,
     "raw-color": 125
   },
-  "apps/msheet/src/ui/ReferenceSelector.tsx": {
-    "arbitrary-type": 12,
-    "raw-color": 36
-  },
   "apps/msheet/src/ui/SheetTabColorDialogView.tsx": {
     "raw-color": 1
   },

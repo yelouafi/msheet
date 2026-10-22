@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import type { WorkbookDataValidationDialogReadModel, DataValidationCommand, WorkbookDataValidationEditorResult } from "./spreadsheet-ui-session";
 import type { DisplayLanguageSetting } from "./display-language";
 import { DataValidationFormulaEntry } from "./DataValidationFormulaEntry";
-import { ReferenceSelector } from "./ReferenceSelector";
+import { ReferenceField } from "./controls/ReferenceField";
 import { getUiStrings } from "./ui-messages";
 import { formatCellRange } from "./spreadsheet-ui-session";
 import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
-import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
+import { useReferencePickField, type ReferencePicker } from "./controls/use-reference-pick-field";
+import { UiLanguageProvider } from "./kit/ui-language";
 import { ModalDialog, type ModalDialogHandle } from "./kit/ModalDialog";
 import { Button } from "./kit/Button";
 import { Checkbox } from "./kit/Checkbox";
@@ -17,9 +18,6 @@ import { useSessionSubmit } from "./kit/use-session-submit";
 import type {
   DataValidationComparisonOperator,
   DataValidationNumericMode,
-  FormulaReferenceEditState,
-  FormulaReferenceEditInput,
-  FormulaReferenceEditOutput,
   SelectionRange,
 } from "./spreadsheet-ui-session";
 
@@ -29,12 +27,10 @@ export interface DataValidationDialogViewProps {
   displayLanguage: DisplayLanguageSetting;
   viewModel: WorkbookDataValidationDialogReadModel;
   readError?: string;
+  /** The session's reference-pick API: the source range and formula fields pick from the grid through it. */
+  picker: ReferencePicker;
   actions: {
-    formatFormulaReferenceRanges: (ranges: readonly SelectionRange[], refSheetId: string, editingSheetId: string) => string;
-    isFormulaOperandInput: (value: string) => boolean;
     parseRangeText: (sheetId: string, text: string) => SelectionRange | null;
-    restoreSelection: (sheetId: string, ranges: readonly SelectionRange[]) => void;
-    startFormulaReferenceEdit: (input: FormulaReferenceEditInput) => FormulaReferenceEditOutput;
     dispatchCommand: (command: DataValidationCommand) => WorkbookDataValidationEditorResult | Promise<WorkbookDataValidationEditorResult>;
   };
 }
@@ -53,10 +49,6 @@ function cloneRanges(ranges: readonly SelectionRange[]): SelectionRange[] {
   }));
 }
 
-function selectionKey(sheetId: string, ranges: readonly SelectionRange[]): string {
-  return JSON.stringify({ sheetId, ranges });
-}
-
 type SourceKind =
   | "literal"
   | "range"
@@ -66,11 +58,6 @@ type SourceKind =
   | DataValidationNumericMode;
 
 type FormulaEntryTarget = "operand" | "operand2" | "customFormula";
-type RangePickTarget = "sourceRange" | FormulaEntryTarget;
-
-type RangePickBaseline =
-  | { target: "sourceRange"; sheetId: string; text: string }
-  | { target: FormulaEntryTarget; value: string };
 
 function getDefaultComparisonOperands(kind: DataValidationNumericMode): [string, string] {
   switch (kind) {
@@ -86,7 +73,7 @@ function getDefaultComparisonOperands(kind: DataValidationNumericMode): [string,
   }
 }
 
-export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLanguage, actions, viewModel, readError }: DataValidationDialogViewProps) {
+export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLanguage, actions, picker, viewModel, readError }: DataValidationDialogViewProps) {
   const { t } = getUiStrings(displayLanguage);
   const dialog = useRef<ModalDialogHandle>(null);
   const submission = useSessionSubmit<string>({ toError: () => t("dataValidation.applyFailed") });
@@ -105,22 +92,6 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     ranges: cloneRanges(viewModel.selectionRanges),
     label: viewModel.selectionRangeText,
   });
-  const selectionBeforePickRef = useRef<{
-    sheetId: string;
-    ranges: SelectionRange[];
-  } | null>(null);
-  const rangePickTargetRef = useRef<RangePickTarget | null>(null);
-  const rangePickBaselineRef = useRef<string | null>(null);
-  const rangeBeforePickRef = useRef<RangePickBaseline | null>(null);
-  const formulaEntrySelectionRef = useRef<Partial<Record<
-    FormulaEntryTarget,
-    { start: number; end: number }
-  >>>({});
-  const formulaReferenceEditRef = useRef<{
-    target: FormulaEntryTarget;
-    state: FormulaReferenceEditState;
-  } | null>(null);
-  const formulaEditingSheetIdRef = useRef(viewModel.activeSheetId);
   const initialSourceKind: SourceKind = viewModel.activeRule?.condition.kind === "boolean"
     ? "checkbox"
     : viewModel.activeRule?.condition.kind === "customFormula"
@@ -158,18 +129,11 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
   const [operand, setOperand] = useState(() => viewModel.numericOperandText ?? defaultOperand);
   const [operand2, setOperand2] = useState(() => viewModel.numericOperand2Text ?? defaultOperand2);
   const [customFormula, setCustomFormula] = useState(() => viewModel.customFormulaText ?? "");
-  const formulaEntryValuesRef = useRef<Record<FormulaEntryTarget, string>>({
-    operand,
-    operand2,
-    customFormula,
-  });
   const [invalidBehavior, setInvalidBehavior] = useState(() => viewModel.activeRule?.invalidBehavior ?? "reject");
   const [allowBlank, setAllowBlank] = useState(() => viewModel.activeRule?.allowBlank ?? true);
   const [inputMessage, setInputMessage] = useState(() => viewModel.activeRule?.inputMessage?.message ?? "");
   const [errorMessage, setErrorMessage] = useState(() => viewModel.activeRule?.errorMessage?.message ?? "");
 
-  const [rangePickTarget, setRangePickTarget] = useState<RangePickTarget | null>(null);
-  const rangePicking = rangePickTarget !== null;
   const isNumericSource = sourceKind === "wholeNumber"
     || sourceKind === "decimal"
     || sourceKind === "date"
@@ -198,21 +162,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
         ? t("dataValidation.textLengthMaximum")
         : t("dataValidation.numberMaximum");
 
-  const restoreTargetSelection = useCallback(() => {
-    actions.restoreSelection(
-      targetSelectionRef.current.sheetId,
-      targetSelectionRef.current.ranges,
-    );
-  }, [actions]);
-
-  const restoreSelectionBeforePick = useCallback(() => {
-    const snapshot = selectionBeforePickRef.current;
-    selectionBeforePickRef.current = null;
-    if (snapshot) actions.restoreSelection(snapshot.sheetId, snapshot.ranges);
-  }, [actions]);
-
   const setFormulaEntryValue = useCallback((target: FormulaEntryTarget, value: string) => {
-    formulaEntryValuesRef.current[target] = value;
     if (target === "operand") {
       setOperand(value);
     } else if (target === "operand2") {
@@ -223,211 +173,34 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
     setError(null);
   }, [setError]);
 
-  const getFormulaEntryInput = useCallback((target: FormulaEntryTarget) => {
-    if (target === "operand") return operandRef.current;
-    if (target === "operand2") return operand2Ref.current;
-    return formulaRef.current;
-  }, []);
-
-  const rememberFormulaEntrySelection = useCallback((
-    target: FormulaEntryTarget,
-    input: HTMLInputElement,
-  ) => {
-    formulaEntrySelectionRef.current[target] = {
-      start: input.selectionStart ?? input.value.length,
-      end: input.selectionEnd ?? input.value.length,
-    };
-  }, []);
-
-  const focusFormulaEntry = useCallback((target: FormulaEntryTarget) => {
-    window.requestAnimationFrame(() => {
-      const input = getFormulaEntryInput(target);
-      if (!input) return;
-      const selection = formulaEntrySelectionRef.current[target];
-      const cursor = selection?.end ?? input.value.length;
-      input.focus();
-      input.setSelectionRange(cursor, cursor);
-      rememberFormulaEntrySelection(target, input);
-    });
-  }, [getFormulaEntryInput, rememberFormulaEntrySelection]);
-
-  const applyFormulaReferenceSelection = useCallback((
-    target: FormulaEntryTarget,
-    ranges: readonly SelectionRange[],
-    activeSheetId: string,
-  ) => {
-    const referenceRange = ranges[0];
-    if (!referenceRange) return;
-    const value = formulaEntryValuesRef.current[target];
-    const selection = formulaEntrySelectionRef.current[target] ?? {
-      start: value.length,
-      end: value.length,
-    };
-    const activeState = formulaReferenceEditRef.current?.target === target
-      ? formulaReferenceEditRef.current.state
-      : null;
-    const edit = actions.startFormulaReferenceEdit({
-      value,
-      label: actions.formatFormulaReferenceRanges(
-        ranges,
-        activeSheetId,
-        formulaEditingSheetIdRef.current,
-      ),
-      selectionStart: selection.start,
-      selectionEnd: selection.end,
-      target: referenceRange.start,
-      current: referenceRange.end,
-      sheetId: activeSheetId,
-      activeState,
-      replaceNonFormulaValue: !actions.isFormulaOperandInput(value),
-    });
-    formulaReferenceEditRef.current = { target, state: edit.referenceState };
-    formulaEntrySelectionRef.current[target] = {
-      start: edit.cursor,
-      end: edit.cursor,
-    };
-    setFormulaEntryValue(target, edit.value);
-  }, [actions, setFormulaEntryValue]);
-
-  const stopRangePicking = useCallback(() => {
-    rangePickTargetRef.current = null;
-    rangePickBaselineRef.current = null;
-    formulaReferenceEditRef.current = null;
-    setRangePickTarget(null);
-  }, []);
-
-  const cancelRangePicking = useCallback(() => {
-    const previous = rangeBeforePickRef.current;
-    if (previous?.target === "sourceRange") {
-      setRangeSheetId(previous.sheetId);
-      setRangeText(previous.text);
-    } else if (previous) {
-      setFormulaEntryValue(previous.target, previous.value);
-    }
-    const formulaTarget = previous?.target === "sourceRange" ? null : previous?.target;
-    rangeBeforePickRef.current = null;
-    stopRangePicking();
-    restoreSelectionBeforePick();
-    if (formulaTarget) focusFormulaEntry(formulaTarget);
-  }, [focusFormulaEntry, restoreSelectionBeforePick, setError, setFormulaEntryValue, stopRangePicking]);
-
-  const commitRangePicking = useCallback(() => {
-    const target = rangePickTargetRef.current;
-    if (!target) return;
-
-    const currentKey = selectionKey(viewModel.activeSheetId, viewModel.selectionRanges);
-    if (currentKey !== rangePickBaselineRef.current) {
-      if (target === "sourceRange") {
-        const range = viewModel.selectionRanges.length === 1
-          ? viewModel.selectionRanges[0]
-          : undefined;
-        if (range) {
-          setRangeSheetId(viewModel.activeSheetId);
-          setRangeText(formatCellRange(range));
-          setError(null);
-        }
-      } else {
-        applyFormulaReferenceSelection(
-          target,
-          viewModel.selectionRanges,
-          viewModel.activeSheetId,
-        );
-      }
-    }
-    rangeBeforePickRef.current = null;
-    stopRangePicking();
-    restoreSelectionBeforePick();
-    if (target !== "sourceRange") focusFormulaEntry(target);
-  }, [
-    applyFormulaReferenceSelection,
-    focusFormulaEntry,
-    restoreSelectionBeforePick,
-    setError,
-    stopRangePicking,
-    viewModel.activeSheetId,
-    viewModel.selectionRanges,
-  ]);
-
-  const startSourceRangePicking = useCallback(() => {
-    selectionBeforePickRef.current = {
-      sheetId: viewModel.activeSheetId,
-      ranges: cloneRanges(viewModel.selectionRanges),
-    };
-    rangeBeforePickRef.current = {
-      target: "sourceRange",
-      sheetId: rangeSheetId,
-      text: rangeText,
-    };
-    rangePickBaselineRef.current = selectionKey(viewModel.activeSheetId, viewModel.selectionRanges);
-    rangePickTargetRef.current = "sourceRange";
-    setError(null);
-    setRangePickTarget("sourceRange");
-  }, [rangeSheetId, rangeText, setError, viewModel.activeSheetId, viewModel.selectionRanges]);
-
-  const startFormulaReferencePicking = useCallback((target: FormulaEntryTarget) => {
-    const input = getFormulaEntryInput(target);
-    if (input) rememberFormulaEntrySelection(target, input);
-    rangeBeforePickRef.current = {
-      target,
-      value: formulaEntryValuesRef.current[target],
-    };
-    selectionBeforePickRef.current = {
-      sheetId: viewModel.activeSheetId,
-      ranges: cloneRanges(viewModel.selectionRanges),
-    };
-    formulaEditingSheetIdRef.current = targetSelectionRef.current.sheetId;
-    formulaReferenceEditRef.current = null;
-    rangePickBaselineRef.current = selectionKey(viewModel.activeSheetId, viewModel.selectionRanges);
-    rangePickTargetRef.current = target;
-    setError(null);
-    setRangePickTarget(target);
-  }, [getFormulaEntryInput, rememberFormulaEntrySelection, setError, viewModel.activeSheetId, viewModel.selectionRanges]);
+  // One pick per field, owned here so a field that remounts in the collapsed strip keeps its pick. Formula fields
+  // insert the reference at the caret relative to the dialog's sheet; the source range is relative to its sheet.
+  const pickIds = useId();
+  const isTopmost = () => dialog.current?.isTopmost() ?? true;
+  const formulaPick = (target: FormulaEntryTarget) => ({picker, targetId: `${pickIds}:${target}`, mode: "formula" as const,
+    allowMultiple: true, sheetPolicy: "any" as const, ownerSheetId: targetSelectionRef.current.sheetId, isTopmost,
+    onCommit: (result: {value: string}) => setFormulaEntryValue(target, result.value)});
+  const picks = {
+    sourceRange: useReferencePickField({picker, targetId: `${pickIds}:sourceRange`, mode: "range", allowMultiple: false, sheetPolicy: "any",
+      ownerSheetId: rangeSheetId, isTopmost, onCommit: (result) => {
+        setRangeSheetId(result.sheetId);
+        setRangeText(formatCellRange(result.ranges[0]));
+        setError(null);
+      }}),
+    operand: useReferencePickField(formulaPick("operand")),
+    operand2: useReferencePickField(formulaPick("operand2")),
+    customFormula: useReferencePickField(formulaPick("customFormula")),
+  };
+  const rangePickTarget = (["sourceRange", "operand", "operand2", "customFormula"] as const).find(target => picks[target].picking) ?? null;
+  const rangePicking = rangePickTarget !== null;
 
   /** ModalDialog's close (Cancel, Escape, a successful commit); the dialog returns focus to the grid afterwards. */
   const handleClose = () => {
-    rangePickTargetRef.current = null;
-    restoreTargetSelection();
     onClose();
   };
   const closeDialog = () => dialog.current?.close();
 
-  useReferencePickerInteractions({
-    active: rangePicking,
-    onCancel: cancelRangePicking,
-    isTopmost: () => dialog.current?.isTopmost() ?? true,
-  });
-
   const [initialFocusRef] = useState(() => isNumericSource ? operandRef : sourceKind === "customFormula" ? formulaRef : valuesRef);
-
-  useEffect(() => {
-    const target = rangePickTargetRef.current;
-    if (!target) return;
-    const currentKey = selectionKey(viewModel.activeSheetId, viewModel.selectionRanges);
-    if (currentKey === rangePickBaselineRef.current) return;
-    if (viewModel.selectionRanges.length !== 1) return;
-
-    rangePickBaselineRef.current = currentKey;
-    if (target === "sourceRange") {
-      const range = viewModel.selectionRanges[0];
-      if (range) {
-        setRangeSheetId(viewModel.activeSheetId);
-        setRangeText(formatCellRange(range));
-        setError(null);
-      }
-    } else {
-      applyFormulaReferenceSelection(
-        target,
-        viewModel.selectionRanges,
-        viewModel.activeSheetId,
-      );
-    }
-  }, [
-    applyFormulaReferenceSelection,
-    rangePickTarget,
-    setError,
-    viewModel.activeSheetId,
-    viewModel.selectionRanges,
-  ]);
 
   const dispatch = (command: DataValidationCommand) => submission.run(() => actions.dispatchCommand(command));
 
@@ -547,7 +320,6 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
 
   const clear = async () => {
     if (submission.isBusy()) return;
-    restoreTargetSelection();
     const result = await dispatch({ kind: "clearSelectedRules" });
     if (!result) return;
     if (!result.ok) {setError(t("dataValidation.applyFailed")); return;}
@@ -557,7 +329,8 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
   const sourceRangePicking = rangePickTarget === "sourceRange";
 
   const sourceRangeField = (
-    <ReferenceSelector
+    <ReferenceField
+      pick={picks.sourceRange}
       cancelLabel={t("dataValidation.cancelPicking")}
       doneLabel={t("dataValidation.donePicking")}
       inputTestId="data-validation-source-range"
@@ -565,17 +338,10 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
       label={t("dataValidation.sourceRange")}
       pickLabel={t("dataValidation.pickSourceRange")}
       pickTestId="data-validation-source-range-pick"
-      picking={sourceRangePicking}
       placeholder="A1:A3"
-      readOnly={sourceRangePicking}
+      readOnly={picks.sourceRange.picking}
       size="md"
-      tone="green"
       value={rangeText}
-      onCancelPicking={cancelRangePicking}
-      onPick={() => {
-        if (sourceRangePicking) commitRangePicking();
-        else startSourceRangePicking();
-      }}
       onValueChange={(value) => {
         setRangeText(value);
         setError(null);
@@ -600,7 +366,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
   );
 
   const renderFormulaEntry = (target: FormulaEntryTarget) => {
-    const picking = rangePickTarget === target;
+    const pick = picks[target];
     const config = target === "operand"
       ? {
           id: operandId,
@@ -627,31 +393,19 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
 
     return (
       <DataValidationFormulaEntry
+        pick={pick}
         cancelLabel={t("dataValidation.cancelPicking")}
         id={config.id}
         ref={config.ref}
         label={config.label}
         value={config.value}
-        onValueChange={(value) => {
-          formulaReferenceEditRef.current = null;
-          setFormulaEntryValue(target, value);
-        }}
-        onSelectionActivity={(input) => rememberFormulaEntrySelection(target, input)}
-        onCancelPicking={cancelRangePicking}
-        onTogglePicking={() => {
-          if (picking) {
-            commitRangePicking();
-          } else {
-            startFormulaReferencePicking(target);
-          }
-        }}
-        pickLabel={picking
+        onValueChange={(value) => setFormulaEntryValue(target, value)}
+        pickLabel={pick.picking
           ? t("dataValidation.donePicking")
           : t("dataValidation.pickFormulaReference")}
         testId={config.testId}
         invalid={!!error}
         formulaOnly={target === "customFormula"}
-        picking={picking}
         placeholder={target === "customFormula"
           ? t("dataValidation.customFormulaPlaceholder")
           : undefined}
@@ -663,7 +417,7 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
   const textAreaClass = "min-h-24 w-full resize-y rounded-control border bg-surface px-3 py-2 text-body text-fg outline-none focus:border-accent focus:ring-2 focus:ring-focus/20";
 
   return (
-    <ModalDialog
+    <UiLanguageProvider displayLanguage={displayLanguage}><ModalDialog
       ref={dialog}
       size="lg"
       label={t("dataValidation.dialogLabel")}
@@ -876,6 +630,6 @@ export function DataValidationDialogView({ onClose, returnFocusToGrid, displayLa
           </>
         )}
       </fieldset>
-    </ModalDialog>
+    </ModalDialog></UiLanguageProvider>
   );
 }
