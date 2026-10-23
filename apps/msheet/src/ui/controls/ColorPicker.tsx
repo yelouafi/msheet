@@ -59,9 +59,9 @@ export function ColorPicker({
       <button
         ref={triggerRef}
         type="button"
-        className={`flex h-[26px] min-w-[28px] items-center justify-center gap-1 rounded px-2 text-[13px] ${
-          normalizedColor ? "bg-gray-200" : "hover:bg-gray-200 active:bg-gray-300"
-        } ${normalizedColor ? "hover:bg-gray-200 active:bg-gray-300" : ""}`}
+        className={`flex h-[26px] min-w-[28px] items-center justify-center gap-1 rounded px-2 text-body ${
+          normalizedColor ? "bg-surface-active" : "hover:bg-surface-active active:bg-surface-active"
+        } ${normalizedColor ? "hover:bg-surface-active active:bg-surface-active" : ""}`}
         onClick={() => setOpen((value) => !value)}
         title={title}
         aria-label={title}

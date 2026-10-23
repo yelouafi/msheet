@@ -2,7 +2,6 @@ import {AddIcon, ChevronLeftIcon, ChevronRightIcon, SheetListIcon} from "./icons
 import {isWhiteDocumentColor} from "./controls/color-picker-primitives";
 import {useMountedRef} from "./use-mounted-ref";
 import {WorkbookAllSheetsMenu} from "./WorkbookAllSheetsMenu";
-import {WorkbookSheetFeedback} from "./WorkbookSheetFeedback";
 import {useWorkbookSheetTabScroll} from "./use-workbook-sheet-tab-scroll";
 import {WorkbookSheetNameInput} from "./WorkbookSheetNameInput";
 import {WorkbookSheetDialog, WorkbookSheetTabMenu} from "./WorkbookSheetTabMenu";
@@ -104,7 +103,6 @@ export function WorkbookSheetTabs({session, displayLanguage, onOutcome, onError}
         setMenu(menu ? undefined : {sheetId: model.activeSheetId, x: rect.left, y: rect.top});
       }}>{t("sheet.actions")}</button>
   </div>
-    <WorkbookSheetFeedback session={session} displayLanguage={displayLanguage} />
     {menu ? <WorkbookSheetTabMenu key={menu.sheetId} session={session} target={menu} displayLanguage={displayLanguage}
       onClose={restore => {setMenu(undefined); if (restore) focusTab(menu.sheetId);}} onRename={() => rename(menu.sheetId)} onOutcome={reportOutcome} onError={onError}
       onOpenDialog={(kind, target) => {setMenu(undefined); host.open({id: "sheetDialog", args: {kind, ...target}});}} /> : null}

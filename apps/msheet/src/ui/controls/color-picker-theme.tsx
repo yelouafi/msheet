@@ -26,7 +26,7 @@ export function cellColorPickerTheme(model: WorkbookColorPickerReadModel, langua
 
 export function ThemeColorSwatches({theme, select}: {theme: ColorPickerTheme; select(spec: ColorSpec): void}) {
   return <>
-    <p className="mb-2 flex items-center gap-2 text-xs text-gray-700" title={theme.currentLabel} aria-label={theme.currentLabel}>
+    <p className="mb-2 flex items-center gap-2 text-xs text-fg-secondary" title={theme.currentLabel} aria-label={theme.currentLabel}>
       <span aria-hidden="true" className="h-5 w-5 shrink-0 rounded border" style={{backgroundColor: theme.model.preview}} />
       <span>{theme.currentLabel}</span>
     </p>
@@ -34,7 +34,7 @@ export function ThemeColorSwatches({theme, select}: {theme: ColorPickerTheme; se
     <div className="mb-3 grid grid-cols-12 gap-1">
       {theme.model.options.map(option => <button key={option.key} type="button" role="menuitemradio" aria-checked={option.active}
         aria-label={theme.label(option.spec)} title={theme.label(option.spec)} data-color-key={option.key}
-        className={`h-5 min-w-0 rounded-sm border border-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${option.active ? "ring-2 ring-blue-500 ring-offset-1" : ""}`}
+        className={`h-5 min-w-0 rounded-sm border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${option.active ? "ring-2 ring-accent ring-offset-1" : ""}`}
         style={{backgroundColor: option.preview}} onClick={() => select(option.spec)} />)}
     </div>
     <div className="mb-1.5 text-xs font-medium">{theme.rgbLabel}</div>

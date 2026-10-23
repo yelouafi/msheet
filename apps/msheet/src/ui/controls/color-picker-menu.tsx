@@ -113,13 +113,13 @@ export function ColorPickerMenu({
         items[event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + delta + items.length) % items.length]?.focus();
       }}
     >
-      {error ? <p role="alert" className="mb-2 text-xs text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="mb-2 text-xs text-danger">{error}</p> : null}
       {theme ? <ThemeColorSwatches theme={theme} select={color => void selectColor(color)} /> : null}
       <SwatchGrid role="menuitemradio" colors={normalizedColors(COLOR_PRESETS)} selected={normalizedColor}
         label={getSwatchAriaLabel} onSelect={color => void selectColor(color)} />
       {customColors.length > 0 ? (
         <>
-          <div className="mt-2.5 text-[12px] font-medium text-gray-700">{customColorsLabel}</div>
+          <div className="mt-2.5 text-control font-medium text-fg-secondary">{customColorsLabel}</div>
           <div className="mt-1.5">
             <SwatchGrid role="menuitemradio" colors={normalizedColors(customColors)} selected={normalizedColor}
               label={getSwatchAriaLabel} onSelect={color => void selectColor(color)} />
@@ -135,10 +135,10 @@ export function ColorPickerMenu({
           className="mt-1 w-full rounded border p-1 font-mono" /></label>
         <button type="submit" disabled={!normalizeDocumentColor(rgbDraft)} className="rounded border px-2 py-1 text-xs">{theme.applyLabel}</button>
       </form> : null}
-      {theme && !normalizeDocumentColor(rgbDraft) ? <p role="alert" className="mt-1 text-xs text-red-700">{theme.invalidLabel}</p> : null}
+      {theme && !normalizeDocumentColor(rgbDraft) ? <p role="alert" className="mt-1 text-xs text-danger">{theme.invalidLabel}</p> : null}
       <button
         type="button"
-        className="mt-3 text-left text-[13px] font-medium text-gray-800 hover:text-gray-950"
+        className="mt-3 text-left text-body font-medium text-fg"
         onClick={openMoreColors}
       >
         {moreColorsLabel}
@@ -159,7 +159,7 @@ export function ColorPickerMenu({
       />
       <button
         type="button"
-        className="mt-2.5 flex items-center gap-2 rounded-md px-1 py-1 text-[13px] text-gray-700 hover:bg-gray-100 hover:text-gray-900"
+        className="mt-2.5 flex items-center gap-2 rounded-md px-1 py-1 text-body text-fg-secondary hover:bg-surface-hover hover:text-fg"
         onClick={() => selectColor(undefined)}
       >
         <ResetColorIcon />

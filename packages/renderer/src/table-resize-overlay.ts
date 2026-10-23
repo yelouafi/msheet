@@ -21,9 +21,10 @@ import type {
 import type { SheetPoint } from "./transaction";
 
 export const TABLE_RESIZE_HANDLE_BORDER = "#ffffff";
-export const TABLE_RESIZE_HANDLE_FILL = "#107c41";
+// The chrome accent: --color-accent (Tailwind blue-600) in apps/msheet/src/index.css (docs/ui-shell.md: one accent color).
+export const TABLE_RESIZE_HANDLE_FILL = "#155dfc";
 export const TABLE_RESIZE_HANDLE_SIZE = 9;
-export const TABLE_RESIZE_PREVIEW_COLOR = "#107c41";
+export const TABLE_RESIZE_PREVIEW_COLOR = "#155dfc";
 export const TABLE_RESIZE_PREVIEW_WIDTH = 2;
 
 export interface TableResizePreview {

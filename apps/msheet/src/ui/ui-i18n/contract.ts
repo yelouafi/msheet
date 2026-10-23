@@ -596,6 +596,8 @@ export type UiMessageKey =
   | "feedback.xlsxSavedWithWarnings"
   | "feedback.compatibilityDetails"
   | "feedback.dismiss"
+  | "messageArea.more"
+  | "messageArea.showNext"
   | "createTable.dialogLabel"
   | "createTable.title"
   | "createTable.rangeQuestion"

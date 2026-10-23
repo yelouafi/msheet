@@ -1,4 +1,5 @@
 import {useWorkbookDelimitedTextControls, WorkbookDelimitedTextControlsView} from "../WorkbookDelimitedTextControls";
+import {WorkbookMessageArea} from "../WorkbookMessageArea";
 import type {WorkbookSession} from "../spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "../display-language";
 
@@ -14,5 +15,6 @@ export function WorkbookDelimitedTextControls({session, displayLanguage}: {sessi
     <button type="button" data-testid="delimited-text-export-csv" disabled={controls.disabled} onClick={() => run("file-export-csv")}>Export CSV</button>
     <button type="button" data-testid="delimited-text-export-tsv" disabled={controls.disabled} onClick={() => run("file-export-tsv")}>Export TSV</button>
     <WorkbookDelimitedTextControlsView controls={controls} displayLanguage={displayLanguage} />
+    <WorkbookMessageArea items={controls.notice ? [controls.notice] : []} displayLanguage={displayLanguage} />
   </>;
 }

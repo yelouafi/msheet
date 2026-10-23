@@ -12,7 +12,8 @@ export const SHEET_CELL_INDENT_WIDTH = 12;
 export { TABLE_HEADER_FILL, TABLE_HEADER_TEXT, TABLE_BANDED_ROW_FILL, TABLE_BANDED_COLUMN_FILL, TABLE_EMPHASIZED_COLUMN_FILL, TABLE_TOTAL_ROW_FILL } from "@msheet/core/table-cell-style";
 export { TABLE_TOTAL_ROW_SEPARATOR } from "@msheet/core/table-cell-style";
 export const TABLE_BORDER = "#6aa3bd";
-export const TABLE_ACTIVE_BORDER = "#107c41";
+/** The chrome accent: --color-accent (Tailwind blue-600) in apps/msheet/src/index.css (docs/ui-shell.md: one accent color). */
+export const TABLE_ACTIVE_BORDER = "#155dfc";
 
 export type CanvasCellVerticalAlign = "top" | "middle" | "bottom";
 export type CanvasCellWrapStyle = CellWrapStyle;

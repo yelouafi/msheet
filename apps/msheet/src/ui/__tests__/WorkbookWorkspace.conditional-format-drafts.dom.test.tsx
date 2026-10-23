@@ -141,7 +141,7 @@ it("closes with a notice when its worksheet is deleted while the form holds a dr
     fireEvent.change(threshold(), {target: {value: "6"}});
     await act(async () => {expect((await session.execute({kind: "sheet.delete", sheetId})).status).toBe("committed");});
     await waitFor(() => expect(panel()).toBeNull());
-    expect(view.getByTestId("inspector-notice").textContent).toBe(NOTICE);
+    expect(within(view.getByTestId("inspector-notice")).getByTestId("workbook-message-text").textContent).toBe(NOTICE);
   } finally {await dispose();}
 });
 

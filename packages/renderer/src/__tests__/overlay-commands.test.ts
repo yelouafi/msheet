@@ -215,7 +215,7 @@ describe("overlay command builders", () => {
 
     const commands = createBoundsFrameCommands({
       bounds: createBounds(0, 0, 0, 0),
-      color: "#107c41",
+      color: "#155dfc",
       layout,
       lineStyle: "dashed",
       renderTransaction,
@@ -229,7 +229,7 @@ describe("overlay command builders", () => {
       stickyLeftOffset: DEFAULT_COL_WIDTH * 3,
       stickyTopOffset: DEFAULT_ROW_HEIGHT * 2,
       command: {
-        color: "#107c41",
+        color: "#155dfc",
         kind: "line",
         lineStyle: "dashed",
         width: 2,
@@ -249,7 +249,7 @@ describe("overlay command builders", () => {
     const commands = createBoundsCornerHandleCommands({
       borderColor: "#ffffff",
       bounds: createBounds(0, 0, 0, 0),
-      fillColor: "#107c41",
+      fillColor: "#155dfc",
       layout,
       renderTransaction,
       size: 9,
@@ -276,7 +276,7 @@ describe("overlay command builders", () => {
       stickyX: true,
       stickyY: true,
       command: {
-        color: "#107c41",
+        color: "#155dfc",
         kind: "fillRect",
         rect: {
           height: 7,

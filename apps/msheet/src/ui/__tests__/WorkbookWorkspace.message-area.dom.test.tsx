@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import type {ComponentProps} from "react";
+import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
+import {WorkbookInteractionController} from "@msheet/interaction";
+import {WorkbookWorkspace} from "../WorkbookWorkspace";
+import {mockGridLayout} from "./grid-canvas-dom-test-harness";
+import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
+vi.mock("../../store/spreadsheet-store", () => {throw Error("Message area tests must not load the legacy store.");});
+
+// docs/ui-shell.md "Shell layout": one message area under the formula bar, priority save failure > errors > validation >
+// file warnings > information; a save failure stays until a retry succeeds.
+describe("workspace message area", () => {
+  let session: WorkbookSession, controller: WorkbookInteractionController;
+  beforeEach(() => {mockGridLayout(); session = createWorkbookSession({rows: 20, cols: 10}, () => {}); controller = new WorkbookInteractionController(session, () => {});});
+  afterEach(() => {cleanup(); controller.dispose(); session.dispose(); vi.restoreAllMocks(); vi.useRealTimers();});
+  type Props = Partial<ComponentProps<typeof WorkbookWorkspace>>;
+  const element = (props: Props = {}) => <WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={() => {}}
+    viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} {...props} />;
+  const area = (view: ReturnType<typeof render>) => view.getByTestId("workbook-message-area");
+  const warnRule = () => session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
+    allowBlank: true, invalidBehavior: "warn", condition: {kind: "list", source: {kind: "literal", values: ["A"]}}}});
+  const xlsxWarnings = {fileName: "Report.xlsx", operation: "open" as const, diagnostics: [{code: "tables-and-filters", message: "One filter exported.", sheetName: "Sales"}]};
+
+  it("keeps a save failure through a deferred retry that fails again, and clears it only on a confirmed save", async () => {
+    const onRetrySave = vi.fn(), props = {onRetrySave};
+    const view = render(element({...props, persistenceState: "error"}));
+    const retry = () => within(view.getByTestId("workbook-save-failure")).getByRole("button", {name: "Retry save"}) as HTMLButtonElement;
+    // The header shows plain text; the banner carries the only Retry button.
+    expect(view.getByTestId("workbook-save-state").textContent).toBe("Save failed");
+    expect(within(view.container.querySelector("header")!).queryAllByRole("button", {name: "Retry save"})).toHaveLength(0);
+    expect(view.getAllByRole("button", {name: "Retry save"})).toHaveLength(1);
+    fireEvent.click(retry()); expect(onRetrySave).toHaveBeenCalledTimes(1);
+    view.rerender(element({...props, persistenceState: "saving"}));
+    expect(area(view).dataset.tier).toBe("saveFailure");
+    expect(retry().disabled).toBe(true);
+    expect(view.getByTestId("workbook-save-state").textContent).toBe("Saving…");
+    view.rerender(element({...props, persistenceState: "error"}));
+    expect(retry().disabled).toBe(false);
+    fireEvent.click(retry()); expect(onRetrySave).toHaveBeenCalledTimes(2);
+    view.rerender(element({...props, persistenceState: "saving"}));
+    expect(view.getByTestId("workbook-save-failure").textContent).toBe("Changes could not be saved locallyRetry save");
+    view.rerender(element({...props, persistenceState: "saved"}));
+    expect(view.queryByTestId("workbook-save-failure")).toBeNull();
+    expect(view.queryByTestId("workbook-message-area")).toBeNull();
+  });
+
+  it("cycles through queued notices with a keyboard-reachable '+N more' button inside the banner", async () => {
+    await warnRule();
+    const user = userEvent.setup(), view = render(element({persistenceState: "error", onRetrySave: () => {}, fileNotice: xlsxWarnings}));
+    await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "B"}]});});
+    const more = () => view.getByRole("button", {name: /^Show next message/});
+    expect(area(view).dataset.tier).toBe("saveFailure");
+    expect(more().textContent).toBe("+2 more");
+    expect(more().getAttribute("aria-label")).toBe("Show next message (2 more)");
+    expect(view.getByTestId("workbook-save-failure").contains(more())).toBe(true);
+    // Order on the right of the banner: action, then the queue control.
+    expect(Array.from(view.getByTestId("workbook-save-failure").querySelectorAll("button")).map(button => button.textContent)).toEqual(["Retry save", "+2 more"]);
+    more().focus(); await user.keyboard("{Enter}");
+    expect(area(view).dataset.tier).toBe("validation");
+    expect(within(view.getByTestId("workbook-validation-feedback")).getAllByRole("button").map(button => button.getAttribute("aria-label") ?? button.textContent))
+      .toEqual(["Dismiss notification", "Show next message (2 more)"]);
+    more().focus(); await user.keyboard("{Enter}");
+    expect(area(view).dataset.tier).toBe("warning");
+    expect(view.getByTestId("workbook-file-warnings").textContent).toContain("Sales: One filter exported.");
+    more().focus(); await user.keyboard("{Enter}");
+    expect(area(view).dataset.tier).toBe("saveFailure");
+  });
+
+  it.each([
+    ["import error", "delimited-text-import-error"],
+    ["save-copy error", "save-copy"],
+    ["operation error", "workbook-operation-error"],
+    ["file warning", "workbook-file-warnings"],
+    ["validation feedback", "workbook-validation-feedback"],
+  ] as const)("returns focus to the grid after dismissing a %s, so typing starts an edit", async (_name, kind) => {
+    const user = userEvent.setup();
+    const props: Props = kind === "save-copy" ? {onSaveCopy: async () => {throw new Error("blocked");}}
+      : kind === "workbook-operation-error" ? {onNewWorkbook: async () => {throw new Error("blocked");}}
+      : kind === "workbook-file-warnings" ? {fileNotice: xlsxWarnings} : {};
+    if (kind === "workbook-validation-feedback") await warnRule();
+    const view = render(element(props));
+    if (kind === "delimited-text-import-error") fireEvent.change(view.getByTestId("delimited-text-file-input"),
+      {target: {files: [{name: "bad.csv", size: 13, type: "text/csv", text: async () => "\"unterminated"}]}});
+    if (kind === "save-copy") runAppMenuCommand(view.container, "file-save-copy");
+    if (kind === "workbook-operation-error") runAppMenuCommand(view.container, "file-new-workbook");
+    if (kind === "workbook-validation-feedback") await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "B"}]});});
+    await waitFor(() => expect(view.queryByTestId("workbook-message-area")).not.toBeNull());
+    const dismiss = within(area(view)).getByRole("button", {name: /^Dismiss/});
+    dismiss.focus(); await user.keyboard("{Enter}");
+    expect(view.queryByTestId("workbook-message-area")).toBeNull();
+    expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
+    await user.keyboard("x");
+    await waitFor(() => expect(session.snapshot().editing?.input).toBe("x"));
+  });
+
+  it("shows sheet operations as information notices queued behind a save failure, without replaying on mount", async () => {
+    vi.useFakeTimers({shouldAdvanceTime: true});
+    await session.createSheet("Before mount");
+    const view = render(element({persistenceState: "saved"}));
+    expect(view.queryByTestId("workbook-sheet-feedback")).toBeNull();
+    await act(async () => {await session.createSheet("New");});
+    expect(area(view).dataset.tier).toBe("info");
+    expect(view.getByTestId("workbook-sheet-feedback").textContent).toBe("Worksheet added");
+    expect(view.getByTestId("workbook-sheet-feedback").getAttribute("role")).toBe("status");
+    view.rerender(element({persistenceState: "error"}));
+    await act(async () => {await session.execute({kind: "sheet.rename", sheetId: "sheet-1", name: "Data"});});
+    expect(area(view).dataset.tier).toBe("saveFailure");
+    expect(view.queryByTestId("workbook-sheet-feedback")).toBeNull();
+    expect(view.getByRole("button", {name: /^Show next message/}).textContent).toBe("+1 more");
+    // Information still times out while it waits.
+    act(() => {vi.advanceTimersByTime(5_000);});
+    expect(view.queryByRole("button", {name: /^Show next message/})).toBeNull();
+    view.rerender(element({persistenceState: "saved"}));
+    expect(view.queryByTestId("workbook-message-area")).toBeNull();
+    // No separate toast exists.
+    expect(document.querySelectorAll('[data-testid="workbook-sheet-feedback"]')).toHaveLength(0);
+  });
+});

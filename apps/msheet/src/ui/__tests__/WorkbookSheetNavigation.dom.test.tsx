@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
-import {StrictMode} from "react";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement sheet navigation must not load the legacy store.");});
 import {createWorkbookSession} from "@msheet/session";
 import {WorkbookSheetTabs} from "../WorkbookSheetTabs";
-import {WorkbookSheetFeedback} from "../WorkbookSheetFeedback";
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();});
 it("lists visible sheets with colors, navigates by keyboard and restores each sheet selection", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
@@ -44,29 +42,4 @@ it("updates overflow controls from DOM measurements and scrolls without changing
   fireEvent.click(left); expect(list.scrollBy).toHaveBeenLastCalledWith({left: -220, behavior: "smooth"});
   expect(session.snapshot().activeSheetId).toBe("sheet-1");
   view.unmount(); session.dispose();
-});
-it("announces only new committed operations, bounds messages and clears timers on dismissal/unmount", async () => {
-  vi.useFakeTimers();
-  const session = createWorkbookSession({}, () => {}); await session.createSheet("Before mount");
-  const view = render(<StrictMode><WorkbookSheetFeedback session={session} displayLanguage="en" /></StrictMode>);
-  expect(view.queryByRole("status")).toBeNull();
-  await act(async () => {await session.createSheet("New");});
-  expect(view.getByRole("status").textContent).toContain("Worksheet added");
-  await act(async () => {await session.createSheet("Next");});
-  expect(view.getAllByRole("status")).toHaveLength(1); expect(vi.getTimerCount()).toBe(1);
-  for (const name of ["One", "Two", "Three"]) await act(async () => {await session.execute({kind: "sheet.rename", sheetId: "sheet-1", name});});
-  expect(view.getAllByRole("status")).toHaveLength(3); expect(vi.getTimerCount()).toBe(3);
-  const before = view.getAllByRole("status").map(item => item.textContent);
-  await act(async () => {await session.execute({kind: "sheet.rename", sheetId: "sheet-1", name: "New"}); await session.undo(); await session.redo();});
-  expect(view.getAllByRole("status").map(item => item.textContent)).toEqual(before);
-  fireEvent.click(view.getAllByRole("button", {name: "Dismiss notification"})[0]);
-  expect(vi.getTimerCount()).toBe(2);
-  act(() => vi.advanceTimersByTime(2800)); expect(view.queryByRole("status")).toBeNull();
-  await act(async () => {await session.createSheet("Pending toast");});
-  const replacement = createWorkbookSession({}, () => {});
-  view.rerender(<StrictMode><WorkbookSheetFeedback session={replacement} displayLanguage="en" /></StrictMode>);
-  expect(view.queryByRole("status")).toBeNull(); expect(vi.getTimerCount()).toBe(0);
-  await act(async () => {await replacement.createSheet("Replacement sheet");});
-  expect(view.getByRole("status").textContent).toContain("Worksheet added");
-  view.unmount(); expect(vi.getTimerCount()).toBe(0); session.dispose(); replacement.dispose();
 });

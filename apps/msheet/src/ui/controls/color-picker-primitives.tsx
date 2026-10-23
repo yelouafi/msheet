@@ -19,17 +19,17 @@ export const isWhiteDocumentColor = (color: string | undefined): boolean => colo
 
 export function ResetColorIcon() {
   return (
-    <span className="relative flex h-5 w-5 items-center justify-center rounded border border-gray-300 bg-white">
+    <span className="relative flex h-5 w-5 items-center justify-center rounded border border-border-strong bg-surface">
       <span
-        className="absolute inset-[1px] rounded-sm bg-white"
+        className="absolute inset-[1px] rounded-sm bg-surface"
         aria-hidden="true"
       />
       <span
-        className="absolute inset-x-[2px] top-1/2 h-[1.5px] -rotate-45 rounded-full bg-blue-600"
+        className="absolute inset-x-[2px] top-1/2 h-[1.5px] -rotate-45 rounded-full bg-accent"
         aria-hidden="true"
       />
       <span
-        className="absolute inset-y-[2px] right-[5px] w-[1.5px] rotate-45 rounded-full bg-blue-600"
+        className="absolute inset-y-[2px] right-[5px] w-[1.5px] rotate-45 rounded-full bg-accent"
         aria-hidden="true"
       />
     </span>

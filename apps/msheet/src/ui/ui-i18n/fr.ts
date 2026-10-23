@@ -590,6 +590,8 @@ export const FR_UI_MESSAGES = {
     "feedback.xlsxSavedWithWarnings": "{{detail}} téléchargé",
     "feedback.compatibilityDetails": "Détails de compatibilité ({{count}})",
     "feedback.dismiss": "Fermer la notification",
+    "messageArea.more": "+{{count}} de plus",
+    "messageArea.showNext": "Afficher le message suivant ({{count}} de plus)",
     "createTable.dialogLabel": "Créer un tableau",
     "createTable.title": "Créer un tableau",
     "createTable.rangeQuestion": "Où se trouvent les données de votre tableau ?",

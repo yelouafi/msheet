@@ -76,6 +76,29 @@ describe("current workspace files and hyperlinks", () => {
     expect(cell(3, 2)?.value).toEqual({kind: "number", value: 12});
     expect(cell(11, 2)?.input).toBe("=SUM(@(B1:B5)*2)");
     expect(cell(11, 2)?.value).toEqual({kind: "error", type: "#VALUE!"});
+    // Loss diagnostics stay in the message area through later edits and a later clean Save a Copy (the host replaces
+    // its notice with an empty one) until the user dismisses them.
+    await act(async () => {await setCellInput(0, 0, "after");});
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const {createObjectURL, revokeObjectURL} = URL;
+    Object.defineProperty(URL, "createObjectURL", {configurable: true, value: () => "blob:copy"});
+    Object.defineProperty(URL, "revokeObjectURL", {configurable: true, value: () => {}});
+    const warningNotice = props.fileNotice;
+    try {await act(async () => {await props.onSaveCopy!();});}
+    finally {
+      Object.defineProperty(URL, "createObjectURL", {configurable: true, value: createObjectURL});
+      Object.defineProperty(URL, "revokeObjectURL", {configurable: true, value: revokeObjectURL});
+    }
+    expect(props.fileNotice).not.toBe(warningNotice);
+    expect(props.fileNotice?.diagnostics).toEqual([]);
+    expect(within(container).getByTestId("workbook-file-warnings").querySelectorAll("li")).toHaveLength(2);
+    const warnings = within(container).getByTestId("workbook-file-warnings");
+    expect(within(container).getByTestId("workbook-message-area").dataset.tier).toBe("warning");
+    expect(within(container).getByTestId("workbook-formula-bar").nextElementSibling).toBe(within(container).getByTestId("workbook-message-area"));
+    fireEvent.click(within(warnings).getByRole("button", {name: "Dismiss notification"}));
+    expect(within(container).queryByTestId("workbook-file-warnings")).toBeNull();
+    expect(within(container).queryByTestId("workbook-message-area")).toBeNull();
+    expect(cell(0, 0)?.input).toBe("after");
   });
 
   it("shows workbook identity and persists an edited document name across host reloads", async () => {
@@ -233,6 +256,12 @@ describe("current workspace files and hyperlinks", () => {
       expect(within(container).getByTestId("delimited-text-import-error").textContent)
         .toBe("Invalid delimited text.");
     });
+    // The import error is an error notice in the one message area, dismissed explicitly.
+    const area = within(container).getByTestId("workbook-message-area");
+    expect(area.dataset.tier).toBe("error");
+    expect(within(area).getByRole("alert").textContent).toBe("Invalid delimited text.");
+    fireEvent.click(within(area).getByRole("button", {name: "Dismiss notification"}));
+    expect(within(container).queryByTestId("delimited-text-import-error")).toBeNull();
   });
 
   it("exports the active sheet as CSV or TSV downloads using displayed values", async () => {

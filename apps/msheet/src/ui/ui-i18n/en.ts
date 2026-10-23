@@ -590,6 +590,8 @@ export const EN_UI_MESSAGES = {
     "feedback.xlsxSavedWithWarnings": "Downloaded {{detail}}",
     "feedback.compatibilityDetails": "Compatibility details ({{count}})",
     "feedback.dismiss": "Dismiss notification",
+    "messageArea.more": "+{{count}} more",
+    "messageArea.showNext": "Show next message ({{count}} more)",
     "createTable.dialogLabel": "Create Table",
     "createTable.title": "Create Table",
     "createTable.rangeQuestion": "Where is the data for your table?",

@@ -88,11 +88,12 @@ it("measures the actual grid host and disconnects observation on unmount", async
   view.unmount(); expect(disconnect).toHaveBeenCalledTimes(1); resize();
   controller.dispose(); session.dispose(); vi.unstubAllGlobals();
 });
+// docs/ui-shell.md "Shell layout": the identity header carries the save state; there is no separate status row.
 it.each([
-  ["saving", "Saving…", "status"],
-  ["saved", "Saved locally", "status"],
-  ["error", "Changes could not be saved locally", "alert"],
-] as const)("renders %s persistence feedback in the original slot above the grid", (persistenceState, text, role) => {
+  ["saving", "Saving…"],
+  ["saved", "Saved locally"],
+  ["error", "Save failed"],
+] as const)("shows the %s save state in the identity header", (persistenceState, text) => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 20, cols: 20}, () => {}), controller = new WorkbookInteractionController(session, () => {});
@@ -100,26 +101,47 @@ it.each([
     onError={() => {}} displayLanguage="en" viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}} />);
   const feedback = view.getByText(text);
   expect(view.getAllByText(text)).toHaveLength(1);
-  expect(feedback.tagName).toBe("DIV");
-  expect(feedback.getAttribute("role")).toBe(role);
-  expect(feedback.className).toBe("px-3 py-1 text-sm");
-  expect(feedback.nextElementSibling).toBe(view.getByTestId("workbook-formula-bar"));
-  expect(feedback.compareDocumentPosition(view.getByTestId("workbook-grid")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
-  expect(document.querySelector(`[role="${role}"]`)).toBe(feedback);
+  expect(feedback.getAttribute("role")).toBe("status");
+  expect(feedback.closest("header")).not.toBeNull();
+  // The first status on the page is the save state (webview tests wait on it).
+  expect(document.querySelector('[role="status"]')).toBe(feedback);
+  expect(view.queryAllByTestId("workbook-message-area")).toHaveLength(persistenceState === "error" ? 1 : 0);
   view.unmount(); controller.dispose(); session.dispose();
 });
-it("offers localized save recovery only after a persistence failure", () => {
+it("keeps a save failure in the message area under the formula bar until a retry succeeds, with the edit committed", async () => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 20, cols: 20}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
+    allowBlank: true, invalidBehavior: "warn", condition: {kind: "list", source: {kind: "literal", values: ["A"]}}}});
   const onRetrySave = vi.fn();
   const props = {session, controller, onRetrySave, onError: () => {}, viewport: {width: 600, height: 300, scrollLeft: 0, scrollTop: 0}};
-  const view = render(<WorkbookWorkspace {...props} persistenceState="error" displayLanguage="en" />);
-  expect(view.getByRole("alert").textContent).toContain("Changes could not be saved locally");
+  const view = render(<WorkbookWorkspace {...props} persistenceState="saving" displayLanguage="en" />);
+  await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "kept"}]});});
+  view.rerender(<WorkbookWorkspace {...props} persistenceState="error" displayLanguage="en" />);
+  const area = view.getByTestId("workbook-message-area");
+  expect(area.dataset.tier).toBe("saveFailure");
+  expect(within(within(area).getByRole("alert")).getByTestId("workbook-message-text").textContent).toBe("Changes could not be saved locally");
+  expect(view.getByTestId("workbook-formula-bar").nextElementSibling).toBe(area);
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("kept");
+  // A lower-priority notice arriving later queues behind the failure.
+  await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "B"}]});});
+  expect(session.snapshot().validationFeedback).not.toBeNull();
+  expect(view.getByTestId("workbook-message-area").dataset.tier).toBe("saveFailure");
+  expect(view.queryByTestId("workbook-validation-feedback")).toBeNull();
+  expect(view.getByTestId("workbook-message-area-queued").textContent).toBe("+1 more");
   fireEvent.click(view.getByRole("button", {name: "Retry save"})); expect(onRetrySave).toHaveBeenCalledOnce();
+  // A retry in progress has not succeeded yet: the failure stays (its Retry disabled) until the host confirms "saved".
   view.rerender(<WorkbookWorkspace {...props} persistenceState="saving" displayLanguage="en" />);
-  expect(view.queryByRole("button", {name: "Retry save"})).toBeNull();
-  expect(view.getByText("Saving…").getAttribute("role")).toBe("status");
+  expect((view.getByRole("button", {name: "Retry save"}) as HTMLButtonElement).disabled).toBe(true);
+  expect(view.getByTestId("workbook-message-area").dataset.tier).toBe("saveFailure");
+  expect(view.queryByTestId("workbook-validation-feedback")).toBeNull();
+  view.rerender(<WorkbookWorkspace {...props} persistenceState="saved" displayLanguage="en" />);
+  expect(view.queryByTestId("workbook-save-failure")).toBeNull();
+  expect(view.getByTestId("workbook-message-area").dataset.tier).toBe("validation");
+  expect(view.getByTestId("workbook-validation-feedback").textContent).toBe("This value is not in the allowed list: A");
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("kept");
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.input).toBe("B");
   view.rerender(<WorkbookWorkspace {...props} persistenceState="error" displayLanguage="fr" />);
   expect(view.getByRole("button", {name: "Réessayer l’enregistrement"})).toBeDefined();
   view.unmount(); controller.dispose(); session.dispose();

@@ -112,6 +112,12 @@ describe("panel drafts in the workspace", () => {
       expect(depth()).toBe(before + 1);
       await act(async () => {await session.undo();});
       expect(chart("object-1")?.title).toBe("First");
+      // The notice persists when the inspector switches to a panel again (it no longer clears on an auto-switch).
+      await act(async () => {session.selectSheetObject("object-1");});
+      await waitFor(() => expect(view.getByTestId("chart-editor-panel")).toBeTruthy());
+      expect(view.getByTestId("inspector-notice").textContent).toBe("The edited object no longer exists; your unsaved change was discarded.");
+      fireEvent.click(within(view.getByTestId("inspector-notice")).getByRole("button", {name: "Dismiss notification"}));
+      expect(view.queryByTestId("inspector-notice")).toBeNull();
     } finally {await dispose();}
   });
 

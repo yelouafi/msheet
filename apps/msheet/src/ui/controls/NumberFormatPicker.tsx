@@ -84,10 +84,10 @@ export function NumberFormatPicker({
         type="button"
         ref={buttonRef}
         data-testid={testId}
-        className={`flex h-[30px] items-center justify-center gap-1 rounded-md border px-1.5 text-[13px] ${buttonClassName} ${
+        className={`flex h-[30px] items-center justify-center gap-1 rounded-md border px-1.5 text-body ${buttonClassName} ${
           value
-            ? "border-blue-500 bg-blue-50 text-blue-700"
-            : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+            ? "border-accent bg-accent-subtle text-accent-hover"
+            : "border-border-strong bg-surface text-fg-secondary hover:bg-surface-muted"
         }`}
         onClick={() => setOpen((next) => !next)}
         title={t("toolbar.numberFormat")}
@@ -95,9 +95,9 @@ export function NumberFormatPicker({
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <span className="shrink-0 text-[15px] font-medium leading-none">123</span>
+        <span className="shrink-0 text-heading font-medium leading-none">123</span>
         <span className="min-w-0 truncate">{currentLabel}</span>
-        <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
+        <ChevronDownIcon className={`shrink-0 text-fg-muted ${open ? "rotate-180" : ""}`} />
       </button>
       <PopoverMenu open={open} anchorRef={buttonRef} onClose={close} label={t("toolbar.numberFormatOptions")} popoverClassName="w-71" maxHeight={300}>
         {menuSections.map((section, sectionIndex) => (

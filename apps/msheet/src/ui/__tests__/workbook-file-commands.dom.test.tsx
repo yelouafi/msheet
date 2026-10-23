@@ -4,17 +4,20 @@ import {afterEach, expect, it, vi} from "vitest";
 import {workbookOpenErrorMessage} from "../../workbook-open-error";
 import {getUiStrings} from "../ui-messages";
 import {useWorkbookOpenFile, useWorkbookSaveCopy} from "../workbook-file-commands";
+import {WorkbookMessageArea} from "../WorkbookMessageArea";
 import type {DisplayLanguageSetting} from "../display-language";
 afterEach(cleanup);
 
-/** A menu item stand-in: the File menu entries run these host commands and show their availability. */
+/** A menu item stand-in: the File menu entries run these host commands and show their availability; failures go to the message area. */
 function WorkbookOpenButton({openFile, displayLanguage}: {openFile: (file: File) => Promise<void>; displayLanguage?: DisplayLanguageSetting}) {
   const command = useWorkbookOpenFile({openFile, displayLanguage});
-  return <><button type="button" disabled={!command.enabled} onClick={command.run}>Open workbook</button>{command.view}</>;
+  return <><button type="button" disabled={!command.enabled} onClick={command.run}>Open workbook</button>{command.view}
+    <WorkbookMessageArea items={command.notice ? [command.notice] : []} displayLanguage={displayLanguage} /></>;
 }
 function WorkbookSaveCopyButton({saveCopy}: {saveCopy: () => Promise<void>}) {
   const command = useWorkbookSaveCopy({saveCopy, displayLanguage: "en"});
-  return <><button type="button" disabled={!command.enabled} onClick={command.run}>Save a Copy</button>{command.view}</>;
+  return <><button type="button" disabled={!command.enabled} onClick={command.run}>Save a Copy</button>{command.view}
+    <WorkbookMessageArea items={command.notice ? [command.notice] : []} displayLanguage="en" /></>;
 }
 it("prevents duplicate downloads and permits retry after failure", async () => {
   let reject!: (error: Error) => void;
@@ -96,7 +99,9 @@ it.each([
   await waitFor(() => expect(view.getByTestId("workbook-message-text").textContent).toBe(displayLanguage === "fr" ? `Workbook.msheet n’a pas pu être ouvert : ${message}` : `Workbook.msheet could not be opened: ${message}`));
   expect(view.getAllByRole("alert")).toHaveLength(1);
   const banner = view.getByRole("alert");
-  expect(banner.className).toContain("bg-warning-subtle");
+  // An open refusal is an error notice in the message area (docs/ui-shell.md, "Shell layout").
+  expect(banner.className).toContain("bg-danger-subtle");
+  expect(view.getByTestId("workbook-message-area").dataset.tier).toBe("error");
   expect(banner.className).toContain("items-start justify-between");
   expect(banner.className).not.toContain("flex-wrap");
   fireEvent.click(view.getByRole("button", {name: displayLanguage === "fr" ? "Ignorer" : "Dismiss"}));

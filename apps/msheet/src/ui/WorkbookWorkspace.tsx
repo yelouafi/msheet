@@ -3,7 +3,11 @@ import {WorkbookProtectionDialog} from "./WorkbookProtectionDialog";
 import {getWorkbookProtectionReadModel} from "./spreadsheet-ui-session";
 import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
 import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
-import {WorkbookMessageBanner} from "./WorkbookMessageBanner";
+import {MessageBanner, WorkbookMessageBanner} from "./WorkbookMessageBanner";
+import {WorkbookMessageArea, type MessageAreaItem} from "./WorkbookMessageArea";
+import {nextSaveFailureShown} from "./message-area";
+import {getWorkbookSheetFeedbackText} from "./WorkbookSheetFeedback";
+import {Button} from "./kit/Button";
 import {InspectorRailView} from "./InspectorRailView";
 import {WorkbookIdentityHeader} from "./WorkbookIdentityHeader";
 import {WorkbookLibraryDialog, type WorkbookLibraryControls} from "./WorkbookLibraryDialog";
@@ -44,7 +48,7 @@ import {WorkbookDataValidationDialog} from "./WorkbookDataValidationDialog";
 import {WorkbookConditionalFormatPanel} from "./WorkbookConditionalFormatPanel";
 import {WorkbookSettingsDialog} from "./WorkbookSettingsDialog";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
-import {WorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
+import {WorkbookFileWarnings, hasWorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal, type SurfacePanelKind} from "./surface-state";
 import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
@@ -98,12 +102,28 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   displayLanguage?: DisplayLanguageSetting;
   onError: (error: unknown) => void;
 }) {
-  const [messageHost, setMessageHost] = useState<HTMLDivElement | null>(null);
-  const [message, setMessage] = useState<string>();
+  // Notices for the message area; each new one gets its own id (docs/ui-shell.md, "Shell layout").
+  const noticeIds = useRef(0);
+  // XLSX loss diagnostics stay until dismissed: the host replaces its notice on every file operation, and a later clean
+  // operation (Save a Copy, a lossless download) does not remove the earlier warnings.
+  const [seenFileNotice, setSeenFileNotice] = useState(fileNotice);
+  const [fileWarnings, setFileWarnings] = useState(() => hasWorkbookFileWarnings(fileNotice) ? {notice: fileNotice, id: 0} : undefined);
+  if (fileNotice !== seenFileNotice) {
+    setSeenFileNotice(fileNotice);
+    if (hasWorkbookFileWarnings(fileNotice)) setFileWarnings({notice: fileNotice, id: ++noticeIds.current});
+  }
+  // The save failure appears on "error" and stays through a retry until the host confirms "saved" (message-area.ts).
+  const [saveFailureShown, setSaveFailureShown] = useState(() => nextSaveFailureShown(false, persistenceState));
+  if (nextSaveFailureShown(saveFailureShown, persistenceState) !== saveFailureShown) setSaveFailureShown(!saveFailureShown);
+  // Sheet operations ("Worksheet added") are information notices; mounting does not replay an earlier one.
+  const [sheetFeedbackSeen, setSheetFeedbackSeen] = useState(() => ({session, id: session.snapshot().sheetCommandFeedback?.id ?? 0}));
+  if (sheetFeedbackSeen.session !== session) setSheetFeedbackSeen({session, id: session.snapshot().sheetCommandFeedback?.id ?? 0});
+  const [message, setMessageState] = useState<{text: string; id: number}>();
+  const setMessage = useCallback((text?: string) => setMessageState(text === undefined ? undefined : {text, id: ++noticeIds.current}), []);
   const onError = useCallback((error: unknown) => {
     setMessage(getUiStrings(displayLanguage).t("feedback.operationFailed"));
     try {onHostError(error);} catch { /* Host reporting must not create another unhandled rejection. */ }
-  }, [displayLanguage, onHostError]);
+  }, [displayLanguage, onHostError, setMessage]);
   const [surface, dispatchSurface] = useReducer(surfaceReducer, initialSurfaceState);
   // A session change clears every surface before anything renders against the new session.
   const [surfaceSession, setSurfaceSession] = useState(session);
@@ -114,8 +134,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const {modal, panel, card} = surface;
   const panelScope = useInspectorPanelScope(panel, dispatchSurface);
   // One line after a panel lost its target while holding a draft (the draft is discarded, nothing dispatched).
-  const [panelNotice, setPanelNotice] = useState<string>();
-  if (panelNotice && panel) setPanelNotice(undefined);
+  const [panelNotice, setPanelNotice] = useState<{text: string; id: number}>();
   // Every modal lives in this slot. Sheet-tab dialogs, merge confirmations and the CSV/TSV import are rendered by the component that opened them;
   // Paste special and Create Table opened from the toolbar or the grid are rendered below like the rest.
   const modalCollapsed = surface.modalCollapsed === true;
@@ -180,7 +199,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     const discarded = !!panel?.dirty || (panelScope?.isDirty() ?? false);
     panelScope?.revertAll();
     dispatchSurface({type: "closePanel", kind, discard: true});
-    if (discarded) setPanelNotice(t("inspector.draftDiscarded"));
+    if (discarded) setPanelNotice({text: t("inspector.draftDiscarded"), id: ++noticeIds.current});
   };
   // Workbook undo/redo from panel controls without a draft (the grid's chords, docs/ui-shell.md "Apply semantics").
   const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -196,7 +215,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }, [session, focusGrid]);
   const outcome = useCallback((result: WorkbookInteractionResult) => {
     setMessage(result?.status === "rejected" && result.code !== "dataValidation" && result.code !== "canceled" ? result.message : undefined);
-  }, []);
+  }, [setMessage]);
   const run = (operation: () => Promise<WorkbookInteractionResult>) => {
     try {void operation().then(outcome).catch(onError);} catch (error) {onError(error);}
     focusGrid();
@@ -211,9 +230,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     }, focusGrid).then(result => {if (result) outcome(result);}).catch(onError);
   };
   const editing = !!snapshot.editing;
-  const openFile = useWorkbookOpenFile({openFile: onOpenFile ?? noFileOperation, disabled: editing, displayLanguage, returnFocusToGrid: focusGrid, messageHost});
+  const openFile = useWorkbookOpenFile({openFile: onOpenFile ?? noFileOperation, disabled: editing, displayLanguage, returnFocusToGrid: focusGrid});
   const saveCopy = useWorkbookSaveCopy({saveCopy: onSaveCopy ?? noFileOperation, disabled: editing, displayLanguage});
-  const downloadXlsx = useWorkbookSaveCopy({saveCopy: onDownloadXlsx ?? noFileOperation, disabled: editing, displayLanguage});
+  const downloadXlsx = useWorkbookSaveCopy({saveCopy: onDownloadXlsx ?? noFileOperation, disabled: editing, displayLanguage, noticeKey: "download-xlsx"});
   const chart = useWorkbookChartInsertion({session, snapshot, onOutcome: outcome, onError});
   const newWorkbook = {enabled: !editing && snapshot.pendingCommandCount === 0, run: () => {
     if (onNewWorkbook) void (async () => {try {await onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}})();
@@ -327,6 +346,32 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("remove-split-panes", "view", "view.removeSplit", viewModel.splitPreference.horizontalRatio !== null || viewModel.splitPreference.verticalRatio !== null,
       () => {view.removeSplit(session.snapshot().activeSheetId);});
   }
+  // The message area's notices; it shows the highest-priority one (message-area.ts).
+  // Dismissing any of them returns focus to the grid (WorkbookMessageArea `returnFocus`).
+  const messageItems: MessageAreaItem[] = [];
+  if (saveFailureShown) messageItems.push({id: "save-failure", tier: "saveFailure", render: () =>
+    <MessageBanner tone="danger" testId="workbook-save-failure" actions={onRetrySave
+      ? <Button size="sm" disabled={persistenceState === "saving"} onClick={onRetrySave}>{t("workbook.retrySave")}</Button> : undefined}>
+      {t("feedback.saveFailed")}
+    </MessageBanner>});
+  if (message) messageItems.push({id: `operation-error:${message.id}`, tier: "error", render: () =>
+    <MessageBanner tone="danger" testId="workbook-operation-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setMessage(undefined)}>{message.text}</MessageBanner>});
+  for (const notice of [onOpenFile ? openFile.notice : null, saveCopy.notice, downloadXlsx.notice, delimitedText.notice]) if (notice) messageItems.push(notice);
+  if (snapshot.validationFeedback) messageItems.push({id: `validation:${snapshot.validationFeedback.id}`, tier: "validation", render: () =>
+    <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />});
+  if (fileWarnings) messageItems.push({id: `file-warnings:${fileWarnings.id}`, tier: "warning", render: () =>
+    <WorkbookFileWarnings notice={fileWarnings.notice} displayLanguage={displayLanguage} onDismiss={() => setFileWarnings(undefined)} />});
+  if (unopenableNotice) messageItems.push({id: `unopenable:${unopenableNotice.name ?? ""}:${unopenableNotice.reason}`, tier: "warning", render: () =>
+    <WorkbookMessageBanner testId="unopenable-workbook-notice" name={unopenableNotice.name}
+      message={name => t(unopenableNotice.name ? "recovery.unopenable" : "recovery.unopenableUntitled", {name, reason: unopenableNotice.reason, path: `${t("menu.file")} > ${t("library.title")}`})}
+      displayLanguage={displayLanguage} onDismiss={() => unopenableNotice.onDismiss()}
+      actions={unopenableNotice.onDownload ? <Button size="sm" onClick={unopenableNotice.onDownload}>{t("recovery.download")}</Button> : undefined} />});
+  if (panelNotice) messageItems.push({id: `panel-notice:${panelNotice.id}`, tier: "warning", render: () =>
+    <MessageBanner tone="warning" role="status" testId="inspector-notice" dismissLabel={t("feedback.dismiss")} onDismiss={() => setPanelNotice(undefined)}>{panelNotice.text}</MessageBanner>});
+  const sheetFeedback = snapshot.sheetCommandFeedback;
+  if (sheetFeedback && sheetFeedbackSeen.session === session && sheetFeedback.id > sheetFeedbackSeen.id) messageItems.push({id: `sheet-feedback:${sheetFeedback.id}`, tier: "info", render: () =>
+    <MessageBanner tone="info" role="status" testId="workbook-sheet-feedback" dismissLabel={t("feedback.dismiss")}
+      onDismiss={() => setSheetFeedbackSeen({session, id: sheetFeedback.id})}>{getWorkbookSheetFeedbackText(sheetFeedback, t)}</MessageBanner>});
   return <UiLanguageProvider displayLanguage={displayLanguage}><SurfaceModalHostProvider value={modalHost}><ModalPickSurface.Provider value={gridHost}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-surface" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
       if (blocksWorkspaceShortcuts(surface) || event.defaultPrevented) return;
@@ -335,7 +380,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       if (!binding || target instanceof Element && target.closest(`input, textarea, select, [contenteditable="true"], ${DIALOG_SURFACE_SELECTOR}`)) return;
       if (shortcutRuns.current[binding.commandId]?.()) {event.preventDefault(); event.stopPropagation();}
     }}>
-    <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError} />
+    <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError}
+      persistenceState={persistenceState} />
     <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} showMenuBar session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
       hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
     <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
@@ -375,24 +421,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {outlinedAxes.map(axis => <WorkbookOutlinePopover key={axis} session={session} axis={axis} displayLanguage={displayLanguage} onOutcome={outcome}
       onError={onError} returnFocusToGrid={focusGrid} open={commandPopover?.kind === "outline" && commandPopover.axis === axis}
       anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} testId={`workbook-outline-popover-${axis}-panel`} />)}
-    {persistenceState && persistenceState !== "idle" ? <div role={persistenceState === "error" ? "alert" : "status"} className="px-3 py-1 text-sm">
-      {t(persistenceState === "saving" ? "workbook.saving" : persistenceState === "saved" ? "workbook.savedLocally" : "feedback.saveFailed")}
-      {persistenceState === "error" && onRetrySave ? <button type="button" className="ml-3 rounded px-3 py-1 underline hover:bg-surface-hover"
-        onClick={onRetrySave}>{t("workbook.retrySave")}</button> : null}
-    </div> : null}
-    <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
-    {onOpenFile || unopenableNotice ? <div ref={setMessageHost} className="shrink-0">
-    {unopenableNotice ? <WorkbookMessageBanner testId="unopenable-workbook-notice" name={unopenableNotice.name}
-      message={name => t(unopenableNotice.name ? "recovery.unopenable" : "recovery.unopenableUntitled", {name, reason: unopenableNotice.reason, path: `${t("menu.file")} > ${t("library.title")}`})}
-      displayLanguage={displayLanguage} onDismiss={() => {unopenableNotice.onDismiss(); focusGrid();}}
-      actions={unopenableNotice.onDownload ? <button type="button" className="rounded border border-warning/40 px-2 py-0.5 hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-warning"
-        onClick={unopenableNotice.onDownload}>{t("recovery.download")}</button> : undefined} /> : null}
-    </div> : null}
-    <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
-    {message ? <div role="alert" className="px-3 py-1 text-sm text-danger">{message}</div> : null}
-    {panelNotice ? <div role="status" className="px-3 py-1 text-body text-fg-secondary" data-testid="inspector-notice">{panelNotice}</div> : null}
+    <WorkbookMessageArea items={messageItems} displayLanguage={displayLanguage} returnFocus={focusGrid} />
     <div className="flex min-h-0 flex-1">
     <div ref={gridHost} className="min-h-0 flex-1 overflow-hidden" data-testid="workbook-grid-host">
       <WorkbookGrid position={position} editorFocus={!showFormulaBar || !formulaBarFocused} session={session} controller={controller} viewport={gridViewport} options={viewModel.options} view={view} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />

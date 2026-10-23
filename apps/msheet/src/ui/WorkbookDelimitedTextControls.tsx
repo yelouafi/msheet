@@ -4,7 +4,8 @@ import {DelimitedTextParseError, parseDelimitedText, getWorkbookDelimitedTextExp
 import type {WorkbookRowImportOptions} from "./spreadsheet-ui-session";
 import {WorkbookDelimitedTextImportDialog} from "./WorkbookDelimitedTextImportDialog";
 import {ToolbarFloatingContent} from "./WorkbookToolbar";
-import {InlineError} from "./kit/InlineError";
+import {MessageBanner} from "./WorkbookMessageBanner";
+import type {MessageAreaItem} from "./WorkbookMessageArea";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import {useSurfaceModalHost, type SurfaceModalHost} from "./surface-modal-host";
@@ -16,7 +17,10 @@ import {useSurfaceModalHost, type SurfaceModalHost} from "./surface-modal-host";
 export function useWorkbookDelimitedTextControls(session: WorkbookSession, displayLanguage?: DisplayLanguageSetting, slot?: SurfaceModalHost) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), {t} = getUiStrings(displayLanguage);
   const input = useRef<HTMLInputElement>(null), generation = useRef(0), committing = useRef(false);
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false), [failure, setFailure] = useState<{text: string; id: number} | null>(null), failures = useRef(0);
+  // Each failure is a new message-area notice.
+  const setError = (text: string | null) => setFailure(text === null ? null : {text, id: ++failures.current});
+  const error = failure?.text ?? null;
   const ownHost = useSurfaceModalHost(), host = slot ?? ownHost, latestHost = useRef(host); latestHost.current = host;
   const preview = host.modal?.id === "delimitedImport" ? host.modal.args : null;
   const setPreview = (next: {name: string; rows: string[][]; request: number} | null) => {
@@ -86,7 +90,10 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
     } catch {setError(t("toolbar.exportDelimitedTextError"));}
   };
   const disabled = !!snapshot.editing || busy || preview !== null;
-  return {disabled, error, preview, busy, applyImport, cancelImport, commands: [
+  // The import/export error goes to the message area; while the preview is open the dialog shows it instead.
+  const notice: MessageAreaItem | null = failure && !preview ? {id: `delimited-text-error:${failure.id}`, tier: "error", render: () =>
+    <MessageBanner tone="danger" testId="delimited-text-import-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setFailure(null)}>{failure.text}</MessageBanner>} : null;
+  return {disabled, error, notice, preview, busy, applyImport, cancelImport, commands: [
     {id: "file-import-delimited", enabled: !disabled, run: () => input.current?.click()},
     {id: "file-export-csv", enabled: !disabled, run: () => exportFile("csv")},
     {id: "file-export-tsv", enabled: !disabled, run: () => exportFile("tsv")},
@@ -96,13 +103,11 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
       if (file) void importFile(file);
     }} />};
 }
-/** The file input, the import preview and the import/export error; the File menu runs the commands. */
+/** The file input and the import preview; the File menu runs the commands and `controls.notice` goes to the message area. */
 export function WorkbookDelimitedTextControlsView({controls, displayLanguage}: {
   controls: ReturnType<typeof useWorkbookDelimitedTextControls>; displayLanguage?: DisplayLanguageSetting;
 }) {
-  const error = controls.preview ? null : controls.error;
   return <>{controls.fileInput}
-    {error ? <InlineError data-testid="delimited-text-import-error" className="px-3 py-1">{error}</InlineError> : null}
     {controls.preview ? <ToolbarFloatingContent><WorkbookDelimitedTextImportDialog key={controls.preview.request} name={controls.preview.name} rows={controls.preview.rows}
       busy={controls.busy} error={controls.error} onImport={options => {void controls.applyImport(options);}} onCancel={controls.cancelImport} displayLanguage={displayLanguage} /></ToolbarFloatingContent> : null}</>;
 }

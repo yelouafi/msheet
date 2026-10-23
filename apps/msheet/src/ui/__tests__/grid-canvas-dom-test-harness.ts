@@ -618,12 +618,12 @@ export function getOverlayCanvasFillRects(container: HTMLElement, testId: string
   }
   if (testId === "table-resize-handle-canvas") {
     return operations.filter((operation) =>
-      operation.fillStyle === "#107c41" && operation.width === 7 && operation.height === 7
+      operation.fillStyle === "#155dfc" && operation.width === 7 && operation.height === 7
     );
   }
   if (testId === "table-resize-preview-canvas") {
     return operations.filter((operation) =>
-      operation.fillStyle === "#107c41" && (operation.width === 2 || operation.height === 2)
+      operation.fillStyle === "#155dfc" && (operation.width === 2 || operation.height === 2)
     );
   }
 
@@ -673,13 +673,13 @@ export function findFormulaReferenceCanvasFillRect(
 
 export function hasTableResizePreviewCanvas(container: HTMLElement) {
   return getOverlayCanvasFillRects(container, "table-resize-preview-canvas").some((operation) =>
-    operation.fillStyle === "#107c41"
+    operation.fillStyle === "#155dfc"
   );
 }
 
 export function hasTableResizeHandleCanvas(container: HTMLElement) {
   return getOverlayCanvasFillRects(container, "table-resize-handle-canvas").some((operation) =>
-    operation.fillStyle === "#107c41"
+    operation.fillStyle === "#155dfc"
   );
 }
 
